@@ -31,6 +31,7 @@ import "./group-by";
 import "./matrix";
 import "./date";
 import "./date-text";
+import "./day-count";
 import "./calendar";
 import "./information";
 // After every function it renames.
