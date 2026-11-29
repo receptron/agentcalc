@@ -1,7 +1,7 @@
 /**
  * SLN, SYD, DB, DDB, EFFECT and NOMINAL. The rules live in depreciation.ts; this file reads the
- * arguments: numbers, an optional one left out (or left empty) taking its default, an error being
- * the answer and text that is no number #VALUE!.
+ * arguments: numbers, an optional one left out taking its default and one written empty being 0
+ * (as Excel reads `DB(1000,100,10,1,)`), an error being the answer and text that is no number #VALUE!.
  */
 
 import { decliningBalance, doubleDecliningBalance, effectiveRate, nominalRate, straightLine, sumOfYearsDigits } from "../depreciation";
@@ -15,8 +15,10 @@ type Rule = (values: number[]) => number | SpreadsheetError;
 const numbersThen =
   (required: number, defaults: number[], rule: Rule): FunctionHandler =>
   (args, context) => {
-    const read = (index: number, fallback: number | undefined) =>
-      fallback !== undefined && (args[index]?.trim() ?? "") === "" ? fallback : numberArg(args, context, index);
+    const read = (index: number, fallback: number | undefined) => {
+      if (fallback !== undefined && index >= args.length) return fallback;
+      return (args[index]?.trim() ?? "") === "" ? 0 : numberArg(args, context, index);
+    };
     const values = [
       ...Array.from({ length: required }, (_, index) => read(index, undefined)),
       ...defaults.map((fallback, offset) => read(required + offset, fallback)),

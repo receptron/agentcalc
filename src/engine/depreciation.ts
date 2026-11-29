@@ -45,7 +45,8 @@ export function decliningBalance(cost: number, salvage: number, life: number, pe
   const wholePeriod = Math.trunc(period);
   const lastPeriod = month === MONTHS_PER_YEAR ? life : life + 1;
   if (cost < 0 || salvage < 0 || life <= 0 || wholePeriod < 1 || wholePeriod > lastPeriod || month < 1 || month > MONTHS_PER_YEAR) return NUM_ERROR;
-  if (cost === 0) return 0;
+  // The rate divides salvage by cost.
+  if (cost === 0) return DIV_ZERO_ERROR;
   return decliningPeriods(cost, decliningRate(cost, salvage, life), life, wholePeriod, Math.trunc(month)).at(-1) ?? 0;
 }
 

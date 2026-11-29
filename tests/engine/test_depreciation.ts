@@ -36,7 +36,7 @@ describe("decliningBalance", () => {
     assert.equal(decliningBalance(1000, 100, 10, 0), NUM_ERROR);
     assert.equal(decliningBalance(1000, 100, 10, 1, 13), NUM_ERROR);
     assert.equal(decliningBalance(-1, 100, 10, 1), NUM_ERROR);
-    assert.equal(decliningBalance(0, 0, 10, 1), 0);
+    assert.equal(decliningBalance(0, 0, 10, 1), DIV_ZERO_ERROR);
   });
 });
 
@@ -81,9 +81,12 @@ describe("effectiveRate and nominalRate", () => {
 });
 
 describe("through the engine", () => {
-  it("read numbers, an empty optional argument as its default, an error and text", () => {
+  it("read numbers, an argument left out as its default and one written empty as 0, an error and text", () => {
     assert.equal(formulaValue("=SLN(30000,7500,10)"), 2250);
-    assert.equal(formulaValue("=DB(1000,100,10,1,)"), 206);
+    assert.equal(formulaValue("=DB(1000,100,10,1)"), 206);
+    assert.equal(formulaValue("=DB(1000,100,10,1,0)"), "#NUM!");
+    assert.equal(formulaValue("=DB(1000,100,10,,7)"), "#NUM!");
+    assert.equal(formulaValue("=SLN(1000,,10)"), 100);
     assert.equal(formulaValue('=SLN("x",1,1)'), "#VALUE!");
     assert.equal(formulaValue("=DDB(1/0,1,1,1)"), "#DIV/0!");
   });
