@@ -7,6 +7,7 @@ import type { CellValue } from "./types";
 import { endOfQuotedSheetName, UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { isEscapedAt } from "./escapes";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { withoutExponentMarkers } from "./translateFormula";
 
 const LINE_BREAK = /[\n\r\u2028\u2029]/g;
 const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = { "\n": "\\n", "\r": "\\r", "\u2028": "\\u2028", "\u2029": "\\u2029" };
@@ -66,7 +67,7 @@ export function isSafeConcatExpression(expr: string): boolean {
   // evaluates, while any other identifier keeps the structure from matching and
   // never reaches `new Function`.
   const structure = maskStringLiterals(expr).replace(/\b(?:true|false)\b/g, "");
-  return /^[\d+\-*/(). "']*$/.test(structure);
+  return /^[\d+\-*/(). "']*$/.test(withoutExponentMarkers(structure));
 }
 
 /** Index just past the string literal that opens at `start` (a quote char),
@@ -120,6 +121,8 @@ export interface CellRefSpan {
   start: number;
 }
 
+const NUMBER_AT = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
+
 export function findCellRefs(expr: string): CellRefSpan[] {
   const cellRefs: CellRefSpan[] = [];
   let i = 0;
@@ -143,6 +146,12 @@ export function findCellRefs(expr: string): CellRefSpan[] {
     if (ref) {
       cellRefs.push({ ref, start: i });
       i += ref.length;
+      continue;
+    }
+    // No part of a number is a reference: the `E3` of `1E3` is its exponent.
+    const number = NUMBER_AT.exec(expr.slice(i))?.[0];
+    if (number !== undefined) {
+      i += number.length;
       continue;
     }
     i++;
