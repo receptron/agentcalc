@@ -23,6 +23,12 @@ describe("cumulativeInterest and cumulativePrincipal", () => {
     assert.equal(fixed(cumulativePrincipal({ ...loan, startPeriod: 1, endPeriod: 1 }), 8), "-68.27827118");
   });
 
+  it("truncate nper, the periods and type", () => {
+    assert.equal(cumulativePrincipal({ ...loan, nper: 360.9, startPeriod: 1, endPeriod: 1 }), cumulativePrincipal({ ...loan, startPeriod: 1, endPeriod: 1 }));
+    assert.equal(cumulativeInterest({ ...loan, type: 0.5 }), cumulativeInterest(loan));
+    assert.equal(cumulativeInterest({ ...loan, startPeriod: 13.7, endPeriod: 24.2 }), cumulativeInterest(loan));
+  });
+
   it("are #NUM! for a rate, nper or pv at or below 0, periods out of order or range, or a type but 0 and 1", () => {
     [{ rate: 0 }, { nper: 0 }, { pv: -1 }, { startPeriod: 0 }, { startPeriod: 25 }, { endPeriod: 361 }, { type: 2 }].forEach((change) =>
       assert.equal(cumulativeInterest({ ...loan, ...change }), NUM_ERROR, JSON.stringify(change)),

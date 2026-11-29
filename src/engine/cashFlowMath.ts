@@ -20,16 +20,25 @@ interface CumulativeLoan {
   type: number;
 }
 
+/** The loan with nper, the periods and type truncated, as Excel reads them. */
+const truncatedLoan = (loan: CumulativeLoan): CumulativeLoan => ({
+  ...loan,
+  nper: Math.trunc(loan.nper),
+  startPeriod: Math.trunc(loan.startPeriod),
+  endPeriod: Math.trunc(loan.endPeriod),
+  type: Math.trunc(loan.type),
+});
+
 /** The whole periods start…end, or null where Excel answers #NUM!. */
-function cumulativePeriods({ rate, nper, pv, startPeriod, endPeriod, type }: CumulativeLoan): number[] | null {
-  const [start, end] = [Math.trunc(startPeriod), Math.trunc(endPeriod)];
+function cumulativePeriods({ rate, nper, pv, startPeriod: start, endPeriod: end, type }: CumulativeLoan): number[] | null {
   if (rate <= 0 || nper <= 0 || pv <= 0 || start < 1 || end < start || end > nper || (type !== 0 && type !== 1)) return null;
   return Array.from({ length: end - start + 1 }, (_, index) => start + index);
 }
 
 const cumulative =
   (part: (rate: number, per: number, nper: number, pv: number, fv: number, type: number) => number) =>
-  (loan: CumulativeLoan): Answer => {
+  (written: CumulativeLoan): Answer => {
+    const loan = truncatedLoan(written);
     const periods = cumulativePeriods(loan);
     if (periods === null) return NUM_ERROR;
     return periods.reduce((sum, per) => sum + part(loan.rate, per, loan.nper, loan.pv, 0, loan.type), 0);
