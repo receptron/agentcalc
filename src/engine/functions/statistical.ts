@@ -127,9 +127,10 @@ const sumHandler = overNumbers((values) => values.reduce((sum, value) => sum + v
 // Multi-argument collection (#2360) feeding the empty-range error rule (#2501).
 const averageHandler = overNumbers(computeAverage);
 
-const maxHandler = overNumbers((values) => (values.length > 0 ? Math.max(...values) : 0));
+// A reduce, not Math.max(...values): spreading a large range overflows the call stack.
+const maxHandler = overNumbers((values) => (values.length > 0 ? values.reduce((top, value) => Math.max(top, value)) : 0));
 
-const minHandler = overNumbers((values) => (values.length > 0 ? Math.min(...values) : 0));
+const minHandler = overNumbers((values) => (values.length > 0 ? values.reduce((low, value) => Math.min(low, value)) : 0));
 
 // COUNT counts NUMBERS, so it cannot go through the lenient numeric collection
 // the other aggregates share: `toNumber("text")` is 0, which made COUNT("text")
