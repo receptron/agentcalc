@@ -1,0 +1,116 @@
+/**
+ * The rules behind FACT, FACTDOUBLE, COMBIN, PERMUT, GCD, LCM, QUOTIENT, MROUND, EVEN and ODD, as
+ * Excel applies them: arguments are truncated to integers where Excel truncates them, and a value
+ * outside the function's domain is #NUM! (a zero divisor #DIV/0!) rather than a plausible number.
+ */
+
+import { atExcelPrecision } from "../math-ops";
+import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+
+/** The integer part at Excel's 15 significant digits, as TRUNC takes it: 1.999999999999999 is 2. */
+const wholePart = (value: number): number => Math.trunc(atExcelPrecision(value));
+
+// The largest n whose n! is a finite double, as in Excel.
+const MAX_FACTORIAL_ARG = 170;
+
+// More factors than this, all but one at least 2, pass 2^1024 and overflow a double: the answer is
+// #NUM! without building them (FACTDOUBLE(9007199254740991) would allocate them all).
+const MAX_FINITE_FACTORS = 1100;
+
+/** from·(from+step)·…·to, or Infinity when there are too many factors to be finite. */
+function productOf(from: number, to: number, step: number): number {
+  const count = Math.max(0, Math.floor((to - from) / step) + 1);
+  if (count > MAX_FINITE_FACTORS) return Number.POSITIVE_INFINITY;
+  return Array.from({ length: count }, (_, i) => from + i * step).reduce((product, n) => product * n, 1);
+}
+
+/** FACT: n! of the truncated n; a negative n, or one too large for a double, is #NUM!. */
+export function factorial(value: number): number | SpreadsheetError {
+  const n = wholePart(value);
+  return n < 0 || n > MAX_FACTORIAL_ARG ? NUM_ERROR : productOf(1, n, 1);
+}
+
+/** FACTDOUBLE: n!! (n·(n−2)·…); -1 and 0 are 1, anything below -1 #NUM!. */
+export function doubleFactorial(value: number): number | SpreadsheetError {
+  const n = wholePart(value);
+  if (n < -1) return NUM_ERROR;
+  const product = productOf(n % 2 === 0 ? 2 : 1, n, 2);
+  return Number.isFinite(product) ? product : NUM_ERROR;
+}
+
+/** The truncated (n, k) of COMBIN / PERMUT, or #NUM! for a negative one or k past n. */
+const chooseArgs = (n: number, k: number): [number, number] | SpreadsheetError => {
+  const [whole, chosen] = [wholePart(n), wholePart(k)];
+  return whole < 0 || chosen < 0 || chosen > whole ? NUM_ERROR : [whole, chosen];
+};
+
+/** PERMUT: n!/(n−k)!, the ordered ways to choose k of n; Excel wants n ≥ 1 here, unlike COMBIN. */
+export function permutations(n: number, k: number): number | SpreadsheetError {
+  if (wholePart(n) <= 0) return NUM_ERROR;
+  const args = chooseArgs(n, k);
+  if (!Array.isArray(args)) return args;
+  const [whole, chosen] = args;
+  // Past 2^53, whole - 0 + 1 rounds back to whole and the empty product would read one factor.
+  if (chosen === 0) return 1;
+  const product = productOf(whole - chosen + 1, whole, 1);
+  return Number.isFinite(product) ? product : NUM_ERROR;
+}
+
+/** COMBIN: n!/(k!(n−k)!), built up one factor at a time so it stays exact while it can. */
+export function combinations(n: number, k: number): number | SpreadsheetError {
+  const args = chooseArgs(n, k);
+  if (!Array.isArray(args)) return args;
+  const [whole, chosen] = args;
+  const smaller = Math.min(chosen, whole - chosen);
+  // n ≥ 2·smaller, so the count is at least 2^smaller.
+  if (smaller > MAX_FINITE_FACTORS) return NUM_ERROR;
+  const count = Array.from({ length: smaller }, (_, i) => i + 1).reduce((so, i) => (so * (whole - smaller + i)) / i, 1);
+  return Number.isFinite(count) ? Math.round(count) : NUM_ERROR;
+}
+
+const gcdOfTwo = (a: number, b: number): number => (b === 0 ? a : gcdOfTwo(b, a % b));
+
+/** The truncated values of GCD / LCM, or #NUM! for a negative one or one past 2^53. */
+const wholeNonNegatives = (values: number[]): number[] | SpreadsheetError => {
+  const wholes = values.map(wholePart);
+  return wholes.some((n) => n < 0 || n > Number.MAX_SAFE_INTEGER) ? NUM_ERROR : wholes;
+};
+
+/** GCD: the greatest common divisor; all zeros (or none) is 0. */
+export function greatestCommonDivisor(values: number[]): number | SpreadsheetError {
+  const wholes = wholeNonNegatives(values);
+  return Array.isArray(wholes) ? wholes.reduce(gcdOfTwo, 0) : wholes;
+}
+
+/** LCM: the least common multiple; any zero makes it 0, as in Excel. */
+export function leastCommonMultiple(values: number[]): number | SpreadsheetError {
+  const wholes = wholeNonNegatives(values);
+  if (!Array.isArray(wholes)) return wholes;
+  if (wholes.includes(0)) return 0;
+  const multiple = wholes.reduce((so, n) => (so / gcdOfTwo(so, n)) * n, 1);
+  return multiple > Number.MAX_SAFE_INTEGER ? NUM_ERROR : multiple;
+}
+
+/** QUOTIENT: the integer part of the division. */
+export const quotient = (numerator: number, denominator: number): number | SpreadsheetError =>
+  denominator === 0 ? DIV_ZERO_ERROR : Math.trunc(atExcelPrecision(numerator / denominator));
+
+/** MROUND: the nearest multiple, a half away from zero; a zero multiple is 0, opposite signs #NUM!. */
+export function roundToMultiple(value: number, multiple: number): number | SpreadsheetError {
+  if (multiple === 0 || value === 0) return 0;
+  if (Math.sign(value) !== Math.sign(multiple)) return NUM_ERROR;
+  // The quotient as computed, not at 15 digits: Excel's own MROUND(6.05,0.1) is 6.0, the quotient
+  // landing just below the half (60.49999999999999).
+  const steps = Math.round(Math.abs(value) / Math.abs(multiple));
+  return Math.sign(value) * atExcelPrecision(steps * Math.abs(multiple));
+}
+
+/** EVEN: away from zero to the nearest even integer. */
+export const roundToEven = (value: number): number => Math.sign(value) * Math.ceil(atExcelPrecision(Math.abs(value) / 2)) * 2;
+
+/** ODD: away from zero to the nearest odd integer; 0 is 1. */
+export function roundToOdd(value: number): number {
+  const sign = value < 0 ? -1 : 1;
+  const up = Math.ceil(atExcelPrecision(Math.abs(value)));
+  return sign * (up % 2 === 1 ? up : up + 1);
+}

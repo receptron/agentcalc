@@ -1,0 +1,105 @@
+/**
+ * PRODUCT, SUMSQ, QUOTIENT, MROUND, EVEN, ODD, FACT, FACTDOUBLE, COMBIN, PERMUT, GCD, LCM and the
+ * trigonometric and hyperbolic functions. The rules live in integer-math.ts and trigonometry-math.ts.
+ */
+
+import { functionRegistry, type FunctionDefinition, type FunctionHandler } from "../registry";
+import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { overNumbers } from "./statistical";
+import { allRead, numberArg } from "./table-args";
+import {
+  combinations,
+  doubleFactorial,
+  factorial,
+  greatestCommonDivisor,
+  leastCommonMultiple,
+  permutations,
+  quotient,
+  roundToEven,
+  roundToMultiple,
+  roundToOdd,
+} from "./integer-math";
+import {
+  arcCosine,
+  hyperbolicCosine,
+  hyperbolicSine,
+  arcSine,
+  arcTangentOfPoint,
+  inverseHyperbolicCosine,
+  inverseHyperbolicTangent,
+  sqrtOfPiTimes,
+  toDegrees,
+  toRadians,
+} from "./trigonometry-math";
+
+const CATEGORY = "Mathematical";
+const MAX_AGGREGATE_ARGS = 255;
+
+type NumberRule = (...numbers: number[]) => number | SpreadsheetError;
+
+/** An answer past the largest double is Excel's #NUM!, never Infinity (QUOTIENT(1E308,1E-308)). */
+const finiteAnswer = (answer: number | SpreadsheetError): number | SpreadsheetError =>
+  typeof answer === "number" && !Number.isFinite(answer) ? NUM_ERROR : answer;
+
+/** A function of `arity` numbers: each argument read as a number, the first error answering. */
+const ofNumbers =
+  (arity: number, rule: NumberRule): FunctionHandler =>
+  (args, context) => {
+    const numbers = allRead(Array.from({ length: arity }, (_, index) => numberArg(args, context, index)));
+    return isSpreadsheetErrorValue(numbers) ? numbers : finiteAnswer(rule(...numbers));
+  };
+
+const fixed = (name: string, arity: number, rule: NumberRule, description: string, example: string): FunctionDefinition => ({
+  name,
+  handler: ofNumbers(arity, rule),
+  minArgs: arity,
+  maxArgs: arity,
+  description,
+  examples: [example],
+  category: CATEGORY,
+});
+
+const aggregate = (name: string, rule: (values: number[]) => number | SpreadsheetError, description: string, example: string): FunctionDefinition => ({
+  name,
+  handler: overNumbers((values) => finiteAnswer(rule(values))),
+  minArgs: 1,
+  maxArgs: MAX_AGGREGATE_ARGS,
+  description,
+  examples: [example],
+  category: CATEGORY,
+});
+
+// Excel's PRODUCT of no numbers at all is 0, not the empty product 1.
+const product = (values: number[]): number => (values.length === 0 ? 0 : values.reduce((so, value) => so * value, 1));
+const sumOfSquares = (values: number[]): number => values.reduce((so, value) => so + value * value, 0);
+
+[
+  aggregate("PRODUCT", product, "Multiplies all the numbers in its arguments", "PRODUCT(A1:A10)"),
+  aggregate("SUMSQ", sumOfSquares, "Returns the sum of the squares of the numbers", "SUMSQ(A1:A10)"),
+  aggregate("GCD", greatestCommonDivisor, "Returns the greatest common divisor of whole numbers", "GCD(24, 36)"),
+  aggregate("LCM", leastCommonMultiple, "Returns the least common multiple of whole numbers", "LCM(4, 6)"),
+  fixed("QUOTIENT", 2, quotient, "Returns the integer part of a division", "QUOTIENT(7, 2)"),
+  fixed("MROUND", 2, roundToMultiple, "Rounds a number to the nearest multiple", "MROUND(17, 5)"),
+  fixed("EVEN", 1, roundToEven, "Rounds a number away from zero to the nearest even integer", "EVEN(3.2)"),
+  fixed("ODD", 1, roundToOdd, "Rounds a number away from zero to the nearest odd integer", "ODD(2.5)"),
+  fixed("FACT", 1, factorial, "Returns the factorial of a number", "FACT(5)"),
+  fixed("FACTDOUBLE", 1, doubleFactorial, "Returns the double factorial of a number", "FACTDOUBLE(7)"),
+  fixed("COMBIN", 2, combinations, "Returns the number of combinations of k items out of n", "COMBIN(10, 3)"),
+  fixed("PERMUT", 2, permutations, "Returns the number of ordered arrangements of k items out of n", "PERMUT(10, 3)"),
+  fixed("SIN", 1, Math.sin, "Returns the sine of an angle in radians", "SIN(PI()/6)"),
+  fixed("COS", 1, Math.cos, "Returns the cosine of an angle in radians", "COS(0)"),
+  fixed("TAN", 1, Math.tan, "Returns the tangent of an angle in radians", "TAN(PI()/4)"),
+  fixed("ASIN", 1, arcSine, "Returns the arcsine, in radians", "ASIN(0.5)"),
+  fixed("ACOS", 1, arcCosine, "Returns the arccosine, in radians", "ACOS(0.5)"),
+  fixed("ATAN", 1, Math.atan, "Returns the arctangent, in radians", "ATAN(1)"),
+  fixed("ATAN2", 2, arcTangentOfPoint, "Returns the angle of the point (x, y), in radians", "ATAN2(1, 1)"),
+  fixed("SINH", 1, hyperbolicSine, "Returns the hyperbolic sine", "SINH(1)"),
+  fixed("COSH", 1, hyperbolicCosine, "Returns the hyperbolic cosine", "COSH(1)"),
+  fixed("TANH", 1, Math.tanh, "Returns the hyperbolic tangent", "TANH(1)"),
+  fixed("ASINH", 1, Math.asinh, "Returns the inverse hyperbolic sine", "ASINH(1)"),
+  fixed("ACOSH", 1, inverseHyperbolicCosine, "Returns the inverse hyperbolic cosine", "ACOSH(2)"),
+  fixed("ATANH", 1, inverseHyperbolicTangent, "Returns the inverse hyperbolic tangent", "ATANH(0.5)"),
+  fixed("RADIANS", 1, toRadians, "Converts degrees to radians", "RADIANS(180)"),
+  fixed("DEGREES", 1, toDegrees, "Converts radians to degrees", "DEGREES(PI())"),
+  fixed("SQRTPI", 1, sqrtOfPiTimes, "Returns the square root of a number times pi", "SQRTPI(2)"),
+].forEach((definition) => functionRegistry.register(definition));

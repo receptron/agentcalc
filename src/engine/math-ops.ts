@@ -18,7 +18,7 @@ const scale = (digits: number): number => Math.pow(DECIMAL_BASE, digits);
 // 100.49999999999999 in binary, which rounds the wrong way unless it is first
 // read back at that precision, as 100.5.
 const EXCEL_SIGNIFICANT_DIGITS = 15;
-const atExcelPrecision = (value: number): number => Number(value.toPrecision(EXCEL_SIGNIFICANT_DIGITS));
+export const atExcelPrecision = (value: number): number => Number(value.toPrecision(EXCEL_SIGNIFICANT_DIGITS));
 
 /** Round |value| at `digits` decimals with `step` (round, ceil or floor), keeping the sign.
  *  A value that is already a whole number of those units, or too large to scale, has
