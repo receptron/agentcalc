@@ -1,0 +1,176 @@
+// The text functions added in #216 — CHAR, CODE, UNICHAR, UNICODE, CLEAN, REPT, TEXTJOIN,
+// TEXTBEFORE, TEXTAFTER — were #NAME?. CHAR / CODE follow Windows-1252, as Excel for Windows does.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  MAX_TEXT_LENGTH,
+  characterOfCode,
+  characterOfCodePoint,
+  codeOfFirstCharacter,
+  codePointOfFirstCharacter,
+  repeated,
+  withoutControlCharacters,
+} from "../../src/engine/functions/text-characters-math.ts";
+import { joinedText, textBeside, type DelimiterSearch } from "../../src/engine/functions/text-delimiters-math.ts";
+import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+
+describe("characterOfCode / codeOfFirstCharacter (CHAR / CODE)", () => {
+  it("numbers ASCII and Latin-1 as Unicode does", () => {
+    assert.equal(characterOfCode(65), "A");
+    assert.equal(characterOfCode(65.9), "A");
+    assert.equal(characterOfCode(233), "é");
+    assert.equal(codeOfFirstCharacter("Apple"), 65);
+    assert.equal(codeOfFirstCharacter("é"), 233);
+  });
+
+  it("reads 128–159 by Windows-1252, both ways", () => {
+    assert.equal(characterOfCode(128), "€");
+    assert.equal(characterOfCode(150), "–");
+    assert.equal(codeOfFirstCharacter("€"), 128);
+    assert.equal(codeOfFirstCharacter("—"), 151);
+    Array.from({ length: 255 }, (_, i) => i + 1).forEach((code) => {
+      const char = characterOfCode(code);
+      assert.equal(typeof char === "string" ? codeOfFirstCharacter(char) : char, code, `CODE(CHAR(${code}))`);
+    });
+  });
+
+  it("is #VALUE! outside 1–255 or for empty text, and 63 for a character the table lacks", () => {
+    [0, 0.5, 256, -1, Number.NaN].forEach((code) => assert.equal(characterOfCode(code), VALUE_ERROR, String(code)));
+    assert.equal(codeOfFirstCharacter(""), VALUE_ERROR);
+    assert.equal(codeOfFirstCharacter("あ"), 63);
+    assert.equal(codeOfFirstCharacter("\u0080"), 63);
+  });
+});
+
+describe("characterOfCodePoint / codePointOfFirstCharacter (UNICHAR / UNICODE)", () => {
+  it("reads any code point, astral ones whole", () => {
+    assert.equal(characterOfCodePoint(9731), "☃");
+    assert.equal(characterOfCodePoint(0x1f600), "😀");
+    assert.equal(codePointOfFirstCharacter("😀x"), 0x1f600);
+    assert.equal(codePointOfFirstCharacter("€"), 8364);
+  });
+
+  it("is #VALUE! for 0, past U+10FFFF, or empty text, and #N/A for a surrogate", () => {
+    [0, 0x110000].forEach((point) => assert.equal(characterOfCodePoint(point), VALUE_ERROR, String(point)));
+    [0xd800, 0xdfff].forEach((point) => assert.equal(characterOfCodePoint(point), NA_ERROR, String(point)));
+    assert.equal(characterOfCodePoint(0xd7ff), "퟿");
+    assert.equal(codePointOfFirstCharacter(""), VALUE_ERROR);
+  });
+});
+
+describe("withoutControlCharacters / repeated (CLEAN / REPT)", () => {
+  it("drops 0–31 and keeps everything from the space on", () => {
+    assert.equal(withoutControlCharacters("a\nb\tc\u001fd e\u007f"), "abcd e\u007f");
+    assert.equal(withoutControlCharacters(""), "");
+  });
+
+  it("repeats a truncated count, up to a cell's length", () => {
+    assert.equal(repeated("ab", 2.9), "abab");
+    assert.equal(repeated("ab", 0), "");
+    assert.equal(repeated("a", MAX_TEXT_LENGTH).length, MAX_TEXT_LENGTH);
+    assert.equal(repeated("a", MAX_TEXT_LENGTH + 1), VALUE_ERROR);
+    assert.equal(repeated("a", -1), VALUE_ERROR);
+    assert.equal(repeated("", 1e308), "");
+  });
+});
+
+describe("joinedText (TEXTJOIN)", () => {
+  it("joins with the delimiters in turn, empty pieces kept or left out", () => {
+    assert.equal(joinedText([","], true, ["a", "", "c"]), "a,c");
+    assert.equal(joinedText([","], false, ["a", "", "c"]), "a,,c");
+    assert.equal(joinedText(["-", "+"], true, ["a", "b", "c", "d"]), "a-b+c-d");
+    assert.equal(joinedText([], true, ["a", "b"]), "ab");
+    assert.equal(joinedText([","], true, []), "");
+  });
+
+  it("is #VALUE! past a cell's length", () => {
+    assert.equal(joinedText([""], true, ["a".repeat(MAX_TEXT_LENGTH)]).length, MAX_TEXT_LENGTH);
+    assert.equal(joinedText([","], true, ["a".repeat(MAX_TEXT_LENGTH), "b"]), VALUE_ERROR);
+  });
+});
+
+describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
+  const search = (overrides: Partial<DelimiterSearch>): DelimiterSearch => ({
+    delimiters: [" "],
+    instance: 1,
+    ignoreCase: false,
+    matchEnd: false,
+    ...overrides,
+  });
+  const text = "Hello World Again";
+
+  it("picks the instance from the start or, negative, from the end", () => {
+    assert.equal(textBeside(text, search({}), "before"), "Hello");
+    assert.equal(textBeside(text, search({}), "after"), "World Again");
+    assert.equal(textBeside(text, search({ instance: 2 }), "after"), "Again");
+    assert.equal(textBeside(text, search({ instance: -1 }), "before"), "Hello World");
+    assert.equal(textBeside(text, search({ instance: -2 }), "after"), "World Again");
+  });
+
+  it("is #N/A, or if_not_found, when the instance is not there", () => {
+    assert.equal(textBeside(text, search({ instance: 3 }), "after"), NA_ERROR);
+    assert.equal(textBeside(text, search({ delimiters: ["x"] }), "before"), NA_ERROR);
+    assert.equal(textBeside(text, search({ delimiters: ["x"] }), "before", "none"), "none");
+  });
+
+  it("counts the end of the text as a delimiter with match_end", () => {
+    assert.equal(textBeside(text, search({ instance: 3, matchEnd: true }), "before"), text);
+    assert.equal(textBeside(text, search({ instance: 3, matchEnd: true }), "after"), "");
+    assert.equal(textBeside(text, search({ instance: -1, matchEnd: true }), "before"), text);
+    assert.equal(textBeside(text, search({ instance: -1, matchEnd: true }), "after"), "");
+    assert.equal(textBeside(text, search({ instance: -2, matchEnd: true }), "after"), "Again");
+  });
+
+  it("matches without case with match_mode 1, and takes the earliest of several delimiters", () => {
+    assert.equal(textBeside(text, search({ delimiters: ["world"] }), "after"), NA_ERROR);
+    assert.equal(textBeside(text, search({ delimiters: ["world"], ignoreCase: true }), "after"), " Again");
+    assert.equal(textBeside("a-b_c", search({ delimiters: ["_", "-"] }), "before"), "a");
+    assert.equal(textBeside("a-b_c", search({ delimiters: ["_", "-"], instance: 2 }), "after"), "c");
+  });
+
+  it("answers empty text for empty text", () => {
+    assert.equal(textBeside("", search({ delimiters: ["-"] }), "before"), "");
+    assert.equal(textBeside("", search({ delimiters: ["-"], instance: 0 }), "after"), "");
+  });
+
+  it("is #VALUE! for instance 0 or one past the text's length", () => {
+    assert.equal(textBeside(text, search({ instance: 0 }), "before"), VALUE_ERROR);
+    assert.equal(textBeside("ab", search({ instance: 3 }), "before"), VALUE_ERROR);
+  });
+
+  it("reads an empty delimiter at the start, or at the end counting back", () => {
+    assert.equal(textBeside("abc", search({ delimiters: [""] }), "before"), "");
+    assert.equal(textBeside("abc", search({ delimiters: [""] }), "after"), "abc");
+    assert.equal(textBeside("abc", search({ delimiters: [""], instance: -1 }), "before"), "abc");
+    assert.equal(textBeside("a-b", search({ delimiters: ["", "-"] }), "before"), "");
+    assert.equal(textBeside("a-b", search({ delimiters: ["-", ""] }), "after"), "a-b");
+  });
+});
+
+describe("the new text functions in a sheet", () => {
+  const rows = [["a", "", "c", 1, "=1/0", "x\ny"]];
+
+  it("read cells, blank ones as empty text", () => {
+    assert.equal(valueBelow(rows, '=TEXTJOIN(",",TRUE,A1:D1)'), "a,c,1");
+    assert.equal(valueBelow(rows, '=TEXTJOIN(",",FALSE,A1:D1)'), "a,,c,1");
+    assert.equal(valueBelow(rows, '=TEXTJOIN("",TRUE,{1,2;3,4})'), "1234");
+    assert.equal(valueBelow(rows, '=TEXTJOIN({"-","+"},TRUE,"a","b","c")'), "a-b+c");
+    assert.equal(valueBelow(rows, "=CLEAN(F1)"), "xy");
+    assert.equal(valueBelow(rows, "=REPT(A1,3)"), "aaa");
+    assert.equal(valueBelow(rows, '=TEXTBEFORE("a-b-c","-",-1)'), "a-b");
+    assert.equal(valueBelow(rows, '=TEXTAFTER("a-b-c","-",,,,"none")'), "b-c");
+    assert.equal(valueBelow(rows, '=TEXTBEFORE("a-b","-",1,2)'), "#VALUE!");
+    assert.equal(valueBelow(rows, '=TEXTAFTER("a-b","-",1,0,2)'), "#VALUE!");
+    assert.equal(valueBelow(rows, `=TEXTJOIN("",TRUE,${Array.from({ length: 252 }, () => '"1"').join(",")})`), "1".repeat(252));
+  });
+
+  it("answer an error argument with that error", () => {
+    assert.equal(valueBelow(rows, '=TEXTJOIN(",",TRUE,A1:E1)'), "#DIV/0!");
+    assert.equal(valueBelow(rows, '=TEXTBEFORE(E1,"x")'), "#DIV/0!");
+    assert.equal(valueBelow(rows, "=CODE(E1)"), "#DIV/0!");
+    assert.equal(valueBelow(rows, "=CHAR(E1)"), "#DIV/0!");
+    assert.equal(valueBelow(rows, '=REPT("a",E1)'), "#DIV/0!");
+  });
+});

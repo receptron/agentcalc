@@ -1,0 +1,141 @@
+/**
+ * CHAR, CODE, UNICHAR, UNICODE, CLEAN, REPT, TEXTJOIN, TEXTBEFORE and TEXTAFTER. The rules live in
+ * text-characters-math.ts and text-delimiters-math.ts; an error in an argument is the answer.
+ */
+
+import { cellsOf } from "../cellArray";
+import {
+  answersTable,
+  blankAwareRangeReader,
+  functionRegistry,
+  requiredArg,
+  toString,
+  type FunctionContext,
+  type FunctionDefinition,
+  type FunctionHandler,
+} from "../registry";
+import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { isSoleRangeReference } from "../spillCandidate";
+import type { CellValue, FormulaValue } from "../types";
+import { allRead, booleanArg, numberArg, optionalNumberArg, type Read } from "./table-args";
+import {
+  characterOfCode,
+  characterOfCodePoint,
+  codeOfFirstCharacter,
+  codePointOfFirstCharacter,
+  repeated,
+  withoutControlCharacters,
+} from "./text-characters-math";
+import { joinedText, textBeside, type DelimiterSearch } from "./text-delimiters-math";
+
+const CATEGORY = "Text";
+// Excel: the delimiter and ignore_empty, then up to 252 texts.
+const MAX_JOIN_ARGS = 254;
+
+const asText = (value: CellValue): Read<string> => (isSpreadsheetErrorValue(value) ? value : toString(value));
+
+/** A text argument; a reference to a blank cell is "" (evaluating it would read 0). */
+const textArg = (args: string[], context: FunctionContext, index: number): Read<string> => {
+  const arg = requiredArg(context, args, index).trim();
+  return context.isBlankReference?.(arg) ? "" : asText(context.evaluateFormula(arg));
+};
+
+/** Every cell an argument stands for, as text: a range's (a blank one ""), a table's, or its one value. */
+function textsOf(arg: string, context: FunctionContext): Read<string>[] {
+  const text = arg.trim();
+  if (isSoleRangeReference(text)) return blankAwareRangeReader(context)(text).map(asText);
+  if (answersTable(text) && context.evaluateValue) return cellsOf(context.evaluateValue(text)).map(asText);
+  return [context.isBlankReference?.(text) ? "" : asText(context.evaluateFormula(text))];
+}
+
+const ofText =
+  (rule: (text: string) => FormulaValue): FunctionHandler =>
+  (args, context) => {
+    const text = textArg(args, context, 0);
+    return isSpreadsheetErrorValue(text) ? text : rule(text);
+  };
+
+const ofNumber =
+  (rule: (value: number) => FormulaValue): FunctionHandler =>
+  (args, context) => {
+    const value = numberArg(args, context, 0);
+    return isSpreadsheetErrorValue(value) ? value : rule(value);
+  };
+
+const reptHandler: FunctionHandler = (args, context) => {
+  const text = textArg(args, context, 0);
+  if (isSpreadsheetErrorValue(text)) return text;
+  const times = numberArg(args, context, 1);
+  return isSpreadsheetErrorValue(times) ? times : repeated(text, times);
+};
+
+/** TEXTJOIN(delimiter, ignore_empty, text1, …). */
+const textJoinHandler: FunctionHandler = (args, context) => {
+  const delimiters = allRead(textsOf(requiredArg(context, args, 0), context));
+  if (isSpreadsheetErrorValue(delimiters)) return delimiters;
+  const ignoreEmpty = booleanArg(args, context, 1);
+  if (isSpreadsheetErrorValue(ignoreEmpty)) return ignoreEmpty;
+  const pieces = allRead(args.slice(2).flatMap((arg) => textsOf(arg, context)));
+  return isSpreadsheetErrorValue(pieces) ? pieces : joinedText(delimiters, ignoreEmpty, pieces);
+};
+
+/** match_mode and match_end take 0 or 1 only; anything else is #VALUE!. */
+const isFlag = (value: number): boolean => value === 0 || value === 1;
+
+/** The delimiters and the optional instance_num, match_mode and match_end of TEXTBEFORE / TEXTAFTER. */
+function delimiterSearch(args: string[], context: FunctionContext): Read<DelimiterSearch> {
+  const delimiters = allRead(textsOf(requiredArg(context, args, 1), context));
+  if (isSpreadsheetErrorValue(delimiters)) return delimiters;
+  const numbers = allRead([optionalNumberArg(args, context, 2, 1), optionalNumberArg(args, context, 3, 0), optionalNumberArg(args, context, 4, 0)]);
+  if (isSpreadsheetErrorValue(numbers)) return numbers;
+  const [instance = 1, matchMode = 0, matchEnd = 0] = numbers;
+  if (!isFlag(matchMode) || !isFlag(matchEnd)) return VALUE_ERROR;
+  return { delimiters, instance: Math.trunc(instance), ignoreCase: matchMode === 1, matchEnd: matchEnd === 1 };
+}
+
+/** The optional if_not_found: its value, or #N/A when it is left out. */
+const ifNotFoundArg = (args: string[], context: FunctionContext): Read<string> => ((args[5]?.trim() ?? "") === "" ? NA_ERROR : textArg(args, context, 5));
+
+/** TEXTBEFORE / TEXTAFTER(text, delimiter, [instance_num], [match_mode], [match_end], [if_not_found]). */
+const besideHandler =
+  (side: "before" | "after"): FunctionHandler =>
+  (args, context) => {
+    const text = textArg(args, context, 0);
+    if (isSpreadsheetErrorValue(text)) return text;
+    const search = delimiterSearch(args, context);
+    return isSpreadsheetErrorValue(search) ? search : textBeside(text, search, side, ifNotFoundArg(args, context));
+  };
+
+const definition = (name: string, handler: FunctionHandler, arity: [number, number], description: string, example: string): FunctionDefinition => ({
+  name,
+  handler,
+  minArgs: arity[0],
+  maxArgs: arity[1],
+  description,
+  examples: [example],
+  category: CATEGORY,
+});
+
+[
+  definition("CHAR", ofNumber(characterOfCode), [1, 1], "Returns the character with a code from 1 to 255 (Windows-1252)", "CHAR(65)"),
+  definition("CODE", ofText(codeOfFirstCharacter), [1, 1], "Returns the code (Windows-1252) of the first character", 'CODE("A")'),
+  definition("UNICHAR", ofNumber(characterOfCodePoint), [1, 1], "Returns the Unicode character with a code point", "UNICHAR(9731)"),
+  definition("UNICODE", ofText(codePointOfFirstCharacter), [1, 1], "Returns the Unicode code point of the first character", 'UNICODE("€")'),
+  definition("CLEAN", ofText(withoutControlCharacters), [1, 1], "Removes the control characters 0–31 from text", "CLEAN(A1)"),
+  definition("REPT", reptHandler, [2, 2], "Repeats text a number of times", 'REPT("-", 10)'),
+  definition("TEXTJOIN", textJoinHandler, [3, MAX_JOIN_ARGS], "Joins text with a delimiter, optionally skipping empty cells", 'TEXTJOIN(", ", TRUE, A1:A10)'),
+  definition(
+    "TEXTBEFORE",
+    besideHandler("before"),
+    [2, 6],
+    "Returns the text before a delimiter (a negative instance counts from the end)",
+    'TEXTBEFORE("a-b-c", "-")',
+  ),
+  definition(
+    "TEXTAFTER",
+    besideHandler("after"),
+    [2, 6],
+    "Returns the text after a delimiter (a negative instance counts from the end)",
+    'TEXTAFTER("a-b-c", "-", -1)',
+  ),
+].forEach((each) => functionRegistry.register(each));
