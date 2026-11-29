@@ -38,5 +38,6 @@ export const hyperbolicCosine = finiteOnly(Math.cosh);
 
 export const arcTangentOfPoint = (x: number, y: number): number | SpreadsheetError => (x === 0 && y === 0 ? DIV_ZERO_ERROR : Math.atan2(y, x));
 
-export const toRadians = (degrees: number): number => (degrees * Math.PI) / DEGREES_PER_HALF_TURN;
-export const toDegrees = (radians: number): number => (radians * DEGREES_PER_HALF_TURN) / Math.PI;
+// Divided first, so a value near the largest double does not overflow on the way.
+export const toRadians = (degrees: number): number => (degrees / DEGREES_PER_HALF_TURN) * Math.PI;
+export const toDegrees = (radians: number): number => (radians / Math.PI) * DEGREES_PER_HALF_TURN;

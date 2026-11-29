@@ -128,6 +128,8 @@ describe("trigonometry-math", () => {
     assert.equal(arcTangentOfPoint(0, 1), Math.PI / 2);
     assert.equal(toDegrees(Math.PI), 180);
     assert.equal(toRadians(180), Math.PI);
+    assert.ok(Math.abs(toRadians(1e308) / 1.74532925199433e306 - 1) < 1e-14);
+    assert.ok(Math.abs(toDegrees(1e306) / 5.72957795130823e307 - 1) < 1e-14);
   });
 
   it("is #NUM! just outside it, and ATAN2 of the origin #DIV/0!", () => {
