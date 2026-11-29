@@ -70,6 +70,15 @@ describe("AND / OR over a range", () => {
     assert.equal(valueBelow([[1, "=1/0"]], "=OR(A1:B1)"), "#DIV/0!");
   });
 
+  it("reads an array constant or a table a call answers the same way", () => {
+    assert.equal(valueBelow([[1]], "=AND({TRUE,FALSE})"), false);
+    assert.equal(valueBelow([[1]], "=OR({TRUE,FALSE})"), true);
+    assert.equal(valueBelow([[1]], '=AND({1,"x",TRUE})'), true);
+    assert.equal(valueBelow([[1, 0]], "=OR(A1:B1>0)"), true);
+    assert.equal(valueBelow([[1, 0]], "=AND(A1:B1>0)"), false);
+    assert.equal(valueBelow([[1, "=1/0"]], "=AND(A1:B1>0)"), "#DIV/0!");
+  });
+
   it("is #VALUE! when no range holds a value to read", () => {
     assert.equal(valueBelow([["x", ""]], "=AND(A1:B1)"), "#VALUE!");
     assert.equal(valueBelow([["x", ""]], "=OR(A1:B1,A1:B1)"), "#VALUE!");
