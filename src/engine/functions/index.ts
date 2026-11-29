@@ -34,6 +34,7 @@ import "./date-text";
 import "./day-count";
 import "./calendar";
 import "./subtotal";
+import "./aggregate";
 import "./information";
 // After every function it renames.
 import "./aliases";
