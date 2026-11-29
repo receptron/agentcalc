@@ -14,7 +14,7 @@ import {
   type FunctionHandler,
   type RangeGetter,
 } from "../registry";
-import { computeAverage, computeMedian, computeMode, sampleStdev, sampleVariance } from "./statistical-math";
+import { computeAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { holdsNumber, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
@@ -142,6 +142,14 @@ const countHandler: FunctionHandler = (args, context) => collectArgumentValues(a
 const medianHandler = overNumbers(computeMedian);
 
 const modeHandler = overNumbers(computeMode);
+
+// MODE.MULT answers a column, one mode per row.
+const modeMultHandler: FunctionHandler = (args, context) => {
+  const values = collectNumbersOrError(args, context);
+  if (!Array.isArray(values)) return values;
+  const modes = computeModes(values);
+  return Array.isArray(modes) ? modes.map((mode) => [mode]) : modes;
+};
 
 const stdevHandler = overNumbers(sampleStdev);
 
@@ -282,6 +290,17 @@ functionRegistry.register({
   description: "Returns the median (middle) value in a range",
   examples: ["MEDIAN(A1:A10)", "MEDIAN(B2:B20)"],
   category: "Statistical",
+});
+
+functionRegistry.register({
+  name: "MODE.MULT",
+  handler: modeMultHandler,
+  minArgs: 1,
+  maxArgs: MAX_AGGREGATE_ARGS,
+  description: "Returns every most frequently occurring value, as a column",
+  examples: ["MODE.MULT(A1:A10)"],
+  category: "Statistical",
+  spills: true,
 });
 
 functionRegistry.register({
