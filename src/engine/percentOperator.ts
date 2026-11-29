@@ -39,11 +39,18 @@ function openingBracketOf(text: string, closeIndex: number): number {
   return open ?? -1;
 }
 
+/** Where the quoted sheet name that closes at `closeIndex` opens: the nearest `'` before it that
+ *  is not one of a doubled `''`, the escape for a quote inside the name (`'O''Brien'`). */
+function openingQuoteOf(text: string, closeIndex: number): number {
+  const quote = text.lastIndexOf("'", closeIndex - 1);
+  return quote > 0 && text[quote - 1] === "'" ? openingQuoteOf(text, quote - 1) : quote;
+}
+
 /** Start of the name, reference or number that ends just before `end` — `'My Sheet'!A1` and
  *  `1E-3` included, whose quote and sign are not name characters. */
 function startOfNameBefore(text: string, end: number): number {
   const start = end - (NAME_RUN.exec(text.slice(0, end))?.[0].length ?? 0);
-  if (text[start] === "!" && text[start - 1] === "'") return text.lastIndexOf("'", start - 2);
+  if (text[start] === "!" && text[start - 1] === "'") return openingQuoteOf(text, start - 1);
   if (SIGNED_EXPONENT.test(text.slice(0, start))) return startOfNameBefore(text, start - 1);
   return start;
 }

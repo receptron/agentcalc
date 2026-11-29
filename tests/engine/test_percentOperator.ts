@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankedLiterals, percentAsDivision, percentOperandStart } from "../../src/engine/percentOperator.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 describe("percentAsDivision", () => {
   it("divides a number, a reference and a name by 100", () => {
@@ -25,6 +26,12 @@ describe("percentAsDivision", () => {
   it("divides a quoted sheet reference and a number in E notation whole", () => {
     assert.equal(percentAsDivision("'My Sheet'!A1%"), "('My Sheet'!A1/100)");
     assert.equal(percentAsDivision("1E-2%"), "(1E-2/100)");
+  });
+
+  it("divides a sheet reference whose name holds a doubled quote", () => {
+    assert.equal(percentAsDivision("'O''Brien'!A1%"), "('O''Brien'!A1/100)");
+    assert.equal(percentAsDivision("'a'''!A1%"), "('a'''!A1/100)");
+    assert.equal(percentAsDivision("'A'!A1+'B''s'!B1%"), "'A'!A1+('B''s'!B1/100)");
   });
 
   it("applies each % of a run in turn", () => {
@@ -103,5 +110,15 @@ describe("formulas with %", () => {
   it("keeps a % that is text", () => {
     assert.equal(formulaValue('="a%"'), "a%");
     assert.equal(formulaValue('=TEXT(0.5,"0%")'), "50%");
+  });
+});
+
+describe("% of a reference to another sheet", () => {
+  it("reads a sheet named with a quote", () => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+      { name: "S", data: [[{ v: "='O''Brien'!A1%" }]] },
+      { name: "O'Brien", data: [[{ v: 5 }]] },
+    ]);
+    assert.equal(sheet?.data[0]?.[0], 0.05);
   });
 });
