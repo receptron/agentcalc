@@ -1,5 +1,5 @@
 /**
- * Calendar rules for WEEKDAY, DAYS, EDATE, EOMONTH, WORKDAY and NETWORKDAYS, on
+ * Calendar rules for WEEKDAY, WEEKNUM, ISOWEEKNUM, DAYS, EDATE, EOMONTH, WORKDAY and NETWORKDAYS, on
  * Excel serial numbers. Pure, so each rule is tested without a sheet. A serial's
  * time of day is dropped first, as Excel does.
  *
@@ -22,7 +22,8 @@ export const LAST_SERIAL = 2958465;
 
 const wholeDay = (serial: number): number => Math.floor(serial);
 
-const inDateRange = (serial: number): boolean => Number.isFinite(serial) && serial >= 0 && serial <= LAST_SERIAL;
+// The day counts, not the time: noon on 9999-12-31 is still Excel's last date.
+const inDateRange = (serial: number): boolean => Number.isFinite(serial) && serial >= 0 && wholeDay(serial) <= LAST_SERIAL;
 
 /** The JS weekday (0 = Sunday) of a serial, by arithmetic rather than a Date. */
 const jsWeekday = (serial: number): number => (((wholeDay(serial) + WEEKDAY_OF_SERIAL_ZERO) % DAYS_PER_WEEK) + DAYS_PER_WEEK) % DAYS_PER_WEEK;
@@ -41,6 +42,36 @@ export function weekdayOf(serial: number, returnType = 1): number | SpreadsheetE
   const first = FIRST_DAY_BY_TYPE[returnType];
   if (first === undefined) return NUM_ERROR;
   return ((day - first + DAYS_PER_WEEK) % DAYS_PER_WEEK) + 1;
+}
+
+/** The serial of 1 January of `year`. */
+const firstOfYear = (year: number): number => dateToSerial(new Date(Date.UTC(year, 0, 1)));
+
+const ISO_RETURN_TYPE = 21;
+const MONDAY = 1;
+/** Days from a week's Monday to its Thursday: an ISO week belongs to the year its Thursday is in. */
+const MONDAY_TO_THURSDAY = 3;
+
+/** ISOWEEKNUM: the ISO 8601 week, weeks starting on Monday and week 1 holding the year's first
+ *  Thursday. A serial outside Excel's dates is #NUM!. */
+export function isoWeekNumberOf(serial: number): number | SpreadsheetError {
+  if (!inDateRange(serial)) return NUM_ERROR;
+  const daysSinceMonday = (jsWeekday(serial) - MONDAY + DAYS_PER_WEEK) % DAYS_PER_WEEK;
+  const thursday = wholeDay(serial) - daysSinceMonday + MONDAY_TO_THURSDAY;
+  const firstOfThursdaysYear = firstOfYear(serialToDate(thursday).getUTCFullYear());
+  return Math.floor((thursday - firstOfThursdaysYear) / DAYS_PER_WEEK) + 1;
+}
+
+/** WEEKNUM: the week of the year, week 1 holding 1 January and each week starting on the day the
+ *  return type names (WEEKDAY's types 1, 2 and 11–17); type 21 is the ISO week. Any other type, or
+ *  a serial outside Excel's dates, is #NUM!. */
+export function weekNumberOf(serial: number, returnType = 1): number | SpreadsheetError {
+  if (returnType === ISO_RETURN_TYPE) return isoWeekNumberOf(serial);
+  const weekStart = FIRST_DAY_BY_TYPE[returnType];
+  if (weekStart === undefined || !inDateRange(serial)) return NUM_ERROR;
+  const january1 = firstOfYear(serialToDate(serial).getUTCFullYear());
+  const daysBeforeJanuary1InItsWeek = (jsWeekday(january1) - weekStart + DAYS_PER_WEEK) % DAYS_PER_WEEK;
+  return Math.floor((wholeDay(serial) - january1 + daysBeforeJanuary1InItsWeek) / DAYS_PER_WEEK) + 1;
 }
 
 /** DAYS: whole days from `start` to `end`. */

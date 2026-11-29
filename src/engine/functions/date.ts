@@ -4,11 +4,13 @@
  * Serial 0 is 1899-12-30 on the real calendar, so 1900-01-01 is serial 2 (see date-utils.ts).
  */
 
-import { functionRegistry, requiredArg, toNumber, toString, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
 import { dateArgument } from "../dateText";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { computeDatedif } from "../datedif";
 import { dateToSerial, serialToDate } from "../date-utils";
+import { dateSerialOf, timeFractionOf } from "../dateTimeParts";
+import { numericHandler } from "./distribution-args";
 
 const nowHandler: FunctionHandler = () => {
   // Return current date and time as serial number
@@ -26,33 +28,9 @@ const todayHandler: FunctionHandler = () => {
   return dateToSerial(today);
 };
 
-const dateHandler: FunctionHandler = (args, context) => {
-  const year = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const month = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  const day = toNumber(context.evaluateFormula(requiredArg(context, args, 2)));
+const dateHandler = numericHandler(3, ([year = 0, month = 0, day = 0]) => dateSerialOf(year, month, day));
 
-  // JS Date constructor handles overflow (e.g. month 13 becomes Jan of next year)
-  // Month is 0-indexed in JS, 1-indexed in Excel
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return dateToSerial(date);
-};
-
-const timeHandler: FunctionHandler = (args, context) => {
-  const hour = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const minute = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  const second = toNumber(context.evaluateFormula(requiredArg(context, args, 2)));
-
-  // Time is a fraction of a day
-  // 1 hour = 1/24
-  // 1 minute = 1/(24*60)
-  // 1 second = 1/(24*60*60)
-
-  // Normalize inputs (e.g. 25 hours)
-  const totalSeconds = hour * 3600 + minute * 60 + second;
-  const secondsPerDay = 86400;
-
-  return (totalSeconds % secondsPerDay) / secondsPerDay;
-};
+const timeHandler = numericHandler(3, ([hour = 0, minute = 0, second = 0]) => timeFractionOf(hour, minute, second));
 
 // A date argument is read as Excel reads it: a date written as text (`2025-01`) is that date, and
 // other text is #VALUE!, not serial 0.
