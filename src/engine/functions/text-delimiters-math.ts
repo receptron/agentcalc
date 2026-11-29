@@ -75,6 +75,8 @@ export function textBeside(
   side: "before" | "after",
   ifNotFound: string | SpreadsheetError = NA_ERROR,
 ): string | SpreadsheetError {
+  // Excel answers empty text for empty text, before the delimiter or instance is looked at.
+  if (text === "") return "";
   const error = instanceError(text, search.instance);
   if (error) return error;
   const match = chosenMatch(text, search);

@@ -82,5 +82,6 @@ export const withoutControlCharacters = (text: string): string =>
 export function repeated(text: string, times: number): string | SpreadsheetError {
   const count = Math.trunc(times);
   if (!(count >= 0) || text.length * count > MAX_TEXT_LENGTH) return VALUE_ERROR;
-  return text.repeat(count);
+  // Empty text repeated any number of times is empty; String.repeat throws for a huge count.
+  return text === "" ? "" : text.repeat(count);
 }

@@ -71,6 +71,7 @@ describe("withoutControlCharacters / repeated (CLEAN / REPT)", () => {
     assert.equal(repeated("a", MAX_TEXT_LENGTH).length, MAX_TEXT_LENGTH);
     assert.equal(repeated("a", MAX_TEXT_LENGTH + 1), VALUE_ERROR);
     assert.equal(repeated("a", -1), VALUE_ERROR);
+    assert.equal(repeated("", 1e308), "");
   });
 });
 
@@ -124,6 +125,11 @@ describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
     assert.equal(textBeside(text, search({ delimiters: ["world"], ignoreCase: true }), "after"), " Again");
     assert.equal(textBeside("a-b_c", search({ delimiters: ["_", "-"] }), "before"), "a");
     assert.equal(textBeside("a-b_c", search({ delimiters: ["_", "-"], instance: 2 }), "after"), "c");
+  });
+
+  it("answers empty text for empty text", () => {
+    assert.equal(textBeside("", search({ delimiters: ["-"] }), "before"), "");
+    assert.equal(textBeside("", search({ delimiters: ["-"], instance: 0 }), "after"), "");
   });
 
   it("is #VALUE! for instance 0 or one past the text's length", () => {
