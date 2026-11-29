@@ -21,13 +21,32 @@ export function ignoredCells(ignore: number): { blanks: boolean; errors: boolean
   return { blanks: whole === IGNORE_BLANKS || whole === IGNORE_BOTH, errors: whole === IGNORE_ERRORS || whole === IGNORE_BOTH };
 }
 
-/** The cells of `table` in reading order, row by row or column by column. */
-const cellsInOrder = (table: CellArray, byColumn: boolean): CellValue[] =>
-  byColumn ? Array.from({ length: widthOf(table) }, (_, col) => table.map((row) => row[col] ?? "")).flat() : table.flat();
+interface PlacedCell {
+  value: CellValue;
+  row: number;
+  col: number;
+}
+
+/** The cells of `table` in reading order, row by row or column by column, with where each is. */
+function cellsInOrder(table: CellArray, byColumn: boolean): PlacedCell[] {
+  const rows = table.map((cells, row) => cells.map((value, col) => ({ value, row, col })));
+  if (!byColumn) return rows.flat();
+  return Array.from({ length: widthOf(table) }, (_, col) => rows.map((cells, row) => cells[col] ?? { value: "", row, col })).flat();
+}
+
+/** Whether the cell at `row`, `col` is blank: a reference's empty cell, never empty text. */
+export type BlankAt = (row: number, col: number) => boolean;
 
 /** TOCOL / TOROW's cells: in order, the ones `ignore` names left out; #CALC! when none is left. */
-export function vectorOf(table: CellArray, ignore: { blanks: boolean; errors: boolean }, byColumn: boolean): CellValue[] | SpreadsheetError {
-  const kept = cellsInOrder(table, byColumn).filter((cell) => !(ignore.blanks && cell === "") && !(ignore.errors && isSpreadsheetErrorValue(cell)));
+export function vectorOf(
+  table: CellArray,
+  ignore: { blanks: boolean; errors: boolean },
+  byColumn: boolean,
+  isBlankAt: BlankAt = () => false,
+): CellValue[] | SpreadsheetError {
+  const kept = cellsInOrder(table, byColumn)
+    .filter(({ value, row, col }) => !(ignore.blanks && isBlankAt(row, col)) && !(ignore.errors && isSpreadsheetErrorValue(value)))
+    .map(({ value }) => value);
   return kept.length === 0 ? CALC_ERROR : kept;
 }
 

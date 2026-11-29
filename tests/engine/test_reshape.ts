@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { expandTable, ignoredCells, vectorOf, wrapVector } from "../../src/engine/reshapeMath.ts";
 import { CALC_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { spilledBeside } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import type { CellArray } from "../../src/engine/types.ts";
 
@@ -32,11 +32,23 @@ describe("vectorOf", () => {
   it("reads row by row or column by column, leaving out what is ignored", () => {
     assert.deepEqual(vectorOf(table, keepAll, false), [1, "", 3, NA_ERROR, 5, 6]);
     assert.deepEqual(vectorOf(table, keepAll, true), [1, NA_ERROR, "", 5, 3, 6]);
-    assert.deepEqual(vectorOf(table, { blanks: true, errors: true }, false), [1, 3, 5, 6]);
+    assert.deepEqual(
+      vectorOf(table, { blanks: true, errors: true }, false, (row, col) => row === 0 && col === 1),
+      [1, 3, 5, 6],
+    );
+  });
+
+  it("leaves out only the cells said to be blank, never empty text as such", () => {
+    const blankAtSecond = (row: number, col: number): boolean => row === 0 && col === 1;
+    assert.deepEqual(vectorOf(table, { blanks: true, errors: false }, false, blankAtSecond), [1, 3, NA_ERROR, 5, 6]);
+    assert.deepEqual(vectorOf(table, { blanks: true, errors: false }, false), [1, "", 3, NA_ERROR, 5, 6]);
   });
 
   it("is #CALC! when nothing is left", () => {
-    assert.equal(vectorOf([[""]], { blanks: true, errors: false }, false), CALC_ERROR);
+    assert.equal(
+      vectorOf([[""]], { blanks: true, errors: false }, false, () => true),
+      CALC_ERROR,
+    );
   });
 });
 
@@ -107,6 +119,12 @@ describe("through the engine", () => {
       [4, 0, 6, 0],
       [0, 0, 0, 0],
     ]);
+  });
+
+  it("TOCOL keeps empty text when leaving blanks out: a formula's \"\" and an array's", () => {
+    assert.equal(formulaValue('=ROWS(TOCOL({"",1},1))'), 2);
+    assert.equal(valueBelow([[1], ['=""'], [""]], "=ROWS(TOCOL(A1:A3,1))"), 2);
+    assert.equal(valueBelow([[1], ['=""'], [""]], "=ROWS(TOCOL(A1:A3))"), 3);
   });
 
   it("answer the argument errors", () => {

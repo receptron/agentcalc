@@ -5,7 +5,9 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { expandTable, ignoredCells, vectorOf, wrapVector } from "../reshapeMath";
+import { expandTable, ignoredCells, vectorOf, wrapVector, type BlankAt } from "../reshapeMath";
+import { parseRangeBounds } from "../formulaRefs";
+import { indexToColumn } from "../parser";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
@@ -18,11 +20,19 @@ const KEEP_ALL = 0;
 const padArg = (args: string[], context: FunctionContext, index: number): CellValue =>
   (args[index]?.trim() ?? "") === "" ? NA_ERROR : context.evaluateFormula(requiredArg(context, args, index));
 
-/** A table argument whose blank cells stay blank (""), for leaving them out. */
-const blankAwareTable = (args: string[], context: FunctionContext, index: number): CellArray => {
+const SINGLE_CELL = /^(.*!)?(\$?[A-Za-z]+\$?\d+)$/;
+
+/** A table argument with which of its cells are blank: a reference's empty cells (read as "" and
+ *  holding no formula, so a formula's "" is text), none in an array or a call's table. */
+function tableWithBlanks(args: string[], context: FunctionContext, index: number): { table: CellArray; isBlankAt: BlankAt } {
   const arg = requiredArg(context, args, index).trim();
-  return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
-};
+  const [, sheet = "", cell] = SINGLE_CELL.exec(arg) ?? [];
+  const bounds = isSoleReference(arg) && context.getRangeGrid ? parseRangeBounds(cell === undefined ? arg : `${sheet}${cell}:${cell}`) : null;
+  if (bounds === null || !context.getRangeGrid) return { table: tableArg(args, context, index), isBlankAt: () => false };
+  const table = context.getRangeGrid(arg);
+  const refAt = (row: number, col: number): string => `${bounds.sheetPrefix}${indexToColumn(bounds.startCol + col)}${bounds.startRow + row}`;
+  return { table, isBlankAt: (row, col) => table[row]?.[col] === "" && (context.cellFormula?.(refAt(row, col)) ?? null) === null };
+}
 
 const vectorHandler =
   (asColumn: boolean): FunctionHandler =>
@@ -33,7 +43,8 @@ const vectorHandler =
     if (ignore === null) return VALUE_ERROR;
     const byColumn = booleanArg(args, context, 2);
     if (typeof byColumn !== "boolean") return byColumn;
-    const cells = vectorOf(ignore.blanks ? blankAwareTable(args, context, 0) : tableArg(args, context, 0), ignore, byColumn);
+    const { table, isBlankAt } = ignore.blanks ? tableWithBlanks(args, context, 0) : { table: tableArg(args, context, 0), isBlankAt: () => false };
+    const cells = vectorOf(table, ignore, byColumn, isBlankAt);
     if (!Array.isArray(cells)) return cells;
     return asColumn ? cells.map((cell) => [cell]) : [cells];
   };
