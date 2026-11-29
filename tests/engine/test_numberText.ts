@@ -22,6 +22,13 @@ describe("fixedText", () => {
     assert.equal(fixedText(1.005, 2, false), "1.01");
     assert.equal(fixedText(1, 128, false), VALUE_ERROR);
   });
+
+  it("writes up to 127 decimals and numbers from 1e21 in full", () => {
+    assert.equal(fixedText(1, 101, false), `1.${"0".repeat(101)}`);
+    assert.equal(fixedText(1, 127, true), `1.${"0".repeat(127)}`);
+    assert.equal(fixedText(1e21, 2, false), "1,000,000,000,000,000,000,000.00");
+    assert.equal(dollarText(-1e21, 0), "($1,000,000,000,000,000,000,000)");
+  });
 });
 
 describe("dollarText", () => {
@@ -53,6 +60,7 @@ describe("numberValueOf", () => {
     assert.equal(numberValueOf("1.2,3", ".", ","), VALUE_ERROR);
     assert.equal(numberValueOf("x", ".", ","), VALUE_ERROR);
     assert.equal(numberValueOf("%", ".", ","), VALUE_ERROR);
+    assert.equal(numberValueOf("1e309", ".", ","), VALUE_ERROR);
   });
 });
 
@@ -89,7 +97,9 @@ describe(`FIXED read back (seed ${baseSeed})`, () => {
       assert.equal(typeof text, "string");
       const back = numberValueOf(String(text), ".", ",");
       assert.equal(back, Number(Number(back).toFixed(decimals)), `seed ${baseSeed}: ${number} → ${String(text)}`);
-      assert.ok(Math.abs(Number(back) - number) <= 0.5 * 10 ** -decimals + 1e-9, `seed ${baseSeed}: ${number} → ${String(text)}`);
+      // FIXED rounds the number as Excel holds it, to 15 significant digits, so allow that much more.
+      const excelPrecision = Math.abs(number) * 1e-14;
+      assert.ok(Math.abs(Number(back) - number) <= 0.5 * 10 ** -decimals + excelPrecision, `seed ${baseSeed}: ${number} → ${String(text)}`);
     });
   });
 });

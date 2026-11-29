@@ -7,6 +7,9 @@ import { roundTo } from "./math-ops";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const MAX_DECIMALS = 127;
+// Number#toFixed takes at most 100 digits, and writes 1e21 and above in exponent form.
+const TO_FIXED_DIGITS = 100;
+const TO_FIXED_LIMIT = 1e21;
 const THOUSANDS = /\B(?=(\d{3})+(?!\d))/g;
 const PERCENT_SCALE = 100;
 const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -17,10 +20,18 @@ export function fixedText(number: number, decimals: number, noCommas: boolean): 
   const places = Math.trunc(decimals);
   if (places > MAX_DECIMALS) return VALUE_ERROR;
   const rounded = roundTo(number, places);
-  const [whole = "", fraction] = Math.abs(rounded).toFixed(Math.max(places, 0)).split(".");
+  const [whole, fraction] = decimalParts(Math.abs(rounded), Math.max(places, 0));
   const grouped = noCommas ? whole : whole.replace(THOUSANDS, ",");
   const sign = rounded < 0 ? "-" : "";
   return fraction === undefined ? `${sign}${grouped}` : `${sign}${grouped}.${fraction}`;
+}
+
+/** The whole and fraction digits of a non-negative `value` written with `places` decimals; past
+ *  what toFixed writes, the whole part comes from a BigInt and the extra decimals are zeros. */
+function decimalParts(value: number, places: number): [string, string | undefined] {
+  const written = value < TO_FIXED_LIMIT ? value.toFixed(Math.min(places, TO_FIXED_DIGITS)) : BigInt(Math.round(value)).toString();
+  const [whole = "", fraction = ""] = written.split(".");
+  return [whole, places === 0 ? undefined : fraction.padEnd(places, "0")];
 }
 
 /** DOLLAR: FIXED with commas and a dollar sign, a negative amount in parentheses. */
@@ -48,5 +59,6 @@ export function numberValueOf(text: string, decimalSeparator: string, groupSepar
   const [wholePart = "", fractionPart, ...extra] = body.split(decimal);
   if (extra.length > 0 || (fractionPart ?? "").includes(group)) return VALUE_ERROR;
   const plain = fractionPart === undefined ? wholePart.split(group).join("") : `${wholePart.split(group).join("")}.${fractionPart}`;
-  return PLAIN_NUMBER.test(plain) ? Number(plain) / PERCENT_SCALE ** percents : VALUE_ERROR;
+  const value = PLAIN_NUMBER.test(plain) ? Number(plain) / PERCENT_SCALE ** percents : NaN;
+  return Number.isFinite(value) ? value : VALUE_ERROR;
 }
