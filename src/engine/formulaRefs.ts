@@ -134,34 +134,32 @@ export function parseRangeBounds(range: string): RangeBounds | null {
   return { sheetPrefix, startCol: start.col, startRow: start.rowNumber, endCol: end.col, endRow: end.rowNumber };
 }
 
-// Excel's `0` row/column index selects the entire row/column. This scalar engine
-// returns a single cell, so `0` is representable only when that dimension is one
-// line long; otherwise it is out of range.
+// Excel's `0` row/column index selects the entire row/column.
 const WHOLE_LINE_INDEX = 0;
 const FIRST_INDEX = 1;
 
-// Map a 1-based INDEX position onto a 0-based offset within a `size`-long line,
-// truncating toward zero as Excel does. Returns null when the position falls
-// outside the line — including a `0` (whole-line) request the scalar engine
-// cannot collapse to one cell. Callers turn null into #REF!.
-function lineOffset(position: number, size: number): number | null {
+// The 0-based offsets a 1-based INDEX position picks within a `size`-long line, truncating
+// toward zero as Excel does: one offset, every offset for `0`, or null (→ #REF!) outside.
+function lineOffsets(position: number, size: number): number[] | null {
   const index = Math.trunc(position);
   if (!Number.isFinite(index)) return null;
-  if (index === WHOLE_LINE_INDEX) return size === 1 ? 0 : null;
+  if (index === WHOLE_LINE_INDEX) return Array.from({ length: size }, (_, offset) => offset);
   if (index < FIRST_INDEX || index > size) return null;
-  return index - FIRST_INDEX;
+  return [index - FIRST_INDEX];
 }
 
-// Resolve INDEX(range, rowNum, colNum)'s 1-based position to an absolute cell
-// within the range, or null (→ #REF!) when it falls outside. The former handler
-// computed the target with no bounds check, so an out-of-range index silently
-// read a cell outside the range (#2390: `INDEX(A1:A3,5)` read A5, `INDEX(A2:B5,
-// 0,1)` read A1). Returned column is 0-based; row is 1-based (A1 notation).
-export function resolveIndexTarget(bounds: RangeBounds, rowNum: number, colNum: number): { colIndex: number; row: number } | null {
-  const rowOffset = lineOffset(rowNum, bounds.endRow - bounds.startRow + 1);
-  const colOffset = lineOffset(colNum, bounds.endCol - bounds.startCol + 1);
-  if (rowOffset === null || colOffset === null) return null;
-  return { colIndex: bounds.startCol + colOffset, row: bounds.startRow + rowOffset };
+/** The cells INDEX(range, rowNum, colNum) picks: absolute rows (1-based) and column indexes
+ *  (0-based), several of one when a position is `0`; null (→ #REF!) when either falls outside. */
+export interface IndexArea {
+  rows: number[];
+  colIndexes: number[];
+}
+
+export function resolveIndexArea(bounds: RangeBounds, rowNum: number, colNum: number): IndexArea | null {
+  const rowOffsets = lineOffsets(rowNum, bounds.endRow - bounds.startRow + 1);
+  const colOffsets = lineOffsets(colNum, bounds.endCol - bounds.startCol + 1);
+  if (rowOffsets === null || colOffsets === null) return null;
+  return { rows: rowOffsets.map((offset) => bounds.startRow + offset), colIndexes: colOffsets.map((offset) => bounds.startCol + offset) };
 }
 
 // VLOOKUP's col_index_num / HLOOKUP's row_index_num as a 0-based offset inside

@@ -127,8 +127,8 @@ describe("INDEX — bounds (#2390)", () => {
     assert.equal(evalInSheet(grid, "=INDEX(A1:A3, 5)"), "#REF!");
   });
 
-  it("returns #REF! for row 0 on a multi-row range (was reading A1 above the range)", () => {
-    assert.equal(evalInSheet(grid, "=INDEX(A2:B3, 0, 1)"), "#REF!");
+  it("answers the whole column for row 0, never A1 above the range", () => {
+    assert.equal(evalInSheet(grid, "=SUM(INDEX(A2:B3, 0, 1))"), 50); // A2 + A3
   });
 });
 
