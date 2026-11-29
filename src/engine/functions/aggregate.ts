@@ -4,7 +4,8 @@
  * the references cut around the cells left out, 14–19 the numbers left as an array, with k.
  */
 
-import { cellsOf } from "../cellArray";
+import { cellsOf, isCellArray } from "../cellArray";
+import { renderOperand } from "../expressionText";
 import { aggregateFunctionName, aggregateOptions, isNestedTotalFormula, takesArrayAndK, type AggregateOptions } from "../aggregateOptions";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
@@ -40,7 +41,8 @@ const K_INDEX = LEADING_ARGS + 1;
 /** LARGE … QUARTILE.EXC over the numbers left, with k: k is required (#VALUE! without it), and its
  *  error, then the first error kept in the array, is the answer. */
 function overArray(name: string, args: string[], context: FunctionContext, options: AggregateOptions): FormulaValue {
-  if (args.length <= K_INDEX) return VALUE_ERROR;
+  // The array form takes exactly an array and k.
+  if (args.length !== K_INDEX + 1) return VALUE_ERROR;
   const k = numberArg(args, context, K_INDEX);
   if (isSpreadsheetErrorValue(k)) return k;
   const values = arrayValues(requiredArg(context, args, LEADING_ARGS), context, skipper(options, context), options);
@@ -52,10 +54,26 @@ function overArray(name: string, args: string[], context: FunctionContext, optio
   return func ? func.handler([`{${numbers.join(",")}}`, String(k)], { ...context, functionName: name }) : VALUE_ERROR;
 }
 
-/** Functions 1–13 over the references cut around the cells left out. */
+/** An element of an array constant standing for `value`. */
+const constantElement = (value: CellValue): string => (typeof value === "boolean" ? String(value).toUpperCase() : renderOperand(value));
+
+/** A calculated argument (`A1:A3*2`) with its errors gone, as an array constant; as written when
+ *  the options keep errors or it answers no table. */
+function withoutErrors(arg: string, context: FunctionContext, options: AggregateOptions): string[] {
+  if (!options.skipErrors || !context.evaluateValue) return [arg];
+  const value = context.evaluateValue(arg);
+  if (!isCellArray(value)) return isSpreadsheetErrorValue(value) ? [] : [arg];
+  const kept = cellsOf(value).filter((cell) => !isSpreadsheetErrorValue(cell));
+  return kept.length === 0 ? [] : [`{${kept.map(constantElement).join(",")}}`];
+}
+
+/** Functions 1–13 over the references cut around the cells left out, and calculated arguments
+ *  with their errors gone. */
 function overReferences(name: string, args: string[], context: FunctionContext, options: AggregateOptions): FormulaValue {
   const isSkipped = skipper(options, context);
-  const refs = args.slice(LEADING_ARGS).flatMap((arg) => (isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : [arg]));
+  const refs = args
+    .slice(LEADING_ARGS)
+    .flatMap((arg) => (isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : withoutErrors(arg, context, options)));
   const func = functionRegistry.get(name);
   if (!func) return VALUE_ERROR;
   return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });

@@ -79,6 +79,14 @@ describe("AGGREGATE in a sheet", () => {
     assert.deepEqual(answers(["=AGGREGATE(14,4,A1:A6,1)"]), ["#DIV/0!"]);
   });
 
+  it("leaves errors out of a calculated array in the reference form too", () => {
+    assert.deepEqual(answers(["=AGGREGATE(9,6,A1:A3*2)", "=AGGREGATE(2,6,A1:A3*2)", "=AGGREGATE(9,4,A1:A3*2)"]), [60, 2, "#DIV/0!"]);
+  });
+
+  it("takes exactly an array and k in the array form", () => {
+    assert.deepEqual(answers(["=AGGREGATE(14,6,A1:A3,1,2)"]), ["#VALUE!"]);
+  });
+
   it("needs k in the array form, and answers its error first", () => {
     assert.deepEqual(answers(["=AGGREGATE(14,6,A1:A3)", "=AGGREGATE(14,6,A2,1/0)", "=AGGREGATE(14,6,A2,1)"]), ["#VALUE!", "#DIV/0!", "#NUM!"]);
   });
