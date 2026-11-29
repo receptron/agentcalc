@@ -57,6 +57,8 @@ describe("doubleDecliningBalance", () => {
     assert.equal(doubleDecliningBalance(1000, 100, 5, 6), NUM_ERROR);
     assert.equal(doubleDecliningBalance(1000, 100, 5, 0), NUM_ERROR);
     assert.equal(doubleDecliningBalance(1000, 100, 5, 1, 0), NUM_ERROR);
+    assert.equal(doubleDecliningBalance(0, 0, 10, 1), NUM_ERROR);
+    assert.equal(doubleDecliningBalance(1000, 0, 10, 1), 200);
   });
 });
 
