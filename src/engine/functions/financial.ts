@@ -9,12 +9,16 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { computeFv, computePmt, computeIpmt, computePpmt, computePv, computeNper, computeRate, computeNpv, computeIrr } from "../financial-math";
 
 // The annuity functions all read some mandatory numeric operands followed by
-// optional ones with defaults, evaluated left to right. An error argument is the
-// answer, and text that is no number is #VALUE!; both used to read as 0.
+// optional ones with defaults, evaluated left to right. An argument left empty
+// (`PMT(0.1,10,100,,1)`) is its default, 0 for a required one; an error argument
+// is the answer, and text that is no number is #VALUE!.
 const readNumericArgs = (args: string[], context: FunctionContext, requiredCount: number, optionalDefaults: number[]): number[] | SpreadsheetError => {
-  const readAt = (index: number) => toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
-  const required = Array.from({ length: requiredCount }, (_, index) => readAt(index));
-  const optional = optionalDefaults.map((fallback, offset) => (args.length > requiredCount + offset ? readAt(requiredCount + offset) : fallback));
+  const readAt = (index: number, fallback: number) => {
+    const written = args[index]?.trim() ?? "";
+    return written === "" ? fallback : toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
+  };
+  const required = Array.from({ length: requiredCount }, (_, index) => readAt(index, 0));
+  const optional = optionalDefaults.map((fallback, offset) => readAt(requiredCount + offset, fallback));
   const values = [...required, ...optional];
   return values.find(isSpreadsheetErrorValue) ?? values.filter((value): value is number => typeof value === "number");
 };

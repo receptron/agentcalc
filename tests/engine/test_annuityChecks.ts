@@ -56,6 +56,12 @@ describe("the annuity functions and NPV through the engine", () => {
     assert.equal(formulaValue("=PV(0.1,10,-100,0,-3)"), formulaValue("=PV(0.1,10,-100,0,1)"));
   });
 
+  it("read an argument left empty as its default", () => {
+    assert.equal(formulaValue("=PMT(0.1,10,100,,1)"), formulaValue("=PMT(0.1,10,100,0,1)"));
+    assert.equal(formulaValue("=RATE(10,-100,1000,,,0.05)"), formulaValue("=RATE(10,-100,1000,0,0,0.05)"));
+    assert.equal(formulaValue("=PMT(0.1,,100)"), "#DIV/0!");
+  });
+
   it("answer an argument's error, and #VALUE! for text that is no number", () => {
     assert.equal(formulaValue("=PMT(0.1,10,1/0)"), "#DIV/0!");
     assert.equal(formulaValue('=PMT(0.1,10,"x")'), "#VALUE!");
