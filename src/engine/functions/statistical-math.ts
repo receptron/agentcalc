@@ -48,6 +48,19 @@ function middleValues(sorted: number[]): number[] {
  * is a silent wrong answer. Ties resolve to the value that appears first, which
  * Map insertion order preserves.
  */
+const MODE_REPEAT_THRESHOLD = 2;
+
+/** MODE.MULT: every value that occurs most often, at least twice, in the order each first occurs;
+ *  #N/A when no value repeats. */
+export function computeModes(values: number[]): number[] | SpreadsheetError {
+  const frequency = new Map<number, number>();
+  values.forEach((value) => frequency.set(value, (frequency.get(value) ?? 0) + 1));
+  // A reduce, not Math.max(...): spreading a large range's counts overflows the call stack.
+  const topFrequency = [...frequency.values()].reduce((top, count) => Math.max(top, count), 0);
+  if (topFrequency < MODE_REPEAT_THRESHOLD) return NA_ERROR;
+  return [...frequency.entries()].filter(([, count]) => count === topFrequency).map(([value]) => value);
+}
+
 export function computeMode(values: number[]): number | SpreadsheetError {
   const frequency = new Map<number, number>();
   for (const value of values) {
@@ -63,8 +76,7 @@ export function computeMode(values: number[]): number | SpreadsheetError {
     }
   }
 
-  const REPEAT_THRESHOLD = 2;
-  return topFrequency >= REPEAT_THRESHOLD ? mode : NA_ERROR;
+  return topFrequency >= MODE_REPEAT_THRESHOLD ? mode : NA_ERROR;
 }
 
 /** Sample size below which a sample variance/stdev is undefined. */
