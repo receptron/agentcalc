@@ -72,6 +72,7 @@ describe("the annuity functions and NPV through the engine", () => {
     assert.equal(formulaValue('=NPV(0.1,"x",100)'), formulaValue("=NPV(0.1,100)"));
     assert.equal(formulaValue("=NPV(0.1,TRUE,100)"), formulaValue("=NPV(0.1,100)"));
     assert.equal(formulaValue("=NPV(0.1,NA(),100)"), formulaValue("=NPV(0.1,100)"));
+    assert.equal(formulaValue("=NPV(0.1,1/0,100)"), formulaValue("=NPV(0.1,100)"));
   });
 
   it("answer as before for ordinary arguments", () => {

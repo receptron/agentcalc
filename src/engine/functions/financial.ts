@@ -5,6 +5,7 @@
 import { functionRegistry, answersTable, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { annuityAnswer, paymentTiming, periodInRange } from "../annuityChecks";
 import { toScalarNumber } from "../numericCoercion";
+import { isFormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { computeFv, computePmt, computeIpmt, computePpmt, computePv, computeNper, computeRate, computeNpv, computeIrr } from "../financial-math";
 
@@ -148,11 +149,19 @@ const ppmtHandler: FunctionHandler = makePeriodicComponentHandler(computePpmt);
 // A value written directly counts only when it is a number: Microsoft's NPV page ignores logical
 // values, text (even of a number) and error values among the arguments.
 const collectCashFlows = (valueArgs: string[], context: FunctionContext): number[] =>
-  valueArgs.flatMap((arg) =>
-    arg.includes(":") || answersTable(arg)
-      ? context.getRangeValues(arg).map(toNumber)
-      : [context.evaluateFormula(arg)].filter((value): value is number => typeof value === "number"),
-  );
+  valueArgs.flatMap((arg) => (arg.includes(":") || answersTable(arg) ? context.getRangeValues(arg).map(toNumber) : directCashFlow(arg, context)));
+
+/** A value written directly, as a cash flow or none: a calculation that fails (`1/0`) is an error
+ *  value too, and is left out like one. */
+function directCashFlow(arg: string, context: FunctionContext): number[] {
+  try {
+    const value = context.evaluateFormula(arg);
+    return typeof value === "number" ? [value] : [];
+  } catch (failure) {
+    if (isFormulaError(failure)) return [];
+    throw failure;
+  }
+}
 
 const npvHandler: FunctionHandler = (args, context) => {
   const rate = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)));
