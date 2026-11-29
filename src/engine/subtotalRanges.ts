@@ -5,6 +5,7 @@
  */
 
 import { parseRangeBounds } from "./formulaRefs";
+import { splitSheetReference } from "./sheetReference";
 import { indexToColumn } from "./parser";
 import { DIV_ZERO_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
@@ -45,6 +46,15 @@ const SUBTOTAL_FORMULA = /^=\s*SUBTOTAL\s*\(/i;
 
 /** Whether a cell's formula (null for none) is a SUBTOTAL that SUBTOTAL leaves out. */
 export const isSubtotalFormula = (formula: string | null): boolean => formula !== null && SUBTOTAL_FORMULA.test(formula);
+
+/** Whether `ref` (`A1`, `$A$1`, `Data!A1`) names the cell at 0-based `row` and `col` of `sheet`. A
+ *  SUBTOTAL never skips its own cell: reading it is how a circular reference is caught. */
+export function namesCell(ref: string, sheet: string | undefined, row: number, col: number): boolean {
+  const qualified = splitSheetReference(ref);
+  if (qualified !== null && qualified.sheetName !== sheet) return false;
+  const cell = (qualified?.ref ?? ref).replace(/\$/g, "").toUpperCase();
+  return cell === `${indexToColumn(col)}${row + 1}`;
+}
 
 const SINGLE_CELL = /^(.*!)?(\$?[A-Za-z]+\$?\d+)$/;
 const asRange = (ref: string): string => {

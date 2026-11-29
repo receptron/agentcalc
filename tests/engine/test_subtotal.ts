@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answerOverNothing, isSubtotalFormula, rangesWithout, subtotalFunctionName } from "../../src/engine/subtotalRanges.ts";
+import { answerOverNothing, isSubtotalFormula, namesCell, rangesWithout, subtotalFunctionName } from "../../src/engine/subtotalRanges.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -45,6 +45,20 @@ describe("rangesWithout", () => {
   });
 });
 
+describe("namesCell", () => {
+  it("names a cell on this sheet, with or without $ or its sheet's name", () => {
+    assert.equal(namesCell("A1", "S", 0, 0), true);
+    assert.equal(namesCell("$b$3", "S", 2, 1), true);
+    assert.equal(namesCell("S!B3", "S", 2, 1), true);
+    assert.equal(namesCell("'My Sheet'!B3", "My Sheet", 2, 1), true);
+  });
+
+  it("does not name another cell or a cell on another sheet", () => {
+    assert.equal(namesCell("A2", "S", 0, 0), false);
+    assert.equal(namesCell("Data!A1", "S", 0, 0), false);
+  });
+});
+
 describe("isSubtotalFormula and answerOverNothing", () => {
   it("tells a SUBTOTAL formula, in any case and spacing", () => {
     assert.equal(isSubtotalFormula("=SUBTOTAL(9,A1:A2)"), true);
@@ -83,6 +97,14 @@ describe("SUBTOTAL in a sheet", () => {
   it("answers over no values, a bad function number, and several references", () => {
     const answers = columnA([{ name: "S", data: [...table, "=SUBTOTAL(9,A3)", "=SUBTOTAL(1,A3)", "=SUBTOTAL(12,A1:A6)", "=SUBTOTAL(9,A1:A2,A4)"] }]);
     assert.deepEqual(answers.slice(6), [0, "#DIV/0!", "#VALUE!", 60]);
+  });
+
+  it("reads its own cell, so a reference to itself is circular", () => {
+    const calculated = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: "=SUBTOTAL(9,A1:A2)" }], [{ v: 5 }]] });
+    assert.equal(
+      calculated.errors.some((error) => error.type === "circular"),
+      true,
+    );
   });
 
   it("skips a SUBTOTAL on another sheet", () => {
