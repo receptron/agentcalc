@@ -7,6 +7,9 @@
 import { atExcelPrecision } from "../math-ops";
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
+/** The integer part at Excel's 15 significant digits, as TRUNC takes it: 1.999999999999999 is 2. */
+const wholePart = (value: number): number => Math.trunc(atExcelPrecision(value));
+
 // The largest n whose n! is a finite double, as in Excel.
 const MAX_FACTORIAL_ARG = 170;
 
@@ -23,13 +26,13 @@ function productOf(from: number, to: number, step: number): number {
 
 /** FACT: n! of the truncated n; a negative n, or one too large for a double, is #NUM!. */
 export function factorial(value: number): number | SpreadsheetError {
-  const n = Math.trunc(value);
+  const n = wholePart(value);
   return n < 0 || n > MAX_FACTORIAL_ARG ? NUM_ERROR : productOf(1, n, 1);
 }
 
 /** FACTDOUBLE: n!! (n·(n−2)·…); -1 and 0 are 1, anything below -1 #NUM!. */
 export function doubleFactorial(value: number): number | SpreadsheetError {
-  const n = Math.trunc(value);
+  const n = wholePart(value);
   if (n < -1) return NUM_ERROR;
   const product = productOf(n % 2 === 0 ? 2 : 1, n, 2);
   return Number.isFinite(product) ? product : NUM_ERROR;
@@ -37,13 +40,13 @@ export function doubleFactorial(value: number): number | SpreadsheetError {
 
 /** The truncated (n, k) of COMBIN / PERMUT, or #NUM! for a negative one or k past n. */
 const chooseArgs = (n: number, k: number): [number, number] | SpreadsheetError => {
-  const [whole, chosen] = [Math.trunc(n), Math.trunc(k)];
+  const [whole, chosen] = [wholePart(n), wholePart(k)];
   return whole < 0 || chosen < 0 || chosen > whole ? NUM_ERROR : [whole, chosen];
 };
 
 /** PERMUT: n!/(n−k)!, the ordered ways to choose k of n; Excel wants n ≥ 1 here, unlike COMBIN. */
 export function permutations(n: number, k: number): number | SpreadsheetError {
-  if (Math.trunc(n) <= 0) return NUM_ERROR;
+  if (wholePart(n) <= 0) return NUM_ERROR;
   const args = chooseArgs(n, k);
   if (!Array.isArray(args)) return args;
   const [whole, chosen] = args;
@@ -69,7 +72,7 @@ const gcdOfTwo = (a: number, b: number): number => (b === 0 ? a : gcdOfTwo(b, a 
 
 /** The truncated values of GCD / LCM, or #NUM! for a negative one or one past 2^53. */
 const wholeNonNegatives = (values: number[]): number[] | SpreadsheetError => {
-  const wholes = values.map(Math.trunc);
+  const wholes = values.map(wholePart);
   return wholes.some((n) => n < 0 || n > Number.MAX_SAFE_INTEGER) ? NUM_ERROR : wholes;
 };
 

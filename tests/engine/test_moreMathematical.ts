@@ -34,6 +34,9 @@ import { valueBelow } from "./formulaAnswers.ts";
 describe("factorial / doubleFactorial", () => {
   it("truncates and multiplies", () => {
     assert.deepEqual([0, 1, 5, 4.9].map(factorial), [1, 1, 120, 24]);
+    assert.equal(factorial(1.999999999999999), 2); // 2 at 15 digits, as TRUNC reads it
+    assert.equal(combinations(4.999999999999999, 2), 10);
+    assert.equal(greatestCommonDivisor([11.999999999999998, 8]), 4);
     assert.deepEqual([-1, 0, 1, 6, 7].map(doubleFactorial), [1, 1, 1, 48, 105]);
   });
 
@@ -76,7 +79,7 @@ describe("combinations / permutations", () => {
     assert.equal(doubleFactorial(Number.MAX_SAFE_INTEGER), NUM_ERROR);
     assert.equal(permutations(Number.MAX_SAFE_INTEGER, 1e15), NUM_ERROR);
     assert.equal(combinations(Number.MAX_SAFE_INTEGER, 1e15), NUM_ERROR);
-    assert.equal(permutations(Number.MAX_SAFE_INTEGER, 1), Number.MAX_SAFE_INTEGER);
+    assert.equal(permutations(Number.MAX_SAFE_INTEGER, 1), 9007199254740990); // 15 significant digits, as Excel keeps
     assert.equal(combinations(1e9, 2), 499999999500000000);
   });
 });
