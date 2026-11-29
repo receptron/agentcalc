@@ -20,7 +20,8 @@ import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison, se
 import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
-import { divZeroError, unknownError, nameError, propagatedError } from "./formulaError";
+import { divZeroError, unknownError, nameError, propagatedError, isFormulaError } from "./formulaError";
+import { POWER_CALL, powerOperator } from "./powerOperator";
 import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "./spreadsheet-errors";
 import { firstWrittenError, loneWrittenError } from "./errorLiterals";
 import { inlineLambdaCalls } from "./nameBinding";
@@ -33,15 +34,16 @@ import type { EvaluatorContext } from "./evaluatorContext";
 
 /** Run `new Function` on an expression the callers have already gated with a
  *  character allowlist. A JS parse/eval failure becomes #ERROR! — a genuinely
- *  broken formula that used to be swallowed into a bare string (#2359). A
- *  non-finite NUMBER result is only reachable by dividing by zero (comparisons
- *  yield booleans, concatenation yields strings), so it becomes #DIV/0!. */
+ *  broken formula that used to be swallowed into a bare string (#2359). A power
+ *  throws its own error, so a non-finite NUMBER result is left only to dividing by
+ *  zero (comparisons yield booleans, concatenation yields strings): #DIV/0!. */
 function evalValidatedExpression(jsExpr: string): CellValue {
   let result: unknown;
   try {
     // eslint-disable -- sonarjs/code-eval
-    result = new Function(`return (${separateRepeatedSigns(jsExpr)})`)();
-  } catch {
+    result = new Function(POWER_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator);
+  } catch (error) {
+    if (isFormulaError(error)) throw error;
     throw unknownError();
   }
   if (typeof result === "number") {
