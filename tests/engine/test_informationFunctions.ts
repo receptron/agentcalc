@@ -116,5 +116,7 @@ describe("information functions in a sheet", () => {
   it("calls a table TYPE 64", () => {
     assert.equal(valueBelow(rows, "=TYPE(A1:B1)"), 64);
     assert.equal(valueBelow(rows, "=TYPE({1,2})"), 64);
+    assert.equal(valueBelow(rows, "=TYPE({1})"), 64);
+    assert.equal(valueBelow(rows, "=TYPE(A1:A1)"), 1);
   });
 });

@@ -5,6 +5,7 @@
 
 import { classifyThrownError } from "../formulaError";
 import { isCellArray } from "../cellArray";
+import { parseArrayConstant } from "../arrayExpression";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { NA_ERROR, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
@@ -20,6 +21,7 @@ import {
   isNotAvailable,
   isNumberValue,
   isTextValue,
+  TYPE_OF_ARRAY,
   typeNumber,
   type InspectedValue,
 } from "./information-math";
@@ -44,6 +46,10 @@ function inspectedArg(args: string[], context: FunctionContext): InspectedValue 
   const [only] = value.length === 1 && value[0]?.length === 1 ? value[0] : [];
   return only === undefined ? { kind: "table" } : { kind: "value", value: only };
 }
+
+/** TYPE: an array constant is an array even with one element (`TYPE({1})` is 64). */
+const typeHandler: FunctionHandler = (args, context) =>
+  parseArrayConstant(requiredArg(context, args, 0).trim()) === null ? typeNumber(inspectedArg(args, context)) : TYPE_OF_ARRAY;
 
 const inspecting =
   (answer: (inspected: InspectedValue) => FormulaValue): FunctionHandler =>
@@ -73,7 +79,7 @@ const oneArg = (name: string, answer: (inspected: InspectedValue) => FormulaValu
   oneArg("ISODD", (inspected) => hasParity(inspected, 1), "Returns TRUE if the number is odd", "ISODD(A1)"),
   oneArg("N", asNumberOrZero, "Returns a number as itself, TRUE as 1, and anything else other than an error as 0", "N(A1)"),
   oneArg("T", asTextOrEmpty, "Returns text as itself, and anything else other than an error as empty text", "T(A1)"),
-  oneArg("TYPE", typeNumber, "Returns the type of a value: 1 number, 2 text, 4 logical, 16 error, 64 array", "TYPE(A1)"),
+  { ...oneArg("TYPE", typeNumber, "Returns the type of a value: 1 number, 2 text, 4 logical, 16 error, 64 array", "TYPE(A1)"), handler: typeHandler },
   oneArg(
     "ERROR.TYPE",
     errorTypeNumber,

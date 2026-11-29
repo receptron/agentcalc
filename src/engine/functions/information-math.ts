@@ -59,11 +59,11 @@ const TYPE_NUMBER = 1;
 const TYPE_TEXT = 2;
 const TYPE_LOGICAL = 4;
 const TYPE_ERROR = 16;
-const TYPE_ARRAY = 64;
+export const TYPE_OF_ARRAY = 64;
 
 /** TYPE: 1 a number (a blank cell too), 2 text, 4 a logical value, 16 an error, 64 a table. */
 export function typeNumber(inspected: InspectedValue): number {
-  if (inspected.kind === "table") return TYPE_ARRAY;
+  if (inspected.kind === "table") return TYPE_OF_ARRAY;
   if (inspected.kind === "blank") return TYPE_NUMBER;
   const { value } = inspected;
   if (isSpreadsheetErrorValue(value)) return TYPE_ERROR;
