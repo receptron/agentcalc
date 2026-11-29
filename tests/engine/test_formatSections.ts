@@ -105,6 +105,13 @@ describe("formatWithPattern with sections and literals", () => {
     assert.equal(formatWithPattern(0, '0;-0;"zero"'), "zero");
     assert.equal(formatWithPattern(-1, '0;"neg"'), "neg");
   });
+
+  it("shows nothing for an empty section", () => {
+    assert.equal(formatWithPattern(-5, "0;"), "");
+    assert.equal(formatWithPattern(0, "0;0;"), "");
+    assert.equal(formatWithPattern(5, ";0"), "");
+    assert.equal(formatWithPattern(5, "0;"), "5");
+  });
 });
 
 describe("TEXT with a format code read from a cell", () => {
@@ -115,5 +122,6 @@ describe("TEXT with a format code read from a cell", () => {
 
   it("formats a negative written in the formula with its section", () => {
     assert.equal(valueBelow([[-5]], '=TEXT(A1,"0;(0)")'), "(5)");
+    assert.equal(valueBelow([[-5]], '=TEXT(A1,"0;")'), "");
   });
 });

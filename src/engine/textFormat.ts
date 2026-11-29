@@ -100,8 +100,11 @@ const isZeroText = (digits: string): boolean => Array.from(digits).every((char) 
  */
 export const formatWithPattern = (value: number, pattern: string): string | null => {
   if (!Number.isFinite(value)) return null;
-  const section = chooseSection(value, splitFormatSections(pattern));
+  const sections = splitFormatSections(pattern);
+  const section = chooseSection(value, sections);
   if (!section) return null;
+  // An empty section shows nothing: "0;" hides a negative, "0;0;" a zero.
+  if (section.code === "" && sections.length > 1) return "";
   const { masked, literals } = maskLiterals(section.code);
   if (isOnlyLiterals(masked)) return restoreLiterals(masked, literals);
   const spec = parseNumberPattern(masked);
