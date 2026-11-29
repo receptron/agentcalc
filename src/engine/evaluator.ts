@@ -27,7 +27,15 @@ import { firstWrittenError, loneWrittenError } from "./errorLiterals";
 import { inlineLambdaCalls } from "./nameBinding";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { textOperandsAsNumbers } from "./textArithmetic";
-import { endOfStringLiteral, findCellRefs, isSafeConcatExpression, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
+import {
+  endOfStringLiteral,
+  findCellRefs,
+  isSafeConcatExpression,
+  maskStringLiterals,
+  parseFunctionArgs,
+  renderOperand,
+  substituteCellRefs,
+} from "./expressionText";
 import { evaluateOverArrays } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
 import { isLoneLiteral, literalText } from "./stringLiterals";
@@ -113,7 +121,8 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
     // values, so what is left (`A1(2)`) is malformed and stays so.
     const inner = expr.slice(open + 1, close).trim();
     const followsName = /[\w.$]$/.test(expr.slice(0, open));
-    return !followsName && inner !== "" && !inner.includes(":") && loneReference(inner) === null;
+    // A `:` makes a range; one inside a literal (`("x"<>"C:")`) does not.
+    return !followsName && inner !== "" && !maskStringLiterals(inner).includes(":") && loneReference(inner) === null;
   });
   return groups.reduceRight((rewritten, { open, close }) => {
     const value = context.evaluateFormula(expr.slice(open + 1, close));
@@ -164,9 +173,10 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const loneError = loneWrittenError(trimmed);
   if (loneError !== undefined) return spreadsheetError(loneError);
 
-  // A formula that is a range and nothing else answers its cells, each as `=A1` reads it.
-  if (isSoleRangeReference(trimmed)) {
-    const cells = (context.getRangeValuesRaw ? rowsOfRange(trimmed, context.getRangeValuesRaw) : null) ?? context.getRangeGrid?.(trimmed);
+  // A formula that is a range and nothing else, perhaps in brackets, answers its cells, each as `=A1` reads it.
+  const range = stripOuterParens(trimmed);
+  if (isSoleRangeReference(range)) {
+    const cells = (context.getRangeValuesRaw ? rowsOfRange(range, context.getRangeValuesRaw) : null) ?? context.getRangeGrid?.(range);
     if (cells) return normalizedValue(cells);
   }
 
@@ -334,14 +344,9 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // holding `say "hi"` would come back `say \"hi\"`. Surrounding whitespace
   // (`= A1`, `=A1 `) is part of "nothing but one reference", so compare the
   // span against the trimmed expression rather than the raw one.
-  const soleRef = cellRefs.length === 1 ? cellRefs[0] : undefined;
-  if (soleRef) {
-    const before = expr.slice(0, soleRef.start);
-    const after = expr.slice(soleRef.start + soleRef.ref.length);
-    if (before.trim() === "" && after.trim() === "") {
-      return context.getCellValue(soleRef.ref);
-    }
-  }
+  // Brackets that wrap all of it change nothing: `=(A1)` is A1's value too.
+  const soleRef = loneReference(expr);
+  if (soleRef !== null) return context.getCellValue(soleRef);
 
   const expressionWithRefs = expr;
   const blankSides = blankComparisonSides(expressionWithRefs, context);
