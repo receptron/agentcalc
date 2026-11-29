@@ -134,6 +134,19 @@ describe("through the engine", () => {
     assert.equal(valueBelow([[1], ['=""'], [""]], "=ROWS(TOCOL(A1:A3))"), 3);
   });
 
+  it("pad with an error a calculation answers, keeping the table", () => {
+    assert.deepEqual(spilledBeside("=EXPAND({1,2},2,3,1/0)", grid), [
+      [1, 2, "#DIV/0!"],
+      ["#DIV/0!", "#DIV/0!", "#DIV/0!"],
+    ]);
+  });
+
+  it("answer #NUM! for a table larger than a sheet", () => {
+    assert.equal(formulaValue("=COLUMNS(TOROW(SEQUENCE(16385)))"), "#NUM!");
+    assert.equal(formulaValue("=ROWS(WRAPCOLS(SEQUENCE(16385),1))"), "#NUM!");
+    assert.equal(formulaValue("=COLUMNS(TOROW(SEQUENCE(16384)))"), 16384);
+  });
+
   it("answer the argument errors", () => {
     assert.deepEqual(spilledBeside("=TOCOL(A1:C2,4)", grid), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside("=WRAPROWS(A1:C2,2)", grid), [["#VALUE!"]]);

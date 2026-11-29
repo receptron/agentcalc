@@ -5,20 +5,29 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { expandTable, ignoredCells, vectorOf, wrapVector, type BlankAt } from "../reshapeMath";
+import { expandTable, fitsOnSheet, ignoredCells, vectorOf, wrapVector, type BlankAt } from "../reshapeMath";
 import { parseRangeBounds } from "../formulaRefs";
 import { indexToColumn } from "../parser";
 import { isSoleReference } from "../spillCandidate";
-import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
+import { isFormulaError } from "../formulaError";
 import type { CellArray, CellValue } from "../types";
 import { booleanArg, numberArg, optionalCountArg, optionalNumberArg, tableArg } from "./table-args";
 
 const LOOKUP = "Lookup & Reference";
 const KEEP_ALL = 0;
 
-/** The pad_with argument at `index`, #N/A when it is left out. */
-const padArg = (args: string[], context: FunctionContext, index: number): CellValue =>
-  (args[index]?.trim() ?? "") === "" ? NA_ERROR : context.evaluateFormula(requiredArg(context, args, index));
+/** The pad_with argument at `index`, #N/A when it is left out. A calculation that fails pads with
+ *  its error, as an error value does, rather than failing the whole table. */
+function padArg(args: string[], context: FunctionContext, index: number): CellValue {
+  if ((args[index]?.trim() ?? "") === "") return NA_ERROR;
+  try {
+    return context.evaluateFormula(requiredArg(context, args, index));
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
+}
 
 const SINGLE_CELL = /^(.*!)?(\$?[A-Za-z]+\$?\d+)$/;
 
@@ -46,6 +55,7 @@ const vectorHandler =
     const { table, isBlankAt } = ignore.blanks ? tableWithBlanks(args, context, 0) : { table: tableArg(args, context, 0), isBlankAt: () => false };
     const cells = vectorOf(table, ignore, byColumn, isBlankAt);
     if (!Array.isArray(cells)) return cells;
+    if (!(asColumn ? fitsOnSheet(cells.length, 1) : fitsOnSheet(1, cells.length))) return NUM_ERROR;
     return asColumn ? cells.map((cell) => [cell]) : [cells];
   };
 
