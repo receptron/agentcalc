@@ -5,10 +5,9 @@
 import { evaluateConditionValues, readOperand, renderConditionOperand } from "../condition";
 import { findCellRefs, substituteCellRefs } from "../expressionText";
 import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSoleRangeReference } from "../spillCandidate";
+import { isSoleReference } from "../spillCandidate";
 import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { coerceToBoolean } from "../coerce-boolean";
-import { allTrue, anyTrue, negated, oddlyTrue } from "../logicalValues";
+import { allTrue, anyTrue, logicalOf, negated, oddlyTrue } from "../logicalValues";
 import { cellsOf } from "../cellArray";
 import type { CellValue } from "../types";
 
@@ -18,9 +17,8 @@ const ifHandler: FunctionHandler = (args, context) => {
   const falseValue = requiredArg(context, args, 2);
 
   // Evaluate condition - use evaluateFormula to handle nested functions like MONTH()
-  const conditionValue = context.evaluateFormula(condition);
-  if (isSpreadsheetErrorValue(conditionValue)) return conditionValue;
-  const conditionResult = coerceToBoolean(conditionValue);
+  const conditionResult = logicalOf(context.evaluateFormula(condition));
+  if (isSpreadsheetErrorValue(conditionResult)) return conditionResult;
 
   // Return the appropriate value based on condition
   const resultValue = conditionResult ? trueValue : falseValue;
@@ -40,13 +38,12 @@ const ifHandler: FunctionHandler = (args, context) => {
 
 const countsInRange = (value: CellValue): boolean => typeof value === "number" || typeof value === "boolean" || isSpreadsheetErrorValue(value);
 
-/** An AND / OR argument's values: a range's or a table's numbers, logical values and errors (Excel
- *  skips their text and blanks), or the argument's one value. */
+/** An AND / OR argument's values: a reference's or a table's numbers, logical values and errors (Excel
+ *  skips their text and blanks, a single cell's too), or the argument's one value. */
 function argValues(arg: string, context: FunctionContext): CellValue[] {
   const text = arg.trim();
   // getRangeGrid raises #REF! for a sheet that does not exist, where the plain reader finds no cells.
-  if (isSoleRangeReference(text))
-    return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
+  if (isSoleReference(text)) return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
   if (!answersTable(text) || !context.evaluateValue) return [context.evaluateFormula(text)];
   return cellsOf(context.evaluateValue(text)).filter(countsInRange);
 }
