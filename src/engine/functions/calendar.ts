@@ -1,5 +1,5 @@
 /**
- * Calendar functions: WEEKDAY, DAYS, EDATE, EOMONTH, WORKDAY, NETWORKDAYS. The
+ * Calendar functions: WEEKDAY, WEEKNUM, ISOWEEKNUM, DAYS, EDATE, EOMONTH, WORKDAY, NETWORKDAYS. The
  * rules live in date-calendar.ts; this file reads the arguments.
  *
  * Arguments are read as Excel reads them: a date written as text (`2025-01`) is
@@ -8,7 +8,19 @@
  */
 
 import { functionRegistry, rawRangeReader, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
-import { addMonths, addWorkdays, countWorkdays, daysBetween, endOfMonth, weekdayOf } from "../date-calendar";
+import {
+  addMonths,
+  addWorkdays,
+  countWorkdays,
+  daysBetween,
+  endOfMonth,
+  isoWeekNumberOf,
+  SATURDAY_AND_SUNDAY,
+  weekdayOf,
+  weekNumberOf,
+  type Weekend,
+} from "../date-calendar";
+import { weekendOf } from "../weekendArgument";
 import { holdsNumber, toScalarNumber } from "../numericCoercion";
 import { dateArgument } from "../dateText";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
@@ -32,11 +44,19 @@ function holidaysArg(args: string[], context: FunctionContext, index: number): n
   return cells.find(isSpreadsheetErrorValue) ?? cells.filter(holdsNumber).map(toNumber);
 }
 
-const weekdayHandler: FunctionHandler = (args, context) => {
-  const values = numbersOrError([dateArg(args, context, 0), args.length > 1 ? numberArg(args, context, 1) : 1]);
-  if (isSpreadsheetErrorValue(values)) return values;
-  const [serial = 0, returnType = 1] = values;
-  return weekdayOf(serial, returnType);
+/** A date and an optional return type (1 when left out), read into `rule`. */
+const withReturnType =
+  (rule: (serial: number, returnType: number) => number | SpreadsheetError): FunctionHandler =>
+  (args, context) => {
+    const values = numbersOrError([dateArg(args, context, 0), args.length > 1 ? numberArg(args, context, 1) : 1]);
+    if (isSpreadsheetErrorValue(values)) return values;
+    const [serial = 0, returnType = 1] = values;
+    return rule(serial, returnType);
+  };
+
+const isoWeekHandler: FunctionHandler = (args, context) => {
+  const serial = dateArg(args, context, 0);
+  return isSpreadsheetErrorValue(serial) ? serial : isoWeekNumberOf(serial);
 };
 
 const pairHandler =
@@ -48,25 +68,50 @@ const pairHandler =
     return rule(first, second);
   };
 
+type WorkdayRule = (first: number, second: number, holidays: number[], weekend: Weekend) => number | SpreadsheetError;
+
+/** The optional weekend argument at `index`: Saturday and Sunday when it is left out. */
+const weekendArg = (args: string[], context: FunctionContext, index: number): Weekend | SpreadsheetError =>
+  args.length > index ? weekendOf(context.evaluateFormula(requiredArg(context, args, index))) : SATURDAY_AND_SUNDAY;
+
+/** A date, a second date or count, perhaps a weekend (the .INTL forms), then holidays. */
 const withHolidays =
-  (rule: (first: number, second: number, holidays: number[]) => number | SpreadsheetError, readSecond: ArgumentReader): FunctionHandler =>
+  (rule: WorkdayRule, readSecond: ArgumentReader, takesWeekend = false): FunctionHandler =>
   (args, context) => {
     const values = numbersOrError([dateArg(args, context, 0), readSecond(args, context, 1)]);
     if (isSpreadsheetErrorValue(values)) return values;
-    const holidays = holidaysArg(args, context, 2);
+    const weekend = takesWeekend ? weekendArg(args, context, 2) : SATURDAY_AND_SUNDAY;
+    if (isSpreadsheetErrorValue(weekend)) return weekend;
+    const holidays = holidaysArg(args, context, takesWeekend ? 3 : 2);
     if (isSpreadsheetErrorValue(holidays)) return holidays;
     const [first = 0, second = 0] = values;
-    return rule(first, second, holidays);
+    return rule(first, second, holidays, weekend);
   };
 
 const CALENDAR_FUNCTIONS = [
   {
     name: "WEEKDAY",
-    handler: weekdayHandler,
+    handler: withReturnType(weekdayOf),
     minArgs: 1,
     maxArgs: 2,
     description: "Returns the day of the week (1 = Sunday by default)",
     examples: ["WEEKDAY(A2)", "WEEKDAY(A2, 2)"],
+  },
+  {
+    name: "WEEKNUM",
+    handler: withReturnType(weekNumberOf),
+    minArgs: 1,
+    maxArgs: 2,
+    description: "Returns the week of the year (week 1 holds 1 January; weeks start on Sunday by default)",
+    examples: ["WEEKNUM(A2)", "WEEKNUM(A2, 2)"],
+  },
+  {
+    name: "ISOWEEKNUM",
+    handler: isoWeekHandler,
+    minArgs: 1,
+    maxArgs: 1,
+    description: "Returns the ISO 8601 week of the year",
+    examples: ["ISOWEEKNUM(A2)"],
   },
   {
     name: "DAYS",
@@ -107,6 +152,22 @@ const CALENDAR_FUNCTIONS = [
     maxArgs: 3,
     description: "Returns the number of working days between two dates, both included",
     examples: ["NETWORKDAYS(A2, B2)", "NETWORKDAYS(A2, B2, H2:H5)"],
+  },
+  {
+    name: "WORKDAY.INTL",
+    handler: withHolidays(addWorkdays, numberArg, true),
+    minArgs: 2,
+    maxArgs: 4,
+    description: 'Returns the date a number of working days away, with the weekend days chosen (a number, or 7 flags from Monday such as "0000011")',
+    examples: ["WORKDAY.INTL(A2, 10, 7)", 'WORKDAY.INTL(A2, 10, "0000110", H2:H5)'],
+  },
+  {
+    name: "NETWORKDAYS.INTL",
+    handler: withHolidays(countWorkdays, dateArg, true),
+    minArgs: 2,
+    maxArgs: 4,
+    description: "Returns the number of working days between two dates, with the weekend days chosen",
+    examples: ["NETWORKDAYS.INTL(A2, B2, 11)", 'NETWORKDAYS.INTL(A2, B2, "0000011", H2:H5)'],
   },
 ];
 
