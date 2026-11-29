@@ -59,6 +59,25 @@ describe("text written into a logical function", () => {
   });
 });
 
+describe("a name bound to text", () => {
+  it("is that text written directly", () => {
+    assert.equal(formulaValue('=LET(x,"hello",AND(x,TRUE))'), "#VALUE!");
+    assert.equal(formulaValue('=LET(x,"hello",OR(x,FALSE))'), "#VALUE!");
+    assert.equal(formulaValue('=LET(x,"hello",XOR(x,TRUE))'), "#VALUE!");
+    assert.equal(formulaValue('=MAP({"hello"},LAMBDA(x,AND(x,TRUE)))'), "#VALUE!");
+    assert.equal(formulaValue('=LET(x,"TRUE",AND(x))'), true);
+  });
+
+  it("is a reference's text, skipped, when the name is bound to the reference", () => {
+    assert.equal(valueBelow([["hello"]], "=LET(x,A1,AND(x,TRUE))"), true);
+  });
+
+  it("is an array's text, skipped, when the name is bound to an array", () => {
+    assert.equal(formulaValue('=LET(x,{"hello",TRUE},AND(x))'), true);
+    assert.equal(formulaValue('=AND({"hello"},TRUE)'), true);
+  });
+});
+
 describe("text in a cell AND / OR / XOR read by reference", () => {
   it("is skipped, as a range's text is", () => {
     assert.equal(valueBelow([["hello"]], "=AND(A1,TRUE)"), true);

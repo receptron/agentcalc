@@ -17,6 +17,10 @@ import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
 
 const HELD_VALUE = "LET.VALUE";
+const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
+
+/** Whether `text` is nothing but the call a name bound to a value is written as. */
+export const isHeldValueCall = (text: string): boolean => HELD_VALUE_CALL.test(text);
 
 // The values names stand for while a LET, LAMBDA call or MAP is being calculated, by number. A number
 // is never used twice, so a formula text holding one can only ever mean that value.

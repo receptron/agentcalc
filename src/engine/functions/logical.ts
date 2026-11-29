@@ -8,7 +8,8 @@ import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, typ
 import { isSoleReference } from "../spillCandidate";
 import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { allTrue, anyTrue, logicalOf, negated, oddlyTrue } from "../logicalValues";
-import { cellsOf } from "../cellArray";
+import { isHeldValueCall } from "./let-lambda";
+import { cellsOf, isCellArray } from "../cellArray";
 import type { CellValue } from "../types";
 
 const ifHandler: FunctionHandler = (args, context) => {
@@ -39,13 +40,16 @@ const ifHandler: FunctionHandler = (args, context) => {
 const countsInRange = (value: CellValue): boolean => typeof value === "number" || typeof value === "boolean" || isSpreadsheetErrorValue(value);
 
 /** An AND / OR argument's values: a reference's or a table's numbers, logical values and errors (Excel
- *  skips their text and blanks, a single cell's too), or the argument's one value. */
+ *  skips their text and blanks, a single cell's too), or the argument's one value, read directly. */
 function argValues(arg: string, context: FunctionContext): CellValue[] {
   const text = arg.trim();
   // getRangeGrid raises #REF! for a sheet that does not exist, where the plain reader finds no cells.
   if (isSoleReference(text)) return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
   if (!answersTable(text) || !context.evaluateValue) return [context.evaluateFormula(text)];
-  return cellsOf(context.evaluateValue(text)).filter(countsInRange);
+  const value = context.evaluateValue(text);
+  // A name bound to one value (`LET(x,"a",AND(x))`, a MAP element) is that value, written directly.
+  if (isHeldValueCall(text) && !isCellArray(value)) return [value];
+  return cellsOf(value).filter(countsInRange);
 }
 
 /** AND / OR over every argument's values; ranges holding no value to read are #VALUE!. */
