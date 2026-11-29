@@ -9,7 +9,9 @@ import type { CellValue } from "../types";
 import { chosenPosition, isSwitchMatch, switchCases, type SwitchCases } from "./choose-math";
 import { numberArg } from "./table-args";
 
-const MAX_ARGS = 255;
+const MAX_CHOOSE_ARGS = 255;
+// Excel: an expression and up to 126 value / result pairs, plus the default.
+const MAX_SWITCH_ARGS = 254;
 
 const valueAt = (args: string[], context: FunctionContext, index: number): CellValue => context.evaluateFormula(requiredArg(context, args, index));
 
@@ -46,7 +48,7 @@ functionRegistry.register({
   name: "CHOOSE",
   handler: chooseHandler,
   minArgs: 2,
-  maxArgs: MAX_ARGS,
+  maxArgs: MAX_CHOOSE_ARGS,
   description: "Returns the value at a position in a list of values",
   examples: ['CHOOSE(2, "Low", "Mid", "High")', 'CHOOSE(WEEKDAY(A1), "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")'],
   category: "Lookup & Reference",
@@ -56,7 +58,7 @@ functionRegistry.register({
   name: "SWITCH",
   handler: switchHandler,
   minArgs: 3,
-  maxArgs: MAX_ARGS,
+  maxArgs: MAX_SWITCH_ARGS,
   description: "Returns the result for the first value equal to the expression, or a default (#N/A without one)",
   examples: ['SWITCH(A1, 1, "One", 2, "Two", "Other")'],
   category: "Logical",

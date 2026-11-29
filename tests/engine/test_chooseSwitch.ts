@@ -68,3 +68,13 @@ describe("CHOOSE and SWITCH in a sheet", () => {
     assert.equal(valueBelow(rows, '=SWITCH(1,1,"a",C1,"b")'), "a");
   });
 });
+
+describe("argument limits", () => {
+  const args = (count: number): string => Array.from({ length: count }, (_, i) => (i === 0 ? "1" : String(i % 2))).join(",");
+
+  it("take 254 arguments for SWITCH and 255 for CHOOSE, as Excel does", () => {
+    assert.equal(valueBelow([[1]], `=SWITCH(${args(254)})`), 0);
+    assert.notEqual(valueBelow([[1]], `=SWITCH(${args(255)})`), 0);
+    assert.equal(valueBelow([[1]], `=CHOOSE(${args(255)})`), 1);
+  });
+});
