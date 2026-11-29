@@ -47,6 +47,8 @@ export function permutations(n: number, k: number): number | SpreadsheetError {
   const args = chooseArgs(n, k);
   if (!Array.isArray(args)) return args;
   const [whole, chosen] = args;
+  // Past 2^53, whole - 0 + 1 rounds back to whole and the empty product would read one factor.
+  if (chosen === 0) return 1;
   const product = productOf(whole - chosen + 1, whole, 1);
   return Number.isFinite(product) ? product : NUM_ERROR;
 }

@@ -66,6 +66,8 @@ describe("combinations / permutations", () => {
     });
     assert.equal(combinations(2000, 1000), NUM_ERROR);
     assert.equal(permutations(0, 0), NUM_ERROR);
+    assert.equal(permutations(1e16, 0), 1);
+    assert.equal(permutations(Number.MAX_SAFE_INTEGER, 0), 1);
     assert.equal(permutations(0.9, 0), NUM_ERROR);
     assert.equal(combinations(0, 0), 1);
   });
