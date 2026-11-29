@@ -10,6 +10,7 @@ import { isSoleRangeReference } from "./spillCandidate";
 import { endOfQuotedSheetName, UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
+import { literalText } from "./stringLiterals";
 
 export type ArrayOperandKind = "range" | "constant" | "call";
 
@@ -109,7 +110,7 @@ function constantElement(written: string): CellValue | null {
   const element = written.trim();
   if (NUMBER.test(element)) return Number(element);
   const closedLiteral = element.length >= 2 && element.startsWith('"') && element.endsWith('"') && endOfLiteral(element, 0) === element.length;
-  if (closedLiteral) return element.slice(1, -1);
+  if (closedLiteral) return literalText(element);
   if (/^true$/i.test(element)) return true;
   if (/^false$/i.test(element)) return false;
   const code = element.toUpperCase();
