@@ -1,5 +1,5 @@
 // Domain and boundary rules for the math functions. The bugs here returned a
-// plausible NUMBER (FLOOR(-2.5,2) = -4, ROUND(-2.5,0) = -2, MOD(-3,2) = -1) or a
+// plausible NUMBER (ROUND(-2.5,0) = -2, MOD(-3,2) = -1) or a
 // silent NaN/∞ instead of an Excel error (#2389). The rounding direction, the
 // modulo sign and the domain guards are checked directly on the pure helpers,
 // with a few end-to-end checks that the handlers surface the error values.
@@ -45,9 +45,17 @@ describe("roundTo / roundUpTo / roundDownTo — direction", () => {
 });
 
 describe("floorToSignificance / ceilingToSignificance — sign domain", () => {
-  it("is a #NUM! error value when number and significance disagree in sign", () => {
-    assert.equal(floorToSignificance(-2.5, 2), NUM_ERROR);
+  it("is a #NUM! error value for a positive number over a negative significance", () => {
+    assert.equal(floorToSignificance(2.5, -2), NUM_ERROR);
     assert.equal(ceilingToSignificance(2.5, -2), NUM_ERROR);
+  });
+
+  // Excel's own examples: CEILING(-2.5,2) is -2, and FLOOR takes a negative number further negative.
+  it("rounds a negative number over a positive significance", () => {
+    assert.equal(floorToSignificance(-2.5, 2), -4);
+    assert.equal(ceilingToSignificance(-2.5, 2), -2);
+    assert.equal(floorToSignificance(-4, 2), -4);
+    assert.equal(ceilingToSignificance(-0.5, 1), 0);
   });
 
   it("rounds to the multiple when the signs match", () => {
@@ -140,7 +148,8 @@ const evalFormula = formulaValue;
 
 describe("the handlers surface the errors end-to-end", () => {
   it("displays the Excel error codes through the engine", () => {
-    assert.equal(evalFormula("=FLOOR(-2.5, 2)"), "#NUM!");
+    assert.equal(evalFormula("=FLOOR(2.5, -2)"), "#NUM!");
+    assert.equal(evalFormula("=CEILING(-2.5, 2)"), -2);
     assert.equal(evalFormula("=FLOOR(3, 0)"), "#DIV/0!");
     assert.equal(evalFormula("=CEILING(3, 0)"), 0);
     assert.equal(evalFormula("=SQRT(-1)"), "#NUM!");
