@@ -1,0 +1,95 @@
+// SUBTOTAL as Microsoft documents it: eleven functions by number (101–111 the same here, as no row
+// is hidden), skipping cells that hold another SUBTOTAL so a grand total does not count them twice.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { answerOverNothing, isSubtotalFormula, rangesWithout, subtotalFunctionName } from "../../src/engine/subtotalRanges.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+describe("subtotalFunctionName", () => {
+  it("names the eleven functions, 101–111 as 1–11, the number truncated", () => {
+    assert.equal(subtotalFunctionName(1), "AVERAGE");
+    assert.equal(subtotalFunctionName(9), "SUM");
+    assert.equal(subtotalFunctionName(11), "VARP");
+    assert.equal(subtotalFunctionName(109), "SUM");
+    assert.equal(subtotalFunctionName(9.9), "SUM");
+  });
+
+  it("is null for any other number", () => {
+    [0, 12, 100, 112, -9].forEach((number) => assert.equal(subtotalFunctionName(number), null));
+  });
+});
+
+describe("rangesWithout", () => {
+  const skip =
+    (...refs: string[]) =>
+    (ref: string): boolean =>
+      refs.includes(ref);
+
+  it("is the reference itself when nothing in it is skipped", () => {
+    assert.deepEqual(rangesWithout("A1:A6", skip()), ["A1:A6"]);
+    assert.deepEqual(rangesWithout("$A$1:$A$6", skip()), ["$A$1:$A$6"]);
+    assert.deepEqual(rangesWithout("Prices", skip("A1")), ["Prices"]);
+  });
+
+  it("cuts the reference around the skipped cells, row by row", () => {
+    assert.deepEqual(rangesWithout("A1:A6", skip("A3", "A6")), ["A1:A1", "A2:A2", "A4:A4", "A5:A5"]);
+    assert.deepEqual(rangesWithout("A1:C2", skip("B1")), ["A1:A1", "C1:C1", "A2:C2"]);
+    assert.deepEqual(rangesWithout("Data!A1:A3", skip("Data!A2")), ["Data!A1:A1", "Data!A3:A3"]);
+  });
+
+  it("is no range at all when every cell is skipped", () => {
+    assert.deepEqual(rangesWithout("A3", skip("A3")), []);
+  });
+});
+
+describe("isSubtotalFormula and answerOverNothing", () => {
+  it("tells a SUBTOTAL formula, in any case and spacing", () => {
+    assert.equal(isSubtotalFormula("=SUBTOTAL(9,A1:A2)"), true);
+    assert.equal(isSubtotalFormula("= subtotal (9,A1)"), true);
+    assert.equal(isSubtotalFormula("=SUM(A1:A2)"), false);
+    assert.equal(isSubtotalFormula("=1+SUBTOTAL(9,A1)"), false);
+    assert.equal(isSubtotalFormula(null), false);
+  });
+
+  it("answers what each function gives over no values", () => {
+    assert.equal(answerOverNothing("SUM"), 0);
+    assert.equal(answerOverNothing("COUNT"), 0);
+    assert.equal(answerOverNothing("AVERAGE"), DIV_ZERO_ERROR);
+    assert.equal(answerOverNothing("VAR"), DIV_ZERO_ERROR);
+  });
+});
+
+const columnA = (sheets: { name: string; data: CellValue[] }[]): CellValue[] => {
+  const calculated = new SpreadsheetEngine().calculateWorkbook(sheets.map(({ name, data }) => ({ name, data: data.map((v) => [{ v }]) })));
+  return (calculated[0]?.data ?? []).map((row) => row[0] ?? "");
+};
+
+describe("SUBTOTAL in a sheet", () => {
+  const table: CellValue[] = [10, 20, "=SUBTOTAL(9,A1:A2)", 30, 40, "=SUBTOTAL(9,A4:A5)"];
+
+  it("leaves the other SUBTOTALs out of a grand total", () => {
+    const [, , first, , , second, grand, plainSum] = columnA([{ name: "S", data: [...table, "=SUBTOTAL(9,A1:A6)", "=SUM(A1:A6)"] }]);
+    assert.deepEqual([first, second, grand, plainSum], [30, 70, 100, 200]);
+  });
+
+  it("runs each function over what is left", () => {
+    const answers = columnA([{ name: "S", data: [...table, "=SUBTOTAL(1,A1:A6)", "=SUBTOTAL(2,A1:A6)", "=SUBTOTAL(4,A1:A6)", "=SUBTOTAL(109,A1:A6)"] }]);
+    assert.deepEqual(answers.slice(6), [25, 4, 40, 100]);
+  });
+
+  it("answers over no values, a bad function number, and several references", () => {
+    const answers = columnA([{ name: "S", data: [...table, "=SUBTOTAL(9,A3)", "=SUBTOTAL(1,A3)", "=SUBTOTAL(12,A1:A6)", "=SUBTOTAL(9,A1:A2,A4)"] }]);
+    assert.deepEqual(answers.slice(6), [0, "#DIV/0!", "#VALUE!", 60]);
+  });
+
+  it("skips a SUBTOTAL on another sheet", () => {
+    const answers = columnA([
+      { name: "S", data: ["=SUBTOTAL(9,Data!A1:A3)"] },
+      { name: "Data", data: [5, 6, "=SUBTOTAL(9,A1:A2)"] },
+    ]);
+    assert.equal(answers[0], 11);
+  });
+});

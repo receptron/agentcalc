@@ -353,6 +353,14 @@ function openSheet(
     return name === sheetName ? data : processedAllSheets?.find((other) => other.name === name)?.data;
   };
 
+  /** The formula a referenced cell holds as written, or null for a value, a blank or no cell. */
+  const cellFormula = (ref: string): string | null => {
+    const located = locateCell(ref);
+    if (located === null) return null;
+    const source: unknown = sourceSheetOf(ref)?.[located.position.row]?.[located.position.col];
+    return isRecord(source) && typeof source["v"] === "string" && isFormulaSource(source) ? source["v"] : null;
+  };
+
   const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid } = rangeReaders({
     resolveSheetData,
     sourceSheetOf,
@@ -375,6 +383,7 @@ function openSheet(
       isCellEmpty,
       currentCell: cellsBeingCalculated.at(-1),
       currentSheet: sheetName,
+      cellFormula,
     });
   const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
 
