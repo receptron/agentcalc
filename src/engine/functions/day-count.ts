@@ -5,7 +5,7 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { dateArgument } from "../dateText";
-import { days360, yearFraction } from "../dayCount";
+import { days360, isExcelDate, yearFraction } from "../dayCount";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, numberArg } from "./distribution-args";
 
@@ -26,7 +26,7 @@ const days360Handler: FunctionHandler = (args, context) => {
   const european = args.length > 2 ? booleanArg(args, context, 2) : false;
   if (isSpreadsheetErrorValue(european)) return european;
   const [start, end] = dates;
-  return start < 0 || end < 0 ? NUM_ERROR : days360(start, end, european);
+  return isExcelDate(start) && isExcelDate(end) ? days360(start, end, european) : NUM_ERROR;
 };
 
 const yearFracHandler: FunctionHandler = (args, context) => {

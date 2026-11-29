@@ -7,6 +7,7 @@
  */
 
 import { serialToDate } from "./date-utils";
+import { LAST_SERIAL } from "./date-calendar";
 import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const DAYS_PER_MONTH_30 = 30;
@@ -16,6 +17,9 @@ const DAYS_PER_LEAP_YEAR = 366;
 const LAST_DAY_31 = 31;
 const FEBRUARY = 2;
 const LEAP_DAY = 29;
+
+/** Whether a serial is one of Excel's dates, 1900 through 9999-12-31 (its time aside). */
+export const isExcelDate = (serial: number): boolean => Number.isFinite(serial) && serial >= 0 && Math.floor(serial) <= LAST_SERIAL;
 
 interface Day {
   year: number;
@@ -93,10 +97,10 @@ const BASES: readonly ((from: Day, to: Day, days: number) => number)[] = [
 ];
 
 /** YEARFRAC: the span between two dates in years, by `basis` 0–4 (truncated); the order of the
- *  dates does not matter. Another basis, or a date before serial 0, is #NUM!. */
+ *  dates does not matter. Another basis, or a date outside Excel's dates, is #NUM!. */
 export function yearFraction(first: number, second: number, basis: number): number | SpreadsheetError {
   const rule = BASES[Math.trunc(basis)];
-  if (rule === undefined || first < 0 || second < 0) return NUM_ERROR;
+  if (rule === undefined || !isExcelDate(first) || !isExcelDate(second)) return NUM_ERROR;
   const [start, end] = first <= second ? [Math.floor(first), Math.floor(second)] : [Math.floor(second), Math.floor(first)];
   return start === end ? 0 : rule(dayOf(start), dayOf(end), end - start);
 }

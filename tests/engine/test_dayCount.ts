@@ -65,6 +65,8 @@ describe("yearFraction", () => {
     assert.equal(yearFraction(start, end, 5), NUM_ERROR);
     assert.equal(yearFraction(start, end, -1), NUM_ERROR);
     assert.equal(yearFraction(-1, end, 0), NUM_ERROR);
+    assert.equal(yearFraction(2958466, 2958466, 0), NUM_ERROR);
+    assert.equal(yearFraction(2958465.5, 2958465, 1), 0);
   });
 });
 
@@ -78,6 +80,8 @@ describe("DAYS360 and YEARFRAC through the engine", () => {
   it("answer #VALUE! for text that is no date, and an argument's error", () => {
     assert.equal(formulaValue('=YEARFRAC("x",1)'), "#VALUE!");
     assert.equal(formulaValue("=DAYS360(1/0,1)"), "#DIV/0!");
+    assert.equal(formulaValue("=DAYS360(2958466,2958466)"), "#NUM!");
+    assert.equal(formulaValue("=DAYS360(-1,1)"), "#NUM!");
     assert.equal(formulaValue("=YEARFRAC(1,2,NA())"), "#N/A");
   });
 });
