@@ -1,8 +1,9 @@
 /**
  * The weekend argument of NETWORKDAYS.INTL and WORKDAY.INTL (Microsoft's pages): a number — 1 (or
  * left out) Saturday and Sunday, 2 Sunday and Monday … 7 Friday and Saturday, 11 Sunday alone …
- * 17 Saturday alone — or seven 0s and 1s from Monday, 1 for a day off. Another number is #NUM!; a
- * malformed string, or one with every day off, is #VALUE!.
+ * 17 Saturday alone — or seven 0s and 1s from Monday, 1 for a day off. Another number is #NUM!, a
+ * malformed string #VALUE!. Every day off ("1111111") is read here: NETWORKDAYS.INTL counts 0 over
+ * it, and WORKDAY.INTL, for which Microsoft calls it invalid, answers #VALUE!.
  */
 
 import { SATURDAY_AND_SUNDAY, type Weekend } from "./date-calendar";
@@ -41,7 +42,7 @@ export function weekendOf(value: CellValue): Weekend | SpreadsheetError {
   if (value === "" || value === null || value === undefined) return SATURDAY_AND_SUNDAY;
   if (typeof value === "string") {
     const weekend = weekendOfMask(value);
-    return weekend === null || weekend.size === DAYS_PER_WEEK ? VALUE_ERROR : weekend;
+    return weekend ?? VALUE_ERROR;
   }
   return weekendOfNumber(Number(value)) ?? NUM_ERROR;
 }

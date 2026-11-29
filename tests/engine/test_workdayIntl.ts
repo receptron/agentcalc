@@ -29,13 +29,13 @@ describe("weekendOf", () => {
     assert.deepEqual(days(weekendOf("0000000")), []);
   });
 
-  it("is the default for a blank, #NUM! for another number, #VALUE! for a bad mask or every day off", () => {
+  it("is the default for a blank, #NUM! for another number, #VALUE! for a bad mask", () => {
     assert.equal(weekendOf(""), SATURDAY_AND_SUNDAY);
     assert.equal(weekendOf(8), NUM_ERROR);
     assert.equal(weekendOf(1.5), NUM_ERROR);
     assert.equal(weekendOf("000011"), VALUE_ERROR);
     assert.equal(weekendOf("0000012"), VALUE_ERROR);
-    assert.equal(weekendOf("1111111"), VALUE_ERROR);
+    assert.equal(days(weekendOf("1111111")).length, 7);
   });
 });
 
@@ -49,8 +49,17 @@ describe("NETWORKDAYS.INTL and WORKDAY.INTL", () => {
     assert.equal(formulaValue("=WORKDAY.INTL(DATE(2020,1,2),1,7)"), "01/05/2020");
   });
 
-  it("answer the weekend's error and an argument's", () => {
+  it("treat every day off as Microsoft documents: NETWORKDAYS.INTL counts 0, WORKDAY.INTL is #VALUE!", () => {
+    assert.equal(formulaValue('=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),"1111111")'), 0);
     assert.equal(formulaValue('=WORKDAY.INTL(DATE(2020,1,1),1,"1111111")'), "#VALUE!");
+  });
+
+  it("are #NUM! for a holiday outside Excel's dates when walking", () => {
+    assert.equal(formulaValue("=WORKDAY.INTL(DATE(2020,1,1),1,1,2958466)"), "#NUM!");
+    assert.equal(formulaValue("=WORKDAY(DATE(2020,1,1),1,-1)"), "#NUM!");
+  });
+
+  it("answer the weekend's error and an argument's", () => {
     assert.equal(formulaValue("=NETWORKDAYS.INTL(DATE(2020,1,1),DATE(2020,1,5),8)"), "#NUM!");
     assert.equal(formulaValue("=WORKDAY.INTL(1/0,1)"), "#DIV/0!");
   });

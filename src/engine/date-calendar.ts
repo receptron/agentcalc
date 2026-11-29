@@ -9,7 +9,7 @@
  */
 
 import { dateToSerial, serialToDate } from "./date-utils";
-import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
+import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const DAYS_PER_WEEK = 7;
 const SUNDAY = 0;
@@ -81,9 +81,11 @@ const holidaySet = (holidays: readonly number[]): ReadonlySet<number> => new Set
 
 /** WORKDAY: the date `days` working days on (back, when negative), skipping
  *  `weekend` and `holidays`. Zero days is the start date itself. A walk that leaves
- *  Excel's dates is `#NUM!`, which bounds it; a week with no working day is #NUM! too. */
+ *  Excel's dates is `#NUM!`, which bounds it, and so is a holiday outside them (Microsoft's
+ *  WORKDAY and WORKDAY.INTL pages); a week with no working day is #VALUE!. */
 export function addWorkdays(serial: number, days: number, holidays: readonly number[] = [], weekend: Weekend = SATURDAY_AND_SUNDAY): number | SpreadsheetError {
-  if (!inDateRange(serial) || !Number.isFinite(days) || weekend.size >= DAYS_PER_WEEK) return NUM_ERROR;
+  if (weekend.size >= DAYS_PER_WEEK) return VALUE_ERROR;
+  if (!inDateRange(serial) || !Number.isFinite(days) || !holidays.every(inDateRange)) return NUM_ERROR;
   const skip = holidaySet(holidays);
   const step = Math.sign(days);
   const state = { date: wholeDay(serial), left: Math.abs(Math.trunc(days)) };
