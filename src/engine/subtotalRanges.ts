@@ -7,7 +7,7 @@
 import { parseRangeBounds } from "./formulaRefs";
 import { splitSheetReference } from "./sheetReference";
 import { indexToColumn } from "./parser";
-import { DIV_ZERO_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const FUNCTIONS_BY_NUMBER: Readonly<Record<number, string>> = {
   1: "AVERAGE",
@@ -38,6 +38,12 @@ const ANSWER_OVER_NOTHING: Readonly<Record<string, number | SpreadsheetError>> =
   STDEVP: DIV_ZERO_ERROR,
   VAR: DIV_ZERO_ERROR,
   VARP: DIV_ZERO_ERROR,
+  "STDEV.S": DIV_ZERO_ERROR,
+  "STDEV.P": DIV_ZERO_ERROR,
+  "VAR.S": DIV_ZERO_ERROR,
+  "VAR.P": DIV_ZERO_ERROR,
+  MEDIAN: NUM_ERROR,
+  "MODE.SNGL": NA_ERROR,
 };
 
 export const answerOverNothing = (functionName: string): number | SpreadsheetError => ANSWER_OVER_NOTHING[functionName] ?? 0;
