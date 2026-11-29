@@ -41,8 +41,9 @@ const chooseArgs = (n: number, k: number): [number, number] | SpreadsheetError =
   return whole < 0 || chosen < 0 || chosen > whole ? NUM_ERROR : [whole, chosen];
 };
 
-/** PERMUT: n!/(n−k)!, the ordered ways to choose k of n. */
+/** PERMUT: n!/(n−k)!, the ordered ways to choose k of n; Excel wants n ≥ 1 here, unlike COMBIN. */
 export function permutations(n: number, k: number): number | SpreadsheetError {
+  if (Math.trunc(n) <= 0) return NUM_ERROR;
   const args = chooseArgs(n, k);
   if (!Array.isArray(args)) return args;
   const [whole, chosen] = args;

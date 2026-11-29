@@ -65,6 +65,9 @@ describe("combinations / permutations", () => {
       assert.equal(rule(5, -1), NUM_ERROR);
     });
     assert.equal(combinations(2000, 1000), NUM_ERROR);
+    assert.equal(permutations(0, 0), NUM_ERROR);
+    assert.equal(permutations(0.9, 0), NUM_ERROR);
+    assert.equal(combinations(0, 0), 1);
   });
 
   it("is #NUM! at once for arguments far too large, without building the factors", () => {
