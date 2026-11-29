@@ -46,6 +46,13 @@ describe("isoWeekNumberOf", () => {
 
   it("is #NUM! for a serial outside Excel's dates", () => {
     assert.equal(isoWeekNumberOf(-1), NUM_ERROR);
+    assert.equal(isoWeekNumberOf(serialOf(9999, 12, 31) + 1), NUM_ERROR);
+  });
+
+  it("takes a time on Excel's last date", () => {
+    assert.equal(isoWeekNumberOf(serialOf(9999, 12, 31) + 0.5), 52);
+    assert.equal(weekNumberOf(serialOf(9999, 12, 31) + 0.5), 53);
+    assert.equal(weekdayOf(serialOf(9999, 12, 31) + 0.5), 6);
   });
 });
 

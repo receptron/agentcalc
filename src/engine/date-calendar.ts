@@ -23,7 +23,8 @@ export const LAST_SERIAL = 2958465;
 
 const wholeDay = (serial: number): number => Math.floor(serial);
 
-const inDateRange = (serial: number): boolean => Number.isFinite(serial) && serial >= 0 && serial <= LAST_SERIAL;
+// The day counts, not the time: noon on 9999-12-31 is still Excel's last date.
+const inDateRange = (serial: number): boolean => Number.isFinite(serial) && serial >= 0 && wholeDay(serial) <= LAST_SERIAL;
 
 /** The JS weekday (0 = Sunday) of a serial, by arithmetic rather than a Date. */
 const jsWeekday = (serial: number): number => (((wholeDay(serial) + WEEKDAY_OF_SERIAL_ZERO) % DAYS_PER_WEEK) + DAYS_PER_WEEK) % DAYS_PER_WEEK;
