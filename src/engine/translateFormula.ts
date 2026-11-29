@@ -71,16 +71,23 @@ export function rewriteComparisonEq(expr: string): string {
   return expr.replace(/([^<>!])=([^=])/g, "$1==$2");
 }
 
+/** `expr` with the exponent marker of each number written in E notation (`1E3`, `2.5e-7`) taken out.
+ *  A number cell renders as `1e-7` once it is that small, so the allowlists must let the marker
+ *  through; only an `e` between a digit and a (signed) digit is one, any other letter still fails. */
+export function withoutExponentMarkers(expr: string): string {
+  return expr.replace(/(\d\.?)[eE][+-]?(?=\d)/g, "$1");
+}
+
 /** Whether an expression contains only the characters an arithmetic evaluation
- *  may see: digits, ` + - * / ( ) . ` and spaces. Gates `new Function`. */
+ *  may see: digits, ` + - * / ( ) . `, spaces and E notation. Gates `new Function`. */
 export function isSafeArithmetic(expr: string): boolean {
-  return /^[\d+\-*/(). ]+$/.test(expr);
+  return /^[\d+\-*/(). ]+$/.test(withoutExponentMarkers(expr));
 }
 
 /** Whether an expression contains only the characters a comparison evaluation
  *  may see: the arithmetic set plus ` < > ! = `. Gates `new Function`. */
 export function isSafeComparison(expr: string): boolean {
-  return /^[\d+\-*/(). <>!=]+$/.test(expr);
+  return /^[\d+\-*/(). <>!=]+$/.test(withoutExponentMarkers(expr));
 }
 
 interface OperatorToken {

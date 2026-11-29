@@ -9,13 +9,15 @@
  */
 
 import { groupThousands } from "./formatter";
+import { chooseSection, isOnlyLiterals, maskLiterals, restoreLiterals, splitFormatSections } from "./formatSections";
 
 const PERCENT_SCALE = 100;
 
 // Characters that introduce an Excel format feature this module does not
-// render (quoted literals, fill/skip, fractions, dates, text placeholder,
-// negative/zero sections). Seeing one means the caller keeps its own fallback.
-const UNSUPPORTED_LITERAL_CHARS = `?\\*_[]"@;/`;
+// render (fill/skip, fractions, colours and conditions, text placeholder).
+// Seeing one means the caller keeps its own fallback. Quoted and escaped
+// literals and `;` sections are read before this (formatSections.ts).
+const UNSUPPORTED_LITERAL_CHARS = `?*_[]@/`;
 
 // One run of digit placeholders, optionally carrying grouping commas and a
 // decimal point: the `#,##0.00` family.
@@ -90,19 +92,27 @@ const isZeroText = (digits: string): boolean => Array.from(digits).every((char) 
 /**
  * Render a number the way Excel's TEXT does for the common numeric format
  * codes: `#,##0` grouping, `0.00` fixed decimals, `0.##` optional decimals, a
- * literal prefix/suffix such as `$`, and a `%` that scales by 100.
+ * literal prefix/suffix such as `$` or `"USD"`, a `%` that scales by 100, and
+ * the positive;negative;zero sections.
  *
  * Returns `null` for a format code it does not render, so the caller can keep
  * its own fallback rather than inventing a plausible wrong string.
  */
 export const formatWithPattern = (value: number, pattern: string): string | null => {
   if (!Number.isFinite(value)) return null;
-  const spec = parseNumberPattern(pattern);
+  const sections = splitFormatSections(pattern);
+  const section = chooseSection(value, sections);
+  if (!section) return null;
+  // An empty section shows nothing: "0;" hides a negative, "0;0;" a zero.
+  if (section.code === "" && sections.length > 1) return "";
+  const { masked, literals } = maskLiterals(section.code);
+  if (isOnlyLiterals(masked)) return restoreLiterals(masked, literals);
+  const spec = parseNumberPattern(masked);
   if (!spec) return null;
 
-  const scaled = spec.isPercent ? value * PERCENT_SCALE : value;
+  const scaled = spec.isPercent ? section.value * PERCENT_SCALE : section.value;
   const digits = renderDigits(Math.abs(scaled), spec);
   // The sign follows the ROUNDED digits: -0.001 under "0.00" reads "0.00", not "-0.00".
-  const sign = scaled < 0 && !isZeroText(digits) ? "-" : "";
-  return `${sign}${spec.prefix}${digits}${spec.suffix}`;
+  const sign = section.showsSign && scaled < 0 && !isZeroText(digits) ? "-" : "";
+  return restoreLiterals(`${sign}${spec.prefix}${digits}${spec.suffix}`, literals);
 };

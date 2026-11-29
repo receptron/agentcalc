@@ -4,6 +4,7 @@
 
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
 import { isRenderableSerial, parseDatePattern, renderDatePattern } from "../textDateFormat";
 import { parseNumericString } from "../numericCoercion";
@@ -66,9 +67,20 @@ export const substituteText = (text: string, oldText: string, newText: string, i
   return replaceNthOccurrence(text, oldText, newText, nth);
 };
 
+/** An argument's value. An error value is raised, as `=A1+1` raises A1's: read as its text, a
+ *  #DIV/0! cell made LEN answer 7 and CONCATENATE "a#DIV/0!". */
+function valueOf(context: FunctionContext, arg: string): CellValue {
+  const value = context.evaluateFormula(arg);
+  if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
+  return value;
+}
+
+/** A number argument, read as `Number` reads its value. */
+const numberOf = (context: FunctionContext, args: string[], index: number): number => Number(valueOf(context, requiredArg(context, args, index)));
+
 /** An argument as text. A reference to a blank cell is "", as Excel reads it in a text function,
  *  where evaluating the reference reads it as 0. */
-const textOf = (context: FunctionContext, arg: string): string => (context.isBlankReference?.(arg) ? "" : toString(context.evaluateFormula(arg)));
+const textOf = (context: FunctionContext, arg: string): string => (context.isBlankReference?.(arg) ? "" : toString(valueOf(context, arg)));
 
 const textArg = (context: FunctionContext, args: string[], index: number): string => textOf(context, requiredArg(context, args, index));
 
@@ -84,14 +96,14 @@ const concatHandler: FunctionHandler = concatenateHandler; // Alias
 
 const leftHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  const numChars = args.length === 2 ? Number(context.evaluateFormula(requiredArg(context, args, 1))) : 1;
+  const numChars = args.length === 2 ? numberOf(context, args, 1) : 1;
 
   return takeLeft(text, numChars);
 };
 
 const rightHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  const numChars = args.length === 2 ? Number(context.evaluateFormula(requiredArg(context, args, 1))) : 1;
+  const numChars = args.length === 2 ? numberOf(context, args, 1) : 1;
 
   return takeRight(text, numChars);
 };
@@ -110,8 +122,8 @@ export const takeMid = (text: string, start: number, count: number): string | Sp
 
 const midHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  const start = Number(context.evaluateFormula(requiredArg(context, args, 1)));
-  const numChars = Number(context.evaluateFormula(requiredArg(context, args, 2)));
+  const start = numberOf(context, args, 1);
+  const numChars = numberOf(context, args, 2);
 
   return takeMid(text, start, numChars);
 };
@@ -146,15 +158,15 @@ const substituteHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
   const oldText = textArg(context, args, 1);
   const newText = textArg(context, args, 2);
-  const instance = args.length === 4 ? Number(context.evaluateFormula(requiredArg(context, args, 3))) : undefined;
+  const instance = args.length === 4 ? numberOf(context, args, 3) : undefined;
 
   return substituteText(text, oldText, newText, instance);
 };
 
 const replaceHandler: FunctionHandler = (args, context) => {
   const oldText = textArg(context, args, 0);
-  const startPos = Number(context.evaluateFormula(requiredArg(context, args, 1))) - 1; // 1-indexed to 0-indexed
-  const numChars = Number(context.evaluateFormula(requiredArg(context, args, 2)));
+  const startPos = numberOf(context, args, 1) - 1; // 1-indexed to 0-indexed
+  const numChars = numberOf(context, args, 2);
   const newText = textArg(context, args, 3);
 
   return oldText.substring(0, startPos) + newText + oldText.substring(startPos + numChars);
@@ -175,7 +187,7 @@ const makeLocateHandler =
   (args, context) => {
     const findText = textArg(context, args, 0);
     const withinText = textArg(context, args, 1);
-    const startPos = args.length === 3 ? Number(context.evaluateFormula(requiredArg(context, args, 2))) - 1 : 0;
+    const startPos = args.length === 3 ? numberOf(context, args, 2) - 1 : 0;
 
     return locateSubstring(findText, withinText, startPos, { caseInsensitive });
   };
@@ -202,7 +214,7 @@ const formatAsText = (value: number, format: string): string | SpreadsheetError 
 };
 
 const textHandler: FunctionHandler = (args, context) => {
-  const value = textAsValue(context.evaluateFormula(requiredArg(context, args, 0)), context.preferDDMMYYYY);
+  const value = textAsValue(valueOf(context, requiredArg(context, args, 0)), context.preferDDMMYYYY);
   const format = stripSurroundingQuotes(textArg(context, args, 1));
   if (typeof value !== "number") return toString(value);
   return formatAsText(value, format) ?? toString(value);
@@ -239,7 +251,7 @@ export const parseValueText = (raw: string): number | SpreadsheetError => {
 };
 
 const valueHandler: FunctionHandler = (args, context) => {
-  return parseValueText(toString(context.evaluateFormula(requiredArg(context, args, 0))));
+  return parseValueText(toString(valueOf(context, requiredArg(context, args, 0))));
 };
 
 const exactHandler: FunctionHandler = (args, context) => {
