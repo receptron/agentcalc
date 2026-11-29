@@ -1,0 +1,77 @@
+/**
+ * AGGREGATE: one of nineteen functions, leaving out nested SUBTOTAL / AGGREGATE cells or error
+ * values as its options say. The function itself is the registered one: functions 1–13 are handed
+ * the references cut around the cells left out, 14–19 the numbers left as an array, with k.
+ */
+
+import { cellsOf } from "../cellArray";
+import { aggregateFunctionName, aggregateOptions, isNestedTotalFormula, takesArrayAndK, type AggregateOptions } from "../aggregateOptions";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSoleReference } from "../spillCandidate";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
+import type { CellValue, FormulaValue } from "../types";
+import { numberArg } from "./distribution-args";
+
+// Excel takes up to 253 references after function_num and options.
+const MAX_AGGREGATE_REFS = 253;
+const LEADING_ARGS = 2;
+
+/** Whether the cell `ref` names is one these options leave out; never the cell being calculated. */
+const skipper =
+  (options: AggregateOptions, context: FunctionContext) =>
+  (ref: string): boolean => {
+    const here = context.currentCell;
+    if (here !== undefined && namesCell(ref, context.currentSheet, here.row, here.col)) return false;
+    if (options.skipNested && isNestedTotalFormula(context.cellFormula?.(ref) ?? null)) return true;
+    return options.skipErrors && isSpreadsheetErrorValue(context.getCellValue(ref));
+  };
+
+/** The values of the array argument, the cells these options leave out gone. */
+function arrayValues(arg: string, context: FunctionContext, isSkipped: (ref: string) => boolean, options: AggregateOptions): CellValue[] {
+  const text = arg.trim();
+  if (isSoleReference(text)) return rangesWithout(text, isSkipped).flatMap((piece) => context.getRangeValuesRaw?.(piece) ?? context.getRangeValues(piece));
+  const value = context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text);
+  return cellsOf(value).filter((cell) => !(options.skipErrors && isSpreadsheetErrorValue(cell)));
+}
+
+/** LARGE … QUARTILE.EXC over the numbers left: the first error kept is the answer. */
+function overArray(name: string, args: string[], context: FunctionContext, options: AggregateOptions): FormulaValue {
+  const values = arrayValues(requiredArg(context, args, LEADING_ARGS), context, skipper(options, context), options);
+  const error = values.find((value): value is SpreadsheetError => isSpreadsheetErrorValue(value));
+  if (error) return error;
+  const numbers = values.filter((value): value is number => typeof value === "number");
+  if (numbers.length === 0) return NUM_ERROR;
+  const func = functionRegistry.get(name);
+  return func ? func.handler([`{${numbers.join(",")}}`, requiredArg(context, args, LEADING_ARGS + 1)], { ...context, functionName: name }) : VALUE_ERROR;
+}
+
+/** Functions 1–13 over the references cut around the cells left out. */
+function overReferences(name: string, args: string[], context: FunctionContext, options: AggregateOptions): FormulaValue {
+  const isSkipped = skipper(options, context);
+  const refs = args.slice(LEADING_ARGS).flatMap((arg) => (isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : [arg]));
+  const func = functionRegistry.get(name);
+  if (!func) return VALUE_ERROR;
+  return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });
+}
+
+const aggregateHandler: FunctionHandler = (args, context) => {
+  const functionNumber = numberArg(args, context, 0);
+  if (isSpreadsheetErrorValue(functionNumber)) return functionNumber;
+  const optionsNumber = numberArg(args, context, 1);
+  if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
+  const name = aggregateFunctionName(functionNumber);
+  const options = aggregateOptions(optionsNumber);
+  if (name === null || options === null) return VALUE_ERROR;
+  return takesArrayAndK(functionNumber) ? overArray(name, args, context, options) : overReferences(name, args, context, options);
+};
+
+functionRegistry.register({
+  name: "AGGREGATE",
+  handler: aggregateHandler,
+  minArgs: 3,
+  maxArgs: MAX_AGGREGATE_REFS + LEADING_ARGS,
+  description: "Returns one of 19 aggregates (9 SUM, 1 AVERAGE, 14 LARGE, …), leaving out errors (options 6) or nested subtotals (options 0)",
+  examples: ["AGGREGATE(9, 6, B2:B10)", "AGGREGATE(14, 6, B2:B10, 2)"],
+  category: "Mathematical",
+});
