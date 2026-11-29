@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { annuityAnswer, paymentTiming, periodInRange } from "../../src/engine/annuityChecks.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
+import { computeIpmt, computePmt, computePpmt } from "../../src/engine/financial-math.ts";
+import { seededRandom } from "./seededRandom.ts";
 
 describe("annuityChecks", () => {
   it("reads any type but 0 as 1", () => {
@@ -78,5 +80,32 @@ describe("the annuity functions and NPV through the engine", () => {
   it("answer as before for ordinary arguments", () => {
     assert.equal(formulaValue("=PMT(0.08/12,360,200000)"), -1467.529147758756);
     assert.equal(formulaValue("=NPER(0.01,-100,1000)"), 10.58864445942323);
+  });
+});
+
+describe("IPMT and PPMT with the payment at the period's start", () => {
+  it("carry the first payment into the balance", () => {
+    assert.equal(Number(formulaValue("=IPMT(0.1,2,3,1000,0,1)")).toFixed(6), "-63.444109");
+    assert.equal(Number(formulaValue("=PPMT(0.1,2,3,1000,0,1)")).toFixed(6), "-302.114804");
+    assert.equal(formulaValue("=IPMT(0.1,1,3,1000,0,1)"), 0);
+  });
+});
+
+const baseSeed = Number(process.env.ANNUITY_SEED ?? Date.now() % 1_000_000);
+
+describe(`IPMT and PPMT over generated loans (seed ${baseSeed})`, () => {
+  it("split each payment, and the principal parts repay the loan, for either timing", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: 300 }).forEach(() => {
+      const rate = 0.001 + random() * 0.2;
+      const nper = 1 + Math.floor(random() * 30);
+      const pv = 100 + random() * 10000;
+      const type = random() < 0.5 ? 0 : 1;
+      const pmt = computePmt(rate, nper, pv, 0, type);
+      const periods = Array.from({ length: nper }, (_, index) => index + 1);
+      const principal = periods.reduce((sum, per) => sum + computePpmt(rate, per, nper, pv, 0, type), 0);
+      periods.forEach((per) => assert.ok(Math.abs(computeIpmt(rate, per, nper, pv, 0, type) + computePpmt(rate, per, nper, pv, 0, type) - pmt) < 1e-9));
+      assert.ok(Math.abs(principal + pv) < 1e-6 * pv, `seed ${baseSeed}: rate ${rate}, nper ${nper}, type ${type}: principal ${principal}`);
+    });
   });
 });
