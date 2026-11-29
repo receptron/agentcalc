@@ -18,46 +18,46 @@ import {
   SpreadsheetEngine,
   type SheetData,
 } from "../../src/engine/index.ts";
+import { POWER_CALL, powerOperator } from "../../src/engine/powerOperator.ts";
 import { cellAt } from "./cellAccess.ts";
 
 describe("caretToPow", () => {
-  it("rewrites a single caret to the JS exponentiation operator", () => {
-    assert.equal(caretToPow("2^3"), "2**3");
+  it("rewrites a single caret to a power call", () => {
+    assert.equal(caretToPow("2^3"), "__pow(2)(3)");
   });
 
   it("rewrites every caret in the expression", () => {
-    assert.equal(caretToPow("2^3+4^5"), "2**3+4**5");
+    assert.equal(caretToPow("2^3+4^5"), "__pow(2)(3)+__pow(4)(5)");
   });
 
-  // Excel's `^` is LEFT-associative (`2^3^2` = `(2^3)^2` = 64); JS `**` is
-  // right-associative, so a chain is bracketed from the left.
-  it("brackets a chain of carets from the left", () => {
-    assert.equal(caretToPow("2^3^2"), "(2**3)**2");
-    assert.equal(caretToPow("A^B^C"), "(A**B)**C");
-    assert.equal(new Function(`return (${caretToPow("2^3^2")})`)(), 64);
+  // Excel's `^` is LEFT-associative (`2^3^2` = `(2^3)^2` = 64), so a chain nests from the left.
+  it("nests a chain of carets from the left", () => {
+    assert.equal(caretToPow("2^3^2"), "__pow(__pow(2)(3))(2)");
+    assert.equal(caretToPow("A^B^C"), "__pow(__pow(A)(B))(C)");
+    assert.equal(new Function(POWER_CALL, `return (${caretToPow("2^3^2")})`)(powerOperator), 64);
   });
 
-  // JS rejects `-2**2`; Excel negates first, so a signed base is bracketed.
-  it("brackets a signed base or exponent", () => {
-    assert.equal(caretToPow("-2^2"), "(-2)**2");
-    assert.equal(caretToPow("2^-2"), "2**(-2)");
-    assert.equal(caretToPow("--2^2"), "(- -2)**2");
-    assert.equal(caretToPow("-(1+1)^2"), "(-(1+1))**2");
+  // Excel negates first, so a sign belongs to the base it stands in front of.
+  it("keeps a sign with the base or exponent it stands in front of", () => {
+    assert.equal(caretToPow("-2^2"), "__pow(-2)(2)");
+    assert.equal(caretToPow("2^-2"), "__pow(2)(-2)");
+    assert.equal(caretToPow("--2^2"), "__pow(- -2)(2)");
+    assert.equal(caretToPow("-(1+1)^2"), "__pow(-(1+1))(2)");
   });
 
   it("treats a minus after an operand as binary", () => {
-    assert.equal(caretToPow("1-2^2"), "1-2**2");
-    assert.equal(caretToPow("1 - 2 ^ 2"), "1 - 2**2");
+    assert.equal(caretToPow("1-2^2"), "1-__pow(2)(2)");
+    assert.equal(caretToPow("1 - 2 ^ 2"), "1 - __pow(2)(2)");
   });
 
   it("rewrites carets inside brackets", () => {
-    assert.equal(caretToPow("(2^3)"), "(2**3)");
-    assert.equal(caretToPow("(1+(2^3^2))*2"), "(1+((2**3)**2))*2");
+    assert.equal(caretToPow("(2^3)"), "(__pow(2)(3))");
+    assert.equal(caretToPow("(1+(2^3^2))*2"), "(1+(__pow(__pow(2)(3))(2)))*2");
   });
 
   it("leaves a caret inside a string literal alone", () => {
     assert.equal(caretToPow('"a^b"'), '"a^b"');
-    assert.equal(caretToPow('"a\\\\"^2'), '"a\\\\"**2', "an escaped backslash does not escape the closing quote");
+    assert.equal(caretToPow('"a\\\\"^2'), '__pow("a\\\\")(2)', "an escaped backslash does not escape the closing quote");
     assert.equal(caretToPow('"a\\"^2'), '"a\\"^2', "an escaped quote keeps the literal open");
   });
 
