@@ -5,12 +5,10 @@
 
 import { CALC_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import type { CellArray, CellValue } from "./types";
+import { fitsInSheet } from "./cellArray";
 
 type TableAnswer = CellArray | SpreadsheetError;
 
-// Excel's sheet: a table past these sizes is #NUM!.
-const MAX_ROWS = 1_048_576;
-const MAX_COLUMNS = 16_384;
 const IGNORE_BLANKS = 1;
 const IGNORE_ERRORS = 2;
 const IGNORE_BOTH = 3;
@@ -40,9 +38,6 @@ function cellsInOrder(table: CellArray, byColumn: boolean): PlacedCell[] {
 /** Whether the cell at `row`, `col` is blank: a reference's empty cell, never empty text. */
 export type BlankAt = (row: number, col: number) => boolean;
 
-/** Whether a table of `rows` × `columns` fits on a sheet. */
-export const fitsOnSheet = (rows: number, columns: number): boolean => rows <= MAX_ROWS && columns <= MAX_COLUMNS;
-
 /** TOCOL / TOROW's cells: in order, the ones `ignore` names left out; #CALC! when none is left. */
 export function vectorOf(
   table: CellArray,
@@ -69,7 +64,7 @@ export function wrapVector(table: CellArray, count: number, pad: CellValue, byCo
   if (size < 1) return NUM_ERROR;
   const lineCount = Math.ceil(cells.length / Math.min(size, cells.length));
   const [rows, columns] = byColumn ? [Math.min(size, cells.length), lineCount] : [lineCount, Math.min(size, cells.length)];
-  if (!fitsOnSheet(rows, columns)) return NUM_ERROR;
+  if (!fitsInSheet(rows, columns)) return NUM_ERROR;
   if (size >= cells.length) return byColumn ? cells.map((cell) => [cell]) : [cells];
   const lines = Array.from({ length: Math.ceil(cells.length / size) }, (_, line) =>
     Array.from({ length: size }, (_, offset) => cells[line * size + offset] ?? pad),
@@ -83,6 +78,6 @@ export function expandTable(table: CellArray, rows: number | undefined, columns:
   const [height, width] = [table.length, widthOf(table)];
   const [targetRows, targetColumns] = [rows === undefined ? height : Math.trunc(rows), columns === undefined ? width : Math.trunc(columns)];
   if (targetRows < height || targetColumns < width) return VALUE_ERROR;
-  if (!fitsOnSheet(targetRows, targetColumns)) return NUM_ERROR;
+  if (!fitsInSheet(targetRows, targetColumns)) return NUM_ERROR;
   return Array.from({ length: targetRows }, (_, row) => Array.from({ length: targetColumns }, (_, col) => table[row]?.[col] ?? pad));
 }

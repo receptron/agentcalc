@@ -5,7 +5,8 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { expandTable, fitsOnSheet, ignoredCells, vectorOf, wrapVector, type BlankAt } from "../reshapeMath";
+import { expandTable, ignoredCells, vectorOf, wrapVector, type BlankAt } from "../reshapeMath";
+import { fitsInSheet } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { indexToColumn } from "../parser";
 import { isSoleReference } from "../spillCandidate";
@@ -55,7 +56,7 @@ const vectorHandler =
     const { table, isBlankAt } = ignore.blanks ? tableWithBlanks(args, context, 0) : { table: tableArg(args, context, 0), isBlankAt: () => false };
     const cells = vectorOf(table, ignore, byColumn, isBlankAt);
     if (!Array.isArray(cells)) return cells;
-    if (!(asColumn ? fitsOnSheet(cells.length, 1) : fitsOnSheet(1, cells.length))) return NUM_ERROR;
+    if (!(asColumn ? fitsInSheet(cells.length, 1) : fitsInSheet(1, cells.length))) return NUM_ERROR;
     return asColumn ? cells.map((cell) => [cell]) : [cells];
   };
 

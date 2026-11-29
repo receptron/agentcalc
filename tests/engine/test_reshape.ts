@@ -145,6 +145,7 @@ describe("through the engine", () => {
     assert.equal(formulaValue("=COLUMNS(TOROW(SEQUENCE(16385)))"), "#NUM!");
     assert.equal(formulaValue("=ROWS(WRAPCOLS(SEQUENCE(16385),1))"), "#NUM!");
     assert.equal(formulaValue("=COLUMNS(TOROW(SEQUENCE(16384)))"), 16384);
+    assert.equal(formulaValue("=ROWS(EXPAND(1,1025,1025))"), "#NUM!");
   });
 
   it("answer the argument errors", () => {
