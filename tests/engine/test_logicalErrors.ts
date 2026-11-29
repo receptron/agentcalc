@@ -81,6 +81,11 @@ describe("AND / OR over a range", () => {
     assert.equal(valueBelow([[1, "=1/0"]], "=AND(A1:B1>0)"), "#DIV/0!");
   });
 
+  it("is #REF! for a range on a sheet that does not exist", () => {
+    assert.equal(valueBelow([[1]], "=AND(NoSuch!A1:B1,TRUE)"), "#REF!");
+    assert.equal(valueBelow([[1]], "=OR(FALSE,NoSuch!A1:B1)"), "#REF!");
+  });
+
   it("is #VALUE! when no range holds a value to read", () => {
     assert.equal(valueBelow([["x", ""]], "=AND(A1:B1)"), "#VALUE!");
     assert.equal(valueBelow([["x", ""]], "=OR(A1:B1,A1:B1)"), "#VALUE!");

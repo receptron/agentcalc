@@ -44,7 +44,9 @@ const countsInRange = (value: CellValue): boolean => typeof value === "number" |
  *  skips their text and blanks), or the argument's one value. */
 function argValues(arg: string, context: FunctionContext): CellValue[] {
   const text = arg.trim();
-  if (isSoleRangeReference(text)) return blankAwareRangeReader(context)(text).filter(countsInRange);
+  // getRangeGrid raises #REF! for a sheet that does not exist, where the plain reader finds no cells.
+  if (isSoleRangeReference(text))
+    return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
   if (!answersTable(text) || !context.evaluateValue) return [context.evaluateFormula(text)];
   return cellsOf(context.evaluateValue(text)).filter(countsInRange);
 }
