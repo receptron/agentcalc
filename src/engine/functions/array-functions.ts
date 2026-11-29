@@ -67,8 +67,9 @@ const uniqueHandler: FunctionHandler = (args, context) => {
 };
 
 const sequenceHandler: FunctionHandler = (args, context) => {
+  // Each argument left empty is 1, rows included: SEQUENCE(,3) is one row of three.
   const numbers = allRead([
-    numberArg(args, context, 0),
+    optionalNumberArg(args, context, 0, 1),
     optionalNumberArg(args, context, 1, 1),
     optionalNumberArg(args, context, 2, 1),
     optionalNumberArg(args, context, 3, 1),
