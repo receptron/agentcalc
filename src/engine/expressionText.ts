@@ -8,15 +8,19 @@ import { endOfQuotedSheetName, UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { isEscapedAt } from "./escapes";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 
+const LINE_BREAK = /[\n\r\u2028\u2029]/g;
+const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = { "\n": "\\n", "\r": "\\r", "\u2028": "\\u2028", "\u2029": "\\u2029" };
+const escapedLineBreak = (lineBreak: string): string => LINE_BREAK_ESCAPES[lineBreak] ?? lineBreak;
+
 /** Render a cell's value as the text that stands in for it inside an
  *  expression. Strings are quoted so they cannot be read as identifiers or
  *  operators, and their own quotes and backslashes are escaped so the literal
- *  cannot be closed early. A missing value becomes 0, matching how blanks are
- *  treated everywhere else in the engine. */
+ *  cannot be closed early; a line break is escaped too, as a JS string literal cannot hold one.
+ *  A missing value becomes 0, matching how blanks are treated everywhere else in the engine. */
 export function renderOperand(value: CellValue | null | undefined): string {
   if (value === null || value === undefined) return "0";
   const text = isSpreadsheetErrorValue(value) ? value.code : value;
-  if (typeof text === "string") return `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  if (typeof text === "string") return `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(LINE_BREAK, escapedLineBreak)}"`;
   return text.toString();
 }
 
