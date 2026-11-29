@@ -9,7 +9,7 @@ import { findCellRefs } from "./expressionText";
 import { isDateFormat } from "./formatter";
 
 // The functions whose answer is a date serial. NOW is left out: it carries a time of day.
-const DATE_FUNCTIONS: ReadonlySet<string> = new Set(["DATE", "TODAY", "EDATE", "EOMONTH", "WORKDAY"]);
+const DATE_FUNCTIONS: ReadonlySet<string> = new Set(["DATE", "TODAY", "EDATE", "EOMONTH", "WORKDAY", "WORKDAY.INTL"]);
 
 // A call at the start of the formula, past any opening brackets, signs and spaces.
 const LEADING_CALL = /^[\s(+-]*([A-Z][A-Z0-9]*(?:\.[A-Z0-9]+)*)\s*\(/i;

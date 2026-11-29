@@ -1,0 +1,97 @@
+// NETWORKDAYS.INTL and WORKDAY.INTL with a chosen weekend (Microsoft's pages). The generated checks:
+// with Saturday and Sunday the .INTL forms answer what NETWORKDAYS and WORKDAY do, and for any
+// weekend the count over a span equals the days walked one by one. Rerun with INTL_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { addWorkdays, countWorkdays, SATURDAY_AND_SUNDAY, type Weekend } from "../../src/engine/date-calendar.ts";
+import { weekendOf } from "../../src/engine/weekendArgument.ts";
+import { dateToSerial } from "../../src/engine/date-utils.ts";
+import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { seededRandom } from "./seededRandom.ts";
+
+const serialOf = (year: number, month: number, day: number): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+const days = (weekend: Weekend | unknown): number[] => (weekend instanceof Set ? [...weekend].map(Number).toSorted() : []);
+
+describe("weekendOf", () => {
+  it("reads a weekend number: pairs 1–7 from Saturday-Sunday, single days 11–17 from Sunday", () => {
+    assert.deepEqual(days(weekendOf(1)), [0, 6]);
+    assert.deepEqual(days(weekendOf(2)), [0, 1]);
+    assert.deepEqual(days(weekendOf(7)), [5, 6]);
+    assert.deepEqual(days(weekendOf(11)), [0]);
+    assert.deepEqual(days(weekendOf(17)), [6]);
+  });
+
+  it("reads seven 0s and 1s from Monday, 1 for a day off", () => {
+    assert.deepEqual(days(weekendOf("0000011")), [0, 6]);
+    assert.deepEqual(days(weekendOf("1000000")), [1]);
+    assert.deepEqual(days(weekendOf("0000000")), []);
+  });
+
+  it("is the default for a blank, #NUM! for another number, #VALUE! for a bad mask or every day off", () => {
+    assert.equal(weekendOf(""), SATURDAY_AND_SUNDAY);
+    assert.equal(weekendOf(8), NUM_ERROR);
+    assert.equal(weekendOf(1.5), NUM_ERROR);
+    assert.equal(weekendOf("000011"), VALUE_ERROR);
+    assert.equal(weekendOf("0000012"), VALUE_ERROR);
+    assert.equal(weekendOf("1111111"), VALUE_ERROR);
+  });
+});
+
+describe("NETWORKDAYS.INTL and WORKDAY.INTL", () => {
+  it("count and walk over the chosen weekend", () => {
+    assert.equal(formulaValue('=NETWORKDAYS.INTL(DATE(2020,1,1),DATE(2020,1,5),"0000011")'), 3);
+    assert.equal(formulaValue("=NETWORKDAYS.INTL(DATE(2020,1,1),DATE(2020,1,31),7)"), 22);
+    assert.equal(formulaValue("=NETWORKDAYS.INTL(DATE(2020,1,1),DATE(2020,1,31),11)"), 27);
+    assert.equal(formulaValue("=NETWORKDAYS.INTL(DATE(2020,1,1),DATE(2020,1,31),11,DATE(2020,1,6))"), 26);
+    assert.equal(formulaValue('=WORKDAY.INTL(DATE(2020,1,1),1,"0000011")'), "01/02/2020");
+    assert.equal(formulaValue("=WORKDAY.INTL(DATE(2020,1,2),1,7)"), "01/05/2020");
+  });
+
+  it("answer the weekend's error and an argument's", () => {
+    assert.equal(formulaValue('=WORKDAY.INTL(DATE(2020,1,1),1,"1111111")'), "#VALUE!");
+    assert.equal(formulaValue("=NETWORKDAYS.INTL(DATE(2020,1,1),DATE(2020,1,5),8)"), "#NUM!");
+    assert.equal(formulaValue("=WORKDAY.INTL(1/0,1)"), "#DIV/0!");
+  });
+});
+
+const CASES = 300;
+const SPAN_LIMIT = 120;
+const FIRST = serialOf(1901, 1, 1);
+const RANGE = serialOf(9990, 1, 1) - FIRST;
+const baseSeed = Number(process.env.INTL_SEED ?? Date.now() % 1_000_000);
+
+function randomWeekend(random: () => number): Weekend {
+  const mask = Array.from({ length: 7 }, () => (random() < 0.3 ? "1" : "0")).join("");
+  const weekend = weekendOf(mask === "1111111" ? "0000011" : mask);
+  return weekend instanceof Set ? weekend : SATURDAY_AND_SUNDAY;
+}
+
+describe(`workdays over generated spans (seed ${baseSeed})`, () => {
+  it("the .INTL forms with the default weekend answer as NETWORKDAYS and WORKDAY", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: CASES }).forEach(() => {
+      const start = FIRST + Math.floor(random() * RANGE);
+      const end = start + Math.floor(random() * SPAN_LIMIT * 2 - SPAN_LIMIT);
+      const step = Math.floor(random() * SPAN_LIMIT * 2 - SPAN_LIMIT);
+      assert.equal(formulaValue(`=NETWORKDAYS.INTL(${start},${end})`), formulaValue(`=NETWORKDAYS(${start},${end})`), `seed ${baseSeed}`);
+      assert.equal(formulaValue(`=WORKDAY.INTL(${start},${step},1)`), formulaValue(`=WORKDAY(${start},${step})`), `seed ${baseSeed}`);
+    });
+  });
+
+  it("the count equals the working days walked one by one, and WORKDAY lands on a working day that many on", () => {
+    const random = seededRandom(baseSeed + 1);
+    Array.from({ length: CASES }).forEach(() => {
+      const weekend = randomWeekend(random);
+      const start = FIRST + Math.floor(random() * RANGE);
+      const end = start + Math.floor(random() * SPAN_LIMIT);
+      const walked = Array.from({ length: end - start + 1 }, (_, offset) => start + offset).filter((day) => !weekend.has((day + 6) % 7)).length;
+      assert.equal(countWorkdays(start, end, [], weekend), walked, `seed ${baseSeed}: ${start}..${end} off ${days(weekend)}`);
+      const landed = addWorkdays(start, walked, [], weekend);
+      // Zero working days on is the start itself; otherwise the days after the start up to the landing hold that many.
+      const counted = walked === 0 ? landed === start : typeof landed === "number" && countWorkdays(start + 1, landed, [], weekend) === walked;
+      assert.ok(counted, `seed ${baseSeed}: walk ${walked} from ${start} landed on ${String(landed)}`);
+    });
+  });
+});

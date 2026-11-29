@@ -12,7 +12,6 @@ import { dateToSerial, serialToDate } from "./date-utils";
 import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const DAYS_PER_WEEK = 7;
-const WORKDAYS_PER_WEEK = 5;
 const SUNDAY = 0;
 const SATURDAY = 6;
 /** The weekday of serial 0, 1899-12-30: a Saturday. */
@@ -72,46 +71,47 @@ export function endOfMonth(serial: number, months: number): number | Spreadsheet
   return withinRange(dateToSerial(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + Math.trunc(months) + 1, 0))));
 }
 
-const isWeekday = (serial: number): boolean => {
-  const day = jsWeekday(serial);
-  return day !== SUNDAY && day !== SATURDAY;
-};
+/** The JS weekdays (0 = Sunday) that are not working days. */
+export type Weekend = ReadonlySet<number>;
+export const SATURDAY_AND_SUNDAY: Weekend = new Set([SATURDAY, SUNDAY]);
+
+const isWorkingDay = (serial: number, weekend: Weekend): boolean => !weekend.has(jsWeekday(serial));
 
 const holidaySet = (holidays: readonly number[]): ReadonlySet<number> => new Set(holidays.map(wholeDay));
 
 /** WORKDAY: the date `days` working days on (back, when negative), skipping
- *  weekends and `holidays`. Zero days is the start date itself. A walk that leaves
- *  Excel's dates is `#NUM!`, which bounds it. */
-export function addWorkdays(serial: number, days: number, holidays: readonly number[] = []): number | SpreadsheetError {
-  if (!inDateRange(serial) || !Number.isFinite(days)) return NUM_ERROR;
+ *  `weekend` and `holidays`. Zero days is the start date itself. A walk that leaves
+ *  Excel's dates is `#NUM!`, which bounds it; a week with no working day is #NUM! too. */
+export function addWorkdays(serial: number, days: number, holidays: readonly number[] = [], weekend: Weekend = SATURDAY_AND_SUNDAY): number | SpreadsheetError {
+  if (!inDateRange(serial) || !Number.isFinite(days) || weekend.size >= DAYS_PER_WEEK) return NUM_ERROR;
   const skip = holidaySet(holidays);
   const step = Math.sign(days);
   const state = { date: wholeDay(serial), left: Math.abs(Math.trunc(days)) };
   while (state.left > 0) {
     state.date += step;
     if (!inDateRange(state.date)) return NUM_ERROR;
-    if (isWeekday(state.date) && !skip.has(state.date)) state.left -= 1;
+    if (isWorkingDay(state.date, weekend) && !skip.has(state.date)) state.left -= 1;
   }
   return state.date;
 }
 
-/** Monday-to-Friday days from `from` to `to`, both included (`from` <= `to`), by
- *  whole weeks plus the few days left over rather than one day at a time. */
-function weekdaysBetween(from: number, to: number): number {
+/** Working days from `from` to `to`, both included (`from` <= `to`), by whole weeks
+ *  plus the few days left over rather than one day at a time. */
+function workingDaysBetween(from: number, to: number, weekend: Weekend): number {
   const days = to - from + 1;
   const fullWeeks = Math.floor(days / DAYS_PER_WEEK);
   const leftOver = Array.from({ length: days % DAYS_PER_WEEK }, (_, offset) => from + fullWeeks * DAYS_PER_WEEK + offset);
-  return fullWeeks * WORKDAYS_PER_WEEK + leftOver.filter(isWeekday).length;
+  return fullWeeks * (DAYS_PER_WEEK - weekend.size) + leftOver.filter((day) => isWorkingDay(day, weekend)).length;
 }
 
 /** NETWORKDAYS: the working days from `start` to `end`, both included, negative
  *  when `end` comes first. Times of day are dropped before the order is decided;
- *  a holiday counts once, and only when it falls on a weekday in the span. */
-export function countWorkdays(start: number, end: number, holidays: readonly number[] = []): number | SpreadsheetError {
+ *  a holiday counts once, and only when it falls on a working day in the span. */
+export function countWorkdays(start: number, end: number, holidays: readonly number[] = [], weekend: Weekend = SATURDAY_AND_SUNDAY): number | SpreadsheetError {
   if (!inDateRange(start) || !inDateRange(end)) return NUM_ERROR;
   const [startDay, endDay] = [wholeDay(start), wholeDay(end)];
   const [from, to] = startDay <= endDay ? [startDay, endDay] : [endDay, startDay];
-  const holidaysInSpan = [...holidaySet(holidays)].filter((day) => day >= from && day <= to && isWeekday(day)).length;
-  const count = weekdaysBetween(from, to) - holidaysInSpan;
+  const holidaysInSpan = [...holidaySet(holidays)].filter((day) => day >= from && day <= to && isWorkingDay(day, weekend)).length;
+  const count = workingDaysBetween(from, to, weekend) - holidaysInSpan;
   return startDay <= endDay ? count : -count;
 }
