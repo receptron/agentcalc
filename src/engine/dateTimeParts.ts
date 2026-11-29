@@ -28,7 +28,9 @@ export function dateSerialOf(year: number, month: number, day: number): number |
   if (fullYear === null) return NUM_ERROR;
   const date = new Date(Date.UTC(fullYear, Math.trunc(month) - 1, Math.trunc(day)));
   const serial = dateToSerial(date);
-  return serial < 0 || date.getUTCFullYear() >= YEAR_LIMIT ? NUM_ERROR : serial;
+  // A month or day so far out that JS has no such date leaves the serial NaN.
+  const outOfRange = !Number.isFinite(serial) || serial < 0 || date.getUTCFullYear() >= YEAR_LIMIT;
+  return outOfRange ? NUM_ERROR : serial;
 }
 
 /** TIME: the fraction of a day, past 24 hours wrapping round. */
