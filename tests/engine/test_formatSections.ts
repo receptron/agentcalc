@@ -61,6 +61,11 @@ describe("maskLiterals / restoreLiterals", () => {
     assert.deepEqual(maskLiterals('0"abc').literals, ["abc"]);
   });
 
+  it("keeps a private-use character written in the code as text", () => {
+    assert.equal(formatWithPattern(5, "0"), "5");
+    assert.equal(formatWithPattern(5, '"a"0'), "a5");
+  });
+
   it("leaves a code without literals as it is", () => {
     assert.deepEqual(maskLiterals("#,##0.00"), { masked: "#,##0.00", literals: [] });
     assert.deepEqual(maskLiterals(""), { masked: "", literals: [] });

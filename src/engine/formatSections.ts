@@ -8,6 +8,7 @@ const MAX_SECTIONS = 4;
 // reads a `0`, `#`, `%` or `,` written inside quotes as a placeholder, and the literal is put back after.
 const LITERAL_MARK_BASE = 0xe000;
 const LITERAL_MARK = /[\uE000-\uF8FF]/gu;
+const LITERAL_MARK_CHAR = /^[\uE000-\uF8FF]$/u;
 
 interface CodeToken {
   text: string;
@@ -21,7 +22,9 @@ interface CodeToken {
 function tokenAt(code: string, start: number): CodeToken {
   const char = code[start] ?? "";
   if (char === "\\") return { text: code[start + 1] ?? "", isLiteral: true, source: code.slice(start, start + 2), end: start + 2 };
-  if (char !== '"') return { text: char, isLiteral: false, source: char, end: start + 1 };
+  // A mark character written in the code itself is literal too, or restoreLiterals would replace it.
+  const isMarkChar = LITERAL_MARK_CHAR.test(char);
+  if (char !== '"') return { text: char, isLiteral: isMarkChar, source: char, end: start + 1 };
   const close = code.indexOf('"', start + 1);
   const end = close === -1 ? code.length : close + 1;
   return { text: code.slice(start + 1, close === -1 ? code.length : close), isLiteral: true, source: code.slice(start, end), end };
