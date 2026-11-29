@@ -9,13 +9,13 @@
  */
 
 import { isEscapedAt } from "./escapes";
+import { POWER_CALL, withoutPowerCalls } from "./powerOperator";
 
-/** Excel `^` exponentiation → JS `**`, with Excel's precedence.
+/** Excel `^` exponentiation → a power call (powerOperator.ts), with Excel's precedence.
  *
- * JS rejects a unary minus directly before `**` (`-2**2` is a syntax error) and
- * reads `**` right to left. Excel negates first (`-2^2` = 4) and reads `^` left
- * to right (`2^3^2` = 64), so each chain is rebuilt as `((-2)**3)**2`. Text
- * outside a chain, and any `^` inside a string literal, is left as it is. */
+ * Excel negates first (`-2^2` = 4) and reads `^` left to right (`2^3^2` = 64), so
+ * each chain is rebuilt as `__pow(__pow(-2)(3))(2)`. Text outside a chain, and any
+ * `^` inside a string literal, is left as it is. */
 export function caretToPow(expr: string): string {
   return renderPowerChains(tokenizeOperators(expr));
 }
@@ -81,13 +81,13 @@ export function withoutExponentMarkers(expr: string): string {
 /** Whether an expression contains only the characters an arithmetic evaluation
  *  may see: digits, ` + - * / ( ) . `, spaces and E notation. Gates `new Function`. */
 export function isSafeArithmetic(expr: string): boolean {
-  return /^[\d+\-*/(). ]+$/.test(withoutExponentMarkers(expr));
+  return /^[\d+\-*/(). ]+$/.test(withoutExponentMarkers(withoutPowerCalls(expr)));
 }
 
 /** Whether an expression contains only the characters a comparison evaluation
  *  may see: the arithmetic set plus ` < > ! = `. Gates `new Function`. */
 export function isSafeComparison(expr: string): boolean {
-  return /^[\d+\-*/(). <>!=]+$/.test(withoutExponentMarkers(expr));
+  return /^[\d+\-*/(). <>!=]+$/.test(withoutExponentMarkers(withoutPowerCalls(expr)));
 }
 
 interface OperatorToken {
@@ -138,7 +138,6 @@ export function tokenizeOperators(expr: string): OperatorToken[] {
 interface Operand {
   text: string;
   source: string;
-  signed: boolean;
   end: number;
 }
 
@@ -176,7 +175,7 @@ function readOperand(tokens: OperatorToken[], start: number): Operand | null {
   const prefix = tokens.slice(start, state.index);
   const signs = prefix.filter((token) => token.kind === "symbol").map((token) => token.text);
   const writtenPrefix = prefix.map((token) => token.text).join("");
-  return { text: signs.join(" ") + atom.text, source: writtenPrefix + atom.text, signed: signs.length > 0, end: atom.end };
+  return { text: signs.join(" ") + atom.text, source: writtenPrefix + atom.text, end: atom.end };
 }
 
 /** Index of the `^` that continues a chain after `index`, skipping spaces; -1 when the chain ends. */
@@ -186,16 +185,15 @@ function nextCaret(tokens: OperatorToken[], index: number): number {
   return tokens[state.index]?.kind === "caret" ? state.index : -1;
 }
 
-const powerOperand = (operand: Operand): string => (operand.signed ? `(${operand.text})` : operand.text);
+const powerCall = (base: string, exponent: string): string => `${POWER_CALL}(${base})(${exponent})`;
 
 /** Fold `base ^ e1 ^ e2 …` from `first` left to right; returns the rendered chain and where it ends. */
 function readPowerChain(tokens: OperatorToken[], first: Operand): { text: string; end: number } {
-  const chain = { text: powerOperand(first), end: first.end, links: 0 };
+  const chain = { text: first.text, end: first.end, links: 0 };
   for (let caret = nextCaret(tokens, chain.end); caret !== -1; caret = nextCaret(tokens, chain.end)) {
     const exponent = readOperand(tokens, caret + 1);
     if (exponent === null) break;
-    const base = chain.links === 0 ? chain.text : `(${chain.text})`;
-    Object.assign(chain, { text: `${base}**${powerOperand(exponent)}`, end: exponent.end, links: chain.links + 1 });
+    Object.assign(chain, { text: powerCall(chain.text, exponent.text), end: exponent.end, links: chain.links + 1 });
   }
   return chain.links === 0 ? { text: first.source, end: first.end } : chain;
 }
