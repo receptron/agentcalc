@@ -16,5 +16,8 @@ export const allTrue = (values: CellValue[]): boolean | SpreadsheetError => firs
 /** OR: the first error, else whether any value reads true. */
 export const anyTrue = (values: CellValue[]): boolean | SpreadsheetError => firstError(values) ?? values.some(coerceToBoolean);
 
+/** XOR: the first error, else whether an odd number of the values read true. */
+export const oddlyTrue = (values: CellValue[]): boolean | SpreadsheetError => firstError(values) ?? values.filter(coerceToBoolean).length % 2 === 1;
+
 /** NOT: the error, else the opposite of what the value reads as. */
 export const negated = (value: CellValue): boolean | SpreadsheetError => firstError([value]) ?? !coerceToBoolean(value);

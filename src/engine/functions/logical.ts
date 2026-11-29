@@ -8,7 +8,7 @@ import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, typ
 import { isSoleRangeReference } from "../spillCandidate";
 import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { coerceToBoolean } from "../coerce-boolean";
-import { allTrue, anyTrue, negated } from "../logicalValues";
+import { allTrue, anyTrue, negated, oddlyTrue } from "../logicalValues";
 import { cellsOf } from "../cellArray";
 import type { CellValue } from "../types";
 
@@ -62,6 +62,11 @@ const overArgValues =
 const andHandler = overArgValues(allTrue);
 
 const orHandler = overArgValues(anyTrue);
+
+// Excel takes up to 254 logical arguments.
+const MAX_XOR_ARGS = 254;
+
+const xorHandler = overArgValues(oddlyTrue);
 
 const notHandler: FunctionHandler = (args, context) => negated(context.evaluateFormula(requiredArg(context, args, 0)));
 
@@ -167,6 +172,16 @@ functionRegistry.register({
   minArgs: 1,
   description: "Returns TRUE if any argument is true",
   examples: ["OR(A1>5, B1<10)", "OR(A1>0, B1>0)"],
+  category: "Logical",
+});
+
+functionRegistry.register({
+  name: "XOR",
+  handler: xorHandler,
+  minArgs: 1,
+  maxArgs: MAX_XOR_ARGS,
+  description: "Returns TRUE if an odd number of arguments are true",
+  examples: ["XOR(A1>5, B1>5)"],
   category: "Logical",
 });
 
