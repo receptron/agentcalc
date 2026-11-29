@@ -61,7 +61,6 @@ describe("IF and AND/OR/NOT agree on the same value", () => {
     ['""', false],
     ["0", false],
     ['"5"', true],
-    ['"hello"', true],
     ["1", true],
   ] as const) {
     it(`agrees that ${literal} is ${truthy ? "true" : "false"}`, () => {
@@ -71,4 +70,11 @@ describe("IF and AND/OR/NOT agree on the same value", () => {
       assert.equal(evalFormula(`=NOT(${literal})`), !truthy, "NOT");
     });
   }
+
+  it('agrees that "hello" is no logical value', () => {
+    assert.equal(evalFormula('=IF("hello", 1, 2)'), "#VALUE!", "IF");
+    assert.equal(evalFormula('=AND("hello")'), "#VALUE!", "AND");
+    assert.equal(evalFormula('=OR("hello")'), "#VALUE!", "OR");
+    assert.equal(evalFormula('=NOT("hello")'), "#VALUE!", "NOT");
+  });
 });
