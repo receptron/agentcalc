@@ -4,9 +4,11 @@
 
 import { evaluateConditionValues, readOperand, renderConditionOperand } from "../condition";
 import { findCellRefs, substituteCellRefs } from "../expressionText";
-import { functionRegistry, requiredArg, type FunctionHandler } from "../registry";
-import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR } from "../spreadsheet-errors";
+import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSoleRangeReference } from "../spillCandidate";
+import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { coerceToBoolean } from "../coerce-boolean";
+import { allTrue, anyTrue, negated } from "../logicalValues";
 import type { CellValue } from "../types";
 
 const ifHandler: FunctionHandler = (args, context) => {
@@ -16,6 +18,7 @@ const ifHandler: FunctionHandler = (args, context) => {
 
   // Evaluate condition - use evaluateFormula to handle nested functions like MONTH()
   const conditionValue = context.evaluateFormula(condition);
+  if (isSpreadsheetErrorValue(conditionValue)) return conditionValue;
   const conditionResult = coerceToBoolean(conditionValue);
 
   // Return the appropriate value based on condition
@@ -34,27 +37,26 @@ const ifHandler: FunctionHandler = (args, context) => {
   return context.evaluateFormula(resultValue);
 };
 
-const andHandler: FunctionHandler = (args, context) => {
-  for (const arg of args) {
-    if (!coerceToBoolean(context.evaluateFormula(arg.trim()))) {
-      return false;
-    }
-  }
-  return true;
-};
+const countsInRange = (value: CellValue): boolean => typeof value === "number" || typeof value === "boolean" || isSpreadsheetErrorValue(value);
 
-const orHandler: FunctionHandler = (args, context) => {
-  for (const arg of args) {
-    if (coerceToBoolean(context.evaluateFormula(arg.trim()))) {
-      return true;
-    }
-  }
-  return false;
-};
+/** An AND / OR argument's values: a range's numbers, logical values and errors (Excel skips its
+ *  text and blanks), or the argument's one value. */
+const argValues = (arg: string, context: FunctionContext): CellValue[] =>
+  isSoleRangeReference(arg) ? blankAwareRangeReader(context)(arg.trim()).filter(countsInRange) : [context.evaluateFormula(arg.trim())];
 
-const notHandler: FunctionHandler = (args, context) => {
-  return !coerceToBoolean(context.evaluateFormula(requiredArg(context, args, 0)));
-};
+/** AND / OR over every argument's values; ranges holding no value to read are #VALUE!. */
+const overArgValues =
+  (combine: (values: CellValue[]) => boolean | SpreadsheetError): FunctionHandler =>
+  (args, context) => {
+    const values = args.flatMap((arg) => argValues(arg, context));
+    return values.length === 0 ? VALUE_ERROR : combine(values);
+  };
+
+const andHandler = overArgValues(allTrue);
+
+const orHandler = overArgValues(anyTrue);
+
+const notHandler: FunctionHandler = (args, context) => negated(context.evaluateFormula(requiredArg(context, args, 0)));
 
 const iferrorHandler: FunctionHandler = (args, context) => {
   try {
