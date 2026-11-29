@@ -4,11 +4,12 @@
 
 import { functionRegistry, answersTable, rawRangeReader, requiredArg, toNumber, parseCriteria, type FunctionHandler, type FunctionContext } from "../registry";
 import { indexToColumn } from "../parser";
-import { parseRangeBounds, resolveIndexTarget, resolveTableOffset, type RangeBounds } from "../formulaRefs";
-import { isApproximateMatch } from "./lookup-math";
+import { parseRangeBounds, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
+import { compareLookupValues, isApproximateMatch, isNearerOnSide } from "./lookup-math";
 import type { CellValue, FormulaValue } from "../types";
-import { NA_ERROR, REF_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { referenceBounds } from "./reference-math";
+import { numberArg } from "./table-args";
 import { compareText } from "../textCollation";
 
 const inclusiveRange = (start: number, end: number): number[] => Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
@@ -52,11 +53,6 @@ const lastIndexWhile = (values: CellValue[], keepGoing: (value: CellValue) => bo
   return (stop === -1 ? values.length : stop) - 1;
 };
 
-const compare = (a: CellValue, b: CellValue) => {
-  if (typeof a === "number" && typeof b === "number") return a - b;
-  return String(a).localeCompare(String(b));
-};
-
 /** An exact match as the lookups find one: two texts without regard to case (accents still count),
  *  as Excel compares them; anything else as loosely as before (`"10"` matches 10). */
 const isSameLookupValue = (item: CellValue, lookupValue: CellValue): boolean =>
@@ -82,10 +78,10 @@ const findMatchIndex = (
   // We'll assume the user knows what they are doing regarding sorting, as per Excel behavior
 
   // Less than or equal to, over an array sorted ascending: once we exceed, stop.
-  if (matchType === 1) return lastIndexWhile(lookupArray, (item) => compare(item, lookupValue) <= 0);
+  if (matchType === 1) return lastIndexWhile(lookupArray, (item) => compareLookupValues(item, lookupValue) <= 0);
 
   // Greater than or equal to, over an array sorted descending.
-  if (matchType === -1) return lastIndexWhile(lookupArray, (item) => compare(item, lookupValue) >= 0);
+  if (matchType === -1) return lastIndexWhile(lookupArray, (item) => compareLookupValues(item, lookupValue) >= 0);
 
   return -1;
 };
@@ -146,16 +142,28 @@ const matchHandler: FunctionHandler = (args, context) => {
   return index === -1 ? NA_ERROR : index + 1; // 1-based index
 };
 
+/** INDEX's row and column positions, each read as a number (text that is not one is #VALUE!, an
+ *  error itself). With the column left out, a one-row range reads its one position as the column
+ *  (INDEX(A1:C1,2) is B1); any other range as the row, in column 1. */
+function indexPositions(args: string[], context: FunctionContext, bounds: RangeBounds): { rowNum: number; colNum: number } | SpreadsheetError {
+  const first = numberArg(args, context, 1);
+  if (isSpreadsheetErrorValue(first)) return first;
+  if (args.length < 3)
+    return bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol ? { rowNum: 1, colNum: first } : { rowNum: first, colNum: 1 };
+  const second = numberArg(args, context, 2);
+  return isSpreadsheetErrorValue(second) ? second : { rowNum: first, colNum: second };
+}
+
+/** One cell, or the table of a whole row or column (a `0` position), which spills. */
 const indexHandler: FunctionHandler = (args, context) => {
   const table = lookupTable(requiredArg(context, args, 0), context);
   if (!table) throw new Error("Invalid range format");
-  const { bounds } = table;
-  const rowNum = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  const colNum = args.length >= 3 ? toNumber(context.evaluateFormula(requiredArg(context, args, 2))) : 1; // Default to 1 if omitted (for 1D arrays)
-
-  const target = resolveIndexTarget(bounds, rowNum, colNum);
-  if (!target) return REF_ERROR;
-  return table.cellAt(target.row, target.colIndex);
+  const positions = indexPositions(args, context, table.bounds);
+  if (isSpreadsheetErrorValue(positions)) return positions;
+  const area = resolveIndexArea(table.bounds, positions.rowNum, positions.colNum);
+  if (!area) return REF_ERROR;
+  const cells = area.rows.map((row) => area.colIndexes.map((col) => table.cellAt(row, col)));
+  return cells.length === 1 && cells[0]?.length === 1 ? (cells[0][0] ?? "") : cells;
 };
 
 /** The match and search modes XLOOKUP and XMATCH have. */
@@ -176,8 +184,6 @@ function xlookupMatchIndex(lookupValue: CellValue, lookupArray: CellValue[], mat
   } else {
     // Implement exact or next smaller/larger for unsorted arrays
     // This is O(N)
-    let bestDiff = Infinity;
-
     for (let i = 0; i < lookupArray.length; i++) {
       const idx = direction === 1 ? i : lookupArray.length - 1 - i;
       const item = lookupArray[idx];
@@ -187,18 +193,7 @@ function xlookupMatchIndex(lookupValue: CellValue, lookupArray: CellValue[], mat
         break;
       }
 
-      if (typeof item === "number" && typeof lookupValue === "number") {
-        const diff = item - lookupValue;
-        if (matchMode === -1 && diff < 0 && Math.abs(diff) < bestDiff) {
-          // Next smaller (closest negative difference)
-          bestDiff = Math.abs(diff);
-          matchIdx = idx;
-        } else if (matchMode === 1 && diff > 0 && diff < bestDiff) {
-          // Next larger (closest positive difference)
-          bestDiff = diff;
-          matchIdx = idx;
-        }
-      }
+      if (isNearerOnSide(item, lookupValue, matchIdx === -1 ? undefined : lookupArray[matchIdx], matchMode === -1 ? -1 : 1)) matchIdx = idx;
     }
   }
 
@@ -289,12 +284,23 @@ const positionHandler =
   };
 
 // ROWS / COLUMNS: of a reference, or of the table a spilling call answers.
+/** The error a table is, when it is one cell holding one: a call answering an error (an XLOOKUP
+ *  that found nothing) has no size, and the error is the answer. */
+function soleError({ bounds, cellAt }: LookupTable): SpreadsheetError | undefined {
+  if (bounds.startRow !== bounds.endRow || bounds.startCol !== bounds.endCol) return undefined;
+  const only = cellAt(bounds.startRow, bounds.startCol);
+  return isSpreadsheetErrorValue(only) ? only : undefined;
+}
+
+const sizeOrValueError = (bounds: RangeBounds | null, of: (bounds: RangeBounds) => number): number | SpreadsheetError => (bounds ? of(bounds) : VALUE_ERROR);
+
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
     const arg = requiredArg(context, args, 0);
-    const bounds = answersTable(arg) ? (lookupTable(arg, context)?.bounds ?? null) : referenceBounds(arg);
-    return bounds ? of(bounds) : VALUE_ERROR;
+    if (!answersTable(arg)) return sizeOrValueError(referenceBounds(arg), of);
+    const table = lookupTable(arg, context);
+    return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
   };
 
 // Register functions
@@ -333,7 +339,9 @@ functionRegistry.register({
   handler: indexHandler,
   minArgs: 2,
   maxArgs: 4,
-  description: "Returns the value of an element in a table or an array, selected by the row and column number indexes",
+  spills: true,
+  description:
+    "Returns the value of an element in a table or an array, selected by the row and column number indexes; 0 picks the whole row or column, which spills",
   examples: ["INDEX(A1:B5, 2, 2)", "INDEX(A1:A10, 5)"],
   category: "Lookup & Reference",
 });

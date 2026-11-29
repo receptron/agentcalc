@@ -4,9 +4,12 @@
 
 import { evaluateConditionValues, readOperand, renderConditionOperand } from "../condition";
 import { findCellRefs, substituteCellRefs } from "../expressionText";
-import { functionRegistry, requiredArg, type FunctionHandler } from "../registry";
-import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR } from "../spreadsheet-errors";
+import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSoleRangeReference } from "../spillCandidate";
+import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { coerceToBoolean } from "../coerce-boolean";
+import { allTrue, anyTrue, negated, oddlyTrue } from "../logicalValues";
+import { cellsOf } from "../cellArray";
 import type { CellValue } from "../types";
 
 const ifHandler: FunctionHandler = (args, context) => {
@@ -16,6 +19,7 @@ const ifHandler: FunctionHandler = (args, context) => {
 
   // Evaluate condition - use evaluateFormula to handle nested functions like MONTH()
   const conditionValue = context.evaluateFormula(condition);
+  if (isSpreadsheetErrorValue(conditionValue)) return conditionValue;
   const conditionResult = coerceToBoolean(conditionValue);
 
   // Return the appropriate value based on condition
@@ -34,27 +38,37 @@ const ifHandler: FunctionHandler = (args, context) => {
   return context.evaluateFormula(resultValue);
 };
 
-const andHandler: FunctionHandler = (args, context) => {
-  for (const arg of args) {
-    if (!coerceToBoolean(context.evaluateFormula(arg.trim()))) {
-      return false;
-    }
-  }
-  return true;
-};
+const countsInRange = (value: CellValue): boolean => typeof value === "number" || typeof value === "boolean" || isSpreadsheetErrorValue(value);
 
-const orHandler: FunctionHandler = (args, context) => {
-  for (const arg of args) {
-    if (coerceToBoolean(context.evaluateFormula(arg.trim()))) {
-      return true;
-    }
-  }
-  return false;
-};
+/** An AND / OR argument's values: a range's or a table's numbers, logical values and errors (Excel
+ *  skips their text and blanks), or the argument's one value. */
+function argValues(arg: string, context: FunctionContext): CellValue[] {
+  const text = arg.trim();
+  // getRangeGrid raises #REF! for a sheet that does not exist, where the plain reader finds no cells.
+  if (isSoleRangeReference(text))
+    return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
+  if (!answersTable(text) || !context.evaluateValue) return [context.evaluateFormula(text)];
+  return cellsOf(context.evaluateValue(text)).filter(countsInRange);
+}
 
-const notHandler: FunctionHandler = (args, context) => {
-  return !coerceToBoolean(context.evaluateFormula(requiredArg(context, args, 0)));
-};
+/** AND / OR over every argument's values; ranges holding no value to read are #VALUE!. */
+const overArgValues =
+  (combine: (values: CellValue[]) => boolean | SpreadsheetError): FunctionHandler =>
+  (args, context) => {
+    const values = args.flatMap((arg) => argValues(arg, context));
+    return values.length === 0 ? VALUE_ERROR : combine(values);
+  };
+
+const andHandler = overArgValues(allTrue);
+
+const orHandler = overArgValues(anyTrue);
+
+// Excel takes up to 254 logical arguments.
+const MAX_XOR_ARGS = 254;
+
+const xorHandler = overArgValues(oddlyTrue);
+
+const notHandler: FunctionHandler = (args, context) => negated(context.evaluateFormula(requiredArg(context, args, 0)));
 
 const iferrorHandler: FunctionHandler = (args, context) => {
   try {
@@ -158,6 +172,16 @@ functionRegistry.register({
   minArgs: 1,
   description: "Returns TRUE if any argument is true",
   examples: ["OR(A1>5, B1<10)", "OR(A1>0, B1>0)"],
+  category: "Logical",
+});
+
+functionRegistry.register({
+  name: "XOR",
+  handler: xorHandler,
+  minArgs: 1,
+  maxArgs: MAX_XOR_ARGS,
+  description: "Returns TRUE if an odd number of arguments are true",
+  examples: ["XOR(A1>5, B1>5)"],
   category: "Logical",
 });
 

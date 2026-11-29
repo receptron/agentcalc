@@ -58,25 +58,24 @@ export function roundDownTo(value: number, digits: number): number {
   return roundMagnitude(value, digits, Math.floor);
 }
 
-/** Whether `value` and `significance` point the same way; opposite signs are the
- *  #NUM! case for FLOOR / CEILING. A zero value is always in range. */
-const sameSign = (value: number, significance: number): boolean => value === 0 || Math.sign(value) === Math.sign(significance);
+/** Excel's #NUM! case for FLOOR / CEILING: only a positive number with a negative
+ *  significance; a negative number with a positive one rounds (CEILING(-2.5,2) is -2). */
+const isPositiveOverNegative = (value: number, significance: number): boolean => value > 0 && significance < 0;
 
-/** Excel FLOOR: nearest multiple of `significance` toward zero; opposite signs
- *  are #NUM!, and a zero significance is #DIV/0! — the division by the
- *  significance is what FLOOR reports, so it wins over the sign check. */
+/** Excel FLOOR: the quotient by `significance` rounded down (FLOOR(-2.5,2) is -4,
+ *  FLOOR(-2.5,-2) is -2). A zero significance is #DIV/0! — the division is what
+ *  FLOOR reports, so it wins over the sign check. */
 export function floorToSignificance(value: number, significance: number): number | SpreadsheetError {
   if (significance === 0) return DIV_ZERO_ERROR;
-  if (!sameSign(value, significance)) return NUM_ERROR;
+  if (isPositiveOverNegative(value, significance)) return NUM_ERROR;
   return toMultiple(value, significance, Math.floor);
 }
 
-/** Excel CEILING: nearest multiple of `significance` away from zero; opposite
- *  signs are #NUM!, and a zero significance is 0 — deliberately NOT FLOOR's
- *  #DIV/0!, an asymmetry Excel keeps and this engine has to match. */
+/** Excel CEILING: the quotient by `significance` rounded up. A zero significance
+ *  is 0 — deliberately NOT FLOOR's #DIV/0!, an asymmetry Excel keeps. */
 export function ceilingToSignificance(value: number, significance: number): number | SpreadsheetError {
   if (significance === 0) return 0;
-  if (!sameSign(value, significance)) return NUM_ERROR;
+  if (isPositiveOverNegative(value, significance)) return NUM_ERROR;
   return toMultiple(value, significance, Math.ceil);
 }
 

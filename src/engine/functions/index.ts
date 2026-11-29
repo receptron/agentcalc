@@ -20,8 +20,10 @@ import "./mathematical";
 import "./more-mathematical";
 import "./random";
 import "./logical";
+import "./choose";
 import "./let-lambda";
 import "./text";
+import "./text-characters";
 import "./financial";
 import "./lookup";
 import "./array-functions";
@@ -29,6 +31,7 @@ import "./group-by";
 import "./matrix";
 import "./date";
 import "./calendar";
+import "./information";
 // After every function it renames.
 import "./aliases";
 

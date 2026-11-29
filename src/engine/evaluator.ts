@@ -27,6 +27,7 @@ import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./log
 import { textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, isSafeConcatExpression, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateOverArrays } from "./arrayEvaluation";
+import { percentAsDivision } from "./percentOperator";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 /** Run `new Function` on an expression the callers have already gated with a
@@ -143,8 +144,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
   if (inlined === null) return VALUE_ERROR;
-  // TRUE written in the formula reads as a logical cell does from here on.
-  const formula = logicalLiteralsAsBooleans(inlined);
+  // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
+  const formula = percentAsDivision(logicalLiteralsAsBooleans(inlined));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();

@@ -243,7 +243,7 @@ describe(`properties over generated formulas (seed ${baseSeed})`, () => {
       "SUM(A1:A3)",
       'COUNTIF(A1:A5,">2")',
       "LOG10(100)",
-      "INDEX(A1:C3,2)",
+      "MATCH(2,A1:A3,0)",
       "SUM({1,2})",
       "NOPE(A1:A3)",
     ];
