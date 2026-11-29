@@ -150,12 +150,12 @@ describe("formatWithPattern — formats it deliberately does not render", () => 
     assert.equal(formatWithPattern(1234.5, "0.00E+00"), null);
   });
 
-  it("declines a multi-section pattern, whose negative/zero sections it cannot honour", () => {
-    assert.equal(formatWithPattern(-1, "0.00;(0.00)"), null);
+  it("declines more than four sections", () => {
+    assert.equal(formatWithPattern(1, "0;0;0;0;0"), null);
   });
 
-  it("declines a quoted literal", () => {
-    assert.equal(formatWithPattern(1, '0" units"'), null);
+  it("declines a colour or condition in brackets", () => {
+    assert.equal(formatWithPattern(1, "[Red]0"), null);
   });
 
   it("declines a fraction pattern", () => {
