@@ -1,0 +1,31 @@
+/**
+ * Excel's trigonometric and hyperbolic functions: Math's own, with Excel's #NUM! / #DIV/0! where an
+ * argument has no real answer instead of NaN.
+ */
+
+import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+
+const DEGREES_PER_HALF_TURN = 180;
+
+/** `rule`, with #NUM! where `inDomain` fails. */
+const within =
+  (inDomain: (x: number) => boolean, rule: (x: number) => number) =>
+  (x: number): number | SpreadsheetError =>
+    inDomain(x) ? rule(x) : NUM_ERROR;
+
+const isUnit = (x: number): boolean => Math.abs(x) <= 1;
+
+export const arcSine = within(isUnit, Math.asin);
+export const arcCosine = within(isUnit, Math.acos);
+export const inverseHyperbolicCosine = within((x) => x >= 1, Math.acosh);
+export const inverseHyperbolicTangent = within((x) => Math.abs(x) < 1, Math.atanh);
+export const sqrtOfPiTimes = within(
+  (x) => x >= 0,
+  (x) => Math.sqrt(x * Math.PI),
+);
+
+/** ATAN2(x_num, y_num): the angle of the point (x, y) — Excel takes x first, unlike Math.atan2. */
+export const arcTangentOfPoint = (x: number, y: number): number | SpreadsheetError => (x === 0 && y === 0 ? DIV_ZERO_ERROR : Math.atan2(y, x));
+
+export const toRadians = (degrees: number): number => (degrees * Math.PI) / DEGREES_PER_HALF_TURN;
+export const toDegrees = (radians: number): number => (radians * DEGREES_PER_HALF_TURN) / Math.PI;
