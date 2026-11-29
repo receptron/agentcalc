@@ -183,12 +183,15 @@ describe("LAMBDA, MAP, BYROW, BYCOL and REDUCE", () => {
 
 const baseSeed = Number(process.env.LAMBDA_SEED ?? Date.now() % 1_000_000);
 
+// Math.round can answer -0, and -0 + -0 stays -0 in an expected sum; Excel has no -0, the engine answers 0.
+const wholeNumber = (random: () => number): number => Math.round(random() * 40 - 20) + 0;
+
 describe(`properties over generated data (seed ${baseSeed})`, () => {
   it("MAP with a LAMBDA is the same expression over the range, element by element; REDUCE with + is SUM; BYROW with SUM is each row's SUM", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: 15 }).forEach(() => {
       const height = 1 + Math.floor(random() * 5);
-      const rows = Array.from({ length: height }, () => [Math.round(random() * 40 - 20), Math.round(random() * 40 - 20)]);
+      const rows = Array.from({ length: height }, () => [wholeNumber(random), wholeNumber(random)]);
       const label = `seed ${baseSeed}: ${JSON.stringify(rows)}`;
       assert.deepEqual(answer(`=MAP(A1:B${height},LAMBDA(v,v*3-1))`, rows), answer(`=A1:B${height}*3-1`, rows), label);
       assert.deepEqual(answer(`=REDUCE(0,A1:B${height},LAMBDA(a,v,a+v))`, rows), answer(`=SUM(A1:B${height})`, rows), label);
