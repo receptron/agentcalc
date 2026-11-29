@@ -35,15 +35,21 @@ function arrayValues(arg: string, context: FunctionContext, isSkipped: (ref: str
   return cellsOf(value).filter((cell) => !(options.skipErrors && isSpreadsheetErrorValue(cell)));
 }
 
-/** LARGE … QUARTILE.EXC over the numbers left: the first error kept is the answer. */
+const K_INDEX = LEADING_ARGS + 1;
+
+/** LARGE … QUARTILE.EXC over the numbers left, with k: k is required (#VALUE! without it), and its
+ *  error, then the first error kept in the array, is the answer. */
 function overArray(name: string, args: string[], context: FunctionContext, options: AggregateOptions): FormulaValue {
+  if (args.length <= K_INDEX) return VALUE_ERROR;
+  const k = numberArg(args, context, K_INDEX);
+  if (isSpreadsheetErrorValue(k)) return k;
   const values = arrayValues(requiredArg(context, args, LEADING_ARGS), context, skipper(options, context), options);
   const error = values.find((value): value is SpreadsheetError => isSpreadsheetErrorValue(value));
   if (error) return error;
   const numbers = values.filter((value): value is number => typeof value === "number");
   if (numbers.length === 0) return NUM_ERROR;
   const func = functionRegistry.get(name);
-  return func ? func.handler([`{${numbers.join(",")}}`, requiredArg(context, args, LEADING_ARGS + 1)], { ...context, functionName: name }) : VALUE_ERROR;
+  return func ? func.handler([`{${numbers.join(",")}}`, String(k)], { ...context, functionName: name }) : VALUE_ERROR;
 }
 
 /** Functions 1–13 over the references cut around the cells left out. */

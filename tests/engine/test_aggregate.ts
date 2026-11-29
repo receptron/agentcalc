@@ -79,6 +79,10 @@ describe("AGGREGATE in a sheet", () => {
     assert.deepEqual(answers(["=AGGREGATE(14,4,A1:A6,1)"]), ["#DIV/0!"]);
   });
 
+  it("needs k in the array form, and answers its error first", () => {
+    assert.deepEqual(answers(["=AGGREGATE(14,6,A1:A3)", "=AGGREGATE(14,6,A2,1/0)", "=AGGREGATE(14,6,A2,1)"]), ["#VALUE!", "#DIV/0!", "#NUM!"]);
+  });
+
   it("is #VALUE! for a bad function number or options, and answers over nothing left", () => {
     assert.deepEqual(answers(["=AGGREGATE(20,6,A1:A6)", "=AGGREGATE(9,8,A1:A6)", "=AGGREGATE(9,6,A2)", "=AGGREGATE(1,6,A2)"]), [
       "#VALUE!",
