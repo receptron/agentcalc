@@ -30,6 +30,7 @@ import "./array-functions";
 import "./group-by";
 import "./matrix";
 import "./date";
+import "./day-count";
 import "./calendar";
 import "./information";
 // After every function it renames.
