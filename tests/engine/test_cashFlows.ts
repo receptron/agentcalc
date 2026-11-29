@@ -48,6 +48,8 @@ describe("modifiedIrr", () => {
   it("is #DIV/0! without both an inflow and an outflow", () => {
     assert.equal(modifiedIrr([1, 2, 3], 0.1, 0.1), DIV_ZERO_ERROR);
     assert.equal(modifiedIrr([-1, -2], 0.1, 0.1), DIV_ZERO_ERROR);
+    assert.equal(modifiedIrr([-100, 110], -1, 0), DIV_ZERO_ERROR);
+    assert.equal(modifiedIrr([-100, 110], 0, -1), DIV_ZERO_ERROR);
   });
 });
 

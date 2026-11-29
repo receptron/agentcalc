@@ -55,7 +55,7 @@ export const cumulativePrincipal = cumulative(computePpmt);
 const presentValue = (rate: number, amounts: number[]): number => amounts.reduce((sum, amount, index) => sum + amount / (1 + rate) ** (index + 1), 0);
 
 /** MIRR: outflows financed at `financeRate`, inflows reinvested at `reinvestRate`; #DIV/0! without
- *  both an inflow and an outflow. */
+ *  both an inflow and an outflow, or when a rate of -1 leaves the formula dividing by zero. */
 export function modifiedIrr(values: number[], financeRate: number, reinvestRate: number): Answer {
   const inflows = values.map((value) => (value > 0 ? value : 0));
   const outflows = values.map((value) => (value < 0 ? value : 0));
@@ -63,7 +63,8 @@ export function modifiedIrr(values: number[], financeRate: number, reinvestRate:
   const periods = values.length;
   const grown = presentValue(reinvestRate, inflows) * (1 + reinvestRate) ** periods;
   const financed = presentValue(financeRate, outflows) * (1 + financeRate);
-  return (-grown / financed) ** (1 / (periods - 1)) - 1;
+  const answer = (-grown / financed) ** (1 / (periods - 1)) - 1;
+  return Number.isFinite(answer) ? answer : DIV_ZERO_ERROR;
 }
 
 /** The years from the first date to each date, the dates taken as whole days; null where Excel
