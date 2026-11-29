@@ -4,12 +4,11 @@
  * outside the function's domain is #NUM! (a zero divisor #DIV/0!) rather than a plausible number.
  */
 
+import { atExcelPrecision } from "../math-ops";
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
 // The largest n whose n! is a finite double, as in Excel.
 const MAX_FACTORIAL_ARG = 170;
-const EXCEL_SIGNIFICANT_DIGITS = 15;
-const atExcelPrecision = (value: number): number => Number(value.toPrecision(EXCEL_SIGNIFICANT_DIGITS));
 
 const productOf = (from: number, to: number, step: number): number =>
   Array.from({ length: Math.max(0, Math.floor((to - from) / step) + 1) }, (_, i) => from + i * step).reduce((product, n) => product * n, 1);
