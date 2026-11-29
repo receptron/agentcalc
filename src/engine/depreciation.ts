@@ -55,7 +55,8 @@ export function decliningBalance(cost: number, salvage: number, life: number, pe
 export function doubleDecliningBalance(cost: number, salvage: number, life: number, period: number, factor = 2): Answer {
   if (cost <= 0 || salvage < 0 || life <= 0 || period <= 0 || period > life || factor <= 0) return NUM_ERROR;
   const rate = Math.min(factor / life, 1);
-  const before = cost * (1 - (1 - rate) ** (period - 1));
+  // A period inside the first is the first, as Excel counts it.
+  const before = cost * (1 - (1 - rate) ** (Math.max(period, 1) - 1));
   return Math.max(0, Math.min((cost - before) * rate, cost - salvage - before));
 }
 

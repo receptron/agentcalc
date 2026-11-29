@@ -60,6 +60,10 @@ describe("doubleDecliningBalance", () => {
     assert.equal(doubleDecliningBalance(0, 0, 10, 1), NUM_ERROR);
     assert.equal(doubleDecliningBalance(1000, 0, 10, 1), 200);
   });
+
+  it("reads a period inside the first as the first", () => {
+    assert.equal(doubleDecliningBalance(2400, 300, 10, 0.5), doubleDecliningBalance(2400, 300, 10, 1));
+  });
 });
 
 describe("effectiveRate and nominalRate", () => {
