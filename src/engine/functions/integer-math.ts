@@ -96,7 +96,9 @@ export const quotient = (numerator: number, denominator: number): number | Sprea
 export function roundToMultiple(value: number, multiple: number): number | SpreadsheetError {
   if (multiple === 0 || value === 0) return 0;
   if (Math.sign(value) !== Math.sign(multiple)) return NUM_ERROR;
-  const steps = Math.round(atExcelPrecision(Math.abs(value) / Math.abs(multiple)));
+  // The quotient as computed, not at 15 digits: Excel's own MROUND(6.05,0.1) is 6.0, the quotient
+  // landing just below the half (60.49999999999999).
+  const steps = Math.round(Math.abs(value) / Math.abs(multiple));
   return Math.sign(value) * atExcelPrecision(steps * Math.abs(multiple));
 }
 

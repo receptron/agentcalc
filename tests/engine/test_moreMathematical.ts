@@ -111,6 +111,7 @@ describe("quotient / roundToMultiple / roundToEven / roundToOdd", () => {
     assert.equal(roundToMultiple(17.5, 5), 20);
     assert.equal(roundToMultiple(-17, -5), -15);
     assert.equal(roundToMultiple(1.3, 0.2), 1.4);
+    assert.equal(roundToMultiple(6.05, 0.1), 6); // Microsoft's example: the quotient is just below the half
     assert.equal(roundToMultiple(5, 0), 0);
     assert.equal(roundToMultiple(0, -5), 0);
     assert.equal(roundToMultiple(-17, 5), NUM_ERROR);
