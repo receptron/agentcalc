@@ -19,6 +19,7 @@ import "./descriptive";
 import "./mathematical";
 import "./random";
 import "./logical";
+import "./choose";
 import "./let-lambda";
 import "./text";
 import "./text-characters";
@@ -29,6 +30,7 @@ import "./group-by";
 import "./matrix";
 import "./date";
 import "./calendar";
+import "./information";
 // After every function it renames.
 import "./aliases";
 

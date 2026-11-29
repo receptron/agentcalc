@@ -5,6 +5,28 @@
 
 import type { CellValue } from "../types";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { compareText } from "../textCollation";
+
+/** The order the lookups sort by: numbers as numbers, two texts without regard to case (as the
+ *  exact match compares them), FALSE before TRUE, anything mixed by its text, as before. */
+export function compareLookupValues(left: CellValue, right: CellValue): number {
+  if (typeof left === "number" && typeof right === "number") return left - right;
+  if (typeof left === "boolean" && typeof right === "boolean") return Number(left) - Number(right);
+  if (typeof left === "string" && typeof right === "string") return compareText(left, right);
+  return String(left).localeCompare(String(right));
+}
+
+const SORTABLE_KINDS = new Set(["number", "string", "boolean"]);
+const isSameKind = (left: CellValue, right: CellValue): boolean => typeof left === typeof right && SORTABLE_KINDS.has(typeof left);
+
+/** Whether `item` is on `side` of `target` (-1 smaller, 1 larger) and nearer it than `best`, the
+ *  candidate found so far (undefined for none). Only a value beside one of its own kind — number,
+ *  text or logical — is a candidate; a tie keeps the one found first. */
+export function isNearerOnSide(item: CellValue, target: CellValue, best: CellValue | undefined, side: -1 | 1): boolean {
+  if (!isSameKind(item, target)) return false;
+  if (Math.sign(compareLookupValues(item, target)) !== side) return false;
+  return best === undefined || Math.sign(compareLookupValues(best, item)) === side;
+}
 
 /**
  * Interpret VLOOKUP/HLOOKUP's 4th argument (range_lookup): TRUE (or omitted) =
