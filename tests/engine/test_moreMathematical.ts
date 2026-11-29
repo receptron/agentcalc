@@ -165,6 +165,12 @@ describe("the new math functions in a sheet", () => {
     assert.equal(valueBelow(rows, '=FACT("x")'), "#VALUE!");
     assert.equal(valueBelow(rows, "=SIN(1/0)"), "#DIV/0!");
     assert.equal(valueBelow(rows, "=FACT(-1)"), "#NUM!");
+    assert.equal(valueBelow(rows, "=QUOTIENT(POWER(10,308),POWER(10,-308))"), "#NUM!");
+    assert.equal(valueBelow(rows, "=MROUND(POWER(10,308),POWER(10,-308))"), "#NUM!");
+    assert.equal(valueBelow(rows, "=DEGREES(POWER(10,308))"), "#NUM!");
+    assert.equal(valueBelow(rows, "=SINH(1000)"), "#NUM!");
+    assert.equal(valueBelow(rows, "=PRODUCT(POWER(10,308),10)"), "#NUM!");
+    assert.equal(valueBelow(rows, "=SUMSQ(POWER(10,200))"), "#NUM!");
   });
 
   it("compute from cells", () => {

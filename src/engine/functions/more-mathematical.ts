@@ -4,7 +4,7 @@
  */
 
 import { functionRegistry, type FunctionDefinition, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { overNumbers } from "./statistical";
 import { allRead, numberArg } from "./table-args";
 import {
@@ -37,12 +37,16 @@ const MAX_AGGREGATE_ARGS = 255;
 
 type NumberRule = (...numbers: number[]) => number | SpreadsheetError;
 
+/** An answer past the largest double is Excel's #NUM!, never Infinity (QUOTIENT(1E308,1E-308)). */
+const finiteAnswer = (answer: number | SpreadsheetError): number | SpreadsheetError =>
+  typeof answer === "number" && !Number.isFinite(answer) ? NUM_ERROR : answer;
+
 /** A function of `arity` numbers: each argument read as a number, the first error answering. */
 const ofNumbers =
   (arity: number, rule: NumberRule): FunctionHandler =>
   (args, context) => {
     const numbers = allRead(Array.from({ length: arity }, (_, index) => numberArg(args, context, index)));
-    return isSpreadsheetErrorValue(numbers) ? numbers : rule(...numbers);
+    return isSpreadsheetErrorValue(numbers) ? numbers : finiteAnswer(rule(...numbers));
   };
 
 const fixed = (name: string, arity: number, rule: NumberRule, description: string, example: string): FunctionDefinition => ({
@@ -57,7 +61,7 @@ const fixed = (name: string, arity: number, rule: NumberRule, description: strin
 
 const aggregate = (name: string, rule: (values: number[]) => number | SpreadsheetError, description: string, example: string): FunctionDefinition => ({
   name,
-  handler: overNumbers(rule),
+  handler: overNumbers((values) => finiteAnswer(rule(values))),
   minArgs: 1,
   maxArgs: MAX_AGGREGATE_ARGS,
   description,
