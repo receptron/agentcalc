@@ -22,7 +22,8 @@ import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
-import { errorCodeOf, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
+import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "./spreadsheet-errors";
+import { firstWrittenError, loneWrittenError } from "./errorLiterals";
 import { inlineLambdaCalls } from "./nameBinding";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { textOperandsAsNumbers } from "./textArithmetic";
@@ -159,6 +160,9 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
 
     return stringValue;
   }
+
+  const loneError = loneWrittenError(trimmed);
+  if (loneError !== undefined) return spreadsheetError(loneError);
 
   // A formula that is a range and nothing else answers its cells, each as `=A1` reads it.
   if (isSoleRangeReference(trimmed)) {
@@ -311,6 +315,10 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       searchIndex++;
     }
   }
+
+  // An error written among the operands is the answer, as an errored call's is.
+  const writtenError = firstWrittenError(expr);
+  if (writtenError !== undefined) throw propagatedError(writtenError);
 
   // A bracketed part is a value of its own, as a call is: `("a"="b")&"x"` joins the comparison's
   // answer, where the whole formula used to come back as its text.
