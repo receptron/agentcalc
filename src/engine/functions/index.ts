@@ -19,6 +19,7 @@ import "./descriptive";
 import "./mathematical";
 import "./random";
 import "./logical";
+import "./choose";
 import "./let-lambda";
 import "./text";
 import "./financial";
