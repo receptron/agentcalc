@@ -28,13 +28,12 @@ export function computePmt(rate: number, nper: number, pv: number, fv: number, t
 export function computeIpmt(rate: number, per: number, nper: number, pv: number, fv: number, type: number): number {
   const pmt = computePmt(rate, nper, pv, fv, type);
   if (per === 1 && type === 1) return 0;
-  const priorPeriods = type === 1 ? per - 2 : per - 1;
-  // Interest is the rate applied to the balance outstanding at the start of the
-  // period. computeFv already carries the payment-negative sign, so this product
-  // is the interest as a (negative) cash outflow — negating it again inverted the
-  // sign (IPMT came back +1250 for a -1250 payment) and PPMT amplified the error.
-  const interest = computeFv(rate, priorPeriods, pmt, pv, type) * rate;
-  return type === 1 ? interest / (1 + rate) : interest;
+  // Interest is the rate applied to the balance outstanding over the period before the payment.
+  // computeFv carries the payment-negative sign, so the product is a (negative) cash outflow. Paid
+  // at the start (type 1), period `per`'s payment settles the interest of period per - 1, accrued
+  // on the balance left once that period's own payment was made at its start.
+  if (type === 1) return (computeFv(rate, per - 2, pmt, pv, 1) - pmt) * rate;
+  return computeFv(rate, per - 1, pmt, pv, 0) * rate;
 }
 
 /** Principal portion of the `per`-th payment (total payment minus interest). */
