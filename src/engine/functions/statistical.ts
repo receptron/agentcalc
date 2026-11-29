@@ -2,6 +2,7 @@
  * Statistical Functions
  */
 
+import { alignedValueRange } from "../alignedRange";
 import {
   functionRegistry,
   blankAwareRangeReader,
@@ -177,7 +178,8 @@ const countifHandler: FunctionHandler = (args, context) => {
 const readConditionalRanges = (args: string[], context: FunctionContext) => {
   const criteriaRef = requiredArg(context, args, 0);
   const readRaw = blankAwareRangeReader(context);
-  const valueRef = args.length === 3 ? requiredArg(context, args, 2) : criteriaRef;
+  // A value range of another size is read from its top-left cell over the criteria range's size.
+  const valueRef = args.length === 3 ? alignedValueRange(requiredArg(context, args, 2), criteriaRef) : criteriaRef;
   return {
     criteriaRange: readRaw(criteriaRef),
     valueRange: readRaw(valueRef),
