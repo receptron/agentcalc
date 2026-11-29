@@ -11,6 +11,7 @@ import type { CellValue } from "./types";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { applyComparison, type ExcelComparisonOperator } from "./textComparison";
 import { blankBeside } from "./blankOperands";
+import { literalText } from "./stringLiterals";
 
 export type ComparisonOperator = ">=" | "<=" | "<>" | "!=" | "==" | "=" | ">" | "<";
 
@@ -89,13 +90,12 @@ export function splitComparison(condition: string): Comparison | null {
   return null;
 }
 
-/** Strip one matching pair of surrounding quotes, and undo the `\"` / `\\`
- *  escaping that `renderConditionOperand` applies when it quotes a cell value. */
+/** Strip one matching pair of surrounding quotes, and undo the escaping that
+ *  `renderConditionOperand` applies when it quotes a cell value. */
 function unquote(text: string): { value: string; quoted: boolean } {
   const isQuoted = text.length >= 2 && ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")));
   if (!isQuoted) return { value: text, quoted: false };
-  const inner = text.slice(1, -1).replace(/\\(["'\\])/g, "$1");
-  return { value: inner, quoted: true };
+  return { value: literalText(text), quoted: true };
 }
 
 /** Read an operand as the value it denotes: a quoted string stays text, a

@@ -196,10 +196,6 @@ const findHandler: FunctionHandler = makeLocateHandler(false);
 
 const searchHandler: FunctionHandler = makeLocateHandler(true);
 
-// A format code written as a literal still carries its quotes when it reaches
-// the handler.
-const stripSurroundingQuotes = (text: string): string => text.replace(/^["']/, "").replace(/["']$/, "");
-
 // Excel's TEXT reads text that is a number or a date as that value, so a date
 // kept as text (a CSV column) still takes a date format.
 const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
@@ -215,7 +211,7 @@ const formatAsText = (value: number, format: string): string | SpreadsheetError 
 
 const textHandler: FunctionHandler = (args, context) => {
   const value = textAsValue(valueOf(context, requiredArg(context, args, 0)), context.preferDDMMYYYY);
-  const format = stripSurroundingQuotes(textArg(context, args, 1));
+  const format = textArg(context, args, 1);
   if (typeof value !== "number") return toString(value);
   return formatAsText(value, format) ?? toString(value);
 };
