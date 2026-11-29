@@ -26,6 +26,7 @@ import "./text";
 import "./text-characters";
 import "./financial";
 import "./depreciation";
+import "./cash-flows";
 import "./lookup";
 import "./array-functions";
 import "./group-by";
