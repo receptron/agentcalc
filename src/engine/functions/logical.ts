@@ -46,8 +46,7 @@ function argValues(arg: string, context: FunctionContext): CellValue[] {
   const text = arg.trim();
   if (isSoleRangeReference(text)) return blankAwareRangeReader(context)(text).filter(countsInRange);
   if (!answersTable(text) || !context.evaluateValue) return [context.evaluateFormula(text)];
-  const cells = cellsOf(context.evaluateValue(text));
-  return cells.length === 1 ? cells : cells.filter(countsInRange);
+  return cellsOf(context.evaluateValue(text)).filter(countsInRange);
 }
 
 /** AND / OR over every argument's values; ranges holding no value to read are #VALUE!. */
