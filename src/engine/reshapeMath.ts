@@ -8,6 +8,9 @@ import type { CellArray, CellValue } from "./types";
 
 type TableAnswer = CellArray | SpreadsheetError;
 
+// Excel's sheet: a table past these sizes is #NUM!.
+const MAX_ROWS = 1_048_576;
+const MAX_COLUMNS = 16_384;
 const IGNORE_BLANKS = 1;
 const IGNORE_ERRORS = 2;
 const IGNORE_BOTH = 3;
@@ -54,12 +57,14 @@ export function vectorOf(
 const vectorCells = (table: CellArray): CellValue[] | null => (table.length === 1 || widthOf(table) <= 1 ? table.flat() : null);
 
 /** WRAPROWS (rows of `count`) / WRAPCOLS (columns of `count`): the vector folded, the last line
- *  padded with `pad`. A table that is no vector is #VALUE!, a count below 1 #NUM!. */
+ *  padded with `pad`; a count at least the vector's length gives it back as one line, unpadded.
+ *  A table that is no vector is #VALUE!, a count below 1 #NUM!. */
 export function wrapVector(table: CellArray, count: number, pad: CellValue, byColumn: boolean): TableAnswer {
   const cells = vectorCells(table);
   const size = Math.trunc(count);
   if (cells === null) return VALUE_ERROR;
   if (size < 1) return NUM_ERROR;
+  if (size >= cells.length) return byColumn ? cells.map((cell) => [cell]) : [cells];
   const lines = Array.from({ length: Math.ceil(cells.length / size) }, (_, line) =>
     Array.from({ length: size }, (_, offset) => cells[line * size + offset] ?? pad),
   );
@@ -67,10 +72,11 @@ export function wrapVector(table: CellArray, count: number, pad: CellValue, byCo
 }
 
 /** EXPAND: `table` grown to `rows` × `columns` (truncated; undefined keeps its size), the new cells
- *  `pad`. Fewer rows or columns than it has is #VALUE!. */
+ *  `pad`. Fewer rows or columns than it has is #VALUE!, more than a sheet holds #NUM!. */
 export function expandTable(table: CellArray, rows: number | undefined, columns: number | undefined, pad: CellValue): TableAnswer {
   const [height, width] = [table.length, widthOf(table)];
   const [targetRows, targetColumns] = [rows === undefined ? height : Math.trunc(rows), columns === undefined ? width : Math.trunc(columns)];
   if (targetRows < height || targetColumns < width) return VALUE_ERROR;
+  if (targetRows > MAX_ROWS || targetColumns > MAX_COLUMNS) return NUM_ERROR;
   return Array.from({ length: targetRows }, (_, row) => Array.from({ length: targetColumns }, (_, col) => table[row]?.[col] ?? pad));
 }

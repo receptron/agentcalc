@@ -64,6 +64,11 @@ describe("wrapVector and expandTable", () => {
     ]);
   });
 
+  it("give a vector back as one line, unpadded, for a count at least its length", () => {
+    assert.deepEqual(wrapVector([[1, 2]], 3, NA_ERROR, false), [[1, 2]]);
+    assert.deepEqual(wrapVector([[1, 2]], 2, NA_ERROR, true), [[1], [2]]);
+  });
+
   it("answer #VALUE! for no vector and #NUM! for a count below 1", () => {
     assert.equal(
       wrapVector(
@@ -86,6 +91,8 @@ describe("wrapVector and expandTable", () => {
       [0, 0, 0],
     ]);
     assert.deepEqual(expandTable([[1, 2]], undefined, 3, "-"), [[1, 2, "-"]]);
+    assert.equal(expandTable([[1]], 1e100, 1, 0), NUM_ERROR);
+    assert.equal(expandTable([[1]], 1, 16_385, 0), NUM_ERROR);
     assert.equal(
       expandTable(
         [
