@@ -86,6 +86,13 @@ describe("^ through the engine", () => {
     assert.equal(valueBelow([[-4]], "=-A1^0.5"), 2);
   });
 
+  it("does not let a formula call the power by its name", () => {
+    assert.equal(formulaValue(`=${POWER_CALL}(2)(3)`), "#NAME?");
+    assert.equal(formulaValue(`=1+${POWER_CALL}(2)(3)`), "#NAME?");
+    assert.equal(formulaValue(`="a"&${POWER_CALL}(2)(3)`), "#NAME?");
+    assert.equal(formulaValue(`=${POWER_CALL}(2)(3)=8`), "#NAME?");
+  });
+
   it("still answers a power with a real answer", () => {
     assert.equal(formulaValue("=2^3^2"), 64);
     assert.equal(formulaValue("=-2^2"), 4);
