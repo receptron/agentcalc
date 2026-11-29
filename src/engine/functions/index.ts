@@ -29,6 +29,7 @@ import "./group-by";
 import "./matrix";
 import "./date";
 import "./calendar";
+import "./information";
 // After every function it renames.
 import "./aliases";
 
