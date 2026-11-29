@@ -21,6 +21,8 @@ import {
 } from "./integer-math";
 import {
   arcCosine,
+  hyperbolicCosine,
+  hyperbolicSine,
   arcSine,
   arcTangentOfPoint,
   inverseHyperbolicCosine,
@@ -87,8 +89,8 @@ const sumOfSquares = (values: number[]): number => values.reduce((so, value) => 
   fixed("ACOS", 1, arcCosine, "Returns the arccosine, in radians", "ACOS(0.5)"),
   fixed("ATAN", 1, Math.atan, "Returns the arctangent, in radians", "ATAN(1)"),
   fixed("ATAN2", 2, arcTangentOfPoint, "Returns the angle of the point (x, y), in radians", "ATAN2(1, 1)"),
-  fixed("SINH", 1, Math.sinh, "Returns the hyperbolic sine", "SINH(1)"),
-  fixed("COSH", 1, Math.cosh, "Returns the hyperbolic cosine", "COSH(1)"),
+  fixed("SINH", 1, hyperbolicSine, "Returns the hyperbolic sine", "SINH(1)"),
+  fixed("COSH", 1, hyperbolicCosine, "Returns the hyperbolic cosine", "COSH(1)"),
   fixed("TANH", 1, Math.tanh, "Returns the hyperbolic tangent", "TANH(1)"),
   fixed("ASINH", 1, Math.asinh, "Returns the inverse hyperbolic sine", "ASINH(1)"),
   fixed("ACOSH", 1, inverseHyperbolicCosine, "Returns the inverse hyperbolic cosine", "ACOSH(2)"),

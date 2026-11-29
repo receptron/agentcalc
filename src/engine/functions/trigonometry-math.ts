@@ -25,6 +25,17 @@ export const sqrtOfPiTimes = within(
 );
 
 /** ATAN2(x_num, y_num): the angle of the point (x, y) — Excel takes x first, unlike Math.atan2. */
+/** `rule`, with #NUM! where its answer overflows (SINH(1000)). */
+const finiteOnly =
+  (rule: (x: number) => number) =>
+  (x: number): number | SpreadsheetError => {
+    const answer = rule(x);
+    return Number.isFinite(answer) ? answer : NUM_ERROR;
+  };
+
+export const hyperbolicSine = finiteOnly(Math.sinh);
+export const hyperbolicCosine = finiteOnly(Math.cosh);
+
 export const arcTangentOfPoint = (x: number, y: number): number | SpreadsheetError => (x === 0 && y === 0 ? DIV_ZERO_ERROR : Math.atan2(y, x));
 
 export const toRadians = (degrees: number): number => (degrees * Math.PI) / DEGREES_PER_HALF_TURN;

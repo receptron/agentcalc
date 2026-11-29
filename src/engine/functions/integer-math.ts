@@ -10,8 +10,16 @@ import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet
 // The largest n whose n! is a finite double, as in Excel.
 const MAX_FACTORIAL_ARG = 170;
 
-const productOf = (from: number, to: number, step: number): number =>
-  Array.from({ length: Math.max(0, Math.floor((to - from) / step) + 1) }, (_, i) => from + i * step).reduce((product, n) => product * n, 1);
+// More factors than this, all but one at least 2, pass 2^1024 and overflow a double: the answer is
+// #NUM! without building them (FACTDOUBLE(9007199254740991) would allocate them all).
+const MAX_FINITE_FACTORS = 1100;
+
+/** from·(from+step)·…·to, or Infinity when there are too many factors to be finite. */
+function productOf(from: number, to: number, step: number): number {
+  const count = Math.max(0, Math.floor((to - from) / step) + 1);
+  if (count > MAX_FINITE_FACTORS) return Number.POSITIVE_INFINITY;
+  return Array.from({ length: count }, (_, i) => from + i * step).reduce((product, n) => product * n, 1);
+}
 
 /** FACT: n! of the truncated n; a negative n, or one too large for a double, is #NUM!. */
 export function factorial(value: number): number | SpreadsheetError {
@@ -48,6 +56,8 @@ export function combinations(n: number, k: number): number | SpreadsheetError {
   if (!Array.isArray(args)) return args;
   const [whole, chosen] = args;
   const smaller = Math.min(chosen, whole - chosen);
+  // n ≥ 2·smaller, so the count is at least 2^smaller.
+  if (smaller > MAX_FINITE_FACTORS) return NUM_ERROR;
   const count = Array.from({ length: smaller }, (_, i) => i + 1).reduce((so, i) => (so * (whole - smaller + i)) / i, 1);
   return Number.isFinite(count) ? Math.round(count) : NUM_ERROR;
 }

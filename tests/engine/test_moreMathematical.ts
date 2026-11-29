@@ -18,6 +18,8 @@ import {
 } from "../../src/engine/functions/integer-math.ts";
 import {
   arcCosine,
+  hyperbolicCosine,
+  hyperbolicSine,
   arcSine,
   arcTangentOfPoint,
   inverseHyperbolicCosine,
@@ -63,6 +65,14 @@ describe("combinations / permutations", () => {
       assert.equal(rule(5, -1), NUM_ERROR);
     });
     assert.equal(combinations(2000, 1000), NUM_ERROR);
+  });
+
+  it("is #NUM! at once for arguments far too large, without building the factors", () => {
+    assert.equal(doubleFactorial(Number.MAX_SAFE_INTEGER), NUM_ERROR);
+    assert.equal(permutations(Number.MAX_SAFE_INTEGER, 1e15), NUM_ERROR);
+    assert.equal(combinations(Number.MAX_SAFE_INTEGER, 1e15), NUM_ERROR);
+    assert.equal(permutations(Number.MAX_SAFE_INTEGER, 1), Number.MAX_SAFE_INTEGER);
+    assert.equal(combinations(1e9, 2), 499999999500000000);
   });
 });
 
@@ -128,6 +138,14 @@ describe("trigonometry-math", () => {
     assert.equal(inverseHyperbolicTangent(-1), NUM_ERROR);
     assert.equal(sqrtOfPiTimes(-0.0001), NUM_ERROR);
     assert.equal(arcTangentOfPoint(0, 0), DIV_ZERO_ERROR);
+  });
+
+  it("is #NUM! where SINH / COSH overflow", () => {
+    assert.equal(hyperbolicSine(1), Math.sinh(1));
+    assert.equal(hyperbolicCosine(-710), Math.cosh(-710));
+    assert.equal(hyperbolicSine(1000), NUM_ERROR);
+    assert.equal(hyperbolicSine(-1000), NUM_ERROR);
+    assert.equal(hyperbolicCosine(1000), NUM_ERROR);
   });
 });
 
