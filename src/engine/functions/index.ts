@@ -21,6 +21,7 @@ import "./random";
 import "./logical";
 import "./let-lambda";
 import "./text";
+import "./text-characters";
 import "./financial";
 import "./lookup";
 import "./array-functions";

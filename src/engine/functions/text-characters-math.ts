@@ -1,0 +1,86 @@
+/**
+ * CHAR, CODE, UNICHAR, UNICODE, CLEAN and REPT. CHAR and CODE number characters as Excel for
+ * Windows does, by the Windows-1252 table: it agrees with Unicode except at 128–159, where it holds
+ * € ‚ ƒ „ … and the like.
+ */
+
+import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+
+/** The longest text a cell holds in Excel; a longer answer is #VALUE!. */
+export const MAX_TEXT_LENGTH = 32767;
+const MAX_CHAR_CODE = 255;
+const MAX_CODE_POINT = 0x10ffff;
+const UNKNOWN_CHARACTER_CODE = 63; // "?"
+const FIRST_PRINTABLE = 32;
+
+// Windows-1252 at 128–159; a code it leaves undefined stands for the same Unicode character.
+const WINDOWS_1252_HIGH: Readonly<Record<number, number>> = {
+  128: 0x20ac,
+  130: 0x201a,
+  131: 0x0192,
+  132: 0x201e,
+  133: 0x2026,
+  134: 0x2020,
+  135: 0x2021,
+  136: 0x02c6,
+  137: 0x2030,
+  138: 0x0160,
+  139: 0x2039,
+  140: 0x0152,
+  142: 0x017d,
+  145: 0x2018,
+  146: 0x2019,
+  147: 0x201c,
+  148: 0x201d,
+  149: 0x2022,
+  150: 0x2013,
+  151: 0x2014,
+  152: 0x02dc,
+  153: 0x2122,
+  154: 0x0161,
+  155: 0x203a,
+  156: 0x0153,
+  158: 0x017e,
+  159: 0x0178,
+};
+const CODE_OF_CODE_POINT = new Map(Object.entries(WINDOWS_1252_HIGH).map(([code, point]) => [point, Number(code)]));
+
+/** CHAR: the character numbered `value` (truncated) in Windows-1252; outside 1–255 #VALUE!. */
+export function characterOfCode(value: number): string | SpreadsheetError {
+  const code = Math.trunc(value);
+  if (!(code >= 1 && code <= MAX_CHAR_CODE)) return VALUE_ERROR;
+  return String.fromCodePoint(WINDOWS_1252_HIGH[code] ?? code);
+}
+
+/** CODE: the Windows-1252 number of the first character; 63 for one the table lacks, #VALUE! for "". */
+export function codeOfFirstCharacter(text: string): number | SpreadsheetError {
+  const point = text.codePointAt(0);
+  if (point === undefined) return VALUE_ERROR;
+  const mapped = CODE_OF_CODE_POINT.get(point);
+  if (mapped !== undefined) return mapped;
+  const isOwnCode = point <= MAX_CHAR_CODE && WINDOWS_1252_HIGH[point] === undefined;
+  return isOwnCode ? point : UNKNOWN_CHARACTER_CODE;
+}
+
+/** UNICHAR: the character at a code point; 0, a surrogate or past U+10FFFF is #VALUE!. */
+export function characterOfCodePoint(value: number): string | SpreadsheetError {
+  const point = Math.trunc(value);
+  const isSurrogate = point >= 0xd800 && point <= 0xdfff;
+  return point >= 1 && point <= MAX_CODE_POINT && !isSurrogate ? String.fromCodePoint(point) : VALUE_ERROR;
+}
+
+/** UNICODE: the code point of the first character; #VALUE! for "". */
+export const codePointOfFirstCharacter = (text: string): number | SpreadsheetError => text.codePointAt(0) ?? VALUE_ERROR;
+
+/** CLEAN: `text` without the control characters 0–31. */
+export const withoutControlCharacters = (text: string): string =>
+  Array.from(text)
+    .filter((char) => (char.codePointAt(0) ?? 0) >= FIRST_PRINTABLE)
+    .join("");
+
+/** REPT: `text` `times` (truncated) over; a negative count or an answer too long for a cell is #VALUE!. */
+export function repeated(text: string, times: number): string | SpreadsheetError {
+  const count = Math.trunc(times);
+  if (!(count >= 0) || text.length * count > MAX_TEXT_LENGTH) return VALUE_ERROR;
+  return text.repeat(count);
+}
