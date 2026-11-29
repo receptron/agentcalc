@@ -17,6 +17,12 @@ describe("alignedValueRange", () => {
     assert.equal(alignedValueRange("'My Sheet'!B1", "A1:A2"), "'My Sheet'!B1:B2");
   });
 
+  it("starts a whole column or row at its first cell", () => {
+    assert.equal(alignedValueRange("B:B", "A1:A3"), "B1:B3");
+    assert.equal(alignedValueRange("2:2", "A1:A3"), "A2:A4");
+    assert.equal(alignedValueRange("Data!$C:$C", "A1:B2"), "Data!C1:D2");
+  });
+
   it("leaves what is no plain reference as written", () => {
     assert.equal(alignedValueRange("B:B", "A:A"), "B:B");
     assert.equal(alignedValueRange("B1:B3", "A:A"), "B1:B3");
