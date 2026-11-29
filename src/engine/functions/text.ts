@@ -9,6 +9,7 @@ import { formatWithPattern } from "../textFormat";
 import { isRenderableSerial, parseDatePattern, renderDatePattern } from "../textDateFormat";
 import { parseNumericString } from "../numericCoercion";
 import { dateSerialFromText } from "../dateText";
+import { dateValueOf, timeValueOf } from "../timeText";
 import type { CellValue } from "../types";
 
 // A letter or a combining mark. A decomposed accented letter (e + U+0301) is two
@@ -246,8 +247,17 @@ export const parseValueText = (raw: string): number | SpreadsheetError => {
   return parsed === null ? VALUE_ERROR : parsed;
 };
 
+/** VALUE's last reading: a time, perhaps after a date (`16:48:00`, `2020-01-02 12:00`). */
+const dateTimeOfText = (text: string, preferDDMMYYYY = false): number | null => {
+  const reading = { preferDDMMYYYY, currentYear: new Date().getFullYear() };
+  const time = timeValueOf(text, reading);
+  return time === null ? null : (dateValueOf(text, reading) ?? 0) + time;
+};
+
 const valueHandler: FunctionHandler = (args, context) => {
-  return parseValueText(toString(valueOf(context, requiredArg(context, args, 0))));
+  const text = toString(valueOf(context, requiredArg(context, args, 0)));
+  const number = parseValueText(text);
+  return isSpreadsheetErrorValue(number) ? (dateTimeOfText(text, context.preferDDMMYYYY) ?? number) : number;
 };
 
 const exactHandler: FunctionHandler = (args, context) => {
