@@ -7,7 +7,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { isLoneLiteral, literalText } from "../stringLiterals";
-import { dateValueOf, timeValueOf } from "../timeText";
+import { dateValueOf, timeValueOf, type DateReading } from "../timeText";
 
 /** The text argument at `index`, or the error it evaluated to; anything but text is #VALUE!. */
 function textArgument(args: string[], context: FunctionContext, index: number): string | SpreadsheetError {
@@ -19,11 +19,12 @@ function textArgument(args: string[], context: FunctionContext, index: number): 
 }
 
 const fromText =
-  (read: (text: string, preferDDMMYYYY?: boolean) => number | null): FunctionHandler =>
+  (read: (text: string, reading: DateReading) => number | null): FunctionHandler =>
   (args, context) => {
     const text = textArgument(args, context, 0);
     if (isSpreadsheetErrorValue(text)) return text;
-    return read(text, context.preferDDMMYYYY) ?? VALUE_ERROR;
+    const reading = { preferDDMMYYYY: context.preferDDMMYYYY ?? false, currentYear: new Date().getFullYear() };
+    return read(text, reading) ?? VALUE_ERROR;
   };
 
 functionRegistry.register({
