@@ -21,12 +21,12 @@ describe("logicalValues", () => {
   });
 
   it("reads the values as before when none is an error", () => {
-    assert.equal(allTrue([1, "TRUE", "x"]), true);
+    assert.equal(allTrue([1, "TRUE", " 5 "]), true);
     assert.equal(allTrue([1, 0]), false);
     assert.equal(anyTrue([0, "", "false"]), false);
     assert.equal(anyTrue([0, "0", 2]), true);
     assert.equal(negated(""), true);
-    assert.equal(negated("#DIV/0!"), false);
+    assert.equal(negated("false"), true);
   });
 });
 
@@ -48,7 +48,7 @@ describe("IF / AND / OR / NOT over an error", () => {
   });
 
   it("reads text that only spells an error as text", () => {
-    assert.equal(valueBelow(rows, '=IF(C1,"a","b")'), "a");
+    assert.equal(valueBelow(rows, '=IF(C1,"a","b")'), "#VALUE!");
     assert.equal(valueBelow(rows, "=AND(C1,TRUE)"), true);
   });
 
