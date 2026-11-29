@@ -53,12 +53,12 @@ function allMatches(text: string, delimiters: string[]): Match[] {
 
 /** The match `instance` picks (negative counts from the end), or null when there is none. With
  *  `matchEnd` the end of the text is one more delimiter, the nearest one counting back. An empty
- *  delimiter matches at the start, or at the end counting back. */
+ *  delimiter, alone or among others, matches at once: at the start, or at the end counting back. */
 function chosenMatch(text: string, search: DelimiterSearch): Match | null {
   const { delimiters, instance, ignoreCase, matchEnd } = search;
   const [haystack, needles] = ignoreCase ? [text.toLowerCase(), delimiters.map((delimiter) => delimiter.toLowerCase())] : [text, delimiters];
   const edge = { start: text.length, end: text.length };
-  if (needles.every((needle) => needle === "")) return instance > 0 ? { start: 0, end: 0 } : { start: text.length, end: text.length };
+  if (needles.some((needle) => needle === "")) return instance > 0 ? { start: 0, end: 0 } : { start: text.length, end: text.length };
   const found = allMatches(haystack, needles);
   const matches = matchEnd ? [...found, edge] : found;
   return (instance > 0 ? matches[instance - 1] : matches[matches.length + instance]) ?? null;

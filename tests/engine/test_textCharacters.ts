@@ -143,6 +143,8 @@ describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
     assert.equal(textBeside("abc", search({ delimiters: [""] }), "before"), "");
     assert.equal(textBeside("abc", search({ delimiters: [""] }), "after"), "abc");
     assert.equal(textBeside("abc", search({ delimiters: [""], instance: -1 }), "before"), "abc");
+    assert.equal(textBeside("a-b", search({ delimiters: ["", "-"] }), "before"), "");
+    assert.equal(textBeside("a-b", search({ delimiters: ["-", ""] }), "after"), "a-b");
   });
 });
 
