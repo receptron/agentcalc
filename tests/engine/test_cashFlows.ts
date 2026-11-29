@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr } from "../../src/engine/cashFlowMath.ts";
 import { computePmt } from "../../src/engine/financial-math.ts";
 import { dateToSerial } from "../../src/engine/date-utils.ts";
-import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -64,6 +64,12 @@ describe("datedNpv and datedIrr", () => {
     assert.equal(datedNpv(0.09, values, dates.slice(0, 4)), NUM_ERROR);
     assert.equal(datedNpv(0.09, [1, 2], [serialOf(2008, 1, 2), serialOf(2008, 1, 1)]), NUM_ERROR);
     assert.equal(datedIrr(values, dates.slice(0, 4)), NUM_ERROR);
+  });
+
+  it("are #VALUE! for a date that is none of Excel's", () => {
+    assert.equal(datedNpv(0.1, [-100, 110], [-1, 1]), VALUE_ERROR);
+    assert.equal(datedIrr([-100, 110], [-1, 1]), VALUE_ERROR);
+    assert.equal(datedNpv(0.1, [-100, 110], [1, 2958466]), VALUE_ERROR);
   });
 
   it("XIRR is #NUM! without both a positive and a negative value", () => {

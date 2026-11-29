@@ -4,7 +4,8 @@
  */
 
 import { computeIpmt, computePpmt, NEWTON_MAX_ITERATIONS, NEWTON_TOLERANCE } from "./financial-math";
-import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
+import { isExcelDate } from "./dayCount";
+import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 type Answer = number | SpreadsheetError;
 
@@ -85,8 +86,10 @@ function datedSeries(values: number[], years: number[], rate: number): { npv: nu
   );
 }
 
-/** XNPV: the values discounted at `rate` by the years since the first date. */
+/** XNPV: the values discounted at `rate` by the years since the first date; a date that is none
+ *  of Excel's (before serial 0, after 9999-12-31) is #VALUE!. */
 export function datedNpv(rate: number, values: number[], dates: number[]): Answer {
+  if (!dates.every(isExcelDate)) return VALUE_ERROR;
   const years = yearsFromFirst(values, dates);
   if (years === null || rate <= -1) return NUM_ERROR;
   return datedSeries(values, years, rate).npv;
@@ -95,6 +98,7 @@ export function datedNpv(rate: number, values: number[], dates: number[]): Answe
 /** XIRR: the rate at which XNPV is 0, by Newton's method from `guess`; #NUM! without both a
  *  positive and a negative value, or when it does not settle. */
 export function datedIrr(values: number[], dates: number[], guess = XIRR_DEFAULT_GUESS): Answer {
+  if (!dates.every(isExcelDate)) return VALUE_ERROR;
   const years = yearsFromFirst(values, dates);
   if (years === null || !values.some((value) => value > 0) || !values.some((value) => value < 0)) return NUM_ERROR;
   const state = { rate: guess };
