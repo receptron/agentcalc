@@ -14,7 +14,7 @@ import {
   type FunctionDefinition,
   type FunctionHandler,
 } from "../registry";
-import { NA_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { isSoleRangeReference } from "../spillCandidate";
 import type { CellValue, FormulaValue } from "../types";
 import { allRead, booleanArg, numberArg, optionalNumberArg, type Read } from "./table-args";
@@ -29,7 +29,8 @@ import {
 import { joinedText, textBeside, type DelimiterSearch } from "./text-delimiters-math";
 
 const CATEGORY = "Text";
-const MAX_JOIN_ARGS = 252;
+// Excel: the delimiter and ignore_empty, then up to 252 texts.
+const MAX_JOIN_ARGS = 254;
 
 const asText = (value: CellValue): Read<string> => (isSpreadsheetErrorValue(value) ? value : toString(value));
 
@@ -78,6 +79,9 @@ const textJoinHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(pieces) ? pieces : joinedText(delimiters, ignoreEmpty, pieces);
 };
 
+/** match_mode and match_end take 0 or 1 only; anything else is #VALUE!. */
+const isFlag = (value: number): boolean => value === 0 || value === 1;
+
 /** The delimiters and the optional instance_num, match_mode and match_end of TEXTBEFORE / TEXTAFTER. */
 function delimiterSearch(args: string[], context: FunctionContext): Read<DelimiterSearch> {
   const delimiters = allRead(textsOf(requiredArg(context, args, 1), context));
@@ -85,6 +89,7 @@ function delimiterSearch(args: string[], context: FunctionContext): Read<Delimit
   const numbers = allRead([optionalNumberArg(args, context, 2, 1), optionalNumberArg(args, context, 3, 0), optionalNumberArg(args, context, 4, 0)]);
   if (isSpreadsheetErrorValue(numbers)) return numbers;
   const [instance = 1, matchMode = 0, matchEnd = 0] = numbers;
+  if (!isFlag(matchMode) || !isFlag(matchEnd)) return VALUE_ERROR;
   return { delimiters, instance: Math.trunc(instance), ignoreCase: matchMode === 1, matchEnd: matchEnd === 1 };
 }
 

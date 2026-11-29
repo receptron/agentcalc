@@ -117,7 +117,9 @@ describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
   it("counts the end of the text as a delimiter with match_end", () => {
     assert.equal(textBeside(text, search({ instance: 3, matchEnd: true }), "before"), text);
     assert.equal(textBeside(text, search({ instance: 3, matchEnd: true }), "after"), "");
-    assert.equal(textBeside(text, search({ instance: -3, matchEnd: true }), "after"), text);
+    assert.equal(textBeside(text, search({ instance: -1, matchEnd: true }), "before"), text);
+    assert.equal(textBeside(text, search({ instance: -1, matchEnd: true }), "after"), "");
+    assert.equal(textBeside(text, search({ instance: -2, matchEnd: true }), "after"), "Again");
   });
 
   it("matches without case with match_mode 1, and takes the earliest of several delimiters", () => {
@@ -156,6 +158,9 @@ describe("the new text functions in a sheet", () => {
     assert.equal(valueBelow(rows, "=REPT(A1,3)"), "aaa");
     assert.equal(valueBelow(rows, '=TEXTBEFORE("a-b-c","-",-1)'), "a-b");
     assert.equal(valueBelow(rows, '=TEXTAFTER("a-b-c","-",,,,"none")'), "b-c");
+    assert.equal(valueBelow(rows, '=TEXTBEFORE("a-b","-",1,2)'), "#VALUE!");
+    assert.equal(valueBelow(rows, '=TEXTAFTER("a-b","-",1,0,2)'), "#VALUE!");
+    assert.equal(valueBelow(rows, `=TEXTJOIN("",TRUE,${Array.from({ length: 252 }, () => '"1"').join(",")})`), "1".repeat(252));
   });
 
   it("answer an error argument with that error", () => {
