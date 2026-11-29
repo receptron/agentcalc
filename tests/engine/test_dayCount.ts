@@ -61,6 +61,7 @@ describe("yearFraction", () => {
   it("is 0 for the same day, truncates the basis, and is #NUM! for another basis or a negative date", () => {
     assert.equal(yearFraction(start, start, 1), 0);
     assert.equal(yearFraction(start, end, 3.9), yearFraction(start, end, 3));
+    assert.equal(yearFraction(start, end, -0.5), yearFraction(start, end, 0));
     assert.equal(yearFraction(start, end, 5), NUM_ERROR);
     assert.equal(yearFraction(start, end, -1), NUM_ERROR);
     assert.equal(yearFraction(-1, end, 0), NUM_ERROR);

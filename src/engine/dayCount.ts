@@ -96,7 +96,7 @@ const BASES: readonly ((from: Day, to: Day, days: number) => number)[] = [
  *  dates does not matter. Another basis, or a date before serial 0, is #NUM!. */
 export function yearFraction(first: number, second: number, basis: number): number | SpreadsheetError {
   const rule = BASES[Math.trunc(basis)];
-  if (rule === undefined || basis < 0 || first < 0 || second < 0) return NUM_ERROR;
+  if (rule === undefined || first < 0 || second < 0) return NUM_ERROR;
   const [start, end] = first <= second ? [Math.floor(first), Math.floor(second)] : [Math.floor(second), Math.floor(first)];
   return start === end ? 0 : rule(dayOf(start), dayOf(end), end - start);
 }
