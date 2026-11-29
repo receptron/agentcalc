@@ -68,11 +68,13 @@ const pvHandler = annuityHandler(
  * Calculates the payment for a loan based on constant payments and a constant interest rate.
  * PMT(rate, nper, pv, [fv], [type])
  */
+// PMT divides by nper (no rate) or by (1 + rate)^nper - 1: no periods divides by zero.
 const pmtHandler = annuityHandler(
   3,
   [0, 0],
   ([rate = 0, nper = 0, pv = 0, fv = 0, type = 0]) => computePmt(rate, nper, pv, fv, paymentTiming(type)),
   ([rate = 0]) => rate,
+  ([, nper = 0]) => nper === 0,
 );
 
 /**

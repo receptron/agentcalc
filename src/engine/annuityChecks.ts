@@ -2,8 +2,9 @@
  * The checks Excel makes around the annuity functions (PV, FV, PMT, NPER, IPMT, PPMT) and NPV, apart
  * from their formulas: any type but 0 is 1 (payment at the period's start); IPMT and PPMT's period
  * must lie in 1…nper; and no answer may be infinite or NaN. A rate of -1 divides by (1 + rate)^n,
- * and NPER with no rate and no payment divides by the payment: both are #DIV/0!; anything else
- * without a finite answer (the log of a negative in NPER) is #NUM!.
+ * NPER with no rate and no payment divides by the payment, and PMT over no periods divides by
+ * zero: those are #DIV/0!; anything else without a finite answer (the log of a negative in NPER)
+ * is #NUM!.
  */
 
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
