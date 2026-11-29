@@ -7,9 +7,8 @@ import { roundTo } from "./math-ops";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const MAX_DECIMALS = 127;
-// Number#toFixed takes at most 100 digits, and writes 1e21 and above in exponent form.
-const TO_FIXED_DIGITS = 100;
-const TO_FIXED_LIMIT = 1e21;
+// Excel holds 15 significant digits; every digit written past them is 0.
+const SIGNIFICANT_DIGITS = 15;
 const THOUSANDS = /\B(?=(\d{3})+(?!\d))/g;
 const PERCENT_SCALE = 100;
 const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -26,12 +25,16 @@ export function fixedText(number: number, decimals: number, noCommas: boolean): 
   return fraction === undefined ? `${sign}${grouped}` : `${sign}${grouped}.${fraction}`;
 }
 
-/** The whole and fraction digits of a non-negative `value` written with `places` decimals; past
- *  what toFixed writes, the whole part comes from a BigInt and the extra decimals are zeros. */
+/** The whole and fraction digits of a non-negative `value` written with `places` decimals: its 15
+ *  significant digits and zeros after them, never the binary tail toFixed shows (1.234 to 20
+ *  places is 1.23400000000000000000), and never exponent form. */
 function decimalParts(value: number, places: number): [string, string | undefined] {
-  const written = value < TO_FIXED_LIMIT ? value.toFixed(Math.min(places, TO_FIXED_DIGITS)) : BigInt(Math.round(value)).toString();
-  const [whole = "", fraction = ""] = written.split(".");
-  return [whole, places === 0 ? undefined : fraction.padEnd(places, "0")];
+  const [mantissa = "0", exponentText = "0"] = value.toExponential(SIGNIFICANT_DIGITS - 1).split("e");
+  const digits = mantissa.replace(".", "").replace(/0+$/, "") || "0";
+  const exponent = value === 0 ? 0 : Number(exponentText);
+  const whole = exponent >= 0 ? digits.slice(0, exponent + 1).padEnd(exponent + 1, "0") : "0";
+  const fraction = exponent >= 0 ? digits.slice(exponent + 1) : "0".repeat(-exponent - 1) + digits;
+  return [whole, places === 0 ? undefined : fraction.padEnd(places, "0").slice(0, places)];
 }
 
 /** DOLLAR: FIXED with commas and a dollar sign, a negative amount in parentheses. */

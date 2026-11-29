@@ -29,6 +29,14 @@ describe("fixedText", () => {
     assert.equal(fixedText(1e21, 2, false), "1,000,000,000,000,000,000,000.00");
     assert.equal(dollarText(-1e21, 0), "($1,000,000,000,000,000,000,000)");
   });
+
+  it("writes 15 significant digits and zeros after them, never a binary tail", () => {
+    assert.equal(fixedText(1.234, 20, false), "1.23400000000000000000");
+    assert.equal(fixedText(0.1 + 0.2, 17, true), "0.30000000000000000");
+    assert.equal(fixedText(123456789012345678, 0, true), "123456789012346000");
+    assert.equal(fixedText(0.000123, 6, false), "0.000123");
+    assert.equal(fixedText(0, 3, false), "0.000");
+  });
 });
 
 describe("dollarText", () => {
