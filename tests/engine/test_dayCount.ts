@@ -49,8 +49,12 @@ describe("yearFraction", () => {
     assert.equal(yearFraction(serialOf(2011, 1, 31), serialOf(2011, 3, 31), 4), 60 / 360);
   });
 
-  it("basis 0 moves the end of February when both dates are February ends", () => {
+  it("basis 0 takes Excel's rules in order: the 31st, the 30th before a 31st, then February ends", () => {
     assert.equal(yearFraction(serialOf(2011, 2, 28), serialOf(2012, 2, 29), 0), 1);
+    assert.equal(yearFraction(serialOf(2011, 2, 28), serialOf(2011, 3, 31), 0), 31 / 360);
+    assert.equal(yearFraction(serialOf(2011, 1, 31), serialOf(2011, 3, 31), 0), 60 / 360);
+    assert.equal(yearFraction(serialOf(2011, 1, 30), serialOf(2011, 3, 31), 0), 60 / 360);
+    assert.equal(yearFraction(serialOf(2011, 1, 15), serialOf(2011, 3, 31), 0), 76 / 360);
   });
 
   it("basis 1 divides a span over a year by the average year it touches", () => {

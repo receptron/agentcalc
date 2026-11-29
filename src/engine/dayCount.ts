@@ -52,11 +52,19 @@ export function days360(start: number, end: number, european: boolean): number {
   return thirtyDayCount(from, startDay, to, endDay);
 }
 
+/** The days YEARFRAC basis 0 counts with, by Excel's rules taken in order: the first that applies
+ *  decides. The end's 31st looks at the start as written, before a February end moves it. */
+function usBasisDays(from: Day, to: Day): [number, number] {
+  if (from.day === LAST_DAY_31) return [DAYS_PER_MONTH_30, to.day === LAST_DAY_31 ? DAYS_PER_MONTH_30 : to.day];
+  if (from.day === DAYS_PER_MONTH_30 && to.day === LAST_DAY_31) return [from.day, DAYS_PER_MONTH_30];
+  if (isLastOfFebruary(from) && isLastOfFebruary(to)) return [DAYS_PER_MONTH_30, DAYS_PER_MONTH_30];
+  if (isLastOfFebruary(from)) return [DAYS_PER_MONTH_30, to.day];
+  return [from.day, to.day];
+}
+
 /** YEARFRAC basis 0, US 30/360, with its own end-of-February rules. */
 function usThirty360(from: Day, to: Day): number {
-  const bothFebruaryEnds = isLastOfFebruary(from) && isLastOfFebruary(to);
-  const startDay = isLastOfFebruary(from) || from.day === LAST_DAY_31 ? DAYS_PER_MONTH_30 : from.day;
-  const endDay = bothFebruaryEnds || (to.day === LAST_DAY_31 && startDay >= DAYS_PER_MONTH_30) ? DAYS_PER_MONTH_30 : to.day;
+  const [startDay, endDay] = usBasisDays(from, to);
   return thirtyDayCount(from, startDay, to, endDay) / DAYS_PER_YEAR_360;
 }
 
