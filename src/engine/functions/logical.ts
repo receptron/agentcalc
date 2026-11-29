@@ -10,6 +10,7 @@ import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type Spr
 import { coerceToBoolean } from "../coerce-boolean";
 import { allTrue, anyTrue, negated, oddlyTrue } from "../logicalValues";
 import { cellsOf } from "../cellArray";
+import { isLoneLiteral, literalText } from "../stringLiterals";
 import type { CellValue } from "../types";
 
 const ifHandler: FunctionHandler = (args, context) => {
@@ -25,10 +26,8 @@ const ifHandler: FunctionHandler = (args, context) => {
   // Return the appropriate value based on condition
   const resultValue = conditionResult ? trueValue : falseValue;
 
-  // If result is a quoted string, return the string without quotes
-  if (/^["'](.*)["']$/.test(resultValue)) {
-    return resultValue.slice(1, -1);
-  }
+  // A branch that is one string literal is its text as written, never read as a date.
+  if (isLoneLiteral(resultValue.trim())) return literalText(resultValue.trim());
 
   // Everything else — a nested call, an arithmetic expression, a reference — is
   // evaluated by the engine. Hand-rolling it here silently returned a plausible
@@ -128,11 +127,7 @@ const ifsHandler: FunctionHandler = (args, context) => {
       return typeof parsed === "string" && parsed === operand.trim() ? context.evaluateFormula(operand) : parsed;
     };
     if (evaluateConditionValues(condExpr, evaluateOperand)) {
-      // If result is a quoted string, return without quotes
-
-      if (/^["'](.*)["']$/.test(value)) {
-        return value.slice(1, -1);
-      }
+      if (isLoneLiteral(value.trim())) return literalText(value.trim());
       // Otherwise evaluate as formula or expression
       return context.evaluateFormula(value);
     }

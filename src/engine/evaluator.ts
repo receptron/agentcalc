@@ -30,6 +30,7 @@ import { textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, isSafeConcatExpression, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateOverArrays } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
+import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 /** Run `new Function` on an expression the callers have already gated with a
@@ -69,11 +70,6 @@ function evaluateConcat(expr: string): CellValue | null {
 }
 
 const BOOLEAN_OPERAND = /^\(*\s*(true|false)\s*\)*$/i;
-
-/** Whether `operand` is one string literal and nothing else. It must end on the quote it opened
- *  with: an unclosed `"abc` also runs to the end, and taken as a literal it lost its last letter. */
-const isLoneLiteral = (operand: string): boolean =>
-  (operand.startsWith('"') || operand.startsWith("'")) && operand.endsWith(operand[0] ?? "") && endOfStringLiteral(operand, 0) === operand.length;
 
 /** One side of a comparison as a value, or null when it is not one this evaluator can read — the
  *  whole formula then comes back as its text, as it did before comparisons took text. */
@@ -153,7 +149,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();
   if (isLoneLiteral(trimmed)) {
-    const stringValue = trimmed.slice(1, -1); // Remove first and last character (quotes)
+    const stringValue = literalText(trimmed);
 
     // Auto-parse date strings to serial numbers for compatibility with date arithmetic
     // This allows formulas like =HLOOKUP("6/1/2024", ...) to work with parsed date cells
@@ -414,7 +410,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // If the final expression is a quoted string literal, unwrap it
   const trimmedExpr = expr.trim();
   if ((trimmedExpr.startsWith('"') && trimmedExpr.endsWith('"')) || (trimmedExpr.startsWith("'") && trimmedExpr.endsWith("'"))) {
-    return trimmedExpr.slice(1, -1); // Remove quotes
+    return literalText(trimmedExpr);
   }
 
   return expr; // Return processed expression (with cell refs replaced, etc.)
