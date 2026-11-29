@@ -14,12 +14,11 @@ import { computeFv, computePmt, computeIpmt, computePpmt, computePv, computeNper
 // (`PMT(0.1,10,100,,1)`) is its default, 0 for a required one; an error argument
 // is the answer, and text that is no number is #VALUE!.
 const readNumericArgs = (args: string[], context: FunctionContext, requiredCount: number, optionalDefaults: number[]): number[] | SpreadsheetError => {
-  const readAt = (index: number, fallback: number) => {
-    const written = args[index]?.trim() ?? "";
-    return written === "" ? fallback : toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
-  };
+  // A required argument missing altogether still fails (requiredArg); one written empty is 0.
+  const readAt = (index: number, fallback: number) =>
+    index < args.length && (args[index]?.trim() ?? "") === "" ? fallback : toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
   const required = Array.from({ length: requiredCount }, (_, index) => readAt(index, 0));
-  const optional = optionalDefaults.map((fallback, offset) => readAt(requiredCount + offset, fallback));
+  const optional = optionalDefaults.map((fallback, offset) => (args.length > requiredCount + offset ? readAt(requiredCount + offset, fallback) : fallback));
   const values = [...required, ...optional];
   return values.find(isSpreadsheetErrorValue) ?? values.filter((value): value is number => typeof value === "number");
 };
