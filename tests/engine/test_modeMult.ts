@@ -17,6 +17,7 @@ describe("computeModes", () => {
   it("is #N/A when no value repeats, or for no values", () => {
     assert.equal(computeModes([1, 2, 3]), NA_ERROR);
     assert.equal(computeModes([]), NA_ERROR);
+    assert.equal(computeModes(Array.from({ length: 200_000 }, (_, index) => index)), NA_ERROR);
   });
 
   it("agrees with MODE on the first of them", () => {

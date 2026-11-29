@@ -55,7 +55,8 @@ const MODE_REPEAT_THRESHOLD = 2;
 export function computeModes(values: number[]): number[] | SpreadsheetError {
   const frequency = new Map<number, number>();
   values.forEach((value) => frequency.set(value, (frequency.get(value) ?? 0) + 1));
-  const topFrequency = Math.max(0, ...frequency.values());
+  // A reduce, not Math.max(...): spreading a large range's counts overflows the call stack.
+  const topFrequency = [...frequency.values()].reduce((top, count) => Math.max(top, count), 0);
   if (topFrequency < MODE_REPEAT_THRESHOLD) return NA_ERROR;
   return [...frequency.entries()].filter(([, count]) => count === topFrequency).map(([value]) => value);
 }
