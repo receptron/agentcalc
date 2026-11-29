@@ -4,7 +4,7 @@
  * € ‚ ƒ „ … and the like.
  */
 
-import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
 /** The longest text a cell holds in Excel; a longer answer is #VALUE!. */
 export const MAX_TEXT_LENGTH = 32767;
@@ -62,11 +62,13 @@ export function codeOfFirstCharacter(text: string): number | SpreadsheetError {
   return isOwnCode ? point : UNKNOWN_CHARACTER_CODE;
 }
 
-/** UNICHAR: the character at a code point; 0, a surrogate or past U+10FFFF is #VALUE!. */
+/** UNICHAR: the character at a code point; 0 or past U+10FFFF is #VALUE!, and a surrogate (half of
+ *  a pair, no character alone) #N/A, as Microsoft's page has it. */
 export function characterOfCodePoint(value: number): string | SpreadsheetError {
   const point = Math.trunc(value);
+  if (!(point >= 1 && point <= MAX_CODE_POINT)) return VALUE_ERROR;
   const isSurrogate = point >= 0xd800 && point <= 0xdfff;
-  return point >= 1 && point <= MAX_CODE_POINT && !isSurrogate ? String.fromCodePoint(point) : VALUE_ERROR;
+  return isSurrogate ? NA_ERROR : String.fromCodePoint(point);
 }
 
 /** UNICODE: the code point of the first character; #VALUE! for "". */

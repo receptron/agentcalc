@@ -52,8 +52,9 @@ describe("characterOfCodePoint / codePointOfFirstCharacter (UNICHAR / UNICODE)",
     assert.equal(codePointOfFirstCharacter("€"), 8364);
   });
 
-  it("is #VALUE! for 0, a surrogate, past U+10FFFF, or empty text", () => {
-    [0, 0xd800, 0xdfff, 0x110000].forEach((point) => assert.equal(characterOfCodePoint(point), VALUE_ERROR, String(point)));
+  it("is #VALUE! for 0, past U+10FFFF, or empty text, and #N/A for a surrogate", () => {
+    [0, 0x110000].forEach((point) => assert.equal(characterOfCodePoint(point), VALUE_ERROR, String(point)));
+    [0xd800, 0xdfff].forEach((point) => assert.equal(characterOfCodePoint(point), NA_ERROR, String(point)));
     assert.equal(characterOfCodePoint(0xd7ff), "퟿");
     assert.equal(codePointOfFirstCharacter(""), VALUE_ERROR);
   });
