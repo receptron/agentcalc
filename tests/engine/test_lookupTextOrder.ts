@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { compareLookupValues, isNearerOnSide } from "../../src/engine/functions/lookup-math.ts";
 import { valuesOf } from "./formulaColumns.ts";
+import { valueBelow } from "./formulaAnswers.ts";
 
 const sign = (value: number): number => (value < 0 ? -1 : value > 0 ? 1 : 0);
 
@@ -85,5 +86,21 @@ describe("isNearerOnSide", () => {
     assert.equal(isNearerOnSide(1, "b", undefined, -1), false);
     assert.equal(isNearerOnSide(true, 2, undefined, -1), false);
     assert.equal(isNearerOnSide("", "b", undefined, -1), true);
+  });
+});
+
+describe("approximate lookups over logical values", () => {
+  it("order FALSE before TRUE", () => {
+    assert.equal(compareLookupValues(false, true) < 0, true);
+    assert.equal(compareLookupValues(true, true), 0);
+    assert.equal(isNearerOnSide(false, true, undefined, -1), true);
+    assert.equal(isNearerOnSide(true, false, undefined, 1), true);
+    assert.equal(isNearerOnSide(1, true, undefined, -1), false);
+  });
+
+  it("find the next smaller or larger logical value", () => {
+    assert.equal(valueBelow([[false, "F"]], '=XLOOKUP(TRUE,A1:A1,B1:B1,"NF",-1)'), "F");
+    assert.equal(valueBelow([[true, "T"]], '=XLOOKUP(FALSE,A1:A1,B1:B1,"NF",1)'), "T");
+    assert.equal(valueBelow([[true, "T"]], '=XLOOKUP(FALSE,A1:A1,B1:B1,"NF",-1)'), "NF");
   });
 });
