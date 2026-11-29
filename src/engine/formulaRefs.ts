@@ -25,8 +25,9 @@ export interface CellCoord {
 // caller only passes the formula body, and cross-sheet ranges never
 // reached the original regex anyway. Keeping the patterns identical
 // to the pre-refactor code preserves behaviour exactly.
-const RANGE_REGEX = /\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?\d+/g;
-const CELL_REGEX = /\$?[A-Z]+\$?\d+/g;
+// A reference never starts right after a digit: the `E3` of `1E3` is an exponent.
+const RANGE_REGEX = /(?<![\d.])\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?\d+/g;
+const CELL_REGEX = /(?<![\d.])\$?[A-Z]+\$?\d+/g;
 
 // Excel formulas start with `=`. Strip it for uniform handling.
 // Keeps any inner `=` intact (Excel does not allow them but the
