@@ -24,4 +24,6 @@ export interface EvaluatorContext {
   isCellEmpty?: ((ref: string) => boolean) | undefined;
   currentCell?: CellCoordinates | undefined;
   currentSheet?: string | undefined;
+  /** The formula a referenced cell holds; see FunctionContext. */
+  cellFormula?: ((ref: string) => string | null) | undefined;
 }

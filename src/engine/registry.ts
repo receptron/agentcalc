@@ -39,6 +39,8 @@ export interface FunctionContext {
   currentCell?: CellCoordinates | undefined;
   /** The name of the sheet that cell is on. */
   currentSheet?: string | undefined;
+  /** The formula a referenced cell holds, as written (with its `=`), or null for a value or a blank. */
+  cellFormula?: ((ref: string) => string | null) | undefined;
 }
 
 export interface CellCoordinates {

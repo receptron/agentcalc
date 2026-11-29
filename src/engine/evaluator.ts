@@ -233,6 +233,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
         preferDDMMYYYY: context.preferDDMMYYYY,
         currentCell: context.currentCell,
         currentSheet: context.currentSheet,
+        cellFormula: context.cellFormula,
       });
       return func.spills === true ? normalizedValue(result) : scalarOf(result);
     }
