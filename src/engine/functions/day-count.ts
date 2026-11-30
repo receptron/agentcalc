@@ -4,13 +4,13 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { dateArgument } from "../dateText";
+import { dateTimeArgument, readingNow } from "../timeText";
 import { days360, isExcelDate, yearFraction } from "../dayCount";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, numberArg } from "./distribution-args";
 
 const dateArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
-  dateArgument(context.evaluateFormula(requiredArg(context, args, index)), context.preferDDMMYYYY);
+  dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
 
 /** The two dates, or the first error among them. */
 function datePair(args: string[], context: FunctionContext): [number, number] | SpreadsheetError {
