@@ -227,7 +227,7 @@ export const isElementwise = (name: string): boolean => ELEMENTWISE_FUNCTIONS.ha
 
 // Functions that take one value in some arguments only (by position from 0): evaluated element by
 // element over an array there, while the others read their ranges as ranges (`LOOKUP(A1:A3, B:B, C:C)`).
-const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0] };
+const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0], SERIESSUM: [0, 1, 2] };
 
 // IF, IFERROR and IFNA choose one of their arguments by the first. An array there makes them answer
 // element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value there makes
