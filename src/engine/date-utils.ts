@@ -10,7 +10,9 @@
  */
 
 // Constants
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const MS_PER_SECOND = 1000;
+const MS_PER_DAY = SECONDS_PER_DAY * MS_PER_SECOND;
 // Two days before 1900-01-01, so serials from 1900-03-01 on match Excel's without its phantom leap day.
 const EXCEL_BASE_DATE = new Date(Date.UTC(1899, 11, 30));
 
@@ -35,13 +37,10 @@ export const serialToDate = (serial: number): Date => {
   const days = Math.floor(serial);
   const timePart = serial - days;
 
-  const date = new Date(EXCEL_BASE_DATE.getTime() + days * MS_PER_DAY);
-
-  // Add time component
-  const totalSeconds = Math.round(timePart * 24 * 60 * 60);
-  date.setSeconds(date.getSeconds() + totalSeconds);
-
-  return date;
+  // The time is added in UTC milliseconds: adding it to the local clock (setSeconds) moved it an
+  // hour on a day the local zone changes to or from summer time.
+  const totalSeconds = Math.round(timePart * SECONDS_PER_DAY);
+  return new Date(EXCEL_BASE_DATE.getTime() + days * MS_PER_DAY + totalSeconds * MS_PER_SECOND);
 };
 
 /** A name list that always has a first entry, so a formatter can fall back to it
