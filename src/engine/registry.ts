@@ -115,6 +115,9 @@ export interface FunctionDefinition {
   /** Reads a last argument written empty as Excel does (0 or FALSE, `VLOOKUP(x,r,2,)` an exact
    *  match). Any other function is handed its arguments without it, as if it were left out. */
   readsTrailingEmpty?: boolean;
+  /** For a function that spills only for some arguments: whether this call (its whole text) may
+   *  answer a table. Any other call is read as one value inside an expression, as before. */
+  answersTableFor?: (call: string) => boolean;
 }
 
 // Functions that take one value in every argument: given an array there (`ABS(A1:A3)`,
@@ -326,6 +329,7 @@ export const CALL_NAMES: CallNames = {
   isCall: (name) => isCallableName(name),
   answersTable: (name, call) => {
     const definition = functionRegistry.get(name);
+    if (definition?.answersTableFor) return definition.answersTableFor(call);
     if (definition?.spills === true) return true;
     // A choosing function may answer a table it was given in any argument.
     return answersChosenArgument(name) ? argumentArrayOperands(call, CALL_NAMES).length > 0 : liftedOperands(name, call).length > 0;
