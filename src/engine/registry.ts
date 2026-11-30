@@ -216,6 +216,10 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "CEILING.PRECISE",
   "FLOOR.PRECISE",
   "ISO.CEILING",
+  "ROMAN",
+  "ARABIC",
+  "BASE",
+  "DECIMAL",
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */
