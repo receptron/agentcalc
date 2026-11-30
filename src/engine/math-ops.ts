@@ -34,7 +34,7 @@ const roundMagnitude = (value: number, digits: number, step: (scaled: number) =>
 
 /** The multiple of `significance` that `step` picks for `value`. When `value` is already a
  *  multiple, or the quotient overflows, it is returned unchanged for the same reason. */
-const toMultiple = (value: number, significance: number, step: (quotient: number) => number): number => {
+export const toMultiple = (value: number, significance: number, step: (quotient: number) => number): number => {
   const quotient = value / significance;
   if (!Number.isFinite(quotient) || Number.isInteger(quotient)) return value;
   return atExcelPrecision(step(atExcelPrecision(quotient)) * significance);
