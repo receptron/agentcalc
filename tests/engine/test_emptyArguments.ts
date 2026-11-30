@@ -79,6 +79,7 @@ describe("an empty argument where the default is what Excel reads it as", () => 
     assert.equal(valueBelow([[1], [2]], "=XLOOKUP(9,A1:A2,A1:A2,)"), "#N/A");
     assert.equal(valueBelow([[3], [1], [2]], "=XMATCH(1,A1:A3,,)"), 2);
     assert.equal(formulaValue("=WEEKDAY(DATE(2024,1,1),)"), 2);
+    assert.equal(formulaValue("=LOG(100,)"), 2);
   });
 });
 
