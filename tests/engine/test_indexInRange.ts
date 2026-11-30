@@ -33,6 +33,10 @@ describe("INDEX beside the range operator", () => {
     assert.equal(valueBelow(ROWS, "=SUM(INDEX(S!A1:A3,1):INDEX(S!A1:A3,3))"), 9);
   });
 
+  it("leaves text that looks like a range alone", () => {
+    assert.equal(valueBelow(ROWS, '="S!A1:S!A3"&SUM(A1:INDEX(A1:A3,2))'), "S!A1:S!A34");
+  });
+
   it("answers INDEX's error for a position outside", () => {
     assert.equal(valueBelow(ROWS, "=SUM(A1:INDEX(A1:A3,9))"), "#REF!");
     assert.equal(valueBelow(ROWS, '=SUM(A1:INDEX(A1:A3,"x"))'), "#VALUE!");

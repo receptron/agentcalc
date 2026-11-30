@@ -131,7 +131,18 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
     if (reference === null) return text;
     return text.slice(0, match.index) + (typeof reference === "string" ? reference : reference.code) + text.slice(close + 1);
   }, formula);
-  return resolved === formula ? formula : resolved.replace(SAME_SHEET_ENDS, "$1$2:$3");
+  return resolved === formula ? formula : withSheetNamedOnce(resolved);
+}
+
+/** `formula` with each same-sheet range written with its sheet once, string literals left alone. */
+function withSheetNamedOnce(formula: string): string {
+  const outsideText = formula.replace(/"(?:[^"]|"")*"/g, (literal) => " ".repeat(literal.length));
+  const matches = [...outsideText.matchAll(SAME_SHEET_ENDS)];
+  return matches.reduceRight((text, match) => {
+    const [whole, prefix = "", start = "", end = ""] = match;
+    const at = match.index ?? 0;
+    return text.slice(0, at) + `${prefix}${start}:${end}` + text.slice(at + whole.length);
+  }, formula);
 }
 
 /** `formula` with every OFFSET and INDIRECT call replaced by the reference it names, innermost first
