@@ -32,6 +32,7 @@ describe("PERMUTATIONA", () => {
     assert.equal(permutationsWithRepetition(3.9, 2.9), 9);
     assert.equal(permutationsWithRepetition(0, 0), 1);
     assert.equal(String(permutationsWithRepetition(-1, 2)), "#NUM!");
+    assert.equal(String(permutationsWithRepetition(0, 1)), "#NUM!");
   });
 });
 
@@ -39,6 +40,13 @@ describe("BINOM.DIST.RANGE", () => {
   it("answers Microsoft's examples", () => {
     close(formulaValue("=BINOM.DIST.RANGE(60,0.75,48)"), 0.084);
     close(formulaValue("=BINOM.DIST.RANGE(60,0.75,45,50)"), 0.524);
+  });
+
+  it("answers a range over millions of trials at once", () => {
+    const started = Date.now();
+    close(binomialRange(10_000_000, 0.5, 0, 10_000_000), 1, 1e-12);
+    close(binomialRange(10_000_000, 0.5, 0, 5_000_000), 0.5 + Number(formulaValue("=BINOM.DIST(5000000,10000000,0.5,FALSE)")) / 2, 1e-8);
+    assert.ok(Date.now() - started < 200);
   });
 
   it("is #NUM! outside its domain", () => {

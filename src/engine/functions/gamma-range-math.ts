@@ -5,12 +5,13 @@
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { logGamma } from "./special-functions";
-import { binomialPmf } from "./distribution-families-math";
+import { binomialCdf, binomialPmf } from "./distribution-families-math";
 
 type Result = number | SpreadsheetError;
 
 // Γ(171) = 170! is the largest whole Γ a double holds.
 const LARGEST_WHOLE_GAMMA = 171;
+const MAX_SUMMED_TERMS = 1000;
 
 const finiteOrNum = (value: number): Result => (Number.isFinite(value) ? value : NUM_ERROR);
 
@@ -25,10 +26,11 @@ export function gammaOf(x: number): Result {
   return finiteOrNum(Math.PI / (Math.sin(Math.PI * x) * Math.exp(logGamma(1 - x))));
 }
 
-/** PERMUTATIONA: number^chosen, both truncated; #NUM! when either is negative. */
+/** PERMUTATIONA: number^chosen, both truncated; #NUM! when either is negative, or when there are no
+ *  objects to choose from but some are chosen. */
 export function permutationsWithRepetition(number: number, chosen: number): Result {
   const [n, k] = [Math.trunc(number), Math.trunc(chosen)];
-  return n < 0 || k < 0 ? NUM_ERROR : finiteOrNum(n ** k);
+  return n < 0 || k < 0 || (n === 0 && k > 0) ? NUM_ERROR : finiteOrNum(n ** k);
 }
 
 /** BINOM.DIST.RANGE: the probability of `low` to `high` successes in `trials` (all truncated);
@@ -37,5 +39,9 @@ export function binomialRange(trials: number, probability: number, low: number, 
   const [n, s, s2] = [Math.trunc(trials), Math.trunc(low), Math.trunc(high)];
   const outside = n < 0 || probability < 0 || probability > 1 || s < 0 || s > n || s2 < s || s2 > n;
   if (outside) return NUM_ERROR;
-  return Array.from({ length: s2 - s + 1 }, (_, offset) => binomialPmf(s + offset, n, probability)).reduce((sum, p) => sum + p, 0);
+  // A short range is summed term by term; a long one is a difference of two cumulative values, so a
+  // call over millions of trials answers at once and without the error of a long sum.
+  if (s2 - s < MAX_SUMMED_TERMS)
+    return Array.from({ length: s2 - s + 1 }, (_, offset) => binomialPmf(s + offset, n, probability)).reduce((sum, p) => sum + p, 0);
+  return binomialCdf(s2, n, probability) - (s === 0 ? 0 : binomialCdf(s - 1, n, probability));
 }
