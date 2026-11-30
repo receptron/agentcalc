@@ -63,6 +63,8 @@ describe("an empty argument where the default is what Excel reads it as", () => 
     assert.equal(formulaValue("=YEARFRAC(DATE(2020,1,1),DATE(2020,7,1),)"), 0.5);
     assert.equal(formulaValue("=WORKDAY(DATE(2024,1,5),1,)"), formulaValue("=WORKDAY(DATE(2024,1,5),1)"));
     assert.equal(formulaValue("=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,31),)"), 23);
+    assert.equal(formulaValue("=BETA.DIST(0.5,2,3,TRUE,)"), formulaValue("=BETA.DIST(0.5,2,3,TRUE)"));
+    assert.equal(formulaValue("=BETA.INV(0.5,2,3,)"), formulaValue("=BETA.INV(0.5,2,3)"));
   });
 
   it("keeps the answer the left-out argument gives where Excel's reading is unconfirmed", () => {
