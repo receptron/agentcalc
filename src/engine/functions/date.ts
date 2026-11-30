@@ -8,7 +8,8 @@ import { functionRegistry, requiredArg, toString, type FunctionContext, type Fun
 import { dateTimeArgument, readingNow } from "../timeText";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { computeDatedif } from "../datedif";
-import { dateToSerial, serialToDate } from "../date-utils";
+import { dateToSerial } from "../date-utils";
+import { partsOfSerial, type SerialParts } from "../serialParts";
 import { dateSerialOf, timeFractionOf } from "../dateTimeParts";
 import { numericHandler } from "./distribution-args";
 
@@ -37,22 +38,22 @@ const timeHandler = numericHandler(3, ([hour = 0, minute = 0, second = 0]) => ti
 const serialArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
   dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
 
-const fromSerial =
-  (read: (serial: number) => number): FunctionHandler =>
+/** A handler answering one part of its argument's serial (see `partsOfSerial`). */
+const partOf =
+  (part: keyof SerialParts): FunctionHandler =>
   (args, context) => {
     const serial = serialArg(args, context, 0);
-    return isSpreadsheetErrorValue(serial) ? serial : read(serial);
+    if (isSpreadsheetErrorValue(serial)) return serial;
+    const parts = partsOfSerial(serial);
+    return isSpreadsheetErrorValue(parts) ? parts : parts[part];
   };
 
-const SECONDS_PER_DAY = 86400;
-const secondOfDay = (serial: number): number => Math.round((serial - Math.floor(serial)) * SECONDS_PER_DAY);
-
-const yearHandler = fromSerial((serial) => serialToDate(serial).getUTCFullYear());
-const monthHandler = fromSerial((serial) => serialToDate(serial).getUTCMonth() + 1);
-const dayHandler = fromSerial((serial) => serialToDate(serial).getUTCDate());
-const hourHandler = fromSerial((serial) => Math.floor(secondOfDay(serial) / 3600));
-const minuteHandler = fromSerial((serial) => Math.floor((secondOfDay(serial) % 3600) / 60));
-const secondHandler = fromSerial((serial) => secondOfDay(serial) % 60);
+const yearHandler = partOf("year");
+const monthHandler = partOf("month");
+const dayHandler = partOf("day");
+const hourHandler = partOf("hour");
+const minuteHandler = partOf("minute");
+const secondHandler = partOf("second");
 
 const datedifHandler: FunctionHandler = (args, context) => {
   const startSerial = serialArg(args, context, 0);
