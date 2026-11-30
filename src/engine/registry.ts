@@ -9,6 +9,7 @@ import type { CellValue, FormulaValue } from "./types";
 import { holdsNumber, parseNumericString } from "./numericCoercion";
 import { parseDate } from "./date-parser";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
+import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
 import { argumentArrayOperands, arrayOperands, type CallNames } from "./arrayExpression";
 import type { ErrorElements } from "./arrayEvaluation";
@@ -121,6 +122,8 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ROUND",
   "ROUNDUP",
   "ROUNDDOWN",
+  "FLOOR",
+  "CEILING",
   "INT",
   "TRUNC",
   "MOD",
@@ -282,6 +285,18 @@ export const isCallableName = (name: string): boolean => /^[A-Z]+(?:\.[A-Z]+)*$/
 export function toNumber(value: CellValue): number {
   if (typeof value === "number") return value;
   return parseNumericString(String(value)) ?? 0;
+}
+
+/** A value read as a number by a function that takes one: an error is that error, so `=SQRT(#N/A)` is
+ *  #N/A rather than the 0 `toNumber` reads it as; anything else as `toNumber` reads it. */
+export const numberOrError = (value: CellValue): number | SpreadsheetError => (isSpreadsheetErrorValue(value) ? value : toNumber(value));
+
+/** An argument read as a number, as `toNumber` reads it; an error is raised, so the first one, left
+ *  to right, is the function's answer and later arguments are not read (`=POWER(#N/A,1/0)` is #N/A). */
+export function numberArgument(arg: string, context: FunctionContext): number {
+  const value = numberOrError(context.evaluateFormula(arg));
+  if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
+  return value;
 }
 
 /** A value as text, as Excel writes it: a logical value is TRUE or FALSE. */

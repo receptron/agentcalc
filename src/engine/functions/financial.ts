@@ -2,7 +2,7 @@
  * Financial Functions
  */
 
-import { functionRegistry, answersTable, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { numberArgument, functionRegistry, answersTable, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { annuityAnswer, paymentTiming, periodInRange } from "../annuityChecks";
 import { toScalarNumber } from "../numericCoercion";
 import { isFormulaError } from "../formulaError";
@@ -176,7 +176,7 @@ const npvHandler: FunctionHandler = (args, context) => {
  */
 const irrHandler: FunctionHandler = (args, context) => {
   const values = context.getRangeValues(requiredArg(context, args, 0)).map(toNumber);
-  const guess = args.length === 2 ? toNumber(context.evaluateFormula(requiredArg(context, args, 1))) : 0.1;
+  const guess = args.length === 2 ? numberArgument(requiredArg(context, args, 1), context) : 0.1;
 
   if (values.length === 0) {
     throw new Error("IRR requires at least one value");
