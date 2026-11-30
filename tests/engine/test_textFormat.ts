@@ -157,8 +157,8 @@ describe("formatWithPattern — formats it deliberately does not render", () => 
     assert.equal(formatWithPattern(1, "[Purple]0"), null);
   });
 
-  it("declines a fraction pattern", () => {
-    assert.equal(formatWithPattern(1.5, "# ?/?"), null);
+  it("declines a fill, which TEXT has no width for", () => {
+    assert.equal(formatWithPattern(1.5, "*-0"), null);
   });
 
   it("declines a non-finite value", () => {
@@ -209,7 +209,7 @@ describe("TEXT — end to end through SpreadsheetEngine", () => {
   });
 
   it("returns the value's own text for a format code it does not render", () => {
-    assert.equal(evalFormula('TEXT(1234.5,"# ?/?")'), "1234.5");
+    assert.equal(evalFormula('TEXT(1234.5,"*-0")'), "1234.5");
   });
 
   it("passes non-numeric input through unchanged", () => {
