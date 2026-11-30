@@ -235,10 +235,14 @@ describe("isCallableName", () => {
     assert.equal(isCallableName("NOSUCHFUNCTION"), true);
   });
 
-  it("accepts a name with digits only when it is registered", () => {
+  it("accepts a name with digits, registered or not, so an unknown one reports #NAME? too", () => {
     assert.equal(isCallableName("LOG10"), true);
     assert.equal(isCallableName("log10"), true);
-    assert.equal(isCallableName("A1"), false);
-    assert.equal(isCallableName("LOG11"), false);
+    assert.equal(isCallableName("A1"), true);
+    assert.equal(isCallableName("SHA256"), true);
+  });
+
+  it("refuses what is not a name", () => {
+    ["", "1A", "A-1", "A 1", "A..B"].forEach((text) => assert.equal(isCallableName(text), false, text));
   });
 });
