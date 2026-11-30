@@ -5,7 +5,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { arrayFormVectors, lookupAnswer } from "../../src/engine/functions/lookup-vector-math.ts";
-import { valueBelow } from "./formulaAnswers.ts";
+import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { argumentArrayOperands } from "../../src/engine/arrayExpression.ts";
+import { CALL_NAMES } from "../../src/engine/registry.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const ROWS = [
@@ -26,6 +28,17 @@ describe("lookupAnswer", () => {
 
   it("is #N/A when the answers end before the position", () => {
     assert.equal(String(lookupAnswer(3, { searched: [1, 2, 3], answers: ["a"] })), "#N/A");
+  });
+});
+
+describe("argumentArrayOperands by position", () => {
+  it("keeps only the operands in the arguments named, past commas in literals and brackets", () => {
+    const call = 'LOOKUP(A1:A2,{1,2},IF(B1:B2,"a,b",C1:C2))';
+    const texts = (positions?: number[]): string[] => argumentArrayOperands(call, CALL_NAMES, positions).map(({ start, end }) => call.slice(start, end));
+    assert.deepEqual(texts([0]), ["A1:A2"]);
+    assert.deepEqual(texts([1]), ["{1,2}"]);
+    assert.deepEqual(texts([2]), ['IF(B1:B2,"a,b",C1:C2)']);
+    assert.deepEqual(texts(), ["A1:A2", "{1,2}", 'IF(B1:B2,"a,b",C1:C2)']);
   });
 });
 
@@ -60,6 +73,12 @@ describe("LOOKUP", () => {
   it("finds the last row meeting a condition", () => {
     assert.equal(valueBelow(ROWS, '=LOOKUP(2,1/(B1:B4="x"),C1:C4)'), 30);
     assert.equal(valueBelow(ROWS, '=LOOKUP(2,1/(B1:B4="q"),C1:C4)'), "#N/A");
+  });
+
+  it("answers element by element over a lookup value that is an array, reading the others as ranges", () => {
+    assert.deepEqual(spilledBeside('=LOOKUP(A1:A2,{1,2,3},{"a","b","c"})', ROWS), [["a"], ["b"]]);
+    assert.deepEqual(spilledBeside('=LOOKUP({1,3},{1,2,3},{"a","b","c"})', ROWS), [["a", "c"]]);
+    assert.equal(valueBelow(ROWS, "=SUM(LOOKUP({1,3},A1:A4,C1:C4))"), 40);
   });
 
   it("answers the target's error", () => {
