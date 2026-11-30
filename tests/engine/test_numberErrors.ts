@@ -6,18 +6,21 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { numberOrError } from "../../src/engine/registry.ts";
-import { NA_ERROR, DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 describe("numberOrError", () => {
-  it("keeps an error, and reads anything else as before", () => {
+  // Text that is no number is #VALUE! and a logical value 1 or 0, as Excel reads them (#298).
+  it("keeps an error, reads numeric text and logical values, and is #VALUE! for other text", () => {
     assert.equal(numberOrError(NA_ERROR), NA_ERROR);
     assert.equal(numberOrError(DIV_ZERO_ERROR), DIV_ZERO_ERROR);
     assert.equal(numberOrError(2.5), 2.5);
     assert.equal(numberOrError("3"), 3);
-    assert.equal(numberOrError(""), 0);
-    assert.equal(numberOrError("a"), 0);
+    assert.equal(numberOrError(true), 1);
+    assert.equal(numberOrError(false), 0);
+    assert.equal(numberOrError(""), VALUE_ERROR);
+    assert.equal(numberOrError("a"), VALUE_ERROR);
   });
 });
 
