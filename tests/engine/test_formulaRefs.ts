@@ -81,10 +81,9 @@ describe("expandRange", () => {
     ]);
   });
 
-  it("returns [] for a reversed range (loops fall through)", () => {
-    // B2 to A1 — start > end, for-loops iterate 0 times. Matches
-    // the original inline behaviour.
-    assert.deepEqual(expandRange("B2:A1"), []);
+  // Excel reads a range between its two corners whichever is written first (#318).
+  it("reads a reversed range top-left first", () => {
+    assert.deepEqual(expandRange("B2:A1"), expandRange("A1:B2"));
   });
 
   it("returns [] for malformed input: no colon", () => {
