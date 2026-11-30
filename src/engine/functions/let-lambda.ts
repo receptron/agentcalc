@@ -79,7 +79,9 @@ const letHandler: FunctionHandler = (args, context) => {
       bound.push(bindingFor(name, substituteNames(written, bound), context, holdings));
       return bound;
     }, []);
-    return valueOf(substituteNames(args.at(-1) ?? "", bindings), context);
+    const calculation = args.at(-1) ?? "";
+    // A calculation written empty (`LET(x,1,)`) answers 0, as any argument a function answers with.
+    return calculation.trim() === "" ? 0 : valueOf(substituteNames(calculation, bindings), context);
   });
 };
 

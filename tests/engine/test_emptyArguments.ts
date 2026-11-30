@@ -47,6 +47,7 @@ describe("an empty argument where Excel reads 0 or FALSE", () => {
     assert.equal(formulaValue("=CHOOSE(2,1,)"), 0);
     assert.equal(formulaValue("=SWITCH(1,1,)"), 0);
     assert.equal(formulaValue("=IFS(TRUE,)"), 0);
+    assert.equal(formulaValue("=LET(x,1,)"), 0);
   });
 
   it("is nothing to a text function", () => {
