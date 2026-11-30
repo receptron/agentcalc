@@ -12,6 +12,9 @@ import { parseNumericString } from "../numericCoercion";
 import { dateSerialFromText } from "../dateText";
 import { dateTimeValueOf, readingNow } from "../timeText";
 import type { CellValue } from "../types";
+import { textsOf } from "./text-characters";
+import { allRead } from "./table-args";
+import { MAX_TEXT_LENGTH } from "./text-characters-math";
 
 // A letter or a combining mark. A decomposed accented letter (e + U+0301) is two
 // code points; counting the mark as part of the word stops PROPER from treating
@@ -94,7 +97,15 @@ const concatenateHandler: FunctionHandler = (args, context) => {
     .join("");
 };
 
-const concatHandler: FunctionHandler = concatenateHandler; // Alias
+// CONCAT joins every cell of a range or table it is given, a blank one as "", as TEXTJOIN does;
+// CONCATENATE takes one value in each argument and answers element by element over an array.
+const concatHandler: FunctionHandler = (args, context) => {
+  const pieces = allRead(args.flatMap((arg) => textsOf(arg, context)));
+  if (isSpreadsheetErrorValue(pieces)) return pieces;
+  // Excel's text holds at most 32767 characters; a longer join is #VALUE!.
+  const joined = pieces.join("");
+  return joined.length > MAX_TEXT_LENGTH ? VALUE_ERROR : joined;
+};
 
 const leftHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
@@ -302,7 +313,7 @@ functionRegistry.register({
   name: "CONCAT",
   handler: concatHandler,
   minArgs: 1,
-  description: "Joins several text strings into one string (same as CONCATENATE)",
+  description: "Joins several text strings, and every cell of a range, into one string",
   examples: ['CONCAT("Hello", " ", "World")', "CONCAT(A1, B1)"],
   category: "Text",
 });
