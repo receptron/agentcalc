@@ -12,6 +12,13 @@ import { isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./condition";
 
 const LET_CALL = /^\s*LET\s*\(([\s\S]*)\)\s*$/i;
+const CALL = /^\s*[A-Z_][A-Z0-9_.]*\s*\(([\s\S]*)\)\s*$/i;
+
+/** Whether `text` is one call and nothing more (`CHOOSE(1,x)`, not `LEN(x)+1`). */
+const isSingleCall = (text: string): boolean => {
+  const inner = CALL.exec(text)?.[1];
+  return inner !== undefined && !closesBeforeEnd(inner);
+};
 
 /** The names of a LET's pairs bound to what they are written as, each through the names before it. */
 const writtenBindings = (pairs: string[]): Binding[] =>
@@ -29,7 +36,9 @@ export function letAnswersOneValue(text: string, answersTable: (written: string)
   if (args.length < 3 || args.length % 2 === 0) return false;
   const calculation = substituteNames(args.at(-1) ?? "", writtenBindings(args.slice(0, -1))).trim();
   const bare = stripOuterParens(calculation);
-  // A calculation that is itself a LET answers what that LET answers.
+  // A calculation that is itself a LET answers what that LET answers. Any other single call may
+  // answer a reference (`CHOOSE(1,x)`, `IF(c,x)`, `INDEX(…)`), so it keeps the table reading.
   if (LET_CALL.test(bare)) return letAnswersOneValue(bare, answersTable);
+  if (isSingleCall(bare)) return false;
   return !isSoleReference(bare) && !answersTable(bare) && !answersTable(calculation);
 }

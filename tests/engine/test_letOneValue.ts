@@ -19,6 +19,7 @@ describe("letAnswersOneValue", () => {
     assert.equal(letAnswersOneValue('LET(x,"a",y,x,y)', answersTable), true);
     assert.equal(letAnswersOneValue('let(x, "a", x&"")', answersTable), true);
     assert.equal(letAnswersOneValue("LET(x,1,x+1)", answersTable), true);
+    assert.equal(letAnswersOneValue("LET(x,A1,LEN(x)+1)", answersTable), true);
     assert.equal(letAnswersOneValue('LET(x,"a",LET(x,"hello",x))', answersTable), true);
     assert.equal(letAnswersOneValue('LET(x,"hello",LET(y,x,y))', answersTable), true);
   });
@@ -31,6 +32,8 @@ describe("letAnswersOneValue", () => {
     assert.equal(letAnswersOneValue("LET(x,1)", answersTable), false);
     assert.equal(letAnswersOneValue("LET(x,1,LET(y,A1,y))", answersTable), false);
     assert.equal(letAnswersOneValue("LET(x,A1,((x)))", answersTable), false);
+    assert.equal(letAnswersOneValue("LET(x,A1,CHOOSE(1,x))", answersTable), false);
+    assert.equal(letAnswersOneValue("LET(x,A1,IF(TRUE,x))", answersTable), false);
     assert.equal(letAnswersOneValue("LET(x,1,x)+LET(y,2,y)", answersTable), false);
     assert.equal(letAnswersOneValue("INDEX(A1:A2,1)", answersTable), false);
   });
@@ -47,6 +50,7 @@ describe("AND / OR / XOR", () => {
 
   it("skip the text of a reference or a table, from a LET or not", () => {
     assert.equal(valueBelow(ROWS, "=AND(LET(x,A1,x),TRUE)"), true);
+    assert.equal(valueBelow(ROWS, "=AND(LET(x,A1,CHOOSE(1,x)),TRUE)"), true);
     assert.equal(valueBelow(ROWS, '=AND(LET(x,{"a"},x),TRUE)'), true);
     assert.equal(valueBelow(ROWS, "=AND(INDEX(A1:A2,1),TRUE)"), true);
     assert.equal(valueBelow(ROWS, '=AND({"hello"},TRUE)'), true);
