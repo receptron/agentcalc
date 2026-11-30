@@ -213,7 +213,9 @@ export function parseFunctionArgs(argsStr: string): string[] {
     currentArg += char;
   }
 
-  if (currentArg.trim()) {
+  // An argument written empty after a comma (`DB(1000,100,10,1,)`) is an argument, as it is in the
+  // middle (`IF(A1,,2)`); only a call with nothing between its brackets has none.
+  if (currentArg.trim() || args.length > 0) {
     args.push(currentArg.trim());
   }
 

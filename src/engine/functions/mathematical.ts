@@ -113,6 +113,7 @@ const log10Handler: FunctionHandler = (args, context) => {
 // Register all mathematical functions
 functionRegistry.register({
   name: "ROUND",
+  readsTrailingEmpty: true,
   handler: roundHandler,
   minArgs: 2,
   maxArgs: 2,
@@ -123,6 +124,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "ROUNDUP",
+  readsTrailingEmpty: true,
   handler: roundupHandler,
   minArgs: 2,
   maxArgs: 2,
@@ -133,6 +135,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "ROUNDDOWN",
+  readsTrailingEmpty: true,
   handler: rounddownHandler,
   minArgs: 2,
   maxArgs: 2,

@@ -306,6 +306,7 @@ const sizeHandler =
 // Register functions
 functionRegistry.register({
   name: "VLOOKUP",
+  readsTrailingEmpty: true,
   handler: vlookupHandler,
   minArgs: 3,
   maxArgs: 4,
@@ -316,6 +317,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "HLOOKUP",
+  readsTrailingEmpty: true,
   handler: hlookupHandler,
   minArgs: 3,
   maxArgs: 4,
@@ -326,6 +328,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "MATCH",
+  readsTrailingEmpty: true,
   handler: matchHandler,
   minArgs: 2,
   maxArgs: 3,

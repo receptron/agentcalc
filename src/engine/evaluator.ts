@@ -4,7 +4,7 @@
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
 
-import { CALL_NAMES, FUNCTION_NAME_SOURCE, functionRegistry, isCallableName, tooFewArgumentsError } from "./registry";
+import { CALL_NAMES, FUNCTION_NAME_SOURCE, functionRegistry, handedArguments, isCallableName, tooFewArgumentsError } from "./registry";
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
@@ -192,7 +192,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
     const func = functionRegistry.get(normalizedFuncName);
 
     if (func && isValidFunction) {
-      const args = parseFunctionArgs(argsStr);
+      const args = handedArguments(parseFunctionArgs(argsStr), func);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {
