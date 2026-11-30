@@ -41,7 +41,7 @@ const textArg = (args: string[], context: FunctionContext, index: number): Read<
 };
 
 /** Every cell an argument stands for, as text: a range's (a blank one ""), a table's, or its one value. */
-function textsOf(arg: string, context: FunctionContext): Read<string>[] {
+export function textsOf(arg: string, context: FunctionContext): Read<string>[] {
   const text = arg.trim();
   if (isSoleRangeReference(text)) return blankAwareRangeReader(context)(text).map(asText);
   if (answersTable(text) && context.evaluateValue) return cellsOf(context.evaluateValue(text)).map(asText);
