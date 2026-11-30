@@ -83,6 +83,9 @@ describe("OFFSET", () => {
     assert.equal(valueBelow(ROWS, '=LET(t,"B2",INDIRECT(t))'), 20);
     assert.equal(valueBelow(ROWS, "=IF(FALSE,OFFSET(A1,1/0,0),1)"), 1);
     assert.equal(valueBelow(ROWS, "=OFFSET(A1,1,0)+LET(x,1,x)"), 3);
+    assert.equal(valueBelow(ROWS, "=IF(TRUE,ROW(OFFSET(A1,2,0)),0)"), 3);
+    assert.equal(valueBelow(ROWS, "=IF(A1>0,SUM(OFFSET(A1,0,0,3,1)),0)"), 6);
+    assert.equal(valueBelow(ROWS, '=SUMIF(OFFSET(A1,0,0,4,1),">2")'), 7);
   });
 
   it("answers an argument's error, catchable by IFERROR", () => {
