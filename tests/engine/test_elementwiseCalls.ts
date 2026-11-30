@@ -1,0 +1,132 @@
+// A function that takes one value in each argument, given an array there (#291): evaluated element by
+// element, as Excel does, where it was #VALUE! or answered only its first element.
+// The generated check: each element of `F(range)` is `F(that cell)`. Rerun with ELEMENTWISE_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { argumentArrayOperands } from "../../src/engine/arrayExpression.ts";
+import { CALL_NAMES, isElementwise } from "../../src/engine/registry.ts";
+import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { seededRandom } from "./seededRandom.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+/** Column B of the rows after `formula`, written in B1 beside `rows` in column A, spills: one value a row. */
+function spilledColumn(formula: string, rows: CellValue[][]): CellValue[] {
+  const data = rows.map((row, index) => [{ v: row[0] ?? "" }, { v: index === 0 ? formula : "" }]);
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return rows.map((_, index) => sheet?.data[index]?.[1] ?? "");
+}
+
+const ROWS = [
+  [1, 10, "a"],
+  [0, 20, "Bc"],
+  [2, 30, ""],
+];
+
+describe("argumentArrayOperands", () => {
+  it("finds ranges, array constants and table answers in a call's arguments, at their places", () => {
+    const call = 'IF(A1:A3>0,{1,2},"x,y")';
+    const found = argumentArrayOperands(call, CALL_NAMES).map(({ kind, start, end }) => [kind, call.slice(start, end)]);
+    assert.deepEqual(found, [
+      ["range", "A1:A3"],
+      ["constant", "{1,2}"],
+    ]);
+  });
+
+  it("leaves a range a nested call reads itself, and a string that looks like one", () => {
+    assert.deepEqual(argumentArrayOperands('IF(SUM(A1:A3)>0,"A1:A3",1)', CALL_NAMES), []);
+    assert.deepEqual(argumentArrayOperands("ABS(1)", CALL_NAMES), []);
+  });
+});
+
+describe("element by element", () => {
+  it("IF over a condition, its values, and a left-out value_if_false", () => {
+    assert.deepEqual(spilledBeside('=IF(A1:A3>0,"Y","N")', ROWS), [["Y"], ["N"], ["Y"]]);
+    assert.deepEqual(spilledBeside("=IF(A1:A3>0,B1:B3,0)", ROWS), [[10], [0], [30]]);
+    assert.deepEqual(spilledBeside('=IF(A1:A3>0,"Y")', ROWS), [["Y"], [false], ["Y"]]);
+    assert.deepEqual(spilledBeside('=IF({TRUE,FALSE},"Y","N")', [[""]]), [["Y", "N"]]);
+  });
+
+  it("math, text and date functions", () => {
+    assert.deepEqual(spilledBeside("=ABS(A1:A3-1)", ROWS), [[0], [1], [1]]);
+    assert.deepEqual(spilledBeside("=ROUND(A1:A3/3,1)", ROWS), [[0.3], [0], [0.7]]);
+    assert.deepEqual(spilledBeside("=LEN(C1:C3)", ROWS), [[1], [2], [0]]);
+    assert.deepEqual(spilledBeside('=UPPER(C1:C2)&"!"', ROWS), [["A!"], ["BC!"]]);
+    assert.deepEqual(spilledBeside("=YEAR(DATE(2020+A1:A3,1,1))", ROWS), [[2021], [2020], [2022]]);
+  });
+
+  it("a row against a column, and #N/A past a shorter array", () => {
+    assert.deepEqual(spilledBeside("=POWER({1;2},{1,2})", [[""]]), [
+      [1, 1],
+      [2, 4],
+    ]);
+    assert.deepEqual(spilledBeside("=MOD({5,6,7},{2,4})", [[""]]), [[1, 2, "#N/A"]]);
+  });
+
+  it("inside a function that reads a table", () => {
+    assert.equal(valueBelow(ROWS, "=SUM(IF(A1:A3>0,B1:B3))"), 40);
+    assert.equal(valueBelow(ROWS, "=SUMPRODUCT(LEN(C1:C3))"), 3);
+    assert.equal(valueBelow(ROWS, "=SUM(IF(A1:A3>0,1,0)*B1:B3)"), 40);
+  });
+});
+
+describe("errors", () => {
+  const WITH_ERRORS = [["=1/0"], ["=NA()"], [5]];
+
+  it("reach a function that answers about them", () => {
+    assert.deepEqual(spilledBeside('=IFERROR(A1:A3,"x")', WITH_ERRORS), [["x"], ["x"], [5]]);
+    assert.deepEqual(spilledBeside('=IFNA(A1:A3,"na")', WITH_ERRORS), [["#DIV/0!"], ["na"], [5]]);
+    assert.deepEqual(spilledBeside("=ISERROR(A1:A3)", WITH_ERRORS), [[true], [true], [false]]);
+    assert.deepEqual(spilledBeside('=IFERROR(1/{1,0,2},"x")', [[""]]), [[1, "x", 0.5]]);
+  });
+
+  it("are the element's answer for any other function", () => {
+    assert.deepEqual(spilledBeside("=ABS(A1:A3)", WITH_ERRORS), [["#DIV/0!"], ["#N/A"], [5]]);
+  });
+});
+
+describe("a single value", () => {
+  it("is read as it always was, a table answer of one cell included", () => {
+    assert.equal(valueBelow([[1], [0], [2]], '=IFERROR(INDEX(A1:A3,2),"z")'), 0);
+    assert.equal(valueBelow([["=1/0"]], '=IFERROR(INDEX(A1:A1,1),"z")'), "z");
+    assert.equal(formulaValue("=ABS(-3)"), 3);
+  });
+});
+
+describe("the list", () => {
+  it("names only functions that take one value in each argument", () => {
+    ["IF", "ABS", "LEN", "ISNUMBER", "if"].forEach((name) => assert.equal(isElementwise(name), true, name));
+    ["SUM", "INDEX", "VLOOKUP", "COUNTIF", "TEXTJOIN", "CONCAT"].forEach((name) => assert.equal(isElementwise(name), false, name));
+  });
+});
+
+const baseSeed = Number(process.env.ELEMENTWISE_SEED ?? Date.now() % 1_000_000);
+const CALLS = [
+  "ABS(#)",
+  "ROUND(#/3,1)",
+  "INT(#)",
+  "SIGN(#)",
+  "LEN(#)",
+  "UPPER(#)",
+  'TEXT(#,"0.0")',
+  "ISNUMBER(#)",
+  'IF(#>0,"p","n")',
+  'IFERROR(1/#,"z")',
+  "MOD(#,3)",
+  "NOT(#)",
+];
+const VALUES = [-3, -1.5, 0, 0.25, 2, 7, "ab", "", "=1/0", "=NA()", true];
+
+describe(`each element is the call on that cell (seed ${baseSeed})`, () => {
+  it("for generated columns", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: 200 }).forEach(() => {
+      const rows = Array.from({ length: 1 + Math.floor(random() * 4) }, () => [VALUES[Math.floor(random() * VALUES.length)] ?? 0]);
+      const call = CALLS[Math.floor(random() * CALLS.length)] ?? "ABS(#)";
+      const lifted = spilledColumn(`=${call.replaceAll("#", `A1:A${rows.length}`)}`, rows);
+      const single = rows.map((_, index) => valueBelow(rows, `=${call.replaceAll("#", `A${index + 1}`)}`));
+      assert.deepEqual(lifted, single, `seed ${baseSeed}: ${call} over ${JSON.stringify(rows)}`);
+    });
+  });
+});

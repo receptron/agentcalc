@@ -10,7 +10,8 @@ import { holdsNumber, parseNumericString } from "./numericCoercion";
 import { parseDate } from "./date-parser";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { isSoleReference } from "./spillCandidate";
-import { arrayOperands, type CallNames } from "./arrayExpression";
+import { argumentArrayOperands, arrayOperands, type CallNames } from "./arrayExpression";
+import type { ErrorElements } from "./arrayEvaluation";
 export type { CellValue };
 export type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -109,6 +110,80 @@ export interface FunctionDefinition {
   readsTrailingEmpty?: boolean;
 }
 
+// Functions that take one value in every argument: given an array there (`ABS(A1:A3)`,
+// `IF(A1:A3>0,"Y","N")`), Excel evaluates them element by element and they answer a table.
+const ELEMENTWISE_FUNCTIONS = new Set([
+  "IF",
+  "IFERROR",
+  "IFNA",
+  "NOT",
+  "ABS",
+  "ROUND",
+  "ROUNDUP",
+  "ROUNDDOWN",
+  "INT",
+  "TRUNC",
+  "MOD",
+  "SQRT",
+  "POWER",
+  "EXP",
+  "LN",
+  "LOG10",
+  "LOG",
+  "SIGN",
+  "EVEN",
+  "ODD",
+  "LEN",
+  "UPPER",
+  "LOWER",
+  "PROPER",
+  "TRIM",
+  "LEFT",
+  "RIGHT",
+  "MID",
+  "TEXT",
+  "VALUE",
+  "SUBSTITUTE",
+  "REPLACE",
+  "FIND",
+  "SEARCH",
+  "REPT",
+  "EXACT",
+  "CHAR",
+  "CODE",
+  "YEAR",
+  "MONTH",
+  "DAY",
+  "HOUR",
+  "MINUTE",
+  "SECOND",
+  "WEEKDAY",
+  "DATE",
+  "TIME",
+  "EDATE",
+  "EOMONTH",
+  "ISNUMBER",
+  "ISTEXT",
+  "ISNONTEXT",
+  "ISBLANK",
+  "ISERROR",
+  "ISERR",
+  "ISNA",
+  "ISLOGICAL",
+  "ISEVEN",
+  "ISODD",
+]);
+
+/** Whether the function named `name` is evaluated element by element over an array argument. */
+export const isElementwise = (name: string): boolean => ELEMENTWISE_FUNCTIONS.has(name.toUpperCase());
+
+// Of those, the ones that answer about an error rather than with it, so an error element must reach
+// them; any other function's element that is an error is that error.
+const ERROR_READING_FUNCTIONS = new Set(["IF", "IFERROR", "IFNA", "ISNUMBER", "ISTEXT", "ISNONTEXT", "ISBLANK", "ISERROR", "ISERR", "ISNA", "ISLOGICAL"]);
+
+/** How an error element reaches the elementwise function named `name` (see `ErrorElements`). */
+export const errorElementsFor = (name: string): ErrorElements => (ERROR_READING_FUNCTIONS.has(name.toUpperCase()) ? "written" : "answer");
+
 /** The arguments a function's handler is given: a last one written empty is dropped unless the
  *  function reads it (see `readsTrailingEmpty`). */
 export const handedArguments = (args: string[], definition: FunctionDefinition): string[] =>
@@ -175,7 +250,10 @@ export const functionRegistry = new FunctionRegistry();
 /** How a scan of a formula's text tells calls, and calls that may answer a table, from other names. */
 export const CALL_NAMES: CallNames = {
   isCall: (name) => isCallableName(name),
-  answersTable: (name) => functionRegistry.get(name)?.spills === true,
+  answersTable: (name, call) => {
+    const definition = functionRegistry.get(name);
+    return definition?.spills === true || (isElementwise(name) && argumentArrayOperands(call, CALL_NAMES).length > 0);
+  },
 };
 
 /** Whether `text` is a formula that may answer a table and is not a reference: a call to a

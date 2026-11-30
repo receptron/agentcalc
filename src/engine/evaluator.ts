@@ -4,13 +4,22 @@
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
 
-import { CALL_NAMES, FUNCTION_NAME_SOURCE, functionRegistry, handedArguments, isCallableName, tooFewArgumentsError } from "./registry";
+import {
+  CALL_NAMES,
+  FUNCTION_NAME_SOURCE,
+  functionRegistry,
+  errorElementsFor,
+  handedArguments,
+  isCallableName,
+  isElementwise,
+  tooFewArgumentsError,
+} from "./registry";
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
-import { arrayOperands } from "./arrayExpression";
+import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { isSoleRangeReference } from "./spillCandidate";
 import { parseDate } from "./date-parser";
 import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
@@ -37,7 +46,7 @@ import {
   renderOperand,
   substituteCellRefs,
 } from "./expressionText";
-import { evaluateOverArrays } from "./arrayEvaluation";
+import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -192,6 +201,11 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
     const func = functionRegistry.get(normalizedFuncName);
 
     if (func && isValidFunction) {
+      // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
+      const lifted = isElementwise(normalizedFuncName) ? argumentArrayOperands(formula, CALL_NAMES) : [];
+      const liftedValue = lifted.length > 0 ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName)) : null;
+      if (liftedValue !== null) return liftedValue;
+
       const args = handedArguments(parseFunctionArgs(argsStr), func);
 
       // Validate argument count

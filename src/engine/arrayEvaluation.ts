@@ -30,26 +30,30 @@ function rangeTable(range: string): OperandTable {
   return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}` };
 }
 
+/** How an element that is an error stands in its place: as the element's answer, which an operator
+ *  passes on (`{1,#N/A}*2`), or written out, for a function that may catch it (`IFERROR`). */
+export type ErrorElements = "answer" | "written";
+
 /** Values written in their element's place: text as a literal, a number or a logical value bracketed. */
-function valueTable(rows: CellValue[][]): OperandTable {
+function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
   const shape = { rows: rows.length, columns: rows[0]?.length ?? 1 };
   const elementAt = (row: number, col: number): string | SpreadsheetError => {
     const value = rows[row]?.[col] ?? "";
-    if (isSpreadsheetErrorValue(value)) return value;
+    if (isSpreadsheetErrorValue(value)) return errors === "written" ? value.code : value;
     return typeof value === "string" ? renderOperand(value) : `(${String(value)})`;
   };
   return { shape, elementAt };
 }
 
-function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext): OperandTable {
+function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
-    return valueTable(rows);
+    return valueTable(rows, errors);
   }
   const value = normalizedValue(context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text));
-  return valueTable(isCellArray(value) ? value : [[value]]);
+  return valueTable(isCellArray(value) ? value : [[value]], errors);
 }
 
 /** One element of an expression over arrays: the formula with each operand replaced by its element
@@ -76,8 +80,38 @@ const pieceAt = (table: OperandTable, row: number, col: number): string | Spread
 
 /** An expression over arrays, as a table: the largest height and width among its operands, a single
  *  row or column repeated along the other, and #N/A past the end of a shorter operand (Excel). */
-export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext): FormulaValue {
-  const tables = operands.map((operand) => operandTable(operand, context));
+export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements = "answer"): FormulaValue {
+  return evaluateOverTables(
+    formula,
+    operands,
+    operands.map((operand) => operandTable(operand, context, errors)),
+    context,
+  );
+}
+
+/** A call to a function that takes one value in each argument, evaluated element by element over the
+ *  arrays in its arguments. A range always counts, one cell included (`A1:A1` is `A1`). Null when
+ *  there is no range and every other array is a single value (a call such as `INDEX` that may answer
+ *  a table but answered one cell), or one fails to evaluate: the call then reads its arguments as it
+ *  always has, catching what it catches. */
+export function evaluateCallOverArrays(call: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): FormulaValue | null {
+  const tables = tablesOrNull(operands, context, errors);
+  if (tables === null) return null;
+  const hasRange = operands.some(({ kind }) => kind === "range");
+  const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
+  return hasRange || !isSingle ? evaluateOverTables(call, operands, tables, context) : null;
+}
+
+function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] | null {
+  try {
+    return operands.map((operand) => operandTable(operand, context, errors));
+  } catch (failure) {
+    if (isFormulaError(failure)) return null;
+    throw failure;
+  }
+}
+
+function evaluateOverTables(formula: string, operands: ArrayOperand[], tables: OperandTable[], context: EvaluatorContext): FormulaValue {
   const shape = combinedShape(tables.map((table) => table.shape));
   const rows = Array.from({ length: shape.rows }, (_, row) =>
     Array.from({ length: shape.columns }, (_cell, col) =>
