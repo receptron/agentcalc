@@ -36,6 +36,12 @@ const ALIASES: Readonly<Record<string, string>> = {
   "MODE.SNGL": "MODE",
   FORECAST: "FORECAST.LINEAR",
   PEARSON: "CORREL",
+  NORMDIST: "NORM.DIST",
+  NORMINV: "NORM.INV",
+  NORMSINV: "NORM.S.INV",
+  TINV: "T.INV.2T",
+  CONFIDENCE: "CONFIDENCE.NORM",
+  COVAR: "COVARIANCE.P",
 };
 
 Object.entries(ALIASES).forEach(([alias, name]) => {

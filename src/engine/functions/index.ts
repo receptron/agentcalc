@@ -46,5 +46,6 @@ import "./aggregate";
 import "./information";
 // After every function it renames.
 import "./aliases";
+import "./compat-statistics";
 
 export { functionRegistry } from "../registry";
