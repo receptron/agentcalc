@@ -6,6 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { indirectBounds, offsetBounds, referenceBounds, referenceText } from "../../src/engine/referenceArithmetic.ts";
+import { resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
@@ -86,6 +87,22 @@ describe("OFFSET", () => {
     assert.equal(valueBelow(ROWS, "=IF(TRUE,ROW(OFFSET(A1,2,0)),0)"), 3);
     assert.equal(valueBelow(ROWS, "=IF(A1>0,SUM(OFFSET(A1,0,0,3,1)),0)"), 6);
     assert.equal(valueBelow(ROWS, '=SUMIF(OFFSET(A1,0,0,4,1),">2")'), 7);
+  });
+
+  it("is left for a function that evaluates only some arguments, or binds names, to resolve piece by piece", () => {
+    const readsNothing = {
+      getCellValue: () => assert.fail("read"),
+      getRangeValues: () => assert.fail("read"),
+      evaluateFormula: () => assert.fail("evaluated"),
+    };
+    ["IF(FALSE,INDIRECT(A1),1)", "IFERROR(1,OFFSET(A1,0,0))", "CHOOSE(1,1,INDIRECT(A1))", "LET(x,A1,OFFSET(x,1,0))"].forEach((formula) => {
+      assert.equal(resolveReferenceCalls(formula, readsNothing), formula, formula);
+    });
+  });
+
+  it("is resolved when such a name stands only inside a string literal", () => {
+    const numbers = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: (text: string) => Number(text) };
+    assert.equal(resolveReferenceCalls('LEN("IF(")+OFFSET(A1,1,0)', numbers), 'LEN("IF(")+A2');
   });
 
   it("answers an argument's error, catchable by IFERROR", () => {

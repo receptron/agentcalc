@@ -19,9 +19,11 @@ import type { EvaluatorContext } from "./evaluatorContext";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT)\s*\(/i;
-// A LET or LAMBDA binds names a reference call may use (`LET(x,A1:A3,OFFSET(x,1,0))`); its pieces
-// are evaluated once the names are written out, and each is resolved then.
-const BINDS_NAMES = /\b(?:LET|LAMBDA)\s*\(/i;
+// A LET or LAMBDA binds names a reference call may use (`LET(x,A1:A3,OFFSET(x,1,0))`), and an IF,
+// IFS, IFERROR, IFNA, CHOOSE or SWITCH evaluates only some of its arguments: resolving a call there
+// up front would read what a branch not taken reads. Their pieces are evaluated on their own when
+// needed, and each is resolved then.
+const RESOLVED_PIECE_BY_PIECE = /\b(?:LET|LAMBDA|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)\s*\(/i;
 
 /** Index of the `)` closing the bracket that opens at `open` in literal-blanked text, or -1. */
 function closingBracket(blanked: string, open: number): number {
@@ -87,7 +89,7 @@ export function resolvedCall(name: string, argumentText: string, context: Evalua
 /** `formula` with every OFFSET and INDIRECT call replaced by the reference it names, innermost first
  *  (the last to start holds no other). Text in string literals is left alone. */
 export function resolveReferenceCalls(formula: string, context: EvaluatorContext): string {
-  if (!NAMES_A_REFERENCE_CALL.test(formula) || BINDS_NAMES.test(formula)) return formula;
+  if (!NAMES_A_REFERENCE_CALL.test(formula) || RESOLVED_PIECE_BY_PIECE.test(blankedLiterals(formula))) return formula;
   const starts = [...blankedLiterals(formula).matchAll(REFERENCE_CALL)];
   return starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
