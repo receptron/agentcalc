@@ -187,6 +187,11 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ISEVEN",
   "ISODD",
   "ADDRESS",
+  "CEILING.MATH",
+  "FLOOR.MATH",
+  "CEILING.PRECISE",
+  "FLOOR.PRECISE",
+  "ISO.CEILING",
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */
