@@ -255,50 +255,26 @@ const textHandler: FunctionHandler = (args, context) => {
   return formatAsText(value, format) ?? toString(value);
 };
 
-/** Read a numeric string in full, or null. `Number` rather than `parseFloat`:
- *  `parseFloat` stops at the first character it cannot read, so `VALUE("12abc")`
- *  came back 12 where Excel reports #VALUE!. An empty string is not a number
- *  here even though `Number("")` is 0. */
-// Decimal or scientific notation only. `Number` alone also accepts JS-only
-// spellings a spreadsheet never should — `0x10` → 16, `0b10` → 2, `Infinity` —
-// so the shape is checked before converting.
-const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+// Accounting's negative: the number in brackets, `(1,234.50)`, `($5)` or `$(5)`.
+const BRACKETED = /^\s*(\$?)\s*\((.*)\)\s*$/s;
+// What may not stand first inside the brackets: a sign, perhaps after a `$`, or a currency sign
+// when one already stands outside them.
+const SIGNED = /^\s*\$?\s*[+-]/;
+const CURRENCY_FIRST = /^\s*\$/;
 
-const wholeNumberOrNull = (text: string): number | null => {
-  if (!DECIMAL_NUMBER.test(text)) return null;
-  const parsed = Number(text);
-  // The pattern admits an exponent that overflows to Infinity (`1e999`), which
-  // is no more a spreadsheet number than the literal spelling is.
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-// Accounting's negative: the number in brackets, `(1,234.50)` or `($5)`.
-const BRACKETED = /^\s*\((.*)\)\s*$/s;
-const SIGNED = /^\s*[+-]/;
-
-/** Excel VALUE: the WHOLE string must be a number once its currency symbols and
- *  thousands separators are stripped; trailing text is an error, not a prefix to
- *  salvage. A number in brackets is negative, as accounting writes it; one already
- *  signed there (`(-5)`) is #VALUE!. */
+/** Excel VALUE: the WHOLE string must be a number as a cell reads one (`parseNumericString`:
+ *  commas only between groups of three digits, one `$` at the start, a `%` at the end); trailing
+ *  text is an error, not a prefix to salvage. A number in brackets is negative, as accounting
+ *  writes it; one already signed there (`(-5)`) is #VALUE!. */
 export const parseValueText = (raw: string): number | SpreadsheetError => {
-  const bracketed = BRACKETED.exec(raw.replace(/\$/g, ""))?.[1];
-  if (bracketed !== undefined) {
-    const inner = SIGNED.test(bracketed) || BRACKETED.test(bracketed) ? VALUE_ERROR : unsignedValue(bracketed);
-    return typeof inner === "number" ? -inner : inner;
-  }
-  return unsignedValue(raw);
+  const [, outerCurrency = "", bracketed] = BRACKETED.exec(raw) ?? [];
+  if (bracketed === undefined) return numericTextValue(raw);
+  const isMalformed = SIGNED.test(bracketed) || BRACKETED.test(bracketed) || (outerCurrency !== "" && CURRENCY_FIRST.test(bracketed));
+  const inner = isMalformed ? VALUE_ERROR : numericTextValue(bracketed);
+  return typeof inner === "number" ? -inner : inner;
 };
 
-/** `raw` read as a number, its currency symbols and thousands separators stripped, a trailing `%` dividing by 100. */
-const unsignedValue = (raw: string): number | SpreadsheetError => {
-  const cleaned = raw.replace(/[$,]/g, "").trim();
-  if (cleaned.endsWith("%")) {
-    const percent = wholeNumberOrNull(cleaned.slice(0, -1).trim());
-    return percent === null ? VALUE_ERROR : percent / 100;
-  }
-  const parsed = wholeNumberOrNull(cleaned);
-  return parsed === null ? VALUE_ERROR : parsed;
-};
+const numericTextValue = (raw: string): number | SpreadsheetError => parseNumericString(raw) ?? VALUE_ERROR;
 
 const valueHandler: FunctionHandler = (args, context) => {
   const text = toString(valueOf(context, requiredArg(context, args, 0)));
