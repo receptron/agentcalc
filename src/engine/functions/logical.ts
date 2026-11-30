@@ -9,6 +9,7 @@ import { isSoleReference } from "../spillCandidate";
 import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { allTrue, anyTrue, logicalOf, negated, oddlyTrue } from "../logicalValues";
 import { isHeldValueCall } from "./let-lambda";
+import { letAnswersOneValue } from "../letCalculation";
 import { cellsOf, isCellArray } from "../cellArray";
 import { isLoneLiteral, literalText } from "../stringLiterals";
 import type { CellValue } from "../types";
@@ -48,8 +49,10 @@ function argValues(arg: string, context: FunctionContext): CellValue[] {
   if (isSoleReference(text)) return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
   if (!answersTable(text) || !context.evaluateValue) return [context.evaluateFormula(text)];
   const value = context.evaluateValue(text);
-  // A name bound to one value (`LET(x,"a",AND(x))`, a MAP element) is that value, written directly.
-  if (isHeldValueCall(text) && !isCellArray(value)) return [value];
+  // A name bound to one value (`LET(x,"a",AND(x))`, a MAP element), or a LET whose calculation is one
+  // value (`AND(LET(x,"a",x))`), is that value, written directly.
+  const isOneValue = isHeldValueCall(text) || letAnswersOneValue(text, answersTable);
+  if (isOneValue && !isCellArray(value)) return [value];
   return cellsOf(value).filter(countsInRange);
 }
 
