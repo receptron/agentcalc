@@ -71,6 +71,15 @@ describe("numberValueOf", () => {
     assert.equal(numberValueOf("%", ".", ","), VALUE_ERROR);
     assert.equal(numberValueOf("1e309", ".", ","), VALUE_ERROR);
   });
+
+  it("reads a separator given as empty text as none", () => {
+    assert.equal(numberValueOf("1,234", ".", ""), VALUE_ERROR);
+    assert.equal(numberValueOf("1.234", "", ""), VALUE_ERROR);
+    assert.equal(numberValueOf("1234", "", ""), 1234);
+    assert.equal(numberValueOf("1 234,5", ",", ""), 1234.5);
+    assert.equal(numberValueOf("1.234,5", ",", "."), 1234.5);
+    assert.equal(numberValueOf("1;234", ".", ","), VALUE_ERROR);
+  });
 });
 
 describe("through the engine", () => {

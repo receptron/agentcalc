@@ -45,23 +45,34 @@ export function dollarText(number: number, decimals: number): string | Spreadshe
   return number < 0 ? `($${amount})` : `$${amount}`;
 }
 
-/** The first character of a separator argument, or `fallback` for an empty one. */
-const separatorOf = (written: string, fallback: string): string => written.charAt(0) || fallback;
+// What may stand between the separators: digits, a sign and an exponent, never another separator.
+const NUMBER_PIECE = /^[\d+\-eE]*$/;
+
+/** `body` split at its decimal separator (none when it is ""), or null for two of them. */
+function splitAtDecimal(body: string, decimal: string): [string, string | undefined] | null {
+  if (decimal === "") return [body, undefined];
+  const [whole = "", fraction, ...extra] = body.split(decimal);
+  return extra.length > 0 ? null : [whole, fraction];
+}
 
 /** NUMBERVALUE: `text` with spaces gone, its group separators dropped and its decimal separator
- *  read as the point; each trailing % divides by 100. #VALUE! for one separator used as both, two
- *  decimal separators, a group separator after the decimal one, or anything else that is no number. */
+ *  read as the point; each trailing % divides by 100. The separators are the first character of
+ *  each argument, "" meaning none (only a left-out argument takes "." or ","). #VALUE! for one
+ *  separator used as both, two decimal separators, a group one after the decimal, any other
+ *  separator, or anything else that is no number. */
 export function numberValueOf(text: string, decimalSeparator: string, groupSeparator: string): number | SpreadsheetError {
-  const decimal = separatorOf(decimalSeparator, ".");
-  const group = separatorOf(groupSeparator, ",");
-  if (decimal === group) return VALUE_ERROR;
+  const [decimal, group] = [decimalSeparator.charAt(0), groupSeparator.charAt(0)];
+  if (decimal !== "" && decimal === group) return VALUE_ERROR;
   const compact = text.replace(/\s+/g, "");
   const body = compact.replace(/%+$/, "");
   const percents = compact.length - body.length;
   if (body === "") return percents === 0 ? 0 : VALUE_ERROR;
-  const [wholePart = "", fractionPart, ...extra] = body.split(decimal);
-  if (extra.length > 0 || (fractionPart ?? "").includes(group)) return VALUE_ERROR;
-  const plain = fractionPart === undefined ? wholePart.split(group).join("") : `${wholePart.split(group).join("")}.${fractionPart}`;
+  const parts = splitAtDecimal(body, decimal);
+  if (parts === null) return VALUE_ERROR;
+  const [wholePart, fractionPart] = parts;
+  const whole = group === "" ? wholePart : wholePart.split(group).join("");
+  if (!NUMBER_PIECE.test(whole) || !NUMBER_PIECE.test(fractionPart ?? "")) return VALUE_ERROR;
+  const plain = fractionPart === undefined ? whole : `${whole}.${fractionPart}`;
   const value = PLAIN_NUMBER.test(plain) ? Number(plain) / PERCENT_SCALE ** percents : NaN;
   return Number.isFinite(value) ? value : VALUE_ERROR;
 }
