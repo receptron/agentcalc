@@ -30,6 +30,9 @@ describe("SEARCH wildcards", () => {
     assert.equal(locateSubstring("~*", "a*b", 0, SEARCH), 2);
     assert.equal(locateSubstring("~?", "a?b", 0, SEARCH), 2);
     assert.equal(locateSubstring("~~", "a~b", 0, SEARCH), 2);
+    assert.equal(locateSubstring("~a", "x~ay", 0, SEARCH), 2);
+    assert.equal(locateSubstring("~~a", "x~ay", 0, SEARCH), 2);
+    assert.equal(locateSubstring("a~", "xa~", 0, SEARCH), 2);
   });
 
   it("leaves FIND literal", () => {

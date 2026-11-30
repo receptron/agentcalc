@@ -187,11 +187,17 @@ export const locateSubstring = (find: string, within: string, start: number, opt
   return index === -1 ? VALUE_ERROR : index + 1;
 };
 
+// SEARCH's `~` escapes only `?`, `*` and `~`; before any other character it is a `~` itself.
+const SEARCH_ESCAPE = /~([?*~])|~/g;
+
+/** `find` with each `~` that escapes nothing written as an escaped `~`, for the shared wildcard reading. */
+const searchEscapes = (find: string): string => find.replace(SEARCH_ESCAPE, (token, escaped: string | undefined) => (escaped === undefined ? "~~" : token));
+
 /** The first index at or after `start` where the wildcard pattern `find` matches, ignoring case, or -1.
  *  Positions count UTF-16 units, as LEN does, so the pattern is not a Unicode one: that would step back
  *  to the start of a surrogate pair and answer before `start`. */
 function wildcardIndex(find: string, within: string, start: number): number {
-  const pattern = new RegExp(criteriaRegexSource(find), "gis");
+  const pattern = new RegExp(criteriaRegexSource(searchEscapes(find)), "gis");
   pattern.lastIndex = start;
   return pattern.exec(within)?.index ?? -1;
 }
