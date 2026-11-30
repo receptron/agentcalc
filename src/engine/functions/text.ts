@@ -180,6 +180,8 @@ const replaceHandler: FunctionHandler = (args, context) => {
  *  `find` matches at the start. */
 export const locateSubstring = (find: string, within: string, start: number, options: { caseInsensitive: boolean }): number | SpreadsheetError => {
   if (!Number.isFinite(start) || start < 0 || (start > 0 && start >= within.length)) return VALUE_ERROR;
+  // In empty text only an empty find_text matches, at 1, as before; `*` finds nothing there.
+  if (within === "") return find === "" ? 1 : VALUE_ERROR;
   const index = options.caseInsensitive ? wildcardIndex(find, within, start) : within.indexOf(find, start);
   return index === -1 ? VALUE_ERROR : index + 1;
 };

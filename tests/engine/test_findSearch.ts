@@ -52,6 +52,8 @@ describe("start_num", () => {
     assert.equal(formulaValue('=FIND("c","abc",3.9)'), 3);
     assert.equal(formulaValue('=FIND("","abc",2)'), 2);
     assert.equal(formulaValue('=FIND("","")'), 1);
+    assert.equal(formulaValue('=SEARCH("*","")'), "#VALUE!");
+    assert.equal(formulaValue('=SEARCH("","")'), 1);
   });
 });
 
