@@ -14,7 +14,7 @@ import {
 } from "../registry";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
-import { compareLookupValues, isApproximateMatch, isNearerOnSide } from "./lookup-math";
+import { approximateMatchIndex, isApproximateMatch, isNearerOnSide } from "./lookup-math";
 import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { referenceBounds } from "./reference-math";
@@ -53,15 +53,6 @@ const rowValues = (table: LookupTable, row: number, startCol: number, endCol: nu
 const findLastMatchIndex = (values: CellValue[], matches: (value: CellValue) => boolean): number =>
   values.reduce<number>((found, value, index) => (matches(value) ? index : found), -1);
 
-/** The index of the last value in a SORTED list before `keepGoing` stops
- *  holding, or -1 when the very first value already fails. The list is assumed
- *  sorted (as Excel's approximate match requires), so the first failure ends the
- *  run. */
-const lastIndexWhile = (values: CellValue[], keepGoing: (value: CellValue) => boolean): number => {
-  const stop = values.findIndex((value) => !keepGoing(value));
-  return (stop === -1 ? values.length : stop) - 1;
-};
-
 /** An exact match as the lookups find one: two texts without regard to case (accents still count),
  *  as Excel compares them; anything else as loosely as before (`"10"` matches 10). */
 const isSameLookupValue = (item: CellValue, lookupValue: CellValue): boolean =>
@@ -87,10 +78,10 @@ const findMatchIndex = (
   // We'll assume the user knows what they are doing regarding sorting, as per Excel behavior
 
   // Less than or equal to, over an array sorted ascending: once we exceed, stop.
-  if (matchType === 1) return lastIndexWhile(lookupArray, (item) => compareLookupValues(item, lookupValue) <= 0);
+  if (matchType === 1) return approximateMatchIndex(lookupArray, lookupValue, 1);
 
   // Greater than or equal to, over an array sorted descending.
-  if (matchType === -1) return lastIndexWhile(lookupArray, (item) => compareLookupValues(item, lookupValue) >= 0);
+  if (matchType === -1) return approximateMatchIndex(lookupArray, lookupValue, -1);
 
   return -1;
 };
