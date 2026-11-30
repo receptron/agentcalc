@@ -30,6 +30,7 @@ describe("letAnswersOneValue", () => {
     assert.equal(letAnswersOneValue("LET(x,1,SEQUENCE(x))", answersTable), false);
     assert.equal(letAnswersOneValue("LET(x,1)", answersTable), false);
     assert.equal(letAnswersOneValue("LET(x,1,LET(y,A1,y))", answersTable), false);
+    assert.equal(letAnswersOneValue("LET(x,A1,((x)))", answersTable), false);
     assert.equal(letAnswersOneValue("LET(x,1,x)+LET(y,2,y)", answersTable), false);
     assert.equal(letAnswersOneValue("INDEX(A1:A2,1)", answersTable), false);
   });
