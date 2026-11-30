@@ -41,3 +41,33 @@ export const arcTangentOfPoint = (x: number, y: number): number | SpreadsheetErr
 // Divided first, so a value near the largest double does not overflow on the way.
 export const toRadians = (degrees: number): number => (degrees / DEGREES_PER_HALF_TURN) * Math.PI;
 export const toDegrees = (radians: number): number => (radians / Math.PI) * DEGREES_PER_HALF_TURN;
+
+// COT, CSC, SEC, COTH, CSCH and SECH take a number below 2^27 in absolute value (Microsoft's pages).
+const RECIPROCAL_LIMIT = 2 ** 27;
+
+/** 1 / `rule(x)`: #NUM! past the limit or for an answer that overflows, #DIV/0! where `rule` is 0. */
+const reciprocalOf =
+  (rule: (x: number) => number) =>
+  (x: number): number | SpreadsheetError => {
+    if (Math.abs(x) >= RECIPROCAL_LIMIT) return NUM_ERROR;
+    const denominator = rule(x);
+    if (denominator === 0) return DIV_ZERO_ERROR;
+    const answer = 1 / denominator;
+    return Number.isFinite(answer) ? answer : NUM_ERROR;
+  };
+
+export const cotangent = reciprocalOf(Math.tan);
+export const cosecant = reciprocalOf(Math.sin);
+export const secant = reciprocalOf(Math.cos);
+export const hyperbolicCotangent = reciprocalOf(Math.tanh);
+export const hyperbolicCosecant = reciprocalOf(Math.sinh);
+export const hyperbolicSecant = reciprocalOf(Math.cosh);
+
+/** ACOT: the angle in (0, π) whose cotangent is `x`. */
+export const arcCotangent = (x: number): number => Math.PI / 2 - Math.atan(x);
+
+/** ACOTH: #NUM! for a number not beyond 1 in absolute value. */
+export const inverseHyperbolicCotangent = within(
+  (x) => Math.abs(x) > 1,
+  (x) => 0.5 * Math.log((x + 1) / (x - 1)),
+);
