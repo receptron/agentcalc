@@ -43,8 +43,10 @@ describe("a criteria given an array", () => {
     assert.deepEqual(spilledBeside("=COUNTIF(A1:A4,A1:A2)", TABLE), [[2], [1]]);
   });
 
-  it("totals as the classic idiom does", () => {
+  it("totals as the classic idiom does, in SUM and SUMPRODUCT", () => {
     assert.equal(formulaValue('=SUM(COUNTIF({"a","b","a","c"},{"a","b"}))'), 3);
+    assert.deepEqual(spilledBeside('=SUMPRODUCT(COUNTIF(A1:A4,{"a","b"}))', TABLE), [[3]]);
+    assert.deepEqual(spilledBeside('=SUMPRODUCT(--(MATCH({"a","b"},A1:A4,0)>0))', TABLE), [[2]]);
   });
 
   it("leaves one criteria read as before", () => {
