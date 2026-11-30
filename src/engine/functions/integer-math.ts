@@ -70,10 +70,15 @@ export function combinations(n: number, k: number): number | SpreadsheetError {
 
 const gcdOfTwo = (a: number, b: number): number => (b === 0 ? a : gcdOfTwo(b, a % b));
 
-/** The truncated values of GCD / LCM, or #NUM! for a negative one or one past 2^53. */
+// Excel's GCD and LCM refuse a value from 2^53 up, the first integer a double cannot follow by its successor.
+const FIRST_UNSAFE_INTEGER = Number.MAX_SAFE_INTEGER + 1;
+
+/** The truncated values of GCD / LCM, or #NUM! for a negative one or one at 2^53 or past it. The bound is
+ *  read before the 15-digit rounding, which would take 2^53 down to 9007199254740990. */
 const wholeNonNegatives = (values: number[]): number[] | SpreadsheetError => {
+  if (values.some((value) => value >= FIRST_UNSAFE_INTEGER)) return NUM_ERROR;
   const wholes = values.map(wholePart);
-  return wholes.some((n) => n < 0 || n > Number.MAX_SAFE_INTEGER) ? NUM_ERROR : wholes;
+  return wholes.some((n) => n < 0) ? NUM_ERROR : wholes;
 };
 
 /** GCD: the greatest common divisor; all zeros (or none) is 0. */
@@ -88,7 +93,7 @@ export function leastCommonMultiple(values: number[]): number | SpreadsheetError
   if (!Array.isArray(wholes)) return wholes;
   if (wholes.includes(0)) return 0;
   const multiple = wholes.reduce((so, n) => (so / gcdOfTwo(so, n)) * n, 1);
-  return multiple > Number.MAX_SAFE_INTEGER ? NUM_ERROR : multiple;
+  return multiple >= FIRST_UNSAFE_INTEGER ? NUM_ERROR : multiple;
 }
 
 /** QUOTIENT: the integer part of the division. */
