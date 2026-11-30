@@ -106,7 +106,8 @@ function formatDate(serial: number, format: string): string {
  *  carrying `0` or `#`) keeps the case-sensitive reading it always displayed with. */
 function formatExcelDate(serial: number, format: string): string {
   const tokens = parseDatePattern(format);
-  return tokens ? renderDatePattern(serial, tokens) : formatDate(serial, format);
+  if (!tokens) return formatDate(serial, format);
+  return isRenderableSerial(serial) ? renderDatePattern(serial, tokens) : NOT_A_DATE;
 }
 
 /** Group the integer part of a formatted number ("1234567.89" → "1,234,567.89"),
@@ -148,7 +149,7 @@ export function formatNumber(value: number, format: string): string {
 function ownReading(value: number, format: string): string {
   // Check if it's a date format
   if (isDateFormat(format)) {
-    return isRenderableSerial(value) ? formatExcelDate(value, format) : NOT_A_DATE;
+    return formatExcelDate(value, format);
   }
 
   // Handle currency formats

@@ -27,6 +27,11 @@ describe("the display of a number no date can show", () => {
     assert.equal(formatNumber(-5, "0.00"), "-5.00");
   });
 
+  it("leaves a code only the older guess calls a date as it was", () => {
+    // What main showed: the older reading writes the code back for a code it cannot read.
+    assert.equal(formatNumber(-1, "0.0d"), "0.0d");
+  });
+
   it("leaves TEXT at #VALUE!", () => {
     assert.equal(formulaValue('=TEXT(-1,"yyyy-mm-dd")'), "#VALUE!");
   });
