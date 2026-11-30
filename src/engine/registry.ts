@@ -228,7 +228,32 @@ export const isElementwise = (name: string): boolean => ELEMENTWISE_FUNCTIONS.ha
 
 // Functions that take one value in some arguments only (by position from 0): evaluated element by
 // element over an array there, while the others read their ranges as ranges (`LOOKUP(A1:A3, B:B, C:C)`).
-const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0], SERIESSUM: [0, 1, 2] };
+// Excel takes up to this many range and criteria pairs in COUNTIFS, SUMIFS and the like.
+const MAX_CRITERIA_PAIRS = 127;
+
+/** The places of the criteria in a call whose first criteria stands at `first`, one every second argument. */
+const criteriaPlaces = (first: number): number[] => Array.from({ length: MAX_CRITERIA_PAIRS }, (_, pair) => first + 2 * pair);
+
+// A lookup value, and the column, row or mode beside it, is one value; the table is read whole.
+// A criteria is one value too (`SUM(COUNTIF(A:A,{"a","b"}))` counts each); its range is read whole.
+const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
+  LOOKUP: [0],
+  SERIESSUM: [0, 1, 2],
+  VLOOKUP: [0, 2, 3],
+  HLOOKUP: [0, 2, 3],
+  MATCH: [0, 2],
+  XMATCH: [0, 2, 3],
+  XLOOKUP: [0],
+  INDEX: [1, 2],
+  COUNTIF: [1],
+  SUMIF: [1],
+  AVERAGEIF: [1],
+  COUNTIFS: criteriaPlaces(1),
+  SUMIFS: criteriaPlaces(2),
+  AVERAGEIFS: criteriaPlaces(2),
+  MAXIFS: criteriaPlaces(2),
+  MINIFS: criteriaPlaces(2),
+};
 
 // IF, IFERROR and IFNA choose one of their arguments by the first. An array there makes them answer
 // element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value there makes
