@@ -17,6 +17,7 @@ import "./hypothesis-tests";
 import "./shape";
 import "./descriptive";
 import "./mathematical";
+import "./numerals";
 import "./more-mathematical";
 import "./random";
 import "./logical";
