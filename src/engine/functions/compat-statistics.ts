@@ -45,8 +45,8 @@ FLAG_COMPATS.forEach(({ name, replacement, position, flag, minArgs, maxArgs }) =
 
 /** TDIST(x, degrees_freedom, tails): the right tail for tails 1, both tails for 2; #NUM! for x below 0. */
 const tdistHandler: FunctionHandler = (args, context) => {
-  const x = numberArgument(requiredArg(context, args, 0), context);
-  const replacement = tdistFunctionFor(numberArgument(requiredArg(context, args, 2), context));
+  const [x, , tails] = [0, 1, 2].map((index) => numberArgument(requiredArg(context, args, index), context));
+  const replacement = tdistFunctionFor(tails ?? Number.NaN);
   if (x < 0 || replacement === null) return NUM_ERROR;
   return registered(replacement).handler(args.slice(0, 2), context);
 };

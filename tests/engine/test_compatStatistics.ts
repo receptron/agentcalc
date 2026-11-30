@@ -41,6 +41,8 @@ describe("compatibility names", () => {
     assert.equal(formulaValue("=TDIST(-1,10,2)"), "#NUM!");
     assert.equal(formulaValue("=TDIST(1,10,3)"), "#NUM!");
     assert.equal(formulaValue('=TDIST("a",10,2)'), "#VALUE!");
+    assert.equal(formulaValue('=TDIST(-1,"a",2)'), "#VALUE!");
+    assert.equal(formulaValue('=TDIST(1,10,"a")'), "#VALUE!");
   });
 });
 
