@@ -35,6 +35,7 @@ import { POWER_CALL, powerOperator } from "./powerOperator";
 import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "./spreadsheet-errors";
 import { firstWrittenError, loneWrittenError } from "./errorLiterals";
 import { inlineLambdaCalls } from "./nameBinding";
+import { resolveReferenceCalls } from "./referenceCalls";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { textOperandsAsNumbers } from "./textArithmetic";
 import {
@@ -162,8 +163,10 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
   if (inlined === null) return VALUE_ERROR;
+  // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
+  const referenced = resolveReferenceCalls(inlined, context);
   // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
-  const formula = percentAsDivision(logicalLiteralsAsBooleans(inlined));
+  const formula = percentAsDivision(logicalLiteralsAsBooleans(referenced));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();
