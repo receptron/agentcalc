@@ -5,7 +5,7 @@
  */
 
 import { serialToDate, MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL } from "./date-utils";
-import { parseDateFormat, parseDatePattern, renderDatePattern } from "./textDateFormat";
+import { isRenderableSerial, parseDateFormat, parseDatePattern, renderDatePattern } from "./textDateFormat";
 import { plainCode, splitFormatSections, splitTextSection, withoutSilentBrackets } from "./formatSections";
 import { formatWithPattern } from "./textFormat";
 import { groupThousands } from "./digitGrouping";
@@ -14,6 +14,8 @@ import { groupThousands } from "./digitGrouping";
 // does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
 const EXCEL_CODE_CHARS = /[;[\]_"\\@*]/;
 const QUOTED_RUN = /"[^"]*"/g;
+// What Excel shows for a number no date or time can show: below 0, or past 9999-12-31.
+const NOT_A_DATE = "#####";
 const OLDER_DATE_TEST = /[YMD]|MMM|DD|YYYY|h:mm|AM\/PM/i;
 
 /** The first number section of `format` without its literal text: the `d` of `[Red]` or of a
@@ -33,7 +35,8 @@ export function isDateFormat(format: string): boolean {
 function excelCodeDisplay(value: number, format: string): string | null {
   if (!EXCEL_CODE_CHARS.test(format)) return null;
   const date = parseDateFormat(format, value);
-  return date ? renderDatePattern(date.serial, date.tokens) : formatWithPattern(value, format);
+  if (!date) return formatWithPattern(value, format);
+  return isRenderableSerial(date.serial) ? renderDatePattern(date.serial, date.tokens) : NOT_A_DATE;
 }
 
 /**
@@ -103,7 +106,8 @@ function formatDate(serial: number, format: string): string {
  *  carrying `0` or `#`) keeps the case-sensitive reading it always displayed with. */
 function formatExcelDate(serial: number, format: string): string {
   const tokens = parseDatePattern(format);
-  return tokens ? renderDatePattern(serial, tokens) : formatDate(serial, format);
+  if (!tokens) return formatDate(serial, format);
+  return isRenderableSerial(serial) ? renderDatePattern(serial, tokens) : NOT_A_DATE;
 }
 
 /** Group the integer part of a formatted number ("1234567.89" → "1,234,567.89"),
