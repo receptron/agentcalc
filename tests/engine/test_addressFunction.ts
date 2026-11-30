@@ -43,6 +43,8 @@ describe("ADDRESS", () => {
     assert.equal(quotedSheetName("O'Brien"), "'O''Brien'");
     assert.equal(quotedSheetName("A1"), "'A1'");
     assert.equal(quotedSheetName("2024"), "'2024'");
+    ["R", "C", "RC", "R1_x", "C16384Z", "Q1Sales"].forEach((name) => assert.equal(quotedSheetName(name), `'${name}'`, name));
+    ["Report", "Costs", "ABCD1", "Sheet1", "Rates"].forEach((name) => assert.equal(quotedSheetName(name), name, name));
   });
 
   it("is #VALUE! off the sheet, for abs_num outside 1 to 4, or for arguments that are no number", () => {
