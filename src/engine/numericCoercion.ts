@@ -16,7 +16,7 @@ import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 // A number written plainly (`-1.5`, `.5`, `2e3`), or with thousands separators in threes (`1,200`).
 const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
-const GROUPED_NUMBER = /^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/;
+const GROUPED_NUMBER = /^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d*)?(?:[eE][-+]?\d+)?$/;
 // A percentage (`25%`, `1,200 %`) and a currency amount (`$1,000`, `-$5`): the sign may sit outside the `$`.
 const PERCENTAGE = /^(.*?)\s*%$/;
 const CURRENCY = /^([-+]?)\$(.*)$/;
