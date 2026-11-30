@@ -13,6 +13,8 @@ import { groupThousands } from "./digitGrouping";
 // Sections, colours, `_x`, `[$…]`, quoted or escaped text: an Excel code the display reads as TEXT
 // does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
 const EXCEL_CODE_CHARS = /[;[\]_"\\@*]/;
+// A placeholder right before `/` makes a fraction code (`# ?/?`, `?/4`); a date's `/` follows a letter.
+const FRACTION_CODE = /[#0?]\/[#0?1-9]/;
 const QUOTED_RUN = /"[^"]*"/g;
 // What Excel shows for a number no date or time can show: below 0, or past 9999-12-31.
 const NOT_A_DATE = "#####";
@@ -33,7 +35,7 @@ export function isDateFormat(format: string): boolean {
 /** `value` under an Excel code (see EXCEL_CODE_CHARS) as TEXT writes it; null for a plain code, or
  *  one TEXT's reader declines (a condition, a fraction), which keeps the display's own reading. */
 function excelCodeDisplay(value: number, format: string): string | null {
-  if (!EXCEL_CODE_CHARS.test(format)) return null;
+  if (!EXCEL_CODE_CHARS.test(format) && !FRACTION_CODE.test(format)) return null;
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
   return isRenderableSerial(date.serial) ? renderDatePattern(date.serial, date.tokens) : NOT_A_DATE;

@@ -20,9 +20,19 @@ import {
   splitTextSection,
 } from "./formatSections";
 import { readNumberLayout, writeNumberLayout } from "./numberLayout";
+import { readFractionLayout, writeFraction } from "./fractionLayout";
 
 const GENERAL_WORD = new RegExp(GENERAL, "i");
 const NONZERO_DIGIT = /[1-9]/;
+
+/** A masked number section written for `magnitude`: digit placeholders, else a fraction; null when
+ *  it is neither. */
+const writtenNumber = (masked: string, magnitude: number): string | null => {
+  const layout = readNumberLayout(masked);
+  if (layout) return writeNumberLayout(layout, magnitude);
+  const fraction = readFractionLayout(masked);
+  return fraction ? writeFraction(fraction, magnitude) : null;
+};
 
 /** A section holding `General`: the number as General writes it, in the section's text. */
 const generalSection = (masked: string, section: ChosenSection): string => {
@@ -48,8 +58,7 @@ export const formatWithPattern = (value: number, pattern: string): string | null
   const { masked, literals } = maskLiterals(section.code);
   if (isOnlyLiterals(masked)) return restoreLiterals(masked, literals);
   if (GENERAL_WORD.test(masked)) return restoreLiterals(generalSection(masked, section), literals);
-  const layout = readNumberLayout(masked);
-  const written = layout ? writeNumberLayout(layout, Math.abs(section.value)) : null;
+  const written = writtenNumber(masked, Math.abs(section.value));
   if (written === null) return null;
   // The sign follows the ROUNDED digits: -0.001 under "0.00" reads "0.00", not "-0.00". It
   // stands in front of everything the section writes, currency included (-$1,234.50).
