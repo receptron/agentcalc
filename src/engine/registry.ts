@@ -220,6 +220,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ARABIC",
   "BASE",
   "DECIMAL",
+  "COMBINA",
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */
