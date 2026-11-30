@@ -1,5 +1,5 @@
 /**
- * The rules behind FACT, FACTDOUBLE, COMBIN, PERMUT, GCD, LCM, QUOTIENT, MROUND, EVEN and ODD, as
+ * The rules behind FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, GCD, LCM, QUOTIENT, MROUND, EVEN and ODD, as
  * Excel applies them: arguments are truncated to integers where Excel truncates them, and a value
  * outside the function's domain is #NUM! (a zero divisor #DIV/0!) rather than a plausible number.
  */
@@ -66,6 +66,27 @@ export function combinations(n: number, k: number): number | SpreadsheetError {
   if (smaller > MAX_FINITE_FACTORS) return NUM_ERROR;
   const count = Array.from({ length: smaller }, (_, i) => i + 1).reduce((so, i) => (so * (whole - smaller + i)) / i, 1);
   return Number.isFinite(count) ? Math.round(count) : NUM_ERROR;
+}
+
+/** COMBINA: the ways to choose k of n with repetition, COMBIN(n+k−1, k); Excel wants n ≥ k ≥ 0. */
+export function combinationsWithRepetition(n: number, k: number): number | SpreadsheetError {
+  const args = chooseArgs(n, k);
+  if (!Array.isArray(args)) return args;
+  const [whole, chosen] = args;
+  // COMBIN(n−1, 0) is 1 for every n, n = 0 included, where chooseArgs would refuse −1.
+  return chosen === 0 ? 1 : combinations(whole + chosen - 1, chosen);
+}
+
+/** MULTINOMIAL: (Σn)!/Πn!, built as a product of COMBINs so it stays exact while it can. */
+export function multinomial(values: number[]): number | SpreadsheetError {
+  const wholes = values.map(wholePart);
+  if (wholes.some((n) => n < 0)) return NUM_ERROR;
+  const start: { total: number; answer: number | SpreadsheetError } = { total: 0, answer: 1 };
+  return wholes.reduce(({ total, answer }, n) => {
+    const ways = combinations(total + n, n);
+    const next = typeof answer === "number" && typeof ways === "number" ? answer * ways : NUM_ERROR;
+    return { total: total + n, answer: next };
+  }, start).answer;
 }
 
 const gcdOfTwo = (a: number, b: number): number => (b === 0 ? a : gcdOfTwo(b, a % b));

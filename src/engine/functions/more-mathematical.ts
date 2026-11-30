@@ -1,5 +1,5 @@
 /**
- * PRODUCT, SUMSQ, QUOTIENT, MROUND, EVEN, ODD, FACT, FACTDOUBLE, COMBIN, PERMUT, GCD, LCM and the
+ * PRODUCT, SUMSQ, QUOTIENT, MROUND, EVEN, ODD, FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, GCD, LCM and the
  * trigonometric and hyperbolic functions. The rules live in integer-math.ts and trigonometry-math.ts.
  */
 
@@ -9,10 +9,12 @@ import { overNumbers } from "./statistical";
 import { allRead, numberArg } from "./table-args";
 import {
   combinations,
+  combinationsWithRepetition,
   doubleFactorial,
   factorial,
   greatestCommonDivisor,
   leastCommonMultiple,
+  multinomial,
   permutations,
   quotient,
   roundToEven,
@@ -93,6 +95,8 @@ const sumOfSquares = (values: number[]): number => values.reduce((so, value) => 
   fixed("FACT", 1, factorial, "Returns the factorial of a number", "FACT(5)"),
   fixed("FACTDOUBLE", 1, doubleFactorial, "Returns the double factorial of a number", "FACTDOUBLE(7)"),
   fixed("COMBIN", 2, combinations, "Returns the number of combinations of k items out of n", "COMBIN(10, 3)"),
+  fixed("COMBINA", 2, combinationsWithRepetition, "Returns the number of combinations of k items out of n, repetition allowed", "COMBINA(4, 3)"),
+  aggregate("MULTINOMIAL", multinomial, "Returns the factorial of the sum of the numbers divided by the product of their factorials", "MULTINOMIAL(2, 3, 4)"),
   fixed("PERMUT", 2, permutations, "Returns the number of ordered arrangements of k items out of n", "PERMUT(10, 3)"),
   fixed("SIN", 1, Math.sin, "Returns the sine of an angle in radians", "SIN(PI()/6)"),
   fixed("COS", 1, Math.cos, "Returns the cosine of an angle in radians", "COS(0)"),
