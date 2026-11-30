@@ -47,5 +47,6 @@ import "./information";
 // After every function it renames.
 import "./gamma-range";
 import "./aliases";
+import "./compat-statistics";
 
 export { functionRegistry } from "../registry";
