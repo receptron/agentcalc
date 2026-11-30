@@ -45,6 +45,7 @@ import "./subtotal";
 import "./aggregate";
 import "./information";
 // After every function it renames.
+import "./gamma-range";
 import "./aliases";
 import "./compat-statistics";
 
