@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
-import { formulaValue, valueBelow } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const UNSORTED = [
@@ -56,6 +56,10 @@ describe("an empty argument where Excel reads 0 or FALSE", () => {
   it("is nothing to a text function", () => {
     assert.equal(formulaValue('=CONCAT("a",)'), "a");
     assert.equal(formulaValue('=TEXTJOIN(",",TRUE,"a",)'), "a");
+  });
+
+  it("is a 0 in a stack", () => {
+    assert.deepEqual(spilledBeside("=HSTACK(1,2,)", [[""]]), [[1, 2, 0]]);
   });
 });
 
