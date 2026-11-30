@@ -29,6 +29,7 @@ import "./financial";
 import "./depreciation";
 import "./cash-flows";
 import "./lookup";
+import "./address";
 import "./array-functions";
 import "./group-by";
 import "./matrix";
