@@ -43,12 +43,16 @@ function sortedByKeys(rows: CellArray, keys: SortKey[]): CellArray {
   return positions.toSorted(byKeys).map((index) => rows[index] ?? []);
 }
 
-/** SORT: by the `index`-th column (1-based), or the `index`-th row when `byColumn`. */
-export function sortTable(table: CellArray, index: number, order: number, byColumn: boolean): TableResult {
+/** SORT: by each of the `indexes`-th columns (1-based) in turn, or rows when `byColumn`. One order
+ *  serves every key; otherwise there is one order a key. Anything out of range is #VALUE!. */
+export function sortTable(table: CellArray, indexes: number[], orders: number[], byColumn: boolean): TableResult {
   const rows = byColumn ? transpose(table) : table;
-  const column = Math.trunc(index);
-  if (!isOrder(order) || column < 1 || column > widthOf(rows)) return VALUE_ERROR;
-  const sorted = sortedByKeys(rows, [{ values: rows.map((row) => row[column - 1] ?? ""), order }]);
+  const columns = indexes.map(Math.trunc);
+  const pairedOrders = orders.length === 1 ? columns.map(() => orders[0] ?? ASCENDING) : orders;
+  if (columns.length === 0 || pairedOrders.length !== columns.length || !pairedOrders.every(isOrder)) return VALUE_ERROR;
+  if (columns.some((column) => column < 1 || column > widthOf(rows))) return VALUE_ERROR;
+  const keys = columns.map((column, key) => ({ values: rows.map((row) => row[column - 1] ?? ""), order: pairedOrders[key] ?? ASCENDING }));
+  const sorted = sortedByKeys(rows, keys);
   return byColumn ? transpose(sorted) : sorted;
 }
 

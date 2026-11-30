@@ -31,6 +31,15 @@ export const numberArg = (args: string[], context: FunctionContext, index: numbe
 export const optionalNumberArg = (args: string[], context: FunctionContext, index: number, fallback: number): Read<number> =>
   isLeftOut(args, index) ? fallback : numberArg(args, context, index);
 
+/** Numbers that may be left out (`[fallback]` then): one value, or each cell of a range or array in order. */
+export function optionalNumbersArg(args: string[], context: FunctionContext, index: number, fallback: number): Read<number[]> {
+  if (isLeftOut(args, index)) return [fallback];
+  const arg = requiredArg(context, args, index);
+  if (answersTable(arg) || isSoleRangeReference(arg)) return allRead(tableArg(args, context, index).flat().map(toScalarNumber));
+  const one = numberArg(args, context, index);
+  return isSpreadsheetErrorValue(one) ? one : [one];
+}
+
 /** A count that may be left out (TAKE's and DROP's): undefined then. */
 export const optionalCountArg = (args: string[], context: FunctionContext, index: number): Read<number> | undefined =>
   isLeftOut(args, index) ? undefined : numberArg(args, context, index);
