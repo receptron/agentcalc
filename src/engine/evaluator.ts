@@ -12,6 +12,7 @@ import {
   handedArguments,
   isCallableName,
   liftedOperands,
+  answersChosenArgument,
   tooFewArgumentsError,
 } from "./registry";
 
@@ -239,7 +240,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
         currentSheet: context.currentSheet,
         cellFormula: context.cellFormula,
       });
-      return func.spills === true ? normalizedValue(result) : scalarOf(result);
+      return func.spills === true || answersChosenArgument(normalizedFuncName) ? normalizedValue(result) : scalarOf(result);
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
