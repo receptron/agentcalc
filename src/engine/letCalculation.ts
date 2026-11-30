@@ -28,5 +28,7 @@ export function letAnswersOneValue(text: string, answersTable: (written: string)
   if (args.length < 3 || args.length % 2 === 0) return false;
   const calculation = substituteNames(args.at(-1) ?? "", writtenBindings(args.slice(0, -1))).trim();
   const bare = calculation.replace(/^\((.*)\)$/s, "$1").trim();
+  // A calculation that is itself a LET answers what that LET answers.
+  if (LET_CALL.test(bare)) return letAnswersOneValue(bare, answersTable);
   return !isSoleReference(bare) && !answersTable(bare) && !answersTable(calculation);
 }
