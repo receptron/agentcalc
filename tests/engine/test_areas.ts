@@ -44,6 +44,11 @@ describe("AREAS", () => {
     assert.equal(valueBelow(ROWS, '=IF(TRUE,AREAS(INDIRECT("zz")),0)'), "#REF!");
   });
 
+  it("counts a reference a LET name or a LAMBDA parameter passes through, as Excel passes references", () => {
+    assert.equal(valueBelow(ROWS, "=LET(x,A1:A2,AREAS(x))"), 1);
+    assert.equal(valueBelow(ROWS, "=AREAS(LAMBDA(x,x)(A1:A2))"), 1);
+  });
+
   it("is the argument's error, or #VALUE! for one that is no reference", () => {
     assert.equal(formulaValue("=AREAS(1/0)"), "#DIV/0!");
     ["=AREAS(1)", '=AREAS("A1")', "=AREAS((A1,1))", "=AREAS(SUM(A1))"].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
