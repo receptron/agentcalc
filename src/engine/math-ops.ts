@@ -105,12 +105,13 @@ export function safeLog(value: number): number | SpreadsheetError {
   return Math.log(value);
 }
 
-/** Excel LOG(value, base): the base must also be positive and not 1, or the
- *  result is #NUM! rather than the ∞ / NaN a bare division would give. */
+/** Excel LOG(value, base): a base that is not positive is #NUM!, and base 1 is #DIV/0!, since the
+ *  answer divides by ln(1), which is 0. */
 export function logWithBase(value: number, base: number): number | SpreadsheetError {
   const lnValue = safeLog(value);
   if (isSpreadsheetErrorValue(lnValue)) return lnValue;
-  if (base <= 0 || base === 1) return NUM_ERROR;
+  if (base <= 0) return NUM_ERROR;
+  if (base === 1) return DIV_ZERO_ERROR;
   return lnValue / Math.log(base);
 }
 

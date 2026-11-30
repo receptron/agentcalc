@@ -137,10 +137,18 @@ describe("logWithBase — number and base domain", () => {
     assert.equal(logWithBase(-1, 10), NUM_ERROR);
   });
 
-  it("is #NUM! for a base that is non-positive or exactly 1", () => {
-    assert.equal(logWithBase(8, 1), NUM_ERROR);
+  it("is #NUM! for a base that is not positive", () => {
     assert.equal(logWithBase(8, -2), NUM_ERROR);
     assert.equal(logWithBase(8, 0), NUM_ERROR);
+  });
+
+  // Excel divides by ln(base), which is 0 for base 1.
+  it("is #DIV/0! for base 1, and #NUM! first for a number that is not positive", () => {
+    assert.equal(logWithBase(8, 1), DIV_ZERO_ERROR);
+    assert.equal(logWithBase(1, 1), DIV_ZERO_ERROR);
+    assert.equal(logWithBase(0, 1), NUM_ERROR);
+    assert.equal(logWithBase(-1, 0), NUM_ERROR);
+    assert.ok(closeTo(logWithBase(8, 1.5) as number, Math.log(8) / Math.log(1.5)));
   });
 });
 
@@ -156,7 +164,8 @@ describe("the handlers surface the errors end-to-end", () => {
     assert.equal(evalFormula("=MOD(5, 0)"), "#DIV/0!");
     assert.equal(evalFormula("=ROUND(-2.5, 0)"), -3);
     assert.equal(evalFormula("=MOD(-3, 2)"), 1);
-    assert.equal(evalFormula("=LOG(8, 1)"), "#NUM!");
+    assert.equal(evalFormula("=LOG(8, 1)"), "#DIV/0!");
+    assert.equal(evalFormula('=IFERROR(LOG(10, 1), "base 1")'), "base 1");
     assert.equal(evalFormula("=LOG(8, -2)"), "#NUM!");
     assert.equal(evalFormula("=LOG(8, 2)"), 3);
   });
