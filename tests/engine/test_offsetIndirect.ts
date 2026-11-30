@@ -78,6 +78,13 @@ describe("OFFSET", () => {
     ]);
   });
 
+  it("reads a reference a LET name holds, and leaves an IF branch not taken alone", () => {
+    assert.equal(valueBelow(ROWS, "=LET(x,A1:A3,SUM(OFFSET(x,1,0,2,1)))"), 5);
+    assert.equal(valueBelow(ROWS, '=LET(t,"B2",INDIRECT(t))'), 20);
+    assert.equal(valueBelow(ROWS, "=IF(FALSE,OFFSET(A1,1/0,0),1)"), 1);
+    assert.equal(valueBelow(ROWS, "=OFFSET(A1,1,0)+LET(x,1,x)"), 3);
+  });
+
   it("answers an argument's error, catchable by IFERROR", () => {
     assert.equal(valueBelow(ROWS, "=OFFSET(A1,1/0,0)"), "#DIV/0!");
     assert.equal(valueBelow(ROWS, '=IFERROR(OFFSET(A1,-5,0),"off")'), "off");
