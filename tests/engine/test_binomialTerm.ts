@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { binomialTerm, deviance, poissonTerm } from "../../src/engine/functions/binomialTerm.ts";
+import { binomialTerm, binomialTermOfSides, deviance, poissonTerm } from "../../src/engine/functions/binomialTerm.ts";
 import { hypergeometricPmf, negativeBinomialPmf } from "../../src/engine/functions/distribution-families-math.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
@@ -64,7 +64,8 @@ describe("a trial count past what ln Γ can hold", () => {
     assert.equal(formulaValue("=BINOM.DIST(1E308,1E308,0.5,FALSE)"), 0);
     assert.equal(formulaValue("=BINOM.DIST(0,1E308,0.5,TRUE)"), "#NUM!");
     assert.equal(formulaValue("=BINOM.DIST.RANGE(1E308,0.5,0,3)"), 0);
-    assert.equal(formulaValue("=NEGBINOM.DIST(1E308,1E308,0.5,FALSE)"), "#NUM!");
+    // f = s = 1e308 at p = ½: ½ · C(2s, s) / 4ˢ ≈ ½ / √(π s), though 2s is past the largest double.
+    assertClose(Number(formulaValue("=NEGBINOM.DIST(1E308,1E308,0.5,FALSE)")), 0.5 / Math.sqrt(Math.PI * 1e308), "NEGBINOM at 1e308");
     assertClose(Number(formulaValue("=POISSON.DIST(1E308,1E308,FALSE)")), 1 / Math.sqrt(2 * Math.PI * 1e300) / 1e4, "POISSON at 1e308");
   });
 
@@ -97,6 +98,15 @@ describe(`generated binomial terms (seed ${baseSeed})`, () => {
     cases.forEach(({ n, p }) => {
       const total = Array.from({ length: n + 1 }, (_, x) => binomialTerm(x, n, p, 1 - p)).reduce((sum, term) => sum + term, 0);
       assert.ok(Math.abs(total - 1) < 1e-12, `seed ${baseSeed}: n=${n} p=${p} sums to ${total}`);
+    });
+  });
+
+  it("taken from their two sides, as past the largest trial count, match the term", () => {
+    cases.forEach(({ n, p }) => {
+      const x = 1 + Math.floor(random() * Math.max(1, n - 1));
+      const term = binomialTerm(x, n, p, 1 - p);
+      if (x >= n || term < SMALLEST_NORMAL) return;
+      assertCloseInLogs(binomialTermOfSides(x, n - x, p, 1 - p), term, `seed ${baseSeed}: sides x=${x} n=${n} p=${p}`);
     });
   });
 

@@ -7,7 +7,7 @@
 
 import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper } from "./special-functions";
 import { normalCdf, normalQuantile } from "./distribution-math";
-import { binomialTerm, poissonTerm } from "./binomialTerm";
+import { binomialTerm, binomialTermOfSides, poissonTerm } from "./binomialTerm";
 
 const LN2 = Math.LN2;
 const MAX_BISECTIONS = 1100;
@@ -188,8 +188,11 @@ export function hypergeometricCdf(k: number, draws: Hypergeometric): number {
 // ---------------------------------------------------------------- negative binomial
 
 /** C(f + s − 1, f) pˢ (1 − p)ᶠ = s / (f + s) · C(f + s, s) pˢ (1 − p)ᶠ. */
-export const negativeBinomialPmf = (failures: number, successes: number, p: number): number =>
-  (successes / (successes + failures)) * binomialTerm(successes, successes + failures, p, 1 - p);
+export function negativeBinomialPmf(failures: number, successes: number, p: number): number {
+  const trials = successes + failures;
+  if (Number.isFinite(trials)) return (successes / trials) * binomialTerm(successes, trials, p, 1 - p);
+  return binomialTermOfSides(successes, failures, p, 1 - p) / (1 + failures / successes);
+}
 
 /** P(F ≤ f) = I_p(s, f + 1). */
 export const negativeBinomialCdf = (failures: number, successes: number, p: number): number =>

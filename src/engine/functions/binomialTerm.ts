@@ -68,6 +68,18 @@ export function binomialTerm(x: number, n: number, p: number, q: number): number
   return Math.exp(logTerm - 0.5 * logSpread);
 }
 
+/** The same term for x successes and `rest` failures whose total n = x + rest is past the largest
+ *  double. The deviance is linear in both its arguments, so it is taken at half the counts, where
+ *  n p and n q still fit, and doubled; ln(rest / n) comes from the halves too. Both counts ≥ 1. */
+export function binomialTermOfSides(x: number, rest: number, p: number, q: number): number {
+  const [halfX, halfRest] = [x / 2, rest / 2];
+  const logTotal = Math.log(halfX + halfRest) + Math.LN2;
+  const remainders = stirlingRemainder(x + rest) - stirlingRemainder(x) - stirlingRemainder(rest);
+  const deviances = 2 * (deviance(halfX, (halfX + halfRest) * p) + deviance(halfRest, (halfX + halfRest) * q));
+  const logSpread = LN_2PI + Math.log(x) + Math.log(rest) - logTotal;
+  return Math.exp(remainders - deviances - 0.5 * logSpread);
+}
+
 /** e^(−mean) meanˣ / x!, the Poisson term, by the same saddle point (R's dpois_raw). */
 export function poissonTerm(x: number, mean: number): number {
   if (mean === 0) return x === 0 ? 1 : 0;
