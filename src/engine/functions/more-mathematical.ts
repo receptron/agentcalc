@@ -21,6 +21,14 @@ import {
 } from "./integer-math";
 import {
   arcCosine,
+  arcCotangent,
+  cosecant,
+  cotangent,
+  hyperbolicCosecant,
+  hyperbolicCotangent,
+  hyperbolicSecant,
+  inverseHyperbolicCotangent,
+  secant,
   hyperbolicCosine,
   hyperbolicSine,
   arcSine,
@@ -102,4 +110,12 @@ const sumOfSquares = (values: number[]): number => values.reduce((so, value) => 
   fixed("RADIANS", 1, toRadians, "Converts degrees to radians", "RADIANS(180)"),
   fixed("DEGREES", 1, toDegrees, "Converts radians to degrees", "DEGREES(PI())"),
   fixed("SQRTPI", 1, sqrtOfPiTimes, "Returns the square root of a number times pi", "SQRTPI(2)"),
+  fixed("COT", 1, cotangent, "Returns the cotangent of an angle in radians", "COT(30)"),
+  fixed("CSC", 1, cosecant, "Returns the cosecant of an angle in radians", "CSC(15)"),
+  fixed("SEC", 1, secant, "Returns the secant of an angle in radians", "SEC(45)"),
+  fixed("COTH", 1, hyperbolicCotangent, "Returns the hyperbolic cotangent", "COTH(2)"),
+  fixed("CSCH", 1, hyperbolicCosecant, "Returns the hyperbolic cosecant", "CSCH(1.5)"),
+  fixed("SECH", 1, hyperbolicSecant, "Returns the hyperbolic secant", "SECH(45)"),
+  fixed("ACOT", 1, arcCotangent, "Returns the arccotangent, in radians from 0 to pi", "ACOT(2)"),
+  fixed("ACOTH", 1, inverseHyperbolicCotangent, "Returns the inverse hyperbolic cotangent", "ACOTH(6)"),
 ].forEach((definition) => functionRegistry.register(definition));
