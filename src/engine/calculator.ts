@@ -384,6 +384,7 @@ function openSheet(
       currentCell: cellsBeingCalculated.at(-1),
       currentSheet: sheetName,
       cellFormula,
+      boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     });
   const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
 
