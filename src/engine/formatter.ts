@@ -29,7 +29,7 @@ export function isDateFormat(format: string): boolean {
 }
 
 /** `value` under an Excel code (see EXCEL_CODE_CHARS) as TEXT writes it; null for a plain code, or
- *  one TEXT's reader declines (`[h]:mm`, a fraction), which keeps the display's own reading. */
+ *  one TEXT's reader declines (a condition, a fraction), which keeps the display's own reading. */
 function excelCodeDisplay(value: number, format: string): string | null {
   if (!EXCEL_CODE_CHARS.test(format)) return null;
   const date = parseDateFormat(format, value);
@@ -99,7 +99,7 @@ function formatDate(serial: number, format: string): string {
 }
 
 /** A date code read the way Excel reads it (any letter case, `m` as minutes beside
- *  an hour or a second), as TEXT does. A code that reader declines (`[h]:mm`, one
+ *  an hour or a second), as TEXT does. A code that reader declines (a condition, one
  *  carrying `0` or `#`) keeps the case-sensitive reading it always displayed with. */
 function formatExcelDate(serial: number, format: string): string {
   const tokens = parseDatePattern(format);

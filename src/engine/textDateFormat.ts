@@ -9,7 +9,13 @@ import { chooseSection, plainCode, splitFormatSections, splitTextSection } from 
 
 type PartKind = "year" | "month" | "day" | "hour" | "minute" | "second";
 
-export type DateToken = { kind: PartKind; width: number } | { kind: "meridiem"; lowercase: boolean; letterOnly: boolean } | { kind: "literal"; text: string };
+type ElapsedUnit = "hour" | "minute" | "second";
+
+export type DateToken =
+  | { kind: PartKind; width: number }
+  | { kind: "elapsed"; unit: ElapsedUnit; width: number }
+  | { kind: "meridiem"; lowercase: boolean; letterOnly: boolean }
+  | { kind: "literal"; text: string };
 
 const PART_LETTERS: Record<string, PartKind> = { y: "year", m: "month", d: "day", h: "hour", s: "second" };
 const MERIDIEMS = ["am/pm", "a/p"];
@@ -24,8 +30,10 @@ interface Scan {
   declined: boolean;
 }
 
-// `[h]` elapsed time and `[$-409]` locale codes are not rendered.
-const UNSUPPORTED_CHARACTER = "[";
+// `[h]`, `[mm]`, `[ss]`: the whole time in that unit. Any other bracket left once the literals are
+// quoted (a condition such as `[>=100]`) is a code this does not read.
+const ELAPSED = /^\[(h+|m+|s+)\]/i;
+const ELAPSED_UNITS: Record<string, ElapsedUnit> = { h: "hour", m: "minute", s: "second" };
 // An unquoted `0` or `#` makes it a number code (`0.00 d`, `$#,##0 USD`), whose
 // letters are text; that also declines fractional seconds (`ss.0`). An unquoted
 // Latin letter that is no date part (`Standard`, the era codes `e`, `g`, `b`) is
@@ -44,7 +52,9 @@ const readToken = (pattern: string, scan: Scan): void => {
   const letter = char.toLowerCase();
   const part = PART_LETTERS[letter];
   const meridiem = MERIDIEMS.find((code) => pattern.slice(scan.index, scan.index + code.length).toLowerCase() === code);
-  if (meridiem) {
+  if (char === "[") {
+    scan.index = readElapsed(pattern, scan);
+  } else if (meridiem) {
     scan.tokens.push({ kind: "meridiem", lowercase: char === "a", letterOnly: meridiem.length < MERIDIEMS[0].length });
     scan.index += meridiem.length;
   } else if (part) {
@@ -55,6 +65,20 @@ const readToken = (pattern: string, scan: Scan): void => {
     scan.index = readLiteral(pattern, scan);
   }
 };
+
+/** An elapsed unit (`[h]`, `[mm]`, `[ss]`), or a decline for any other bracket. Returns the next index. */
+const readElapsed = (pattern: string, scan: Scan): number => {
+  const run = ELAPSED.exec(pattern.slice(scan.index))?.[1];
+  const unit = run === undefined ? undefined : ELAPSED_UNITS[run.charAt(0).toLowerCase()];
+  if (run === undefined || unit === undefined) {
+    scan.declined = true;
+    return scan.index + 1;
+  }
+  scan.tokens.push({ kind: "elapsed", unit, width: run.length });
+  return scan.index + run.length + 2;
+};
+
+const isUnit = (token: DateToken | undefined, unit: "hour" | "second"): boolean => token?.kind === unit || (token?.kind === "elapsed" && token.unit === unit);
 
 /** A `"quoted"` run, a `\`-escaped character, or one plain character. Returns the next index. */
 const readLiteral = (pattern: string, scan: Scan): number => {
@@ -86,7 +110,7 @@ const neighbour = (tokens: DateToken[], start: number, step: number): DateToken 
 const resolveMinutes = (tokens: DateToken[]): DateToken[] =>
   tokens.map((token, index) => {
     if (token.kind !== "month" || token.width > 2) return token;
-    const isMinute = neighbour(tokens, index - 1, -1)?.kind === "hour" || neighbour(tokens, index + 1, 1)?.kind === "second";
+    const isMinute = isUnit(neighbour(tokens, index - 1, -1), "hour") || isUnit(neighbour(tokens, index + 1, 1), "second");
     return isMinute ? { kind: "minute", width: token.width } : token;
   });
 
@@ -96,7 +120,6 @@ const resolveMinutes = (tokens: DateToken[]): DateToken[] =>
  * a feature this module does not render.
  */
 export const parseDatePattern = (pattern: string): DateToken[] | null => {
-  if (pattern.includes(UNSUPPORTED_CHARACTER)) return null;
   const scan: Scan = { tokens: [], index: 0, declined: false };
   while (scan.index < pattern.length) readToken(pattern, scan);
   if (scan.declined) return null;
@@ -154,13 +177,21 @@ const renderMeridiem = (date: Date, lowercase: boolean, letterOnly: boolean): st
   return lowercase ? shown.toLowerCase() : shown;
 };
 
-const renderToken = (token: DateToken, date: Date, twelveHour: boolean): string => {
-  if (token.kind === "literal") return token.text;
-  if (token.kind === "meridiem") return renderMeridiem(date, token.lowercase, token.letterOnly);
-  return PART_RENDERERS[token.kind](date, token.width, twelveHour);
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const SECONDS_PER_UNIT: Record<ElapsedUnit, number> = { hour: 60 * 60, minute: 60, second: 1 };
+
+/** The whole time in `unit`, its seconds rounded as `serialToDate` rounds them, at least `width` digits. */
+const renderElapsed = (serial: number, unit: ElapsedUnit, width: number): string => {
+  const seconds = Math.round(serial * SECONDS_PER_DAY);
+  return String(Math.floor(seconds / SECONDS_PER_UNIT[unit])).padStart(width, "0");
 };
 
-const SECONDS_PER_DAY = 24 * 60 * 60;
+const renderToken = (token: DateToken, serial: number, date: Date, twelveHour: boolean): string => {
+  if (token.kind === "literal") return token.text;
+  if (token.kind === "meridiem") return renderMeridiem(date, token.lowercase, token.letterOnly);
+  if (token.kind === "elapsed") return renderElapsed(serial, token.unit, token.width);
+  return PART_RENDERERS[token.kind](date, token.width, twelveHour);
+};
 
 /** Whether `serial` falls on a date Excel has, once its time is rounded to the
  *  second as `serialToDate` does (9999-12-31 23:59:59.9 is the next day). */
@@ -174,5 +205,5 @@ export const isRenderableSerial = (serial: number): boolean => {
 export const renderDatePattern = (serial: number, tokens: DateToken[]): string => {
   const date = serialToDate(serial);
   const twelveHour = tokens.some((token) => token.kind === "meridiem");
-  return tokens.map((token) => renderToken(token, date, twelveHour)).join("");
+  return tokens.map((token) => renderToken(token, serial, date, twelveHour)).join("");
 };

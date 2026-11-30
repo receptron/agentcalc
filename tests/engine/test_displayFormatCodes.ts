@@ -11,8 +11,8 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { formatWithPattern } from "../../src/engine/textFormat.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-// What the display has always shown for `[h]:mm`, which neither reader handles yet.
-const OLD_ELAPSED_DISPLAY = "[12]:00";
+// What the display has always shown for a condition, which neither reader handles yet.
+const OLD_CONDITION_DISPLAY = "[>=1]12:00";
 
 describe("formatNumber with Excel's codes", () => {
   it("shows a coloured number, the colour dropped", () => {
@@ -43,7 +43,7 @@ describe("formatNumber with Excel's codes", () => {
     assert.equal(formatNumber(0.5, "0%"), "50.00%");
     assert.equal(formatNumber(1234.5, "$#,##0.00"), "$1,234.50");
     assert.equal(formatNumber(1234.5, "_($* #,##0.00_)"), "$1,234.50");
-    assert.equal(formatNumber(1.5, "[h]:mm"), OLD_ELAPSED_DISPLAY);
+    assert.equal(formatNumber(1.5, "[>=1]h:mm"), OLD_CONDITION_DISPLAY);
   });
 });
 
