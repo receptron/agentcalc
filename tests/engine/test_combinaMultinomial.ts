@@ -30,6 +30,26 @@ describe("COMBINA", () => {
   });
 });
 
+describe("exactness", () => {
+  it("rounds an exact count once, so a whole answer below 2^53 is exact", () => {
+    assert.equal(formulaValue("=COMBINA(30,27)"), 7384942649010080);
+    assert.equal(formulaValue("=COMBIN(56,27)"), 7384942649010080);
+    assert.equal(formulaValue("=MULTINOMIAL(12,97)"), 3133614810784185);
+  });
+
+  it("answers a count just below the largest double that a running quotient overflowed on", () => {
+    assert.ok(Number.isFinite(formulaValue("=COMBIN(1029,514)")));
+  });
+
+  it("matches Pascal's triangle up to 2^53 and past it", () => {
+    const rows = Array.from({ length: PASCAL_ROWS }).reduce<bigint[][]>((triangle, _, n) => {
+      const above = triangle[n - 1] ?? [];
+      return [...triangle, Array.from({ length: n + 1 }, (__, k) => (k === 0 || k === n ? 1n : (above[k - 1] ?? 0n) + (above[k] ?? 0n)))];
+    }, []);
+    rows.forEach((row, n) => row.forEach((count, k) => assert.equal(formulaValue(`=COMBIN(${n},${k})`), Number(count), `COMBIN(${n},${k})`)));
+  });
+});
+
 describe("MULTINOMIAL", () => {
   it("answers Microsoft's example, and reads ranges", () => {
     assert.equal(formulaValue("=MULTINOMIAL(2,3,4)"), 1260);
@@ -49,6 +69,7 @@ describe("MULTINOMIAL", () => {
   });
 });
 
+const PASCAL_ROWS = 70;
 // Past 2^53 the two products round their factors in a different order.
 const RELATIVE_TOLERANCE = 1e-12;
 const baseSeed = Number(process.env.COMBINA_SEED ?? Date.now() % 1_000_000);

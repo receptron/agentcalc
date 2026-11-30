@@ -56,16 +56,25 @@ export function permutations(n: number, k: number): number | SpreadsheetError {
   return Number.isFinite(product) ? product : NUM_ERROR;
 }
 
-/** COMBIN: n!/(k!(n−k)!), built up one factor at a time so it stays exact while it can. */
-export function combinations(n: number, k: number): number | SpreadsheetError {
-  const args = chooseArgs(n, k);
-  if (!Array.isArray(args)) return args;
-  const [whole, chosen] = args;
+/** n!/(k!(n−k)!) exactly, one factor at a time, or null when it is certainly past the largest double. */
+function exactCombinations(whole: number, chosen: number): bigint | null {
   const smaller = Math.min(chosen, whole - chosen);
   // n ≥ 2·smaller, so the count is at least 2^smaller.
-  if (smaller > MAX_FINITE_FACTORS) return NUM_ERROR;
-  const count = Array.from({ length: smaller }, (_, i) => i + 1).reduce((so, i) => (so * (whole - smaller + i)) / i, 1);
-  return Number.isFinite(count) ? Math.round(count) : NUM_ERROR;
+  if (smaller > MAX_FINITE_FACTORS) return null;
+  const below = BigInt(whole) - BigInt(smaller);
+  return Array.from({ length: smaller }, (_, i) => BigInt(i + 1)).reduce((so, i) => (so * (below + i)) / i, 1n);
+}
+
+/** An exact count as the nearest double, or #NUM! past the largest one. */
+const nearestDouble = (count: bigint | null): number | SpreadsheetError => {
+  const answer = count === null ? Number.POSITIVE_INFINITY : Number(count);
+  return Number.isFinite(answer) ? answer : NUM_ERROR;
+};
+
+/** COMBIN: n!/(k!(n−k)!), exact before it is rounded once to a double. */
+export function combinations(n: number, k: number): number | SpreadsheetError {
+  const args = chooseArgs(n, k);
+  return Array.isArray(args) ? nearestDouble(exactCombinations(...args)) : args;
 }
 
 /** COMBINA: the ways to choose k of n with repetition, COMBIN(n+k−1, k); Excel wants n ≥ k ≥ 0. */
@@ -77,16 +86,16 @@ export function combinationsWithRepetition(n: number, k: number): number | Sprea
   return chosen === 0 ? 1 : combinations(whole + chosen - 1, chosen);
 }
 
-/** MULTINOMIAL: (Σn)!/Πn!, built as a product of COMBINs so it stays exact while it can. */
+/** MULTINOMIAL: (Σn)!/Πn!, the exact product of COMBIN(running total + n, n), rounded once. */
 export function multinomial(values: number[]): number | SpreadsheetError {
   const wholes = values.map(wholePart);
   if (wholes.some((n) => n < 0)) return NUM_ERROR;
-  const start: { total: number; answer: number | SpreadsheetError } = { total: 0, answer: 1 };
-  return wholes.reduce(({ total, answer }, n) => {
-    const ways = combinations(total + n, n);
-    const next = typeof answer === "number" && typeof ways === "number" ? answer * ways : NUM_ERROR;
-    return { total: total + n, answer: next };
-  }, start).answer;
+  const start: { total: number; count: bigint | null } = { total: 0, count: 1n };
+  const { count } = wholes.reduce(({ total, count: so }, n) => {
+    const ways = so === null ? null : exactCombinations(total + n, n);
+    return { total: total + n, count: so === null || ways === null ? null : so * ways };
+  }, start);
+  return nearestDouble(count);
 }
 
 const gcdOfTwo = (a: number, b: number): number => (b === 0 ? a : gcdOfTwo(b, a % b));
