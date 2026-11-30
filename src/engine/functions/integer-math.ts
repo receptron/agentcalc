@@ -1,5 +1,5 @@
 /**
- * The rules behind FACT, FACTDOUBLE, COMBIN, PERMUT, GCD, LCM, QUOTIENT, MROUND, EVEN and ODD, as
+ * The rules behind FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, GCD, LCM, QUOTIENT, MROUND, EVEN and ODD, as
  * Excel applies them: arguments are truncated to integers where Excel truncates them, and a value
  * outside the function's domain is #NUM! (a zero divisor #DIV/0!) rather than a plausible number.
  */
@@ -56,16 +56,50 @@ export function permutations(n: number, k: number): number | SpreadsheetError {
   return Number.isFinite(product) ? product : NUM_ERROR;
 }
 
-/** COMBIN: n!/(k!(n−k)!), built up one factor at a time so it stays exact while it can. */
+/** n!/(k!(n−k)!) exactly, one factor at a time, or null when it is certainly past the largest double. */
+function exactCombinations(whole: number, chosen: number): bigint | null {
+  // Choosing none is 1 however large n is (the 15-digit reading takes the largest double past it).
+  if (chosen === 0 || (chosen === whole && Number.isFinite(whole))) return 1n;
+  const smaller = Math.min(chosen, whole - chosen);
+  // n ≥ 2·smaller, so the count is at least 2^smaller. A sum of arguments (COMBINA's n+k−1,
+  // MULTINOMIAL's running total) can itself pass the largest double.
+  if (smaller > MAX_FINITE_FACTORS || !Number.isFinite(whole)) return null;
+  const below = BigInt(whole) - BigInt(smaller);
+  return Array.from({ length: smaller }, (_, i) => BigInt(i + 1)).reduce((so, i) => (so * (below + i)) / i, 1n);
+}
+
+/** An exact count as the nearest double, or #NUM! past the largest one. */
+const nearestDouble = (count: bigint | null): number | SpreadsheetError => {
+  const answer = count === null ? Number.POSITIVE_INFINITY : Number(count);
+  return Number.isFinite(answer) ? answer : NUM_ERROR;
+};
+
+/** COMBIN: n!/(k!(n−k)!), exact before it is rounded once to a double. */
 export function combinations(n: number, k: number): number | SpreadsheetError {
+  const args = chooseArgs(n, k);
+  return Array.isArray(args) ? nearestDouble(exactCombinations(...args)) : args;
+}
+
+/** COMBINA: the ways to choose k of n with repetition, COMBIN(n+k−1, k); Excel wants n ≥ k ≥ 0. */
+export function combinationsWithRepetition(n: number, k: number): number | SpreadsheetError {
   const args = chooseArgs(n, k);
   if (!Array.isArray(args)) return args;
   const [whole, chosen] = args;
-  const smaller = Math.min(chosen, whole - chosen);
-  // n ≥ 2·smaller, so the count is at least 2^smaller.
-  if (smaller > MAX_FINITE_FACTORS) return NUM_ERROR;
-  const count = Array.from({ length: smaller }, (_, i) => i + 1).reduce((so, i) => (so * (whole - smaller + i)) / i, 1);
-  return Number.isFinite(count) ? Math.round(count) : NUM_ERROR;
+  // COMBIN(n−1, 0) is 1 for every n, n = 0 included, where chooseArgs would refuse −1.
+  return chosen === 0 ? 1 : combinations(whole + chosen - 1, chosen);
+}
+
+/** MULTINOMIAL: (Σn)!/Πn!, the exact product of COMBIN(running total + n, n), rounded once. */
+export function multinomial(values: number[]): number | SpreadsheetError {
+  const wholes = values.map(wholePart);
+  if (wholes.some((n) => n < 0)) return NUM_ERROR;
+  const start: { total: number; count: bigint | null } = { total: 0, count: 1n };
+  const { count } = wholes.reduce(({ total, count: so }, n) => {
+    // Adding none, or adding to none, is one way, however large the other side is.
+    const ways = n === 0 || total === 0 ? 1n : exactCombinations(total + n, n);
+    return { total: total + n, count: so === null || ways === null ? null : so * ways };
+  }, start);
+  return nearestDouble(count);
 }
 
 const gcdOfTwo = (a: number, b: number): number => (b === 0 ? a : gcdOfTwo(b, a % b));
