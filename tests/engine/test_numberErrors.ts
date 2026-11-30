@@ -31,6 +31,17 @@ describe("an error given to a math function", () => {
     assert.equal(valueBelow([[45000]], '=FIND(INT(FIND(0,"12")),A1)'), "#VALUE!");
   });
 
+  it("is the answer of a lookup or IRR given it where a number is read", () => {
+    const rows = [["a", 7]];
+    assert.equal(valueBelow(rows, '=VLOOKUP("a",A1:B1,#N/A,FALSE)'), "#N/A");
+    assert.equal(valueBelow(rows, '=HLOOKUP("a",A1:B1,#N/A,FALSE)'), "#N/A");
+    assert.equal(valueBelow(rows, '=MATCH("a",A1:A1,#N/A)'), "#N/A");
+    assert.equal(valueBelow(rows, '=XLOOKUP("a",A1:A1,B1:B1,"none",#N/A)'), "#N/A");
+    assert.equal(valueBelow(rows, '=XMATCH("a",A1:A1,0,#DIV/0!)'), "#DIV/0!");
+    assert.equal(valueBelow([[-100], [110]], "=IRR(A1:A2,#N/A)"), "#N/A");
+    assert.equal(valueBelow(rows, '=VLOOKUP("a",A1:B1,2,FALSE)'), 7);
+  });
+
   it("is the first one, left to right", () => {
     assert.equal(formulaValue("=POWER(#N/A,1/0)"), "#N/A");
     assert.equal(formulaValue("=ROUND(2,#DIV/0!)"), "#DIV/0!");

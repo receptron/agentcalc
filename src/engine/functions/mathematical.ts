@@ -2,8 +2,7 @@
  * Mathematical Functions
  */
 
-import { functionRegistry, numberOrError, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { propagatedError } from "../formulaError";
+import { functionRegistry, numberArgument, requiredArg, type FunctionHandler } from "../registry";
 import type { FormulaValue } from "../types";
 import {
   roundTo,
@@ -20,14 +19,6 @@ import {
 } from "../math-ops";
 import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-
-/** An argument read as a number, as `toNumber` reads it; an error is raised, so the first one, left
- *  to right, is the answer and later arguments are not read (`=POWER(#N/A,1/0)` is #N/A). */
-function numberArgument(arg: string, context: FunctionContext): number {
-  const value = numberOrError(context.evaluateFormula(arg));
-  if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
-  return value;
-}
 
 /** A handler over every argument read as a number. */
 const overNumbers =

@@ -2,7 +2,16 @@
  * Lookup and Reference Functions
  */
 
-import { functionRegistry, answersTable, rawRangeReader, requiredArg, toNumber, parseCriteria, type FunctionHandler, type FunctionContext } from "../registry";
+import {
+  numberArgument,
+  functionRegistry,
+  answersTable,
+  rawRangeReader,
+  requiredArg,
+  parseCriteria,
+  type FunctionHandler,
+  type FunctionContext,
+} from "../registry";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
 import { compareLookupValues, isApproximateMatch, isNearerOnSide } from "./lookup-math";
@@ -91,7 +100,7 @@ const vlookupHandler: FunctionHandler = (args, context) => {
   const table = lookupTable(requiredArg(context, args, 1), context);
   if (!table) throw new Error("Invalid table array range");
   const { bounds } = table;
-  const colIndexNum = toNumber(context.evaluateFormula(requiredArg(context, args, 2)));
+  const colIndexNum = numberArgument(requiredArg(context, args, 2), context);
   const rangeLookup = args.length === 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : true;
   const matchType = isApproximateMatch(rangeLookup) ? 1 : 0;
 
@@ -114,7 +123,7 @@ const hlookupHandler: FunctionHandler = (args, context) => {
   const table = lookupTable(requiredArg(context, args, 1), context);
   if (!table) throw new Error("Invalid range format");
   const { bounds } = table;
-  const rowIndexNum = toNumber(context.evaluateFormula(requiredArg(context, args, 2)));
+  const rowIndexNum = numberArgument(requiredArg(context, args, 2), context);
   const rangeLookup = args.length === 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : true;
   const matchType = isApproximateMatch(rangeLookup) ? 1 : 0;
 
@@ -131,7 +140,7 @@ const hlookupHandler: FunctionHandler = (args, context) => {
 const matchHandler: FunctionHandler = (args, context) => {
   const lookupValue = context.evaluateFormula(requiredArg(context, args, 0));
   const lookupArrayRange = requiredArg(context, args, 1);
-  const matchType = args.length === 3 ? toNumber(context.evaluateFormula(requiredArg(context, args, 2))) : 1;
+  const matchType = args.length === 3 ? numberArgument(requiredArg(context, args, 2), context) : 1;
 
   // Raw, not numeric-only: MATCH answers with a POSITION, so a dropped text
   // cell renumbers everything after it and returns a different row (#2765).
@@ -205,8 +214,8 @@ const xlookupHandler: FunctionHandler = (args, context) => {
   const lookupArrayRange = requiredArg(context, args, 1);
   const returnArrayRange = requiredArg(context, args, 2);
   const ifNotFound = args.length >= 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : NA_ERROR;
-  const matchMode = args.length >= 5 ? toNumber(context.evaluateFormula(requiredArg(context, args, 4))) : 0;
-  const searchMode = args.length >= 6 ? toNumber(context.evaluateFormula(requiredArg(context, args, 5))) : 1;
+  const matchMode = args.length >= 5 ? numberArgument(requiredArg(context, args, 4), context) : 0;
+  const searchMode = args.length >= 6 ? numberArgument(requiredArg(context, args, 5), context) : 1;
 
   // Both raw, and for a second reason beyond MATCH's: the numeric-only reader
   // filters these two INDEPENDENTLY, so a text cell in one range shifts it
@@ -266,8 +275,8 @@ function matchedLine(table: LookupTable, alongRow: boolean, matchIdx: number): F
 const xmatchHandler: FunctionHandler = (args, context) => {
   const lookupValue = context.evaluateFormula(requiredArg(context, args, 0));
   const lookupArray = rawRangeReader(context)(requiredArg(context, args, 1));
-  const matchMode = args.length >= 3 ? Math.trunc(toNumber(context.evaluateFormula(requiredArg(context, args, 2)))) : 0;
-  const searchMode = args.length >= 4 ? Math.trunc(toNumber(context.evaluateFormula(requiredArg(context, args, 3)))) : 1;
+  const matchMode = args.length >= 3 ? Math.trunc(numberArgument(requiredArg(context, args, 2), context)) : 0;
+  const searchMode = args.length >= 4 ? Math.trunc(numberArgument(requiredArg(context, args, 3), context)) : 1;
   if (!XMATCH_MODES.has(matchMode) || !XMATCH_SEARCHES.has(searchMode)) return VALUE_ERROR;
   const index = xlookupMatchIndex(lookupValue, lookupArray, matchMode, searchMode);
   return index === -1 ? NA_ERROR : index + 1;
