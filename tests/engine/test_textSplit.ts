@@ -74,6 +74,14 @@ describe("TEXTSPLIT in a formula", () => {
     assert.equal(formulaValue('=INDEX(TEXTSPLIT("a,b;c",",",";"),2,2)'), "#N/A");
   });
 
+  it("pads with an error pad_with, and folds case without moving positions", () => {
+    assert.deepEqual(spilledBeside('=TEXTSPLIT("a,b;c",",",";",,0,1/0)', [[""]]), [
+      ["a", "b"],
+      ["c", "#DIV/0!"],
+    ]);
+    assert.deepEqual(splitText("İAB", rule({ columnDelimiters: ["a"], ignoreCase: true })), [["İ", "B"]]);
+  });
+
   it("answers an error in its text or a bad match_mode", () => {
     assert.equal(formulaValue('=TEXTSPLIT(1/0,",")'), "#DIV/0!");
     assert.equal(formulaValue('=TEXTSPLIT("a,b",",",,,2)'), "#VALUE!");

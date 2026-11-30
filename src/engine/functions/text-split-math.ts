@@ -14,9 +14,17 @@ export interface SplitRule {
   padWith: CellValue;
 }
 
+/** `text` in lower case, a character whose lower case is longer (`İ`) kept as written, so that a
+ *  position in the folded text is the same position in the original. */
+const foldedKeepingLength = (text: string): string =>
+  Array.from(text, (character) => {
+    const lower = character.toLowerCase();
+    return lower.length === character.length ? lower : character;
+  }).join("");
+
 /** `text` cut at every match of `delimiters` (none: the text whole), the empty pieces dropped when asked. */
 function pieces(text: string, delimiters: string[], rule: SplitRule): string[] {
-  const fold = (value: string): string => (rule.ignoreCase ? value.toLowerCase() : value);
+  const fold = (value: string): string => (rule.ignoreCase ? foldedKeepingLength(value) : value);
   const needles = delimiters.filter((delimiter) => delimiter !== "").map(fold);
   const matches = needles.length === 0 ? [] : allMatches(fold(text), needles);
   const starts = [0, ...matches.map((match) => match.end)];

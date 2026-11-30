@@ -18,7 +18,7 @@ import {
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { isSoleRangeReference } from "../spillCandidate";
 import type { CellValue, FormulaValue } from "../types";
-import { allRead, booleanArg, numberArg, optionalNumberArg, type Read } from "./table-args";
+import { allRead, booleanArg, numberArg, optionalNumberArg, padArg, type Read } from "./table-args";
 import {
   characterOfCode,
   characterOfCodePoint,
@@ -122,7 +122,7 @@ const textSplitHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(flags)) return flags;
   const [ignoreEmpty, matchMode] = flags;
   if (typeof matchMode !== "number" || !isFlag(matchMode)) return VALUE_ERROR;
-  const padWith = (args[5]?.trim() ?? "") === "" ? NA_ERROR : context.evaluateFormula(args[5] ?? "");
+  const padWith = padArg(args, context, 5);
   const [columnDelimiters = [], rowDelimiters = []] = delimiters;
   return splitText(text, { columnDelimiters, rowDelimiters, ignoreEmpty: ignoreEmpty === true, ignoreCase: matchMode === 1, padWith });
 };
