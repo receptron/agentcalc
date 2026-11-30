@@ -242,10 +242,25 @@ const wholeNumberOrNull = (text: string): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+// Accounting's negative: the number in brackets, `(1,234.50)` or `($5)`.
+const BRACKETED = /^\s*\((.*)\)\s*$/s;
+const SIGNED = /^\s*[+-]/;
+
 /** Excel VALUE: the WHOLE string must be a number once its currency symbols and
  *  thousands separators are stripped; trailing text is an error, not a prefix to
- *  salvage. */
+ *  salvage. A number in brackets is negative, as accounting writes it; one already
+ *  signed there (`(-5)`) is #VALUE!. */
 export const parseValueText = (raw: string): number | SpreadsheetError => {
+  const bracketed = BRACKETED.exec(raw.replace(/\$/g, ""))?.[1];
+  if (bracketed !== undefined) {
+    const inner = SIGNED.test(bracketed) || BRACKETED.test(bracketed) ? VALUE_ERROR : unsignedValue(bracketed);
+    return typeof inner === "number" ? -inner : inner;
+  }
+  return unsignedValue(raw);
+};
+
+/** `raw` read as a number, its currency symbols and thousands separators stripped, a trailing `%` dividing by 100. */
+const unsignedValue = (raw: string): number | SpreadsheetError => {
   const cleaned = raw.replace(/[$,]/g, "").trim();
   if (cleaned.endsWith("%")) {
     const percent = wholeNumberOrNull(cleaned.slice(0, -1).trim());
