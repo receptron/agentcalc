@@ -56,14 +56,14 @@ const ROMAN_VALUE: Readonly<Record<string, number>> = { M: 1000, D: 500, C: 100,
 const MAX_TEXT_LENGTH = 255;
 
 /** ARABIC: a Roman numeral in either case, a leading minus allowed, each letter before a larger one
- *  subtracted (so the concise forms ROMAN writes read back); empty text is 0. #VALUE! for anything
- *  else, a minus with no letters after it included. */
+ *  subtracted (so the concise forms ROMAN writes read back); empty text is 0. #VALUE! for text past
+ *  255 characters (spaces counted) and anything else, a minus with no letters after it included. */
 export function arabicValue(text: string): number | SpreadsheetError {
   const trimmed = text.trim().toUpperCase();
   const negative = trimmed.startsWith("-");
   const letters = Array.from(negative ? trimmed.slice(1) : trimmed);
   const bareMinus = negative && letters.length === 0;
-  if (bareMinus || trimmed.length > MAX_TEXT_LENGTH || !letters.every((letter) => letter in ROMAN_VALUE)) return VALUE_ERROR;
+  if (bareMinus || text.length > MAX_TEXT_LENGTH || !letters.every((letter) => letter in ROMAN_VALUE)) return VALUE_ERROR;
   const values = letters.map((letter) => ROMAN_VALUE[letter] ?? 0);
   const total = values.reduce((sum, value, index) => sum + (value < (values[index + 1] ?? 0) ? -value : value), 0);
   return negative ? -total : total;

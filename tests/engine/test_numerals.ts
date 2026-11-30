@@ -42,6 +42,8 @@ describe("edges", () => {
     assert.equal(valueBelow([[""]], "=ARABIC(A1)"), 0);
     assert.equal(String(arabicValue("X1")), "#VALUE!");
     assert.equal(String(arabicValue("-")), "#VALUE!");
+    assert.equal(formulaValue('=ARABIC(" "&REPT("I",253)&" ")'), 253);
+    assert.equal(formulaValue('=ARABIC(" "&REPT("I",254)&" ")'), "#VALUE!");
     assert.equal(formulaValue("=ARABIC(1/0)"), "#DIV/0!");
   });
 
