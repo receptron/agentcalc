@@ -15,7 +15,8 @@ const addressHandler: FunctionHandler = (args, context) => {
   const absNum = args[2] === undefined || args[2].trim() === "" ? DEFAULT_ABS : numberArgument(args[2], context);
   const isA1 = args[3] === undefined || args[3].trim() === "" ? true : logicalOf(context.evaluateFormula(args[3]));
   if (isSpreadsheetErrorValue(isA1)) return isA1;
-  const sheet = args[4] === undefined ? undefined : context.evaluateFormula(args[4]);
+  // A blank cell given as sheet_text is empty text, not the 0 a blank reads as elsewhere.
+  const sheet = args[4] === undefined ? undefined : context.isBlankReference?.(args[4]) === true ? "" : context.evaluateFormula(args[4]);
   if (isSpreadsheetErrorValue(sheet)) return sheet;
   return addressText(row, column, absNum, isA1, sheet === undefined ? undefined : toString(sheet));
 };

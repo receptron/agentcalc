@@ -175,6 +175,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ISLOGICAL",
   "ISEVEN",
   "ISODD",
+  "ADDRESS",
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */

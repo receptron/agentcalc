@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { addressText, quotedSheetName } from "../../src/engine/functions/address-math.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
 
@@ -28,6 +28,12 @@ describe("ADDRESS", () => {
     );
     assert.equal(addressText(2, 3, 1, true, ""), "!$C$2");
     assert.equal(formulaValue("=ADDRESS(2,3,,FALSE)"), "R2C3");
+  });
+
+  it("answers element by element over an array argument, and reads a blank sheet_text as empty", () => {
+    assert.deepEqual(spilledBeside("=ADDRESS(A1:A2,1)", [[2], [3]]), [["$A$2"], ["$A$3"]]);
+    assert.deepEqual(spilledBeside("=ADDRESS(1,{2,3})", [[""]]), [["$B$1", "$C$1"]]);
+    assert.equal(valueBelow([[""]], "=ADDRESS(2,3,1,TRUE,A1)"), "!$C$2");
   });
 
   it("quotes a sheet name only when it needs quoting", () => {
