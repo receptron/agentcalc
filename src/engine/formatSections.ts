@@ -52,6 +52,8 @@ function bracketToken(code: string, start: number): CodeToken | null {
  *  having no column, writes once), a colour or currency bracket, or one code character. */
 function tokenAt(code: string, start: number): CodeToken {
   const char = code[start] ?? "";
+  // A `*` with no character before its section ends fills with nothing, and leaves the `;` to split.
+  if (char === "*" && code[start + 1] === ";") return { text: "", isLiteral: true, source: char, end: start + 1 };
   if (char === "\\" || char === "*") return { text: code[start + 1] ?? "", isLiteral: true, source: code.slice(start, start + 2), end: start + 2 };
   if (char === "_") return { text: " ", isLiteral: true, source: code.slice(start, start + 2), end: start + 2 };
   const bracket = char === "[" ? bracketToken(code, start) : null;

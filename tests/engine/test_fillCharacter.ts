@@ -40,8 +40,12 @@ describe("the fill in TEXT", () => {
     assert.equal(textOf(12, "**0"), "*12");
   });
 
-  it("writes nothing for an asterisk that ends the code", () => {
+  it("writes nothing for an asterisk that ends the code or its section", () => {
     assert.equal(formatWithPattern(1.5, "0.0*"), "1.5");
+    assert.equal(textOf(12, "0*;0"), "12");
+    assert.equal(textOf(-12, "0*;(0)"), "(12)");
+    assert.equal(textOf(12, "*;"), "");
+    assert.equal(formatNumber(12, "0*;0"), "12");
   });
 });
 
