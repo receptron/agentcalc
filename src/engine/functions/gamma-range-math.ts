@@ -23,7 +23,8 @@ export function gammaOf(x: number): Result {
   // Γ(n) = (n−1)! exactly for a whole n, where exp(logGamma) carries a rounding error (GAMMA(5) = 24).
   if (Number.isInteger(x) && x <= LARGEST_WHOLE_GAMMA)
     return Array.from({ length: x - 1 }, (_, index) => index + 1).reduce((product, factor) => product * factor, 1);
-  if (x > 0) return finiteOrNum(Math.exp(logGamma(x)));
+  // logGamma loses digits near 0 (and overflows below 1e-17), so Γ(x) = Γ(x+1)/x there.
+  if (x > 0) return finiteOrNum(x < 1 ? Math.exp(logGamma(x + 1)) / x : Math.exp(logGamma(x)));
   return finiteOrNum(Math.PI / (Math.sin(Math.PI * x) * Math.exp(logGamma(1 - x))));
 }
 

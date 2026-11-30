@@ -19,6 +19,12 @@ describe("GAMMA", () => {
     assert.equal(formulaValue("=GAMMA(1)"), 1);
   });
 
+  it("keeps its digits close to 0", () => {
+    close(formulaValue("=GAMMA(1E-10)"), 9999999999.42278, 1e-3);
+    close(formulaValue("=GAMMA(1E-50)"), 1e50, 1e36);
+    close(formulaValue("=GAMMA(-1E-10)"), -10000000000.5772, 1e-3);
+  });
+
   it("is #NUM! at 0, the negative integers and past the largest value", () => {
     ["=GAMMA(0)", "=GAMMA(-2)", "=GAMMA(172)"].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
     assert.equal(formulaValue('=GAMMA("a")'), "#VALUE!");
