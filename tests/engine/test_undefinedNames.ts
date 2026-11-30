@@ -17,6 +17,11 @@ describe("an undefined name", () => {
     );
   });
 
+  it("is #NAME? when written in letters other than English, as Excel names may be", () => {
+    ["=名前", "=名前+1", "=Größe", '=CONCAT(名前,"x")'].forEach((formula) => assert.equal(valueBelow(ROWS, formula), "#NAME?", formula));
+    assert.equal(valueBelow(ROWS, '="名前"&"x"'), "名前x");
+  });
+
   it("is #NAME? as an argument, where it used to be #VALUE! or its text", () => {
     ["=SUM(foo,1)", '=CONCAT(foo,"x")', "=IF(TRUE,foo,0)", "=COUNTIF(A1:A2,foo)", "=LET(x,1,foo)", "=LAMBDA(v,v+1)(foo)"].forEach((formula) =>
       assert.equal(valueBelow(ROWS, formula), "#NAME?", formula),
@@ -35,7 +40,7 @@ describe("an undefined name", () => {
 });
 
 const baseSeed = Number(process.env.UNDEFINED_NAME_SEED ?? Date.now() % 1_000_000);
-const NAMES = ["foo", "BAR", "x_y", "abc", "Qty"];
+const NAMES = ["foo", "BAR", "x_y", "abc", "Qty", "名前", "Größe"];
 const VALUES = ["1", "A1", '"t"', "TRUE", "A2"];
 const SHAPES = ["#", "#+1", "A1*#", '#&"!"', "#=A2", "SUM(#,2)", "CONCAT(#,A1)", "IF(A1>0,#,0)", "-(#)", "LET(v,#,v)"];
 

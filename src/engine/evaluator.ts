@@ -18,7 +18,7 @@ import {
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
-const LEFTOVER_NAME = /[A-Z_][A-Z0-9_.]*/i;
+const LEFTOVER_NAME = /[\p{L}_][\p{L}\p{N}_.]*/u;
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { arrayOperands } from "./arrayExpression";
