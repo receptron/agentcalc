@@ -12,7 +12,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formatWithPattern } from "../../src/engine/textFormat.ts";
-import { groupThousands } from "../../src/engine/formatter.ts";
+import { groupThousands } from "../../src/engine/digitGrouping.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 import { formulaValue } from "./formulaAnswers.ts";

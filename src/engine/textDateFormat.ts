@@ -104,11 +104,18 @@ export const parseDatePattern = (pattern: string): DateToken[] | null => {
   return tokens.some((token) => token.kind !== "literal") ? tokens : null;
 };
 
+export interface DateSection {
+  tokens: DateToken[];
+  /** The serial the section shows: a negative section shows the number without its sign. */
+  serial: number;
+}
+
 /** The date code of the section `serial` falls in (a text section aside, so `yyyy-mm-dd;@` is
  *  a date code), its colours, `_x` and `[$sym-locale]` read as the text they write. */
-export const parseDateFormat = (format: string, serial: number): DateToken[] | null => {
+export const parseDateFormat = (format: string, serial: number): DateSection | null => {
   const section = chooseSection(serial, splitTextSection(splitFormatSections(format)).numberSections);
-  return section ? parseDatePattern(plainCode(section.code)) : null;
+  const tokens = section ? parseDatePattern(plainCode(section.code)) : null;
+  return section && tokens ? { tokens, serial: section.value } : null;
 };
 
 const padded = (value: number, width: number): string => value.toString().padStart(Math.min(width, 2), "0");

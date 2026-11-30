@@ -127,6 +127,15 @@ export function plainCode(code: string): string {
     .join("");
 }
 
+/** `code` without the brackets that write nothing (a colour, a locale-only `[$-409]`), every other
+ *  token as written. */
+export function withoutSilentBrackets(code: string): string {
+  return tokensOf(code)
+    .filter((token) => !(token.isLiteral && token.text === "" && token.source.startsWith("[")))
+    .map((token) => token.source)
+    .join("");
+}
+
 /** The section Excel formats `value` with, and the value it formats there; null past four sections. */
 export function chooseSection(value: number, sections: string[]): ChosenSection | null {
   if (sections.length > MAX_SECTIONS) return null;

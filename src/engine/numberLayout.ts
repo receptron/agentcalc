@@ -6,7 +6,7 @@
  * form (`0.00E+00`). Pure: the section's code (its literals already masked) in, text out.
  */
 
-import { groupThousands } from "./formatter";
+import { groupThousands } from "./digitGrouping";
 import { fixedText } from "./numberText";
 
 type Placeholder = "0" | "#" | "?";

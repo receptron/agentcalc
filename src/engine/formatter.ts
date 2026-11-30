@@ -5,14 +5,35 @@
  */
 
 import { serialToDate, MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL } from "./date-utils";
-import { parseDatePattern, renderDatePattern } from "./textDateFormat";
+import { parseDateFormat, parseDatePattern, renderDatePattern } from "./textDateFormat";
+import { plainCode, splitFormatSections, splitTextSection, withoutSilentBrackets } from "./formatSections";
+import { formatWithPattern } from "./textFormat";
+import { groupThousands } from "./digitGrouping";
+
+// Sections, colours, `_x`, `[$…]`, quoted or escaped text: an Excel code the display reads as TEXT
+// does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
+const EXCEL_CODE_CHARS = /[;[\]_"\\@*]/;
+const QUOTED_RUN = /"[^"]*"/g;
+const OLDER_DATE_TEST = /[YMD]|MMM|DD|YYYY|h:mm|AM\/PM/i;
+
+/** The first number section of `format` without its literal text: the `d` of `[Red]` or of a
+ *  quoted word is no date part. */
+const dateDecidingCode = (format: string): string => plainCode(splitTextSection(splitFormatSections(format)).numberSections[0] ?? "").replace(QUOTED_RUN, "");
 
 /**
  * Check if a format code is for dates: one the Excel date reader accepts (a
  * time-only `ss` or `h A/P` included), or one the older test already counted.
  */
 export function isDateFormat(format: string): boolean {
-  return parseDatePattern(format) !== null || /[YMD]|MMM|DD|YYYY|h:mm|AM\/PM/i.test(format);
+  return parseDateFormat(format, 1) !== null || OLDER_DATE_TEST.test(dateDecidingCode(format));
+}
+
+/** `value` under an Excel code (see EXCEL_CODE_CHARS) as TEXT writes it; null for a plain code, or
+ *  one TEXT's reader declines (`[h]:mm`, a fraction), which keeps the display's own reading. */
+function excelCodeDisplay(value: number, format: string): string | null {
+  if (!EXCEL_CODE_CHARS.test(format)) return null;
+  const date = parseDateFormat(format, value);
+  return date ? renderDatePattern(date.serial, date.tokens) : formatWithPattern(value, format);
 }
 
 /**
@@ -85,19 +106,6 @@ function formatExcelDate(serial: number, format: string): string {
   return tokens ? renderDatePattern(serial, tokens) : formatDate(serial, format);
 }
 
-const THOUSANDS_GROUP_SIZE = 3;
-
-/**
- * Insert thousands separators into a run of digits ("1234567" → "1,234,567").
- * Regex free on purpose: the classic `\B(?=(\d{3})+(?!\d))` lookahead
- * backtracks badly on a long run of digits.
- */
-export const groupThousands = (digits: string): string =>
-  Array.from(digits).reduce((grouped, digit, index) => {
-    const needsSeparator = index > 0 && (digits.length - index) % THOUSANDS_GROUP_SIZE === 0;
-    return needsSeparator ? `${grouped},${digit}` : `${grouped}${digit}`;
-  }, "");
-
 /** Group the integer part of a formatted number ("1234567.89" → "1,234,567.89"),
  *  leaving any fractional part after the decimal point untouched. */
 export const addThousandSeparators = (formatted: string): string => {
@@ -124,42 +132,49 @@ export function formatNumber(value: number, format: string): string {
   if (!format) return value.toString();
 
   try {
-    // Check if it's a date format
-    if (isDateFormat(format)) {
-      return formatExcelDate(value, format);
-    }
-
-    // Handle currency formats
-    if (format.includes("$")) {
-      const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
-      const magnitude = Math.abs(value).toFixed(decimals >= 0 ? decimals : 0);
-      const grouped = format.includes(",") ? addThousandSeparators(magnitude) : magnitude;
-      const withSymbol = "$" + grouped;
-      return value < 0 ? "-" + withSymbol : withSymbol;
-    }
-
-    // Handle percentage
-    if (format.includes("%")) {
-      const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
-      return (value * 100).toFixed(decimals >= 0 ? decimals : 2) + "%";
-    }
-
-    // Handle comma separator
-    if (format.includes(",")) {
-      const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
-      const grouped = addThousandSeparators(Math.abs(value).toFixed(decimals >= 0 ? decimals : 0));
-      return value < 0 ? "-" + grouped : grouped;
-    }
-
-    // Handle decimal places
-    const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
-    if (decimals >= 0) {
-      return value.toFixed(decimals);
-    }
-
-    return value.toString();
+    const excelCode = excelCodeDisplay(value, format);
+    if (excelCode !== null) return excelCode;
+    return ownReading(value, withoutSilentBrackets(format));
   } catch (error) {
     console.error("Format error:", error);
     return value.toString();
   }
+}
+
+/** The display's own reading of a code: a few fixed shapes, each with its own defaults. */
+function ownReading(value: number, format: string): string {
+  // Check if it's a date format
+  if (isDateFormat(format)) {
+    return formatExcelDate(value, format);
+  }
+
+  // Handle currency formats
+  if (format.includes("$")) {
+    const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
+    const magnitude = Math.abs(value).toFixed(decimals >= 0 ? decimals : 0);
+    const grouped = format.includes(",") ? addThousandSeparators(magnitude) : magnitude;
+    const withSymbol = "$" + grouped;
+    return value < 0 ? "-" + withSymbol : withSymbol;
+  }
+
+  // Handle percentage
+  if (format.includes("%")) {
+    const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
+    return (value * 100).toFixed(decimals >= 0 ? decimals : 2) + "%";
+  }
+
+  // Handle comma separator
+  if (format.includes(",")) {
+    const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
+    const grouped = addThousandSeparators(Math.abs(value).toFixed(decimals >= 0 ? decimals : 0));
+    return value < 0 ? "-" + grouped : grouped;
+  }
+
+  // Handle decimal places
+  const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
+  if (decimals >= 0) {
+    return value.toFixed(decimals);
+  }
+
+  return value.toString();
 }

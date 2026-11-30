@@ -5,7 +5,8 @@
  * display values: the two disagree on defaults — Excel's `TEXT(0.5,"0%")` is
  * `"50%"`, while a cell carrying the format `0%` has always displayed
  * `"50.00%"` — so sharing the whole path would move every formatted cell in
- * every stored workbook. Only the digit-grouping primitive is shared.
+ * every stored workbook. The display reads a code through here only when it has
+ * sections, colours or literal text, which its own reading never handled.
  */
 
 import {
