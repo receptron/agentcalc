@@ -84,8 +84,8 @@ describe("TEXT date codes — what is not a date code", () => {
     assert.deepEqual(readBeside("", formulas), ["$1,234.50 USD", "2.00 d"]);
   });
 
-  it("declines elapsed time and locale codes rather than guessing", () => {
-    ["[h]:mm", "[$-409]yyyy-mm-dd"].forEach((pattern) => assert.equal(parseDatePattern(pattern), null, pattern));
+  it("declines a condition, and a locale code not yet quoted by plainCode, rather than guessing", () => {
+    ["[>=1]h:mm", "[$-409]yyyy-mm-dd"].forEach((pattern) => assert.equal(parseDatePattern(pattern), null, pattern));
   });
 
   it("answers #VALUE! for a serial before the first or after the last date, as Excel does", () => {
