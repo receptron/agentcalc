@@ -6,7 +6,7 @@
  */
 
 import type { CellValue, FormulaValue } from "./types";
-import { holdsNumber, parseNumericString } from "./numericCoercion";
+import { holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
 import { parseDate } from "./date-parser";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
@@ -287,13 +287,16 @@ export function toNumber(value: CellValue): number {
   return parseNumericString(String(value)) ?? 0;
 }
 
-/** A value read as a number by a function that takes one: an error is that error, so `=SQRT(#N/A)` is
- *  #N/A rather than the 0 `toNumber` reads it as; anything else as `toNumber` reads it. */
-export const numberOrError = (value: CellValue): number | SpreadsheetError => (isSpreadsheetErrorValue(value) ? value : toNumber(value));
+/** A value read as a number by a function that takes one, as Excel reads it: an error is that error
+ *  (`=SQRT(#N/A)` is #N/A), a logical value 1 or 0, text that is a number that number, and any other
+ *  text #VALUE! (`=ROUND("a",1)`), where `toNumber`, for range reads, makes both of the last 0. */
+export const numberOrError = (value: CellValue): number | SpreadsheetError => toScalarNumber(value);
 
-/** An argument read as a number, as `toNumber` reads it; an error is raised, so the first one, left
- *  to right, is the function's answer and later arguments are not read (`=POWER(#N/A,1/0)` is #N/A). */
+/** An argument read as a number (`numberOrError`); one written empty (`ROUND(1.5,)`) and a blank cell
+ *  are 0. An error is raised, so the first one, left to right, is the function's answer and later
+ *  arguments are not read (`=POWER(#N/A,1/0)` is #N/A). */
 export function numberArgument(arg: string, context: FunctionContext): number {
+  if (arg.trim() === "" || context.isBlankReference?.(arg) === true) return 0;
   const value = numberOrError(context.evaluateFormula(arg));
   if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
   return value;

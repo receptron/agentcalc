@@ -6,7 +6,9 @@
  * meaning the current one (`5-JUL`) — and otherwise as a cell's text is (`dateSerialFromText`).
  */
 
-import { dateSerialFromText } from "./dateText";
+import { dateArgument, dateSerialFromText } from "./dateText";
+import type { SpreadsheetError } from "./spreadsheet-errors";
+import type { CellValue } from "./types";
 import { dateToSerial, MONTH_NAMES_FULL, MONTH_NAMES_SHORT } from "./date-utils";
 
 const SECONDS_PER_MINUTE = 60;
@@ -130,4 +132,21 @@ export function timeValueOf(text: string, reading: DateReading): number | null {
   const time = splitTime(text.trim());
   if (time === null) return null;
   return time.before === "" || dateOf(time.before, reading) !== null ? time.fraction : null;
+}
+
+/** A date and time written as text, as one serial: a time alone (`12:45`), or after a date
+ *  (`7/18/2011 7:45`); null when `text` holds no time, or what stands before it is no date. */
+export function dateTimeValueOf(text: string, reading: DateReading): number | null {
+  const time = timeValueOf(text, reading);
+  return time === null ? null : (dateValueOf(text, reading) ?? 0) + time;
+}
+
+/** How dates are read now: day-first or not, and the year a date written without one falls in. */
+export const readingNow = (preferDDMMYYYY = false, now: Date = new Date()): DateReading => ({ preferDDMMYYYY, currentYear: now.getFullYear() });
+
+/** A date or time function's argument: a date written as text is that date, a date and time or a
+ *  time alone is that serial, and anything else reads as a number does (#VALUE! for other text). */
+export function dateTimeArgument(value: CellValue, reading: DateReading): number | SpreadsheetError {
+  if (typeof value !== "string") return dateArgument(value, reading.preferDDMMYYYY);
+  return dateSerialFromText(value, reading.preferDDMMYYYY) ?? dateTimeValueOf(value, reading) ?? dateArgument(value, reading.preferDDMMYYYY);
 }
