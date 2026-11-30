@@ -45,7 +45,8 @@ const probabilityHandler: FunctionHandler = (args, context) => {
   if (!("ys" in pairs)) return pairs;
   const lower = scalarArg(args, context, 2);
   if (typeof lower !== "number") return lower;
-  const upper = args.length > 3 ? scalarArg(args, context, 3) : lower;
+  // A left-out upper limit is the lower one; one written empty is 0, as Excel reads it.
+  const upper = isGiven(args, 3) ? scalarArg(args, context, 3) : args.length > 3 ? 0 : lower;
   return typeof upper === "number" ? probability(pairs, lower, upper) : upper;
 };
 

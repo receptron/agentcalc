@@ -37,6 +37,9 @@ describe("an empty argument where Excel reads 0 or FALSE", () => {
     assert.equal(formulaValue("=ROUND(1.5,)"), 2);
     assert.equal(formulaValue('=LEFT("abc",)'), "");
     assert.equal(formulaValue("=AND(TRUE,)"), false);
+    // PROB reads its bounds in either order, as LibreOffice does, so an upper of 0 spans 0 to 1.
+    assert.equal(formulaValue("=PROB({1,2},{0.5,0.5},2,)"), formulaValue("=PROB({1,2},{0.5,0.5},2,0)"));
+    assert.equal(formulaValue("=PROB({1,2},{0.5,0.5},2)"), 0.5);
   });
 
   it("is 0 when a function answers with it", () => {
