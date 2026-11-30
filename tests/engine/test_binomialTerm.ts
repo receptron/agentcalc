@@ -12,6 +12,7 @@ import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const RELATIVE = 1e-13;
+const SMALLEST_NORMAL = 2.2250738585072014e-308;
 
 function assertClose(actual: number, expected: number, label: string): void {
   const error = expected === 0 ? Math.abs(actual) : Math.abs(actual - expected) / Math.abs(expected);
@@ -102,9 +103,11 @@ describe(`generated binomial terms (seed ${baseSeed})`, () => {
       const x = Math.floor(random() * n);
       const label = `seed ${baseSeed}: x=${x} n=${n} p=${p}`;
       const term = binomialTerm(x, n, p, 1 - p);
-      if (term === 0) return;
+      const next = binomialTerm(x + 1, n, p, 1 - p);
+      // A subnormal keeps fewer digits than a double carries, so it is no measure of the term's accuracy.
+      if (Math.min(term, next) < SMALLEST_NORMAL) return;
       assertCloseInLogs(binomialTerm(n - x, n, 1 - p, p), term, `${label} symmetry`);
-      assertCloseInLogs(binomialTerm(x + 1, n, p, 1 - p), (term * ((n - x) * p)) / ((x + 1) * (1 - p)), `${label} step`);
+      assertCloseInLogs(next, (term * ((n - x) * p)) / ((x + 1) * (1 - p)), `${label} step`);
     });
   });
 });
