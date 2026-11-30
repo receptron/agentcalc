@@ -11,9 +11,9 @@
  */
 
 import type { SpreadsheetCell } from "./types.js";
-import { FUNCTION_NAME_SOURCE, isCallableName } from "./registry.js";
+import { FUNCTION_NAME_SOURCE, functionRegistry } from "./registry.js";
 import { dateSerialFromText } from "./dateText.js";
-// Registers the functions, so isCallableName knows LOG10 before any sheet is calculated.
+// Registers the functions, so typed text knows LOG10 before any sheet is calculated.
 import "./functions/index.js";
 
 /** Inputs to the cell builder. Mirrors the mini editor refs in the
@@ -35,9 +35,12 @@ export interface MiniEditorInput {
 // formulas. Unanchored would match "abc FOO(" inside ordinary text.
 const FORMULA_FUNCTION_CALL = new RegExp(`^[-+]?\\s*(${FUNCTION_NAME_SOURCE})\\s*\\(`, "i");
 
+// Typed text is guessed a call only by a letters-only or known name: "B12(x)" may be a product code.
+const LETTERS_ONLY_NAME = /^[A-Z]+(?:\.[A-Z]+)*$/i;
+
 const startsWithFunctionCall = (input: string): boolean => {
   const name = input.match(FORMULA_FUNCTION_CALL)?.[1];
-  return name !== undefined && isCallableName(name);
+  return name !== undefined && (LETTERS_ONLY_NAME.test(name) || functionRegistry.hasFunction(name));
 };
 
 // `A1 + B2` style — cell reference next to an arithmetic operator.
