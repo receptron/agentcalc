@@ -10,6 +10,10 @@ const COLOUR_NAMES = new Set(["black", "blue", "cyan", "green", "magenta", "red"
 const PALETTE_COLOUR = /^color(\d+)$/i;
 const PALETTE_SIZE = 56;
 export const GENERAL = "General";
+// A condition, `[>=1000]`: it chooses a section and writes nothing (see chooseSection).
+const CONDITION = /^(<=|>=|<>|<|>|=)\s*([+-]?(?:\d+\.?\d*|\.\d+))$/;
+const CONDITIONED_SECTIONS = 2;
+const DEFAULT_AFTER_CONDITIONS = 2;
 // Each literal stands in the code as one private-use character, so the numeric parser never
 // reads a `0`, `#`, `%` or `,` written inside quotes as a placeholder, and the literal is put back after.
 const LITERAL_MARK_BASE = 0xe000;
@@ -28,6 +32,7 @@ interface CodeToken {
  *  (`[$-409]` names a locale only; a quoted `"$"` is the symbol without its quotes); null for any
  *  other bracket (a condition, elapsed time). */
 function bracketText(content: string): string | null {
+  if (CONDITION.test(content)) return "";
   if (content.startsWith("$")) return (content.slice(1).split("-")[0] ?? "").replaceAll('"', "");
   if (COLOUR_NAMES.has(content.toLowerCase())) return "";
   const palette = PALETTE_COLOUR.exec(content);
@@ -136,9 +141,45 @@ export function withoutSilentBrackets(code: string): string {
     .join("");
 }
 
+type Condition = (value: number) => boolean;
+
+const COMPARISONS: Record<string, (value: number, bound: number) => boolean> = {
+  "<": (value, bound) => value < bound,
+  "<=": (value, bound) => value <= bound,
+  ">": (value, bound) => value > bound,
+  ">=": (value, bound) => value >= bound,
+  "=": (value, bound) => value === bound,
+  "<>": (value, bound) => value !== bound,
+};
+
+/** The condition a section is written with (`[>=1000]0.0,"K"`), or undefined. */
+export function sectionCondition(section: string): Condition | undefined {
+  const content = tokensOf(section)
+    .filter((token) => token.isLiteral && token.source.startsWith("["))
+    .map((token) => token.source.slice(1, -1))
+    .find((inner) => CONDITION.test(inner));
+  const [, operator = "", bound = ""] = content === undefined ? [] : (CONDITION.exec(content) ?? []);
+  const compare = COMPARISONS[operator];
+  return compare === undefined ? undefined : (value) => compare(value, Number(bound));
+}
+
+/** The section conditions choose: the first of the first two whose condition holds, else the first
+ *  section with no condition, the third included. Null for a negative number, whose minus sign
+ *  Microsoft does not document under conditions, and when no section is left. */
+function chooseByCondition(value: number, sections: string[], conditions: (Condition | undefined)[]): ChosenSection | null {
+  if (value < 0) return null;
+  const held = conditions.findIndex((condition) => condition?.(value) === true);
+  const rest = sections.findIndex((_, index) => index >= DEFAULT_AFTER_CONDITIONS || conditions[index] === undefined);
+  const index = held !== -1 ? held : rest;
+  const code = sections[index];
+  return code === undefined ? null : { code, value, showsSign: true };
+}
+
 /** The section Excel formats `value` with, and the value it formats there; null past four sections. */
 export function chooseSection(value: number, sections: string[]): ChosenSection | null {
   if (sections.length > MAX_SECTIONS) return null;
+  const conditions = sections.slice(0, CONDITIONED_SECTIONS).map(sectionCondition);
+  if (conditions.some((condition) => condition !== undefined)) return chooseByCondition(value, sections, conditions);
   const [positive = "", negative, zero] = sections;
   if (value < 0 && negative !== undefined) return { code: negative, value: -value, showsSign: false };
   if (value === 0 && zero !== undefined) return { code: zero, value, showsSign: false };
