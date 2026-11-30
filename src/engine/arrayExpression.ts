@@ -26,7 +26,8 @@ export interface ArrayOperand {
  *  whether the function may answer a table. */
 export interface CallNames {
   isCall: (name: string) => boolean;
-  answersTable: (name: string) => boolean;
+  /** Whether the call `call` (its whole text, `NAME(...)`) to `name` may answer a table. */
+  answersTable: (name: string, call: string) => boolean;
 }
 
 const CALL_START = /^([A-Z][A-Z0-9]*(?:\.[A-Z0-9]+)*)\(/i;
@@ -81,9 +82,18 @@ function operandAt(text: string, start: number, names: CallNames): ArrayOperand 
   const name = CALL_START.exec(text.slice(start))?.[1];
   if (name !== undefined && names.isCall(name)) {
     const end = endOfBracket(text, start + name.length, "(", ")");
-    return names.answersTable(name) ? { kind: "call", start, end, text: "" } : end;
+    return names.answersTable(name, text.slice(start, end)) ? { kind: "call", start, end, text: "" } : end;
   }
   return start + (WORD.exec(text.slice(start))?.[0].length ?? 1);
+}
+
+/** The array operands in the arguments of `call` (a whole `NAME(...)`), at their places in `call`:
+ *  what a function that takes one value in each argument is evaluated element by element over. */
+export function argumentArrayOperands(call: string, names: CallNames): ArrayOperand[] {
+  const open = call.indexOf("(");
+  const close = call.lastIndexOf(")");
+  if (open === -1 || close < open) return [];
+  return arrayOperands(call.slice(open + 1, close), names).map((operand) => ({ ...operand, start: operand.start + open + 1, end: operand.end + open + 1 }));
 }
 
 /** Every array operand of `formula` that stands outside all calls' arguments, in source order. */

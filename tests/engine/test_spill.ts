@@ -301,9 +301,19 @@ describe("a range written as the whole formula spills its cells", () => {
 });
 
 describe("a table where one value is needed", () => {
-  it("is #VALUE!, a 1×1 table its only cell", () => {
-    const { data } = calculate([[cell("=ABS(TEST.GRID(2,2))"), cell("=TEST.GRID(1,1)*5"), cell("=IF(TRUE,TEST.GRID(2,1),0)")]]);
-    assert.deepEqual(data[0], ["#VALUE!", 55, "#VALUE!"]);
+  // A function that takes one value is evaluated element by element over a table there (#291).
+  it("answers element by element, a 1×1 table its only cell", () => {
+    assert.deepEqual(calculate([[cell("=ABS(TEST.GRID(2,2))")]]).data, [
+      [11, 12],
+      [21, 22],
+    ]);
+    assert.deepEqual(calculate([[cell("=TEST.GRID(1,1)*5")]]).data, [[55]]);
+    assert.deepEqual(calculate([[cell("=IF(TRUE,TEST.GRID(2,1),0)")]]).data, [[11], [21]]);
+  });
+
+  it("is #SPILL! when the answer has no room", () => {
+    const { data } = calculate([[cell("=ABS(TEST.GRID(2,2))"), cell("x")]]);
+    assert.equal(data[0]?.[0], "#SPILL!");
   });
 
   it("is #VALUE! from a function that does not say it may answer a table", () => {
