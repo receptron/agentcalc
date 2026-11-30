@@ -3,11 +3,10 @@
  * COVARIANCE.S/.P. The rules live in regression-math.ts; this file reads the arguments.
  */
 
-import { blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { flagArgument, blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { collectArgumentValues } from "./statistical";
 import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
-import { coerceToBoolean } from "../coerce-boolean";
 import { trendOverTable } from "./linest";
 import { holdsNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -31,9 +30,7 @@ function singleNewX(arg: string, context: FunctionContext): number | Spreadsheet
 /** TREND's const: TRUE unless given; an error passes through. */
 function withConstantArg(args: string[], context: FunctionContext): boolean | SpreadsheetError {
   const arg = args[3]?.trim();
-  if (!arg) return true;
-  const value = context.evaluateFormula(arg);
-  return isSpreadsheetErrorValue(value) ? value : coerceToBoolean(value);
+  return arg ? flagArgument(arg, context) : true;
 }
 
 /** TREND at one new x. */

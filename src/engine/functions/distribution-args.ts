@@ -3,10 +3,9 @@
  * of freedom truncated as Excel truncates them.
  */
 
-import { requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { coerceToBoolean } from "../coerce-boolean";
+import { flagArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { toScalarNumber } from "../numericCoercion";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { type SpreadsheetError } from "../spreadsheet-errors";
 
 type Result = number | SpreadsheetError;
 
@@ -17,8 +16,7 @@ export const numberArg = (args: string[], context: FunctionContext, index: numbe
 /** The argument at `index` read as Excel's truthiness, or the error it evaluated to: coerced
  *  first, an error cell would read as TRUE and the formula answer as if it were fine. */
 export function booleanArg(args: string[], context: FunctionContext, index: number): boolean | SpreadsheetError {
-  const value = context.evaluateFormula(requiredArg(context, args, index));
-  return isSpreadsheetErrorValue(value) ? value : coerceToBoolean(value);
+  return flagArgument(requiredArg(context, args, index), context);
 }
 
 /** The arguments as numbers, or the first error among them, in argument order. */

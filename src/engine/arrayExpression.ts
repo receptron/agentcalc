@@ -89,11 +89,32 @@ function operandAt(text: string, start: number, names: CallNames): ArrayOperand 
 
 /** The array operands in the arguments of `call` (a whole `NAME(...)`), at their places in `call`:
  *  what a function that takes one value in each argument is evaluated element by element over. */
-export function argumentArrayOperands(call: string, names: CallNames): ArrayOperand[] {
+export function argumentArrayOperands(call: string, names: CallNames, positions?: readonly number[]): ArrayOperand[] {
   const open = call.indexOf("(");
   const close = call.lastIndexOf(")");
   if (open === -1 || close < open) return [];
-  return arrayOperands(call.slice(open + 1, close), names).map((operand) => ({ ...operand, start: operand.start + open + 1, end: operand.end + open + 1 }));
+  const inner = call.slice(open + 1, close);
+  const commas = topLevelCommas(inner);
+  const inPosition = (start: number): boolean => positions === undefined || positions.includes(commas.filter((comma) => comma < start).length);
+  return arrayOperands(inner, names)
+    .filter((operand) => inPosition(operand.start))
+    .map((operand) => ({ ...operand, start: operand.start + open + 1, end: operand.end + open + 1 }));
+}
+
+/** Where the commas that separate a call's arguments stand in `inner`, its argument text: outside
+ *  string literals and outside nested brackets and array constants. */
+function topLevelCommas(inner: string): number[] {
+  const state = { depth: 0, index: 0 };
+  const commas: number[] = [];
+  while (state.index < inner.length) {
+    const char = inner[state.index] ?? "";
+    if (char === '"' || char === "'") state.index = endOfLiteral(inner, state.index) - 1;
+    else if (char === "(" || char === "{") state.depth += 1;
+    else if (char === ")" || char === "}") state.depth -= 1;
+    else if (char === "," && state.depth === 0) commas.push(state.index);
+    state.index += 1;
+  }
+  return commas;
 }
 
 /** Every array operand of `formula` that stands outside all calls' arguments, in source order. */

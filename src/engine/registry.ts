@@ -5,13 +5,14 @@
  * allowing modular organization and easy extension of formula capabilities.
  */
 
+import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
 import { holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
 import { parseDate } from "./date-parser";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
-import { argumentArrayOperands, arrayOperands, type CallNames } from "./arrayExpression";
+import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
 import type { ErrorElements } from "./arrayEvaluation";
 export type { CellValue };
 export type CellGetter = (ref: string) => CellValue;
@@ -183,10 +184,22 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ISLOGICAL",
   "ISEVEN",
   "ISODD",
+  "ADDRESS",
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */
 export const isElementwise = (name: string): boolean => ELEMENTWISE_FUNCTIONS.has(name.toUpperCase());
+
+// Functions that take one value in some arguments only (by position from 0): evaluated element by
+// element over an array there, while the others read their ranges as ranges (`LOOKUP(A1:A3, B:B, C:C)`).
+const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0] };
+
+/** The array operands a call to `name` is evaluated element by element over (none for most functions). */
+export function liftedOperands(name: string, call: string): ArrayOperand[] {
+  if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
+  const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
+  return positions === undefined ? [] : argumentArrayOperands(call, CALL_NAMES, positions);
+}
 
 // Of those, the ones that answer about an error rather than with it, so an error element must reach
 // them; any other function's element that is an error is that error.
@@ -263,7 +276,7 @@ export const CALL_NAMES: CallNames = {
   isCall: (name) => isCallableName(name),
   answersTable: (name, call) => {
     const definition = functionRegistry.get(name);
-    return definition?.spills === true || (isElementwise(name) && argumentArrayOperands(call, CALL_NAMES).length > 0);
+    return definition?.spills === true || liftedOperands(name, call).length > 0;
   },
 };
 
@@ -310,6 +323,10 @@ export function numberArgument(arg: string, context: FunctionContext): number {
   return value;
 }
 
+/** An argument read as a flag (`flagOf`): one written empty and a blank cell are FALSE. */
+export const flagArgument = (arg: string, context: FunctionContext): boolean | SpreadsheetError =>
+  flagOf(arg.trim() === "" || context.isBlankReference?.(arg) === true ? null : context.evaluateFormula(arg));
+
 /** A value as text, as Excel writes it: a logical value is TRUE or FALSE. */
 export function toString(value: CellValue): string {
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
@@ -325,7 +342,8 @@ const escapeRegExpChar = (char: string): string => (REGEXP_METACHARACTERS.test(c
 // the single-character branch and stands for itself.
 const CRITERIA_TOKEN = /~([\s\S])|[\s\S]/g;
 
-const criteriaRegexSource = (pattern: string): string =>
+/** A wildcard pattern (`*`, `?`, `~` escaping the next character) as a regular expression's source. */
+export const criteriaRegexSource = (pattern: string): string =>
   pattern.replace(CRITERIA_TOKEN, (token, escaped: string | undefined) => {
     if (escaped !== undefined) return escapeRegExpChar(escaped);
     if (token === "*") return ".*";

@@ -15,6 +15,7 @@ import {
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
 import { approximateMatchIndex, isApproximateMatch, isNearerOnSide } from "./lookup-math";
+import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { referenceBounds } from "./reference-math";
@@ -323,6 +324,38 @@ functionRegistry.register({
   maxArgs: 4,
   description: "Looks for a value in the top row of a table, and then returns a value in the same column from a row you specify",
   examples: ['HLOOKUP("Axles", A1:C10, 2, TRUE)'],
+  category: "Lookup & Reference",
+});
+
+/** A LOOKUP vector or array as rows: a range read as the other lookups read it (a blank cell is 0),
+ *  a table answer as its cells, anything else as its one value. */
+function lookupGrid(arg: string, context: FunctionContext): CellValue[][] {
+  const bounds = parseRangeBounds(arg);
+  if (bounds && !answersTable(arg)) {
+    const width = Math.abs(bounds.endCol - bounds.startCol) + 1;
+    const cells = rawRangeReader(context)(arg);
+    return Array.from({ length: Math.ceil(cells.length / width) }, (_, row) => cells.slice(row * width, (row + 1) * width));
+  }
+  return context.getRangeGrid?.(arg) ?? [[context.evaluateFormula(arg)]];
+}
+
+/** LOOKUP(lookup_value, lookup_vector, [result_vector]) or LOOKUP(lookup_value, array). */
+const lookupHandler: FunctionHandler = (args, context) => {
+  const target = context.evaluateFormula(requiredArg(context, args, 0));
+  if (isSpreadsheetErrorValue(target)) return target;
+  const gridOf = (index: number): CellValue[][] => lookupGrid(requiredArg(context, args, index), context);
+  const searchedGrid = gridOf(1);
+  const vectors = args.length === 3 ? { searched: vectorCells(searchedGrid), answers: vectorCells(gridOf(2)) } : arrayFormVectors(searchedGrid);
+  return lookupAnswer(target, vectors);
+};
+
+functionRegistry.register({
+  name: "LOOKUP",
+  handler: lookupHandler,
+  minArgs: 2,
+  maxArgs: 3,
+  description: "Finds the largest value not past a value in a sorted row or column, and answers from another at the same position",
+  examples: ["LOOKUP(2.5, A1:A10, C1:C10)", 'LOOKUP(2, 1/(B1:B10="x"), C1:C10)'],
   category: "Lookup & Reference",
 });
 
