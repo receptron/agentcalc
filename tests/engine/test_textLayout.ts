@@ -25,7 +25,7 @@ describe("layout literals", () => {
   });
 
   it("leaves any other bracket, and one never closed, as code", () => {
-    assert.equal(maskLiterals("[>=100]").literals.length, 0);
+    assert.equal(maskLiterals("[d]").literals.length, 0);
     assert.equal(maskLiterals("[h]").literals.length, 0);
     assert.equal(maskLiterals("[Color0]").literals.length, 0);
     assert.equal(maskLiterals("[Color57]").literals.length, 0);
