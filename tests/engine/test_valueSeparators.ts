@@ -20,6 +20,8 @@ describe("VALUE separators and currency", () => {
     assert.equal(parseValueText("$-5"), -5);
     assert.equal(parseValueText("1,234%"), 12.34);
     assert.equal(parseValueText(" 12 "), 12);
+    assert.equal(parseValueText("1,234e3"), 1234000);
+    assert.equal(parseValueText("1,234.5e2"), 123450);
   });
 
   it("is #VALUE! for a comma out of place or a currency sign anywhere but the start", () => {
