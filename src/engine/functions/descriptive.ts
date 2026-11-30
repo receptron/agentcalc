@@ -8,6 +8,8 @@ import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionCont
 import { toScalarNumber } from "../numericCoercion";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { sampleVariance } from "./statistical-math";
+import { populationVariance } from "./analysis-math";
 import { collectArgumentValues, collectNumbersOrError, overNumbers } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
 import {
@@ -87,6 +89,13 @@ const overValuesCountingText =
 
 const averageA = (values: number[]): CellValue => (values.length === 0 ? DIV_ZERO_ERROR : values.reduce((sum, value) => sum + value, 0) / values.length);
 
+/** A spread over the values the A functions count, as its square root when `asDeviation`. */
+const spreadCountingText = (variance: (values: number[]) => number | SpreadsheetError, asDeviation: boolean): FunctionHandler =>
+  overValuesCountingText((values) => {
+    const spread = variance(values);
+    return asDeviation && typeof spread === "number" ? Math.sqrt(spread) : spread;
+  });
+
 interface DescriptiveFunction {
   name: string;
   handler: FunctionHandler;
@@ -95,6 +104,22 @@ interface DescriptiveFunction {
   description: string;
   examples: string[];
 }
+
+const SPREADS: [string, (values: number[]) => number | SpreadsheetError, boolean, string][] = [
+  ["VARA", sampleVariance, false, "Returns the sample variance, counting text as 0 and TRUE as 1"],
+  ["VARPA", populationVariance, false, "Returns the population variance, counting text as 0 and TRUE as 1"],
+  ["STDEVA", sampleVariance, true, "Returns the sample standard deviation, counting text as 0 and TRUE as 1"],
+  ["STDEVPA", populationVariance, true, "Returns the population standard deviation, counting text as 0 and TRUE as 1"],
+];
+
+const SPREAD_COUNTING_TEXT: DescriptiveFunction[] = SPREADS.map(([name, variance, asDeviation, description]) => ({
+  name,
+  handler: spreadCountingText(variance, asDeviation),
+  minArgs: 1,
+  maxArgs: MAX_AGGREGATE_ARGS,
+  description,
+  examples: [`${name}(A2:A100)`],
+}));
 
 const DESCRIPTIVE_FUNCTIONS: DescriptiveFunction[] = [
   {
@@ -201,6 +226,7 @@ const DESCRIPTIVE_FUNCTIONS: DescriptiveFunction[] = [
     description: "Returns the smallest value, counting text as 0 and TRUE as 1",
     examples: ["MINA(A2:A100)"],
   },
+  ...SPREAD_COUNTING_TEXT,
   {
     name: "SPEARMAN",
     handler: pairedHandler(spearman),
