@@ -2,7 +2,7 @@
  * Text Functions
  */
 
-import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
+import { criteriaRegexSource, functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
@@ -174,14 +174,22 @@ const replaceHandler: FunctionHandler = (args, context) => {
   return oldText.substring(0, startPos) + newText + oldText.substring(startPos + numChars);
 };
 
-// FIND and SEARCH share everything but case sensitivity: same 0-based start,
-// same #VALUE! on no match, same 1-based result. SEARCH folds case first.
+/** Where `find` first stands in `within` at or after the 0-based `start`, 1-based. FIND compares
+ *  literally and with case; SEARCH ignores case and reads `?`, `*` and `~` as wildcards, as Microsoft's
+ *  SEARCH page says. A start before the text or past its end, or no match, is #VALUE!; an empty
+ *  `find` matches at the start. */
 export const locateSubstring = (find: string, within: string, start: number, options: { caseInsensitive: boolean }): number | SpreadsheetError => {
-  const needle = options.caseInsensitive ? find.toLowerCase() : find;
-  const haystack = options.caseInsensitive ? within.toLowerCase() : within;
-  const index = haystack.indexOf(needle, start);
-  return index === -1 ? VALUE_ERROR : index + 1; // 1-indexed position
+  if (start < 0 || (start > 0 && start >= within.length)) return VALUE_ERROR;
+  const index = options.caseInsensitive ? wildcardIndex(find, within, start) : within.indexOf(find, start);
+  return index === -1 ? VALUE_ERROR : index + 1;
 };
+
+/** The first index at or after `start` where the wildcard pattern `find` matches, ignoring case, or -1. */
+function wildcardIndex(find: string, within: string, start: number): number {
+  const pattern = new RegExp(criteriaRegexSource(find), "gisu");
+  pattern.lastIndex = start;
+  return pattern.exec(within)?.index ?? -1;
+}
 
 // FIND and SEARCH differ only in whether case is ignored.
 const makeLocateHandler =
@@ -189,7 +197,7 @@ const makeLocateHandler =
   (args, context) => {
     const findText = textArg(context, args, 0);
     const withinText = textArg(context, args, 1);
-    const startPos = args.length === 3 ? numberOf(context, args, 2) - 1 : 0;
+    const startPos = args.length === 3 ? Math.trunc(numberOf(context, args, 2)) - 1 : 0;
 
     return locateSubstring(findText, withinText, startPos, { caseInsensitive });
   };

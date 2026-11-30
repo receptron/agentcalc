@@ -317,7 +317,8 @@ const escapeRegExpChar = (char: string): string => (REGEXP_METACHARACTERS.test(c
 // the single-character branch and stands for itself.
 const CRITERIA_TOKEN = /~([\s\S])|[\s\S]/g;
 
-const criteriaRegexSource = (pattern: string): string =>
+/** A wildcard pattern (`*`, `?`, `~` escaping the next character) as a regular expression's source. */
+export const criteriaRegexSource = (pattern: string): string =>
   pattern.replace(CRITERIA_TOKEN, (token, escaped: string | undefined) => {
     if (escaped !== undefined) return escapeRegExpChar(escaped);
     if (token === "*") return ".*";
