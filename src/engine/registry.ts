@@ -9,6 +9,7 @@ import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
 import { holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
 import { parseDate } from "./date-parser";
+import { compareText } from "./textCollation";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
@@ -220,6 +221,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ARABIC",
   "BASE",
   "DECIMAL",
+  "COMBINA",
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */
@@ -227,7 +229,7 @@ export const isElementwise = (name: string): boolean => ELEMENTWISE_FUNCTIONS.ha
 
 // Functions that take one value in some arguments only (by position from 0): evaluated element by
 // element over an array there, while the others read their ranges as ranges (`LOOKUP(A1:A3, B:B, C:C)`).
-const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0] };
+const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0], SERIESSUM: [0, 1, 2] };
 
 // IF, IFERROR and IFNA choose one of their arguments by the first. An array there makes them answer
 // element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value there makes
@@ -435,18 +437,18 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false): (value:
     // `=` / `<>` compare like the bare criteria does — case-insensitive text
     // with wildcards, or the number. `<>` is exactly its negation.
     const equals = matchesTextOrNumber(value, preferDDMMYYYY);
-    // An ordering compares numbers only: Excel's `"<2"` matches neither a blank nor text,
-    // which toNumber would both read as 0.
-    const ordered = (test: (n: number) => boolean) => (v: CellValue) => holdsNumber(v) && test(toNumber(v));
+    // An ordering against a number compares numbers only: Excel's `"<2"` matches neither a blank
+    // nor text, which toNumber would both read as 0. Against text it orders text cells, as `<` does.
+    const ordered = isNaN(numValue) ? orderedText(value) : orderedNumber(numValue);
     switch (op) {
       case ">":
-        return ordered((n) => n > numValue);
+        return ordered((order) => order > 0);
       case ">=":
-        return ordered((n) => n >= numValue);
+        return ordered((order) => order >= 0);
       case "<":
-        return ordered((n) => n < numValue);
+        return ordered((order) => order < 0);
       case "<=":
-        return ordered((n) => n <= numValue);
+        return ordered((order) => order <= 0);
       case "=":
       case "==":
         return equals;
@@ -460,6 +462,26 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false): (value:
 
   return matchesTextOrNumber(criteria, preferDDMMYYYY);
 }
+
+type OrderedMatcher = (test: (order: number) => boolean) => (value: CellValue) => boolean;
+
+/** Matchers of the numbers that sort against `criteriaNumber` as `test` asks. */
+const orderedNumber =
+  (criteriaNumber: number): OrderedMatcher =>
+  (test) =>
+  (value) =>
+    holdsNumber(value) && test(toNumber(value) - criteriaNumber);
+
+/** Matchers of the text cells that sort against `criteriaText` as `test` asks, case-insensitively. */
+// Text that begins with another operator (`">="` read as `>` then `=`) or names a logical value is
+// left matching nothing, as before: how Excel orders against those is not settled.
+const UNSETTLED_TEXT = /^(?:[<>=!]|true$|false$)/i;
+
+const orderedText =
+  (criteriaText: string): OrderedMatcher =>
+  (test) =>
+  (value) =>
+    !UNSETTLED_TEXT.test(criteriaText) && typeof value === "string" && value !== "" && test(compareText(value, criteriaText));
 
 /** The number a criteria compares against: a date's serial (cells hold dates as serials), else
  *  the number the text holds, read the way a cell's is (`"5%"` is 0.05, `"1,200"` is 1200). */
