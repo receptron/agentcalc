@@ -23,7 +23,7 @@ const writtenBindings = (pairs: string[]): Binding[] =>
 /** Whether `text` is a LET call whose calculation, its names written out, is neither a reference nor
  *  a table (`answersTable`): `LET(x,"a",x)` is the text "a"; `LET(x,A1,x)` and `LET(x,{"a"},x)` are not. */
 export function letAnswersOneValue(text: string, answersTable: (written: string) => boolean): boolean {
-  const inner = LET_CALL.exec(text)?.[1];
+  const inner = LET_CALL.exec(stripOuterParens(text))?.[1];
   if (inner === undefined || closesBeforeEnd(inner)) return false;
   const args = parseFunctionArgs(inner);
   if (args.length < 3 || args.length % 2 === 0) return false;

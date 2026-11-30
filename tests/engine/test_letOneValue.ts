@@ -42,6 +42,7 @@ describe("AND / OR / XOR", () => {
     assert.equal(valueBelow(ROWS, '=OR(LET(x,"hello",x),FALSE)'), "#VALUE!");
     assert.equal(valueBelow(ROWS, '=XOR(LET(x,"hello",x),TRUE)'), "#VALUE!");
     assert.equal(valueBelow(ROWS, '=AND(LET(x,"a",LET(x,"hello",x)),TRUE)'), "#VALUE!");
+    assert.equal(valueBelow(ROWS, '=AND((LET(x,"hello",x)),TRUE)'), "#VALUE!");
   });
 
   it("skip the text of a reference or a table, from a LET or not", () => {
