@@ -54,7 +54,15 @@ function parseRangeEndpoints(body: string): { start: { col: number; rowNumber: n
   if (startToken === undefined || endToken === undefined || extra.length > 0) return null;
   const start = parseA1Token(startToken);
   const end = parseA1Token(endToken);
-  return start && end ? { start, end } : null;
+  return start && end ? topLeftFirst(start, end) : null;
+}
+
+/** The rectangle between two corners, whichever was written first (`C1:A1` is `A1:C1`), as Excel reads it. */
+function topLeftFirst(first: { col: number; rowNumber: number }, second: { col: number; rowNumber: number }) {
+  return {
+    start: { col: Math.min(first.col, second.col), rowNumber: Math.min(first.rowNumber, second.rowNumber) },
+    end: { col: Math.max(first.col, second.col), rowNumber: Math.max(first.rowNumber, second.rowNumber) },
+  };
 }
 
 // Expand a single range token (`A1:B3`, `$A$1:$C$5`) into every
