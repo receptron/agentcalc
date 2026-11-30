@@ -2,7 +2,9 @@
  * Mathematical Functions
  */
 
-import { functionRegistry, requiredArg, toNumber, type FunctionHandler } from "../registry";
+import { functionRegistry, numberOrError, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { propagatedError } from "../formulaError";
+import type { FormulaValue } from "../types";
 import {
   roundTo,
   roundUpTo,
@@ -19,68 +21,44 @@ import {
 import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 
-const roundHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const digits = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  return roundTo(number, digits);
-};
+/** An argument read as a number, as `toNumber` reads it; an error is raised, so the first one, left
+ *  to right, is the answer and later arguments are not read (`=POWER(#N/A,1/0)` is #N/A). */
+function numberArgument(arg: string, context: FunctionContext): number {
+  const value = numberOrError(context.evaluateFormula(arg));
+  if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
+  return value;
+}
 
-const roundupHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const digits = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  return roundUpTo(number, digits);
-};
+/** A handler over every argument read as a number. */
+const overNumbers =
+  (rule: (numbers: number[]) => FormulaValue): FunctionHandler =>
+  (args, context) =>
+    rule(args.map((arg) => numberArgument(arg, context)));
 
-const rounddownHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const digits = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  return roundDownTo(number, digits);
-};
+const roundHandler = overNumbers(([number = 0, digits = 0]) => roundTo(number, digits));
 
-const floorHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const significance = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  return floorToSignificance(number, significance);
-};
+const roundupHandler = overNumbers(([number = 0, digits = 0]) => roundUpTo(number, digits));
 
-const ceilingHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const significance = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  return ceilingToSignificance(number, significance);
-};
+const rounddownHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(number, digits));
+
+const floorHandler = overNumbers(([number = 0, significance = 0]) => floorToSignificance(number, significance));
+
+const ceilingHandler = overNumbers(([number = 0, significance = 0]) => ceilingToSignificance(number, significance));
 
 const absHandler: FunctionHandler = (args, context) => {
   const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)));
   return isSpreadsheetErrorValue(number) ? number : Math.abs(number);
 };
 
-const powerHandler: FunctionHandler = (args, context) => {
-  const base = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const exponent = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  return power(base, exponent);
-};
+const powerHandler = overNumbers(([base = 0, exponent = 0]) => power(base, exponent));
 
-const sqrtHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  return safeSqrt(number);
-};
+const sqrtHandler = overNumbers(([number = 0]) => safeSqrt(number));
 
-const modHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const divisor = toNumber(context.evaluateFormula(requiredArg(context, args, 1)));
-  return modulo(number, divisor);
-};
+const modHandler = overNumbers(([number = 0, divisor = 0]) => modulo(number, divisor));
 
-const intHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  return Math.floor(number);
-};
+const intHandler = overNumbers(([number = 0]) => Math.floor(number));
 
-const truncHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const digits = args.length === 2 ? toNumber(context.evaluateFormula(requiredArg(context, args, 1))) : 0;
-  return roundDownTo(number, digits);
-};
+const truncHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(number, digits));
 
 const signHandler: FunctionHandler = (args, context) => {
   const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)));
@@ -89,26 +67,13 @@ const signHandler: FunctionHandler = (args, context) => {
 
 const piHandler: FunctionHandler = () => Math.PI;
 
-const expHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  return Math.exp(number);
-};
+const expHandler = overNumbers(([number = 0]) => Math.exp(number));
 
-const lnHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  return safeLog(number);
-};
+const lnHandler = overNumbers(([number = 0]) => safeLog(number));
 
-const logHandler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const base = args.length === 2 ? toNumber(context.evaluateFormula(requiredArg(context, args, 1))) : 10;
-  return logWithBase(number, base);
-};
+const logHandler = overNumbers(([number = 0, base = 10]) => logWithBase(number, base));
 
-const log10Handler: FunctionHandler = (args, context) => {
-  const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  return safeLog10(number);
-};
+const log10Handler = overNumbers(([number = 0]) => safeLog10(number));
 
 // Register all mathematical functions
 functionRegistry.register({

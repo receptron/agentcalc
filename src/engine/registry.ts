@@ -284,6 +284,10 @@ export function toNumber(value: CellValue): number {
   return parseNumericString(String(value)) ?? 0;
 }
 
+/** A value read as a number by a function that takes one: an error is that error, so `=SQRT(#N/A)` is
+ *  #N/A rather than the 0 `toNumber` reads it as; anything else as `toNumber` reads it. */
+export const numberOrError = (value: CellValue): number | SpreadsheetError => (isSpreadsheetErrorValue(value) ? value : toNumber(value));
+
 /** A value as text, as Excel writes it: a logical value is TRUE or FALSE. */
 export function toString(value: CellValue): string {
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
