@@ -81,6 +81,30 @@ describe("LOOKUP", () => {
     assert.equal(valueBelow(ROWS, "=SUM(LOOKUP({1,3},A1:A4,C1:C4))"), 40);
   });
 
+  it("reads a blank cell as 0, as VLOOKUP and MATCH do, in both vectors", () => {
+    assert.equal(
+      valueBelow(
+        [
+          ["", 10],
+          [2, 20],
+          [3, 30],
+        ],
+        "=LOOKUP(1,A1:A3,B1:B3)",
+      ),
+      10,
+    );
+    assert.equal(
+      valueBelow(
+        [
+          [1, ""],
+          [2, 20],
+        ],
+        "=LOOKUP(1,A1:A2,B1:B2)",
+      ),
+      0,
+    );
+  });
+
   it("answers the target's error", () => {
     assert.equal(valueBelow(ROWS, "=LOOKUP(1/0,A1:A4,C1:C4)"), "#DIV/0!");
   });

@@ -327,12 +327,23 @@ functionRegistry.register({
   category: "Lookup & Reference",
 });
 
+/** A LOOKUP vector or array as rows: a range read as the other lookups read it (a blank cell is 0),
+ *  a table answer as its cells, anything else as its one value. */
+function lookupGrid(arg: string, context: FunctionContext): CellValue[][] {
+  const bounds = parseRangeBounds(arg);
+  if (bounds && !answersTable(arg)) {
+    const width = Math.abs(bounds.endCol - bounds.startCol) + 1;
+    const cells = rawRangeReader(context)(arg);
+    return Array.from({ length: Math.ceil(cells.length / width) }, (_, row) => cells.slice(row * width, (row + 1) * width));
+  }
+  return context.getRangeGrid?.(arg) ?? [[context.evaluateFormula(arg)]];
+}
+
 /** LOOKUP(lookup_value, lookup_vector, [result_vector]) or LOOKUP(lookup_value, array). */
 const lookupHandler: FunctionHandler = (args, context) => {
   const target = context.evaluateFormula(requiredArg(context, args, 0));
   if (isSpreadsheetErrorValue(target)) return target;
-  const gridOf = (index: number): CellValue[][] =>
-    context.getRangeGrid?.(requiredArg(context, args, index)) ?? [[context.evaluateFormula(requiredArg(context, args, index))]];
+  const gridOf = (index: number): CellValue[][] => lookupGrid(requiredArg(context, args, index), context);
   const searchedGrid = gridOf(1);
   const vectors = args.length === 3 ? { searched: vectorCells(searchedGrid), answers: vectorCells(gridOf(2)) } : arrayFormVectors(searchedGrid);
   return lookupAnswer(target, vectors);
