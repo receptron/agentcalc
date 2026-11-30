@@ -157,10 +157,6 @@ describe("formatWithPattern — formats it deliberately does not render", () => 
     assert.equal(formatWithPattern(1, "[Purple]0"), null);
   });
 
-  it("declines a fill, which TEXT has no width for", () => {
-    assert.equal(formatWithPattern(1.5, "*-0"), null);
-  });
-
   it("declines a non-finite value", () => {
     assert.equal(formatWithPattern(NaN, "0.00"), null);
     assert.equal(formatWithPattern(Infinity, "0.00"), null);
@@ -209,7 +205,7 @@ describe("TEXT — end to end through SpreadsheetEngine", () => {
   });
 
   it("returns the value's own text for a format code it does not render", () => {
-    assert.equal(evalFormula('TEXT(1234.5,"*-0")'), "1234.5");
+    assert.equal(evalFormula('TEXT(1234.5,"[Purple]0")'), "1234.5");
   });
 
   it("passes non-numeric input through unchanged", () => {

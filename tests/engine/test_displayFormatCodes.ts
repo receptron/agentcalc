@@ -26,6 +26,9 @@ describe("formatNumber with Excel's codes", () => {
     assert.equal(formatNumber(1234.5, "#,##0.00_);[Red](#,##0.00)"), "1,234.50 ");
     assert.equal(formatNumber(-1234.5, '"$"#,##0.00_);[Red]("$"#,##0.00)'), "($1,234.50)");
     assert.equal(formatNumber(1234.5, "[$€-407] #,##0.00"), "€ 1,234.50");
+    // The fill `*x` has no column width to repeat to here, so x is written once, as TEXT writes it (#279).
+    assert.equal(formatNumber(1234.5, "_($* #,##0.00_)"), " $ 1,234.50 ");
+    assert.equal(formatNumber(-1234.5, "_($* #,##0.00_);_($* (#,##0.00)"), " $ (1,234.50)");
   });
 
   it("shows a date without ;@ and without its locale", () => {
@@ -42,7 +45,6 @@ describe("formatNumber with Excel's codes", () => {
   it("keeps its own reading for a plain code, and for a code TEXT's reader declines", () => {
     assert.equal(formatNumber(0.5, "0%"), "50.00%");
     assert.equal(formatNumber(1234.5, "$#,##0.00"), "$1,234.50");
-    assert.equal(formatNumber(1234.5, "_($* #,##0.00_)"), "$1,234.50");
     assert.equal(formatNumber(1.5, "[d]h:mm"), OLD_UNREAD_BRACKET_DISPLAY);
   });
 });
