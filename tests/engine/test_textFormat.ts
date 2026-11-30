@@ -154,8 +154,10 @@ describe("formatWithPattern — formats it deliberately does not render", () => 
     assert.equal(formatWithPattern(1, "0;0;0;0;0"), null);
   });
 
-  it("declines a colour or condition in brackets", () => {
-    assert.equal(formatWithPattern(1, "[Red]0"), null);
+  it("declines a condition or any other bracket that is no colour or currency", () => {
+    assert.equal(formatWithPattern(1, "[>=100]0"), null);
+    assert.equal(formatWithPattern(1, "[Color57]0"), null);
+    assert.equal(formatWithPattern(1, "[Purple]0"), null);
   });
 
   it("declines a fraction pattern", () => {
