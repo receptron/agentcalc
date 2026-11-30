@@ -32,6 +32,9 @@ export const VALUE_ERROR = new SpreadsheetError("#VALUE!");
 export const REF_ERROR = new SpreadsheetError("#REF!");
 export const NAME_ERROR = new SpreadsheetError("#NAME?");
 export const NUM_ERROR = new SpreadsheetError("#NUM!");
+
+/** A number a cell can hold, or #NUM! for Infinity or NaN, which Excel never shows as a value. */
+export const finiteOrNum = (value: number): number | SpreadsheetError => (Number.isFinite(value) ? value : NUM_ERROR);
 export const NA_ERROR = new SpreadsheetError("#N/A");
 /** An array result whose cells to the right and below are not all free. */
 export const SPILL_ERROR = new SpreadsheetError("#SPILL!");
