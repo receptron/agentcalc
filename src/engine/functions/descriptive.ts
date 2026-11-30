@@ -4,7 +4,7 @@
  * correlations SPEARMAN and KENDALL. The rules live in descriptive-math.ts.
  */
 
-import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isGiven, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { toScalarNumber } from "../numericCoercion";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -32,7 +32,7 @@ const percentRankExclusiveHandler: FunctionHandler = (args, context) => {
   if (!Array.isArray(values)) return values;
   const x = scalarArg(args, context, 1);
   if (typeof x !== "number") return x;
-  const significance = args.length > 2 ? scalarArg(args, context, 2) : DEFAULT_SIGNIFICANCE;
+  const significance = isGiven(args, 2) ? scalarArg(args, context, 2) : DEFAULT_SIGNIFICANCE;
   return typeof significance === "number" ? percentRankExclusive(values, x, significance) : significance;
 };
 

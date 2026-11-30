@@ -2,7 +2,17 @@
  * Lookup and Reference Functions
  */
 
-import { functionRegistry, answersTable, rawRangeReader, requiredArg, toNumber, parseCriteria, type FunctionHandler, type FunctionContext } from "../registry";
+import {
+  isGiven,
+  functionRegistry,
+  answersTable,
+  rawRangeReader,
+  requiredArg,
+  toNumber,
+  parseCriteria,
+  type FunctionHandler,
+  type FunctionContext,
+} from "../registry";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
 import { compareLookupValues, isApproximateMatch, isNearerOnSide } from "./lookup-math";
@@ -148,7 +158,7 @@ const matchHandler: FunctionHandler = (args, context) => {
 function indexPositions(args: string[], context: FunctionContext, bounds: RangeBounds): { rowNum: number; colNum: number } | SpreadsheetError {
   const first = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(first)) return first;
-  if (args.length < 3)
+  if (!isGiven(args, 2))
     return bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol ? { rowNum: 1, colNum: first } : { rowNum: first, colNum: 1 };
   const second = numberArg(args, context, 2);
   return isSpreadsheetErrorValue(second) ? second : { rowNum: first, colNum: second };
@@ -204,9 +214,9 @@ const xlookupHandler: FunctionHandler = (args, context) => {
   const lookupValue = context.evaluateFormula(requiredArg(context, args, 0));
   const lookupArrayRange = requiredArg(context, args, 1);
   const returnArrayRange = requiredArg(context, args, 2);
-  const ifNotFound = args.length >= 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : NA_ERROR;
-  const matchMode = args.length >= 5 ? toNumber(context.evaluateFormula(requiredArg(context, args, 4))) : 0;
-  const searchMode = args.length >= 6 ? toNumber(context.evaluateFormula(requiredArg(context, args, 5))) : 1;
+  const ifNotFound = isGiven(args, 3) ? context.evaluateFormula(requiredArg(context, args, 3)) : NA_ERROR;
+  const matchMode = isGiven(args, 4) ? toNumber(context.evaluateFormula(requiredArg(context, args, 4))) : 0;
+  const searchMode = isGiven(args, 5) ? toNumber(context.evaluateFormula(requiredArg(context, args, 5))) : 1;
 
   // Both raw, and for a second reason beyond MATCH's: the numeric-only reader
   // filters these two INDEPENDENTLY, so a text cell in one range shifts it

@@ -3,7 +3,7 @@
  * read as SUM reads them, and the rules in shape-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isGiven, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { toScalarNumber } from "../numericCoercion";
 import type { SpreadsheetError } from "../spreadsheet-errors";
 import { collectNumbersOrError } from "./statistical";
@@ -33,7 +33,7 @@ const standardizeHandler: FunctionHandler = (args, context) => {
 const percentRankHandler: FunctionHandler = (args, context) => {
   const x = numberArg(args, context, 1);
   if (typeof x !== "number") return x;
-  const significance = args.length > 2 ? numberArg(args, context, 2) : DEFAULT_SIGNIFICANCE;
+  const significance = isGiven(args, 2) ? numberArg(args, context, 2) : DEFAULT_SIGNIFICANCE;
   if (typeof significance !== "number") return significance;
   const values = collectNumbersOrError([requiredArg(context, args, 0)], context);
   return Array.isArray(values) ? percentRank(values, x, significance) : values;

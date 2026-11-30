@@ -3,7 +3,7 @@
  * dates as the other date functions read them (a date written as text is that date).
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isGiven, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { dateArgument } from "../dateText";
 import { days360, isExcelDate, yearFraction } from "../dayCount";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -32,7 +32,7 @@ const days360Handler: FunctionHandler = (args, context) => {
 const yearFracHandler: FunctionHandler = (args, context) => {
   const dates = datePair(args, context);
   if (isSpreadsheetErrorValue(dates)) return dates;
-  const basis = args.length > 2 ? numberArg(args, context, 2) : 0;
+  const basis = isGiven(args, 2) ? numberArg(args, context, 2) : 0;
   if (isSpreadsheetErrorValue(basis)) return basis;
   const [start, end] = dates;
   return yearFraction(start, end, basis);

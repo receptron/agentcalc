@@ -66,6 +66,14 @@ export const requiredArg = (context: FunctionContext, args: string[], index: num
   return arg;
 };
 
+/** Whether the argument at `index` is written: one left out, or written empty, takes the default
+ *  of a function whose default is what Excel reads an empty argument as. */
+export const isGiven = (args: string[], index: number): boolean => (args[index] ?? "").trim() !== "";
+
+/** What an argument a function hands back as its answer is: one written empty is 0, as Excel
+ *  answers `=IF(FALSE,1,)` or `=CHOOSE(1,,2)`; anything else is evaluated. */
+export const answerArgument = (context: FunctionContext, arg: string): FormulaValue => (arg.trim() === "" ? 0 : context.evaluateFormula(arg));
+
 /** The range reader that keeps every cell, for functions whose answer depends on
  *  a range's POSITIONS rather than its numbers.
  *

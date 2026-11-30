@@ -4,7 +4,7 @@
 
 import { evaluateConditionValues, readOperand, renderConditionOperand } from "../condition";
 import { findCellRefs, substituteCellRefs } from "../expressionText";
-import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { answerArgument, answersTable, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { allTrue, anyTrue, logicalOf, negated, oddlyTrue } from "../logicalValues";
@@ -33,7 +33,7 @@ const ifHandler: FunctionHandler = (args, context) => {
   // wrong value twice over: a hard-coded list of nine function names sent
   // `ROUND(A1,1)` back as its own text, and the fallback read `A1+1` through
   // `parseFloat("3+1")`, yielding 3.
-  return context.evaluateFormula(resultValue);
+  return answerArgument(context, resultValue);
 };
 
 const countsInRange = (value: CellValue): boolean => typeof value === "number" || typeof value === "boolean" || isSpreadsheetErrorValue(value);
@@ -80,12 +80,12 @@ const iferrorHandler: FunctionHandler = (args, context) => {
     // (IFERROR(CONCAT("#N","UM!"), 42)) — the computed case is why errors carry
     // provenance at all (#2451).
     if (isErrorResult(result)) {
-      return context.evaluateFormula(requiredArg(context, args, 1));
+      return answerArgument(context, requiredArg(context, args, 1));
     }
     return result;
   } catch {
     // If evaluation throws an error, return the fallback value
-    return context.evaluateFormula(requiredArg(context, args, 1));
+    return answerArgument(context, requiredArg(context, args, 1));
   }
 };
 
@@ -93,7 +93,7 @@ const ifnaHandler: FunctionHandler = (args, context) => {
   const result = context.evaluateFormula(requiredArg(context, args, 0));
   const isNotAvailable = isSpreadsheetErrorValue(result) && result.code === NA_ERROR.code;
   if (result === null || result === undefined || isNotAvailable) {
-    return context.evaluateFormula(requiredArg(context, args, 1));
+    return answerArgument(context, requiredArg(context, args, 1));
   }
   return result;
 };
@@ -130,7 +130,7 @@ const ifsHandler: FunctionHandler = (args, context) => {
     if (evaluateConditionValues(condExpr, evaluateOperand)) {
       if (isLoneLiteral(value.trim())) return literalText(value.trim());
       // Otherwise evaluate as formula or expression
-      return context.evaluateFormula(value);
+      return answerArgument(context, value);
     }
   }
 

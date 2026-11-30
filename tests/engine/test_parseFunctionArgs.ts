@@ -65,11 +65,10 @@ describe("parseFunctionArgs — strings", () => {
 });
 
 describe("parseFunctionArgs — edge behaviour worth pinning", () => {
-  // Documented current behaviour, not an endorsement: a trailing empty argument
-  // is dropped, so IF(A1>0,"yes",) reads as TWO arguments, not three (#2359). A
-  // leading or interior empty argument is kept.
-  it("drops a trailing empty argument", () => {
-    assert.deepEqual(parseFunctionArgs('A1, "yes",'), ["A1", '"yes"']);
+  // A trailing empty argument is an argument, as in Excel: IF(A1>0,"yes",) has three, the last
+  // one empty (#263). A leading or interior empty argument is kept too.
+  it("keeps a trailing empty argument", () => {
+    assert.deepEqual(parseFunctionArgs('A1, "yes",'), ["A1", '"yes"', ""]);
   });
 
   it("keeps a leading or interior empty argument", () => {

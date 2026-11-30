@@ -3,9 +3,9 @@
  * one does not reach the answer. The choices live in choose-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { answerArgument, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { NA_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 import { chosenPosition, isSwitchMatch, switchCases, type SwitchCases } from "./choose-math";
 import { numberArg } from "./table-args";
 
@@ -15,12 +15,15 @@ const MAX_SWITCH_ARGS = 254;
 
 const valueAt = (args: string[], context: FunctionContext, index: number): CellValue => context.evaluateFormula(requiredArg(context, args, index));
 
+/** The argument at `index` handed back as the answer: one written empty is 0. */
+const answerAt = (args: string[], context: FunctionContext, index: number): FormulaValue => answerArgument(context, requiredArg(context, args, index));
+
 /** CHOOSE(index_num, value1, [value2], …). */
 const chooseHandler: FunctionHandler = (args, context) => {
   const index = numberArg(args, context, 0);
   if (isSpreadsheetErrorValue(index)) return index;
   const position = chosenPosition(index, args.length - 1);
-  return isSpreadsheetErrorValue(position) ? position : valueAt(args, context, position + 1);
+  return isSpreadsheetErrorValue(position) ? position : answerAt(args, context, position + 1);
 };
 
 /** Where the result of the first case equal to `value` is, an error met among the case values, or
@@ -40,8 +43,8 @@ const switchHandler: FunctionHandler = (args, context) => {
   const { pairs, defaultAt } = switchCases(args.length);
   const resultAt = matchedResultAt(args, context, value, pairs);
   if (isSpreadsheetErrorValue(resultAt)) return resultAt;
-  if (resultAt !== undefined) return valueAt(args, context, resultAt);
-  return defaultAt === undefined ? NA_ERROR : valueAt(args, context, defaultAt);
+  if (resultAt !== undefined) return answerAt(args, context, resultAt);
+  return defaultAt === undefined ? NA_ERROR : answerAt(args, context, defaultAt);
 };
 
 functionRegistry.register({
