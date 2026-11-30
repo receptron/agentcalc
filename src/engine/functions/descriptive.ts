@@ -4,7 +4,7 @@
  * correlations SPEARMAN and KENDALL. The rules live in descriptive-math.ts.
  */
 
-import { isGiven, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { toScalarNumber } from "../numericCoercion";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -32,7 +32,7 @@ const percentRankExclusiveHandler: FunctionHandler = (args, context) => {
   if (!Array.isArray(values)) return values;
   const x = scalarArg(args, context, 1);
   if (typeof x !== "number") return x;
-  const significance = isGiven(args, 2) ? scalarArg(args, context, 2) : DEFAULT_SIGNIFICANCE;
+  const significance = args.length > 2 ? scalarArg(args, context, 2) : DEFAULT_SIGNIFICANCE;
   return typeof significance === "number" ? percentRankExclusive(values, x, significance) : significance;
 };
 
@@ -45,8 +45,7 @@ const probabilityHandler: FunctionHandler = (args, context) => {
   if (!("ys" in pairs)) return pairs;
   const lower = scalarArg(args, context, 2);
   if (typeof lower !== "number") return lower;
-  // A left-out upper limit is the lower one; one written empty is 0, as Excel reads it.
-  const upper = isGiven(args, 3) ? scalarArg(args, context, 3) : args.length > 3 ? 0 : lower;
+  const upper = args.length > 3 ? scalarArg(args, context, 3) : lower;
   return typeof upper === "number" ? probability(pairs, lower, upper) : upper;
 };
 

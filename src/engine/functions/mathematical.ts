@@ -2,7 +2,7 @@
  * Mathematical Functions
  */
 
-import { isGiven, functionRegistry, requiredArg, toNumber, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, toNumber, type FunctionHandler } from "../registry";
 import {
   roundTo,
   roundUpTo,
@@ -101,7 +101,7 @@ const lnHandler: FunctionHandler = (args, context) => {
 
 const logHandler: FunctionHandler = (args, context) => {
   const number = toNumber(context.evaluateFormula(requiredArg(context, args, 0)));
-  const base = isGiven(args, 1) ? toNumber(context.evaluateFormula(requiredArg(context, args, 1))) : 10;
+  const base = args.length === 2 ? toNumber(context.evaluateFormula(requiredArg(context, args, 1))) : 10;
   return logWithBase(number, base);
 };
 
@@ -113,6 +113,7 @@ const log10Handler: FunctionHandler = (args, context) => {
 // Register all mathematical functions
 functionRegistry.register({
   name: "ROUND",
+  readsTrailingEmpty: true,
   handler: roundHandler,
   minArgs: 2,
   maxArgs: 2,
@@ -123,6 +124,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "ROUNDUP",
+  readsTrailingEmpty: true,
   handler: roundupHandler,
   minArgs: 2,
   maxArgs: 2,
@@ -133,6 +135,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "ROUNDDOWN",
+  readsTrailingEmpty: true,
   handler: rounddownHandler,
   minArgs: 2,
   maxArgs: 2,

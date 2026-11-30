@@ -7,7 +7,7 @@
  * the function's answer.
  */
 
-import { isGiven, functionRegistry, rawRangeReader, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, rawRangeReader, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import {
   addMonths,
   addWorkdays,
@@ -38,7 +38,7 @@ const numbersOrError = (values: (number | SpreadsheetError)[]): number[] | Sprea
 /** The holiday dates in the optional argument at `index`: the numbers of a range
  *  (blanks and text skipped, an error cell is the answer), or one date. */
 function holidaysArg(args: string[], context: FunctionContext, index: number): number[] | SpreadsheetError {
-  if (!isGiven(args, index)) return [];
+  if (args.length <= index) return [];
   const cells = rawRangeReader(context)(requiredArg(context, args, index));
   if (cells.length === 0) return numbersOrError([dateArg(args, context, index)]);
   return cells.find(isSpreadsheetErrorValue) ?? cells.filter(holdsNumber).map(toNumber);
@@ -48,7 +48,7 @@ function holidaysArg(args: string[], context: FunctionContext, index: number): n
 const withReturnType =
   (rule: (serial: number, returnType: number) => number | SpreadsheetError): FunctionHandler =>
   (args, context) => {
-    const values = numbersOrError([dateArg(args, context, 0), isGiven(args, 1) ? numberArg(args, context, 1) : 1]);
+    const values = numbersOrError([dateArg(args, context, 0), args.length > 1 ? numberArg(args, context, 1) : 1]);
     if (isSpreadsheetErrorValue(values)) return values;
     const [serial = 0, returnType = 1] = values;
     return rule(serial, returnType);

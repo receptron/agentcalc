@@ -49,6 +49,7 @@ const switchHandler: FunctionHandler = (args, context) => {
 
 functionRegistry.register({
   name: "CHOOSE",
+  readsTrailingEmpty: true,
   handler: chooseHandler,
   minArgs: 2,
   maxArgs: MAX_CHOOSE_ARGS,
@@ -59,6 +60,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "SWITCH",
+  readsTrailingEmpty: true,
   handler: switchHandler,
   minArgs: 3,
   maxArgs: MAX_SWITCH_ARGS,

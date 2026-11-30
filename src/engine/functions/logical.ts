@@ -145,6 +145,7 @@ const falseHandler: FunctionHandler = () => false;
 // Register all logical functions
 functionRegistry.register({
   name: "IF",
+  readsTrailingEmpty: true,
   handler: ifHandler,
   minArgs: 3,
   maxArgs: 3,
@@ -193,6 +194,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "IFERROR",
+  readsTrailingEmpty: true,
   handler: iferrorHandler,
   minArgs: 2,
   maxArgs: 2,
@@ -203,6 +205,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "IFNA",
+  readsTrailingEmpty: true,
   handler: ifnaHandler,
   minArgs: 2,
   maxArgs: 2,
@@ -213,6 +216,7 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "IFS",
+  readsTrailingEmpty: true,
   handler: ifsHandler,
   minArgs: 2,
   description: "Checks multiple conditions and returns the first true result",

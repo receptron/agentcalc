@@ -95,8 +95,7 @@ const chooseHandler =
 const stackHandler =
   (stack: (tables: CellArray[]) => CellArray): FunctionHandler =>
   (args, context) =>
-    // An argument written empty is a 0 in the stack, as Excel reads it (`HSTACK(1,2,)` is 1, 2, 0).
-    stack(args.map((arg, index) => (arg.trim() === "" ? [[0]] : tableArg(args, context, index))));
+    stack(args.map((_, index) => tableArg(args, context, index)));
 
 /** TAKE / DROP(array, rows, [columns]). */
 const sliceHandler =

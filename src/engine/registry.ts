@@ -66,10 +66,6 @@ export const requiredArg = (context: FunctionContext, args: string[], index: num
   return arg;
 };
 
-/** Whether the argument at `index` is written: one left out, or written empty, takes the default
- *  of a function whose default is what Excel reads an empty argument as. */
-export const isGiven = (args: string[], index: number): boolean => (args[index] ?? "").trim() !== "";
-
 /** What an argument a function hands back as its answer is: one written empty is 0, as Excel
  *  answers `=IF(FALSE,1,)` or `=CHOOSE(1,,2)`; anything else is evaluated. */
 export const answerArgument = (context: FunctionContext, arg: string): FormulaValue => (arg.trim() === "" ? 0 : context.evaluateFormula(arg));
@@ -108,7 +104,15 @@ export interface FunctionDefinition {
   spills?: boolean;
   /** Written by the engine itself, never by a formula's author: left out of the documented list. */
   internal?: boolean;
+  /** Reads a last argument written empty as Excel does (0 or FALSE, `VLOOKUP(x,r,2,)` an exact
+   *  match). Any other function is handed its arguments without it, as if it were left out. */
+  readsTrailingEmpty?: boolean;
 }
+
+/** The arguments a function's handler is given: a last one written empty is dropped unless the
+ *  function reads it (see `readsTrailingEmpty`). */
+export const handedArguments = (args: string[], definition: FunctionDefinition): string[] =>
+  definition.readsTrailingEmpty === true || args.at(-1)?.trim() !== "" ? args : args.slice(0, -1);
 
 class FunctionRegistry {
   private functions = new Map<string, FunctionDefinition>();

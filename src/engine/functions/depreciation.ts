@@ -5,7 +5,7 @@
  */
 
 import { decliningBalance, doubleDecliningBalance, effectiveRate, nominalRate, straightLine, sumOfYearsDigits } from "../depreciation";
-import { functionRegistry, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionHandler, type FunctionDefinition } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { numberArg } from "./distribution-args";
 
@@ -30,7 +30,7 @@ const numbersThen =
 const MONTHS_PER_YEAR = 12;
 const DDB_FACTOR = 2;
 
-const DEFINITIONS: { name: string; handler: FunctionHandler; minArgs: number; maxArgs: number; description: string; examples: string[] }[] = [
+const DEFINITIONS: FunctionDefinition[] = [
   {
     name: "SLN",
     handler: numbersThen(3, [], ([cost = 0, salvage = 0, life = 0]) => straightLine(cost, salvage, life)),
@@ -49,6 +49,7 @@ const DEFINITIONS: { name: string; handler: FunctionHandler; minArgs: number; ma
   },
   {
     name: "DB",
+    readsTrailingEmpty: true,
     handler: numbersThen(4, [MONTHS_PER_YEAR], ([cost = 0, salvage = 0, life = 0, period = 0, month = MONTHS_PER_YEAR]) =>
       decliningBalance(cost, salvage, life, period, month),
     ),
@@ -59,6 +60,7 @@ const DEFINITIONS: { name: string; handler: FunctionHandler; minArgs: number; ma
   },
   {
     name: "DDB",
+    readsTrailingEmpty: true,
     handler: numbersThen(4, [DDB_FACTOR], ([cost = 0, salvage = 0, life = 0, period = 0, factor = DDB_FACTOR]) =>
       doubleDecliningBalance(cost, salvage, life, period, factor),
     ),

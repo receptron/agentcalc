@@ -4,7 +4,6 @@
 
 import { alignedValueRange } from "../alignedRange";
 import {
-  isGiven,
   functionRegistry,
   blankAwareRangeReader,
   requiredArg,
@@ -189,7 +188,7 @@ const readConditionalRanges = (args: string[], context: FunctionContext) => {
   const criteriaRef = requiredArg(context, args, 0);
   const readRaw = blankAwareRangeReader(context);
   // A value range of another size is read from its top-left cell over the criteria range's size.
-  const valueRef = isGiven(args, 2) ? alignedValueRange(requiredArg(context, args, 2), criteriaRef) : criteriaRef;
+  const valueRef = args.length === 3 ? alignedValueRange(requiredArg(context, args, 2), criteriaRef) : criteriaRef;
   return {
     criteriaRange: readRaw(criteriaRef),
     valueRange: readRaw(valueRef),

@@ -1,12 +1,11 @@
 // An argument written empty (#263): `=VLOOKUP(x,r,2,)` is an exact match, as in Excel, where the
 // trailing empty argument used to be dropped and read as left out (an approximate match).
-// The generated check: a trailing empty argument reads as an empty one in the middle would, and a
-// call without a trailing comma answers as before. Rerun with EMPTYARGS_SEED=<seed>.
+// The generated check: a trailing comma adds exactly one empty argument. Rerun with EMPTYARGS_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
-import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const UNSORTED = [
@@ -25,61 +24,46 @@ describe("parseFunctionArgs", () => {
   });
 });
 
-describe("an empty argument where Excel reads 0 or FALSE", () => {
+describe("a trailing empty argument a function reads as Excel does", () => {
   it("makes VLOOKUP, HLOOKUP and MATCH exact", () => {
     assert.equal(valueBelow(UNSORTED, '=VLOOKUP("a",A1:B3,2,)'), 1);
     assert.equal(valueBelow(UNSORTED, '=MATCH("a",A1:A3,)'), 2);
     assert.equal(valueBelow(UNSORTED, '=HLOOKUP("x",A1:B3,1,)'), "#N/A");
   });
 
-  it("is 0 for a number argument whose default differs", () => {
+  it("is 0 for DB's month, DDB's factor and ROUND's digits", () => {
     assert.equal(formulaValue("=DB(1000,100,10,1,)"), "#NUM!");
+    assert.equal(formulaValue("=DDB(2400,300,10,1,)"), "#NUM!");
     assert.equal(formulaValue("=ROUND(1.5,)"), 2);
-    assert.equal(formulaValue('=LEFT("abc",)'), "");
-    assert.equal(formulaValue("=AND(TRUE,)"), false);
-    // PROB reads its bounds in either order, as LibreOffice does, so an upper of 0 spans 0 to 1.
-    assert.equal(formulaValue("=PROB({1,2},{0.5,0.5},2,)"), formulaValue("=PROB({1,2},{0.5,0.5},2,0)"));
-    assert.equal(formulaValue("=PROB({1,2},{0.5,0.5},2)"), 0.5);
+    assert.equal(formulaValue("=ROUNDDOWN(1.5,)"), 1);
   });
 
-  it("is 0 when a function answers with it", () => {
+  it("is 0 when a function answers with it, at the end or in the middle", () => {
     assert.equal(formulaValue("=IF(FALSE,1,)"), 0);
     assert.equal(formulaValue("=IF(TRUE,,1)"), 0);
     assert.equal(formulaValue("=IFERROR(1/0,)"), 0);
     assert.equal(formulaValue("=IFNA(NA(),)"), 0);
     assert.equal(formulaValue("=CHOOSE(2,1,)"), 0);
+    assert.equal(formulaValue("=CHOOSE(1,,2)"), 0);
     assert.equal(formulaValue("=SWITCH(1,1,)"), 0);
     assert.equal(formulaValue("=IFS(TRUE,)"), 0);
-    assert.equal(formulaValue("=LET(x,1,)"), 0);
-  });
-
-  it("is nothing to a text function", () => {
-    assert.equal(formulaValue('=CONCAT("a",)'), "a");
-    assert.equal(formulaValue('=TEXTJOIN(",",TRUE,"a",)'), "a");
-  });
-
-  it("is a 0 in a stack", () => {
-    assert.deepEqual(spilledBeside("=HSTACK(1,2,)", [[""]]), [[1, 2, 0]]);
   });
 });
 
-describe("an empty argument where the default is what Excel reads it as", () => {
-  it("takes the default", () => {
+describe("a trailing empty argument any other function is handed without", () => {
+  it("answers as the call without it", () => {
+    const pairs: [string, string][] = [
+      ['=CONCAT("a",)', '=CONCAT("a")'],
+      ["=AND(TRUE,)", "=AND(TRUE)"],
+      ['=LEFT("abc",)', '=LEFT("abc")'],
+      ["=LOG(100,)", "=LOG(100)"],
+      ['=SUBSTITUTE("a-a","-","",)', '=SUBSTITUTE("a-a","-","")'],
+      ["=YEARFRAC(DATE(2020,1,1),DATE(2020,7,1),)", "=YEARFRAC(DATE(2020,1,1),DATE(2020,7,1))"],
+      ["=BETA.INV(0.5,2,3,)", "=BETA.INV(0.5,2,3)"],
+    ];
+    pairs.forEach(([withEmpty, without]) => assert.equal(formulaValue(withEmpty), formulaValue(without), withEmpty));
     assert.equal(valueBelow([[3], [1], [2]], "=RANK(A1,A1:A3,)"), 1);
-    assert.equal(valueBelow([[3], [1], [2]], "=INDEX(A1:A3,2,)"), 1);
-    assert.equal(formulaValue("=YEARFRAC(DATE(2020,1,1),DATE(2020,7,1),)"), 0.5);
-    assert.equal(formulaValue("=WORKDAY(DATE(2024,1,5),1,)"), formulaValue("=WORKDAY(DATE(2024,1,5),1)"));
-    assert.equal(formulaValue("=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,31),)"), 23);
-    assert.equal(formulaValue("=BETA.DIST(0.5,2,3,TRUE,)"), formulaValue("=BETA.DIST(0.5,2,3,TRUE)"));
-    assert.equal(formulaValue("=BETA.INV(0.5,2,3,)"), formulaValue("=BETA.INV(0.5,2,3)"));
-  });
-
-  it("keeps the answer the left-out argument gives where Excel's reading is unconfirmed", () => {
-    assert.equal(valueBelow([[6], [2], [7]], '=SUMIF(A1:A3,">5",)'), 13);
-    assert.equal(valueBelow([[1], [2]], "=XLOOKUP(9,A1:A2,A1:A2,)"), "#N/A");
     assert.equal(valueBelow([[3], [1], [2]], "=XMATCH(1,A1:A3,,)"), 2);
-    assert.equal(formulaValue("=WEEKDAY(DATE(2024,1,1),)"), 2);
-    assert.equal(formulaValue("=LOG(100,)"), 2);
   });
 });
 

@@ -5,7 +5,7 @@
  * in argument order is the answer; the rules live in hypothesis-tests-math.ts.
  */
 
-import { isGiven, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { referenceBounds } from "./reference-math";
@@ -52,7 +52,7 @@ const zTestHandler: FunctionHandler = (args, context) => {
   if (!Array.isArray(ranges)) return ranges;
   const x = numberArg(args, context, 1);
   if (typeof x !== "number") return x;
-  const sigma = isGiven(args, 2) ? numberArg(args, context, 2) : undefined;
+  const sigma = args.length > 2 ? numberArg(args, context, 2) : undefined;
   return typeof sigma === "number" || sigma === undefined ? zTest(rangeNumbers(ranges[0] ?? []), x, sigma) : sigma;
 };
 

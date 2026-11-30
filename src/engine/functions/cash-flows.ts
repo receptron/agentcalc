@@ -7,7 +7,7 @@
 
 import { cellsOf } from "../cellArray";
 import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr } from "../cashFlowMath";
-import { isGiven, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { numberArg, numberArgs } from "./distribution-args";
 
@@ -55,7 +55,7 @@ const xnpvHandler: FunctionHandler = (args, context) => {
 const xirrHandler: FunctionHandler = (args, context) => {
   const flows = valuesAndDates(args, context, 0);
   if (isSpreadsheetErrorValue(flows)) return flows;
-  const guess = isGiven(args, 2) ? numberArg(args, context, 2) : undefined;
+  const guess = args.length > 2 ? numberArg(args, context, 2) : undefined;
   if (isSpreadsheetErrorValue(guess)) return guess;
   return datedIrr(flows.values, flows.dates, guess);
 };

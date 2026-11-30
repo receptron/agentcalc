@@ -4,7 +4,7 @@
  * analysis-math.ts; this file reads the ranges and registers the names.
  */
 
-import { isGiven, blankAwareRangeReader, criteriaArg, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, criteriaArg, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { collectNumbersOrError, overNumbers } from "./statistical";
 import {
   correlation,
@@ -67,7 +67,7 @@ export const rankingHandler =
     if (typeof target !== "number") return target;
     const values = collectNumbersOrError([requiredArg(context, args, 1)], context);
     if (!Array.isArray(values)) return values;
-    const order = isGiven(args, 2) ? scalarArg(args, context, 2) : 0;
+    const order = args.length > 2 ? scalarArg(args, context, 2) : 0;
     return typeof order === "number" ? rule(target, values, order !== 0) : order;
   };
 

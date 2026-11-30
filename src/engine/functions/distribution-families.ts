@@ -5,7 +5,7 @@
  * degrees of freedom truncated to integers, anything out of range #NUM! — and registers the names.
  */
 
-import { isGiven, functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, degreesOfFreedom, numberArg, numberArgs, numericHandler } from "./distribution-args";
 import { normalCdf, normalDensity } from "./distribution-math";
@@ -70,9 +70,9 @@ const withCumulative =
 
 /** The optional bounds of BETA.DIST and BETA.INV at `index` and after, 0 and 1 when left out. */
 function betaBounds(args: string[], context: FunctionContext, index: number): [number, number] | SpreadsheetError {
-  const lower = isGiven(args, index) ? numberArg(args, context, index) : 0;
+  const lower = args.length > index ? numberArg(args, context, index) : 0;
   if (typeof lower !== "number") return lower;
-  const upper = isGiven(args, index + 1) ? numberArg(args, context, index + 1) : 1;
+  const upper = args.length > index + 1 ? numberArg(args, context, index + 1) : 1;
   return typeof upper === "number" ? [lower, upper] : upper;
 }
 
