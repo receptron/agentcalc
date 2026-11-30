@@ -20,6 +20,7 @@ import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison, se
 import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
+import { closesBeforeEnd } from "./callExtent";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "./spreadsheet-errors";
@@ -184,21 +185,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // We need to ensure the formula is JUST a function, not "FUNC(...) + something"
   const [, funcName, argsStr] = formula.match(SIMPLE_CALL) ?? [];
   if (funcName !== undefined && argsStr !== undefined && isCallableName(funcName)) {
-    // Check that the closing paren is actually the end of the function
-    // by counting parentheses in argsStr
-    let parenDepth = 0;
-    let isValidFunction = true;
-    for (const char of argsStr) {
-      if (char === "(") parenDepth++;
-      else if (char === ")") {
-        parenDepth--;
-        if (parenDepth < 0) {
-          // More closing parens than opening - this means we matched too much
-          isValidFunction = false;
-          break;
-        }
-      }
-    }
+    const isValidFunction = !closesBeforeEnd(argsStr);
 
     // Normalize function name to uppercase for registry lookup
     const normalizedFuncName = funcName.toUpperCase();
