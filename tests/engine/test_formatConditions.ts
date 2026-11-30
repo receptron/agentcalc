@@ -37,6 +37,8 @@ describe("chooseSection with conditions", () => {
     assert.equal(chooseSection(50, ["[>=1000]0,", "0"])?.code, "0");
     assert.equal(chooseSection(150, ["[<=100]a", "[>100]b"])?.code, "[>100]b");
     assert.equal(chooseSection(7, ["[>100]a", "[>10]b", "c"])?.code, "c");
+    assert.equal(chooseSection(50, ["[>=1000]H", "L", "N"])?.code, "N");
+    assert.equal(chooseSection(50, ["[>=1000]H", "L"])?.code, "L");
   });
 
   it("declines a negative number, and a number no section takes", () => {

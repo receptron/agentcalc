@@ -163,13 +163,18 @@ export function sectionCondition(section: string): Condition | undefined {
   return compare === undefined ? undefined : (value) => compare(value, Number(bound));
 }
 
-/** The section conditions choose: the first of the first two whose condition holds, else the first
- *  section with no condition, the third included. Null for a negative number, whose minus sign
- *  Microsoft does not document under conditions, and when no section is left. */
+/** Whether the section at `index` takes the numbers no condition took. Of two sections, the second
+ *  does; of three or more, the second keeps its default condition (below 0), so the third does. */
+const takesTheRest = (index: number, sections: string[], conditions: (Condition | undefined)[]): boolean =>
+  index >= DEFAULT_AFTER_CONDITIONS || (conditions[index] === undefined && !(index === 1 && sections.length > DEFAULT_AFTER_CONDITIONS));
+
+/** The section conditions choose: the first of the first two whose condition holds, else the one
+ *  that takes the rest (`takesTheRest`). Null for a negative number, whose minus sign Microsoft does
+ *  not document under conditions, and when no section is left. */
 function chooseByCondition(value: number, sections: string[], conditions: (Condition | undefined)[]): ChosenSection | null {
   if (value < 0) return null;
   const held = conditions.findIndex((condition) => condition?.(value) === true);
-  const rest = sections.findIndex((_, index) => index >= DEFAULT_AFTER_CONDITIONS || conditions[index] === undefined);
+  const rest = sections.findIndex((_, index) => takesTheRest(index, sections, conditions));
   const index = held !== -1 ? held : rest;
   const code = sections[index];
   return code === undefined ? null : { code, value, showsSign: true };
