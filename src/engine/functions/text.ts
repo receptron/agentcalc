@@ -14,6 +14,7 @@ import { dateTimeValueOf, readingNow } from "../timeText";
 import type { CellValue } from "../types";
 import { textsOf } from "./text-characters";
 import { allRead } from "./table-args";
+import { MAX_TEXT_LENGTH } from "./text-characters-math";
 
 // A letter or a combining mark. A decomposed accented letter (e + U+0301) is two
 // code points; counting the mark as part of the word stops PROPER from treating
@@ -100,7 +101,10 @@ const concatenateHandler: FunctionHandler = (args, context) => {
 // CONCATENATE takes one value in each argument and answers element by element over an array.
 const concatHandler: FunctionHandler = (args, context) => {
   const pieces = allRead(args.flatMap((arg) => textsOf(arg, context)));
-  return isSpreadsheetErrorValue(pieces) ? pieces : pieces.join("");
+  if (isSpreadsheetErrorValue(pieces)) return pieces;
+  // Excel's text holds at most 32767 characters; a longer join is #VALUE!.
+  const joined = pieces.join("");
+  return joined.length > MAX_TEXT_LENGTH ? VALUE_ERROR : joined;
 };
 
 const leftHandler: FunctionHandler = (args, context) => {
