@@ -179,9 +179,10 @@ const replaceHandler: FunctionHandler = (args, context) => {
  *  SEARCH page says. A start before the text or past its end, or no match, is #VALUE!; an empty
  *  `find` matches at the start. */
 export const locateSubstring = (find: string, within: string, start: number, options: { caseInsensitive: boolean }): number | SpreadsheetError => {
-  if (!Number.isFinite(start) || start < 0 || (start > 0 && start >= within.length)) return VALUE_ERROR;
-  // In empty text only an empty find_text matches, at 1, as before; `*` finds nothing there.
-  if (within === "") return find === "" ? 1 : VALUE_ERROR;
+  if (!Number.isFinite(start) || start < 0) return VALUE_ERROR;
+  // An empty find_text matches at start_num itself, up to just past the end (`FIND("","abc",4)` is 4).
+  if (find === "") return start <= within.length ? start + 1 : VALUE_ERROR;
+  if (start >= within.length) return VALUE_ERROR;
   const index = options.caseInsensitive ? wildcardIndex(find, within, start) : within.indexOf(find, start);
   return index === -1 ? VALUE_ERROR : index + 1;
 };
