@@ -122,6 +122,8 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ROUND",
   "ROUNDUP",
   "ROUNDDOWN",
+  "FLOOR",
+  "CEILING",
   "INT",
   "TRUNC",
   "MOD",

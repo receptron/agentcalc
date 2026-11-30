@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { numberOrError } from "../../src/engine/registry.ts";
 import { NA_ERROR, DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { formulaValue, valueBelow } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 describe("numberOrError", () => {
@@ -59,6 +59,12 @@ describe("an error given to a math function", () => {
     assert.equal(valueBelow([[""]], "=INT(A1)"), 0);
     assert.equal(formulaValue("=LOG(100)"), 2);
     assert.equal(formulaValue("=TRUNC(2.7)"), 2);
+  });
+
+  it("answer element by element over a range, FLOOR and CEILING included", () => {
+    assert.deepEqual(spilledBeside("=FLOOR(A1:A3,1)", [[1.2], [2.5], [3.7]]), [[1], [2], [3]]);
+    assert.deepEqual(spilledBeside("=CEILING(A1:A3,1)", [[1.2], [2.5], [3.7]]), [[2], [3], [4]]);
+    assert.deepEqual(spilledBeside("=SQRT(A1:A2)", [[4], ["=NA()"]]), [[2], ["#N/A"]]);
   });
 });
 
