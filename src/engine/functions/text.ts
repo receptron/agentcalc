@@ -6,7 +6,8 @@ import { functionRegistry, requiredArg, toString, type FunctionContext, type Fun
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
-import { isRenderableSerial, parseDatePattern, renderDatePattern } from "../textDateFormat";
+import { renderTextSection, splitFormatSections, splitTextSection } from "../formatSections";
+import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
 import { parseNumericString } from "../numericCoercion";
 import { dateSerialFromText } from "../dateText";
 import { dateValueOf, timeValueOf } from "../timeText";
@@ -205,14 +206,21 @@ const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
-  const dateTokens = parseDatePattern(format);
+  const dateTokens = parseDateFormat(format, value);
   if (!dateTokens) return formatWithPattern(value, format);
   return isRenderableSerial(value) ? renderDatePattern(value, dateTokens) : VALUE_ERROR;
+};
+
+// Text goes through the format's text section, or comes back as it is when there is none.
+const textThroughFormat = (text: string, format: string): string => {
+  const { textSection } = splitTextSection(splitFormatSections(format));
+  return textSection === undefined ? text : renderTextSection(textSection, text);
 };
 
 const textHandler: FunctionHandler = (args, context) => {
   const value = textAsValue(valueOf(context, requiredArg(context, args, 0)), context.preferDDMMYYYY);
   const format = textArg(context, args, 1);
+  if (typeof value === "string") return textThroughFormat(value, format);
   if (typeof value !== "number") return toString(value);
   return formatAsText(value, format) ?? toString(value);
 };

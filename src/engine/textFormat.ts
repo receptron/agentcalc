@@ -9,15 +9,26 @@
  */
 
 import { groupThousands } from "./formatter";
-import { chooseSection, isOnlyLiterals, maskLiterals, restoreLiterals, splitFormatSections } from "./formatSections";
+import {
+  chooseSection,
+  GENERAL,
+  type ChosenSection,
+  isOnlyLiterals,
+  maskLiterals,
+  restoreLiterals,
+  splitFormatSections,
+  splitTextSection,
+} from "./formatSections";
 
 const PERCENT_SCALE = 100;
 
 // Characters that introduce an Excel format feature this module does not
-// render (fill/skip, fractions, colours and conditions, text placeholder).
-// Seeing one means the caller keeps its own fallback. Quoted and escaped
-// literals and `;` sections are read before this (formatSections.ts).
-const UNSUPPORTED_LITERAL_CHARS = `?*_[]@/`;
+// render (fill, fractions, conditions, a text placeholder in a number section).
+// Seeing one means the caller keeps its own fallback. Literals (quoted, escaped,
+// `_x`, colours, currency brackets) and `;` sections are read before this
+// (formatSections.ts).
+const UNSUPPORTED_LITERAL_CHARS = `?*[]@/`;
+const GENERAL_WORD = new RegExp(GENERAL, "i");
 
 // One run of digit placeholders, optionally carrying grouping commas and a
 // decimal point: the `#,##0.00` family.
@@ -89,24 +100,31 @@ const renderDigits = (absValue: number, pattern: NumberPattern): string => {
 
 const isZeroText = (digits: string): boolean => Array.from(digits).every((char) => char === "0" || char === "," || char === ".");
 
+/** A section holding `General`: the number as General writes it, in the section's text. */
+const generalSection = (masked: string, section: ChosenSection): string => {
+  const sign = section.showsSign && section.value < 0 ? "-" : "";
+  return masked.replace(GENERAL_WORD, `${sign}${String(Math.abs(section.value))}`);
+};
+
 /**
  * Render a number the way Excel's TEXT does for the common numeric format
  * codes: `#,##0` grouping, `0.00` fixed decimals, `0.##` optional decimals, a
- * literal prefix/suffix such as `$` or `"USD"`, a `%` that scales by 100, and
- * the positive;negative;zero sections.
+ * literal prefix/suffix such as `$`, `"USD"` or `_)`, a `%` that scales by 100,
+ * `General`, and the positive;negative;zero sections (a text section is skipped).
  *
  * Returns `null` for a format code it does not render, so the caller can keep
  * its own fallback rather than inventing a plausible wrong string.
  */
 export const formatWithPattern = (value: number, pattern: string): string | null => {
   if (!Number.isFinite(value)) return null;
-  const sections = splitFormatSections(pattern);
+  const { numberSections: sections } = splitTextSection(splitFormatSections(pattern));
   const section = chooseSection(value, sections);
   if (!section) return null;
   // An empty section shows nothing: "0;" hides a negative, "0;0;" a zero.
   if (section.code === "" && sections.length > 1) return "";
   const { masked, literals } = maskLiterals(section.code);
   if (isOnlyLiterals(masked)) return restoreLiterals(masked, literals);
+  if (GENERAL_WORD.test(masked)) return restoreLiterals(generalSection(masked, section), literals);
   const spec = parseNumberPattern(masked);
   if (!spec) return null;
 

@@ -1,9 +1,15 @@
 /**
  * The two parts of an Excel number-format code that sit around its numeric core: the `;`
- * sections (positive;negative;zero;text) and the literal text (`"USD"`, `\x`).
+ * sections (positive;negative;zero;text) and the literal text (`"USD"`, `\x`, and what `_x`,
+ * `[Red]` and `[$€-407]` write into TEXT's answer).
  */
 
 const MAX_SECTIONS = 4;
+// TEXT's answer carries no colour, so a colour code writes nothing.
+const COLOUR_NAMES = new Set(["black", "blue", "cyan", "green", "magenta", "red", "white", "yellow"]);
+const PALETTE_COLOUR = /^color(\d+)$/i;
+const PALETTE_SIZE = 56;
+export const GENERAL = "General";
 // Each literal stands in the code as one private-use character, so the numeric parser never
 // reads a `0`, `#`, `%` or `,` written inside quotes as a placeholder, and the literal is put back after.
 const LITERAL_MARK_BASE = 0xe000;
@@ -18,10 +24,32 @@ interface CodeToken {
   end: number;
 }
 
-/** The token that starts at `start`: a quoted literal, an escaped character, or one code character. */
+/** What a bracket holding `content` writes: nothing for a colour, `sym` for `[$sym-locale]`
+ *  (`[$-409]` names a locale only; a quoted `"$"` is the symbol without its quotes); null for any
+ *  other bracket (a condition, elapsed time). */
+function bracketText(content: string): string | null {
+  if (content.startsWith("$")) return (content.slice(1).split("-")[0] ?? "").replaceAll('"', "");
+  if (COLOUR_NAMES.has(content.toLowerCase())) return "";
+  const palette = PALETTE_COLOUR.exec(content);
+  const index = Number(palette?.[1]);
+  return index >= 1 && index <= PALETTE_SIZE ? "" : null;
+}
+
+/** The `[...]` that opens at `start` as a literal token, or null when it is not one. */
+function bracketToken(code: string, start: number): CodeToken | null {
+  const close = code.indexOf("]", start);
+  const text = close === -1 ? null : bracketText(code.slice(start + 1, close));
+  return text === null ? null : { text, isLiteral: true, source: code.slice(start, close + 1), end: close + 1 };
+}
+
+/** The token that starts at `start`: a quoted literal, an escaped character, `_x` (a space as
+ *  wide as x, which TEXT writes as one space), a colour or currency bracket, or one code character. */
 function tokenAt(code: string, start: number): CodeToken {
   const char = code[start] ?? "";
   if (char === "\\") return { text: code[start + 1] ?? "", isLiteral: true, source: code.slice(start, start + 2), end: start + 2 };
+  if (char === "_") return { text: " ", isLiteral: true, source: code.slice(start, start + 2), end: start + 2 };
+  const bracket = char === "[" ? bracketToken(code, start) : null;
+  if (bracket) return bracket;
   // A mark character written in the code itself is literal too, or restoreLiterals would replace it.
   const isMarkChar = LITERAL_MARK_CHAR.test(char);
   if (char !== '"') return { text: char, isLiteral: isMarkChar, source: char, end: start + 1 };
@@ -56,6 +84,47 @@ export interface ChosenSection {
   value: number;
   /** Whether the section prints the minus itself; a negative section writes its own sign, if any. */
   showsSign: boolean;
+}
+
+const hasTextPlaceholder = (section: string): boolean => tokensOf(section).some((token) => !token.isLiteral && token.text === "@");
+
+export interface SplitSections {
+  /** The sections a number is formatted with: positive, negative and zero. */
+  numberSections: string[];
+  /** The section text is written through, its `@` standing for the text. */
+  textSection: string | undefined;
+}
+
+/** The text section is the fourth, or the last of fewer when it holds an `@` (`yyyy-mm-dd;@`,
+ *  the code Excel writes for its own date formats). A code that is only a text section leaves a
+ *  number to General. Past four sections nothing is split off, so chooseSection declines it. */
+export function splitTextSection(sections: string[]): SplitSections {
+  const last = sections.at(-1) ?? "";
+  const isText = sections.length === MAX_SECTIONS || (sections.length < MAX_SECTIONS && hasTextPlaceholder(last));
+  if (!isText) return { numberSections: sections, textSection: undefined };
+  const numberSections = sections.slice(0, -1);
+  return { numberSections: numberSections.length > 0 ? numberSections : [GENERAL], textSection: last };
+}
+
+/** `text` written through a text section: each `@` is the text, each literal its own text. */
+export function renderTextSection(section: string, text: string): string {
+  return tokensOf(section)
+    .map((token) => (!token.isLiteral && token.text === "@" ? text : token.text))
+    .join("");
+}
+
+const quotedLiteral = (text: string): string =>
+  text
+    .split('"')
+    .map((piece) => `"${piece}"`)
+    .join('\\"');
+
+/** `code` with every literal written as a quoted one, so a reader that knows only `"…"` and `\x`
+ *  (the date-code reader) sees `_x`, colours and currency brackets as the text they write. */
+export function plainCode(code: string): string {
+  return tokensOf(code)
+    .map((token) => (token.isLiteral ? quotedLiteral(token.text) : token.text))
+    .join("");
 }
 
 /** The section Excel formats `value` with, and the value it formats there; null past four sections. */

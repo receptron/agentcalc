@@ -5,6 +5,7 @@
 
 import { serialToDate, MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL, type NameList } from "./date-utils";
 import { LAST_SERIAL } from "./date-calendar";
+import { chooseSection, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 
 type PartKind = "year" | "month" | "day" | "hour" | "minute" | "second";
 
@@ -101,6 +102,13 @@ export const parseDatePattern = (pattern: string): DateToken[] | null => {
   if (scan.declined) return null;
   const tokens = resolveMinutes(scan.tokens);
   return tokens.some((token) => token.kind !== "literal") ? tokens : null;
+};
+
+/** The date code of the section `serial` falls in (a text section aside, so `yyyy-mm-dd;@` is
+ *  a date code), its colours, `_x` and `[$sym-locale]` read as the text they write. */
+export const parseDateFormat = (format: string, serial: number): DateToken[] | null => {
+  const section = chooseSection(serial, splitTextSection(splitFormatSections(format)).numberSections);
+  return section ? parseDatePattern(plainCode(section.code)) : null;
 };
 
 const padded = (value: number, width: number): string => value.toString().padStart(Math.min(width, 2), "0");
