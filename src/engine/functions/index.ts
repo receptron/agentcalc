@@ -43,6 +43,7 @@ import "./subtotal";
 import "./aggregate";
 import "./information";
 // After every function it renames.
+import "./gamma-range";
 import "./aliases";
 
 export { functionRegistry } from "../registry";
