@@ -179,14 +179,16 @@ const replaceHandler: FunctionHandler = (args, context) => {
  *  SEARCH page says. A start before the text or past its end, or no match, is #VALUE!; an empty
  *  `find` matches at the start. */
 export const locateSubstring = (find: string, within: string, start: number, options: { caseInsensitive: boolean }): number | SpreadsheetError => {
-  if (start < 0 || (start > 0 && start >= within.length)) return VALUE_ERROR;
+  if (!Number.isFinite(start) || start < 0 || (start > 0 && start >= within.length)) return VALUE_ERROR;
   const index = options.caseInsensitive ? wildcardIndex(find, within, start) : within.indexOf(find, start);
   return index === -1 ? VALUE_ERROR : index + 1;
 };
 
-/** The first index at or after `start` where the wildcard pattern `find` matches, ignoring case, or -1. */
+/** The first index at or after `start` where the wildcard pattern `find` matches, ignoring case, or -1.
+ *  Positions count UTF-16 units, as LEN does, so the pattern is not a Unicode one: that would step back
+ *  to the start of a surrogate pair and answer before `start`. */
 function wildcardIndex(find: string, within: string, start: number): number {
-  const pattern = new RegExp(criteriaRegexSource(find), "gisu");
+  const pattern = new RegExp(criteriaRegexSource(find), "gis");
   pattern.lastIndex = start;
   return pattern.exec(within)?.index ?? -1;
 }
