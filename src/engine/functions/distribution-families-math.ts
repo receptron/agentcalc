@@ -145,7 +145,8 @@ export function binomialQuantile(trials: number, p: number, alpha: number): numb
     if (cumulative >= reached) range.high = middle;
     else range.low = middle + 1;
   }
-  return range.low;
+  // `high` always meets alpha (it starts at the trial count, where the cumulative is 1); a stalled search ends on it.
+  return range.high;
 }
 
 // ---------------------------------------------------------------- Poisson

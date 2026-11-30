@@ -73,6 +73,8 @@ describe("a trial count past what ln Γ can hold", () => {
   it("BINOM.INV stops where a double skips integers", () => {
     assert.equal(formulaValue("=BINOM.INV(1E308,0.5,0.5)"), "#NUM!");
     assert.equal(typeof formulaValue("=BINOM.INV(1E17,0.5,0.5)"), "number");
+    assert.equal(formulaValue("=BINOM.INV(1E308,1,0.5)"), 1e308);
+    assert.equal(formulaValue("=BINOM.INV(1E308,0,0.5)"), 0);
   });
 });
 
