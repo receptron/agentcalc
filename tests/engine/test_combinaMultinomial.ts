@@ -21,7 +21,9 @@ describe("COMBINA", () => {
   });
 
   it("is #NUM! for a negative, chosen past number, or an answer past the largest double", () => {
-    ["=COMBINA(-1,0)", "=COMBINA(3,-1)", "=COMBINA(2,3)", "=COMBINA(1E10,1E10)"].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
+    ["=COMBINA(-1,0)", "=COMBINA(3,-1)", "=COMBINA(2,3)", "=COMBINA(1E10,1E10)", "=COMBINA(1.7976931348623157E308,1.7976931348623157E308)"].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#NUM!", formula),
+    );
     assert.equal(formulaValue('=COMBINA("a",1)'), "#VALUE!");
   });
 
@@ -65,6 +67,8 @@ describe("MULTINOMIAL", () => {
   it("is #NUM! for a negative or an answer past the largest double", () => {
     assert.equal(formulaValue("=MULTINOMIAL(2,-1)"), "#NUM!");
     assert.equal(formulaValue("=MULTINOMIAL(600,600)"), "#NUM!");
+    assert.equal(formulaValue("=MULTINOMIAL(1.7976931348623157E308,1.7976931348623157E308)"), "#NUM!");
+    assert.equal(formulaValue("=MULTINOMIAL(1E308,1)"), 1e308);
     assert.equal(formulaValue('=MULTINOMIAL("a",1)'), "#VALUE!");
   });
 });
