@@ -18,6 +18,7 @@ import "./shape";
 import "./descriptive";
 import "./mathematical";
 import "./rounding";
+import "./numerals";
 import "./more-mathematical";
 import "./random";
 import "./logical";
