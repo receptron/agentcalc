@@ -57,12 +57,13 @@ const MAX_TEXT_LENGTH = 255;
 
 /** ARABIC: a Roman numeral in either case, a leading minus allowed, each letter before a larger one
  *  subtracted (so the concise forms ROMAN writes read back); empty text is 0. #VALUE! for anything
- *  else. */
+ *  else, a minus with no letters after it included. */
 export function arabicValue(text: string): number | SpreadsheetError {
   const trimmed = text.trim().toUpperCase();
   const negative = trimmed.startsWith("-");
   const letters = Array.from(negative ? trimmed.slice(1) : trimmed);
-  if (trimmed.length > MAX_TEXT_LENGTH || !letters.every((letter) => letter in ROMAN_VALUE)) return VALUE_ERROR;
+  const bareMinus = negative && letters.length === 0;
+  if (bareMinus || trimmed.length > MAX_TEXT_LENGTH || !letters.every((letter) => letter in ROMAN_VALUE)) return VALUE_ERROR;
   const values = letters.map((letter) => ROMAN_VALUE[letter] ?? 0);
   const total = values.reduce((sum, value, index) => sum + (value < (values[index + 1] ?? 0) ? -value : value), 0);
   return negative ? -total : total;
