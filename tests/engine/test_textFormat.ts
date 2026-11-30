@@ -11,7 +11,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formatWithPattern, parseNumberPattern } from "../../src/engine/textFormat.ts";
+import { formatWithPattern } from "../../src/engine/textFormat.ts";
 import { groupThousands } from "../../src/engine/formatter.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -100,8 +100,9 @@ describe("formatWithPattern — decimals", () => {
     assert.equal(formatWithPattern(0.25, "0.0#"), "0.25");
   });
 
-  it("drops every decimal when all of them are optional", () => {
-    assert.equal(formatWithPattern(2, "0.##"), "2");
+  // Excel keeps the point when every decimal is optional and none is written: TEXT(2,"0.##") is "2.".
+  it("keeps the point when every optional decimal drops", () => {
+    assert.equal(formatWithPattern(2, "0.##"), "2.");
   });
 
   it("pads the whole part to the pattern's leading zeros", () => {
@@ -146,10 +147,6 @@ describe("formatWithPattern — formats it deliberately does not render", () => 
     assert.equal(formatWithPattern(1234.5, ""), null);
   });
 
-  it("declines scientific notation", () => {
-    assert.equal(formatWithPattern(1234.5, "0.00E+00"), null);
-  });
-
   it("declines more than four sections", () => {
     assert.equal(formatWithPattern(1, "0;0;0;0;0"), null);
   });
@@ -164,45 +161,9 @@ describe("formatWithPattern — formats it deliberately does not render", () => 
     assert.equal(formatWithPattern(1.5, "# ?/?"), null);
   });
 
-  // A comma AFTER the last placeholder means "scale by a thousand" in Excel;
-  // rendering it as ordinary grouping would be off by 1000.
-  it("declines the thousands-scaling trailing comma", () => {
-    assert.equal(formatWithPattern(1234567, "#,##0,"), null);
-  });
-
   it("declines a non-finite value", () => {
     assert.equal(formatWithPattern(NaN, "0.00"), null);
     assert.equal(formatWithPattern(Infinity, "0.00"), null);
-  });
-});
-
-describe("parseNumberPattern", () => {
-  it("splits a currency pattern into literal, grouping and decimals", () => {
-    assert.deepEqual(parseNumberPattern("$#,##0.00"), {
-      prefix: "$",
-      suffix: "",
-      useGrouping: true,
-      integerMinDigits: 1,
-      minDecimals: 2,
-      maxDecimals: 2,
-      isPercent: false,
-    });
-  });
-
-  it("marks a trailing percent sign and counts optional decimals separately", () => {
-    assert.deepEqual(parseNumberPattern("0.0#%"), {
-      prefix: "",
-      suffix: "%",
-      useGrouping: false,
-      integerMinDigits: 1,
-      minDecimals: 1,
-      maxDecimals: 2,
-      isPercent: true,
-    });
-  });
-
-  it("returns null for a code it cannot render", () => {
-    assert.equal(parseNumberPattern("MMM D, YYYY"), null);
   });
 });
 
@@ -248,7 +209,7 @@ describe("TEXT — end to end through SpreadsheetEngine", () => {
   });
 
   it("returns the value's own text for a format code it does not render", () => {
-    assert.equal(evalFormula('TEXT(1234.5,"0.00E+00")'), "1234.5");
+    assert.equal(evalFormula('TEXT(1234.5,"# ?/?")'), "1234.5");
   });
 
   it("passes non-numeric input through unchanged", () => {

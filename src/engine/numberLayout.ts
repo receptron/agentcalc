@@ -1,0 +1,223 @@
+/**
+ * One number section of an Excel format code, read into its pieces and written for a number, as
+ * Microsoft's "Number format codes" page describes: the digit placeholders `0` (a digit, or 0),
+ * `#` (a digit, or nothing) and `?` (a digit, or a space), the decimal point, the comma that
+ * groups thousands between placeholders and scales by a thousand after them, `%`, and exponent
+ * form (`0.00E+00`). Pure: the section's code (its literals already masked) in, text out.
+ */
+
+import { groupThousands } from "./formatter";
+import { fixedText } from "./numberText";
+
+type Placeholder = "0" | "#" | "?";
+type Part = "integer" | "decimal" | "exponent";
+
+type Piece =
+  | { kind: "digit"; placeholder: Placeholder; part: Part }
+  | { kind: "point" }
+  | { kind: "comma" }
+  | { kind: "exponent"; letter: string; showsPlus: boolean }
+  | { kind: "text"; text: string };
+
+export interface NumberLayout {
+  pieces: Piece[];
+  grouping: boolean;
+  /** A thousand for each scaling comma. */
+  divisor: number;
+  percents: number;
+}
+
+const PLACEHOLDERS = new Set(["0", "#", "?"]);
+// A fraction, a fill, a text placeholder or a bracket (a condition, elapsed time) is no number
+// section this reads.
+const DECLINED = new Set(["/", "*", "@", "[", "]"]);
+const THOUSAND = 1000;
+const PERCENT_SCALE = 100;
+const DECIMAL_BASE = 10;
+const MAX_DECIMALS = 127;
+
+interface Reading {
+  pieces: Piece[];
+  part: Part;
+  declined: boolean;
+}
+
+const isPlaceholder = (char: string): char is Placeholder => PLACEHOLDERS.has(char);
+
+/** Whether `code` at `index` starts an exponent (`E+`, `e-`) that has placeholders before and after it. */
+function startsExponent(code: string, index: number, reading: Reading): boolean {
+  const pair = code.slice(index, index + 2);
+  if (!/^[Ee][+-]$/.test(pair) || reading.part === "exponent") return false;
+  return reading.pieces.some((piece) => piece.kind === "digit") && /[0#?]/.test(code.slice(index + 2));
+}
+
+/** Read the piece at `index` into `reading`; answers the index after it. */
+function readPiece(code: string, index: number, reading: Reading): number {
+  const char = code[index] ?? "";
+  if (startsExponent(code, index, reading)) {
+    reading.pieces.push({ kind: "exponent", letter: char, showsPlus: code[index + 1] === "+" });
+    reading.part = "exponent";
+    return index + 2;
+  }
+  if (isPlaceholder(char)) reading.pieces.push({ kind: "digit", placeholder: char, part: reading.part });
+  else if (char === "." && reading.part === "integer") {
+    reading.pieces.push({ kind: "point" });
+    reading.part = "decimal";
+  } else if (char === ",") reading.pieces.push({ kind: "comma" });
+  else if (DECLINED.has(char)) reading.declined = true;
+  else reading.pieces.push({ kind: "text", text: char });
+  return index + 1;
+}
+
+const isIntegerDigit = (piece: Piece | undefined): boolean => piece?.kind === "digit" && piece.part === "integer";
+
+const isBetweenIntegerDigits = (pieces: Piece[], index: number): boolean =>
+  pieces.slice(0, index).some(isIntegerDigit) && pieces.slice(index + 1).some(isIntegerDigit);
+
+interface CommaReading {
+  pieces: Piece[];
+  grouping: boolean;
+  divisor: number;
+  /** Whether a comma here would follow a placeholder, or a comma that scales. */
+  scales: boolean;
+}
+
+/** A comma between integer placeholders groups thousands; one right after a placeholder (or
+ *  after such a comma) scales by a thousand; any other comma is the text ",". */
+function classifyCommas(pieces: Piece[]): CommaReading {
+  const start: CommaReading = { pieces: [], grouping: false, divisor: 1, scales: false };
+  return pieces.reduce<CommaReading>((state, piece, index) => {
+    if (piece.kind !== "comma") return { ...state, pieces: [...state.pieces, piece], scales: piece.kind === "digit" && piece.part !== "exponent" };
+    if (isBetweenIntegerDigits(pieces, index)) return { ...state, grouping: true };
+    if (state.scales) return { ...state, divisor: state.divisor * THOUSAND };
+    return { ...state, pieces: [...state.pieces, { kind: "text", text: "," }] };
+  }, start);
+}
+
+const digitsOf = (pieces: Piece[], part: Part): Placeholder[] =>
+  pieces.flatMap((piece) => (piece.kind === "digit" && piece.part === part ? [piece.placeholder] : []));
+
+/** Whether the integer placeholders stand together, so grouped digits can be written as one run. */
+function integerDigitsAdjacent(pieces: Piece[]): boolean {
+  const indices = pieces.flatMap((piece, index) => (isIntegerDigit(piece) ? [index] : []));
+  return indices.every((position, order) => order === 0 || position === (indices[order - 1] ?? position) + 1);
+}
+
+/** The layout of a masked number section, or null for one this does not read: no placeholder, a
+ *  fraction, a fill, `@`, a bracket, grouping across text, or an exponent whose mantissa has
+ *  more than one integer placeholder and does not start with `#` (engineering form, `##0.0E+0`). */
+export function readNumberLayout(code: string): NumberLayout | null {
+  const reading: Reading = { pieces: [], part: "integer", declined: false };
+  const cursor = { at: 0 };
+  while (cursor.at < code.length) cursor.at = readPiece(code, cursor.at, reading);
+  if (reading.declined || !reading.pieces.some((piece) => piece.kind === "digit")) return null;
+  const { pieces, grouping, divisor } = classifyCommas(reading.pieces);
+  if (grouping && !integerDigitsAdjacent(pieces)) return null;
+  const mantissa = digitsOf(pieces, "integer");
+  const isExponent = pieces.some((piece) => piece.kind === "exponent");
+  if (isExponent && (mantissa.length === 0 || (mantissa.length > 1 && mantissa[0] !== "#"))) return null;
+  const percents = pieces.filter((piece) => piece.kind === "text" && piece.text === "%").length;
+  return { pieces, grouping, divisor, percents };
+}
+
+// What a placeholder writes where the number has no digit for it.
+const MISSING: Record<Placeholder, string> = { "0": "0", "#": "", "?": " " };
+
+/** The text of each integer placeholder: digits filled from the right, the first placeholder
+ *  taking every digit left over (`0` with 1234 is 1234). */
+function integerFills(placeholders: Placeholder[], digits: string): string[] {
+  return placeholders.map((placeholder, index) => {
+    const digitIndex = digits.length - placeholders.length + index;
+    if (index === 0 && digitIndex > 0) return digits.slice(0, digitIndex + 1);
+    return digitIndex >= 0 ? (digits[digitIndex] ?? "") : MISSING[placeholder];
+  });
+}
+
+/** The integer fills as one grouped run in the first placeholder; the spaces `?` leaves stay in front. */
+function groupedRun(fills: string[]): string[] {
+  const run = fills.join("");
+  const digits = run.trimStart();
+  return [run.slice(0, run.length - digits.length) + groupThousands(digits), ...fills.slice(1).map(() => "")];
+}
+
+/** The text of each decimal placeholder: the digit, except that trailing zeros under `#` or `?`
+ *  are written as nothing or a space. */
+function decimalFills(placeholders: Placeholder[], fraction: string): string[] {
+  const lastShown = Array.from(fraction).findLastIndex((digit, index) => digit !== "0" || placeholders[index] === "0");
+  return placeholders.map((placeholder, index) => (index <= lastShown ? (fraction[index] ?? "0") : MISSING[placeholder]));
+}
+
+interface Fills {
+  integer: string[];
+  decimal: string[];
+  /** The point, with the whole digits in front when no integer placeholder holds them (`.00`). */
+  point: string;
+  /** `E+` or `e-`, as the exponent's sign and the code ask. */
+  marker: string;
+  exponent: string;
+}
+
+function writePieces(pieces: Piece[], fills: Fills): string {
+  const used: Record<Part, number> = { integer: 0, decimal: 0, exponent: 0 };
+  return pieces
+    .map((piece) => {
+      if (piece.kind === "text") return piece.text;
+      if (piece.kind === "point") return fills.point;
+      if (piece.kind === "exponent") return fills.marker;
+      if (piece.kind === "comma") return ",";
+      const order = used[piece.part]++;
+      if (piece.part === "exponent") return order === 0 ? fills.exponent : "";
+      return fills[piece.part][order] ?? "";
+    })
+    .join("");
+}
+
+/** `layout` written for a non-negative `value`, with `exponent` as the marker and digits of an
+ *  exponent form; null past 127 decimals. */
+function writePlain(layout: NumberLayout, value: number, exponent: Pick<Fills, "marker" | "exponent">): string | null {
+  const decimals = digitsOf(layout.pieces, "decimal");
+  const text = decimals.length > MAX_DECIMALS ? null : fixedText(value, decimals.length, true);
+  if (typeof text !== "string") return null;
+  const [whole = "", fraction = ""] = text.split(".");
+  const wholeDigits = whole === "0" ? "" : whole;
+  const placeholders = digitsOf(layout.pieces, "integer");
+  const integer = integerFills(placeholders, wholeDigits);
+  const point = placeholders.length === 0 ? `${wholeDigits}.` : ".";
+  const fills = { integer: layout.grouping ? groupedRun(integer) : integer, decimal: decimalFills(decimals, fraction), point, ...exponent };
+  return writePieces(layout.pieces, fills);
+}
+
+/** `value` times ten to `power`, shifted in decimal so 1.23 stays 1.23 and not 1.2299999. */
+function shifted(value: number, power: number): number {
+  const [mantissa = "0", exponent = "0"] = value.toExponential().split("e");
+  return Number(`${mantissa}e${Number(exponent) + power}`);
+}
+
+/** The exponent that leaves `step` integer digits (a multiple of `step` in engineering form),
+ *  moved up when rounding the mantissa to `decimals` carries it to the next power. */
+function exponentFor(value: number, step: number, decimals: number): number {
+  if (value === 0) return 0;
+  const estimate = Math.floor(Math.floor(Math.log10(value)) / step) * step;
+  const exponent = shifted(value, -estimate) >= DECIMAL_BASE ** step ? estimate + step : estimate;
+  const rounded = Number(fixedText(shifted(value, -exponent), decimals, true));
+  return rounded >= DECIMAL_BASE ** step ? exponent + step : exponent;
+}
+
+function writeExponentForm(layout: NumberLayout, value: number): string | null {
+  const step = digitsOf(layout.pieces, "integer").length;
+  const exponent = exponentFor(value, step, digitsOf(layout.pieces, "decimal").length);
+  const marker = layout.pieces.find((piece) => piece.kind === "exponent");
+  const showsPlus = marker?.kind === "exponent" && marker.showsPlus;
+  const sign = exponent < 0 ? "-" : showsPlus ? "+" : "";
+  const width = digitsOf(layout.pieces, "exponent").filter((placeholder) => placeholder !== "#").length;
+  const letter = marker?.kind === "exponent" ? marker.letter : "E";
+  const digits = String(Math.abs(exponent)).padStart(width, "0");
+  return writePlain(layout, shifted(value, -exponent), { marker: `${letter}${sign}`, exponent: digits });
+}
+
+/** `layout` written for `magnitude` (not negative): scaled by its percents and commas first. */
+export function writeNumberLayout(layout: NumberLayout, magnitude: number): string | null {
+  const scaled = (magnitude * PERCENT_SCALE ** layout.percents) / layout.divisor;
+  const isExponentForm = layout.pieces.some((piece) => piece.kind === "exponent");
+  return isExponentForm ? writeExponentForm(layout, scaled) : writePlain(layout, scaled, { marker: "", exponent: "" });
+}
