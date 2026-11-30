@@ -5,6 +5,7 @@
  * allowing modular organization and easy extension of formula capabilities.
  */
 
+import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
 import { holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
 import { parseDate } from "./date-parser";
@@ -301,6 +302,10 @@ export function numberArgument(arg: string, context: FunctionContext): number {
   if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
   return value;
 }
+
+/** An argument read as a flag (`flagOf`): one written empty and a blank cell are FALSE. */
+export const flagArgument = (arg: string, context: FunctionContext): boolean | SpreadsheetError =>
+  flagOf(arg.trim() === "" || context.isBlankReference?.(arg) === true ? null : context.evaluateFormula(arg));
 
 /** A value as text, as Excel writes it: a logical value is TRUE or FALSE. */
 export function toString(value: CellValue): string {
