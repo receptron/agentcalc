@@ -37,12 +37,12 @@ function decimalParts(value: number, places: number): [string, string | undefine
   return [whole, places === 0 ? undefined : fraction.padEnd(places, "0").slice(0, places)];
 }
 
-/** DOLLAR: FIXED with commas and a dollar sign, a negative amount in parentheses. */
+/** DOLLAR: FIXED with commas and a dollar sign, a negative amount in parentheses. The currency
+ *  format picks its negative section by the sign before rounding, so -0.001 is ($0.00). */
 export function dollarText(number: number, decimals: number): string | SpreadsheetError {
   const amount = fixedText(Math.abs(number), decimals, false);
   if (typeof amount !== "string") return amount;
-  const isNegative = roundTo(number, Math.trunc(decimals)) < 0;
-  return isNegative ? `($${amount})` : `$${amount}`;
+  return number < 0 ? `($${amount})` : `$${amount}`;
 }
 
 /** The first character of a separator argument, or `fallback` for an empty one. */

@@ -46,6 +46,7 @@ describe("dollarText", () => {
     assert.equal(dollarText(-1234.567, -2), "($1,200)");
     assert.equal(dollarText(-0.123, 4), "($0.1230)");
     assert.equal(dollarText(99.888, 2), "$99.89");
+    assert.equal(dollarText(-0.001, 2), "($0.00)");
   });
 });
 
