@@ -43,7 +43,8 @@ describe("reference arithmetic", () => {
     assert.deepEqual(indirectBounds("R2C3", false), { sheetPrefix: "", startRow: 2, endRow: 2, startCol: 2, endCol: 2 });
     assert.deepEqual(indirectBounds("R[1]C[-1]", false, { row: 4, col: 2 }), { sheetPrefix: "", startRow: 6, endRow: 6, startCol: 1, endCol: 1 });
     assert.equal(indirectBounds("R[1]C1", false), null);
-    ["zzz", "A0", "R0C1", "", "A1:B2:C3"].forEach((text) => assert.equal(indirectBounds(text, text !== "R0C1"), null, text));
+    ["zzz", "A0", "R0C1", "", "A1:B2:C3", " B2", "B2 "].forEach((text) => assert.equal(indirectBounds(text, text !== "R0C1"), null, text));
+    assert.ok(indirectBounds("$b$2", true));
   });
 });
 

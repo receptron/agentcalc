@@ -94,7 +94,9 @@ function r1c1Bounds(prefix: string, body: string, current: { row: number; col: n
 /** INDIRECT: the reference `text` names, in A1 style or (`isA1` false) R1C1 style, relative parts
  *  counted from `current` (0-based); null (#REF!) for text that is no reference on the sheet. */
 export function indirectBounds(text: string, isA1: boolean, current?: { row: number; col: number }): RangeBounds | null {
+  // Text with spaces around the reference names none (`" B2 "`), as in Excel.
   const trimmed = text.trim();
+  if (trimmed !== text) return null;
   const prefixEnd = sheetPrefixEnd(trimmed);
   const bounds = isA1 ? referenceBounds(trimmed) : r1c1Bounds(trimmed.slice(0, prefixEnd), trimmed.slice(prefixEnd), current);
   return bounds && onSheet(bounds) ? bounds : null;

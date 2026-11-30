@@ -76,7 +76,7 @@ function indirectReference(args: string[], context: EvaluatorContext): string | 
   if (typeof text !== "string") return REF_ERROR;
   const bounds = indirectBounds(text, isA1, context.currentCell);
   if (bounds) return referenceText(bounds);
-  return isA1 && isSoleReference(text.trim()) ? text.trim() : REF_ERROR;
+  return isA1 && text === text.trim() && isSoleReference(text) ? text : REF_ERROR;
 }
 
 /** The text a reference call is replaced by: its reference, or its error written out. */
