@@ -171,7 +171,9 @@ export function hypergeometricPmf(k: number, { sampleSize, successes, population
   // C(K, k) C(N − K, n − k) / C(N, n), each binomial coefficient a binomial term at p = n / N, whose powers cancel.
   const [p, q] = [sampleSize / population, (population - sampleSize) / population];
   const failures = population - successes;
-  return (binomialTerm(k, successes, p, q) * binomialTerm(sampleSize - k, failures, p, q)) / binomialTerm(sampleSize, population, p, q);
+  // The denominator is the most likely term, near 1/√N, so dividing first cannot overflow, and the two
+  // small numerators are not multiplied into an underflow while their ratio still holds a value.
+  return (binomialTerm(k, successes, p, q) / binomialTerm(sampleSize, population, p, q)) * binomialTerm(sampleSize - k, failures, p, q);
 }
 
 export function hypergeometricCdf(k: number, draws: Hypergeometric): number {

@@ -44,6 +44,8 @@ describe("exact references", () => {
     assertClose(hypergeometricPmf(1, { sampleSize: 4, successes: 8, population: 20 }), 0.3632610939112487, "H(1; 4, 8, 20)");
     assertClose(hypergeometricPmf(3384, { sampleSize: 6207, successes: 5852, population: 10372 }), 1.8214688905638075e-7, "H(3384; …)");
     assertClose(hypergeometricPmf(50000, { sampleSize: 100000, successes: 100000, population: 200000 }), 0.0035682348513997606, "H(5e4; …)");
+    // The two numerator terms are near 1e-165 each, so their product alone would underflow.
+    assert.ok(Number(formulaValue("=HYPGEOM.DIST(2500000950000000,5000000000000000,5000000000000000,10000000000000000,FALSE)")) > 0);
     assertClose(poissonTerm(0, 2), 0.1353352832366127, "P(0; 2)");
     assertClose(poissonTerm(2, 5), 0.08422433748856833, "P(2; 5)");
     assertClose(poissonTerm(5763, 6731), 8.476307918608236e-35, "P(5763; 6731)");
