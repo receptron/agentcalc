@@ -276,8 +276,8 @@ function matchedLine(table: LookupTable, alongRow: boolean, matchIdx: number): F
 const xmatchHandler: FunctionHandler = (args, context) => {
   const lookupValue = context.evaluateFormula(requiredArg(context, args, 0));
   const lookupArray = rawRangeReader(context)(requiredArg(context, args, 1));
-  const matchMode = args.length >= 3 ? Math.trunc(toNumber(context.evaluateFormula(requiredArg(context, args, 2)))) : 0;
-  const searchMode = args.length >= 4 ? Math.trunc(toNumber(context.evaluateFormula(requiredArg(context, args, 3)))) : 1;
+  const matchMode = isGiven(args, 2) ? Math.trunc(toNumber(context.evaluateFormula(requiredArg(context, args, 2)))) : 0;
+  const searchMode = isGiven(args, 3) ? Math.trunc(toNumber(context.evaluateFormula(requiredArg(context, args, 3)))) : 1;
   if (!XMATCH_MODES.has(matchMode) || !XMATCH_SEARCHES.has(searchMode)) return VALUE_ERROR;
   const index = xlookupMatchIndex(lookupValue, lookupArray, matchMode, searchMode);
   return index === -1 ? NA_ERROR : index + 1;
