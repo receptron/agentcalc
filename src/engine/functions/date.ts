@@ -5,7 +5,7 @@
  */
 
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
-import { dateArgument } from "../dateText";
+import { dateTimeArgument, readingNow } from "../timeText";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { computeDatedif } from "../datedif";
 import { dateToSerial, serialToDate } from "../date-utils";
@@ -35,7 +35,7 @@ const timeHandler = numericHandler(3, ([hour = 0, minute = 0, second = 0]) => ti
 // A date argument is read as Excel reads it: a date written as text (`2025-01`) is that date, and
 // other text is #VALUE!, not serial 0.
 const serialArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
-  dateArgument(context.evaluateFormula(requiredArg(context, args, index)), context.preferDDMMYYYY);
+  dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
 
 const fromSerial =
   (read: (serial: number) => number): FunctionHandler =>
