@@ -97,6 +97,7 @@ describe("TEXT", () => {
     assert.equal(formulaValue('=TEXT(43832,"m/d/yyyy;@")'), "1/2/2020");
     assert.equal(formulaValue('=TEXT(43832,"[$-409]mmmm d, yyyy")'), "January 2, 2020");
     assert.equal(formulaValue('=TEXT(-1,"yyyy-mm-dd;@")'), "#VALUE!");
+    assert.equal(formulaValue('=TEXT(-43832,"0;yyyy-mm-dd")'), "2020-01-02");
   });
 
   it("writes text through the text section, and leaves it alone without one", () => {

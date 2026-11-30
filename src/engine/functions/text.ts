@@ -206,9 +206,9 @@ const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
-  const dateTokens = parseDateFormat(format, value);
-  if (!dateTokens) return formatWithPattern(value, format);
-  return isRenderableSerial(value) ? renderDatePattern(value, dateTokens) : VALUE_ERROR;
+  const date = parseDateFormat(format, value);
+  if (!date) return formatWithPattern(value, format);
+  return isRenderableSerial(date.serial) ? renderDatePattern(date.serial, date.tokens) : VALUE_ERROR;
 };
 
 // Text goes through the format's text section, or comes back as it is when there is none.

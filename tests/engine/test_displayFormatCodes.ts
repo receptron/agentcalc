@@ -34,6 +34,11 @@ describe("formatNumber with Excel's codes", () => {
     assert.equal(formatNumber(43832, "[$-409]mmmm d, yyyy"), "January 2, 2020");
   });
 
+  it("shows a negative number in a date section without its sign, as TEXT does", () => {
+    assert.equal(formatNumber(-43832, "0;yyyy-mm-dd"), "2020-01-02");
+    assert.equal(formatNumber(43832, "0;yyyy-mm-dd"), "43832");
+  });
+
   it("keeps its own reading for a plain code, and for a code TEXT's reader declines", () => {
     assert.equal(formatNumber(0.5, "0%"), "50.00%");
     assert.equal(formatNumber(1234.5, "$#,##0.00"), "$1,234.50");

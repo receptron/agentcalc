@@ -32,8 +32,8 @@ export function isDateFormat(format: string): boolean {
  *  one TEXT's reader declines (`[h]:mm`, a fraction), which keeps the display's own reading. */
 function excelCodeDisplay(value: number, format: string): string | null {
   if (!EXCEL_CODE_CHARS.test(format)) return null;
-  const dateTokens = parseDateFormat(format, value);
-  return dateTokens ? renderDatePattern(value, dateTokens) : formatWithPattern(value, format);
+  const date = parseDateFormat(format, value);
+  return date ? renderDatePattern(date.serial, date.tokens) : formatWithPattern(value, format);
 }
 
 /**
