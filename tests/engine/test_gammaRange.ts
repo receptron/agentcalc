@@ -49,6 +49,13 @@ describe("BINOM.DIST.RANGE", () => {
     assert.ok(Date.now() - started < 200);
   });
 
+  it("never passes 1, the whole range included", () => {
+    assert.equal(binomialRange(10, 0.5, 0, 10), 1);
+    Array.from({ length: 60 }, (_, index) => index + 1).forEach((trials) =>
+      [0.1, 0.3, 0.5, 0.7, 0.9].forEach((p) => assert.ok(Number(binomialRange(trials, p, 0, trials)) <= 1, `${trials} ${p}`)),
+    );
+  });
+
   it("is #NUM! outside its domain", () => {
     [binomialRange(60, 0.75, 50, 45), binomialRange(60, 1.1, 1), binomialRange(10, 0.5, 11), binomialRange(-1, 0.5, 0)].forEach((value) =>
       assert.equal(String(value), "#NUM!"),

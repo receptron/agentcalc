@@ -12,6 +12,7 @@ type Result = number | SpreadsheetError;
 // Γ(171) = 170! is the largest whole Γ a double holds.
 const LARGEST_WHOLE_GAMMA = 171;
 const MAX_SUMMED_TERMS = 1000;
+const CERTAINTY = 1;
 
 const finiteOrNum = (value: number): Result => (Number.isFinite(value) ? value : NUM_ERROR);
 
@@ -41,7 +42,11 @@ export function binomialRange(trials: number, probability: number, low: number, 
   if (outside) return NUM_ERROR;
   // A short range is summed term by term; a long one is a difference of two cumulative values, so a
   // call over millions of trials answers at once and without the error of a long sum.
+  // Rounding in either way can carry the whole range a few units past 1; a probability stops there.
   if (s2 - s < MAX_SUMMED_TERMS)
-    return Array.from({ length: s2 - s + 1 }, (_, offset) => binomialPmf(s + offset, n, probability)).reduce((sum, p) => sum + p, 0);
-  return binomialCdf(s2, n, probability) - (s === 0 ? 0 : binomialCdf(s - 1, n, probability));
+    return Math.min(
+      CERTAINTY,
+      Array.from({ length: s2 - s + 1 }, (_, offset) => binomialPmf(s + offset, n, probability)).reduce((sum, p) => sum + p, 0),
+    );
+  return Math.min(CERTAINTY, binomialCdf(s2, n, probability) - (s === 0 ? 0 : binomialCdf(s - 1, n, probability)));
 }
