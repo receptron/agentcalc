@@ -1,6 +1,6 @@
 /**
  * SERIESSUM(x, n, m, coefficients). The coefficients are a range, a table or one value; a blank cell
- * of a range is 0, and any other value that is not a number is #VALUE!.
+ * of a range is 0, and any other value that is not a number (a formula's "" included) is #VALUE!.
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -12,19 +12,23 @@ import { allRead, numberArg } from "./table-args";
 
 const COEFFICIENTS = 3;
 
-// Only a reference has blank cells; "" anywhere else is text (`SERIESSUM(2,0,1,"")`).
-const asCoefficient =
-  (blanksAreZero: boolean) =>
-  (cell: CellValue): number | SpreadsheetError => {
-    if (isSpreadsheetErrorValue(cell)) return cell;
-    if (cell === "" && blanksAreZero) return 0;
-    return typeof cell === "number" ? cell : VALUE_ERROR;
-  };
+const asCoefficient = (cell: CellValue): number | SpreadsheetError => {
+  if (isSpreadsheetErrorValue(cell)) return cell;
+  return typeof cell === "number" ? cell : VALUE_ERROR;
+};
+
+/** Which of a reference's cells are blank: the grid shows "" for a blank cell and for a formula's
+ *  "", and the raw reading tells them apart (0 for the blank one, "" still for the formula's). */
+function blankCells(arg: string, context: FunctionContext, cells: CellValue[]): boolean[] {
+  const raw = isSoleReference(arg) ? context.getRangeValuesRaw?.(arg) : undefined;
+  return cells.map((cell, index) => cell === "" && raw !== undefined && raw[index] === 0);
+}
 
 function coefficientsArg(args: string[], context: FunctionContext): number[] | SpreadsheetError {
   const arg = requiredArg(context, args, COEFFICIENTS);
   const cells = context.getRangeGrid ? context.getRangeGrid(arg).flat() : [context.evaluateFormula(arg)];
-  const coefficients = cells.map(asCoefficient(isSoleReference(arg)));
+  const blank = blankCells(arg, context, cells);
+  const coefficients = cells.map((cell, index) => (blank[index] === true ? 0 : asCoefficient(cell)));
   return coefficients.find(isSpreadsheetErrorValue) ?? coefficients.filter((value): value is number => typeof value === "number");
 }
 

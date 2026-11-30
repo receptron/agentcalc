@@ -29,6 +29,7 @@ describe("SERIESSUM", () => {
     assert.equal(formulaValue("=SERIESSUM(2,1,1,1/0)"), "#DIV/0!");
     assert.equal(formulaValue('=SERIESSUM(2,0,1,"")'), "#VALUE!");
     assert.equal(formulaValue('=SERIESSUM(2,0,1,{1,""})'), "#VALUE!");
+    assert.equal(valueBelow([['=""'], [1]], "=SERIESSUM(2,0,1,A1:A2)"), "#VALUE!");
   });
 
   it("follows POWER's rules for each power, and is #NUM! past the largest double", () => {
