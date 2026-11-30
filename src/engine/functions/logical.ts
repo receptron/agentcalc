@@ -16,7 +16,8 @@ import type { CellValue } from "../types";
 const ifHandler: FunctionHandler = (args, context) => {
   const condition = requiredArg(context, args, 0);
   const trueValue = requiredArg(context, args, 1);
-  const falseValue = requiredArg(context, args, 2);
+  // A left-out value_if_false is FALSE; one written empty (`IF(c,1,)`) answers 0.
+  const falseValue = args[2];
 
   // Evaluate condition - use evaluateFormula to handle nested functions like MONTH()
   const conditionResult = logicalOf(context.evaluateFormula(condition));
@@ -24,6 +25,7 @@ const ifHandler: FunctionHandler = (args, context) => {
 
   // Return the appropriate value based on condition
   const resultValue = conditionResult ? trueValue : falseValue;
+  if (resultValue === undefined) return false;
 
   // A branch that is one string literal is its text as written, never read as a date.
   if (isLoneLiteral(resultValue.trim())) return literalText(resultValue.trim());
@@ -147,7 +149,7 @@ functionRegistry.register({
   name: "IF",
   readsTrailingEmpty: true,
   handler: ifHandler,
-  minArgs: 3,
+  minArgs: 2,
   maxArgs: 3,
   description: "Returns one value if a condition is true and another if false",
   examples: ['IF(A1>10, "High", "Low")', "IF(B2>=5, SUM(C1:C10), 0)"],
