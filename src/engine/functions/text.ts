@@ -2,7 +2,7 @@
  * Text Functions
  */
 
-import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
+import { numberArgument, functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
@@ -167,8 +167,8 @@ const substituteHandler: FunctionHandler = (args, context) => {
 
 const replaceHandler: FunctionHandler = (args, context) => {
   const oldText = textArg(context, args, 0);
-  const startPos = numberOf(context, args, 1) - 1; // 1-indexed to 0-indexed
-  const numChars = numberOf(context, args, 2);
+  const startPos = numberArgument(requiredArg(context, args, 1), context) - 1; // 1-indexed to 0-indexed
+  const numChars = numberArgument(requiredArg(context, args, 2), context);
   const newText = textArg(context, args, 3);
 
   return oldText.substring(0, startPos) + newText + oldText.substring(startPos + numChars);

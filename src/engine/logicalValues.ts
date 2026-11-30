@@ -24,6 +24,11 @@ export function logicalOf(value: CellValue): boolean | SpreadsheetError {
   return coerceToBoolean(value);
 }
 
+/** A value given where a function reads a flag (NORM.DIST's cumulative, UNIQUE's by_col): nothing (a
+ *  blank cell, an argument written empty) is FALSE, a number TRUE unless 0, TRUE or FALSE written as
+ *  text as written, an error itself, and any other text #VALUE!, as Excel answers. */
+export const flagOf = (value: CellValue | null): boolean | SpreadsheetError => (value === null ? false : logicalOf(value));
+
 /** Each value read as a logical value, or the first that cannot be. */
 function logicalsOf(values: CellValue[]): boolean[] | SpreadsheetError {
   const read = values.map(logicalOf);

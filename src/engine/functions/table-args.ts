@@ -3,8 +3,7 @@
  * a spilling call's table, or one value as a 1×1 table), and numbers and flags that may be left out.
  */
 
-import { answersTable, requiredArg, type FunctionContext } from "../registry";
-import { coerceToBoolean } from "../coerce-boolean";
+import { flagArgument, answersTable, requiredArg, type FunctionContext } from "../registry";
 import { rowsOfRange } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
@@ -38,9 +37,7 @@ export const optionalCountArg = (args: string[], context: FunctionContext, index
 
 /** A flag that may be left out: `fallback` then. */
 export function booleanArg(args: string[], context: FunctionContext, index: number, fallback = false): Read<boolean> {
-  if (isLeftOut(args, index)) return fallback;
-  const value = context.evaluateFormula(requiredArg(context, args, index));
-  return isSpreadsheetErrorValue(value) ? value : coerceToBoolean(value);
+  return isLeftOut(args, index) ? fallback : flagArgument(requiredArg(context, args, index), context);
 }
 
 /** The values read in argument order, or the first error among them. */
