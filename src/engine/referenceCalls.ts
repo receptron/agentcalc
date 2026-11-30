@@ -14,7 +14,7 @@ import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
 import type { CellValue } from "./types";
-import { indirectBounds, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
+import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
@@ -74,6 +74,8 @@ function indirectReference(args: string[], context: EvaluatorContext): string | 
   const isA1 = args[1] === undefined || args[1].trim() === "" ? true : logicalOf(valueOf(args[1], context));
   if (isSpreadsheetErrorValue(isA1)) return isA1;
   if (typeof text !== "string") return REF_ERROR;
+  const whole = indirectWholeText(text, isA1, context.currentCell);
+  if (whole !== undefined) return whole === null ? REF_ERROR : (context.boundWholeReferences?.(whole) ?? whole);
   const bounds = indirectBounds(text, isA1, context.currentCell);
   if (bounds) return referenceText(bounds);
   return isA1 && text === text.trim() && isSoleReference(text) ? text : REF_ERROR;

@@ -1,18 +1,23 @@
 /**
- * PRODUCT, SUMSQ, QUOTIENT, MROUND, EVEN, ODD, FACT, FACTDOUBLE, COMBIN, PERMUT, GCD, LCM and the
+ * PRODUCT, SUMSQ, SUMX2MY2, SUMX2PY2, SUMXMY2, QUOTIENT, MROUND, EVEN, ODD, FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, GCD, LCM and the
  * trigonometric and hyperbolic functions. The rules live in integer-math.ts and trigonometry-math.ts.
  */
 
-import { functionRegistry, type FunctionDefinition, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
+import type { CellValue } from "../types";
 import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { overNumbers } from "./statistical";
+import { numericPairs, type NumericPairs } from "./analysis-math";
 import { allRead, numberArg } from "./table-args";
+import { sumOfSquaredDifferences, sumOfSquareDifferences, sumOfSquareSums } from "./pair-sums-math";
 import {
   combinations,
+  combinationsWithRepetition,
   doubleFactorial,
   factorial,
   greatestCommonDivisor,
   leastCommonMultiple,
+  multinomial,
   permutations,
   quotient,
   roundToEven,
@@ -77,6 +82,33 @@ const aggregate = (name: string, rule: (values: number[]) => number | Spreadshee
   category: CATEGORY,
 });
 
+/** An array argument's values in order: a range's cells (a blank as ""), a table, or one value. */
+const arrayValues = (args: string[], context: FunctionContext, index: number): CellValue[] => {
+  const arg = requiredArg(context, args, index);
+  return (context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]]).flat();
+};
+
+/** Two arrays paired by position: the first error in either is the answer, else the numeric pairs. */
+const pairedArrays =
+  (rule: (pairs: NumericPairs) => number): FunctionHandler =>
+  (args, context) => {
+    const [first, second] = [arrayValues(args, context, 0), arrayValues(args, context, 1)];
+    const firstError = [...first, ...second].find(isSpreadsheetErrorValue);
+    if (firstError !== undefined) return firstError;
+    const pairs = numericPairs(first, second);
+    return "ys" in pairs ? finiteAnswer(rule(pairs)) : pairs;
+  };
+
+const overPairs = (name: string, rule: (pairs: NumericPairs) => number, description: string): FunctionDefinition => ({
+  name,
+  handler: pairedArrays(rule),
+  minArgs: 2,
+  maxArgs: 2,
+  description,
+  examples: [`${name}(A1:A5, B1:B5)`],
+  category: CATEGORY,
+});
+
 // Excel's PRODUCT of no numbers at all is 0, not the empty product 1.
 const product = (values: number[]): number => (values.length === 0 ? 0 : values.reduce((so, value) => so * value, 1));
 const sumOfSquares = (values: number[]): number => values.reduce((so, value) => so + value * value, 0);
@@ -84,6 +116,9 @@ const sumOfSquares = (values: number[]): number => values.reduce((so, value) => 
 [
   aggregate("PRODUCT", product, "Multiplies all the numbers in its arguments", "PRODUCT(A1:A10)"),
   aggregate("SUMSQ", sumOfSquares, "Returns the sum of the squares of the numbers", "SUMSQ(A1:A10)"),
+  overPairs("SUMX2MY2", sumOfSquareDifferences, "Returns the sum of the differences of the squares of paired values"),
+  overPairs("SUMX2PY2", sumOfSquareSums, "Returns the sum of the sums of the squares of paired values"),
+  overPairs("SUMXMY2", sumOfSquaredDifferences, "Returns the sum of the squares of the differences of paired values"),
   aggregate("GCD", greatestCommonDivisor, "Returns the greatest common divisor of whole numbers", "GCD(24, 36)"),
   aggregate("LCM", leastCommonMultiple, "Returns the least common multiple of whole numbers", "LCM(4, 6)"),
   fixed("QUOTIENT", 2, quotient, "Returns the integer part of a division", "QUOTIENT(7, 2)"),
@@ -93,6 +128,8 @@ const sumOfSquares = (values: number[]): number => values.reduce((so, value) => 
   fixed("FACT", 1, factorial, "Returns the factorial of a number", "FACT(5)"),
   fixed("FACTDOUBLE", 1, doubleFactorial, "Returns the double factorial of a number", "FACTDOUBLE(7)"),
   fixed("COMBIN", 2, combinations, "Returns the number of combinations of k items out of n", "COMBIN(10, 3)"),
+  fixed("COMBINA", 2, combinationsWithRepetition, "Returns the number of combinations of k items out of n, repetition allowed", "COMBINA(4, 3)"),
+  aggregate("MULTINOMIAL", multinomial, "Returns the factorial of the sum of the numbers divided by the product of their factorials", "MULTINOMIAL(2, 3, 4)"),
   fixed("PERMUT", 2, permutations, "Returns the number of ordered arrangements of k items out of n", "PERMUT(10, 3)"),
   fixed("SIN", 1, Math.sin, "Returns the sine of an angle in radians", "SIN(PI()/6)"),
   fixed("COS", 1, Math.cos, "Returns the cosine of an angle in radians", "COS(0)"),
