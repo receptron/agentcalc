@@ -6,7 +6,7 @@
 
 import { serialToDate, MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL } from "./date-utils";
 import { isRenderableSerial, parseDateFormat, parseDatePattern, renderDatePattern } from "./textDateFormat";
-import { plainCode, splitFormatSections, splitTextSection, withoutSilentBrackets } from "./formatSections";
+import { plainCode, sectionCondition, splitFormatSections, splitTextSection, withoutSilentBrackets } from "./formatSections";
 import { formatWithPattern } from "./textFormat";
 import { groupThousands } from "./digitGrouping";
 
@@ -31,6 +31,8 @@ const dateDecidingCode = (format: string): string => plainCode(splitTextSection(
 export function isDateFormat(format: string): boolean {
   return parseDateFormat(format, 1) !== null || OLDER_DATE_TEST.test(dateDecidingCode(format));
 }
+
+const hasConditions = (format: string): boolean => splitFormatSections(format).some((section) => sectionCondition(section) !== undefined);
 
 /** `value` under an Excel code (see EXCEL_CODE_CHARS) as TEXT writes it; null for a plain code, or
  *  one TEXT's reader declines (a condition, a fraction), which keeps the display's own reading. */
@@ -140,6 +142,8 @@ export function formatNumber(value: number, format: string): string {
   try {
     const excelCode = excelCodeDisplay(value, format);
     if (excelCode !== null) return excelCode;
+    // A code with conditions that takes no section for this number shows it as General, as TEXT does.
+    if (hasConditions(format)) return value.toString();
     return ownReading(value, withoutSilentBrackets(format));
   } catch (error) {
     console.error("Format error:", error);

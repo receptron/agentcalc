@@ -52,6 +52,9 @@ describe("TEXT and the cell display", () => {
     assert.equal(formulaValue('=TEXT(2500000,"[>=1000000]0.0,,""M"";[>=1000]0.0,""K"";0")'), "2.5M");
     assert.equal(formulaValue('=TEXT(0,"[=0]""none"";0")'), "none");
     assert.equal(formatNumber(1500, '[>=1000]#,##0,"K";0'), "2K");
+    assert.equal(formatNumber(50, "[>=1000]0.00;[>=100]0.00"), "50");
+    assert.equal(formatNumber(40000, "[>=44000]yyyy-mm-dd"), "40000");
+    assert.equal(formatNumber(-5, "[>=0]0;0"), "-5");
   });
 
   it("keep the sign of a negative number by falling back to it", () => {
