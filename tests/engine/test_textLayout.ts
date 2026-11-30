@@ -21,6 +21,7 @@ describe("layout literals", () => {
     assert.equal(writtenLiterals("[$€-407]"), "€");
     assert.equal(writtenLiterals("[$-409]"), "");
     assert.equal(writtenLiterals("[$USD]"), "USD");
+    assert.equal(writtenLiterals('[$"$"-409]'), "$");
   });
 
   it("leaves any other bracket, and one never closed, as code", () => {
@@ -88,6 +89,7 @@ describe("TEXT", () => {
     assert.equal(formulaValue('=TEXT(-5,"0;[Red]-0")'), "-5");
     assert.equal(formulaValue('=TEXT(5,"[Color10]0.0")'), "5.0");
     assert.equal(formulaValue('=TEXT(5,"[$€-407]0.00")'), "€5.00");
+    assert.equal(formulaValue('=TEXT(1234.5,"[$""$""-409]#,##0.00")'), "$1,234.50");
   });
 
   it("reads the date codes Excel writes, with ;@ and a locale", () => {

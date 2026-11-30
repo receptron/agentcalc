@@ -25,9 +25,10 @@ interface CodeToken {
 }
 
 /** What a bracket holding `content` writes: nothing for a colour, `sym` for `[$sym-locale]`
- *  (`[$-409]` names a locale only); null for any other bracket (a condition, elapsed time). */
+ *  (`[$-409]` names a locale only; a quoted `"$"` is the symbol without its quotes); null for any
+ *  other bracket (a condition, elapsed time). */
 function bracketText(content: string): string | null {
-  if (content.startsWith("$")) return content.slice(1).split("-")[0] ?? "";
+  if (content.startsWith("$")) return (content.slice(1).split("-")[0] ?? "").replaceAll('"', "");
   if (COLOUR_NAMES.has(content.toLowerCase())) return "";
   const palette = PALETTE_COLOUR.exec(content);
   const index = Number(palette?.[1]);
