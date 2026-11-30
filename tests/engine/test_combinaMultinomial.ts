@@ -69,6 +69,9 @@ describe("MULTINOMIAL", () => {
     assert.equal(formulaValue("=MULTINOMIAL(600,600)"), "#NUM!");
     assert.equal(formulaValue("=MULTINOMIAL(1.7976931348623157E308,1.7976931348623157E308)"), "#NUM!");
     assert.equal(formulaValue("=MULTINOMIAL(1E308,1)"), 1e308);
+    assert.equal(formulaValue("=MULTINOMIAL(1.7976931348623157E308)"), 1);
+    assert.equal(formulaValue("=MULTINOMIAL(1.7976931348623157E308,0)"), 1);
+    assert.equal(formulaValue("=COMBIN(1.7976931348623157E308,0)"), 1);
     assert.equal(formulaValue('=MULTINOMIAL("a",1)'), "#VALUE!");
   });
 });

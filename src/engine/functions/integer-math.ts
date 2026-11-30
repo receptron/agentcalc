@@ -58,6 +58,8 @@ export function permutations(n: number, k: number): number | SpreadsheetError {
 
 /** n!/(k!(n−k)!) exactly, one factor at a time, or null when it is certainly past the largest double. */
 function exactCombinations(whole: number, chosen: number): bigint | null {
+  // Choosing none or all is 1 however large n is (the 15-digit reading takes the largest double past it).
+  if (chosen === 0 || chosen === whole) return 1n;
   const smaller = Math.min(chosen, whole - chosen);
   // n ≥ 2·smaller, so the count is at least 2^smaller. A sum of arguments (COMBINA's n+k−1,
   // MULTINOMIAL's running total) can itself pass the largest double.
