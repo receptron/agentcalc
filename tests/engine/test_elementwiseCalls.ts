@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { argumentArrayOperands } from "../../src/engine/arrayExpression.ts";
-import { CALL_NAMES, isElementwise } from "../../src/engine/registry.ts";
+import { answersChosenArgument, CALL_NAMES, isElementwise } from "../../src/engine/registry.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
@@ -96,7 +96,9 @@ describe("a single value", () => {
 
 describe("the list", () => {
   it("names only functions that take one value in each argument", () => {
-    ["IF", "ABS", "LEN", "ISNUMBER", "if"].forEach((name) => assert.equal(isElementwise(name), true, name));
+    ["ABS", "LEN", "ISNUMBER", "abs"].forEach((name) => assert.equal(isElementwise(name), true, name));
+    // IF, IFERROR and IFNA choose an argument, and are lifted only over an array that decides (#324).
+    ["IF", "IFERROR", "IFNA", "if"].forEach((name) => assert.equal(answersChosenArgument(name), true, name));
     ["SUM", "INDEX", "VLOOKUP", "COUNTIF", "TEXTJOIN", "CONCAT"].forEach((name) => assert.equal(isElementwise(name), false, name));
   });
 });

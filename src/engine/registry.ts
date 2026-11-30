@@ -73,6 +73,11 @@ export const requiredArg = (context: FunctionContext, args: string[], index: num
  *  answers `=IF(FALSE,1,)` or `=CHOOSE(1,,2)`; anything else is evaluated. */
 export const answerArgument = (context: FunctionContext, arg: string): FormulaValue => (arg.trim() === "" ? 0 : context.evaluateFormula(arg));
 
+/** An argument answered whole, a table included (IF, IFERROR and IFNA answer a chosen table as it
+ *  is, where `evaluateFormula` reads a table as one value); empty, it is 0. */
+export const answerArgumentWhole = (context: FunctionContext, arg: string): FormulaValue =>
+  arg.trim() === "" ? 0 : (context.evaluateValue ?? context.evaluateFormula)(arg);
+
 /** The range reader that keeps every cell, for functions whose answer depends on
  *  a range's POSITIONS rather than its numbers.
  *
@@ -115,9 +120,6 @@ export interface FunctionDefinition {
 // Functions that take one value in every argument: given an array there (`ABS(A1:A3)`,
 // `IF(A1:A3>0,"Y","N")`), Excel evaluates them element by element and they answer a table.
 const ELEMENTWISE_FUNCTIONS = new Set([
-  "IF",
-  "IFERROR",
-  "IFNA",
   "NOT",
   "ABS",
   "ROUND",
@@ -199,9 +201,23 @@ export const isElementwise = (name: string): boolean => ELEMENTWISE_FUNCTIONS.ha
 // element over an array there, while the others read their ranges as ranges (`LOOKUP(A1:A3, B:B, C:C)`).
 const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0] };
 
+// IF, IFERROR and IFNA choose one of their arguments by the first. An array there makes them answer
+// element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value there makes
+// them answer the chosen argument whole, and the other is never evaluated (`IF(FALSE,SORT(A1:A9),1)`
+// is 1), as in Excel.
+const CHOOSING_FUNCTIONS = new Set(["IF", "IFERROR", "IFNA"]);
+const DECIDING_ARGUMENT = [0];
+
+/** Whether the function named `name` answers one of its arguments whole, a table included. */
+export const answersChosenArgument = (name: string): boolean => CHOOSING_FUNCTIONS.has(name.toUpperCase());
+
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
+  if (answersChosenArgument(name)) {
+    const decides = argumentArrayOperands(call, CALL_NAMES, DECIDING_ARGUMENT).length > 0;
+    return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
+  }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
   return positions === undefined ? [] : argumentArrayOperands(call, CALL_NAMES, positions);
 }
@@ -281,7 +297,9 @@ export const CALL_NAMES: CallNames = {
   isCall: (name) => isCallableName(name),
   answersTable: (name, call) => {
     const definition = functionRegistry.get(name);
-    return definition?.spills === true || liftedOperands(name, call).length > 0;
+    if (definition?.spills === true) return true;
+    // A choosing function may answer a table it was given in any argument.
+    return answersChosenArgument(name) ? argumentArrayOperands(call, CALL_NAMES).length > 0 : liftedOperands(name, call).length > 0;
   },
 };
 
