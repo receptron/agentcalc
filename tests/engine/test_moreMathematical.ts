@@ -100,6 +100,19 @@ describe("greatestCommonDivisor / leastCommonMultiple", () => {
     assert.equal(greatestCommonDivisor([-1, 2]), NUM_ERROR);
     assert.equal(leastCommonMultiple([4, -6]), NUM_ERROR);
   });
+
+  // Excel refuses a value from 2^53 up. The 15-digit rounding used to take 2^53 under the bound first.
+  it("is #NUM! for a value at 2^53 or past it, and takes the one below", () => {
+    [2 ** 53, 2 ** 53 + 2, 2 ** 60, 1e300].forEach((big) => {
+      assert.equal(greatestCommonDivisor([big, 2]), NUM_ERROR, String(big));
+      assert.equal(leastCommonMultiple([big, 0]), NUM_ERROR, String(big));
+    });
+    assert.equal(greatestCommonDivisor([2 ** 53 - 2, 2]), 2);
+    assert.equal(leastCommonMultiple([2 ** 52, 2]), 4503599627370500); // 15 significant digits, as Excel keeps
+    assert.equal(leastCommonMultiple([2 ** 52, 3]), NUM_ERROR);
+    assert.equal(valueBelow([[2]], "=GCD(2^53,A1)"), "#NUM!");
+    assert.equal(valueBelow([[2]], "=LCM(2^53,A1)"), "#NUM!");
+  });
 });
 
 describe("quotient / roundToMultiple / roundToEven / roundToOdd", () => {
