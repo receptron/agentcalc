@@ -211,14 +211,13 @@ describe("function-looking text inside a string literal", () => {
 const besideThree = (formula: string): unknown =>
   cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: 3 }, { v: formula }]] } satisfies SheetData).data, 0, 1);
 
-// Characterization, not a statement of Excel's behaviour: recognising registered
-// names with digits must leave a cell reference written before "(" as it was,
-// rather than turning it into an unknown-function #NAME?.
+// A name written before "(" is a call, as Excel reads it: one that is no function is #NAME?, even when
+// it is shaped like a cell reference. Inside a string literal it stays text.
 describe("a cell reference followed by a parenthesis", () => {
-  it("evaluates as before, alone, inside a call, and inside arithmetic", () => {
-    assert.equal(besideThree("=A1(2)"), "#ERROR!");
-    assert.equal(besideThree("=MAX(A1(1),5)"), "#ERROR!");
-    assert.equal(besideThree('=A1("x")'), '3("x")');
+  it("is an unknown name, alone, inside a call, and inside arithmetic", () => {
+    assert.equal(besideThree("=A1(2)"), "#NAME?");
+    assert.equal(besideThree("=MAX(A1(1),5)"), "#NAME?");
+    assert.equal(besideThree('=A1("x")'), "#NAME?");
     assert.equal(besideThree('="x"&"A1(2)"'), "xA1(2)");
   });
 });
