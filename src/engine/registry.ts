@@ -222,6 +222,34 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "BASE",
   "DECIMAL",
   "COMBINA",
+  "QUOTIENT",
+  "MROUND",
+  "RANDBETWEEN",
+  "N",
+  "ERROR.TYPE",
+  "DATEDIF",
+  "DATEVALUE",
+  "TIMEVALUE",
+  "DAYS",
+  "DAYS360",
+  "YEARFRAC",
+  "WEEKNUM",
+  "ISOWEEKNUM",
+  "FV",
+  "PV",
+  "PMT",
+  "NPER",
+  "RATE",
+  "IPMT",
+  "PPMT",
+  "SLN",
+  "SYD",
+  "DB",
+  "DDB",
+  "EFFECT",
+  "NOMINAL",
+  "CUMIPMT",
+  "CUMPRINC",
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */
@@ -229,7 +257,17 @@ export const isElementwise = (name: string): boolean => ELEMENTWISE_FUNCTIONS.ha
 
 // Functions that take one value in some arguments only (by position from 0): evaluated element by
 // element over an array there, while the others read their ranges as ranges (`LOOKUP(A1:A3, B:B, C:C)`).
-const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0], SERIESSUM: [0, 1, 2] };
+// The holidays of WORKDAY and NETWORKDAYS are a list, and so are the delimiters of TEXTBEFORE and TEXTAFTER.
+const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
+  LOOKUP: [0],
+  SERIESSUM: [0, 1, 2],
+  WORKDAY: [0, 1],
+  NETWORKDAYS: [0, 1],
+  "WORKDAY.INTL": [0, 1, 2],
+  "NETWORKDAYS.INTL": [0, 1, 2],
+  TEXTBEFORE: [0, 2, 3, 4, 5],
+  TEXTAFTER: [0, 2, 3, 4, 5],
+};
 
 // IF, IFERROR and IFNA choose one of their arguments by the first. An array there makes them answer
 // element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value there makes
@@ -254,7 +292,20 @@ export function liftedOperands(name: string, call: string): ArrayOperand[] {
 
 // Of those, the ones that answer about an error rather than with it, so an error element must reach
 // them; any other function's element that is an error is that error.
-const ERROR_READING_FUNCTIONS = new Set(["IF", "IFERROR", "IFNA", "ISNUMBER", "ISTEXT", "ISNONTEXT", "ISBLANK", "ISERROR", "ISERR", "ISNA", "ISLOGICAL"]);
+const ERROR_READING_FUNCTIONS = new Set([
+  "IF",
+  "IFERROR",
+  "IFNA",
+  "ISNUMBER",
+  "ISTEXT",
+  "ISNONTEXT",
+  "ISBLANK",
+  "ISERROR",
+  "ISERR",
+  "ISNA",
+  "ISLOGICAL",
+  "ERROR.TYPE",
+]);
 
 /** How an error element reaches the elementwise function named `name` (see `ErrorElements`). */
 export const errorElementsFor = (name: string): ErrorElements => (ERROR_READING_FUNCTIONS.has(name.toUpperCase()) ? "written" : "answer");
