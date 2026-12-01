@@ -7,7 +7,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
-import { unionAnsweredBy } from "../../src/engine/unionCalls.ts";
+import { chosenAnswer, unionAnsweredBy } from "../../src/engine/unionCalls.ts";
+import { spreadUnionArguments } from "../../src/engine/unionArguments.ts";
 
 const ROWS = [
   [1, 10],
@@ -34,6 +35,47 @@ describe("a union where nothing reads its areas", () => {
     assert.equal(valueBelow(ROWS, "=SUM((A1,B1))"), 11);
     assert.equal(valueBelow(ROWS, "=AREAS((A1,B1))"), 2);
     assert.equal(valueBelow(ROWS, "=INDEX((A1,B1),1,1,2)"), 10);
+  });
+});
+
+describe("a call that may answer a union", () => {
+  it("is written as the argument it chose, so its condition is evaluated once", () => {
+    const asked: string[] = [];
+    const evaluate = (text: string): boolean => {
+      asked.push(text);
+      return false;
+    };
+    const answer = (call: string): string | null => chosenAnswer(call, evaluate);
+    assert.equal(spreadUnionArguments("SUM(IF(RAND()<0.2,(A1,B1),A2))", answer), "SUM(A2)");
+    assert.deepEqual(asked, ["RAND()<0.2"]);
+  });
+
+  it("is left to itself when an array decides it, a branch is left out or written empty, or the condition fails", () => {
+    const table = (): boolean[][] => [[true], [false]];
+    assert.equal(chosenAnswer("IF(A1:A2>0,(A1,B1),A3)", table), null);
+    assert.equal(
+      chosenAnswer("IF(c,(A1,B1))", () => false),
+      null,
+    );
+    assert.equal(
+      chosenAnswer("IF(c,,(A1,B1))", () => true),
+      null,
+    );
+    assert.equal(
+      chosenAnswer("CHOOSE(0,(A1,B1))", () => 0),
+      null,
+    );
+  });
+
+  it("goes through LET only to a union, as a LET name stands for a value computed once", () => {
+    assert.equal(
+      chosenAnswer("LET(x,(A1,B1),x)", () => true),
+      "((A1,B1))",
+    );
+    assert.equal(
+      chosenAnswer("LET(x,RAND(),IF(TRUE,(x+x),(A1,B1)))", () => true),
+      null,
+    );
   });
 });
 
@@ -97,5 +139,27 @@ describe(`unions answered by IF, generated (seed ${baseSeed})`, () => {
       const expected = valueBelow(ROWS, `=${reader}(${(condition ? union : other).slice(1, -1)})`);
       assert.equal(valueBelow(ROWS, formula), expected, `seed ${baseSeed}: ${formula}`);
     });
+  });
+});
+
+describe(`formulas without a union, generated (seed ${baseSeed})`, () => {
+  it("are left exactly as written, and no call in them is asked", () => {
+    const random = seededRandom(baseSeed);
+    const pick = (items: string[]): string => items[Math.floor(random() * items.length)] ?? "";
+    const leaf = (): string => pick(["A1", "(A1+1)", "(B1:B3)", "A1:A3", "{1,2}", '"(A1,B1)"', "(A1:A3>1)"]);
+    const call = (depth: number): string =>
+      depth > 2 || random() < 0.35
+        ? leaf()
+        : `${pick(["IF", "IFS", "CHOOSE", "SWITCH", "LET"])}(${pick(["A2", "TRUE", "v"])},${call(depth + 1)},${call(depth + 1)})`;
+    const askedFor: string[] = [];
+    const answer = (asked: string): string | null => {
+      askedFor.push(asked);
+      return null;
+    };
+    Array.from({ length: 300 }).forEach(() => {
+      const formula = `${pick(["SUM", "COUNT", "MAX"])}(${call(0)},${call(0)})`;
+      assert.equal(spreadUnionArguments(formula, answer), formula, `seed ${baseSeed}: ${formula}`);
+    });
+    assert.deepEqual(askedFor, []);
   });
 });

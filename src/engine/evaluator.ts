@@ -43,7 +43,7 @@ import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
-import { unionAnsweredBy } from "./unionCalls";
+import { chosenAnswer } from "./unionCalls";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -141,6 +141,16 @@ function loneReference(operand: string): string | null {
   return only && rest.length === 0 && only.start === 0 && only.ref.length === inner.length ? only.ref : null;
 }
 
+/** What `text` evaluates to, a table included, a failed calculation as its error value. */
+function formulaCaught(text: string, context: EvaluatorContext): FormulaValue {
+  try {
+    return context.evaluateFormula(text);
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
+}
+
 /** The value of `text`, a failed calculation as its error value. */
 function valueCaught(text: string, context: EvaluatorContext): CellValue {
   try {
@@ -227,7 +237,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
   if (inlined === null) return VALUE_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context), (call) => unionAnsweredBy(call, (text) => valueCaught(text, context)));
+  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context), (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(referenced));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also

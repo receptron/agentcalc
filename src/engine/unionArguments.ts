@@ -85,7 +85,7 @@ function openingAt(blanked: string, index: number, outer: Opening | undefined): 
   return { name, insideBinding: (outer?.insideBinding ?? false) || BINDS_NAMES.test(name) };
 }
 
-/** The union a call answers (`IF(…,(A1,B1),…)`), written out, or null. Without one, no call is read. */
+/** The argument a call answers with as written (`IF(…,(A1,B1),…)` → `(A1,B1)`), or null. Without one, no call is read. */
 export type UnionAnswer = (call: string) => string | null;
 
 const CALL_START = /[A-Za-z][A-Za-z0-9.]*\s*\(/y;
@@ -97,24 +97,35 @@ function argumentClose(blanked: string, index: number): number {
   return CALL_START.test(blanked) ? closingBracket(blanked, CALL_START.lastIndex - 1) : -1;
 }
 
-/** The union written, or answered by a call, as a whole argument of a reader at `index`, written as
- *  its areas, and where it closes; or null. */
-function unionAt(
+/** Whether a union is written somewhere between `from` and `to`: a bracket, not a call's, holding one. */
+function holdsUnion(formula: string, blanked: string, from: number, to: number): boolean {
+  // A call's own bracket (`CHOOSE(A2,A1:A3,B1)`) holds its arguments, not a union.
+  const opens = Array.from(blanked.slice(from, to).matchAll(/(?<![\w.$]\s*)\(/g), (match) => from + match.index);
+  return opens.some((open) => {
+    const close = closingBracket(blanked, open);
+    return close !== -1 && isUnion(formula.slice(open, close + 1));
+  });
+}
+
+/** A reader's whole argument at `index` written anew, and where it closes; or null to leave it. A union
+ *  is written as its areas; a call is written as the argument it answers with (so a condition it
+ *  evaluates is evaluated once), that argument's union as its areas. */
+function argumentAt(
   formula: string,
   blanked: string,
   index: number,
   enclosing: Opening | undefined,
   answer: UnionAnswer,
-): { areas: string; close: number } | null {
+): { written: string; close: number } | null {
   if (!enclosing || enclosing.insideBinding || !readsUnionAreas(enclosing.name)) return null;
   if (!ARGUMENT_START.test(blanked.slice(Math.max(0, index - NAME_WINDOW), index))) return null;
   const close = argumentClose(blanked, index);
   if (close === -1 || !endsArgumentAt(blanked, close + 1)) return null;
-  const written = formula.slice(index, close + 1);
-  // A call is asked only when a union may be written inside it, so most calls cost nothing more.
-  const union = isUnion(written) ? written : MAY_HOLD_UNION.test(written) ? answer(written) : null;
-  const areas = union === null ? null : unionPieces(union);
-  return areas !== null && areas.length > 1 ? { areas: areas.join(","), close } : null;
+  const argument = formula.slice(index, close + 1);
+  // A call is asked only when a union is written inside it: any other call is left exactly as it was.
+  const answered = isUnion(argument) ? argument : holdsUnion(formula, blanked, index, close) ? answer(argument) : null;
+  if (answered === null) return null;
+  return { written: isUnion(answered) ? (unionPieces(answered) ?? []).join(",") : answered, close };
 }
 
 const noCalls: UnionAnswer = () => null;
@@ -129,10 +140,10 @@ export function spreadUnionArguments(formula: string, answer: UnionAnswer = noCa
   const cursor = { at: 0, index: 0 };
   while (cursor.index < blanked.length) {
     const char = blanked[cursor.index] ?? "";
-    const union = char === "(" || /[A-Za-z]/.test(char) ? unionAt(formula, blanked, cursor.index, opened.at(-1), answer) : null;
-    if (union) {
-      pieces.push(formula.slice(cursor.at, cursor.index), union.areas);
-      cursor.at = cursor.index = union.close + 1;
+    const rewritten = char === "(" || /[A-Za-z]/.test(char) ? argumentAt(formula, blanked, cursor.index, opened.at(-1), answer) : null;
+    if (rewritten) {
+      pieces.push(formula.slice(cursor.at, cursor.index), rewritten.written);
+      cursor.at = cursor.index = rewritten.close + 1;
       continue;
     }
     if (char === "(") opened.push(openingAt(blanked, cursor.index, opened.at(-1)));

@@ -13,10 +13,14 @@ import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isUnion } from "./referenceAreas";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
-import type { CellValue } from "./types";
+import type { CellValue, FormulaValue } from "./types";
+import { isCellArray } from "./cellArray";
 
 /** What a condition or an index evaluates to, a failure as an error value. */
-export type Evaluate = (text: string) => CellValue;
+export type Evaluate = (text: string) => FormulaValue;
+
+/** A value that decides one argument: an array (`IF(A1:A3>0,…)`) decides one per element, so none here. */
+const oneValue = (value: FormulaValue): CellValue | null => (isCellArray(value) ? null : value);
 
 const CHOOSING_CALL = /^(LET|IF|IFS|CHOOSE|SWITCH)\s*\(/i;
 
@@ -46,23 +50,25 @@ function letCalculation(args: string[]): string | null {
 
 /** IF's branch its condition chooses (null when that branch is left out, or the condition fails). */
 function ifBranch(args: string[], evaluate: Evaluate): string | null {
-  const condition = logicalOf(evaluate(args[0] ?? ""));
-  if (isSpreadsheetErrorValue(condition)) return null;
+  const value = oneValue(evaluate(args[0] ?? ""));
+  const condition = value === null ? null : logicalOf(value);
+  if (condition === null || isSpreadsheetErrorValue(condition)) return null;
   return (condition ? args[1] : args[2]) ?? null;
 }
 
 /** CHOOSE's value its index picks, or null. */
 function chooseValue(args: string[], evaluate: Evaluate): string | null {
-  const index = evaluate(args[0] ?? "");
-  return typeof index === "number" ? (args[Math.trunc(index)] ?? null) : null;
+  const index = oneValue(evaluate(args[0] ?? ""));
+  return typeof index === "number" && index >= 1 ? (args[Math.trunc(index)] ?? null) : null;
 }
 
 /** IFS's value for its first condition that holds, from the pair at `at`; null when none holds or a
  *  condition fails first. Conditions after the one that holds are not evaluated. */
 function ifsValue(args: string[], evaluate: Evaluate, at = 0): string | null {
   if (at + 1 >= args.length) return null;
-  const holds = logicalOf(evaluate(args[at] ?? ""));
-  if (isSpreadsheetErrorValue(holds)) return null;
+  const value = oneValue(evaluate(args[at] ?? ""));
+  const holds = value === null ? null : logicalOf(value);
+  if (holds === null || isSpreadsheetErrorValue(holds)) return null;
   return holds ? (args[at + 1] ?? null) : ifsValue(args, evaluate, at + 2);
 }
 
@@ -71,15 +77,15 @@ function ifsValue(args: string[], evaluate: Evaluate, at = 0): string | null {
 function switchCase(args: string[], evaluate: Evaluate, value: CellValue, pairs: SwitchCases["pairs"], defaultAt: number | undefined): string | null {
   const [first, ...rest] = pairs;
   if (!first) return defaultAt === undefined ? null : (args[defaultAt] ?? null);
-  const candidate = evaluate(args[first.valueAt] ?? "");
-  if (isSpreadsheetErrorValue(candidate)) return null;
+  const candidate = oneValue(evaluate(args[first.valueAt] ?? ""));
+  if (candidate === null || isSpreadsheetErrorValue(candidate)) return null;
   return isSwitchMatch(value, candidate) ? (args[first.resultAt] ?? null) : switchCase(args, evaluate, value, rest, defaultAt);
 }
 
 /** SWITCH's chosen result: its expression evaluated, then its cases in order. */
 function switchResult(args: string[], evaluate: Evaluate): string | null {
-  const value = evaluate(args[0] ?? "");
-  if (isSpreadsheetErrorValue(value)) return null;
+  const value = oneValue(evaluate(args[0] ?? ""));
+  if (value === null || isSpreadsheetErrorValue(value)) return null;
   const { pairs, defaultAt } = switchCases(args.length);
   return switchCase(args, evaluate, value, pairs, defaultAt);
 }
@@ -95,11 +101,22 @@ const CHOOSERS: Record<string, (args: string[], evaluate: Evaluate) => string | 
 /** The argument a choosing call answers with, as written; null when there is none to read. */
 const chosenArgument = (name: string, args: string[], evaluate: Evaluate): string | null => CHOOSERS[name]?.(args, evaluate) ?? null;
 
-/** The union `text` answers, written out: itself when it is one, or the union a LET, IF, IFS, CHOOSE or
- *  SWITCH call answers with; null for anything else. */
-export function unionAnsweredBy(text: string, evaluate: Evaluate): string | null {
+/** The argument `text` answers with as written, through IF, IFS, CHOOSE and SWITCH calls, each
+ *  choosing by its condition, index or case values; through LET only to a union, as LET's names stand
+ *  for values. Null when `text` is no such call or nothing decides. Each condition is evaluated once,
+ *  so the caller writes the answer in the call's place rather than evaluating the call again. */
+export function chosenAnswer(text: string, evaluate: Evaluate): string | null {
   if (isUnion(text)) return text;
   const call = callParts(text);
   const chosen = call ? chosenArgument(call.name, call.args, evaluate) : null;
-  return chosen === null ? null : unionAnsweredBy(chosen, evaluate);
+  if (call === null || chosen === null || chosen.trim() === "") return null;
+  const deeper = chosenAnswer(chosen, evaluate);
+  if (call.name === "LET") return deeper !== null && isUnion(deeper) ? deeper : null;
+  return deeper ?? chosen;
+}
+
+/** The union `text` answers, written out, or null. */
+export function unionAnsweredBy(text: string, evaluate: Evaluate): string | null {
+  const answer = chosenAnswer(text, evaluate);
+  return answer !== null && isUnion(answer) ? answer : null;
 }
