@@ -6,7 +6,7 @@
 
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
-import { unionPieces } from "./referenceAreas";
+import { isUnion, unionPieces } from "./referenceAreas";
 
 // Functions whose every argument is a list of values, so a union's areas read as separate arguments.
 const UNION_READERS = new Set([
@@ -52,12 +52,19 @@ const UNION_READERS = new Set([
   "XOR",
 ]);
 
-/** Whether a function given a union reads its areas as separate arguments. */
-export const readsUnionAreas = (name: string): boolean => UNION_READERS.has(name.toUpperCase());
+// Functions whose arguments from this one on are lists of values (NPV's values after its rate, SUBTOTAL's
+// references after its function number). AGGREGATE is not here: in its array form a k follows the
+// array, and splicing a union's areas in would move it.
+const VALUE_LISTS_FROM: Readonly<Record<string, number>> = { NPV: 1, SUBTOTAL: 1 };
 
-// A LET or LAMBDA may bind a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`): inside one, a union
-// is rewritten when its piece is evaluated, after the names are written in.
-const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
+/** Whether a function given a union as its argument at `position` (from 0) reads its areas as separate arguments. */
+export const readsUnionAreas = (name: string, position = 0): boolean =>
+  UNION_READERS.has(name.toUpperCase()) || position >= (VALUE_LISTS_FROM[name.toUpperCase()] ?? Number.POSITIVE_INFINITY);
+
+// Inside a call that evaluates its pieces itself, nothing is rewritten up front: a LET or LAMBDA may bind
+// a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`), and IF and the like read only the piece they
+// choose. Each piece is rewritten when it is evaluated.
+const EVALUATES_ITS_PIECES = /^(?:LET|LAMBDA|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)$/i;
 
 // A union is written as a bracket opening an argument: right after a call's bracket or a comma.
 const MAY_HOLD_UNION = /[(,]\s*\(/;
@@ -74,44 +81,90 @@ function endsArgumentAt(blanked: string, from: number): boolean {
 const NAME_WINDOW = 64;
 
 /** A bracket open at this point: the call it belongs to (empty for a plain bracket), and whether a
- *  LET or LAMBDA encloses it. */
+ *  call that evaluates its pieces itself encloses it. */
 interface Opening {
   name: string;
-  insideBinding: boolean;
+  insideDeferred: boolean;
+  /** Which argument the scan is in, from 0, counted by the commas met at this bracket's own level. */
+  position: number;
 }
 
 function openingAt(blanked: string, index: number, outer: Opening | undefined): Opening {
   const name = NAME_BEFORE.exec(blanked.slice(Math.max(0, index - NAME_WINDOW), index))?.[1] ?? "";
-  return { name, insideBinding: (outer?.insideBinding ?? false) || BINDS_NAMES.test(name) };
+  return { name, insideDeferred: (outer?.insideDeferred ?? false) || EVALUATES_ITS_PIECES.test(name), position: 0 };
 }
 
-/** The union opening at `index` as a whole argument of a reader, written as its areas, and where it closes; or null. */
-function unionAt(formula: string, blanked: string, index: number, enclosing: Opening | undefined): { areas: string; close: number } | null {
-  if (!enclosing || enclosing.insideBinding || !readsUnionAreas(enclosing.name)) return null;
+/** The argument a call answers with as written (`IF(…,(A1,B1),…)` → `(A1,B1)`), or null. Without one, no call is read. */
+export type UnionAnswer = (call: string) => string | null;
+
+const CALL_START = /[A-Za-z][A-Za-z0-9.]*\s*\(/y;
+
+/** Where the argument starting at `index` closes: its bracket, or a call's; -1 when it is neither. */
+function argumentClose(blanked: string, index: number): number {
+  if (blanked[index] === "(") return closingBracket(blanked, index);
+  CALL_START.lastIndex = index;
+  return CALL_START.test(blanked) ? closingBracket(blanked, CALL_START.lastIndex - 1) : -1;
+}
+
+/** Whether a union is written somewhere between `from` and `to`: a bracket, not a call's, holding one. */
+function holdsUnion(formula: string, blanked: string, from: number, to: number): boolean {
+  // A call's own bracket (`CHOOSE(A2,A1:A3,B1)`) holds its arguments, not a union.
+  const opens = Array.from(blanked.slice(from, to).matchAll(/(?<![\w.$]\s*)\(/g), (match) => from + match.index);
+  return opens.some((open) => {
+    const close = closingBracket(blanked, open);
+    return close !== -1 && isUnion(formula.slice(open, close + 1));
+  });
+}
+
+/** Whether a union is written anywhere in `text`. */
+export const writesUnion = (text: string): boolean => holdsUnion(text, blankedLiterals(text), 0, text.length);
+
+/** A function's whole argument at `index` written anew, and where it closes; or null to leave it. A call
+ *  holding a union is written as the argument it answers with, so a condition it evaluates is evaluated
+ *  once (`ROWS(IF(c,(A1,B1),A2))` reads the union, or A2). For a reader, a union is written as its areas. */
+function argumentAt(
+  formula: string,
+  blanked: string,
+  index: number,
+  enclosing: Opening | undefined,
+  answer: UnionAnswer,
+): { written: string; close: number } | null {
+  if (!enclosing || enclosing.insideDeferred || enclosing.name === "") return null;
+  const reader = readsUnionAreas(enclosing.name, enclosing.position);
   if (!ARGUMENT_START.test(blanked.slice(Math.max(0, index - NAME_WINDOW), index))) return null;
-  const close = closingBracket(blanked, index);
+  const close = argumentClose(blanked, index);
   if (close === -1 || !endsArgumentAt(blanked, close + 1)) return null;
-  const areas = unionPieces(formula.slice(index, close + 1));
-  return areas !== null && areas.length > 1 ? { areas: areas.join(","), close } : null;
+  const argument = formula.slice(index, close + 1);
+  // A call is asked only when a union is written inside it: any other call is left exactly as it was.
+  const answered = isUnion(argument) ? (reader ? argument : null) : holdsUnion(formula, blanked, index, close) ? answer(argument) : null;
+  if (answered === null) return null;
+  return { written: reader && isUnion(answered) ? (unionPieces(answered) ?? []).join(",") : answered, close };
 }
 
-/** `formula` with each union given to a union-reading function written as its areas, in one pass. */
-export function spreadUnionArguments(formula: string): string {
+const noCalls: UnionAnswer = () => null;
+
+/** `formula` with each union given to a union-reading function written as its areas, in one pass; a
+ *  call answering a union is read through `answer`. */
+export function spreadUnionArguments(formula: string, answer: UnionAnswer = noCalls): string {
   if (!MAY_HOLD_UNION.test(formula)) return formula;
   const blanked = blankedLiterals(formula);
   const pieces: string[] = [];
   const opened: Opening[] = [];
   const cursor = { at: 0, index: 0 };
   while (cursor.index < blanked.length) {
-    const char = blanked[cursor.index];
-    const union = char === "(" ? unionAt(formula, blanked, cursor.index, opened.at(-1)) : null;
-    if (union) {
-      pieces.push(formula.slice(cursor.at, cursor.index), union.areas);
-      cursor.at = cursor.index = union.close + 1;
+    const char = blanked[cursor.index] ?? "";
+    const rewritten = char === "(" || /[A-Za-z]/.test(char) ? argumentAt(formula, blanked, cursor.index, opened.at(-1), answer) : null;
+    if (rewritten) {
+      pieces.push(formula.slice(cursor.at, cursor.index), rewritten.written);
+      cursor.at = cursor.index = rewritten.close + 1;
       continue;
     }
     if (char === "(") opened.push(openingAt(blanked, cursor.index, opened.at(-1)));
-    if (char === ")") opened.pop();
+    // An array constant's commas are its own, so it is opened as a bracket that is no call.
+    if (char === "{") opened.push({ name: "", insideDeferred: opened.at(-1)?.insideDeferred ?? false, position: 0 });
+    if (char === ")" || char === "}") opened.pop();
+    const current = opened.at(-1);
+    if (char === "," && current) current.position += 1;
     cursor.index += 1;
   }
   pieces.push(formula.slice(cursor.at));

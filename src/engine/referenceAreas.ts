@@ -22,3 +22,6 @@ export function unionPieces(text: string): string[] | null {
 
 /** The number of areas `text` names, or null when it is no reference or union of references. */
 export const areaCount = (text: string): number | null => unionPieces(text)?.length ?? null;
+
+/** Whether `text` is a union of two or more areas, not a single reference. */
+export const isUnion = (text: string): boolean => (unionPieces(text)?.length ?? 0) > 1;

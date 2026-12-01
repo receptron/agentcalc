@@ -37,11 +37,13 @@ import { closesBeforeEnd } from "./callExtent";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { arithmeticError } from "./arithmeticOrder";
-import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
 import { spreadUnionArguments } from "./unionArguments";
+import { isUnion } from "./referenceAreas";
+import { chosenAnswer } from "./unionCalls";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -139,6 +141,16 @@ function loneReference(operand: string): string | null {
   return only && rest.length === 0 && only.start === 0 && only.ref.length === inner.length ? only.ref : null;
 }
 
+/** What `text` evaluates to, a table included, a failed calculation as its error value. */
+function formulaCaught(text: string, context: EvaluatorContext): FormulaValue {
+  try {
+    return context.evaluateFormula(text);
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
+}
+
 /** The value of `text`, a failed calculation as its error value. */
 function valueCaught(text: string, context: EvaluatorContext): CellValue {
   try {
@@ -224,12 +236,14 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context));
+  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context), (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(referenced));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();
+  // A union of references (`(A1,B1)`) has no value of its own: only a function that reads its areas can use it.
+  if (isUnion(trimmed)) return VALUE_ERROR;
   if (isLoneLiteral(trimmed)) {
     const stringValue = literalText(trimmed);
 
