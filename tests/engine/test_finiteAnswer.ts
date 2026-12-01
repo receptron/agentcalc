@@ -1,6 +1,6 @@
 // A function answer that overflows or has no answer is #NUM!, as in Excel, never Infinity or NaN in a cell.
-// The generated check calls registered functions with arguments near the largest number and looks at
-// every cell. Rerun with FINITE_SEED=<seed>.
+// The generated check calls every registered function with arguments near the largest number and
+// looks at every cell. Rerun with FINITE_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -71,17 +71,16 @@ const FUNCTION_NAMES = functionRegistry
   .getAllFunctions()
   .map((definition) => definition.name)
   .filter((name) => !["RAND", "RANDARRAY", "RANDBETWEEN", "NOW", "TODAY"].includes(name));
-const GENERATED_CALLS = 300;
 const MOST_ARGUMENTS = 3;
 
 const isNonFinite = (value: unknown): boolean => typeof value === "number" && !Number.isFinite(value);
 
 describe(`no function answer reaching a cell is Infinity or NaN (seed ${baseSeed})`, () => {
-  it("for generated calls over large numbers", () => {
+  it("for every registered function, called with generated arguments near the largest number", () => {
     const random = seededRandom(baseSeed);
-    Array.from({ length: GENERATED_CALLS }).forEach(() => {
+    FUNCTION_NAMES.forEach((name) => {
       const count = 1 + Math.floor(random() * MOST_ARGUMENTS);
-      const formula = `=${pick(random, FUNCTION_NAMES)}(${Array.from({ length: count }, () => pick(random, ARGUMENTS)).join(",")})`;
+      const formula = `=${name}(${Array.from({ length: count }, () => pick(random, ARGUMENTS)).join(",")})`;
       const data = [
         [{ v: 1e308 }, { v: formula }],
         [{ v: 1e308 }, { v: "" }],
