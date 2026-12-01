@@ -28,7 +28,7 @@ const LANCZOS = [
 const STIRLING_TERMS = [1 / 12, -1 / 360, 1 / 1260, -1 / 1680, 1 / 1188, -691 / 360360, 1 / 156, -3617 / 122400];
 
 /** ln Γ(x) minus Stirling's formula, for x >= 10. */
-function stirlingCorrection(x: number): number {
+export function stirlingCorrection(x: number): number {
   const inverseSquare = 1 / (x * x);
   return STIRLING_TERMS.reduceRight((sum, term) => sum * inverseSquare + term, 0) / x;
 }
