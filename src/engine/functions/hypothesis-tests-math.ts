@@ -35,7 +35,7 @@ export function fTest(first: number[], second: number[]): Result {
 export function zTest(values: number[], x: number, sigma?: number): Result {
   if (values.length === 0) return NA_ERROR;
   if (sigma !== undefined && sigma <= 0) return NUM_ERROR;
-  return zTestOf(values, x, sigma) ?? zTestOf(...scaledDown(values, x, sigma)) ?? NUM_ERROR;
+  return zTestOf(values, x, sigma) ?? zTestOverScaled(values, x, sigma);
 }
 
 /** A sample variance below the smallest normal number has lost its digits, or underflowed to 0,
@@ -54,12 +54,17 @@ function zTestOf(values: number[], x: number, sigma?: number): Result | null {
   return normalCdf(-(mean - x) / (sd / Math.sqrt(count)));
 }
 
-/** Z.TEST's arguments divided by their largest magnitude: the probability does not change with the
- *  scale, and near the largest number the mean and variance no longer overflow, nor underflow near
- *  the smallest. */
-function scaledDown(values: number[], x: number, sigma?: number): [number[], number, number | undefined] {
-  const scale = [...values, x, sigma ?? 0].reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
-  return [values.map((value) => value / scale), x / scale, sigma === undefined ? undefined : sigma / scale];
+/** Z.TEST over its values divided by their largest magnitude, x and sigma divided alike: the
+ *  probability does not change with the scale, and the values' mean and variance neither overflow
+ *  nor underflow. Only the values set the scale, so an ordinary x beside tiny values cannot push
+ *  them back to 0; such an x lies past the largest number from them, a probability of 0 or 1. */
+function zTestOverScaled(values: number[], x: number, sigma?: number): Result {
+  const scale = values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+  if (scale === 0) return NUM_ERROR;
+  const { count, mean, variance } = summarize(values.map((value) => value / scale));
+  const sd = sigma === undefined ? Math.sqrt(variance) : sigma / scale;
+  if (!(sd > 0)) return DIV_ZERO_ERROR;
+  return normalCdf(-(mean - x / scale) / (sd / Math.sqrt(count)));
 }
 
 // ---------------------------------------------------------------- CHISQ.TEST

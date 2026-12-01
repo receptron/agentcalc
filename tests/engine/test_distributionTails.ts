@@ -63,6 +63,9 @@ describe("a tail near the largest number", () => {
     assert.ok(Math.abs(tiny - Number(formulaValue("=Z.TEST({1,2,3,7},2.5)"))) < NORMAL_TOLERANCE, String(tiny));
     assert.equal(formulaValue("=Z.TEST({0,1E-320},0)"), formulaValue("=Z.TEST({0,1},0)"));
     assert.equal(formulaValue("=Z.TEST({1E-200,1E-200},0)"), "#DIV/0!");
+    assert.equal(formulaValue("=Z.TEST({1E-200,2E-200},1)"), 1);
+    assert.equal(formulaValue("=Z.TEST({1E-200,2E-200},-1)"), 0);
+    assert.equal(formulaValue("=Z.TEST({1E-200,2E-200,4E-200},1E-200,1)"), 0.5);
   });
 
   it("keeps the errors it had", () => {
