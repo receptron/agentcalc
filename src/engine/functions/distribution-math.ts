@@ -12,6 +12,9 @@ const SQRT_2PI = Math.sqrt(2 * Math.PI);
 const negate = (x: number): number => (x === 0 ? 0 : -x);
 const RELATIVE_STEP = 1e-15;
 const MAX_ITERATIONS = 200;
+// From here up the large-ν approximation is the more accurate one (measured against the asymptotic
+// expansion of the t tail); below, the incomplete beta keeps its digits.
+const LARGE_DF = 1e8;
 
 // ---------------------------------------------------------------- normal
 
@@ -83,9 +86,19 @@ function logsOfRatioShare(logRatio: number): { logX: number; logComplement: numb
  *  It goes through ln r, so t² never overflows and 1 − x keeps its digits for a small t. */
 export function studentUpperTail(t: number, df: number): number {
   if (t === 0) return 0.5;
+  if (df >= LARGE_DF) return largeDfUpperTail(t, df);
   const { logX, logComplement } = logsOfRatioShare(Math.log(df) - 2 * Math.log(Math.abs(t)));
   const half = 0.5 * regularizedBetaFromLogs(logX, logComplement, df / 2, 0.5);
   return t >= 0 ? half : 1 - half;
+}
+
+/** P(T > t) for a large ν by Abramowitz & Stegun 26.7.8, as R's pt does: the normal tail at
+ *  t(1 − 1/4ν) / √(1 + t²/2ν). Its error falls with 1/ν², where the incomplete beta's continued
+ *  fraction loses digits as ν grows (and overflows to NaN near the largest number). The root is
+ *  taken as hypot(1, t·√(1/2ν)), so t² is never formed and a t near the largest number does not overflow. */
+function largeDfUpperTail(t: number, df: number): number {
+  const quarterInverse = 1 / (4 * df);
+  return normalUpperTail((t * (1 - quarterInverse)) / Math.hypot(1, t * Math.sqrt(2 * quarterInverse)));
 }
 
 /** P(T ≤ t). */
