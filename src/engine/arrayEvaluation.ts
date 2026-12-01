@@ -57,13 +57,13 @@ function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, e
 }
 
 /** One element of an expression over arrays: the formula with each operand replaced by its element
- *  there, evaluated as any formula is. A failure is that element's error; the others still answer. */
+ *  there, evaluated as any formula is. An element that is an error is written in its place, so the
+ *  formula answers it as it answers any error there: an error to its left still comes first
+ *  (`1/0+LET(x,1,NA())` is #DIV/0!). A failure is that element's error; the others still answer. */
 function evaluateElement(formula: string, operands: ArrayOperand[], pieces: (string | SpreadsheetError)[], context: EvaluatorContext): CellValue {
-  const error = pieces.find(isSpreadsheetErrorValue);
-  if (error) return error;
   const elementFormula = operands.reduceRight((text, { start, end }, index) => {
-    const piece = pieces[index];
-    return text.slice(0, start) + (typeof piece === "string" ? piece : "") + text.slice(end);
+    const piece = pieces[index] ?? "";
+    return text.slice(0, start) + (typeof piece === "string" ? piece : piece.code) + text.slice(end);
   }, formula);
   try {
     return elementValue(elementFormula, context);
