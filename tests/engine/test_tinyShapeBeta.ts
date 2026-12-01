@@ -76,9 +76,16 @@ describe("the small-x side", () => {
   });
 });
 
+describe("a tiny first shape as well", () => {
+  it("answers b / a without overflowing ψ′(a)", () => {
+    closeTo(betaBelow(0.01, 1e-160, 1e-200), 1e-40, 1e-12, "a = 1e-160");
+    closeTo(betaBelow(0.013819063906901505, 1e-180, 1e-263), 1e-83, 1e-12, "a = 1e-180");
+  });
+});
+
 describe("past the turning point of the usual evaluation", () => {
   it("takes the expansion for a large first shape, where the continued fraction is slow", () => {
-    closeTo(betaBelow(1e-7, 1e7, 1e-12), 2.1938393439574414e-13, 1e-12, "a = 1e7");
+    closeTo(betaBelow(1e-7, 1e7, 1e-12), 2.1938393439574413e-13, 1e-12, "a = 1e7");
     closeTo(betaBelow(1e-12, 1e12, 1e-12), 2.1938393439574474e-13, 1e-12, "a·y = 1");
     closeTo(betaBelow(5e-12, 1e12, 1e-12), 1.148295591264534e-15, 1e-11, "a·y = 5");
   });

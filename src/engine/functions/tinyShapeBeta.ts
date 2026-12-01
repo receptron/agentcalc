@@ -68,8 +68,10 @@ export function tinyShapeTail(y: number, logY: number, a: number, b: number, can
   const [reach, span] = cancels ? [TINY_SHAPE_REACH, SPAN] : [FAR_SIDE_REACH, 1];
   if (b > reach || a * y > span || y > HALF) return null;
   const { first, second } = powerSums(a, y);
-  const linear = logY + EULER_GAMMA + digamma(a) + first;
-  const quadratic = trigamma(a) / 2 - ZETA_2 / 2 - second - (first * first) / 2;
-  if (b * (Math.abs(linear) + Math.sqrt(Math.abs(quadratic)) + 1 / a) > reach) return null;
-  return -Math.expm1(b * linear + b * b * quadratic);
+  const ratio = b / a;
+  // b·A and b²·B with ψ(a) = ψ(a + 1) − 1/a and ψ′(a) = ψ′(a + 1) + 1/a², so a tiny a overflows neither.
+  const linear = b * (logY + EULER_GAMMA + digamma(a + 1) + first) - ratio;
+  const quadratic = b * b * (trigamma(a + 1) / 2 - ZETA_2 / 2 - second - (first * first) / 2) + (ratio * ratio) / 2;
+  if (Math.abs(linear) + Math.sqrt(Math.abs(quadratic)) + ratio > reach) return null;
+  return -Math.expm1(linear + quadratic);
 }
