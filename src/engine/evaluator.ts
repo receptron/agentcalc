@@ -37,7 +37,7 @@ import { closesBeforeEnd } from "./callExtent";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { arithmeticError } from "./arithmeticOrder";
-import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
@@ -235,7 +235,6 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
 export function evaluateFormula(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
-  if (inlined === null) return VALUE_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context), (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
