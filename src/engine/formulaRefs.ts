@@ -15,6 +15,7 @@
  */
 
 import { columnToIndex } from "./parser.js";
+import { REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 export interface CellCoord {
   row: number;
@@ -184,6 +185,11 @@ export function resolveTableOffset(position: number, size: number): number | nul
   if (index < FIRST_INDEX || index > size) return null;
   return index - FIRST_INDEX;
 }
+
+/** The error a position outside a table is: #VALUE! before the first position the function takes
+ *  (Excel's reading of a negative or zero index as a bad argument), #REF! past the table's end. */
+export const positionOutsideError = (position: number, first: "lookup" | "index"): SpreadsheetError =>
+  Math.trunc(position) < (first === "lookup" ? FIRST_INDEX : WHOLE_LINE_INDEX) ? VALUE_ERROR : REF_ERROR;
 
 // Top-level: scan the formula, expand any ranges, then pick up
 // remaining single-cell refs, deduplicating as we go. Kept short
