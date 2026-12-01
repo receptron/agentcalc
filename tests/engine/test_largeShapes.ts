@@ -72,8 +72,11 @@ const baseSeed = Number(process.env.LARGE_SHAPES_SEED ?? Date.now() % 1_000_000)
 const CASES = 300;
 const CONSISTENCY = 1e-13;
 // A step this small changes the true value by far less than the tolerance, so only a jump between methods shows.
+// The series on the far side keeps its front factor e^(a ln x − x − ln Γ(a)) to about a ulps, so the tolerance grows with a.
 const EDGE_STEP = 1e-15;
-const EDGE_TOLERANCE = 1e-10;
+const EDGE_TOLERANCE_PER_SHAPE = 1e-14;
+const EDGE_TOLERANCE_FLOOR = 1e-11;
+const NORMAL_FLOOR = 1e-300;
 
 describe(`generated large shapes (seed ${baseSeed})`, () => {
   it("P + Q = 1, and the beta's I_x(a, b) + I_(1−x)(b, a) = 1", () => {
@@ -99,7 +102,14 @@ describe(`generated large shapes (seed ${baseSeed})`, () => {
       [0.8 * (a + 50), a - 1, a / 0.8 - 50].forEach((edge) => {
         const [below, above] = [edge * (1 - EDGE_STEP), edge * (1 + EDGE_STEP)];
         if (below < 1 || isNearMean(a, below) === isNearMean(a, above)) return;
-        closeTo(regularizedGammaLower(a, above), regularizedGammaLower(a, below), EDGE_TOLERANCE, `seed ${baseSeed + 1}: a ${a} at ${edge}`);
+        // Far enough out the answer is a subnormal double, which has no digits to compare.
+        if (regularizedGammaLower(a, below) < NORMAL_FLOOR) return;
+        closeTo(
+          regularizedGammaLower(a, above),
+          regularizedGammaLower(a, below),
+          Math.max(EDGE_TOLERANCE_FLOOR, a * EDGE_TOLERANCE_PER_SHAPE),
+          `seed ${baseSeed + 1}: a ${a} at ${edge}`,
+        );
       });
     });
   });
