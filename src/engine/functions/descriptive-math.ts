@@ -6,6 +6,7 @@
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { correlation, mean, sumOfSquaredDeviations, type NumericPairs } from "./analysis-math";
+import { overflowSafe } from "./overflowSafe";
 
 type Result = number | SpreadsheetError;
 
@@ -26,24 +27,24 @@ export function trimmedMean(values: readonly number[], percent: number): Result 
 }
 
 /** AVEDEV: the mean absolute deviation from the mean. No values: #NUM!. */
-export function averageDeviation(values: readonly number[]): Result {
+export const averageDeviation = overflowSafe((values: number[]): Result => {
   if (values.length === 0) return NUM_ERROR;
-  const center = mean([...values]);
+  const center = mean(values);
   return values.reduce((sum, value) => sum + Math.abs(value - center), 0) / values.length;
-}
+}, 1);
 
 /** DEVSQ: the sum of squared deviations from the mean. No values: #NUM!. */
-export const squaredDeviations = (values: readonly number[]): Result => (values.length === 0 ? NUM_ERROR : sumOfSquaredDeviations([...values]));
+export const squaredDeviations = overflowSafe((values: number[]): Result => (values.length === 0 ? NUM_ERROR : sumOfSquaredDeviations(values)), 2);
 
 /** SKEW.P: the population skewness, the third central moment over the second to the 3/2. Fewer
  *  than three values, or values that never vary: #DIV/0!, as for SKEW. */
-export function populationSkewness(values: readonly number[]): Result {
+export const populationSkewness = overflowSafe((values: number[]): Result => {
   if (values.length < MIN_SKEWNESS_VALUES) return DIV_ZERO_ERROR;
-  const center = mean([...values]);
+  const center = mean(values);
   const moment = (power: number): number => values.reduce((sum, value) => sum + (value - center) ** power, 0) / values.length;
   const variance = moment(2);
   return variance === 0 ? DIV_ZERO_ERROR : moment(3) / variance ** 1.5;
-}
+}, 0);
 
 /** PERCENTILE.EXC: the value at 1-based position k·(n + 1) of the sorted values, interpolated.
  *  A position outside 1..n — k below 1/(n+1) or above n/(n+1) — is #NUM!. */

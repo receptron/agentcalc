@@ -4,6 +4,7 @@
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { overflowSafe } from "./overflowSafe";
 
 type Result = number | SpreadsheetError;
 
@@ -12,29 +13,31 @@ const MIN_FOR_KURT = 4;
 
 const mean = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** Σ ((x − mean) / s)^power with s the sample standard deviation, or null when s is 0. */
+/** Σ ((x − mean) / s)^power with s the sample standard deviation, or null when s is 0. An s that
+ *  overflowed would make every z 0, so the sum is NaN then, and overflowSafe recalculates. */
 function standardizedPowerSum(values: number[], power: number): number | null {
   const center = mean(values);
   const deviations = values.map((value) => value - center);
   const sd = Math.sqrt(deviations.reduce((sum, deviation) => sum + deviation * deviation, 0) / (values.length - 1));
-  return sd === 0 ? null : deviations.reduce((sum, deviation) => sum + (deviation / sd) ** power, 0);
+  if (sd === 0) return null;
+  return Number.isFinite(sd) ? deviations.reduce((sum, deviation) => sum + (deviation / sd) ** power, 0) : Number.NaN;
 }
 
 /** SKEW: n / ((n − 1)(n − 2)) · Σ z³. Fewer than three values, or none that differ: #DIV/0!. */
-export function skewness(values: number[]): Result {
+export const skewness = overflowSafe((values: number[]): Result => {
   const n = values.length;
   const sum = n < MIN_FOR_SKEW ? null : standardizedPowerSum(values, 3);
   return sum === null ? DIV_ZERO_ERROR : (n / ((n - 1) * (n - 2))) * sum;
-}
+}, 0);
 
 /** KURT: n(n + 1) / ((n − 1)(n − 2)(n − 3)) · Σ z⁴ − 3(n − 1)² / ((n − 2)(n − 3)). Fewer than four
  *  values, or none that differ: #DIV/0!. */
-export function kurtosis(values: number[]): Result {
+export const kurtosis = overflowSafe((values: number[]): Result => {
   const n = values.length;
   const sum = n < MIN_FOR_KURT ? null : standardizedPowerSum(values, 4);
   if (sum === null) return DIV_ZERO_ERROR;
   return ((n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) * sum - (3 * (n - 1) ** 2) / ((n - 2) * (n - 3));
-}
+}, 0);
 
 /** STANDARDIZE: (x − mean) / sd, for sd > 0. */
 export const standardize = (x: number, center: number, sd: number): Result => (sd > 0 ? (x - center) / sd : NUM_ERROR);
