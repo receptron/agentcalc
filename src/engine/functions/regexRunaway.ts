@@ -1,0 +1,169 @@
+/**
+ * Whether a pattern can backtrack without end. JavaScript's RegExp has no time limit and the engine
+ * calculates synchronously, so `^(a+)+$` against many a's and a b freezes the page. The shape behind it:
+ * a part repeated more than once whose matches can be split between repeats in more than one way — a
+ * piece of varying length in it can take what follows that piece (`(a+)+`, `(\w+\s?)*`, `(.*a){9}`), or
+ * two of its alternatives start alike (`(a|ab)+`). A separator the piece cannot take (`(\d+\.)+`)
+ * settles where each repeat ends.
+ */
+
+/** Characters a set is tried against: printable ASCII, the common white space, and a few beyond. */
+const PROBE_CHARACTERS = [..."\t\n\r", ...Array.from({ length: 0x7f - 0x20 }, (_, offset) => String.fromCharCode(0x20 + offset)), ..." éßあ漢😀"];
+
+type CharacterSet = ReadonlySet<string>;
+const EMPTY: CharacterSet = new Set();
+const EVERY: CharacterSet = new Set(PROBE_CHARACTERS);
+const UNBOUNDED = Number.POSITIVE_INFINITY;
+
+interface Repeat {
+  min: number;
+  max: number;
+}
+type NodeShape = { kind: "characters"; set: CharacterSet } | { kind: "position" } | { kind: "group"; alternatives: PatternNode[][]; looksAround: boolean };
+type PatternNode = Repeat & NodeShape;
+
+const union = (sets: CharacterSet[]): CharacterSet => new Set(sets.flatMap((set) => [...set]));
+const overlaps = (a: CharacterSet, b: CharacterSet): boolean => [...a].some((char) => b.has(char));
+
+/** The probe characters one atom (`a`, `\d`, `[^x]`, `.`) matches. */
+function setOf(atom: string, flags: string): CharacterSet {
+  try {
+    const whole = new RegExp(`^(?:${atom})$`, flags);
+    return new Set(PROBE_CHARACTERS.filter((char) => whole.test(char)));
+  } catch {
+    return EVERY;
+  }
+}
+
+/** The quantifier at `index` (`*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`, each lazy or not) and its length. */
+function quantifierAt(source: string, index: number): Repeat & { length: number } {
+  const brace = /^\{(\d+)(,(\d*))?\}/.exec(source.slice(index));
+  const simple: Record<string, Repeat> = { "*": { min: 0, max: UNBOUNDED }, "+": { min: 1, max: UNBOUNDED }, "?": { min: 0, max: 1 } };
+  const repeat = brace
+    ? { min: Number(brace[1]), max: brace[2] === undefined ? Number(brace[1]) : brace[3] ? Number(brace[3]) : UNBOUNDED }
+    : simple[source[index] ?? ""];
+  if (!repeat) return { min: 1, max: 1, length: 0 };
+  const length = brace ? brace[0].length : 1;
+  return { ...repeat, length: length + (source[index + length] === "?" ? 1 : 0) };
+}
+
+/** The length of the escape at `index`: `\u{…}`, `\p{…}`, `\k<…>`, `\uXXXX`, `\xHH`, `\cX`, or two characters. */
+function escapeLength(source: string, index: number): number {
+  const rest = source.slice(index);
+  const braced = /^\\[uPpk][{<][^}>]*[}>]/.exec(rest) ?? /^\\u[0-9a-fA-F]{4}/.exec(rest) ?? /^\\x[0-9a-fA-F]{2}/.exec(rest) ?? /^\\c[A-Za-z]/.exec(rest);
+  return braced ? braced[0].length : 2;
+}
+
+/** The length of the character class at `index`, through its closing `]`. */
+function classLength(source: string, index: number): number {
+  const step = (at: number): number => (source[at] === "\\" ? at + escapeLength(source, at) : at + 1);
+  const close = (at: number): number => (at >= source.length || source[at] === "]" ? at : close(step(at)));
+  return close(step(index)) + 1 - index;
+}
+
+const POSITIONS = new Set(["^", "$", "\\b", "\\B"]);
+const BACKREFERENCE = /^\\(?:[1-9]|k<)/;
+
+/** The atom at `index` without its quantifier: a node and how many characters it took. */
+function atomAt(source: string, index: number, flags: string): { node: NodeShape; length: number } {
+  const length = atomLength(source, index);
+  const text = source.slice(index, index + length);
+  if (POSITIONS.has(text)) return { node: { kind: "position" }, length };
+  return { node: { kind: "characters", set: BACKREFERENCE.test(text) ? EVERY : setOf(text, flags) }, length };
+}
+
+/** The length of the atom at `index`: a class, an escape, or one character (a whole code point). */
+function atomLength(source: string, index: number): number {
+  if (source[index] === "[") return classLength(source, index);
+  if (source[index] === "\\") return escapeLength(source, index);
+  return String.fromCodePoint(source.codePointAt(index) ?? 0).length;
+}
+
+const LOOKAROUND = /^\(\?(?:=|!|<=|<!)/;
+const GROUP_PREFIX = /^\((?:\?:|\?<[^>=!]+>|\?=|\?!|\?<=|\?<!)?/;
+
+/** The alternatives from `index` to the `)` that closes them (or the end), and where that is. */
+function alternativesFrom(source: string, start: number, flags: string): { alternatives: PatternNode[][]; end: number } {
+  const alternatives: PatternNode[][] = [[]];
+  const state = { index: start };
+  while (state.index < source.length && source[state.index] !== ")") {
+    if (source[state.index] === "|") {
+      alternatives.push([]);
+      state.index += 1;
+      continue;
+    }
+    const item = itemAt(source, state.index, flags);
+    alternatives[alternatives.length - 1]?.push(item.node);
+    state.index += item.length;
+  }
+  return { alternatives, end: state.index };
+}
+
+/** The item at `index`: an atom or a bracketed group, with the quantifier after it. */
+function itemAt(source: string, index: number, flags: string): { node: PatternNode; length: number } {
+  const prefix = source[index] === "(" ? (GROUP_PREFIX.exec(source.slice(index))?.[0] ?? "(") : "";
+  const inner = prefix ? alternativesFrom(source, index + prefix.length, flags) : null;
+  const atom = inner ? null : atomAt(source, index, flags);
+  const node: NodeShape = inner
+    ? { kind: "group", alternatives: inner.alternatives, looksAround: LOOKAROUND.test(prefix) }
+    : (atom?.node ?? { kind: "position" });
+  const atomLength = inner ? inner.end + 1 - index : (atom?.length ?? 1);
+  const quantifier = quantifierAt(source, index + atomLength);
+  return { node: { ...node, min: quantifier.min, max: quantifier.max }, length: atomLength + quantifier.length };
+}
+
+const consumes = (node: PatternNode): boolean => !(node.kind === "position" || (node.kind === "group" && node.looksAround));
+
+function nullable(node: PatternNode): boolean {
+  if (node.min === 0 || !consumes(node)) return true;
+  return node.kind === "group" && node.alternatives.some((sequence) => sequence.every(nullable));
+}
+
+/** Every character `node` can take. */
+function charactersOf(node: PatternNode): CharacterSet {
+  if (!consumes(node)) return EMPTY;
+  return node.kind === "characters" ? node.set : node.kind === "group" ? union(node.alternatives.flat().map(charactersOf)) : EMPTY;
+}
+
+/** The characters `nodes` can start with: each node's while the ones before it can match nothing. */
+function firstOfSequence(nodes: PatternNode[]): CharacterSet {
+  const reached = nodes.findIndex((node) => !nullable(node));
+  return union(nodes.slice(0, reached === -1 ? nodes.length : reached + 1).map(firstOf));
+}
+
+function firstOf(node: PatternNode): CharacterSet {
+  if (!consumes(node)) return EMPTY;
+  return node.kind === "characters" ? node.set : node.kind === "group" ? union(node.alternatives.map(firstOfSequence)) : EMPTY;
+}
+
+const alike = (sets: CharacterSet[]): boolean => sets.some((set, index) => sets.slice(index + 1).some((other) => overlaps(set, other)));
+
+/** Whether a node inside a repeat can end in more than one place: its length varies (`a+`, `a?`,
+ *  `a{1,3}`) and it can take what follows it, the next repeat's start included. */
+const slides = (node: PatternNode, follow: CharacterSet): boolean => consumes(node) && node.min !== node.max && overlaps(charactersOf(node), follow);
+
+/** Whether `nodes`, with `followAfter` after them, can split a match in more than one way. */
+function ambiguousIn(nodes: PatternNode[], followAfter: CharacterSet, repeated: boolean): boolean {
+  return nodes.some((node, index) => {
+    const rest = nodes.slice(index + 1);
+    const follow = union([firstOfSequence(rest), rest.every(nullable) ? followAfter : EMPTY]);
+    return ambiguousAt(node, follow, repeated);
+  });
+}
+
+/** The same for one node: sliding inside a repeat, alternatives that start alike inside one, or either
+ *  within a group, where a group matched more than once is followed by its own start too. */
+function ambiguousAt(node: PatternNode, follow: CharacterSet, repeated: boolean): boolean {
+  if (repeated && slides(node, follow)) return true;
+  if (node.kind !== "group") return false;
+  const again = node.max > 1;
+  if ((repeated || again) && alike(node.alternatives.map(firstOfSequence))) return true;
+  const inside = again ? union([follow, firstOf(node)]) : follow;
+  return node.alternatives.some((sequence) => ambiguousIn(sequence, inside, repeated || again));
+}
+
+/** Whether the JavaScript pattern `source` (one RegExp accepts with `flags`) can backtrack without end. */
+export function backtracksWithoutEnd(source: string, flags: string): boolean {
+  const setFlags = flags.includes("i") ? "ui" : "u";
+  return alternativesFrom(source, 0, setFlags).alternatives.some((sequence) => ambiguousIn(sequence, EMPTY, false));
+}
