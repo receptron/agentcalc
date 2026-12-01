@@ -17,7 +17,7 @@ const NEAR_OFFSET = 50;
 
 /** Whether R takes the asymptotic expansion for P(a, x): x at least 1 and fairly near a. */
 export function isNearMean(a: number, x: number): boolean {
-  if (x < 1) return false;
+  if (!(x >= 1) || !Number.isFinite(x)) return false;
   const shapeAbove = x <= a - 1 && x < NEAR_FACTOR * (a + NEAR_OFFSET);
   const pointAbove = a - 1 < x && a < NEAR_FACTOR * (x + NEAR_OFFSET);
   return !shapeAbove && !pointAbove;
@@ -47,7 +47,8 @@ function correctionDenominator(k: number): number {
 export function poissonAsymptotic(k: number, lambda: number, upper: boolean, normalUpper: (z: number) => number): number {
   const difference = lambda - k;
   const pt = -log1pmx(difference / k);
-  const root = Math.sign(difference) * Math.sqrt(2 * k * pt);
+  // √2·√k·√pt rather than √(2k·pt): 2k overflows for a shape near the largest number.
+  const root = Math.sign(difference) * Math.SQRT2 * Math.sqrt(k) * Math.sqrt(pt);
   const denominator = upper ? -correctionDenominator(k) : correctionDenominator(k);
   const density = Math.exp(-0.5 * root * root) / SQRT_2PI;
   const tail = upper ? normalUpper(-root) : normalUpper(root);

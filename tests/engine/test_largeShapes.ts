@@ -34,6 +34,22 @@ describe("the issue's formulas", () => {
   });
 });
 
+describe("shapes near the largest number", () => {
+  it("answer one half at the mean, with nothing overflowing", () => {
+    [1e300, 1e308, 1.7e308].forEach((a) => {
+      closeTo(regularizedGammaLower(a, a), 0.5, ISSUE_TOLERANCE, `gamma ${a}`);
+      closeTo(regularizedGammaUpper(a, a), 0.5, ISSUE_TOLERANCE, `gamma upper ${a}`);
+      closeTo(regularizedBetaFromLogs(Math.log(0.5), Math.log(0.5), a, a), 0.5, ISSUE_TOLERANCE, `beta ${a}`);
+    });
+    closeTo(formula("=BINOM.DIST(5E307,1E308,0.5,TRUE)"), 0.5, ISSUE_TOLERANCE, "BINOM 1e308");
+  });
+
+  it("and the gamma's region does not take a point that is no number", () => {
+    assert.equal(isNearMean(1e6, Number.NaN), false);
+    assert.equal(isNearMean(1e6, Number.POSITIVE_INFINITY), false);
+  });
+});
+
 describe("log1pmx", () => {
   it("keeps the digits of ln(1 + x) − x near 0 and matches it away from 0", () => {
     closeTo(log1pmx(1e-10), -5e-21 + 1e-30 / 3, 1e-15, "1e-10");
@@ -47,6 +63,8 @@ describe("exactLambda", () => {
     assert.equal(exactLambda(3, 5, 0.25, 0.75), 1);
     assert.equal(exactLambda(1e12, 1e12, 0.5, 0.5), 0);
     assert.equal(exactLambda(1e15 + 1, 1e15, 0.5, 0.5), 0.5);
+    assert.equal(exactLambda(1e308, 1e308, 0.5, 0.5), 0);
+    assert.equal(exactLambda(1.5e308, 1e308, 0.5, 0.5), 2.5e307);
   });
 });
 

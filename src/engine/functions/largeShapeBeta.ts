@@ -25,7 +25,7 @@ interface Coefficients {
 
 /** Whether TOMS 708 takes the expansion: both shapes large and x near a / (a + b). */
 export function isNearBetaMean(a: number, b: number, lambda: number): boolean {
-  return Math.min(a, b) > MIN_SHAPE && Math.abs(lambda) <= LAMBDA_FRACTION * Math.min(a, b);
+  return Math.min(a, b) > MIN_SHAPE && Number.isFinite(lambda) && Math.abs(lambda) <= LAMBDA_FRACTION * Math.min(a, b);
 }
 
 /** bᵢ and then cᵢ, dᵢ for order i, from the a0 known so far (TOMS 708's inner loops). */
@@ -50,7 +50,7 @@ function shapeTerms(a: number, b: number): { h: number; r0: number; r1: number; 
   const h = a < b ? a / b : b / a;
   const r0 = 1 / (h + 1);
   const r1 = (b - a) / Math.max(a, b);
-  const w0 = 1 / Math.sqrt(Math.min(a, b) * (h + 1));
+  const w0 = 1 / (Math.sqrt(Math.min(a, b)) * Math.sqrt(h + 1));
   return { h, r0, r1, w0 };
 }
 

@@ -8,6 +8,8 @@
 // Veltkamp's splitter for doubles: 2^27 + 1.
 const SPLITTER = 134217729;
 const HALF = 0.5;
+const SPLIT_LIMIT = 2 ** 990;
+const RESCALE = 2 ** 600;
 
 /** p and q as their sum's double and the rounding error, exactly (Knuth's TwoSum). */
 function twoSum(p: number, q: number): [number, number] {
@@ -40,6 +42,9 @@ function scaledSum(a: number, b: number, t: number): [number, number] {
 
 /** λ from whichever of x and y = 1 − x is the smaller, since that one carries its digits. */
 export function exactLambda(a: number, b: number, x: number, y: number): number {
+  // Splitting overflows past about 2^996, and a + b past the largest number; λ scales with the shapes,
+  // so very large shapes are taken down by an exact power of two and the answer taken back up.
+  if (Math.max(a, b) > SPLIT_LIMIT && Number.isFinite(a) && Number.isFinite(b)) return RESCALE * exactLambda(a / RESCALE, b / RESCALE, x, y);
   if (x <= HALF) {
     const [product, rest] = scaledSum(a, b, x);
     return a - product - rest;
