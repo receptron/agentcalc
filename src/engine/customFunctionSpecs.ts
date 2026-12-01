@@ -29,6 +29,14 @@ const MAX_PARAMS = 32;
  *  worst body quick to load, far above any function written by hand. */
 export const MAX_BODY_CHARACTERS = 20_000;
 
+// Characters as a reader counts them (an emoji is one), without spelling out a body far past the limit.
+const UTF16_UNITS_PER_CHARACTER_AT_MOST = 2;
+const isLongerThan = (text: string, limit: number): boolean => {
+  if (text.length <= limit) return false;
+  if (text.length > limit * UTF16_UNITS_PER_CHARACTER_AT_MOST) return true;
+  return Array.from(text).length > limit;
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -54,7 +62,7 @@ export function problemWith(spec: CustomFunctionSpec, isBuiltIn: (name: string) 
   const badParam = spec.params.find((param) => !PARAM_NAME.test(param));
   if (badParam !== undefined) return `"${badParam}" is not a parameter name`;
   if (new Set(spec.params).size !== spec.params.length) return "a parameter is named twice";
-  if (spec.body.length > MAX_BODY_CHARACTERS) return `a body is at most ${MAX_BODY_CHARACTERS} characters`;
+  if (isLongerThan(spec.body, MAX_BODY_CHARACTERS)) return `a body is at most ${MAX_BODY_CHARACTERS} characters`;
   return null;
 }
 
