@@ -13,12 +13,12 @@ import {
   type FunctionContext,
 } from "../registry";
 import { indexToColumn } from "../parser";
-import { parseRangeBounds, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
+import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
 import { approximateMatchIndex, isApproximateMatch, isNearerOnSide } from "./lookup-math";
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import type { CellValue, FormulaValue } from "../types";
-import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { referenceBounds } from "./reference-math";
+import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
 import { numberArg } from "./table-args";
 import { compareText } from "../textCollation";
 
@@ -101,7 +101,7 @@ const vlookupHandler: FunctionHandler = (args, context) => {
   // Checked before the search: an out-of-range index is an argument error, so it
   // wins over the #N/A a missing key would otherwise mask it with (Codex review).
   const colOffset = resolveTableOffset(colIndexNum, bounds.endCol - bounds.startCol + 1);
-  if (colOffset === null) return REF_ERROR;
+  if (colOffset === null) return positionOutsideError(colIndexNum, "lookup");
 
   const lookupArray = columnValues(table, bounds.startCol, bounds.startRow, bounds.endRow);
   const matchIdx = findMatchIndex(lookupValue, lookupArray, matchType);
@@ -120,7 +120,7 @@ const hlookupHandler: FunctionHandler = (args, context) => {
   const matchType = isApproximateMatch(rangeLookup) ? 1 : 0;
 
   const rowOffset = resolveTableOffset(rowIndexNum, bounds.endRow - bounds.startRow + 1);
-  if (rowOffset === null) return REF_ERROR;
+  if (rowOffset === null) return positionOutsideError(rowIndexNum, "lookup");
 
   const lookupArray = rowValues(table, bounds.startRow, bounds.startCol, bounds.endCol);
   const matchIdx = findMatchIndex(lookupValue, lookupArray, matchType);
@@ -162,7 +162,7 @@ const indexHandler: FunctionHandler = (args, context) => {
   const positions = indexPositions(args, context, table.bounds);
   if (isSpreadsheetErrorValue(positions)) return positions;
   const area = resolveIndexArea(table.bounds, positions.rowNum, positions.colNum);
-  if (!area) return REF_ERROR;
+  if (!area) return positionOutsideError(Math.min(positions.rowNum, positions.colNum), "index");
   const cells = area.rows.map((row) => area.colIndexes.map((col) => table.cellAt(row, col)));
   return cells.length === 1 && cells[0]?.length === 1 ? (cells[0][0] ?? "") : cells;
 };
@@ -274,14 +274,18 @@ const xmatchHandler: FunctionHandler = (args, context) => {
   return index === -1 ? NA_ERROR : index + 1;
 };
 
-// ROW / COLUMN: of the reference's first cell, or of the cell calculating the formula when there is
-// none. A range answers for its first cell — the engine returns one value, not Excel's array.
+// ROW / COLUMN: of a reference, every row or column it spans, or of the cell calculating the formula
+// when there is none.
 const positionHandler =
-  (of: (bounds: { row: number; col: number }) => number): FunctionHandler =>
+  (axis: "row" | "column"): FunctionHandler =>
   (args, context) => {
-    if (args.length === 0) return context.currentCell ? of(context.currentCell) : VALUE_ERROR;
+    if (args.length === 0) {
+      const cell = context.currentCell;
+      if (!cell) return VALUE_ERROR;
+      return axis === "row" ? cell.row + 1 : cell.col + 1;
+    }
     const bounds = referenceBounds(requiredArg(context, args, 0));
-    return bounds ? of({ row: bounds.startRow - 1, col: bounds.startCol }) : VALUE_ERROR;
+    return bounds ? positionsOf(bounds, axis) : VALUE_ERROR;
   };
 
 // ROWS / COLUMNS: of a reference, or of the table a spilling call answers.
@@ -396,20 +400,24 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "ROW",
-  handler: positionHandler((cell) => cell.row + 1),
+  handler: positionHandler("row"),
   minArgs: 0,
   maxArgs: 1,
-  description: "Returns the row number of a reference, or of the cell the formula is in",
+  spills: true,
+  answersTableFor: (call) => spansSeveral(call, "row"),
+  description: "Returns the row number of a reference, or of the cell the formula is in; a range of several rows gives each, which spills",
   examples: ["ROW()", "ROW(C10)", "ROW()-1"],
   category: "Lookup & Reference",
 });
 
 functionRegistry.register({
   name: "COLUMN",
-  handler: positionHandler((cell) => cell.col + 1),
+  handler: positionHandler("column"),
   minArgs: 0,
   maxArgs: 1,
-  description: "Returns the column number of a reference, or of the cell the formula is in",
+  spills: true,
+  answersTableFor: (call) => spansSeveral(call, "column"),
+  description: "Returns the column number of a reference, or of the cell the formula is in; a range of several columns gives each, which spills",
   examples: ["COLUMN()", "COLUMN(D3)"],
   category: "Lookup & Reference",
 });

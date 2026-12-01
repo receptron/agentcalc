@@ -8,7 +8,7 @@
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { CALC_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
-import { allRead, booleanArg, numberArg, optionalCountArg, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, booleanArg, numberArg, optionalCountArg, optionalNumberArg, optionalNumbersArg, placedTableArg, tableArg, type Read } from "./table-args";
 import {
   chooseColumns,
   filterTable,
@@ -35,14 +35,15 @@ const filterHandler: FunctionHandler = (args, context) => {
   return (args[2]?.trim() ?? "") === "" ? CALC_ERROR : tableArg(args, context, 2);
 };
 
+/** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
 const sortHandler: FunctionHandler = (args, context) => {
   const table = tableArg(args, context, 0);
-  const numbers = allRead([optionalNumberArg(args, context, 1, 1), optionalNumberArg(args, context, 2, ASCENDING)]);
-  if (!Array.isArray(numbers)) return numbers;
+  const lists = allRead([optionalNumbersArg(args, context, 1, 1), optionalNumbersArg(args, context, 2, ASCENDING)]);
+  if (!Array.isArray(lists)) return lists;
   const byColumn = booleanArg(args, context, 3);
   if (typeof byColumn !== "boolean") return byColumn;
-  const [index = 1, order = ASCENDING] = numbers;
-  return sortTable(table, index, order, byColumn);
+  const [indexes = [1], orders = [ASCENDING]] = lists;
+  return sortTable(table, indexes, orders, byColumn);
 };
 
 /** SORTBY(array, by_array1, [order1], by_array2, [order2], …). */
@@ -95,7 +96,7 @@ const chooseHandler =
 const stackHandler =
   (stack: (tables: CellArray[]) => CellArray): FunctionHandler =>
   (args, context) =>
-    stack(args.map((_, index) => tableArg(args, context, index)));
+    stack(args.map((_, index) => placedTableArg(args, context, index)));
 
 /** TAKE / DROP(array, rows, [columns]). */
 const sliceHandler =

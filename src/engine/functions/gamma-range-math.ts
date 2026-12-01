@@ -3,7 +3,7 @@
  * number or #NUM! out.
  */
 
-import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { finiteOrNum, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { logGamma } from "./special-functions";
 import { binomialCdf, binomialPmf } from "./distribution-families-math";
 
@@ -13,8 +13,6 @@ type Result = number | SpreadsheetError;
 const LARGEST_WHOLE_GAMMA = 171;
 const MAX_SUMMED_TERMS = 1000;
 const CERTAINTY = 1;
-
-const finiteOrNum = (value: number): Result => (Number.isFinite(value) ? value : NUM_ERROR);
 
 /** Γ(x): from logGamma above 0, by reflection (π / (sin πx · Γ(1−x))) below; #NUM! at 0, at the
  *  negative integers, and past the largest Γ a number holds. */
@@ -49,5 +47,5 @@ export function binomialRange(trials: number, probability: number, low: number, 
       CERTAINTY,
       Array.from({ length: s2 - s + 1 }, (_, offset) => binomialPmf(s + offset, n, probability)).reduce((sum, p) => sum + p, 0),
     );
-  return Math.min(CERTAINTY, binomialCdf(s2, n, probability) - (s === 0 ? 0 : binomialCdf(s - 1, n, probability)));
+  return finiteOrNum(Math.min(CERTAINTY, binomialCdf(s2, n, probability) - (s === 0 ? 0 : binomialCdf(s - 1, n, probability))));
 }
