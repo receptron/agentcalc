@@ -47,24 +47,33 @@ function literalSpans(expr: string): { start: number; end: number }[] {
 
 const isArithmetic = (char: string | undefined): boolean => char !== undefined && ARITHMETIC_OPERATORS.includes(char);
 
+interface ArithmeticLiteral {
+  start: number;
+  end: number;
+  number: number | null;
+}
+
+/** The literals of `expr` that stand beside an arithmetic operator, each with its number (null for
+ *  text that is not one). */
+function arithmeticLiterals(expr: string): ArithmeticLiteral[] {
+  return literalSpans(expr)
+    .filter(({ start, end }) => isArithmetic(expr.slice(0, start).trimEnd().at(-1)) || isArithmetic(expr.slice(end).trimStart()[0]))
+    .map(({ start, end }) => ({ start, end, number: parseNumericString(expr.slice(start + 1, end - 1).replace(/\\(.)/g, "$1")) }));
+}
+
+/** Where the first literal beside an arithmetic operator that is not a number starts, or -1. */
+export const nonNumericTextAt = (expr: string): number => arithmeticLiterals(expr).find(({ number }) => number === null)?.start ?? -1;
+
 /**
  * `expr` with each literal that stands beside an arithmetic operator replaced by its number, or
  * #VALUE! when one of them is not a number. Every other literal is kept as written.
  */
 export function textOperandsAsNumbers(expr: string): string | SpreadsheetError {
-  const spans = literalSpans(expr);
-  const pieces: string[] = [];
-  const cursor = { at: 0 };
-  for (const { start, end } of spans) {
-    const before = expr.slice(0, start).trimEnd().at(-1);
-    const after = expr.slice(end).trimStart()[0];
-    if (!isArithmetic(before) && !isArithmetic(after)) continue;
-    const text = expr.slice(start + 1, end - 1).replace(/\\(.)/g, "$1");
-    const number = parseNumericString(text);
-    if (number === null) return VALUE_ERROR;
-    pieces.push(expr.slice(cursor.at, start), `(${number})`);
-    cursor.at = end;
-  }
-  pieces.push(expr.slice(cursor.at));
-  return pieces.join("");
+  const literals = arithmeticLiterals(expr);
+  if (literals.some(({ number }) => number === null)) return VALUE_ERROR;
+  const pieces = literals.reduce<{ text: string[]; at: number }>(
+    ({ text, at }, { start, end, number }) => ({ text: [...text, expr.slice(at, start), `(${number})`], at: end }),
+    { text: [], at: 0 },
+  );
+  return [...pieces.text, expr.slice(pieces.at)].join("");
 }

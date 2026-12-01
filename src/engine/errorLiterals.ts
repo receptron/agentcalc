@@ -30,17 +30,26 @@ function errorWrittenAt(expr: string, index: number): SpreadsheetErrorCode | und
   return written === undefined ? undefined : canonicalCode(written);
 }
 
-/** The first error value written in `expr` outside its string literals, if any. */
-export function firstWrittenError(expr: string): SpreadsheetErrorCode | undefined {
+/** Length of the error value written at `index`, 0 when none is there. */
+export function errorLengthAt(expr: string, index: number): number {
+  ERROR_AT.lastIndex = index;
+  return ERROR_AT.exec(expr)?.[0].length ?? 0;
+}
+
+/** The first error value written in `expr` outside its string literals and where it is, if any. */
+export function firstWrittenErrorAt(expr: string): { code: SpreadsheetErrorCode; at: number } | undefined {
   const cursor = { at: 0 };
   while (cursor.at < expr.length) {
     const char = expr[cursor.at];
-    if (char === '"' || char === "'") cursor.at = endOfStringLiteral(expr, cursor.at);
-    else if (char === "#" && errorWrittenAt(expr, cursor.at) !== undefined) return errorWrittenAt(expr, cursor.at);
-    else cursor.at += 1;
+    const code = char === "#" ? errorWrittenAt(expr, cursor.at) : undefined;
+    if (code !== undefined) return { code, at: cursor.at };
+    cursor.at = char === '"' || char === "'" ? endOfStringLiteral(expr, cursor.at) : cursor.at + 1;
   }
   return undefined;
 }
+
+/** The first error value written in `expr` outside its string literals, if any. */
+export const firstWrittenError = (expr: string): SpreadsheetErrorCode | undefined => firstWrittenErrorAt(expr)?.code;
 
 /** The error `expr` is, perhaps in brackets, when it is nothing else. */
 export function loneWrittenError(expr: string): SpreadsheetErrorCode | undefined {
