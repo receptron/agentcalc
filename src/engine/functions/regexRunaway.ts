@@ -7,12 +7,12 @@
  * settles where each repeat ends.
  */
 
-/** Characters a set is tried against: printable ASCII, the common white space, and a few beyond. */
-const PROBE_CHARACTERS = [..."\t\n\r", ...Array.from({ length: 0x7f - 0x20 }, (_, offset) => String.fromCharCode(0x20 + offset)), ..." éßあ漢😀"];
+/** Characters a set is tried against: printable ASCII, the common white space and a few beyond, and
+ *  (added per pattern) every character the pattern writes or names by its code. */
+const BASE_PROBE = [..."\t\n\r", ...Array.from({ length: 0x7f - 0x20 }, (_, offset) => String.fromCharCode(0x20 + offset)), ..." éßあ漢😀"];
 
 type CharacterSet = ReadonlySet<string>;
 const EMPTY: CharacterSet = new Set();
-const EVERY: CharacterSet = new Set(PROBE_CHARACTERS);
 const UNBOUNDED = Number.POSITIVE_INFINITY;
 
 interface Repeat {
@@ -25,13 +25,32 @@ type PatternNode = Repeat & NodeShape;
 const union = (sets: CharacterSet[]): CharacterSet => new Set(sets.flatMap((set) => [...set]));
 const overlaps = (a: CharacterSet, b: CharacterSet): boolean => [...a].some((char) => b.has(char));
 
-/** The probe characters one atom (`a`, `\d`, `[^x]`, `.`) matches. */
-function setOf(atom: string, flags: string): CharacterSet {
+interface Reading {
+  flags: string;
+  probe: string[];
+  /** Every probe character: what an atom no probe character matches is taken to share with anything. */
+  every: CharacterSet;
+}
+
+const HEX = 16;
+const CODE_ESCAPE = /\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))/g;
+
+/** The probe for `source`: the base characters, the ones it writes, and the ones its escapes name. */
+function readingOf(source: string, flags: string): Reading {
+  const named = [...source.matchAll(CODE_ESCAPE)].map((match) => String.fromCodePoint(parseInt(match[1] ?? match[2] ?? match[3] ?? "0", HEX)));
+  const probe = [...new Set([...BASE_PROBE, ...source, ...named])];
+  return { flags, probe, every: new Set(probe) };
+}
+
+/** The probe characters one atom (`a`, `\d`, `[^x]`, `.`) matches, or all of them when it matches
+ *  none (a script or class the probe misses), so an overlap is never missed. */
+function setOf(atom: string, reading: Reading): CharacterSet {
   try {
-    const whole = new RegExp(`^(?:${atom})$`, flags);
-    return new Set(PROBE_CHARACTERS.filter((char) => whole.test(char)));
+    const whole = new RegExp(`^(?:${atom})$`, reading.flags);
+    const matched = reading.probe.filter((char) => whole.test(char));
+    return matched.length > 0 ? new Set(matched) : reading.every;
   } catch {
-    return EVERY;
+    return reading.every;
   }
 }
 
@@ -65,11 +84,11 @@ const POSITIONS = new Set(["^", "$", "\\b", "\\B"]);
 const BACKREFERENCE = /^\\(?:[1-9]|k<)/;
 
 /** The atom at `index` without its quantifier: a node and how many characters it took. */
-function atomAt(source: string, index: number, flags: string): { node: NodeShape; length: number } {
+function atomAt(source: string, index: number, reading: Reading): { node: NodeShape; length: number } {
   const length = atomLength(source, index);
   const text = source.slice(index, index + length);
   if (POSITIONS.has(text)) return { node: { kind: "position" }, length };
-  return { node: { kind: "characters", set: BACKREFERENCE.test(text) ? EVERY : setOf(text, flags) }, length };
+  return { node: { kind: "characters", set: BACKREFERENCE.test(text) ? reading.every : setOf(text, reading) }, length };
 }
 
 /** The length of the atom at `index`: a class, an escape, or one character (a whole code point). */
@@ -83,7 +102,7 @@ const LOOKAROUND = /^\(\?(?:=|!|<=|<!)/;
 const GROUP_PREFIX = /^\((?:\?:|\?<[^>=!]+>|\?=|\?!|\?<=|\?<!)?/;
 
 /** The alternatives from `index` to the `)` that closes them (or the end), and where that is. */
-function alternativesFrom(source: string, start: number, flags: string): { alternatives: PatternNode[][]; end: number } {
+function alternativesFrom(source: string, start: number, reading: Reading): { alternatives: PatternNode[][]; end: number } {
   const alternatives: PatternNode[][] = [[]];
   const state = { index: start };
   while (state.index < source.length && source[state.index] !== ")") {
@@ -92,7 +111,7 @@ function alternativesFrom(source: string, start: number, flags: string): { alter
       state.index += 1;
       continue;
     }
-    const item = itemAt(source, state.index, flags);
+    const item = itemAt(source, state.index, reading);
     alternatives[alternatives.length - 1]?.push(item.node);
     state.index += item.length;
   }
@@ -100,10 +119,10 @@ function alternativesFrom(source: string, start: number, flags: string): { alter
 }
 
 /** The item at `index`: an atom or a bracketed group, with the quantifier after it. */
-function itemAt(source: string, index: number, flags: string): { node: PatternNode; length: number } {
+function itemAt(source: string, index: number, reading: Reading): { node: PatternNode; length: number } {
   const prefix = source[index] === "(" ? (GROUP_PREFIX.exec(source.slice(index))?.[0] ?? "(") : "";
-  const inner = prefix ? alternativesFrom(source, index + prefix.length, flags) : null;
-  const atom = inner ? null : atomAt(source, index, flags);
+  const inner = prefix ? alternativesFrom(source, index + prefix.length, reading) : null;
+  const atom = inner ? null : atomAt(source, index, reading);
   const node: NodeShape = inner
     ? { kind: "group", alternatives: inner.alternatives, looksAround: LOOKAROUND.test(prefix) }
     : (atom?.node ?? { kind: "position" });
@@ -162,8 +181,14 @@ function ambiguousAt(node: PatternNode, follow: CharacterSet, repeated: boolean)
   return node.alternatives.some((sequence) => ambiguousIn(sequence, inside, repeated || again));
 }
 
-/** Whether the JavaScript pattern `source` (one RegExp accepts with `flags`) can backtrack without end. */
+/** Whether the JavaScript pattern `source` (one RegExp accepts with `flags`) can backtrack without end.
+ *  A pattern nested too deeply to walk is taken to: the check must answer, and such a pattern is no
+ *  formula's. */
 export function backtracksWithoutEnd(source: string, flags: string): boolean {
-  const setFlags = flags.includes("i") ? "ui" : "u";
-  return alternativesFrom(source, 0, setFlags).alternatives.some((sequence) => ambiguousIn(sequence, EMPTY, false));
+  try {
+    const reading = readingOf(source, flags.includes("i") ? "ui" : "u");
+    return alternativesFrom(source, 0, reading).alternatives.some((sequence) => ambiguousIn(sequence, EMPTY, false));
+  } catch {
+    return true;
+  }
 }

@@ -9,6 +9,7 @@ import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom, pick } from "./seededRandom.ts";
 
 const QUICK_MS = 1000;
+const DEEP_NESTING = 5000;
 
 // Each written in two pieces: these patterns are catastrophic on purpose, and a whole one in a string
 // literal reads to code scanning as a pattern this repository runs.
@@ -29,6 +30,9 @@ const RUNAWAY = [
   ["(\\w|\\d", ")+"],
   ["([a-z]+\\d*", ")+"],
   ["(?<word>a+", ")+"],
+  ["^(𝒜|𝒜𝒜", ")+$"],
+  ["^(\\u{1D49C}|\\u{1D49C}\\u{1D49C}", ")+$"],
+  ["^(\\p{Script=Greek}+", ")+$"],
 ].map((pieces) => pieces.join(""));
 const SETTLED = [
   "^\\d{3}-\\d{4}$",
@@ -63,6 +67,10 @@ describe("backtracksWithoutEnd", () => {
     SETTLED.forEach((pattern) => assert.equal(backtracksWithoutEnd(pattern, "gu"), false, pattern));
   });
 
+  it("answers for a pattern nested too deeply to walk, by refusing it", () => {
+    assert.equal(backtracksWithoutEnd(`${"(?:".repeat(DEEP_NESTING)}a${")".repeat(DEEP_NESTING)}`, "gu"), true);
+  });
+
   it("reads characters as the pattern's flags do: ignoring case, a and A start alike", () => {
     assert.equal(backtracksWithoutEnd("(?:a|A)+", "gu"), false);
     assert.equal(backtracksWithoutEnd("(?:a|A)+", "gui"), true);
@@ -85,7 +93,7 @@ describe("the REGEX functions", () => {
 });
 
 const PATTERNS = 400;
-const ATOMS = ["a", "b", "\\d", "\\w", ".", "[ab]", "\\s", ","];
+const ATOMS = ["a", "b", "\\d", "\\w", ".", "[ab]", "\\s", ",", "𝒜", "\\p{L}"];
 const QUANTIFIERS = ["", "", "+", "*", "?", "{1,3}", "{2}", "{2,}"];
 const NESTING = 2;
 const GROUP_CHANCE = 0.35;
@@ -93,7 +101,7 @@ const ALTERNATIVE_CHANCE = 0.3;
 const MAX_ITEMS = 3;
 const TEXT_LENGTH = 30;
 // A unit repeated, then a character the pattern cannot end on: each way of splitting the units is tried.
-const UNITS = ["a", "b", "1", " ", ",", "ab", "a1", "a,", "a "];
+const UNITS = ["a", "b", "1", " ", ",", "ab", "a1", "a,", "a ", "𝒜", "é"];
 const TEXTS = UNITS.flatMap((unit) => {
   const run = unit.repeat(Math.ceil(TEXT_LENGTH / unit.length));
   return [`${run}!`, `!${run}`];
