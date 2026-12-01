@@ -2,8 +2,6 @@
  * Logical Functions
  */
 
-import { evaluateConditionValues, readOperand, renderConditionOperand } from "../condition";
-import { findCellRefs, substituteCellRefs } from "../expressionText";
 import {
   answerArgument,
   answerArgumentWhole,
@@ -21,7 +19,7 @@ import { isHeldValueCall } from "./let-lambda";
 import { letAnswersOneValue } from "../letCalculation";
 import { cellsOf, isCellArray } from "../cellArray";
 import { isLoneLiteral, literalText } from "../stringLiterals";
-import type { CellValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 
 const ifHandler: FunctionHandler = (args, context) => {
   const condition = requiredArg(context, args, 0);
@@ -112,44 +110,23 @@ const ifnaHandler: FunctionHandler = (args, context) => {
   return result;
 };
 
+/** IFS's value for its first condition that holds, from the pair at `at`: a condition is read as IF
+ *  reads one, so an error there is IFS's answer and text that is no logical value is #VALUE!. #N/A
+ *  when none holds. */
+function ifsFrom(args: string[], context: FunctionContext, at: number): FormulaValue {
+  if (at >= args.length) return NA_ERROR;
+  const holds = logicalOf(context.evaluateFormula(requiredArg(context, args, at)));
+  if (isSpreadsheetErrorValue(holds)) return holds;
+  if (!holds) return ifsFrom(args, context, at + 2);
+  const value = requiredArg(context, args, at + 1);
+  return isLoneLiteral(value.trim()) ? literalText(value.trim()) : answerArgument(context, value);
+}
+
 const ifsHandler: FunctionHandler = (args, context) => {
   if (args.length < 2 || args.length % 2 !== 0) {
     throw new Error("IFS requires an even number of arguments (condition-value pairs)");
   }
-
-  // Iterate through condition-value pairs
-  for (let i = 0; i < args.length; i += 2) {
-    const condition = requiredArg(context, args, i);
-    const value = requiredArg(context, args, i + 1);
-
-    // Substitute references by POSITION (back to front), skipping any that sit
-    // inside a quoted string literal: `IFS(A1="B2", …)` must compare A1 to the
-    // TEXT "B2", not to cell B2's value (Codex review). findCellRefs already
-    // skips literals and matches absolute / sheet-qualified refs, so this also
-    // avoids the earlier regex double-escaping. renderConditionOperand quotes a
-    // text cell so its own operators are not re-parsed as comparisons.
-    const condExpr = substituteCellRefs(condition, findCellRefs(condition), (ref) => renderConditionOperand(context.getCellValue(ref)));
-
-    // Parsed, not executed. This used to call `eval` on `condExpr`, which is
-    // the substituted text — so a cell containing `globalThis.x = 1` ran as
-    // code whenever an IFS referenced it, and so did anything written into the
-    // formula itself. `readOperand` resolves the simple operands (TRUE/FALSE ->
-    // boolean, quoted text, numbers); an arithmetic expression it leaves as raw
-    // text is handed to the engine's safe evaluator so `A1+1>10` is computed.
-    // Only the top-level comparison is applied — the condition is never run.
-    const evaluateOperand = (operand: string): CellValue => {
-      const parsed = readOperand(operand);
-      return typeof parsed === "string" && parsed === operand.trim() ? context.evaluateFormula(operand) : parsed;
-    };
-    if (evaluateConditionValues(condExpr, evaluateOperand)) {
-      if (isLoneLiteral(value.trim())) return literalText(value.trim());
-      // Otherwise evaluate as formula or expression
-      return answerArgument(context, value);
-    }
-  }
-
-  // If no conditions match, return error
-  return NA_ERROR;
+  return ifsFrom(args, context, 0);
 };
 
 const trueHandler: FunctionHandler = () => true;
