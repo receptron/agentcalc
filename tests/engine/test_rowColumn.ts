@@ -39,12 +39,18 @@ describe("ROW and COLUMN", () => {
     assert.equal(valuesOf(sheet)[5]?.[0], 2);
   });
 
-  it("read a reference's first cell, on any sheet, `$` or not", () => {
+  it("read a reference's cell, on any sheet, `$` or not", () => {
     const sheet: SheetData = {
       name: "S",
-      data: [["=ROW(C10)", "=COLUMN(D3)", "=ROW(Data!$B$7)", "=COLUMN('My Sheet'!AA1)", "=ROW(B4:D9)", "=COLUMN(B4:D9)"].map((v) => ({ v }))],
+      data: [["=ROW(C10)", "=COLUMN(D3)", "=ROW(Data!$B$7)", "=COLUMN('My Sheet'!AA1)"].map((v) => ({ v }))],
     };
-    assert.deepEqual(valuesOf(sheet)[0], [10, 4, 7, 27, 4, 2]);
+    assert.deepEqual(valuesOf(sheet)[0], [10, 4, 7, 27]);
+  });
+
+  // Excel answers every row or column a range spans; this engine answered the first only (#378).
+  it("spill each row or column of a range", () => {
+    const sheet: SheetData = { name: "S", data: [[{ v: "=ROW(B4:D6)" }, { v: "=COLUMN(B4:D9)" }]] };
+    assert.deepEqual(valuesOf(sheet), [[4, 2, 3, 4], [5], [6]]);
   });
 
   it("are #VALUE! for an argument that is not a reference", () => {

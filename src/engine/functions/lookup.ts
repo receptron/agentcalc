@@ -18,7 +18,7 @@ import { approximateMatchIndex, isApproximateMatch, isNearerOnSide } from "./loo
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { referenceBounds } from "./reference-math";
+import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
 import { numberArg } from "./table-args";
 import { compareText } from "../textCollation";
 
@@ -274,14 +274,18 @@ const xmatchHandler: FunctionHandler = (args, context) => {
   return index === -1 ? NA_ERROR : index + 1;
 };
 
-// ROW / COLUMN: of the reference's first cell, or of the cell calculating the formula when there is
-// none. A range answers for its first cell — the engine returns one value, not Excel's array.
+// ROW / COLUMN: of a reference, every row or column it spans, or of the cell calculating the formula
+// when there is none.
 const positionHandler =
-  (of: (bounds: { row: number; col: number }) => number): FunctionHandler =>
+  (axis: "row" | "column"): FunctionHandler =>
   (args, context) => {
-    if (args.length === 0) return context.currentCell ? of(context.currentCell) : VALUE_ERROR;
+    if (args.length === 0) {
+      const cell = context.currentCell;
+      if (!cell) return VALUE_ERROR;
+      return axis === "row" ? cell.row + 1 : cell.col + 1;
+    }
     const bounds = referenceBounds(requiredArg(context, args, 0));
-    return bounds ? of({ row: bounds.startRow - 1, col: bounds.startCol }) : VALUE_ERROR;
+    return bounds ? positionsOf(bounds, axis) : VALUE_ERROR;
   };
 
 // ROWS / COLUMNS: of a reference, or of the table a spilling call answers.
@@ -396,20 +400,24 @@ functionRegistry.register({
 
 functionRegistry.register({
   name: "ROW",
-  handler: positionHandler((cell) => cell.row + 1),
+  handler: positionHandler("row"),
   minArgs: 0,
   maxArgs: 1,
-  description: "Returns the row number of a reference, or of the cell the formula is in",
+  spills: true,
+  answersTableFor: (call) => spansSeveral(call, "row"),
+  description: "Returns the row number of a reference, or of the cell the formula is in; a range of several rows gives each, which spills",
   examples: ["ROW()", "ROW(C10)", "ROW()-1"],
   category: "Lookup & Reference",
 });
 
 functionRegistry.register({
   name: "COLUMN",
-  handler: positionHandler((cell) => cell.col + 1),
+  handler: positionHandler("column"),
   minArgs: 0,
   maxArgs: 1,
-  description: "Returns the column number of a reference, or of the cell the formula is in",
+  spills: true,
+  answersTableFor: (call) => spansSeveral(call, "column"),
+  description: "Returns the column number of a reference, or of the cell the formula is in; a range of several columns gives each, which spills",
   examples: ["COLUMN()", "COLUMN(D3)"],
   category: "Lookup & Reference",
 });
