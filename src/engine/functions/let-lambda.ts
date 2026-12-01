@@ -5,19 +5,22 @@
  * for it — so text, an error and a table come back exactly as they were, with nothing re-read.
  */
 
+import { stripOuterParens } from "../condition";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { bareName, parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
+import { bareName, HELD_VALUE, OMITTED_ARGUMENT, parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
+import { unionPieces } from "../referenceAreas";
+import { writesUnion } from "../unionArguments";
+import { unionAnsweredBy } from "../unionCalls";
 import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
 
-const HELD_VALUE = "LET.VALUE";
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
 /** Whether `text` is nothing but the call a name bound to a value is written as. */
@@ -68,7 +71,11 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (lambda) return { name, lambda };
   const named = functionName(written);
   if (named !== null) return { name, text: named };
-  if (isSoleReference(written)) return { name, text: written.trim() };
+  // A union stays as written, so a function reading it area by area still sees each area.
+  if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
+  // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
+  const union = writesUnion(written) ? unionAnsweredBy(written, (text) => valueOf(text, context)) : null;
+  if (union !== null) return { name, text: union.trim() };
   return { name, text: hold(valueOf(written, context), holdings) };
 }
 
@@ -258,6 +265,15 @@ const makeArrayHandler: FunctionHandler = (args, context) => {
   return Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_cell, col) => singleCell(callee([String(row + 1), String(col + 1)]))));
 };
 
+/** Whether `text` is an omitted parameter, however many brackets its binding put around it. */
+const isOmittedText = (text: string): boolean => stripOuterParens(text).toUpperCase() === OMITTED_ARGUMENT;
+
+// ISOMITTED(value): whether a LAMBDA parameter was written empty in its call.
+const isOmittedHandler: FunctionHandler = (args) => isOmittedText(args[0] ?? "");
+
+// An omitted parameter used as a value reads as an empty argument does: 0.
+const omittedValueHandler: FunctionHandler = () => 0;
+
 const LET_LAMBDA_FUNCTIONS = [
   {
     name: "LET",
@@ -318,6 +334,14 @@ const LET_LAMBDA_FUNCTIONS = [
     examples: ["MAKEARRAY(3, 4, LAMBDA(row, col, row * col))", "MAKEARRAY(2, 2, LAMBDA(row, col, IF(row = col, 1, 0)))"],
   },
   {
+    name: "ISOMITTED",
+    handler: isOmittedHandler,
+    minArgs: 1,
+    maxArgs: 1,
+    description: "TRUE when a LAMBDA parameter was left out of its call by writing its argument empty (f(1,)), FALSE otherwise",
+    examples: ["LAMBDA(a, b, IF(ISOMITTED(b), a, a + b))(1, )"],
+  },
+  {
     name: "REDUCE",
     handler: reduceHandler,
     minArgs: 3,
@@ -337,5 +361,14 @@ functionRegistry.register({
   description: "The value a LET name or a LAMBDA parameter stands for while it is calculated; written by the engine, not by a formula",
   category: "Logical",
   spills: true,
+  internal: true,
+});
+functionRegistry.register({
+  name: OMITTED_ARGUMENT.replace("()", ""),
+  handler: omittedValueHandler,
+  minArgs: 0,
+  maxArgs: 0,
+  description: "What a LAMBDA parameter left out of its call stands for; written by the engine, not by a formula",
+  category: "Logical",
   internal: true,
 });

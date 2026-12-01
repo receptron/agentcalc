@@ -8,6 +8,7 @@ import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError
 import { holdsNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import type { CellValue } from "../types";
+import { overflowSafe } from "./overflowSafe";
 
 /** The numeric pairs two ranges share by position: `ys[i]` and `xs[i]` came from the same row. */
 export interface NumericPairs {
@@ -19,7 +20,7 @@ const MIN_PAIRS = 2;
 const PERCENT_MAX = 1;
 const QUARTILES_IN_WHOLE = 4;
 
-export const mean = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+export const mean = overflowSafe((values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length, 1);
 
 export const sumOfSquaredDeviations = (values: number[]): number => {
   const center = mean(values);
@@ -119,16 +120,18 @@ export function rankOf(target: number, values: number[], ascending: boolean): nu
 }
 
 /** Population variance (VARP): divided by n, not n-1. Nothing to measure is `#DIV/0!`. */
-export function populationVariance(values: number[]): number | SpreadsheetError {
+function populationVarianceOf(values: number[]): number | SpreadsheetError {
   if (values.length === 0) return DIV_ZERO_ERROR;
   return sumOfSquaredDeviations(values) / values.length;
 }
 
+export const populationVariance = overflowSafe(populationVarianceOf, 2);
+
 /** Population standard deviation (STDEVP). */
-export function populationStdev(values: number[]): number | SpreadsheetError {
-  const variance = populationVariance(values);
+export const populationStdev = overflowSafe((values: number[]): number | SpreadsheetError => {
+  const variance = populationVarianceOf(values);
   return typeof variance === "number" ? Math.sqrt(variance) : variance;
-}
+}, 1);
 
 /** One condition of SUMIFS / COUNTIFS / AVERAGEIFS: a range read raw, and its matcher. */
 export interface RangeCondition {

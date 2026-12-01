@@ -21,6 +21,7 @@ const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const LEFTOVER_NAME = /[\p{L}_][\p{L}\p{N}_.]*/u;
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
+import { finiteAnswer } from "./finiteAnswer";
 import { arrayOperands } from "./arrayExpression";
 import { isSoleRangeReference } from "./spillCandidate";
 import { parseDate } from "./date-parser";
@@ -35,10 +36,14 @@ import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
+import { arithmeticError } from "./arithmeticOrder";
 import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
+import { spreadUnionArguments } from "./unionArguments";
+import { isUnion } from "./referenceAreas";
+import { chosenAnswer } from "./unionCalls";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -56,22 +61,31 @@ import { percentAsDivision } from "./percentOperator";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
 
+/** The error an arithmetic expression fails with operator by operator (`=1/0+(-1)^0.5` is
+ *  #DIV/0!, `=1E300*1E300` #NUM!), or `fallback` when it is not one arithmeticError reads. */
+function orderedFailure(jsExpr: string, fallback: FormulaError | null): FormulaError | null {
+  const failure = arithmeticError(jsExpr);
+  if (failure === null) return fallback;
+  return failure.code === "#DIV/0!" ? divZeroError() : propagatedError(failure.code);
+}
+
 /** Run `new Function` on an expression the callers have already gated with a
  *  character allowlist. A JS parse/eval failure becomes #ERROR! — a genuinely
- *  broken formula that used to be swallowed into a bare string (#2359). A power
- *  throws its own error, so a non-finite NUMBER result is left only to dividing by
- *  zero (comparisons yield booleans, concatenation yields strings): #DIV/0!. */
+ *  broken formula that used to be swallowed into a bare string (#2359). A number
+ *  answer is checked operator by operator, which JavaScript's Infinity and NaN do
+ *  not tell apart: a division by zero is #DIV/0!, an overflow #NUM!, the first one met wins. */
 function evalValidatedExpression(jsExpr: string): CellValue {
   let result: unknown;
   try {
     // eslint-disable -- sonarjs/code-eval
     result = new Function(POWER_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator);
   } catch (error) {
-    if (isFormulaError(error)) throw error;
+    if (isFormulaError(error)) throw orderedFailure(jsExpr, error) ?? error;
     throw unknownError();
   }
   if (typeof result === "number") {
-    if (!Number.isFinite(result)) throw divZeroError();
+    const failure = orderedFailure(jsExpr, Number.isFinite(result) ? null : divZeroError());
+    if (failure !== null) throw failure;
     return result;
   }
   if (typeof result === "string" || typeof result === "boolean") return result;
@@ -125,6 +139,16 @@ function loneReference(operand: string): string | null {
   const inner = stripOuterParens(operand).trim();
   const [only, ...rest] = findCellRefs(inner);
   return only && rest.length === 0 && only.start === 0 && only.ref.length === inner.length ? only.ref : null;
+}
+
+/** What `text` evaluates to, a table included, a failed calculation as its error value. */
+function formulaCaught(text: string, context: EvaluatorContext): FormulaValue {
+  try {
+    return context.evaluateFormula(text);
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
 }
 
 /** The value of `text`, a failed calculation as its error value. */
@@ -211,14 +235,15 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
 export function evaluateFormula(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
-  if (inlined === null) return VALUE_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const referenced = resolveReferenceCalls(inlined, context);
+  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context), (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(referenced));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();
+  // A union of references (`(A1,B1)`) has no value of its own: only a function that reads its areas can use it.
+  if (isUnion(trimmed)) return VALUE_ERROR;
   if (isLoneLiteral(trimmed)) {
     const stringValue = literalText(trimmed);
 
@@ -269,25 +294,27 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       }
 
       // Execute function with context. Only a function that says it may answer a table answers one.
-      const result = func.handler(args, {
-        functionName: normalizedFuncName,
-        getCellValue: context.getCellValue,
-        getRangeValues: context.getRangeValues,
-        getRangeValuesRaw: context.getRangeValuesRaw,
-        getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
-        countFilledCells: context.countFilledCells,
-        evaluateFormula: context.evaluateFormula,
-        evaluateValue: context.evaluateValue,
-        getRangeGrid: context.getRangeGrid,
-        isBlankReference: (arg) => {
-          const ref = loneReference(arg);
-          return ref !== null && context.isCellEmpty?.(ref) === true;
-        },
-        preferDDMMYYYY: context.preferDDMMYYYY,
-        currentCell: context.currentCell,
-        currentSheet: context.currentSheet,
-        cellFormula: context.cellFormula,
-      });
+      const result = finiteAnswer(
+        func.handler(args, {
+          functionName: normalizedFuncName,
+          getCellValue: context.getCellValue,
+          getRangeValues: context.getRangeValues,
+          getRangeValuesRaw: context.getRangeValuesRaw,
+          getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
+          countFilledCells: context.countFilledCells,
+          evaluateFormula: context.evaluateFormula,
+          evaluateValue: context.evaluateValue,
+          getRangeGrid: context.getRangeGrid,
+          isBlankReference: (arg) => {
+            const ref = loneReference(arg);
+            return ref !== null && context.isCellEmpty?.(ref) === true;
+          },
+          preferDDMMYYYY: context.preferDDMMYYYY,
+          currentCell: context.currentCell,
+          currentSheet: context.currentSheet,
+          cellFormula: context.cellFormula,
+        }),
+      );
       return func.spills === true || answersChosenArgument(normalizedFuncName) ? normalizedValue(result) : scalarOf(result);
     }
 

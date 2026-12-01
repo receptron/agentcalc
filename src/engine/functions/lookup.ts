@@ -17,9 +17,11 @@ import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableO
 import { approximateMatchIndex, isApproximateMatch, isNearerOnSide } from "./lookup-math";
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import type { CellValue, FormulaValue } from "../types";
-import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
-import { numberArg } from "./table-args";
+import { isLeftOut, numberArg } from "./table-args";
+import { isUnion, unionPieces } from "../referenceAreas";
+import { isSoleReference } from "../spillCandidate";
 import { compareText } from "../textCollation";
 
 const inclusiveRange = (start: number, end: number): number[] => Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
@@ -31,13 +33,20 @@ interface LookupTable {
   cellAt: (row: number, col: number) => CellValue;
 }
 
+/** A single cell's reference as the range of that one cell (`Sheet2!B1` → `Sheet2!B1:B1`); a range as written. */
+function asRange(reference: string): string {
+  const trimmed = reference.trim();
+  if (trimmed.includes(":") || !isSoleReference(trimmed)) return trimmed;
+  return `${trimmed}:${trimmed.slice(trimmed.lastIndexOf("!") + 1)}`;
+}
+
 function lookupTable(arg: string, context: FunctionContext): LookupTable | null {
   if (answersTable(arg) && context.getRangeGrid) {
     const grid = context.getRangeGrid(arg);
     const bounds = { sheetPrefix: "", startRow: 1, startCol: 0, endRow: grid.length, endCol: (grid[0]?.length ?? 1) - 1 };
     return { bounds, cellAt: (row, col) => grid[row - 1]?.[col] ?? "" };
   }
-  const bounds = parseRangeBounds(arg);
+  const bounds = parseRangeBounds(asRange(arg));
   return bounds ? { bounds, cellAt: (row, col) => context.getCellValue(`${bounds.sheetPrefix}${indexToColumn(col)}${row}`) } : null;
 }
 
@@ -155,15 +164,32 @@ function indexPositions(args: string[], context: FunctionContext, bounds: RangeB
   return isSpreadsheetErrorValue(second) ? second : { rowNum: first, colNum: second };
 }
 
+/** The area INDEX reads: area_num's area of a union (the first when left out), or #VALUE! below 1 and
+ *  #REF! past the last. A reference that is no union is its only area; an array takes no area_num
+ *  (Excel's array form has three arguments), so one given there is #VALUE!. */
+function indexedArea(args: string[], context: FunctionContext): string | SpreadsheetError {
+  const reference = requiredArg(context, args, 0);
+  const areas = unionPieces(reference);
+  if (isLeftOut(args, 3)) return areas?.[0] ?? reference;
+  if (areas === null) return VALUE_ERROR;
+  const areaNumber = numberArg(args, context, 3);
+  if (isSpreadsheetErrorValue(areaNumber)) return areaNumber;
+  const area = Math.trunc(areaNumber);
+  if (area < 1) return VALUE_ERROR;
+  return areas[area - 1] ?? REF_ERROR;
+}
+
 /** One cell, or the table of a whole row or column (a `0` position), which spills. */
 const indexHandler: FunctionHandler = (args, context) => {
-  const table = lookupTable(requiredArg(context, args, 0), context);
+  const area = indexedArea(args, context);
+  if (isSpreadsheetErrorValue(area)) return area;
+  const table = lookupTable(area, context);
   if (!table) throw new Error("Invalid range format");
   const positions = indexPositions(args, context, table.bounds);
   if (isSpreadsheetErrorValue(positions)) return positions;
-  const area = resolveIndexArea(table.bounds, positions.rowNum, positions.colNum);
-  if (!area) return positionOutsideError(Math.min(positions.rowNum, positions.colNum), "index");
-  const cells = area.rows.map((row) => area.colIndexes.map((col) => table.cellAt(row, col)));
+  const picked = resolveIndexArea(table.bounds, positions.rowNum, positions.colNum);
+  if (!picked) return positionOutsideError(Math.min(positions.rowNum, positions.colNum), "index");
+  const cells = picked.rows.map((row) => picked.colIndexes.map((col) => table.cellAt(row, col)));
   return cells.length === 1 && cells[0]?.length === 1 ? (cells[0][0] ?? "") : cells;
 };
 
@@ -303,6 +329,8 @@ const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
     const arg = requiredArg(context, args, 0);
+    // A union has no one size: Excel answers #REF!.
+    if (isUnion(arg)) return REF_ERROR;
     if (!answersTable(arg)) return sizeOrValueError(referenceBounds(arg), of);
     const table = lookupTable(arg, context);
     return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
@@ -381,8 +409,8 @@ functionRegistry.register({
   maxArgs: 4,
   spills: true,
   description:
-    "Returns the value of an element in a table or an array, selected by the row and column number indexes; 0 picks the whole row or column, which spills",
-  examples: ["INDEX(A1:B5, 2, 2)", "INDEX(A1:A10, 5)"],
+    "Returns the value of an element in a table or an array, selected by the row and column number indexes; 0 picks the whole row or column, which spills. Given a union such as (A1:B3,D1:E3), area_num picks the area",
+  examples: ["INDEX(A1:B5, 2, 2)", "INDEX(A1:A10, 5)", "INDEX((A1:B3, D1:E3), 1, 2, 2)"],
   category: "Lookup & Reference",
 });
 
