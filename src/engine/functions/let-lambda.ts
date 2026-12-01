@@ -1,16 +1,16 @@
 /**
- * LET, LAMBDA, MAP, BYROW, BYCOL and REDUCE. A name stands for its value by being written into the
+ * LET, LAMBDA, MAP, BYROW, BYCOL, REDUCE, SCAN and MAKEARRAY. A name stands for its value by being written into the
  * formula in its place (nameBinding.ts): a reference as the reference, so `ROW(x)` and a blank cell
  * still read as they do, and any other value as a call, `LET.VALUE(n)`, that answers the value held
  * for it — so text, an error and a table come back exactly as they were, with nothing re-read.
  */
 
-import { isCellArray, normalizedValue } from "../cellArray";
+import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
 import { parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
 import { indexToColumn } from "../parser";
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
@@ -205,9 +205,49 @@ const reduceHandler: FunctionHandler = (args, context) => {
   const initial = args[0]?.trim() ? valueOf(args[0], context) : 0;
   return withHoldings((holdings) => {
     const source = elementSource(requiredArg(context, args, 1), context, holdings);
-    const texts = Array.from({ length: source.rows * source.columns }, (_, index) => source.textAt(Math.floor(index / source.columns), index % source.columns));
-    return texts.reduce<FormulaValue>((accumulator, text) => callFor(lambda, [hold(accumulator, holdings), text], context), initial);
+    return elementTexts(source).reduce<FormulaValue>((accumulator, text) => callFor(lambda, [hold(accumulator, holdings), text], context), initial);
   });
+};
+
+/** Every element's text in reading order. */
+function elementTexts(source: ElementSource): string[] {
+  return Array.from({ length: source.rows * source.columns }, (_, index) => source.textAt(Math.floor(index / source.columns), index % source.columns));
+}
+
+// SCAN([initial], array, lambda(accumulator, value)): REDUCE's accumulator after each element, in the
+// array's shape. An accumulator that is a table is #CALC! there, and carried on as that error.
+const scanHandler: FunctionHandler = (args, context) => {
+  const lambda = lambdaArg(requiredArg(context, args, 2), 2);
+  if (isSpreadsheetErrorValue(lambda)) return lambda;
+  const initial = args[0]?.trim() ? valueOf(args[0], context) : 0;
+  return withHoldings((holdings) => {
+    const source = elementSource(requiredArg(context, args, 1), context, holdings);
+    const steps: CellValue[] = [];
+    elementTexts(source).reduce<FormulaValue>((accumulator, text) => {
+      const next = singleCell(callFor(lambda, [hold(accumulator, holdings), text], context));
+      steps.push(next);
+      return next;
+    }, initial);
+    return Array.from({ length: source.rows }, (_, row) => steps.slice(row * source.columns, (row + 1) * source.columns));
+  });
+};
+
+/** A size MAKEARRAY is given: a whole number from 1 up, or null. */
+const makeArraySize = (arg: string, context: FunctionContext): number | null => {
+  const size = Math.trunc(numberArgument(arg, context));
+  return size >= 1 ? size : null;
+};
+
+// MAKEARRAY(rows, columns, lambda(row, column)): the LAMBDA at each position, counted from 1. A size
+// below 1, or a table larger than a sheet holds, is #VALUE!.
+const makeArrayHandler: FunctionHandler = (args, context) => {
+  const [rows, columns] = [makeArraySize(requiredArg(context, args, 0), context), makeArraySize(requiredArg(context, args, 1), context)];
+  if (rows === null || columns === null || !fitsInSheet(rows, columns)) return VALUE_ERROR;
+  const lambda = lambdaArg(requiredArg(context, args, 2), 2);
+  if (isSpreadsheetErrorValue(lambda)) return lambda;
+  return Array.from({ length: rows }, (_, row) =>
+    Array.from({ length: columns }, (_cell, col) => singleCell(callFor(lambda, [String(row + 1), String(col + 1)], context))),
+  );
 };
 
 const LET_LAMBDA_FUNCTIONS = [
@@ -251,6 +291,23 @@ const LET_LAMBDA_FUNCTIONS = [
     maxArgs: 2,
     description: "Calls a LAMBDA with each column of an array and answers one value per column, as a row (#CALC! for a column whose answer is a table)",
     examples: ["BYCOL(A2:C9, LAMBDA(col, SUM(col)))"],
+  },
+  {
+    name: "SCAN",
+    handler: scanHandler,
+    minArgs: 3,
+    maxArgs: 3,
+    description:
+      "Calls a LAMBDA(accumulator, value) with each element of an array in reading order, as REDUCE does, and answers the accumulator after each one, in the array's shape",
+    examples: ["SCAN(0, A2:A9, LAMBDA(total, x, total + x))", 'SCAN("", A2:C3, LAMBDA(a, b, a & b))'],
+  },
+  {
+    name: "MAKEARRAY",
+    handler: makeArrayHandler,
+    minArgs: 3,
+    maxArgs: 3,
+    description: "Answers a table of the given rows and columns, each cell the LAMBDA(row, column) at its position counted from 1",
+    examples: ["MAKEARRAY(3, 4, LAMBDA(row, col, row * col))", "MAKEARRAY(2, 2, LAMBDA(row, col, IF(row = col, 1, 0)))"],
   },
   {
     name: "REDUCE",
