@@ -8,7 +8,7 @@
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
+import { OMITTED_ARGUMENT, parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
 import { indexToColumn } from "../parser";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
@@ -250,6 +250,15 @@ const makeArrayHandler: FunctionHandler = (args, context) => {
   );
 };
 
+/** Whether `text` is an omitted parameter, however many brackets its binding put around it. */
+const isOmittedText = (text: string): boolean => text.replace(/[\s()]/g, "").toUpperCase() === OMITTED_ARGUMENT.replace(/[()]/g, "");
+
+// ISOMITTED(value): whether a LAMBDA parameter was written empty in its call.
+const isOmittedHandler: FunctionHandler = (args) => isOmittedText(args[0] ?? "");
+
+// An omitted parameter used as a value reads as an empty argument does: 0.
+const omittedValueHandler: FunctionHandler = () => 0;
+
 const LET_LAMBDA_FUNCTIONS = [
   {
     name: "LET",
@@ -310,6 +319,14 @@ const LET_LAMBDA_FUNCTIONS = [
     examples: ["MAKEARRAY(3, 4, LAMBDA(row, col, row * col))", "MAKEARRAY(2, 2, LAMBDA(row, col, IF(row = col, 1, 0)))"],
   },
   {
+    name: "ISOMITTED",
+    handler: isOmittedHandler,
+    minArgs: 1,
+    maxArgs: 1,
+    description: "TRUE when a LAMBDA parameter was left out of its call by writing its argument empty (f(1,)), FALSE otherwise",
+    examples: ["LAMBDA(a, b, IF(ISOMITTED(b), a, a + b))(1, )"],
+  },
+  {
     name: "REDUCE",
     handler: reduceHandler,
     minArgs: 3,
@@ -329,5 +346,14 @@ functionRegistry.register({
   description: "The value a LET name or a LAMBDA parameter stands for while it is calculated; written by the engine, not by a formula",
   category: "Logical",
   spills: true,
+  internal: true,
+});
+functionRegistry.register({
+  name: OMITTED_ARGUMENT.replace("()", ""),
+  handler: omittedValueHandler,
+  minArgs: 0,
+  maxArgs: 0,
+  description: "What a LAMBDA parameter left out of its call stands for; written by the engine, not by a formula",
+  category: "Logical",
   internal: true,
 });

@@ -91,11 +91,20 @@ export function parseLambda(text: string): Lambda | null {
 
 const sameName = (left: string, right: string): boolean => left.toUpperCase() === right.toUpperCase();
 
+/** What a LAMBDA parameter stands for when its argument is written empty (`f(1,)`), which ISOMITTED tells apart. */
+export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
+
+/** The arguments a call's brackets give a LAMBDA: empty brackets are one argument written empty, or none
+ *  for a LAMBDA without parameters. */
+const givenArguments = (lambda: Lambda, argumentTexts: string[]): string[] =>
+  lambda.params.length === 0 && argumentTexts.length === 1 && argumentTexts[0] === "" ? [] : argumentTexts;
+
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, or null when
  *  the arguments do not match the parameters one for one. */
-function inlinedCall(lambda: Lambda, argumentTexts: string[]): string | null {
+function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
+  const argumentTexts = givenArguments(lambda, writtenArguments);
   if (argumentTexts.length !== lambda.params.length) return null;
-  const bindings = lambda.params.map((name, index): Binding => ({ name, text: `(${argumentTexts[index] ?? ""})` }));
+  const bindings = lambda.params.map((name, index): Binding => ({ name, text: `(${argumentTexts[index] || OMITTED_ARGUMENT})` }));
   return `(${substituteNames(lambda.body, bindings)})`;
 }
 
