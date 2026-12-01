@@ -6,7 +6,7 @@ import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { calculateWith, loadCustomFunctions, asCellValue, decodedResult, type CustomFunctionSet } from "../../src/engine/customFunctions.ts";
-import { checkedSpecs, problemWith, specsOf, type CustomFunctionSpec } from "../../src/engine/customFunctionSpecs.ts";
+import { MAX_BODY_CHARACTERS, checkedSpecs, problemWith, specsOf, type CustomFunctionSpec } from "../../src/engine/customFunctionSpecs.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -59,6 +59,43 @@ describe("problemWith", () => {
       ) ?? "",
       /at most/,
     );
+  });
+});
+
+describe("a body's length", () => {
+  const bodyOf = (length: number): string => `return 1;${" ".repeat(length - "return 1;".length)}`;
+
+  it("is accepted up to the limit and refused one character past it", () => {
+    assert.equal(problemWith(spec("F", [], bodyOf(MAX_BODY_CHARACTERS)), isBuiltIn), null);
+    assert.equal(problemWith(spec("F", [], bodyOf(MAX_BODY_CHARACTERS + 1)), isBuiltIn), `a body is at most ${MAX_BODY_CHARACTERS} characters`);
+  });
+
+  it("counts an emoji as one character, as a reader does", () => {
+    const EMOJI = "\u{1F600}";
+    const comment = (count: number): string => `// ${EMOJI.repeat(count)}\nreturn 1;`;
+    const fitting = comment(MAX_BODY_CHARACTERS - "// \nreturn 1;".length);
+    assert.equal(Array.from(fitting).length, MAX_BODY_CHARACTERS);
+    assert.ok(fitting.length > MAX_BODY_CHARACTERS);
+    assert.equal(problemWith(spec("F", [], fitting), isBuiltIn), null);
+    assert.match(problemWith(spec("F", [], `${fitting}${EMOJI}`), isBuiltIn) ?? "", /at most/);
+  });
+
+  // Compiling a regular-expression literal cannot be interrupted, and a long alternation costs more than its length.
+  it("refuses a body too long to load quickly, before any of it is compiled", async () => {
+    const RUNAWAY_BRANCHES = 50_000;
+    const body = `const r = /${Array.from({ length: RUNAWAY_BRANCHES }, (_, i) => `a${i}`).join("|")}/; return 1;`;
+    const set = await loadCustomFunctions([{ functions: [spec("LONG", [], body), spec("FINE", [], "return 1;")] }]);
+    assert.deepEqual(set.problems, [{ name: "LONG", reason: `a body is at most ${MAX_BODY_CHARACTERS} characters` }]);
+    assert.equal(set.definitions.has("FINE"), true);
+    set.dispose();
+  });
+
+  it("does not hold back the longest body allowed, written as the worst literal", async () => {
+    const body = `return /${"a|".repeat((MAX_BODY_CHARACTERS - "return /a/;".length) / 2)}a/;`;
+    assert.ok(body.length <= MAX_BODY_CHARACTERS);
+    const set = await loadCustomFunctions([{ functions: [spec("WIDE", [], body)] }]);
+    assert.deepEqual(set.problems, []);
+    set.dispose();
   });
 });
 
