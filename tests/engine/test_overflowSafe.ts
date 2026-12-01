@@ -26,12 +26,12 @@ describe("overflowSafe", () => {
   it("recalculates an Infinity or NaN over the values divided by their largest magnitude", () => {
     assert.equal(overflowSafe((values: number[]) => sum(values) / values.length, 1)([1e308, 1e308]), 1e308);
     assert.equal(overflowSafe((values: number[]) => sum(values.map((value) => value * value)) / 4, 2)([1e154, -1e154, 0]), 5e307);
-    assert.equal(overflowSafe((values: number[]) => (sum(values) - sum(values)) / 1, 0)([1e308, 1e308]), 0);
+    assert.equal(overflowSafe((values: number[]) => sum(values) - sum(values), 0)([1e308, 1e308]), 0);
   });
 
   it("leaves an answer that is too large for a number non-finite", () => {
     assert.equal(overflowSafe(sum, 1)([1e308, 1e308]), Number.POSITIVE_INFINITY);
-    assert.equal(overflowSafe((values: number[]) => sum(values) * 0 + Number.NaN, 1)([0, 0]), Number.NaN);
+    assert.equal(overflowSafe((): number => Number.NaN, 1)([0, 0]), Number.NaN);
   });
 });
 
