@@ -7,6 +7,7 @@
 
 import { NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
+import { backtracksWithoutEnd } from "./regexRunaway";
 
 /** case_sensitivity and return_mode, as Excel numbers them. */
 export const CASE_SENSITIVE = 0;
@@ -18,12 +19,15 @@ export const FIRST_MATCH_GROUPS = 2;
 const LEADING_IGNORE_CASE = /^\(\?i\)/;
 
 /** `pattern` as a RegExp that finds every match, or null when it is not a pattern. Unicode mode, so
- *  `.` takes a whole character and an escape JavaScript does not know is refused, not read literally. */
+ *  `.` takes a whole character and an escape JavaScript does not know is refused, not read literally.
+ *  A pattern that can backtrack without end is refused too: nothing could stop it once it runs. */
 export function compiledPattern(pattern: string, ignoreCase: boolean): RegExp | null {
   const inlineIgnoreCase = LEADING_IGNORE_CASE.test(pattern);
   const source = withJavaScriptSyntax(pattern.replace(LEADING_IGNORE_CASE, ""));
+  const flags = `gu${ignoreCase || inlineIgnoreCase ? "i" : ""}`;
   try {
-    return new RegExp(source, `gu${ignoreCase || inlineIgnoreCase ? "i" : ""}`);
+    const compiled = new RegExp(source, flags);
+    return backtracksWithoutEnd(source, flags) ? null : compiled;
   } catch {
     return null;
   }
