@@ -70,7 +70,8 @@ describe("writing a name into a formula", () => {
     assert.equal(inlineLambdaCalls("LAMBDA(x, x*2)(3)+1"), "((3)*2)+1");
     assert.equal(inlineLambdaCalls('"LAMBDA(x, x)(1)"'), '"LAMBDA(x, x)(1)"');
     assert.equal(inlineLambdaCalls('" LAMBDA(x, x)(1)"'), '" LAMBDA(x, x)(1)"');
-    assert.equal(inlineLambdaCalls("LAMBDA(x, y, x+y)(1)"), null);
+    assert.equal(inlineLambdaCalls("LAMBDA(x, y, x+y)(1)"), "#VALUE!");
+    assert.equal(inlineLambdaCalls("1+LAMBDA(x, x)(1, 2)"), "1+#VALUE!");
   });
 });
 
