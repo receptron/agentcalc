@@ -24,6 +24,7 @@ import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { arrayOperands } from "./arrayExpression";
 import { isSoleRangeReference } from "./spillCandidate";
 import { parseDate } from "./date-parser";
+import { parseNumericString } from "./numericCoercion";
 import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
 import { isEscapedAt } from "./escapes";
 import { withBlankSides } from "./blankOperands";
@@ -139,7 +140,10 @@ function valueCaught(text: string, context: EvaluatorContext): CellValue {
 /** What to throw when the operand written at `at` in `expr` fails with `failure`: Excel evaluates
  *  the operands to its left first, and the first of them that errors decides (`=1/0+NA()`). */
 function failureAt(expr: string, at: number, failure: FormulaError, context: EvaluatorContext): FormulaError {
-  const answered = errorAnsweredAt(expr, at, failure.display, (operand) => valueCaught(operand, context));
+  const answered = errorAnsweredAt(expr, at, failure.display, {
+    evaluate: (operand) => valueCaught(operand, context),
+    isNumberText: (text) => parseNumericString(text) !== null || parseDate(text, context.preferDDMMYYYY) !== null,
+  });
   return answered === failure.display ? failure : propagatedError(answered);
 }
 
