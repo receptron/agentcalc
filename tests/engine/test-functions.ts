@@ -33,8 +33,13 @@ const createMockContext = (
     getRangeValuesRaw: (range: string) => {
       return rawRangeData?.[range] ?? rangeData[range] ?? [];
     },
-    evaluateFormula: (formula: string) => {
-      // Simple mock evaluator
+    evaluateFormula: (written: string) => {
+      // Simple mock evaluator. A numeric cell written in a comparison reads as its value (`A1>20`), as
+      // the engine's evaluator reads it; IFS hands its conditions here, as IF does.
+      const formula = written.replace(/\b([A-Z]{1,3}\d+)\b(?=\s*[<>=!])|(?<=[<>=!]\s*)\b([A-Z]{1,3}\d+)\b/g, (ref: string) => {
+        const value = cellData[ref];
+        return typeof value === "number" ? String(value) : ref;
+      });
       if (!isNaN(Number(formula))) return Number(formula);
       if (formula.startsWith('"') && formula.endsWith('"')) return formula.slice(1, -1);
       if (formula.startsWith("'") && formula.endsWith("'")) return formula.slice(1, -1);
