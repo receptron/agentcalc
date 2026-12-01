@@ -80,6 +80,13 @@ const LOG_SMALLEST = Math.log(Number.MIN_VALUE);
 // The rounding of a sum of three terms, each to half an ulp, with room for ln B's own error.
 const LOG_FRONT_ROUNDING = 8 * Number.EPSILON;
 
+/** (a + 1) / (a + b + 2), where the fraction switches sides; for shapes whose sum is past the largest
+ *  number, as 1 / (1 + (b + 1)/(a + 1)), which does not overflow. */
+function turningPoint(a: number, b: number): number {
+  const total = a + b + 2;
+  return Number.isFinite(total) ? (a + 1) / total : 1 / (1 + (b + 1) / (a + 1));
+}
+
 /** Whether the continued fraction's front x^a (1−x)^b / B(a, b) is below the smallest double even
  *  allowing for the rounding of its three terms. Far from the mean with shapes near the largest
  *  number it is, and the fraction's own terms overflow to NaN, so the answer is the limit. Near the
@@ -87,7 +94,8 @@ const LOG_FRONT_ROUNDING = 8 * Number.EPSILON;
 function frontVanishes(logFront: number, xTerm: number, complementTerm: number, a: number, b: number): boolean {
   // A term past the largest number in magnitude (a·ln x for a near it) leaves the front past the smallest.
   if (!Number.isFinite(logFront)) return logFront === Number.NEGATIVE_INFINITY;
-  const rounding = LOG_FRONT_ROUNDING * (Math.abs(xTerm) + Math.abs(complementTerm) + Math.abs(logBeta(a, b)));
+  // Each term is scaled before the sum, which itself could pass the largest number for shapes near it.
+  const rounding = [xTerm, complementTerm, logBeta(a, b)].reduce((sum, term) => sum + LOG_FRONT_ROUNDING * Math.abs(term), 0);
   return logFront + rounding < LOG_SMALLEST;
 }
 
@@ -136,7 +144,7 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const complement = Math.exp(logComplement);
   // 1 − (the series) cancels as the answer shrinks; the reach bounds the digits it can lose.
   const bySeries = Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH;
-  const belowTurn = x < (a + 1) / (a + b + 2);
+  const belowTurn = x < turningPoint(a, b);
   const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
   if (tail !== null) return tail;
   const nearMean = betaNearItsMean(x, complement, a, b);
