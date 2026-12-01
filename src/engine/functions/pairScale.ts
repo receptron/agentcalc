@@ -61,12 +61,28 @@ export const pairScaled =
     return unscaled(statistic({ ys: scaledBy(pairs.ys, yExponent), xs: scaledBy(pairs.xs, xExponent) }), degrees, yExponent, xExponent);
   };
 
-/** `statistic` of pairs at a new x (FORECAST, TREND), x scaled as the known x are. */
-export const pairScaledAt =
-  (statistic: (pairs: NumericPairs, x: number) => Result) =>
-  (pairs: NumericPairs, x: number): Result => {
+/** A least-squares line: through (xCenter, yCenter) with this slope. */
+export interface Line {
+  yCenter: number;
+  slope: number;
+  xCenter: number;
+}
+
+/** The line of pairs, fitted over pairs scaled near 1 when either side is far from it, and given back
+ *  at the data's own scale, so a new x is never scaled (it could overflow where the value is finite). */
+export const pairScaledLine =
+  (lineOf: (pairs: NumericPairs) => Line | SpreadsheetError) =>
+  (pairs: NumericPairs): Line | SpreadsheetError => {
     const [yExponent, xExponent] = [scaleExponent(pairs.ys), scaleExponent(pairs.xs)];
-    if (yExponent === 0 && xExponent === 0) return statistic(pairs, x);
-    const scaledPairs = { ys: scaledBy(pairs.ys, yExponent), xs: scaledBy(pairs.xs, xExponent) };
-    return unscaled(statistic(scaledPairs, timesPowerOfTwo(x, -xExponent)), { yDegree: 1, xDegree: 0 }, yExponent, xExponent);
+    if (yExponent === 0 && xExponent === 0) return lineOf(pairs);
+    const line = lineOf({ ys: scaledBy(pairs.ys, yExponent), xs: scaledBy(pairs.xs, xExponent) });
+    if (isSpreadsheetErrorValue(line)) return line;
+    return {
+      yCenter: timesPowerOfTwo(line.yCenter, yExponent),
+      slope: timesPowerOfTwo(line.slope, yExponent - xExponent),
+      xCenter: timesPowerOfTwo(line.xCenter, xExponent),
+    };
   };
+
+/** The line's value at x; a flat line is its center everywhere, even at an x the subtraction overflows. */
+export const valueOnLine = ({ yCenter, slope, xCenter }: Line, x: number): number => (slope === 0 ? yCenter : yCenter + slope * (x - xCenter));

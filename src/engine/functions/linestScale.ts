@@ -6,7 +6,7 @@
  */
 
 import type { CellValue } from "../types";
-import type { RegressionData } from "./linest-math";
+import type { Regression, RegressionData } from "./linest-math";
 import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
 
 /** Regression data scaled near 1, with the exponent each side was divided by. */
@@ -41,10 +41,10 @@ export function unscaledTable(table: CellValue[][], scaled: ScaledRegression): C
   return table.map((row, rowIndex) => row.map((cell, column) => unscaledCell(cell, exponents[rowIndex]?.[column] ?? 0)));
 }
 
-/** A prediction at new x for scaled data, taking the new x at the data's own scale. */
-export const unscaledPrediction =
-  (at: (xs: number[]) => CellValue, scaled: ScaledRegression) =>
-  (xs: number[]): CellValue => {
-    if (isUnscaled(scaled)) return at(xs);
-    return unscaledCell(at(xs.map((x, index) => timesPowerOfTwo(x, -(scaled.xExponents[index] ?? 0)))), scaled.yExponent);
-  };
+/** A fit over scaled data given back at the data's own scale: each coefficient multiplied by y over
+ *  its x, the constant by y. A prediction then takes new x as written, which scaling could overflow. */
+export function unscaledFit(fit: Regression, scaled: ScaledRegression): Regression {
+  if (isUnscaled(scaled)) return fit;
+  const coefficients = fit.coefficients.map((coefficient, index) => timesPowerOfTwo(coefficient, scaled.yExponent - (scaled.xExponents[index] ?? 0)));
+  return { ...fit, coefficients, intercept: timesPowerOfTwo(fit.intercept, scaled.yExponent) };
+}

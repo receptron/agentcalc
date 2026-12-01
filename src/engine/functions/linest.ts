@@ -8,7 +8,7 @@ import { holdsNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { fitRegression, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
-import { scaledRegression, unscaledPrediction, unscaledTable } from "./linestScale";
+import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
 import { booleanArg } from "./table-args";
 
@@ -96,7 +96,7 @@ function curveAt(args: string[], context: FunctionContext, transformY: typeof lo
   const withConstant = booleanArg(args, context, 3, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
   const scaled = scaledRegression(data);
-  return predictions(data, grid, unscaledPrediction(predictor(fitRegression(scaled.data, withConstant), scaled.data, withConstant), scaled));
+  return predictions(data, grid, predictor(unscaledFit(fitRegression(scaled.data, withConstant), scaled), data, withConstant));
 }
 
 /** TREND at a table of new x. One variable is fitted as TREND at one new x fits it (trendAt), so a

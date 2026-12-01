@@ -75,6 +75,14 @@ describe("a regression over data far from 1", () => {
     assert.ok(Math.abs(Number(slopeLine[0]) - 1.1e-300) < 1e-314);
   });
 
+  it("predicts at a new x as written, which scaling with the data would overflow", () => {
+    assert.equal(formulaValue("=FORECAST.LINEAR(1E300,{5,5},{1E-300,2E-300})"), 5);
+    assert.equal(formulaValue("=TREND({5,5},{1E-300,2E-300},1E300)"), 5);
+    assert.equal(formulaValue("=FORECAST(3E-300,{5,6},{1E-300,2E-300})"), 7);
+    assert.equal(formulaValue("=TREND({5,6},{1E-300,2E-300},3E-300)"), 7);
+    assert.deepEqual(spilledBeside("=TREND({5,6},{1E-300,2E-300},{3E-300,4E-300})", [[""]]), [[7, 8]]);
+  });
+
   it("is still #NUM! where a sum of squares itself is past the largest number", () => {
     const [, , , , squares = []] = spilledBeside("=LINEST({1,3,2,5}*1E300,{1,2,3,4},TRUE,TRUE)", [[""]]);
     assert.deepEqual(squares, ["#NUM!", "#NUM!"]);
