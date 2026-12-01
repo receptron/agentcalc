@@ -59,6 +59,8 @@ describe("INDEX's area_num", () => {
   it("is #VALUE! for an array, which takes three arguments", () => {
     assert.equal(valueBelow(ROWS, "=INDEX({1,2},1,1,1)"), "#VALUE!");
     assert.equal(valueBelow(ROWS, "=INDEX(SEQUENCE(2),1,1,2)"), "#VALUE!");
+    assert.equal(valueBelow(ROWS, "=INDEX({1,2},1,1,1/0)"), "#VALUE!");
+    assert.equal(valueBelow(ROWS, "=INDEX((A1:A3,B1:B3),1,1,1/0)"), "#DIV/0!");
     assert.equal(valueBelow(ROWS, "=INDEX({1,2},1,2)"), 2);
   });
 });

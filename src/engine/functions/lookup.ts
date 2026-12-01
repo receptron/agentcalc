@@ -163,10 +163,11 @@ function indexedArea(args: string[], context: FunctionContext): string | Spreads
   const reference = requiredArg(context, args, 0);
   const areas = unionPieces(reference);
   if (isLeftOut(args, 3)) return areas?.[0] ?? reference;
+  if (areas === null) return VALUE_ERROR;
   const areaNumber = numberArg(args, context, 3);
   if (isSpreadsheetErrorValue(areaNumber)) return areaNumber;
   const area = Math.trunc(areaNumber);
-  if (areas === null || area < 1) return VALUE_ERROR;
+  if (area < 1) return VALUE_ERROR;
   return areas[area - 1] ?? REF_ERROR;
 }
 
