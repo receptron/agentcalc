@@ -10,6 +10,8 @@ import { seededRandom, pick } from "./seededRandom.ts";
 
 const QUICK_MS = 1000;
 const DEEP_NESTING = 5000;
+const LONG_PATTERN = 5000;
+const CJK_START = 0x4e00;
 
 // Each written in two pieces: these patterns are catastrophic on purpose, and a whole one in a string
 // literal reads to code scanning as a pattern this repository runs.
@@ -33,6 +35,7 @@ const RUNAWAY = [
   ["^(𝒜|𝒜𝒜", ")+$"],
   ["^(\\u{1D49C}|\\u{1D49C}\\u{1D49C}", ")+$"],
   ["^(\\p{Script=Greek}+", ")+$"],
+  ["^a?a?a?a?", "a?a?a?a?$"],
 ].map((pieces) => pieces.join(""));
 const SETTLED = [
   "^\\d{3}-\\d{4}$",
@@ -56,6 +59,8 @@ const SETTLED = [
   "(\\w+@\\w+\\.)+",
   "\\b\\w+\\b",
   "(a+)\\1",
+  ".*a.*a.*a",
+  "^\\d{1,2}[-/]?\\d{1,2}[-/]?\\d{2,4}$",
 ];
 
 describe("backtracksWithoutEnd", () => {
@@ -65,6 +70,16 @@ describe("backtracksWithoutEnd", () => {
 
   it("lets a pattern through when a separator or a fixed count settles where each repeat ends", () => {
     SETTLED.forEach((pattern) => assert.equal(backtracksWithoutEnd(pattern, "gu"), false, pattern));
+  });
+
+  it("answers quickly for a long pattern", () => {
+    const started_ms = Date.now();
+    assert.equal(backtracksWithoutEnd(`^${"a?".repeat(LONG_PATTERN)}$`, "gu"), true);
+    assert.equal(
+      backtracksWithoutEnd(`(${Array.from({ length: LONG_PATTERN }, (_, index) => String.fromCodePoint(CJK_START + index)).join("|")})+`, "gu"),
+      false,
+    );
+    assert.ok(Date.now() - started_ms < QUICK_MS);
   });
 
   it("answers for a pattern nested too deeply to walk, by refusing it", () => {

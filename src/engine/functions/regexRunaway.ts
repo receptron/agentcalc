@@ -88,7 +88,14 @@ function atomAt(source: string, index: number, reading: Reading): { node: NodeSh
   const length = atomLength(source, index);
   const text = source.slice(index, index + length);
   if (POSITIONS.has(text)) return { node: { kind: "position" }, length };
-  return { node: { kind: "characters", set: BACKREFERENCE.test(text) ? reading.every : setOf(text, reading) }, length };
+  return { node: { kind: "characters", set: BACKREFERENCE.test(text) ? reading.every : setOfAtom(text, reading) }, length };
+}
+
+/** A character written as itself is its own set (and its other case's, ignoring case), with no probe to
+ *  try; anything else is tried against the probe. */
+function setOfAtom(text: string, reading: Reading): CharacterSet {
+  if (text.startsWith("\\") || text.startsWith("[") || text === ".") return setOf(text, reading);
+  return reading.flags.includes("i") ? new Set([text, text.toLowerCase(), text.toUpperCase()]) : new Set([text]);
 }
 
 /** The length of the atom at `index`: a class, an escape, or one character (a whole code point). */
@@ -155,31 +162,47 @@ function firstOf(node: PatternNode): CharacterSet {
   return node.kind === "characters" ? node.set : node.kind === "group" ? union(node.alternatives.map(firstOfSequence)) : EMPTY;
 }
 
-const alike = (sets: CharacterSet[]): boolean => sets.some((set, index) => sets.slice(index + 1).some((other) => overlaps(set, other)));
-
-/** Whether a node inside a repeat can end in more than one place: its length varies (`a+`, `a?`,
- *  `a{1,3}`) and it can take what follows it, the next repeat's start included. */
-const slides = (node: PatternNode, follow: CharacterSet): boolean => consumes(node) && node.min !== node.max && overlaps(charactersOf(node), follow);
-
-/** Whether `nodes`, with `followAfter` after them, can split a match in more than one way. */
-function ambiguousIn(nodes: PatternNode[], followAfter: CharacterSet, repeated: boolean): boolean {
-  return nodes.some((node, index) => {
-    const rest = nodes.slice(index + 1);
-    const follow = union([firstOfSequence(rest), rest.every(nullable) ? followAfter : EMPTY]);
-    return ambiguousAt(node, follow, repeated);
+/** Whether two of `sets` share a character: each against all before it, gathered as it goes. */
+function alike(sets: CharacterSet[]): boolean {
+  const seen = new Set<string>();
+  return sets.some((set) => {
+    if (overlaps(set, seen)) return true;
+    set.forEach((char) => seen.add(char));
+    return false;
   });
 }
 
-/** The same for one node: sliding inside a repeat, alternatives that start alike inside one, or either
- *  within a group, where a group matched more than once is followed by its own start too. */
-function ambiguousAt(node: PatternNode, follow: CharacterSet, repeated: boolean): boolean {
-  if (repeated && slides(node, follow)) return true;
-  if (node.kind !== "group") return false;
-  const again = node.max > 1;
-  if ((repeated || again) && alike(node.alternatives.map(firstOfSequence))) return true;
-  const inside = again ? union([follow, firstOf(node)]) : follow;
-  return node.alternatives.some((sequence) => ambiguousIn(sequence, inside, repeated || again));
+/** Whether a node can end in more than one place: its length varies (`a+`, `a?`, `a{1,3}`) and it can
+ *  take what follows it (inside a repeat, the next repeat's start included). */
+const slides = (node: PatternNode, follow: CharacterSet): boolean => consumes(node) && node.min !== node.max && overlaps(charactersOf(node), follow);
+
+/** How many ways `nodes`, with `followAfter` after them, can split a match: the count of pieces that
+ *  can slide, each one multiplying the ways to split by the text's length, or UNBOUNDED once a piece
+ *  slides inside a repeat, where the ways grow with the text without limit. */
+function slidingIn(nodes: PatternNode[], followAfter: CharacterSet, repeated: boolean): number {
+  const follows: CharacterSet[] = [];
+  nodes.reduceRight((after, node, index) => {
+    follows[index] = after;
+    return nullable(node) ? union([firstOf(node), after]) : firstOf(node);
+  }, followAfter);
+  return nodes.reduce((count, node, index) => (count === UNBOUNDED ? count : count + slidingAt(node, follows[index] ?? EMPTY, repeated)), 0);
 }
+
+/** The same for one node: a sliding piece (UNBOUNDED inside a repeat), alternatives starting alike
+ *  inside a repeat, and what is inside a group, where a group matched more than once is followed by
+ *  its own start too. */
+function slidingAt(node: PatternNode, follow: CharacterSet, repeated: boolean): number {
+  const own = slides(node, follow) ? (repeated ? UNBOUNDED : 1) : 0;
+  if (node.kind !== "group" || own === UNBOUNDED) return own;
+  const again = node.max > 1;
+  if ((repeated || again) && alike(node.alternatives.map(firstOfSequence))) return UNBOUNDED;
+  const inside = again ? union([follow, firstOf(node)]) : follow;
+  return node.alternatives.reduce((count, sequence) => count + slidingIn(sequence, inside, repeated || again), own);
+}
+
+/** Pieces that can slide outside any repeat, as `\d+\d+` or `.*a.*a`, at most: each multiplies the
+ *  work by the text's length, so a few are quick and many (`a?a?a?…` against many a's) are not. */
+const MAX_SLIDING_PIECES = 3;
 
 /** Whether the JavaScript pattern `source` (one RegExp accepts with `flags`) can backtrack without end.
  *  A pattern nested too deeply to walk is taken to: the check must answer, and such a pattern is no
@@ -187,7 +210,8 @@ function ambiguousAt(node: PatternNode, follow: CharacterSet, repeated: boolean)
 export function backtracksWithoutEnd(source: string, flags: string): boolean {
   try {
     const reading = readingOf(source, flags.includes("i") ? "ui" : "u");
-    return alternativesFrom(source, 0, reading).alternatives.some((sequence) => ambiguousIn(sequence, EMPTY, false));
+    const pieces = alternativesFrom(source, 0, reading).alternatives.map((sequence) => slidingIn(sequence, EMPTY, false));
+    return pieces.some((count) => count > MAX_SLIDING_PIECES);
   } catch {
     return true;
   }
