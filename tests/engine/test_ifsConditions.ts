@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, valueBelow } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 describe("an IFS condition", () => {
@@ -28,6 +28,25 @@ describe("an IFS condition", () => {
   it("can be any formula IF reads", () => {
     assert.equal(valueBelow([[1], [2]], '=IFS(AND(A1>0,A2>0),"both")'), "both");
     assert.equal(formulaValue("=IFS(FALSE,1)"), "#N/A");
+  });
+});
+
+describe("IFS answering a table, as IF does", () => {
+  const COLUMNS: (string | number)[][] = [
+    [1, 10],
+    [0, 20],
+    [3, 30],
+  ];
+
+  it("answers a chosen table whole, which spills", () => {
+    assert.deepEqual(spilledBeside("=IFS(TRUE,A1:A2)", COLUMNS), [[1], [0]]);
+    assert.deepEqual(spilledBeside("=IFS(TRUE,SORT(A1:A3))", COLUMNS), [[0], [1], [3]]);
+    assert.equal(valueBelow(COLUMNS, "=SUM(IFS(TRUE,A1:A3))"), 4);
+  });
+
+  it("goes element by element over an array first condition, as IF does", () => {
+    assert.deepEqual(spilledBeside("=IFS(A1:A3>0,B1:B3)", COLUMNS), [[10], ["#N/A"], [30]]);
+    assert.deepEqual(spilledBeside('=IFS(A1:A3>0,"p",TRUE,"n")', COLUMNS), [["p"], ["n"], ["p"]]);
   });
 });
 

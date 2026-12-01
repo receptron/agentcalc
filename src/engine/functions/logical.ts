@@ -3,7 +3,6 @@
  */
 
 import {
-  answerArgument,
   answerArgumentWhole,
   answersTable,
   blankAwareRangeReader,
@@ -119,7 +118,7 @@ function ifsFrom(args: string[], context: FunctionContext, at: number): FormulaV
   if (isSpreadsheetErrorValue(holds)) return holds;
   if (!holds) return ifsFrom(args, context, at + 2);
   const value = requiredArg(context, args, at + 1);
-  return isLoneLiteral(value.trim()) ? literalText(value.trim()) : answerArgument(context, value);
+  return isLoneLiteral(value.trim()) ? literalText(value.trim()) : answerArgumentWhole(context, value);
 }
 
 const ifsHandler: FunctionHandler = (args, context) => {
