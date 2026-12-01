@@ -35,6 +35,7 @@ import "./reference-calls";
 import "./address";
 import "./array-functions";
 import "./group-by";
+import "./query";
 import "./matrix";
 import "./date";
 import "./date-text";
