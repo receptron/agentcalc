@@ -104,6 +104,10 @@ const sameName = (left: string, right: string): boolean => left.toUpperCase() ==
 const givenArguments = (lambda: Lambda, argumentTexts: string[]): string[] =>
   lambda.params.length === 0 && argumentTexts.length === 1 && argumentTexts[0] === "" ? [] : argumentTexts;
 
+// A LAMBDA called with more or fewer arguments than it has parameters is #VALUE! where the call is
+// written, so IFERROR around it still answers, as in Excel.
+const WRONG_ARGUMENT_COUNT = "#VALUE!";
+
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, or null when
  *  the arguments do not match the parameters one for one. */
 function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
@@ -141,7 +145,7 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
       binding.lambda,
       args.map((arg) => substituteName(arg, binding)),
     );
-    return inlined === null ? null : { replacement: inlined, end };
+    return { replacement: inlined ?? WRONG_ARGUMENT_COUNT, end };
   }
   if (sameName(name, "LET") || sameName(name, "LAMBDA")) {
     return { replacement: `${text.slice(start, open + 1)}${nestedBindingArguments(name, args, binding).join(", ")})`, end };
@@ -205,9 +209,9 @@ function nextLambda(text: string, from: number): number {
   return findOutsideQuotes(text, from, (index) => !IDENTIFIER_BEFORE.test(text[index - 1] ?? "") && /^LAMBDA\s*\(/i.test(text.slice(index)));
 }
 
-/** `text` with every `LAMBDA(…)(…)` call replaced by the LAMBDA's body over the arguments, or null
- *  when a call's arguments do not match its parameters. A LAMBDA not called is left as written. */
-export function inlineLambdaCalls(text: string, from = 0): string | null {
+/** `text` with every `LAMBDA(…)(…)` call replaced by the LAMBDA's body over the arguments, or by
+ *  #VALUE! when its arguments do not match its parameters. A LAMBDA not called is left as written. */
+export function inlineLambdaCalls(text: string, from = 0): string {
   const start = nextLambda(text, from);
   if (start === -1) return text;
   const open = text.indexOf("(", start);
@@ -216,5 +220,5 @@ export function inlineLambdaCalls(text: string, from = 0): string | null {
   if (text[close] !== "(" || !lambda) return inlineLambdaCalls(text, open + 1);
   const end = endOfBracket(text, close);
   const inlined = inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1)));
-  return inlined === null ? null : inlineLambdaCalls(text.slice(0, start) + inlined + text.slice(end), start);
+  return inlineLambdaCalls(text.slice(0, start) + (inlined ?? WRONG_ARGUMENT_COUNT) + text.slice(end), start);
 }
