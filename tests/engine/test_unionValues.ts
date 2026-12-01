@@ -41,6 +41,9 @@ describe("a union given to a function that reads lists of values", () => {
   it("leaves a bracketed value, a lone reference and text alone", () => {
     assert.equal(spreadUnionArguments("SUM((A1+B1),2)"), "SUM((A1+B1),2)");
     assert.equal(spreadUnionArguments("SUM((A1),B1)"), "SUM((A1),B1)");
+    assert.equal(spreadUnionArguments("SUM((A1,B1)+0)"), "SUM((A1,B1)+0)");
+    assert.equal(spreadUnionArguments("SUM(1,(A1,B1) * 2)"), "SUM(1,(A1,B1) * 2)");
+    assert.equal(spreadUnionArguments("SUM( (A1,B1) ,2)"), "SUM( A1,B1 ,2)");
     assert.equal(spreadUnionArguments("SUM((1,2))"), "SUM((1,2))");
     assert.equal(spreadUnionArguments('SUM(LEN("(A1,B1)"))'), 'SUM(LEN("(A1,B1)"))');
     assert.equal(spreadUnionArguments("INDEX((A1,B1),1)"), "INDEX((A1,B1),1)");

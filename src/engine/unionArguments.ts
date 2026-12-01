@@ -63,6 +63,13 @@ const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
 const MAY_HOLD_UNION = /[(,]\s*\(/;
 const NAME_BEFORE = /(?<![\w.$])([A-Za-z][A-Za-z0-9.]*)\s*$/;
 const ARGUMENT_START = /[(,]\s*$/;
+const ARGUMENT_END = /\s*[,)]/y;
+
+/** Whether an argument ends at `from`: only spaces before the next `,` or `)`. */
+function endsArgumentAt(blanked: string, from: number): boolean {
+  ARGUMENT_END.lastIndex = from;
+  return ARGUMENT_END.test(blanked);
+}
 // The longest function name, with room for spaces before its bracket.
 const NAME_WINDOW = 64;
 
@@ -78,12 +85,13 @@ function openingAt(blanked: string, index: number, outer: Opening | undefined): 
   return { name, insideBinding: (outer?.insideBinding ?? false) || BINDS_NAMES.test(name) };
 }
 
-/** The union opening at `index` as a reader's argument, written as its areas, and where it closes; or null. */
+/** The union opening at `index` as a whole argument of a reader, written as its areas, and where it closes; or null. */
 function unionAt(formula: string, blanked: string, index: number, enclosing: Opening | undefined): { areas: string; close: number } | null {
   if (!enclosing || enclosing.insideBinding || !readsUnionAreas(enclosing.name)) return null;
   if (!ARGUMENT_START.test(blanked.slice(Math.max(0, index - NAME_WINDOW), index))) return null;
   const close = closingBracket(blanked, index);
-  const areas = close === -1 ? null : unionPieces(formula.slice(index, close + 1));
+  if (close === -1 || !endsArgumentAt(blanked, close + 1)) return null;
+  const areas = unionPieces(formula.slice(index, close + 1));
   return areas !== null && areas.length > 1 ? { areas: areas.join(","), close } : null;
 }
 
