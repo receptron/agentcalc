@@ -19,11 +19,11 @@ const betaBelow = (y: number, a: number, b: number): number => regularizedBetaFr
 describe("digamma and trigamma", () => {
   it("match mpmath", () => {
     const expected: [number, number, number][] = [
-      [0.5, -1.9635100260214235, 4.9348022005446793],
-      [1, -0.57721566490153286, 1.6449340668482264],
-      [2.5, 0.70315664064524319, 0.49035775610023486],
-      [10, 2.2517525890667211, 0.10516633568168575],
-      [123.4, 4.8113737751162774, 0.0081366516108652633],
+      [0.5, -1.9635100260214235, 4.934802200544679],
+      [1, -0.5772156649015329, 1.6449340668482264],
+      [2.5, 0.7031566406452432, 0.49035775610023485],
+      [10, 2.251752589066721, 0.10516633568168575],
+      [123.4, 4.8113737751162775, 0.008136651610865263],
     ];
     expected.forEach(([x, psi, psiPrime]) => {
       closeTo(digamma(x), psi, 1e-14, `digamma(${x})`);
@@ -34,15 +34,15 @@ describe("digamma and trigamma", () => {
 
 describe("BETA.DIST with a tiny second shape", () => {
   it("keeps the small answer's digits", () => {
-    closeTo(Number(formulaValue("=BETA.DIST(0.99,2,1E-10,TRUE)")), 3.6151701853836228e-10, 1e-13, "b = 1e-10");
-    closeTo(Number(formulaValue("=BETA.DIST(0.9,1,1E-12,TRUE)")), 2.3025850929913949e-12, 1e-13, "b = 1e-12");
-    closeTo(Number(formulaValue("=BETA.DIST(0.9999999999999999,1,1E-300,TRUE)")), 3.6736800569677102e-299, 1e-13, "b = 1e-300");
+    closeTo(Number(formulaValue("=BETA.DIST(0.99,2,1E-10,TRUE)")), 3.6151701853836226e-10, 1e-13, "b = 1e-10");
+    closeTo(Number(formulaValue("=BETA.DIST(0.9,1,1E-12,TRUE)")), 2.302585092991395e-12, 1e-13, "b = 1e-12");
+    closeTo(Number(formulaValue("=BETA.DIST(0.9999999999999999,1,1E-300,TRUE)")), 3.6736800569677103e-299, 1e-13, "b = 1e-300");
   });
 
   it("for other first shapes", () => {
-    closeTo(betaBelow(0.001, 0.5, 1e-9), 8.2935494164618781e-9, 1e-12, "a = 0.5");
-    closeTo(betaBelow(0.05, 7, 3e-8), 2.4833776390255296e-8, 1e-12, "a = 7");
-    closeTo(betaBelow(0.00001, 30000, 1e-15), 9.0568529461308443e-16, 1e-12, "a = 30000");
+    closeTo(betaBelow(0.001, 0.5, 1e-9), 8.293549416461879e-9, 1e-12, "a = 0.5");
+    closeTo(betaBelow(0.05, 7, 3e-8), 2.4833776390255297e-8, 1e-12, "a = 7");
+    closeTo(betaBelow(0.00001, 30000, 1e-15), 9.056852946130844e-16, 1e-12, "a = 30000");
   });
 
   it("leaves a shape that is not tiny, or an x outside the tail, to the usual evaluation", () => {
@@ -70,7 +70,7 @@ describe(`closed forms for a = 1 and a = 2 (seed ${baseSeed})`, () => {
 
 describe("the small-x side", () => {
   it("needs no expansion: nothing cancels there", () => {
-    closeTo(Number(formulaValue("=BETA.DIST(0.3,2,1E-12,TRUE)")), 5.6674943938775767e-14, 1e-13, "x = 0.3");
-    closeTo(Number(formulaValue("=BETA.DIST(0.01,0.5,1E-200,TRUE)")), 2.0067069546215116e-201, 1e-13, "b = 1e-200");
+    closeTo(Number(formulaValue("=BETA.DIST(0.3,2,1E-12,TRUE)")), 5.6674943938775766e-14, 1e-13, "x = 0.3");
+    closeTo(Number(formulaValue("=BETA.DIST(0.01,0.5,1E-200,TRUE)")), 2.0067069546215117e-201, 1e-13, "b = 1e-200");
   });
 });
