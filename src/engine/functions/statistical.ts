@@ -15,6 +15,7 @@ import {
   type RangeGetter,
 } from "../registry";
 import { computeAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
+import { overflowSafe } from "./overflowSafe";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { holdsNumber, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
@@ -224,6 +225,10 @@ const sumifHandler: FunctionHandler = (args, context) => {
   return error ?? sum;
 };
 
+/** What each matched row adds to AVERAGEIF's sum, in row order. */
+const matchedAddends = (criteriaRange: CellValue[], valueRange: CellValue[], matches: (value: CellValue) => boolean): number[] =>
+  criteriaRange.flatMap((criteriaValue, index) => (matches(criteriaValue) ? [toNumber(valueRange[index] ?? "")] : []));
+
 const averageifHandler: FunctionHandler = (args, context) => {
   const { criteriaRange, valueRange, matches } = readConditionalRanges(args, context);
   if (typeof matches !== "function") return matches;
@@ -231,7 +236,10 @@ const averageifHandler: FunctionHandler = (args, context) => {
   if (error) return error;
   // Excel returns #DIV/0! when no cell matches (the average of nothing is
   // undefined), rather than a silent 0.
-  return count > 0 ? sum / count : DIV_ZERO_ERROR;
+  if (count === 0) return DIV_ZERO_ERROR;
+  if (Number.isFinite(sum)) return sum / count;
+  const total = (addends: number[]): number => addends.reduce((runningSum, addend) => runningSum + addend, 0);
+  return overflowSafe((addends: number[]) => total(addends) / count, 1)(matchedAddends(criteriaRange, valueRange, matches));
 };
 
 // Register all statistical functions
