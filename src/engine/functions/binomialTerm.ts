@@ -72,7 +72,7 @@ export function binomialTerm(x: number, n: number, p: number, q: number): number
 }
 
 /** The same term for x successes and `rest` failures whose total n = x + rest is past the largest
- *  double. The deviance is linear in both its arguments, so it is taken at half the counts, where
+ *  double, or does not hold both counts exactly. The deviance is linear in both its arguments, so it is taken at half the counts, where
  *  n p and n q still fit, and doubled; ln(rest / n) comes from the halves too. Both counts ≥ 1. */
 export function binomialTermOfSides(x: number, rest: number, p: number, q: number): number {
   const [halfX, halfRest] = [x / 2, rest / 2];

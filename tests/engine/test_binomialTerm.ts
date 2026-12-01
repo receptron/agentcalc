@@ -82,6 +82,15 @@ describe("a trial count past what ln Γ can hold", () => {
     assertClose(Number(formulaValue("=NEGBINOM.DIST(1,1,1E-320,FALSE)")), 1e-320, "NEGBINOM", SUBNORMAL);
   });
 
+  it("keeps a failure count lost in the rounding of the total", () => {
+    // 1E308 + 1 rounds to 1E308, so the total alone would read as no failures.
+    assert.equal(formulaValue("=NEGBINOM.DIST(1,1E308,1,FALSE)"), 0);
+    assert.equal(formulaValue("=NEGBINOM.DIST(0,1E308,1,FALSE)"), 1);
+    // s pˢ q with λ = s q: λ e^(−λ) to first order in q.
+    const lambda = 1e17 * (1 - 0.9999999999999999);
+    assertClose(Number(formulaValue("=NEGBINOM.DIST(1,1E17,0.9999999999999999,FALSE)")), lambda * Math.exp(-lambda), "1 failure beside 1e17", 1e-9);
+  });
+
   it("BINOM.INV stops where a double skips integers", () => {
     assert.equal(formulaValue("=BINOM.INV(1E308,0.5,0.5)"), "#NUM!");
     assert.equal(typeof formulaValue("=BINOM.INV(1E17,0.5,0.5)"), "number");

@@ -190,7 +190,9 @@ export function hypergeometricCdf(k: number, draws: Hypergeometric): number {
 /** C(f + s − 1, f) pˢ (1 − p)ᶠ = s / (f + s) · C(f + s, s) pˢ (1 − p)ᶠ. */
 export function negativeBinomialPmf(failures: number, successes: number, p: number): number {
   const trials = successes + failures;
-  if (Number.isFinite(trials)) return (successes / trials) * binomialTerm(successes, trials, p, 1 - p);
+  // The total is taken only when it holds both counts: past the largest double, or with one count
+  // lost in the other's rounding (1E308 + 1), the term is computed from its two sides.
+  if (Number.isFinite(trials) && trials - successes === failures) return (successes / trials) * binomialTerm(successes, trials, p, 1 - p);
   return binomialTermOfSides(successes, failures, p, 1 - p) / (1 + failures / successes);
 }
 
