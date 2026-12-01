@@ -178,11 +178,13 @@ const substituteHandler: FunctionHandler = (args, context) => {
 
 const replaceHandler: FunctionHandler = (args, context) => {
   const oldText = textArg(context, args, 0);
-  const startPos = numberArgument(requiredArg(context, args, 1), context) - 1; // 1-indexed to 0-indexed
+  const startNum = numberArgument(requiredArg(context, args, 1), context);
   const numChars = numberArgument(requiredArg(context, args, 2), context);
   const newText = textArg(context, args, 3);
-
-  return oldText.substring(0, startPos) + newText + oldText.substring(startPos + numChars);
+  // Excel refuses a start before the first character and a negative count.
+  if (Math.trunc(startNum) < 1 || numChars < 0) return VALUE_ERROR;
+  const startPos = Math.trunc(startNum) - 1;
+  return oldText.substring(0, startPos) + newText + oldText.substring(startPos + Math.trunc(numChars));
 };
 
 /** Where `find` first stands in `within` at or after the 0-based `start`, 1-based. FIND compares
