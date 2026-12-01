@@ -32,10 +32,23 @@ export function fTest(first: number[], second: number[]): Result {
 export function zTest(values: number[], x: number, sigma?: number): Result {
   if (values.length === 0) return NA_ERROR;
   if (sigma !== undefined && sigma <= 0) return NUM_ERROR;
+  return zTestOf(values, x, sigma) ?? zTestOf(...scaledDown(values, x, sigma)) ?? NUM_ERROR;
+}
+
+/** Z.TEST's probability, or null when its mean, variance or distance from x overflowed. */
+function zTestOf(values: number[], x: number, sigma?: number): Result | null {
   const { count, mean, variance } = summarize(values);
+  if (!Number.isFinite(mean) || variance === Number.POSITIVE_INFINITY || !Number.isFinite(mean - x)) return null;
   const sd = sigma ?? Math.sqrt(variance);
   if (!(sd > 0)) return DIV_ZERO_ERROR;
   return normalCdf(-(mean - x) / (sd / Math.sqrt(count)));
+}
+
+/** Z.TEST's arguments divided by their largest magnitude: the probability does not change with the
+ *  scale, and near the largest number the mean and variance no longer overflow. */
+function scaledDown(values: number[], x: number, sigma?: number): [number[], number, number | undefined] {
+  const scale = [...values, x, sigma ?? 0].reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+  return [values.map((value) => value / scale), x / scale, sigma === undefined ? undefined : sigma / scale];
 }
 
 // ---------------------------------------------------------------- CHISQ.TEST

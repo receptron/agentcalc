@@ -146,6 +146,8 @@ function upperGammaFraction(a: number, x: number): number {
 /** Q(a, x) = Γ(a, x) / Γ(a), the regularized upper incomplete gamma function. */
 export function regularizedGammaUpper(a: number, x: number): number {
   if (x <= 0) return 1;
+  // Past the largest number (a normal tail's z² for z near it) nothing is left above x.
+  if (x === Number.POSITIVE_INFINITY) return 0;
   return x < a + 1 ? 1 - lowerGammaSeries(a, x) : upperGammaFraction(a, x);
 }
 
@@ -153,5 +155,6 @@ export function regularizedGammaUpper(a: number, x: number): number {
  *  expansion that is accurate there, so a small P is not 1 − Q's cancellation. */
 export function regularizedGammaLower(a: number, x: number): number {
   if (x <= 0) return 0;
+  if (x === Number.POSITIVE_INFINITY) return 1;
   return x < a + 1 ? lowerGammaSeries(a, x) : 1 - upperGammaFraction(a, x);
 }
