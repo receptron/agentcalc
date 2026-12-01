@@ -64,6 +64,10 @@ function spreadCallArguments(inner: string): string | null {
   return spread.some((arg, index) => arg !== args[index]) ? spread.join(",") : null;
 }
 
+// A LET or LAMBDA may bind a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`): its pieces are
+// rewritten when they are evaluated, after the names are written in.
+const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
+
 // A union is written as a bracket opening an argument: right after a call's bracket or a comma.
 const MAY_HOLD_UNION = /[(,]\s*\(/;
 
@@ -72,11 +76,13 @@ export function spreadUnionArguments(formula: string): string {
   if (!MAY_HOLD_UNION.test(formula)) return formula;
   const blanked = blankedLiterals(formula);
   const pieces: string[] = [];
-  const cursor = { at: 0 };
+  const cursor = { at: 0, skipUntil: 0 };
   Array.from(blanked.matchAll(CALL)).forEach((match) => {
     const open = match.index + match[0].length - 1;
     const close = closingBracket(blanked, open);
-    if (match.index < cursor.at || close === -1 || !readsUnionAreas(match[1] ?? "")) return;
+    if (match.index < Math.max(cursor.at, cursor.skipUntil) || close === -1) return;
+    if (BINDS_NAMES.test(match[1] ?? "")) cursor.skipUntil = close;
+    if (!readsUnionAreas(match[1] ?? "")) return;
     const spread = spreadCallArguments(formula.slice(open + 1, close));
     if (spread === null) return;
     pieces.push(formula.slice(cursor.at, open + 1), spread);

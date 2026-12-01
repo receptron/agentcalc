@@ -38,6 +38,12 @@ describe("a union given to a function that reads lists of values", () => {
     assert.equal(spreadUnionArguments('SUM(LEN("(A1,B1)"))'), 'SUM(LEN("(A1,B1)"))');
     assert.equal(spreadUnionArguments("INDEX((A1,B1),1)"), "INDEX((A1,B1),1)");
     assert.equal(spreadUnionArguments("SUM(1,MAX((A1,B1)))"), "SUM(1,MAX(A1,B1))");
+    assert.equal(spreadUnionArguments("LET(MAX,LAMBDA(x,x+100),MAX((A1,B1)))"), "LET(MAX,LAMBDA(x,x+100),MAX((A1,B1)))");
+  });
+
+  it("leaves a name a LET binds to a LAMBDA calling that LAMBDA", () => {
+    assert.equal(valueBelow(ROWS, "=LET(MAX,LAMBDA(x,x+100),MAX((A1,B1)))"), valueBelow(ROWS, "=LET(F,LAMBDA(x,x+100),F((A1,B1)))"));
+    assert.equal(valueBelow(ROWS, "=LET(k,2,SUM((A1,B1))*k)"), 22);
   });
 });
 
