@@ -10,25 +10,12 @@ import { fitsInSheet } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { indexToColumn } from "../parser";
 import { isSoleReference } from "../spillCandidate";
-import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
-import { isFormulaError } from "../formulaError";
-import type { CellArray, CellValue } from "../types";
-import { booleanArg, numberArg, optionalCountArg, optionalNumberArg, tableArg } from "./table-args";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import type { CellArray } from "../types";
+import { booleanArg, numberArg, optionalCountArg, optionalNumberArg, padArg, tableArg } from "./table-args";
 
 const LOOKUP = "Lookup & Reference";
 const KEEP_ALL = 0;
-
-/** The pad_with argument at `index`, #N/A when it is left out. A calculation that fails pads with
- *  its error, as an error value does, rather than failing the whole table. */
-function padArg(args: string[], context: FunctionContext, index: number): CellValue {
-  if ((args[index]?.trim() ?? "") === "") return NA_ERROR;
-  try {
-    return context.evaluateFormula(requiredArg(context, args, index));
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
-}
 
 const SINGLE_CELL = /^(.*!)?(\$?[A-Za-z]+\$?\d+)$/;
 
