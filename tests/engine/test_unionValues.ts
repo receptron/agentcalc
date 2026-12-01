@@ -14,6 +14,9 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 
 // From this many arguments up, a function is read as taking a list of values (registered ones use 253 to 255, or no limit).
 const MANY_ARGUMENTS = 30;
+// Excel nests up to 64 functions; the second is past where this engine stops reading (#ERROR! either way).
+const DEEP_NESTING = 64;
+const DEEPER_THAN_THE_ENGINE_READS = 1000;
 
 const ROWS = [
   [1, 10],
@@ -71,6 +74,17 @@ describe("the union readers", () => {
     assert.equal(valueBelow(ROWS, "=GCD((B1,B2))"), 10);
     assert.equal(valueBelow(ROWS, "=AND((A1,B1))"), true);
     assert.equal(valueBelow(ROWS, "=ROUND(SKEW.P((A1:A3,B1:B3)),6)"), valueBelow(ROWS, "=ROUND(SKEW.P(A1:A3,B1:B3),6)"));
+  });
+});
+
+describe("deep nesting", () => {
+  it("answers as the same formula written without a union, and the rewrite is one pass", () => {
+    const nested = (depth: number, inner: string): string => `=${"SUM(".repeat(depth)}${inner}${")".repeat(depth)}`;
+    [DEEP_NESTING, DEEPER_THAN_THE_ENGINE_READS].forEach((depth) => {
+      assert.equal(valueBelow(ROWS, nested(depth, "(A1,B1)")), valueBelow(ROWS, nested(depth, "A1,B1")), `depth ${depth}`);
+    });
+    const deepest = nested(DEEPER_THAN_THE_ENGINE_READS, "(A1,B1)").slice(1);
+    assert.equal(spreadUnionArguments(deepest), nested(DEEPER_THAN_THE_ENGINE_READS, "A1,B1").slice(1));
   });
 });
 

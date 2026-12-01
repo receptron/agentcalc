@@ -4,7 +4,6 @@
  * `SUM(A1:A2,C1)`, as Excel adds a union's areas. Pure.
  */
 
-import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { unionPieces } from "./referenceAreas";
@@ -53,49 +52,60 @@ const UNION_READERS = new Set([
   "XOR",
 ]);
 
-const CALL = /(?<![\w.$])([A-Za-z][A-Za-z0-9.]*)\s*\(/g;
-
 /** Whether a function given a union reads its areas as separate arguments. */
 export const readsUnionAreas = (name: string): boolean => UNION_READERS.has(name.toUpperCase());
 
-/** An argument with a union in it written as its areas, joined as separate arguments. */
-function spreadArgument(arg: string): string {
-  const areas = unionPieces(arg);
-  const isUnion = areas !== null && areas.length > 1;
-  return isUnion ? areas.join(",") : spreadUnionArguments(arg);
-}
-
-/** A union-reading call's argument list rewritten, or null when no argument is a union. */
-function spreadCallArguments(inner: string): string | null {
-  const args = parseFunctionArgs(inner);
-  const spread = args.map(spreadArgument);
-  return spread.some((arg, index) => arg !== args[index]) ? spread.join(",") : null;
-}
-
-// A LET or LAMBDA may bind a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`): its pieces are
-// rewritten when they are evaluated, after the names are written in.
+// A LET or LAMBDA may bind a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`): inside one, a union
+// is rewritten when its piece is evaluated, after the names are written in.
 const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
 
 // A union is written as a bracket opening an argument: right after a call's bracket or a comma.
 const MAY_HOLD_UNION = /[(,]\s*\(/;
+const NAME_BEFORE = /(?<![\w.$])([A-Za-z][A-Za-z0-9.]*)\s*$/;
+const ARGUMENT_START = /[(,]\s*$/;
+// The longest function name, with room for spaces before its bracket.
+const NAME_WINDOW = 64;
 
-/** `formula` with each union given to a union-reading function written as its areas. */
+/** A bracket open at this point: the call it belongs to (empty for a plain bracket), and whether a
+ *  LET or LAMBDA encloses it. */
+interface Opening {
+  name: string;
+  insideBinding: boolean;
+}
+
+function openingAt(blanked: string, index: number, outer: Opening | undefined): Opening {
+  const name = NAME_BEFORE.exec(blanked.slice(Math.max(0, index - NAME_WINDOW), index))?.[1] ?? "";
+  return { name, insideBinding: (outer?.insideBinding ?? false) || BINDS_NAMES.test(name) };
+}
+
+/** The union opening at `index` as a reader's argument, written as its areas, and where it closes; or null. */
+function unionAt(formula: string, blanked: string, index: number, enclosing: Opening | undefined): { areas: string; close: number } | null {
+  if (!enclosing || enclosing.insideBinding || !readsUnionAreas(enclosing.name)) return null;
+  if (!ARGUMENT_START.test(blanked.slice(Math.max(0, index - NAME_WINDOW), index))) return null;
+  const close = closingBracket(blanked, index);
+  const areas = close === -1 ? null : unionPieces(formula.slice(index, close + 1));
+  return areas !== null && areas.length > 1 ? { areas: areas.join(","), close } : null;
+}
+
+/** `formula` with each union given to a union-reading function written as its areas, in one pass. */
 export function spreadUnionArguments(formula: string): string {
   if (!MAY_HOLD_UNION.test(formula)) return formula;
   const blanked = blankedLiterals(formula);
   const pieces: string[] = [];
-  const cursor = { at: 0, skipUntil: 0 };
-  Array.from(blanked.matchAll(CALL)).forEach((match) => {
-    const open = match.index + match[0].length - 1;
-    const close = closingBracket(blanked, open);
-    if (match.index < Math.max(cursor.at, cursor.skipUntil) || close === -1) return;
-    if (BINDS_NAMES.test(match[1] ?? "")) cursor.skipUntil = close;
-    if (!readsUnionAreas(match[1] ?? "")) return;
-    const spread = spreadCallArguments(formula.slice(open + 1, close));
-    if (spread === null) return;
-    pieces.push(formula.slice(cursor.at, open + 1), spread);
-    cursor.at = close;
-  });
+  const opened: Opening[] = [];
+  const cursor = { at: 0, index: 0 };
+  while (cursor.index < blanked.length) {
+    const char = blanked[cursor.index];
+    const union = char === "(" ? unionAt(formula, blanked, cursor.index, opened.at(-1)) : null;
+    if (union) {
+      pieces.push(formula.slice(cursor.at, cursor.index), union.areas);
+      cursor.at = cursor.index = union.close + 1;
+      continue;
+    }
+    if (char === "(") opened.push(openingAt(blanked, cursor.index, opened.at(-1)));
+    if (char === ")") opened.pop();
+    cursor.index += 1;
+  }
   pieces.push(formula.slice(cursor.at));
   return pieces.join("");
 }
