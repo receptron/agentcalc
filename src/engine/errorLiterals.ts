@@ -19,6 +19,7 @@ const CODE_SOURCE = [...SPREADSHEET_ERRORS]
   .join("|");
 const ERROR_AT = new RegExp(`(?:${CODE_SOURCE})`, "iy");
 const LONE_ERROR = new RegExp(`^(?:${CODE_SOURCE})$`, "i");
+const ERROR_AT_END = new RegExp(`(?:${CODE_SOURCE})$`, "i");
 
 const canonicalCode = (written: string): SpreadsheetErrorCode | undefined => SPREADSHEET_ERRORS.find((code) => code === written.toUpperCase());
 
@@ -45,4 +46,10 @@ export function firstWrittenError(expr: string): SpreadsheetErrorCode | undefine
 export function loneWrittenError(expr: string): SpreadsheetErrorCode | undefined {
   const inner = stripOuterParens(expr).trim();
   return LONE_ERROR.test(inner) ? canonicalCode(inner) : undefined;
+}
+
+/** Where the error value written at the very end of `text` starts, or -1 when none ends it. */
+export function errorStartBefore(text: string): number {
+  const written = ERROR_AT_END.exec(text)?.[0];
+  return written === undefined ? -1 : text.length - written.length;
 }

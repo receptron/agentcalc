@@ -6,6 +6,7 @@
  * every other operator (`=2^50%` is 2^0.5, `=-50%` is -0.5).
  */
 
+import { errorStartBefore } from "./errorLiterals";
 import { endOfStringLiteral } from "./expressionText";
 
 const OPERAND_CHAR = /[\w.$!:]/;
@@ -60,6 +61,9 @@ export function percentOperandStart(text: string): number {
   const plain = blankedLiterals(text);
   const end = plain.trimEnd().length;
   const last = plain[end - 1];
+  // An error value is one operand, though its `#`, `/` and `!` are no name characters: `=#N/A%`.
+  const error = errorStartBefore(plain.slice(0, end));
+  if (error !== -1) return error;
   if (last === ")") {
     const open = openingBracketOf(plain, end - 1);
     return open === -1 ? -1 : startOfNameBefore(plain, open);
