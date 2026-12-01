@@ -15,6 +15,9 @@ const MAX_ITERATIONS = 2000;
 // The expansion is used while b times its size stays below this, r: its first left-out term is then
 // about r² of the answer, and the subtraction it replaces loses about 1e-16 / r. Both meet near here.
 const TINY_SHAPE_REACH = 2e-5;
+// Where 1 − I_y(b, a) does not cancel, the usual evaluation is good unless a is large (its continued
+// fraction near the mean); the expansion takes over there only while its left-out term is below a double's digits.
+const FAR_SIDE_REACH = 1e-7;
 // From here up ψ and ψ′ are their asymptotic series; below, the recurrence moves x up to it.
 const ASYMPTOTIC_FROM = 10;
 // B₂ₖ / 2k, the terms of ψ(x) − (ln x − 1/(2x)), in powers of 1/x².
@@ -55,13 +58,14 @@ function powerSums(a: number, y: number): { first: number; second: number } {
   return state;
 }
 
-/** I_x(a, b) for a tiny b with y = 1 − x where the usual 1 − I_y(b, a) cancels, or null outside the
- *  expansion's reach. */
-export function tinyShapeTail(y: number, logY: number, a: number, b: number): number | null {
-  if (b > TINY_SHAPE_REACH || a * y > 1 || y > HALF) return null;
+/** I_x(a, b) for a tiny b, with y = 1 − x, or null outside the expansion's reach: the wider reach where
+ *  the usual evaluation is 1 − I_y(b, a) and cancels (`cancels`), the narrow one elsewhere. */
+export function tinyShapeTail(y: number, logY: number, a: number, b: number, cancels: boolean): number | null {
+  const reach = cancels ? TINY_SHAPE_REACH : FAR_SIDE_REACH;
+  if (b > reach || a * y > 1 || y > HALF) return null;
   const { first, second } = powerSums(a, y);
   const linear = logY + EULER_GAMMA + digamma(a) + first;
   const quadratic = trigamma(a) / 2 - ZETA_2 / 2 - second - (first * first) / 2;
-  if (b * (Math.abs(linear) + Math.sqrt(Math.abs(quadratic)) + 1 / a) > TINY_SHAPE_REACH) return null;
+  if (b * (Math.abs(linear) + Math.sqrt(Math.abs(quadratic)) + 1 / a) > reach) return null;
   return -Math.expm1(b * linear + b * b * quadratic);
 }
