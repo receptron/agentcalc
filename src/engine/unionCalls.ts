@@ -13,6 +13,7 @@ import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
+import { writesUnion } from "./unionArguments";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
 import { isCellArray } from "./cellArray";
@@ -47,6 +48,8 @@ function bindingOf(name: string, written: string, evaluate: Evaluate): Binding |
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };
   if (isSoleReference(written) || isUnion(written)) return { name, text: `(${written.trim()})` };
+  const union = writesUnion(written) ? unionAnsweredBy(written, evaluate) : null;
+  if (union !== null) return { name, text: `(${union})` };
   const value = writtenValue(evaluate(written));
   return value === null ? null : { name, text: value };
 }

@@ -107,6 +107,9 @@ function holdsUnion(formula: string, blanked: string, from: number, to: number):
   });
 }
 
+/** Whether a union is written anywhere in `text`. */
+export const writesUnion = (text: string): boolean => holdsUnion(text, blankedLiterals(text), 0, text.length);
+
 /** A reader's whole argument at `index` written anew, and where it closes; or null to leave it. A union
  *  is written as its areas; a call is written as the argument it answers with (so a condition it
  *  evaluates is evaluated once), that argument's union as its areas. */

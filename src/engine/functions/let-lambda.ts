@@ -15,6 +15,8 @@ import { takesArgumentCount } from "../functionArity";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
+import { writesUnion } from "../unionArguments";
+import { unionAnsweredBy } from "../unionCalls";
 import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
@@ -71,6 +73,9 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (named !== null) return { name, text: named };
   // A union stays as written, so a function reading it area by area still sees each area.
   if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
+  // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
+  const union = writesUnion(written) ? unionAnsweredBy(written, (text) => valueOf(text, context)) : null;
+  if (union !== null) return { name, text: union.trim() };
   return { name, text: hold(valueOf(written, context), holdings) };
 }
 

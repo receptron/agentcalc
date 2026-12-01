@@ -92,6 +92,11 @@ describe("a union a call answers", () => {
     assert.equal(valueBelow(ROWS, "=SUM(LET(f,LAMBDA(x,x),f((A1,B1))))"), 11);
     assert.equal(valueBelow(ROWS, "=SUM((IF(TRUE,(A1,B1),A2)))"), 11);
     assert.equal(valueBelow(ROWS, "=SUM(LET(x,RAND(),IF(x=x,(A1,B1),A2)))"), 11);
+    ["IF(TRUE,(A1,B1),A2)", "CHOOSE(1,(A1,B1),A2)", "IFS(TRUE,(A1,B1))", "SWITCH(1,1,(A1,B1),2,A2)"].forEach((call) => {
+      assert.equal(valueBelow(ROWS, `=SUM(LET(x,${call},x))`), 11, call);
+      assert.equal(valueBelow(ROWS, `=LET(x,${call},SUM(x))`), 11, call);
+    });
+    assert.equal(valueBelow(ROWS, "=LET(x,IF(FALSE,(A1,B1),A2),SUM(x))"), 2);
   });
 
   it("is not read when the call answers something else, fails, or is part of an expression", () => {
