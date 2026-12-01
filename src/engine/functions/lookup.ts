@@ -19,7 +19,7 @@ import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-mat
 import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
-import { numberArg, optionalNumberArg } from "./table-args";
+import { isLeftOut, numberArg } from "./table-args";
 import { unionPieces } from "../referenceAreas";
 import { compareText } from "../textCollation";
 
@@ -157,14 +157,17 @@ function indexPositions(args: string[], context: FunctionContext, bounds: RangeB
 }
 
 /** The area INDEX reads: area_num's area of a union (the first when left out), or #VALUE! below 1 and
- *  #REF! past the last. A reference that is no union is its only area. */
+ *  #REF! past the last. A reference that is no union is its only area; an array takes no area_num
+ *  (Excel's array form has three arguments), so one given there is #VALUE!. */
 function indexedArea(args: string[], context: FunctionContext): string | SpreadsheetError {
   const reference = requiredArg(context, args, 0);
-  const areaNumber = optionalNumberArg(args, context, 3, 1);
+  const areas = unionPieces(reference);
+  if (isLeftOut(args, 3)) return areas?.[0] ?? reference;
+  const areaNumber = numberArg(args, context, 3);
   if (isSpreadsheetErrorValue(areaNumber)) return areaNumber;
   const area = Math.trunc(areaNumber);
-  if (area < 1) return VALUE_ERROR;
-  return (unionPieces(reference) ?? [reference])[area - 1] ?? REF_ERROR;
+  if (areas === null || area < 1) return VALUE_ERROR;
+  return areas[area - 1] ?? REF_ERROR;
 }
 
 /** One cell, or the table of a whole row or column (a `0` position), which spills. */
