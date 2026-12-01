@@ -5,6 +5,7 @@
  * for it — so text, an error and a table come back exactly as they were, with nothing re-read.
  */
 
+import { stripOuterParens } from "../condition";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
@@ -258,7 +259,7 @@ const makeArrayHandler: FunctionHandler = (args, context) => {
 };
 
 /** Whether `text` is an omitted parameter, however many brackets its binding put around it. */
-const isOmittedText = (text: string): boolean => text.replace(/[\s()]/g, "").toUpperCase() === OMITTED_ARGUMENT.replace(/[()]/g, "");
+const isOmittedText = (text: string): boolean => stripOuterParens(text).toUpperCase() === OMITTED_ARGUMENT;
 
 // ISOMITTED(value): whether a LAMBDA parameter was written empty in its call.
 const isOmittedHandler: FunctionHandler = (args) => isOmittedText(args[0] ?? "");
