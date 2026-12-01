@@ -20,14 +20,14 @@ function operandType(operand: Operand, typeOf: ColumnTypes): ColumnType {
   return typeof operand.value === "string" ? "string" : "boolean";
 }
 
-/** Fails when a comparison is between types, or a text test is not between texts. */
+/** Fails when a comparison is between types. A text test takes any types: Google turns a number or a
+ *  logical into text before testing it. */
 export function checkCondition(condition: Condition, typeOf: ColumnTypes): void {
   if (condition.kind === "and" || condition.kind === "or") return [condition.left, condition.right].forEach((side) => checkCondition(side, typeOf));
   if (condition.kind === "not") return checkCondition(condition.inner, typeOf);
   if (condition.kind === "null") return void operandType(condition.operand, typeOf);
   const [left, right] = [operandType(condition.left, typeOf), operandType(condition.right, typeOf)];
-  if (left !== right) failQuery(`cannot compare ${left} with ${right}`);
-  if (condition.kind === "text" && left !== "string") failQuery(`${condition.test} needs text`);
+  if (condition.kind === "compare" && left !== right) failQuery(`cannot compare ${left} with ${right}`);
   if (condition.kind === "text" && (condition.test === "matches" || condition.test === "like") && condition.right.kind === "literal") {
     patternOf(condition.test, String(condition.right.value));
   }

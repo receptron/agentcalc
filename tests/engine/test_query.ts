@@ -265,10 +265,13 @@ describe("QUERY", () => {
       "select B group by B pivot A",
       "select sum(C) pivot A, B",
       "select A label B 'x'",
-      "select A where A contains 1",
-      "select A where C contains '1'",
     ].forEach((query) => assert.deepEqual(answer(`=QUERY(A1:C6,"${query}")`), [["#VALUE!"]], query));
     assert.deepEqual(answer("=QUERY(A1:C6,1)"), [["#VALUE!"]]);
+  });
+
+  it("tests a number or a logical as text, as Google turns it into text first", () => {
+    assert.deepEqual(answer(`=QUERY(A1:C6,"select A where C contains '1'")`), [["Region"], ["East"], ["West"]]);
+    assert.deepEqual(answer(`=QUERY(A1:C6,"select A where C starts with 2 or C like '_'")`), [["Region"], ["West"], ["east"], ["North"], ["West"]]);
     assert.deepEqual(answer("=QUERY(A1:C6,NA())"), [["#N/A"]]);
   });
 });
