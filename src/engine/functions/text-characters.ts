@@ -1,6 +1,7 @@
 /**
- * CHAR, CODE, UNICHAR, UNICODE, CLEAN, REPT, TEXTJOIN, TEXTBEFORE and TEXTAFTER. The rules live in
- * text-characters-math.ts and text-delimiters-math.ts; an error in an argument is the answer.
+ * CHAR, CODE, UNICHAR, UNICODE, CLEAN, REPT, TEXTJOIN, TEXTBEFORE, TEXTAFTER and TEXTSPLIT. The rules
+ * live in text-characters-math.ts, text-delimiters-math.ts and text-split-math.ts; an error in an
+ * argument is the answer.
  */
 
 import { cellsOf } from "../cellArray";
@@ -17,7 +18,7 @@ import {
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { isSoleRangeReference } from "../spillCandidate";
 import type { CellValue, FormulaValue } from "../types";
-import { allRead, booleanArg, numberArg, optionalNumberArg, type Read } from "./table-args";
+import { allRead, booleanArg, numberArg, optionalNumberArg, padArg, type Read } from "./table-args";
 import {
   characterOfCode,
   characterOfCodePoint,
@@ -27,6 +28,7 @@ import {
   withoutControlCharacters,
 } from "./text-characters-math";
 import { joinedText, textBeside, type DelimiterSearch } from "./text-delimiters-math";
+import { splitText } from "./text-split-math";
 
 const CATEGORY = "Text";
 // Excel: the delimiter and ignore_empty, then up to 252 texts.
@@ -106,6 +108,25 @@ const besideHandler =
     return isSpreadsheetErrorValue(search) ? search : textBeside(text, search, side, ifNotFoundArg(args, context));
   };
 
+/** The delimiters written at `index`, none when the argument is left out or empty. */
+const delimitersArg = (args: string[], context: FunctionContext, index: number): Read<string[]> =>
+  (args[index]?.trim() ?? "") === "" ? [] : allRead(textsOf(args[index] ?? "", context));
+
+/** TEXTSPLIT(text, col_delimiter, [row_delimiter], [ignore_empty], [match_mode], [pad_with]). */
+const textSplitHandler: FunctionHandler = (args, context) => {
+  const text = textArg(args, context, 0);
+  if (isSpreadsheetErrorValue(text)) return text;
+  const delimiters = allRead([delimitersArg(args, context, 1), delimitersArg(args, context, 2)]);
+  if (isSpreadsheetErrorValue(delimiters)) return delimiters;
+  const flags = allRead([booleanArg(args, context, 3), optionalNumberArg(args, context, 4, 0)]);
+  if (isSpreadsheetErrorValue(flags)) return flags;
+  const [ignoreEmpty, matchMode] = flags;
+  if (typeof matchMode !== "number" || !isFlag(matchMode)) return VALUE_ERROR;
+  const padWith = padArg(args, context, 5);
+  const [columnDelimiters = [], rowDelimiters = []] = delimiters;
+  return splitText(text, { columnDelimiters, rowDelimiters, ignoreEmpty: ignoreEmpty === true, ignoreCase: matchMode === 1, padWith });
+};
+
 const definition = (name: string, handler: FunctionHandler, arity: [number, number], description: string, example: string): FunctionDefinition => ({
   name,
   handler,
@@ -124,6 +145,10 @@ const definition = (name: string, handler: FunctionHandler, arity: [number, numb
   definition("CLEAN", ofText(withoutControlCharacters), [1, 1], "Removes the control characters 0–31 from text", "CLEAN(A1)"),
   definition("REPT", reptHandler, [2, 2], "Repeats text a number of times", 'REPT("-", 10)'),
   definition("TEXTJOIN", textJoinHandler, [3, MAX_JOIN_ARGS], "Joins text with a delimiter, optionally skipping empty cells", 'TEXTJOIN(", ", TRUE, A1:A10)'),
+  {
+    ...definition("TEXTSPLIT", textSplitHandler, [2, 6], "Splits text into columns and rows at delimiters", 'TEXTSPLIT("a,b;c,d", ",", ";")'),
+    spills: true,
+  },
   definition(
     "TEXTBEFORE",
     besideHandler("before"),
