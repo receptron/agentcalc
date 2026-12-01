@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { argumentArrayOperands } from "../../src/engine/arrayExpression.ts";
-import { answersChosenArgument, CALL_NAMES, isElementwise } from "../../src/engine/registry.ts";
+import { answersChosenArgument, CALL_NAMES, functionRegistry, isElementwise } from "../../src/engine/registry.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
@@ -101,6 +101,36 @@ describe("the list", () => {
     ["IF", "IFERROR", "IFNA", "if"].forEach((name) => assert.equal(answersChosenArgument(name), true, name));
     ["SUM", "INDEX", "VLOOKUP", "COUNTIF", "TEXTJOIN", "CONCAT"].forEach((name) => assert.equal(isElementwise(name), false, name));
   });
+
+  it("leaves out the statistical functions that read a sample", () => {
+    ["T.TEST", "F.TEST", "CHISQ.TEST", "Z.TEST", "TRIMMEAN", "FORECAST.LINEAR"].forEach((name) => assert.equal(isElementwise(name), false, name));
+  });
+
+  it("treats a compatibility name as the function it stands for", () => {
+    const sameAs = /^Same as ([A-Z0-9.]+)/;
+    functionRegistry.getAllFunctions().forEach(({ name, description }) => {
+      const target = sameAs.exec(description)?.[1];
+      if (target !== undefined) assert.equal(isElementwise(name), isElementwise(target), `${name} / ${target}`);
+    });
+  });
+});
+
+describe("distributions and counting functions (#338)", () => {
+  const NUMBERS = [[1], [2], [3]];
+
+  it("answer element by element over a range", () => {
+    assert.deepEqual(spilledBeside("=FACT(A1:A3)", NUMBERS), [[1], [2], [6]]);
+    assert.deepEqual(spilledBeside("=PERMUT(A1:A3,1)", NUMBERS), [[1], [2], [3]]);
+    assert.deepEqual(spilledBeside("=COMBIN(3,A1:A3)", NUMBERS), [[3], [3], [1]]);
+    assert.deepEqual(spilledBeside("=CRITBINOM(10,0.5,A1:A3/4)", NUMBERS), [[4], [5], [6]]);
+    assert.equal(valueBelow(NUMBERS, "=SUM(FACT(A1:A3))"), 9);
+  });
+
+  it("over a flag as well as a number, and under a compatibility name", () => {
+    const both = spilledBeside("=NORM.S.DIST(0,{TRUE,FALSE})", [[""]]);
+    assert.deepEqual(both, [[0.5, 1 / Math.sqrt(2 * Math.PI)]]);
+    assert.deepEqual(spilledBeside("=NORMSDIST(A1:A3)", NUMBERS), spilledBeside("=NORM.S.DIST(A1:A3,TRUE)", NUMBERS));
+  });
 });
 
 const baseSeed = Number(process.env.ELEMENTWISE_SEED ?? Date.now() % 1_000_000);
@@ -119,6 +149,55 @@ const CALLS = [
   "NOT(#)",
 ];
 const VALUES = [-3, -1.5, 0, 0.25, 2, 7, "ab", "", "=1/0", "=NA()", true];
+
+const DISTRIBUTION_CALLS = [
+  "NORM.S.DIST(#,TRUE)",
+  "NORM.DIST(#,1,2,FALSE)",
+  "NORM.S.INV(#/10)",
+  "T.DIST(#,3,TRUE)",
+  "T.INV.2T(#/10,4)",
+  "CHISQ.DIST(#,2,TRUE)",
+  "F.DIST.RT(#,2,3)",
+  "BINOM.DIST(#,6,0.3,FALSE)",
+  "BINOM.DIST.RANGE(6,0.3,#)",
+  "POISSON.DIST(#,2,TRUE)",
+  "HYPGEOM.DIST(#,4,8,20,FALSE)",
+  "NEGBINOM.DIST(#,3,0.4,TRUE)",
+  "EXPON.DIST(#,2,TRUE)",
+  "GAMMA.DIST(#,2,1,FALSE)",
+  "BETA.DIST(#/10,2,3,TRUE)",
+  "LOGNORM.DIST(#,0,1,TRUE)",
+  "WEIBULL.DIST(#,2,1,FALSE)",
+  "CONFIDENCE.T(0.05,#,10)",
+  "STANDARDIZE(#,1,2)",
+  "PHI(#)",
+  "GAUSS(#)",
+  "FISHER(#/10)",
+  "FISHERINV(#)",
+  "GAMMA(#)",
+  "GAMMALN(#)",
+  "FACT(#)",
+  "FACTDOUBLE(#)",
+  "COMBIN(8,#)",
+  "PERMUT(8,#)",
+  "PERMUTATIONA(3,#)",
+  "TDIST(#,5,2)",
+  "NEGBINOMDIST(#,2,0.5)",
+];
+const NUMBER_VALUES = [-2, -0.5, 0, 0.5, 1, 2, 3.7, 6, 9, "x", "", "=1/0", true];
+
+describe(`a distribution's element is the call on that cell (seed ${baseSeed})`, () => {
+  it("for generated columns", () => {
+    const random = seededRandom(baseSeed + 1);
+    Array.from({ length: 200 }).forEach(() => {
+      const rows = Array.from({ length: 1 + Math.floor(random() * 4) }, () => [NUMBER_VALUES[Math.floor(random() * NUMBER_VALUES.length)] ?? 0]);
+      const call = DISTRIBUTION_CALLS[Math.floor(random() * DISTRIBUTION_CALLS.length)] ?? "FACT(#)";
+      const lifted = spilledColumn(`=${call.replaceAll("#", `A1:A${rows.length}`)}`, rows);
+      const single = rows.map((_, index) => valueBelow(rows, `=${call.replaceAll("#", `A${index + 1}`)}`));
+      assert.deepEqual(lifted, single, `seed ${baseSeed}: ${call} over ${JSON.stringify(rows)}`);
+    });
+  });
+});
 
 describe(`each element is the call on that cell (seed ${baseSeed})`, () => {
   it("for generated columns", () => {
