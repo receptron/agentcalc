@@ -51,6 +51,8 @@ export const invalidRefError = (ref: string): FormulaError => new FormulaError("
 
 export const nameError = (funcName: string): FormulaError => new FormulaError("syntax", FORMULA_ERROR_VALUES.syntax, `Unknown function: ${funcName}`);
 
+export const undefinedNameError = (name: string): FormulaError => new FormulaError("syntax", FORMULA_ERROR_VALUES.syntax, `Unknown name: ${name}`);
+
 export const unknownError = (message?: string): FormulaError => new FormulaError("unknown", FORMULA_ERROR_VALUES.unknown, message);
 
 /** The FormulaError that re-raises an error read from a referenced cell or a
