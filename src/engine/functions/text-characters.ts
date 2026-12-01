@@ -37,7 +37,7 @@ const MAX_JOIN_ARGS = 254;
 const asText = (value: CellValue): Read<string> => (isSpreadsheetErrorValue(value) ? value : toString(value));
 
 /** A text argument; a reference to a blank cell is "" (evaluating it would read 0). */
-const textArg = (args: string[], context: FunctionContext, index: number): Read<string> => {
+export const textArg = (args: string[], context: FunctionContext, index: number): Read<string> => {
   const arg = requiredArg(context, args, index).trim();
   return context.isBlankReference?.(arg) ? "" : asText(context.evaluateFormula(arg));
 };
