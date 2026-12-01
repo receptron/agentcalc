@@ -6,6 +6,8 @@
  * against values computed at 50 digits.
  */
 
+import { tinyShapeTail } from "./tinyShapeBeta";
+
 const LN_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 const EPSILON = 1e-16;
 const TINY = 1e-300;
@@ -103,6 +105,8 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (logComplement === -Infinity) return 1;
   const x = Math.exp(logX);
   const complement = Math.exp(logComplement);
+  const tail = x >= (a + 1) / (a + b + 2) ? tinyShapeTail(complement, logComplement, a, b) : null;
+  if (tail !== null) return tail;
   // 1 − (the series) cancels as the answer shrinks; the reach bounds the digits it can lose.
   if (Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
   const front = Math.exp(a * logX + b * logComplement - logBeta(a, b));
