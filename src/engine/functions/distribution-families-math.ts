@@ -5,7 +5,10 @@
  * computed directly rather than as 1 minus the other, so a small probability keeps its digits.
  */
 
-import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper } from "./special-functions";
+import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper, stirlingCorrection } from "./special-functions";
+import { exactLambda } from "./exactLambda";
+import { log1pmx } from "./log1pmx";
+import { isNearBetaMean } from "./largeShapeBeta";
 import { normalCdf, normalQuantile } from "./distribution-math";
 import { binomialTerm, binomialTermOfSides, poissonTerm } from "./binomialTerm";
 
@@ -108,7 +111,23 @@ export const betaCdf = (x: number, alpha: number, beta: number): number => regul
 export function betaDensity(x: number, alpha: number, beta: number): number {
   if (x === 0) return alpha === 1 ? Math.exp(-logBeta(alpha, beta)) : alpha < 1 ? Infinity : 0;
   if (x === 1) return beta === 1 ? Math.exp(-logBeta(alpha, beta)) : beta < 1 ? Infinity : 0;
+  const lambda = exactLambda(alpha, beta, x, 1 - x);
+  if (isNearBetaMean(alpha, beta, lambda)) return largeShapeBetaDensity(x, alpha, beta, lambda);
   return Math.exp((alpha - 1) * Math.log(x) + (beta - 1) * Math.log1p(-x) - logBeta(alpha, beta));
+}
+
+const TWO_PI = 2 * Math.PI;
+
+/** The beta density near the mean of two large shapes, where the logarithms of x^(α−1), (1−x)^(β−1)
+ *  and B(α, β) cancel digits away (all of them for shapes near 1E200), by Stirling's form:
+ *  √(αβ / 2π(α+β)) · e^(−f − δ) / (x(1−x)). f is the distance from the mean as the large-shape
+ *  incomplete beta writes it (through λ and log1pmx, which do not cancel), δ = δ(α) + δ(β) − δ(α+β) the
+ *  Stirling remainders. αβ/(α+β) is taken as β/(1 + β/α), which neither overflows nor rounds away. */
+function largeShapeBetaDensity(x: number, alpha: number, beta: number, lambda: number): number {
+  const f = -alpha * log1pmx(-lambda / alpha) - beta * log1pmx(lambda / beta);
+  const remainders = stirlingCorrection(alpha) + stirlingCorrection(beta) - stirlingCorrection(alpha + beta);
+  const root = Math.sqrt(beta / (1 + beta / alpha) / TWO_PI);
+  return (root * Math.exp(-f - remainders)) / (x * (1 - x));
 }
 
 export const betaQuantile = (p: number, alpha: number, beta: number): number => (p === 1 ? 1 : invertIncreasing((x) => betaCdf(x, alpha, beta), p, 0, 1));
