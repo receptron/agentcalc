@@ -15,6 +15,7 @@ import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type
 import { isFormulaError } from "./formulaError";
 import type { CellValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
+import { positionOutsideError, resolveIndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
@@ -88,10 +89,82 @@ export function resolvedCall(name: string, argumentText: string, context: Evalua
   return typeof reference === "string" ? reference : reference.code;
 }
 
+/** INDEX(reference, row, [column]) as the reference of the cells it picks, when it picks a rectangle
+ *  of a written reference; null when it does not (a table, an array), so the call is left as written. */
+function indexReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
+  const reference = stripOuterParens(args[0] ?? "");
+  const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
+  if (!bounds || args.length < 2 || args.length > 3) return null;
+  const [first, second] = [numberAt(args, 1, context, 0), numberAt(args, 2, context)];
+  const error = [first, second].find(isSpreadsheetErrorValue);
+  if (error) return error;
+  const oneRow = bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol;
+  const [row, column] = second === undefined && oneRow ? [1, first] : [first, second ?? 1];
+  const area = resolveIndexArea(bounds, Number(row), Number(column));
+  if (!area) return positionOutsideError(Math.min(Number(row), Number(column)), "index");
+  const [startRow, startCol] = [area.rows[0], area.colIndexes[0]];
+  if (area.rows.length !== 1 || area.colIndexes.length !== 1 || startRow === undefined || startCol === undefined) return null;
+  return referenceText({ sheetPrefix: bounds.sheetPrefix, startRow, endRow: startRow, startCol, endCol: startCol });
+}
+
+// A range whose two ends name the same sheet (`Data!A1:Data!A3`, as a resolved INDEX leaves it) is
+// written with the sheet once.
+const SAME_SHEET_ENDS = /((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)(\$?[A-Za-z]{1,3}\$?\d+):\1(\$?[A-Za-z]{1,3}\$?\d+)/g;
+
+const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
+
+/** Whether the text beside `start` (before it) or `end` (after it), past spaces, is the range operator. */
+const besideRangeOperator = (text: string, start: number, end: number): boolean =>
+  text.slice(0, start).trimEnd().endsWith(":") || text.slice(end).trimStart().startsWith(":");
+
+/** `before`, `reference` and `after` joined, the spaces beside a range operator next to the reference
+ *  dropped (`A1 : A2` is not read as a range here). */
+function joinedAtRangeOperator(before: string, reference: string, after: string): string {
+  const head = before.trimEnd().endsWith(":") ? before.trimEnd() : before;
+  const tail = after.trimStart().startsWith(":") ? after.trimStart() : after;
+  return head + reference + tail;
+}
+
+/** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
+ *  by the cell it picks: there INDEX answers a reference, as in Excel, not that cell's value. An INDEX
+ *  that picks a whole row or column, or reads an array, is left as written. */
+function resolveIndexRanges(formula: string, context: EvaluatorContext): string {
+  const starts = [...blankedLiterals(formula).matchAll(INDEX_CALL)];
+  const resolved = starts.reduceRight((text, match) => {
+    const open = (match.index ?? 0) + match[0].length - 1;
+    const close = closingBracket(blankedLiterals(text), open);
+    if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
+    const args = parseFunctionArgs(text.slice(open + 1, close));
+    const reference = indexReference(args, context);
+    if (reference === null) return text;
+    return joinedAtRangeOperator(text.slice(0, match.index), typeof reference === "string" ? reference : reference.code, text.slice(close + 1));
+  }, formula);
+  return resolved === formula ? formula : withSheetNamedOnce(resolved);
+}
+
+/** `formula` with each same-sheet range written with its sheet once, string literals left alone. */
+function withSheetNamedOnce(formula: string): string {
+  const outsideText = formula.replace(/"(?:[^"]|"")*"/g, (literal) => " ".repeat(literal.length));
+  const matches = [...outsideText.matchAll(SAME_SHEET_ENDS)];
+  return matches.reduceRight((text, match) => {
+    const [whole, prefix = "", start = "", end = ""] = match;
+    const at = match.index ?? 0;
+    return text.slice(0, at) + `${prefix}${start}:${end}` + text.slice(at + whole.length);
+  }, formula);
+}
+
 /** `formula` with every OFFSET and INDIRECT call replaced by the reference it names, innermost first
- *  (the last to start holds no other). Text in string literals is left alone. */
+ *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
+ *  string literals is left alone. */
 export function resolveReferenceCalls(formula: string, context: EvaluatorContext): string {
-  if (!NAMES_A_REFERENCE_CALL.test(formula) || RESOLVED_PIECE_BY_PIECE.test(blankedLiterals(formula))) return formula;
+  if (RESOLVED_PIECE_BY_PIECE.test(blankedLiterals(formula))) return formula;
+  const withIndexRanges = /\bINDEX\s*\(/i.test(formula) ? resolveIndexRanges(formula, context) : formula;
+  return resolveOffsetAndIndirect(withIndexRanges, context);
+}
+
+/** `formula` with every OFFSET and INDIRECT call replaced by the reference it names. */
+function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext): string {
+  if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
   const starts = [...blankedLiterals(formula).matchAll(REFERENCE_CALL)];
   return starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
