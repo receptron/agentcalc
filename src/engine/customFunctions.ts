@@ -11,6 +11,7 @@
 import {
   newQuickJSWASMModuleFromVariant,
   shouldInterruptAfterDeadline,
+  type InterruptHandler,
   type QuickJSContext,
   type QuickJSHandle,
   type QuickJSRuntime,
@@ -27,7 +28,12 @@ import { indexToColumn } from "./parser";
 import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
 import { fitsInSheet, normalizedValue } from "./cellArray";
+import { afterSteps } from "./stepBudget";
 
+/** Loading a function may run this many QuickJS interrupt checks (a fixed count of instructions
+ *  each). A body that only defines its function needs none; one that closes its function early and
+ *  runs code is stopped here, at the same point on every machine. */
+const LOAD_STEP_LIMIT = 1000;
 /** One call may run this long before it is stopped (#NUM!). */
 const CALL_LIMIT_MS = 50;
 /** All the calls of one calculation together may run this long. */
@@ -122,10 +128,11 @@ function buildSet(module: QuickJSWASMModule, usable: Map<string, CustomFunctionS
     const vm = runtime.newContext();
     const handles: QuickJSHandle[] = [];
     contexts.push({ vm, handles });
-    // Under a deadline too: a body that closes its function early runs code right here.
-    const compiled = underDeadline(runtime, Date.now() + CALL_LIMIT_MS, () => {
+    // A body that closes its function early runs code right here, so loading is bounded too: by
+    // the work done, not a clock, or a slow machine would report a sound function as broken.
+    const compiled = underInterrupt(runtime, afterSteps(LOAD_STEP_LIMIT), () => {
       const result = vm.evalCode(functionSource(spec));
-      return result.error ? { error: messageOf(vm, result.error) || "it stopped while loading" } : { fn: result.value };
+      return result.error ? { error: loadError(messageOf(vm, result.error)) } : { fn: result.value };
     });
     if ("error" in compiled) {
       problems.push({ name: spec.name, reason: `does not compile: ${compiled.error}` });
@@ -197,10 +204,21 @@ function callInVm({ vm, runtime, caller, fn }: CompiledCall, json: string, calcu
 // What QuickJS's interrupt throws.
 const INTERRUPTED = "interrupted";
 
+/** Why a body did not load, as the problem reports it. */
+const loadError = (message: string): string => {
+  if (message === INTERRUPTED) return "it runs code that does not finish while loading";
+  return message || "it stopped while loading";
+};
+
 /** Run `work` with the VM interrupted at `deadline` — every step that can execute workbook code:
  *  the call, and reading what it returned or threw (a getter, a toJSON, a Proxy all run code). */
 function underDeadline<T>(runtime: QuickJSRuntime, deadline: number, work: () => T): T {
-  runtime.setInterruptHandler(shouldInterruptAfterDeadline(deadline));
+  return underInterrupt(runtime, shouldInterruptAfterDeadline(deadline), work);
+}
+
+/** Run `work` with the VM interrupted when `shouldInterrupt` says so. */
+function underInterrupt<T>(runtime: QuickJSRuntime, shouldInterrupt: InterruptHandler, work: () => T): T {
+  runtime.setInterruptHandler(shouldInterrupt);
   try {
     return work();
   } finally {

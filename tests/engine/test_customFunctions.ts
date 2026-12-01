@@ -344,6 +344,27 @@ describe("the functions are the workbook's alone", () => {
     await assertOnlyBodyRejected("ESCAPE", "}); while (true) {} (function () {");
   });
 
+  it("names the cause when a body runs code that does not finish while loading", async () => {
+    const set = await loadCustomFunctions([{ functions: [spec("ESCAPE", [], "}); while (true) {} (function () {")] }]);
+    assert.deepEqual(set.problems, [{ name: "ESCAPE", reason: "does not compile: it runs code that does not finish while loading" }]);
+    set.dispose();
+  });
+
+  // Loading is bounded by the work done, not the clock: a slow machine must not lose a sound function.
+  it("loads every sound function however slowly the clock says loading went", async () => {
+    const SLOW_STEP_MS = 1000;
+    const realNow = Date.now;
+    const fake = { now: realNow() };
+    Date.now = () => (fake.now += SLOW_STEP_MS);
+    const loading = loadCustomFunctions([{ functions: [spec("OK", [], "return 1;"), spec("ALSO", ["x"], "return x * 2;")] }]);
+    const set = await loading.finally(() => (Date.now = realNow));
+    assert.deepEqual(set.problems, []);
+    const sheet: SheetData = { name: "S", data: [[{ v: "=OK()" }, { v: "=ALSO(3)" }]] };
+    const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet)).data;
+    assert.deepEqual([cellAt(out, 0, 0), cellAt(out, 0, 1)], [1, 6]);
+    set.dispose();
+  });
+
   it("does not load QuickJS for a workbook without functions", async () => {
     const set = await loadCustomFunctions([{ name: "S" }]);
     assert.equal(set.definitions.size, 0);
