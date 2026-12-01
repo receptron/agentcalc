@@ -6,6 +6,9 @@
  * against values computed at 50 digits.
  */
 
+import { exactLambda } from "./exactLambda";
+import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
+import { isNearMean, poissonAsymptotic } from "./largeShapeGamma";
 import { tinyShapeTail } from "./tinyShapeBeta";
 
 const LN_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
@@ -110,10 +113,22 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const belowTurn = x < (a + 1) / (a + b + 2);
   const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
   if (tail !== null) return tail;
+  const nearMean = betaNearItsMean(x, complement, a, b);
+  if (nearMean !== null) return nearMean;
   if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
   const front = Math.exp(a * logX + b * logComplement - logBeta(a, b));
   if (belowTurn) return (front * betaContinuedFraction(x, a, b)) / a;
   return 1 - (front * betaContinuedFraction(complement, b, a)) / b;
+}
+
+/** I_x(a, b) by Temme's expansion when both shapes are large and x near the mean, or null. Past the
+ *  mean (λ < 0) the expansion is taken for I_y(b, a) instead. */
+function betaNearItsMean(x: number, complement: number, a: number, b: number): number | null {
+  const lambda = exactLambda(a, b, x, complement);
+  if (!isNearBetaMean(a, b, lambda)) return null;
+  const difference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
+  if (lambda >= 0) return betaNearMean(a, b, lambda, difference(a, b), scaledErfc);
+  return 1 - betaNearMean(b, a, -lambda, difference(a, b), scaledErfc);
 }
 
 /** P(a, x) by its power series, accurate for x < a + 1. */
@@ -128,6 +143,11 @@ function lowerGammaSeries(a: number, x: number): number {
 
 /** Q(a, x) by Lentz's continued fraction, accurate for x >= a + 1. */
 function upperGammaFraction(a: number, x: number): number {
+  return Math.exp(-x + a * Math.log(x) - logGamma(a)) * upperGammaFractionSum(a, x);
+}
+
+/** Q(a, x) · eˣ / (xᵃ / Γ(a)): the continued fraction alone, which does not underflow for a large x. */
+function upperGammaFractionSum(a: number, x: number): number {
   const state = { b: x + 1 - a, c: 1 / TINY, d: 0, result: 0 };
   state.d = 1 / clamp(state.b);
   state.result = state.d;
@@ -140,7 +160,24 @@ function upperGammaFraction(a: number, x: number): number {
     state.result *= step;
     if (Math.abs(step - 1) < EPSILON) break;
   }
-  return Math.exp(-x + a * Math.log(x) - logGamma(a)) * state.result;
+  return state.result;
+}
+
+const ERFC_SHAPE = 0.5;
+// Below this z² the scaled erfc is e^(z²)·Q(½, z²) as it stands; from it up, the fraction alone.
+const SCALED_ERFC_FROM = 1.5;
+
+/** e^(z²)·erfc(z) for z ≥ 0, without erfc's underflow for a large z (erfc(z) = Q(½, z²)). */
+export function scaledErfc(z: number): number {
+  const square = z * z;
+  if (square < SCALED_ERFC_FROM) return Math.exp(square) * regularizedGammaUpper(ERFC_SHAPE, square);
+  return Math.exp(ERFC_SHAPE * Math.log(square) - logGamma(ERFC_SHAPE)) * upperGammaFractionSum(ERFC_SHAPE, square);
+}
+
+/** The standard normal's upper tail, P(Z > z) = erfc(z / √2) / 2. */
+function normalUpper(z: number): number {
+  const half = HALF * regularizedGammaUpper(ERFC_SHAPE, HALF * z * z);
+  return z >= 0 ? half : 1 - half;
 }
 
 /** Q(a, x) = Γ(a, x) / Γ(a), the regularized upper incomplete gamma function. */
@@ -148,6 +185,7 @@ export function regularizedGammaUpper(a: number, x: number): number {
   if (x <= 0) return 1;
   // Past the largest number (a normal tail's z² for z near it) nothing is left above x.
   if (x === Number.POSITIVE_INFINITY) return 0;
+  if (isNearMean(a, x)) return poissonAsymptotic(a - 1, x, false, normalUpper);
   return x < a + 1 ? 1 - lowerGammaSeries(a, x) : upperGammaFraction(a, x);
 }
 
@@ -156,5 +194,6 @@ export function regularizedGammaUpper(a: number, x: number): number {
 export function regularizedGammaLower(a: number, x: number): number {
   if (x <= 0) return 0;
   if (x === Number.POSITIVE_INFINITY) return 1;
+  if (isNearMean(a, x)) return poissonAsymptotic(a - 1, x, true, normalUpper);
   return x < a + 1 ? lowerGammaSeries(a, x) : 1 - upperGammaFraction(a, x);
 }
