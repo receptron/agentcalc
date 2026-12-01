@@ -39,6 +39,7 @@ import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR, ty
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
+import { spreadUnionArguments } from "./unionArguments";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -213,7 +214,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
   if (inlined === null) return VALUE_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const referenced = resolveReferenceCalls(inlined, context);
+  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context));
   // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(referenced));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also

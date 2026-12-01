@@ -8,8 +8,11 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
-import { resolvedCall } from "../referenceCalls";
-import { areaCount } from "../referenceAreas";
+import { closingBracket, resolvedCall } from "../referenceCalls";
+import { areaCount, unionPieces } from "../referenceAreas";
+import { stripOuterParens } from "../condition";
+import { parseFunctionArgs } from "../expressionText";
+import { blankedLiterals } from "../percentOperator";
 import type { FormulaValue } from "../types";
 
 /** The cells a resolved reference names, or the error it resolved to. */
@@ -53,12 +56,31 @@ function namedReference(arg: string, context: FunctionContext): string {
   return name !== undefined && argumentText !== undefined ? resolvedCall(name, argumentText, context) : arg;
 }
 
+const INDEX_CALL = /^INDEX\s*\(/i;
+
+/** INDEX's argument text when `text` is one INDEX call and nothing more, or null. */
+function indexCallArguments(text: string): string | null {
+  const call = stripOuterParens(text);
+  const open = call.indexOf("(");
+  const isOneCall = INDEX_CALL.test(call) && closingBracket(blankedLiterals(call), open) === call.length - 1;
+  return isOneCall ? call.slice(open + 1, -1) : null;
+}
+
+/** An INDEX of a reference names one area: 1, or the error INDEX answers; #VALUE! for an INDEX of an array. */
+function indexAreas(text: string, context: FunctionContext): FormulaValue {
+  const answer = context.evaluateFormula(stripOuterParens(text));
+  if (isSpreadsheetErrorValue(answer)) return answer;
+  const [reference = ""] = parseFunctionArgs(indexCallArguments(text) ?? "");
+  return unionPieces(reference) === null ? VALUE_ERROR : 1;
+}
+
 /** AREAS(reference): its number of areas; an error the argument is, or #VALUE! for no reference. */
 const areasHandler: FunctionHandler = (args, context) => {
   const reference = namedReference(requiredArg(context, args, 0), context);
   if (isSpreadsheetError(reference)) return spreadsheetError(reference);
   const count = areaCount(reference);
   if (count !== null) return count;
+  if (indexCallArguments(reference) !== null) return indexAreas(reference, context);
   const value = context.evaluateFormula(reference);
   return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
 };
