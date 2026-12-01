@@ -32,14 +32,15 @@ import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
-import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError } from "./formulaError";
+import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
-import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "./spreadsheet-errors";
-import { firstWrittenError, loneWrittenError } from "./errorLiterals";
+import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
+import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
-import { textOperandsAsNumbers } from "./textArithmetic";
+import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import {
   endOfStringLiteral,
   findCellRefs,
@@ -125,6 +126,45 @@ function loneReference(operand: string): string | null {
   return only && rest.length === 0 && only.start === 0 && only.ref.length === inner.length ? only.ref : null;
 }
 
+/** The value of `text`, a failed calculation as its error value. */
+function valueCaught(text: string, context: EvaluatorContext): CellValue {
+  try {
+    return scalarOf(context.evaluateFormula(text));
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
+}
+
+/** What to throw when the operand written at `at` in `expr` fails with `failure`: Excel evaluates
+ *  the operands to its left first, and the first of them that errors decides (`=1/0+NA()`). */
+function failureAt(expr: string, at: number, failure: FormulaError, context: EvaluatorContext): FormulaError {
+  const answered = errorAnsweredAt(expr, at, failure.display, (operand) => valueCaught(operand, context));
+  return answered === failure.display ? failure : propagatedError(answered);
+}
+
+/** The value of the bracketed part from `open` to `close`, its failure caught. */
+function groupOutcome(expr: string, open: number, close: number, context: EvaluatorContext): CellValue | FormulaError {
+  try {
+    const value = context.evaluateFormula(expr.slice(open + 1, close));
+    return isSpreadsheetErrorValue(value) ? propagatedError(value.code) : value;
+  } catch (failure) {
+    if (isFormulaError(failure)) return failure;
+    throw failure;
+  }
+}
+
+/** The value of the call `fullMatch` written at `at` in `expr`; a call that throws is rethrown as
+ *  the error Excel answers there. */
+function callValue(expr: string, fullMatch: string, at: number, context: EvaluatorContext): FormulaValue {
+  try {
+    return context.evaluateFormula(fullMatch);
+  } catch (failure) {
+    if (isFormulaError(failure)) throw failureAt(expr, at, failure, context);
+    throw failure;
+  }
+}
+
 /** `expr` with each top-level bracketed part evaluated and written as its
  *  value. A part that is only a reference is left for the substitution, which knows a blank
  *  cell from a 0 (#127), and a range is left as written. */
@@ -137,10 +177,13 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
     // A `:` makes a range; one inside a literal (`("x"<>"C:")`) does not.
     return !followsName && inner !== "" && !maskStringLiterals(inner).includes(":") && loneReference(inner) === null;
   });
-  return groups.reduceRight((rewritten, { open, close }) => {
-    const value = context.evaluateFormula(expr.slice(open + 1, close));
-    if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
-    return rewritten.slice(0, open) + renderOperand(value) + rewritten.slice(close + 1);
+  const outcomes = groups.map(({ open, close }) => groupOutcome(expr, open, close, context));
+  const failed = outcomes.findIndex(isFormulaError);
+  const failure = outcomes[failed];
+  if (isFormulaError(failure)) throw failureAt(expr, groups[failed]?.open ?? 0, failure, context);
+  return groups.reduceRight((rewritten, { open, close }, index) => {
+    const value = outcomes[index];
+    return rewritten.slice(0, open) + renderOperand(isFormulaError(value) ? null : value) + rewritten.slice(close + 1);
   }, expr);
 }
 
@@ -315,12 +358,12 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
 
     if (depth === 0) {
       const fullMatch = expr.substring(funcStartIndex, argsEndIndex);
-      const result = context.evaluateFormula(fullMatch);
+      const result = callValue(expr, fullMatch, funcStartIndex, context);
       // A nested call that errored poisons the expression the same way an
       // errored reference does — substituting it produced `"#NUM!"+1` text.
       // Only the error VALUE counts: text that merely spells an error (CONCAT)
       // is an ordinary operand.
-      if (isSpreadsheetErrorValue(result)) throw propagatedError(result.code);
+      if (isSpreadsheetErrorValue(result)) throw failureAt(expr, funcStartIndex, propagatedError(result.code), context);
       // A string result is rendered like a cell's text, escapes included — wrapped
       // in bare quotes, a result holding `"` or ending in `\` broke the expression.
       // Numbers and booleans are wrapped in parentheses.
@@ -334,8 +377,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   }
 
   // An error written among the operands is the answer, as an errored call's is.
-  const writtenError = firstWrittenError(expr);
-  if (writtenError !== undefined) throw propagatedError(writtenError);
+  const writtenError = firstWrittenErrorAt(expr);
+  if (writtenError !== undefined) throw failureAt(expr, writtenError.at, propagatedError(writtenError.code), context);
 
   // A bracketed part is a value of its own, as a call is: `("a"="b")&"x"` joins the comparison's
   // answer, where the whole formula used to come back as its text.
@@ -357,6 +400,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
 
   const expressionWithRefs = expr;
   const blankSides = blankComparisonSides(expressionWithRefs, context);
+  const erroredRefs: { start: number; code: SpreadsheetErrorCode }[] = [];
   expr = substituteCellRefs(expr, cellRefs, (ref, start) => {
     if (standsAloneInConcat(expressionWithRefs, start, start + ref.length) && context.isCellEmpty?.(ref)) return '""';
     const value = context.getCellValue(ref);
@@ -366,9 +410,11 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
     // TEXT spells an error counts here too — Excel stores a typed error literal
     // as an error, and arithmetic over it is never meaningful.
     const referencedErrorCode = errorCodeOf(value);
-    if (referencedErrorCode !== null) throw propagatedError(referencedErrorCode);
+    if (referencedErrorCode !== null) erroredRefs.unshift({ start, code: referencedErrorCode });
     return renderOperand(value);
   });
+  const [firstErroredRef] = erroredRefs;
+  if (firstErroredRef) throw failureAt(expressionWithRefs, firstErroredRef.start, propagatedError(firstErroredRef.code), context);
 
   // Parse date strings in arithmetic expressions (e.g., "06/01/2025" → serial number)
   // This allows formulas like =B3-"06/01/2025" to work correctly
@@ -382,7 +428,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
 
   // Text beside an arithmetic operator is its number, or the expression is #VALUE!.
   const numericText = textOperandsAsNumbers(expr);
-  if (isSpreadsheetErrorValue(numericText)) throw propagatedError(numericText.code);
+  if (isSpreadsheetErrorValue(numericText)) throw failureAt(expr, nonNumericTextAt(expr), propagatedError(numericText.code), context);
   expr = numericText;
 
   // Replace ^ with ** for exponentiation

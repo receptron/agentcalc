@@ -14,6 +14,8 @@ const MAX_ITERATIONS = 2000;
 /** Lentz's guard: a denominator that reaches 0 is moved off it. */
 const clamp = (value: number): number => (Math.abs(value) < TINY ? TINY : value);
 const STIRLING_FROM = 10;
+// Below this, ln Γ(x + 1) − ln x is the more accurate; from it up the Lanczos sum alone is.
+const HALF = 0.5;
 
 // Lanczos approximation, g = 7, n = 9.
 const LANCZOS_G = 7;
@@ -26,7 +28,7 @@ const LANCZOS = [
 const STIRLING_TERMS = [1 / 12, -1 / 360, 1 / 1260, -1 / 1680, 1 / 1188, -691 / 360360, 1 / 156, -3617 / 122400];
 
 /** ln Γ(x) minus Stirling's formula, for x >= 10. */
-function stirlingCorrection(x: number): number {
+export function stirlingCorrection(x: number): number {
   const inverseSquare = 1 / (x * x);
   return STIRLING_TERMS.reduceRight((sum, term) => sum * inverseSquare + term, 0) / x;
 }
@@ -38,9 +40,11 @@ function lanczosLogGamma(x: number): number {
   return LN_SQRT_2PI + (shifted + 0.5) * Math.log(t) - t + Math.log(series);
 }
 
-/** ln Γ(x) for x > 0. */
+/** ln Γ(x) for x > 0. Below ½ it is ln Γ(x + 1) − ln x: Γ(x) grows like 1/x there, and the Lanczos
+ *  sum, dominated by its 1/x term, loses digits as x nears 0 and overflows below about 1e-17. */
 export function logGamma(x: number): number {
   if (x >= STIRLING_FROM) return LN_SQRT_2PI + (x - 0.5) * Math.log(x) - x + stirlingCorrection(x);
+  if (x < HALF) return lanczosLogGamma(x + 1) - Math.log(x);
   return lanczosLogGamma(x);
 }
 

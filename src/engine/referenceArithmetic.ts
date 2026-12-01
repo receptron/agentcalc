@@ -5,11 +5,14 @@
  */
 
 import { parseRangeBounds, type RangeBounds } from "./formulaRefs";
-import { indexToColumn } from "./parser";
+import { columnToIndex, indexToColumn } from "./parser";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "./cellArray";
 
 const SINGLE_CELL_BODY = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const R1C1_ENDPOINT = /^R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?$/i;
+const A1_WHOLE_COLUMNS = /^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$/i;
+const A1_WHOLE_ROWS = /^\$?(\d+):\$?(\d+)$/;
+const R1C1_WHOLE_ENDPOINT = /^([RC])(\[-?\d+\]|\d+)?$/i;
 
 /** Where a reference's sheet prefix ends (just past its `!`), or 0 when it names none. */
 function sheetPrefixEnd(text: string): number {
@@ -100,4 +103,42 @@ export function indirectBounds(text: string, isA1: boolean, current?: { row: num
   const prefixEnd = sheetPrefixEnd(trimmed);
   const bounds = isA1 ? referenceBounds(trimmed) : r1c1Bounds(trimmed.slice(0, prefixEnd), trimmed.slice(prefixEnd), current);
   return bounds && onSheet(bounds) ? bounds : null;
+}
+
+/** The whole columns or rows two ends name, as A1 text (`A:B`, `2:3`); null past the sheet's edge. */
+function wholeText(kind: "R" | "C", ends: number[]): string | null {
+  const [first = 0, last = first] = ends;
+  const limit = kind === "R" ? MAX_TABLE_ROWS : MAX_TABLE_COLUMNS - 1;
+  const lowest = kind === "R" ? 1 : 0;
+  if ([first, last].some((end) => end < lowest || end > limit)) return null;
+  return kind === "R" ? `${first}:${last}` : `${indexToColumn(first)}:${indexToColumn(last)}`;
+}
+
+/** A1 whole columns (`A:B`) or rows (`2:3`) as A1 text, an undefined for any other text. */
+function a1Whole(body: string): string | null | undefined {
+  const [, firstColumn, lastColumn] = A1_WHOLE_COLUMNS.exec(body) ?? [];
+  if (firstColumn && lastColumn) return wholeText("C", [columnToIndex(firstColumn.toUpperCase()), columnToIndex(lastColumn.toUpperCase())]);
+  const [, firstRow, lastRow] = A1_WHOLE_ROWS.exec(body) ?? [];
+  return firstRow && lastRow ? wholeText("R", [Number(firstRow), Number(lastRow)]) : undefined;
+}
+
+/** R1C1 whole rows (`R2`, `R[1]:R3`) or columns (`C1`, `C[-1]`) as A1 text, an undefined for any other text. */
+function r1c1Whole(body: string, current: { row: number; col: number } | undefined): string | null | undefined {
+  const ends = body.split(":").map((end) => R1C1_WHOLE_ENDPOINT.exec(end));
+  const kinds = new Set(ends.map((end) => end?.[1]?.toUpperCase()));
+  const [kind] = kinds;
+  if (ends.length > 2 || kinds.size !== 1 || (kind !== "R" && kind !== "C")) return undefined;
+  const numbers = ends.map((end) => (kind === "R" ? r1c1Part(end?.[2], current?.row, 1) : r1c1Part(end?.[2], current?.col, 0)));
+  return numbers.every((end): end is number => end !== null) ? wholeText(kind, numbers) : null;
+}
+
+/** INDIRECT: the whole columns or rows `text` names, as A1 text after its sheet prefix (`Data!A:A`),
+ *  for bounding as a written whole reference is; null (#REF!) for ones off the sheet, undefined for
+ *  text that names no whole columns or rows. */
+export function indirectWholeText(text: string, isA1: boolean, current?: { row: number; col: number }): string | null | undefined {
+  if (text.trim() !== text) return undefined;
+  const prefixEnd = sheetPrefixEnd(text);
+  const body = text.slice(prefixEnd);
+  const whole = isA1 ? a1Whole(body) : r1c1Whole(body, current);
+  return typeof whole === "string" ? `${text.slice(0, prefixEnd)}${whole}` : whole;
 }

@@ -27,6 +27,7 @@ import "./let-lambda";
 import "./text";
 import "./number-text";
 import "./text-characters";
+import "./regex";
 import "./financial";
 import "./depreciation";
 import "./cash-flows";
@@ -35,6 +36,7 @@ import "./reference-calls";
 import "./address";
 import "./array-functions";
 import "./group-by";
+import "./query";
 import "./matrix";
 import "./date";
 import "./date-text";
@@ -46,6 +48,7 @@ import "./aggregate";
 import "./information";
 // After every function it renames.
 import "./gamma-range";
+import "./series-sum";
 import "./aliases";
 import "./compat-statistics";
 

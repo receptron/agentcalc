@@ -6,7 +6,7 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { finiteOrNum, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, degreesOfFreedom, numberArg, numberArgs, numericHandler } from "./distribution-args";
 import { normalCdf, normalDensity } from "./distribution-math";
 import { logGamma } from "./special-functions";
@@ -130,18 +130,18 @@ const fInv =
 const binomDist = ([rawSuccesses = 0, rawTrials = 0, p = 0]: number[], cumulative: boolean): Result => {
   const [successes, trials] = [Math.trunc(rawSuccesses), Math.trunc(rawTrials)];
   if (successes < 0 || successes > trials || !isProbability(p)) return NUM_ERROR;
-  return cumulative ? binomialCdf(successes, trials, p) : binomialPmf(successes, trials, p);
+  return finiteOrNum(cumulative ? binomialCdf(successes, trials, p) : binomialPmf(successes, trials, p));
 };
 
 const binomInv = ([rawTrials = 0, p = 0, alpha = 0]: number[]): Result => {
   const trials = Math.trunc(rawTrials);
-  return trials < 0 || !isProbability(p) || !isProbability(alpha) ? NUM_ERROR : binomialQuantile(trials, p, alpha);
+  return trials < 0 || !isProbability(p) || !isProbability(alpha) ? NUM_ERROR : finiteOrNum(binomialQuantile(trials, p, alpha));
 };
 
 const poissonDist = ([rawEvents = 0, mean = 0]: number[], cumulative: boolean): Result => {
   const events = Math.trunc(rawEvents);
   if (events < 0 || mean < 0) return NUM_ERROR;
-  return cumulative ? poissonCdf(events, mean) : poissonPmf(events, mean);
+  return finiteOrNum(cumulative ? poissonCdf(events, mean) : poissonPmf(events, mean));
 };
 
 const hypergeomDist = ([rawK = 0, rawSample = 0, rawSuccesses = 0, rawPopulation = 0]: number[], cumulative: boolean): Result => {
@@ -149,13 +149,13 @@ const hypergeomDist = ([rawK = 0, rawSample = 0, rawSuccesses = 0, rawPopulation
   const draws = { sampleSize, successes, population };
   if (population <= 0 || sampleSize <= 0 || sampleSize > population || successes <= 0 || successes > population) return NUM_ERROR;
   if (k < Math.max(0, sampleSize - population + successes) || k > Math.min(sampleSize, successes)) return NUM_ERROR;
-  return cumulative ? hypergeometricCdf(k, draws) : hypergeometricPmf(k, draws);
+  return finiteOrNum(cumulative ? hypergeometricCdf(k, draws) : hypergeometricPmf(k, draws));
 };
 
 const negbinomDist = ([rawFailures = 0, rawSuccesses = 0, p = 0]: number[], cumulative: boolean): Result => {
   const [failures, successes] = [Math.trunc(rawFailures), Math.trunc(rawSuccesses)];
   if (failures < 0 || successes < 1 || !isProbability(p)) return NUM_ERROR;
-  return cumulative ? negativeBinomialCdf(failures, successes, p) : negativeBinomialPmf(failures, successes, p);
+  return finiteOrNum(cumulative ? negativeBinomialCdf(failures, successes, p) : negativeBinomialPmf(failures, successes, p));
 };
 
 // ---------------------------------------------------------------- continuous

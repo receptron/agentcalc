@@ -7,14 +7,13 @@
 
 import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper } from "./special-functions";
 import { normalCdf, normalQuantile } from "./distribution-math";
+import { binomialTerm, binomialTermOfSides, poissonTerm } from "./binomialTerm";
 
 const LN2 = Math.LN2;
 const MAX_BISECTIONS = 1100;
 const RELATIVE_WIDTH = 1e-15;
 // The incomplete beta loses a few ulps, so a cumulative that is exactly alpha can read just below it.
 const TIE_TOLERANCE = 1e-12;
-
-const logChoose = (n: number, k: number): number => logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1);
 
 // ---------------------------------------------------------------- inverses
 
@@ -125,11 +124,7 @@ export const lognormalQuantile = (p: number, mean: number, sd: number): number =
 
 // ---------------------------------------------------------------- binomial
 
-export function binomialPmf(successes: number, trials: number, p: number): number {
-  if (p === 0) return successes === 0 ? 1 : 0;
-  if (p === 1) return successes === trials ? 1 : 0;
-  return Math.exp(logChoose(trials, successes) + successes * Math.log(p) + (trials - successes) * Math.log1p(-p));
-}
+export const binomialPmf = (successes: number, trials: number, p: number): number => binomialTerm(successes, trials, p, 1 - p);
 
 /** P(S ≤ s) = I_{1−p}(n − s, s + 1). */
 export function binomialCdf(successes: number, trials: number, p: number): number {
@@ -138,24 +133,25 @@ export function binomialCdf(successes: number, trials: number, p: number): numbe
   return regularizedBetaFromLogs(Math.log1p(-p), Math.log(p), trials - successes, successes + 1);
 }
 
-/** BINOM.INV: the smallest s with P(S ≤ s) ≥ alpha, found by halving 0..n. */
+/** BINOM.INV: the smallest s with P(S ≤ s) ≥ alpha, found by halving 0..n; NaN where the cumulative cannot be computed. */
 export function binomialQuantile(trials: number, p: number, alpha: number): number {
   const range = { low: 0, high: trials };
   const reached = alpha * (1 - TIE_TOLERANCE);
-  while (range.low < range.high) {
-    const middle = Math.floor((range.low + range.high) / 2);
-    if (binomialCdf(middle, trials, p) >= reached) range.high = middle;
+  // Past 2^53 a double skips integers, so `middle + 1` can stay at `middle`; the cap ends the search there.
+  for (let step = 0; step < MAX_BISECTIONS && range.low < range.high; step += 1) {
+    const middle = range.low + Math.floor((range.high - range.low) / 2);
+    const cumulative = binomialCdf(middle, trials, p);
+    if (Number.isNaN(cumulative)) return Number.NaN;
+    if (cumulative >= reached) range.high = middle;
     else range.low = middle + 1;
   }
-  return range.low;
+  // `high` always meets alpha (it starts at the trial count, where the cumulative is 1); a stalled search ends on it.
+  return range.high;
 }
 
 // ---------------------------------------------------------------- Poisson
 
-export function poissonPmf(events: number, mean: number): number {
-  if (mean === 0) return events === 0 ? 1 : 0;
-  return Math.exp(events * Math.log(mean) - mean - logGamma(events + 1));
-}
+export const poissonPmf = (events: number, mean: number): number => poissonTerm(events, mean);
 
 /** P(X ≤ k) = Q(k + 1, mean). */
 export const poissonCdf = (events: number, mean: number): number => (mean === 0 ? 1 : regularizedGammaUpper(events + 1, mean));
@@ -172,7 +168,12 @@ export interface Hypergeometric {
 
 export function hypergeometricPmf(k: number, { sampleSize, successes, population }: Hypergeometric): number {
   if (k < Math.max(0, sampleSize - population + successes) || k > Math.min(sampleSize, successes)) return 0;
-  return Math.exp(logChoose(successes, k) + logChoose(population - successes, sampleSize - k) - logChoose(population, sampleSize));
+  // C(K, k) C(N − K, n − k) / C(N, n), each binomial coefficient a binomial term at p = n / N, whose powers cancel.
+  const [p, q] = [sampleSize / population, (population - sampleSize) / population];
+  const failures = population - successes;
+  // The denominator is the most likely term, near 1/√N, so dividing first cannot overflow, and the two
+  // small numerators are not multiplied into an underflow while their ratio still holds a value.
+  return (binomialTerm(k, successes, p, q) / binomialTerm(sampleSize, population, p, q)) * binomialTerm(sampleSize - k, failures, p, q);
 }
 
 export function hypergeometricCdf(k: number, draws: Hypergeometric): number {
@@ -186,9 +187,13 @@ export function hypergeometricCdf(k: number, draws: Hypergeometric): number {
 
 // ---------------------------------------------------------------- negative binomial
 
+/** C(f + s − 1, f) pˢ (1 − p)ᶠ = s / (f + s) · C(f + s, s) pˢ (1 − p)ᶠ. */
 export function negativeBinomialPmf(failures: number, successes: number, p: number): number {
-  if (p === 1) return failures === 0 ? 1 : 0;
-  return Math.exp(logChoose(failures + successes - 1, failures) + successes * Math.log(p) + failures * Math.log1p(-p));
+  const trials = successes + failures;
+  // The total is taken only when it holds both counts: past the largest double, or with one count
+  // lost in the other's rounding (1E308 + 1), the term is computed from its two sides.
+  if (Number.isFinite(trials) && trials - successes === failures) return (successes / trials) * binomialTerm(successes, trials, p, 1 - p);
+  return binomialTermOfSides(successes, failures, p, 1 - p) / (1 + failures / successes);
 }
 
 /** P(F ≤ f) = I_p(s, f + 1). */
