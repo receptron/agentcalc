@@ -14,9 +14,9 @@ import { seededRandom } from "./seededRandom.ts";
 const RELATIVE = 1e-13;
 const SMALLEST_NORMAL = 2.2250738585072014e-308;
 
-function assertClose(actual: number, expected: number, label: string): void {
+function assertClose(actual: number, expected: number, label: string, relative = RELATIVE): void {
   const error = expected === 0 ? Math.abs(actual) : Math.abs(actual - expected) / Math.abs(expected);
-  assert.ok(error <= RELATIVE, `${label}: ${actual} vs ${expected} (relative ${error})`);
+  assert.ok(error <= relative, `${label}: ${actual} vs ${expected} (relative ${error})`);
 }
 
 describe("exact references", () => {
@@ -72,6 +72,14 @@ describe("a trial count past what ln Γ can hold", () => {
   it("keeps the digits of the middle term, √(2 / πn) to first order", () => {
     const n = 1e16;
     assertClose(Number(formulaValue(`=BINOM.DIST(${n / 2},${n},0.5,FALSE)`)), Math.sqrt(2 / (Math.PI * n)) * (1 - 1 / (4 * n)), "middle of 1e16");
+  });
+
+  it("keeps a probability near the smallest double", () => {
+    // One event at a mean of 1e-320: λ e^(−λ) = λ, and so for one success in two trials, 2p.
+    const SUBNORMAL = 1e-3;
+    assertClose(Number(formulaValue("=POISSON.DIST(1,1E-320,FALSE)")), 1e-320, "POISSON", SUBNORMAL);
+    assertClose(Number(formulaValue("=BINOM.DIST(1,2,1E-320,FALSE)")), 2e-320, "BINOM", SUBNORMAL);
+    assertClose(Number(formulaValue("=NEGBINOM.DIST(1,1,1E-320,FALSE)")), 1e-320, "NEGBINOM", SUBNORMAL);
   });
 
   it("BINOM.INV stops where a double skips integers", () => {

@@ -49,7 +49,10 @@ function nearDeviance(x: number, np: number): number {
  *  cancellation of its closed form when x is close to np. */
 export function deviance(x: number, np: number): number {
   if (Math.abs(x - np) < 2 * NEAR_RATIO * (x / 2 + np / 2)) return nearDeviance(x, np);
-  return x * Math.log(x / np) + np - x;
+  const ratio = x / np;
+  // A mean near the smallest double makes the ratio overflow; only then are the logs taken apart.
+  const logRatio = Number.isFinite(ratio) && ratio > 0 ? Math.log(ratio) : Math.log(x) - Math.log(np);
+  return x * logRatio + np - x;
 }
 
 /** ln(stayⁿ), every one of n draws landing on the side with probability `stay` (`leave` the other). */
