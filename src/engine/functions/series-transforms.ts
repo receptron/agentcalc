@@ -8,7 +8,7 @@ import { functionRegistry, requiredArg, type FunctionHandler } from "../registry
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { aggregatorFor } from "./let-lambda";
-import { difference, percentChange, rollingWindows } from "./series-transforms-math";
+import { difference, finiteCell, percentChange, rollingWindows } from "./series-transforms-math";
 import { numberArg, optionalNumberArg } from "./table-args";
 import { alongSeries, seriesArg } from "./time-series";
 
@@ -41,7 +41,7 @@ const rollingHandler: FunctionHandler = (args, context) => {
   const column = (span: { start: number; end: number }): CellValue[][] => series.values.slice(span.start, span.end).map((value) => [value]);
   return alongSeries(
     series,
-    windows.map((span) => (span ? aggregate(column(span)) : NA_ERROR)),
+    windows.map((span) => (span ? finiteCell(aggregate(column(span))) : NA_ERROR)),
   );
 };
 

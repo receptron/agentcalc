@@ -2,18 +2,21 @@
  * The rules of DIFF, PCTCHANGE and ROLLING, as pandas' `diff`, `pct_change` and `rolling` compute them.
  * A point with no earlier point at its distance, or a window with fewer points than asked, is #N/A,
  * where pandas writes NaN. A change from 0 is #DIV/0!, as 0 divided anywhere is, even where pandas
- * writes NaN (from 0 to 0).
+ * writes NaN (from 0 to 0). A change past the largest number is #NUM!, where pandas writes inf.
  */
 
-import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, finiteOrNum, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+
+/** A number past the largest a cell holds is #NUM!, as Excel answers an overflow. */
+export const finiteCell = (value: CellValue): CellValue => (typeof value === "number" ? finiteOrNum(value) : value);
 
 /** Each point combined with the one `periods` before it (after it, for a negative distance). */
 function lagged(values: readonly number[], periods: number, combine: (current: number, earlier: number) => CellValue): CellValue[] | SpreadsheetError {
   if (!Number.isInteger(periods)) return NUM_ERROR;
   return values.map((current, index) => {
     const earlier = values[index - periods];
-    return earlier === undefined ? NA_ERROR : combine(current, earlier);
+    return earlier === undefined ? NA_ERROR : finiteCell(combine(current, earlier));
   });
 }
 

@@ -36,6 +36,12 @@ describe("DIFF and PCTCHANGE", () => {
     assert.deepEqual(spilledBeside("=DIFF(A1:A3,5)", SERIES), column(["#N/A", "#N/A", "#N/A"]));
   });
 
+  it("answer #NUM! for a change past the largest number, as Excel answers an overflow", () => {
+    assert.deepEqual(spilledBeside("=DIFF({-1E308,1E308})", [[""]]), [["#N/A", "#NUM!"]]);
+    assert.deepEqual(spilledBeside("=PCTCHANGE({1E-308,1E308})", [[""]]), [["#N/A", "#NUM!"]]);
+    assert.deepEqual(spilledBeside("=ROLLING({1E308,1E308},2,SUM,1)", [[""]]), [[1e308, "#NUM!"]]);
+  });
+
   it("refuse a fraction of a period, a blank or text in the series, and pass an error on", () => {
     assert.equal(formulaValue("=DIFF({1,2,3},0.5)"), "#NUM!");
     assert.equal(spilledBeside("=DIFF(A1:A3)", [[1], [""], [3]])[0]?.[0], "#VALUE!");
