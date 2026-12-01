@@ -44,6 +44,11 @@ describe("a union a call answers", () => {
     assert.equal(valueBelow(ROWS, "=SUM(IF(A1>5,(A1,B1),(A2,B2)))"), 22);
     assert.equal(valueBelow(ROWS, "=SUM(CHOOSE(2,A1,(A1,B1)))"), 11);
     assert.equal(valueBelow(ROWS, "=SUM(LET(x,(A1,B1),y,(A2,B2),IF(A1=1,y,x)))"), 22);
+    assert.equal(valueBelow(ROWS, "=SUM(IFS(FALSE,(A1,B1),TRUE,(A2,B2)))"), 22);
+    assert.equal(valueBelow(ROWS, "=SUM(SWITCH(2,1,(A1,B1),2,(A2,B2)))"), 22);
+    assert.equal(valueBelow(ROWS, "=SUM(SWITCH(9,1,(A1,B1),(A3,B3)))"), 33);
+    assert.equal(valueBelow(ROWS, "=SUM(LET(f,LAMBDA(x,x),f((A1,B1))))"), 11);
+    assert.equal(valueBelow(ROWS, "=SUM((IF(TRUE,(A1,B1),A2)))"), 11);
   });
 
   it("is not read when the call answers something else, fails, or is part of an expression", () => {
@@ -63,6 +68,17 @@ describe("a union a call answers", () => {
     assert.equal(unionAnsweredBy("LET(x,(A1,B1),x)", evaluate), "((A1,B1))");
     assert.equal(unionAnsweredBy("IF(TRUE,A1)", evaluate), null);
     assert.equal(unionAnsweredBy("SUM((A1,B1))", evaluate), null);
+  });
+
+  it("evaluates IFS conditions and SWITCH cases only up to the one that decides", () => {
+    const asked: string[] = [];
+    const evaluate = (text: string): boolean | number => {
+      asked.push(text);
+      return text === "c2" ? true : text === "k" ? 2 : text.startsWith("c") ? false : Number(text);
+    };
+    assert.equal(unionAnsweredBy("IFS(c1,A1,c2,(A1,B1),c3,A2)", evaluate), "(A1,B1)");
+    assert.equal(unionAnsweredBy("SWITCH(k,1,A1,2,(A1,B1),3,A2)", evaluate), "(A1,B1)");
+    assert.deepEqual(asked, ["c1", "c2", "k", "1", "2"]);
   });
 });
 

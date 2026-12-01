@@ -6,7 +6,7 @@
 
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
-import { unionPieces } from "./referenceAreas";
+import { isUnion, unionPieces } from "./referenceAreas";
 
 // Functions whose every argument is a list of values, so a union's areas read as separate arguments.
 const UNION_READERS = new Set([
@@ -112,7 +112,7 @@ function unionAt(
   if (close === -1 || !endsArgumentAt(blanked, close + 1)) return null;
   const written = formula.slice(index, close + 1);
   // A call is asked only when a union may be written inside it, so most calls cost nothing more.
-  const union = blanked[index] === "(" ? written : MAY_HOLD_UNION.test(written) ? answer(written) : null;
+  const union = isUnion(written) ? written : MAY_HOLD_UNION.test(written) ? answer(written) : null;
   const areas = union === null ? null : unionPieces(union);
   return areas !== null && areas.length > 1 ? { areas: areas.join(","), close } : null;
 }
