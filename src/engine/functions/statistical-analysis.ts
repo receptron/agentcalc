@@ -23,8 +23,9 @@ import {
   type NumericPairs,
   type RangeCondition,
 } from "./analysis-math";
+import { computeAverage } from "./statistical-math";
 import { holdsNumber, toScalarNumber } from "../numericCoercion";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
 const MAX_AGGREGATE_ARGS = 255;
@@ -108,7 +109,7 @@ const averageifsHandler: FunctionHandler = (args, context) => {
   const values = matchedValues(args, context);
   if (!Array.isArray(values)) return values;
   const numbers = values.filter(holdsNumber).map(toNumber);
-  return numbers.length > 0 ? numbers.reduce((sum, value) => sum + value, 0) / numbers.length : DIV_ZERO_ERROR;
+  return computeAverage(numbers);
 };
 
 /** MAXIFS / MINIFS: the extreme of the matched values that hold a number, or 0 when none do. */

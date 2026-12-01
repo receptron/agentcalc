@@ -6,9 +6,10 @@
 
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { toScalarNumber } from "../numericCoercion";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { sampleVariance } from "./statistical-math";
+import { computeAverage, sampleVariance } from "./statistical-math";
+import { overflowSafe } from "./overflowSafe";
 import { populationVariance } from "./analysis-math";
 import { collectArgumentValues, collectNumbersOrError, overNumbers } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
@@ -87,14 +88,19 @@ const overValuesCountingText =
     return firstError ?? rule(read.filter((value): value is number => typeof value === "number"));
   };
 
-const averageA = (values: number[]): CellValue => (values.length === 0 ? DIV_ZERO_ERROR : values.reduce((sum, value) => sum + value, 0) / values.length);
+const averageA = (values: number[]): CellValue => computeAverage(values);
 
 /** A spread over the values the A functions count, as its square root when `asDeviation`. */
 const spreadCountingText = (variance: (values: number[]) => number | SpreadsheetError, asDeviation: boolean): FunctionHandler =>
-  overValuesCountingText((values) => {
-    const spread = variance(values);
-    return asDeviation && typeof spread === "number" ? Math.sqrt(spread) : spread;
-  });
+  overValuesCountingText(
+    overflowSafe(
+      (values) => {
+        const spread = variance(values);
+        return asDeviation && typeof spread === "number" ? Math.sqrt(spread) : spread;
+      },
+      asDeviation ? 1 : 2,
+    ),
+  );
 
 interface DescriptiveFunction {
   name: string;

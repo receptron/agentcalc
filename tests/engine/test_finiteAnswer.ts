@@ -41,7 +41,7 @@ describe("finiteAnswer", () => {
 
 describe("a function answer in a cell", () => {
   it("is #NUM! where the arithmetic overflows", () => {
-    ["=SUM(1E308,1E308)", "=EXP(1000)", "=AVERAGE(1E308,1E308)", "=STDEV(1E308,-1E308)", "=SUMPRODUCT(1E200,1E200)"].forEach((formula) =>
+    ["=SUM(1E308,1E308)", "=EXP(1000)", "=VAR(1E200,-1E200)", "=PRODUCT(1E200,1E200)", "=SUMPRODUCT(1E200,1E200)"].forEach((formula) =>
       assert.equal(formulaValue(formula), "#NUM!", formula),
     );
   });
