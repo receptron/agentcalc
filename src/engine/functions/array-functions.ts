@@ -8,7 +8,7 @@
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { CALC_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
-import { allRead, booleanArg, numberArg, optionalCountArg, optionalNumberArg, optionalNumbersArg, tableArg, type Read } from "./table-args";
+import { allRead, booleanArg, numberArg, optionalCountArg, optionalNumberArg, optionalNumbersArg, placedTableArg, tableArg, type Read } from "./table-args";
 import {
   chooseColumns,
   filterTable,
@@ -96,7 +96,7 @@ const chooseHandler =
 const stackHandler =
   (stack: (tables: CellArray[]) => CellArray): FunctionHandler =>
   (args, context) =>
-    stack(args.map((_, index) => tableArg(args, context, index)));
+    stack(args.map((_, index) => placedTableArg(args, context, index)));
 
 /** TAKE / DROP(array, rows, [columns]). */
 const sliceHandler =
