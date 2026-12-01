@@ -20,9 +20,28 @@ const LEADING_IGNORE_CASE = /^\(\?i\)/;
  *  so `.` takes a whole character; a pattern only the older mode reads (`\-` outside a class) next. */
 export function compiledPattern(pattern: string, ignoreCase: boolean): RegExp | null {
   const inlineIgnoreCase = LEADING_IGNORE_CASE.test(pattern);
-  const source = pattern.replace(LEADING_IGNORE_CASE, "").replaceAll("(?P<", "(?<");
+  const source = withJavaScriptGroupNames(pattern.replace(LEADING_IGNORE_CASE, ""));
   const flags = `g${ignoreCase || inlineIgnoreCase ? "i" : ""}`;
   return regExpOrNull(source, `${flags}u`) ?? regExpOrNull(source, flags);
+}
+
+const PCRE_NAMED_GROUP = "(?P<";
+
+/** `pattern` with PCRE2's `(?P<name>` written as JavaScript's `(?<name>`: only where it opens a group,
+ *  not after a backslash or inside a character class. */
+function withJavaScriptGroupNames(pattern: string): string {
+  const pieces: string[] = [];
+  const state = { index: 0, inClass: false };
+  while (state.index < pattern.length) {
+    const char = pattern[state.index] ?? "";
+    const opensNamedGroup = !state.inClass && pattern.startsWith(PCRE_NAMED_GROUP, state.index);
+    const step = char === "\\" ? 2 : opensNamedGroup ? PCRE_NAMED_GROUP.length : 1;
+    pieces.push(opensNamedGroup ? "(?<" : pattern.slice(state.index, state.index + step));
+    if (char === "[" && !state.inClass) state.inClass = true;
+    else if (char === "]" && state.inClass) state.inClass = false;
+    state.index += step;
+  }
+  return pieces.join("");
 }
 
 function regExpOrNull(source: string, flags: string): RegExp | null {
@@ -83,8 +102,6 @@ function expanded(replacement: string, match: RegExpExecArray): string {
   });
 }
 
-/** A case_sensitivity or return_mode read as one of the values it takes, or #VALUE!. */
-export function modeOf(value: number, modes: readonly number[]): number | SpreadsheetError {
-  const mode = Math.trunc(value);
-  return modes.includes(mode) ? mode : VALUE_ERROR;
-}
+/** A case_sensitivity or return_mode read as one of the values it takes, or #VALUE! (a fraction too,
+ *  as TEXTBEFORE's match_mode is read). */
+export const modeOf = (value: number, modes: readonly number[]): number | SpreadsheetError => (modes.includes(value) ? value : VALUE_ERROR);

@@ -24,9 +24,15 @@ describe("REGEXTEST", () => {
   });
 
   it("gives #VALUE! for a pattern that is not one and a case_sensitivity other than 0 or 1, and an argument's error", () => {
-    ['=REGEXTEST("a","[")', '=REGEXTEST("a","a",2)', '=REGEXTEST("a","a++")', '=REGEXTEST("a","(?>a)")'].forEach((formula) =>
-      assert.equal(formulaValue(formula), "#VALUE!", formula),
-    );
+    [
+      '=REGEXTEST("a","[")',
+      '=REGEXTEST("a","a",2)',
+      '=REGEXTEST("A","a",0.5)',
+      '=REGEXTEST("A","a",1.5)',
+      '=REGEXEXTRACT("a","a",1.5)',
+      '=REGEXTEST("a","a++")',
+      '=REGEXTEST("a","(?>a)")',
+    ].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
     assert.equal(formulaValue('=REGEXTEST(1/0,"a")'), "#DIV/0!");
   });
 });
@@ -37,6 +43,12 @@ describe("REGEXEXTRACT", () => {
     assert.deepEqual(spilledBeside('=REGEXEXTRACT(A2,"[A-Z][a-z]+",1)', ROWS), [["Sonia"], ["Rees"], ["Tom"], ["Lee"]]);
     assert.deepEqual(spilledBeside('=REGEXEXTRACT(A2,"([A-Z][a-z]+) ([A-Z][a-z]+)",2)', ROWS), [["Sonia", "Rees"]]);
     assert.equal(valueBelow(ROWS, '=REGEXEXTRACT(A1,"(?P<digits>\\d+)")'), "123");
+  });
+
+  it("reads (?P< as a named group only where it opens one, not inside a class or after a backslash", () => {
+    assert.equal(formulaValue('=REGEXEXTRACT("P","[(?P<]")'), "P");
+    assert.equal(formulaValue('=REGEXEXTRACT("x(?P<y","\\(\\?P<")'), "(?P<");
+    assert.equal(formulaValue('=REGEXREPLACE("ab","(?P<first>a)","${first}!")'), "a!b");
   });
 
   it("gives #N/A when nothing matches or groups are asked of a pattern without any, #VALUE! for another return_mode", () => {
