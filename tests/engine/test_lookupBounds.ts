@@ -58,9 +58,10 @@ describe("VLOOKUP column bounds", () => {
     assert.equal(table('=VLOOKUP("a",A1:B2,9,FALSE)'), "#REF!");
   });
 
-  it("is #REF! for a zero or negative column index", () => {
-    assert.equal(table('=VLOOKUP("a",A1:B2,0,FALSE)'), "#REF!");
-    assert.equal(table('=VLOOKUP("a",A1:B2,-1,FALSE)'), "#REF!");
+  // Microsoft's VLOOKUP page: an index less than 1 is #VALUE!, past the table #REF! (#372).
+  it("is #VALUE! for a zero or negative column index", () => {
+    assert.equal(table('=VLOOKUP("a",A1:B2,0,FALSE)'), "#VALUE!");
+    assert.equal(table('=VLOOKUP("a",A1:B2,-1,FALSE)'), "#VALUE!");
   });
 
   it("still returns the value for an in-range column", () => {
@@ -81,9 +82,9 @@ describe("an out-of-range index outranks a missing key", () => {
     assert.equal(table('=VLOOKUP("zz",A1:B2,9,FALSE)'), "#REF!");
   });
 
-  it("is #REF! for VLOOKUP with a missing key and a zero or negative index", () => {
-    assert.equal(table('=VLOOKUP("zz",A1:B2,0,FALSE)'), "#REF!");
-    assert.equal(table('=VLOOKUP("zz",A1:B2,-1,FALSE)'), "#REF!");
+  it("is #VALUE! for VLOOKUP with a missing key and a zero or negative index", () => {
+    assert.equal(table('=VLOOKUP("zz",A1:B2,0,FALSE)'), "#VALUE!");
+    assert.equal(table('=VLOOKUP("zz",A1:B2,-1,FALSE)'), "#VALUE!");
   });
 
   it("is #REF! for HLOOKUP with a missing key and an index past the table", () => {
@@ -107,16 +108,16 @@ const oneColumn = (formula: string): unknown => {
 };
 
 describe("single-line tables still reject index 0", () => {
-  it("is #REF! for VLOOKUP with index 0 on a single-column table", () => {
-    assert.equal(oneColumn('=VLOOKUP("a",A1:A2,0,FALSE)'), "#REF!");
+  it("is #VALUE! for VLOOKUP with index 0 on a single-column table", () => {
+    assert.equal(oneColumn('=VLOOKUP("a",A1:A2,0,FALSE)'), "#VALUE!");
   });
 
   it("still returns the key column for index 1", () => {
     assert.equal(oneColumn('=VLOOKUP("b",A1:A2,1,FALSE)'), "b");
   });
 
-  it("is #REF! when the key is missing too, not #N/A", () => {
-    assert.equal(oneColumn('=VLOOKUP("zz",A1:A2,0,FALSE)'), "#REF!");
+  it("is #VALUE! when the key is missing too, not #N/A", () => {
+    assert.equal(oneColumn('=VLOOKUP("zz",A1:A2,0,FALSE)'), "#VALUE!");
   });
 
   it("still reports #N/A for a missing key with a valid index", () => {
