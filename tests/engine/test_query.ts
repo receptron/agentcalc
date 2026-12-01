@@ -224,6 +224,17 @@ describe("QUERY", () => {
     ]);
   });
 
+  it("groups select * when every column is grouped", () => {
+    assert.deepEqual(answer('=QUERY(A1:B6,"select * group by B, A",1)'), [
+      ["Region", "Rep"],
+      ["East", "Ann"],
+      ["North", "Ann"],
+      ["West", "Ann"],
+      ["West", "Bob"],
+      ["east", "Cy"],
+    ]);
+  });
+
   it("pivots: a column per value (per aggregate, then value), blank where a group has none", () => {
     assert.deepEqual(answer('=QUERY(A1:C6,"select B, sum(C) group by B pivot A")'), [
       ["Rep", "East", "North", "West", "east"],

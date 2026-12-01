@@ -91,7 +91,6 @@ function groupsOf(rows: QueryValue[][], keyColumns: number[]): Group[] {
 
 /** Fails for a grouped query Google's language would refuse. */
 function checkGrouping(query: ParsedQuery, items: SelectItem[]): void {
-  if (query.select === "all") failQuery("select * cannot group");
   if (query.pivot.length > 1) failQuery("one pivot column is supported");
   const columns = items.filter((item) => item.kind === "column").map((item) => item.id);
   if (!columns.every((id) => query.groupBy.includes(id))) failQuery("a selected column must be grouped");
