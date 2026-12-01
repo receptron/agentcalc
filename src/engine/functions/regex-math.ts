@@ -1,7 +1,8 @@
 /**
  * The rules of REGEXTEST, REGEXEXTRACT and REGEXREPLACE. Excel reads PCRE2 patterns; these run on
- * JavaScript's RegExp, with PCRE2's leading `(?i)` and `(?P<name>…)` written into it. What JavaScript
- * does not know (possessive quantifiers, atomic groups, `\A`, `\Z`) is an invalid pattern, #VALUE!.
+ * JavaScript's RegExp in Unicode mode, with PCRE2's leading `(?i)`, `(?P<name>…)`, `\A`, `\z`, `\Z`,
+ * `\x{…}` and escaped symbols written into it. What JavaScript does not know (possessive quantifiers,
+ * atomic groups) is an invalid pattern, #VALUE!.
  */
 
 import { NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -16,40 +17,50 @@ export const FIRST_MATCH_GROUPS = 2;
 
 const LEADING_IGNORE_CASE = /^\(\?i\)/;
 
-/** `pattern` as a RegExp that finds every match, or null when it is not a pattern. Unicode mode first,
- *  so `.` takes a whole character; a pattern only the older mode reads (`\-` outside a class) next. */
+/** `pattern` as a RegExp that finds every match, or null when it is not a pattern. Unicode mode, so
+ *  `.` takes a whole character and an escape JavaScript does not know is refused, not read literally. */
 export function compiledPattern(pattern: string, ignoreCase: boolean): RegExp | null {
   const inlineIgnoreCase = LEADING_IGNORE_CASE.test(pattern);
-  const source = withJavaScriptGroupNames(pattern.replace(LEADING_IGNORE_CASE, ""));
-  const flags = `g${ignoreCase || inlineIgnoreCase ? "i" : ""}`;
-  return regExpOrNull(source, `${flags}u`) ?? regExpOrNull(source, flags);
+  const source = withJavaScriptSyntax(pattern.replace(LEADING_IGNORE_CASE, ""));
+  try {
+    return new RegExp(source, `gu${ignoreCase || inlineIgnoreCase ? "i" : ""}`);
+  } catch {
+    return null;
+  }
 }
 
 const PCRE_NAMED_GROUP = "(?P<";
+const HEX = 16;
+// PCRE2 anchors JavaScript writes another way: \A the start, \z the end, \Z the end or before a final newline.
+const ANCHORS: Record<string, string> = { A: "^", z: "$", Z: "(?=\\n?$)" };
 
-/** `pattern` with PCRE2's `(?P<name>` written as JavaScript's `(?<name>`: only where it opens a group,
- *  not after a backslash or inside a character class. */
-function withJavaScriptGroupNames(pattern: string): string {
+/** What the escape `\` + `char` is in JavaScript: a PCRE2 anchor outside a class, `\x{…}` as `\u{…}`,
+ *  and an escaped symbol as its code point (PCRE2 reads `\-` or `\"` anywhere; Unicode mode does not). */
+function escapeFor(char: string, inClass: boolean, next: string): string {
+  const anchor = inClass ? undefined : ANCHORS[char];
+  if (anchor !== undefined) return anchor;
+  if (char === "x") return next === "{" ? "\\u" : "\\x";
+  if (/[\p{L}\p{N}]/u.test(char)) return `\\${char}`;
+  return `\\u{${(char.codePointAt(0) ?? 0).toString(HEX)}}`;
+}
+
+/** `pattern` written in JavaScript's syntax: escapes through `escapeFor`, and PCRE2's `(?P<name>` as
+ *  `(?<name>` where it opens a group, not inside a character class. */
+function withJavaScriptSyntax(pattern: string): string {
   const pieces: string[] = [];
   const state = { index: 0, inClass: false };
   while (state.index < pattern.length) {
     const char = pattern[state.index] ?? "";
+    const following = pattern.codePointAt(state.index + 1);
+    const escaped = char === "\\" && following !== undefined ? String.fromCodePoint(following) : "";
     const opensNamedGroup = !state.inClass && pattern.startsWith(PCRE_NAMED_GROUP, state.index);
-    const step = char === "\\" ? 2 : opensNamedGroup ? PCRE_NAMED_GROUP.length : 1;
-    pieces.push(opensNamedGroup ? "(?<" : pattern.slice(state.index, state.index + step));
+    if (escaped) pieces.push(escapeFor(escaped, state.inClass, pattern[state.index + 2] ?? ""));
+    else pieces.push(opensNamedGroup ? "(?<" : char);
     if (char === "[" && !state.inClass) state.inClass = true;
     else if (char === "]" && state.inClass) state.inClass = false;
-    state.index += step;
+    state.index += escaped ? 1 + escaped.length : opensNamedGroup ? PCRE_NAMED_GROUP.length : 1;
   }
   return pieces.join("");
-}
-
-function regExpOrNull(source: string, flags: string): RegExp | null {
-  try {
-    return new RegExp(source, flags);
-  } catch {
-    return null;
-  }
 }
 
 const matchesOf = (text: string, pattern: RegExp): RegExpExecArray[] => [...text.matchAll(pattern)];

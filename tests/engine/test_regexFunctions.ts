@@ -45,6 +45,17 @@ describe("REGEXEXTRACT", () => {
     assert.equal(valueBelow(ROWS, '=REGEXEXTRACT(A1,"(?P<digits>\\d+)")'), "123");
   });
 
+  it("reads PCRE2's anchors, hex escapes and escaped symbols, and refuses an unknown escape", () => {
+    assert.equal(formulaValue('=REGEXTEST("ba","\\Aa")'), false);
+    assert.equal(formulaValue('=REGEXTEST("ab","\\Aa")'), true);
+    assert.equal(formulaValue('=REGEXTEST("ab"&CHAR(10),"b\\Z")'), true);
+    assert.equal(formulaValue('=REGEXTEST("ab"&CHAR(10),"b\\z")'), false);
+    assert.equal(formulaValue('=REGEXEXTRACT("A","\\x{41}")'), "A");
+    assert.equal(formulaValue('=REGEXEXTRACT("a-1","\\-\\d")'), "-1");
+    assert.equal(formulaValue('=REGEXEXTRACT("x\\y","\\\\")'), "\\");
+    ['=REGEXTEST("q","\\q")', '=REGEXTEST("A","[\\A]")', '=REGEXTEST("a","a\\")'].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
+  });
+
   it("reads (?P< as a named group only where it opens one, not inside a class or after a backslash", () => {
     assert.equal(formulaValue('=REGEXEXTRACT("P","[(?P<]")'), "P");
     assert.equal(formulaValue('=REGEXEXTRACT("x(?P<y","\\(\\?P<")'), "(?P<");
