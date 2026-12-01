@@ -1,7 +1,8 @@
 /**
  * The rules of DIFF, PCTCHANGE and ROLLING, as pandas' `diff`, `pct_change` and `rolling` compute them.
  * A point with no earlier point at its distance, or a window with fewer points than asked, is #N/A,
- * where pandas writes NaN.
+ * where pandas writes NaN. A change from 0 is #DIV/0!, as 0 divided anywhere is, even where pandas
+ * writes NaN (from 0 to 0).
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -21,7 +22,7 @@ export const difference = (values: readonly number[], periods: number): CellValu
   lagged(values, periods, (current, earlier) => current - earlier);
 
 /** pandas `pct_change(periods)`: each point's change from the one `periods` before it, as a fraction.
- *  From 0 the change is #DIV/0! (pandas writes inf, or NaN from 0 to 0). */
+ *  From 0 the change is #DIV/0!, 0 to 0 included (pandas writes inf, or NaN from 0 to 0). */
 export const percentChange = (values: readonly number[], periods: number): CellValue[] | SpreadsheetError =>
   lagged(values, periods, (current, earlier) => (earlier === 0 ? DIV_ZERO_ERROR : current / earlier - 1));
 

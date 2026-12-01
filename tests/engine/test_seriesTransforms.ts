@@ -27,6 +27,7 @@ describe("DIFF and PCTCHANGE", () => {
     assert.deepEqual(spilledBeside("=DIFF(A1:A6,2)", SERIES), column(["#N/A", "#N/A", 5, 7, -6, -5]));
     assert.deepEqual(spilledBeside("=DIFF(A1:A6,-1)", SERIES), column([-2, -3, -4, 10, -5, "#N/A"]));
     assert.deepEqual(spilledBeside("=DIFF(A1:A6,0)", SERIES), column([0, 0, 0, 0, 0, 0]));
+    assert.deepEqual(spilledBeside("=PCTCHANGE(A1:A3)", [[0], [0], [5]]), column(["#N/A", "#DIV/0!", "#DIV/0!"]));
     close(spilledBeside("=PCTCHANGE(A1:A6)", SERIES), column(["#N/A", 2, 1, 0.666666666666667, -1, "#DIV/0!"]));
   });
 
