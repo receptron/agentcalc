@@ -69,6 +69,20 @@ const GENERATED_CASES = 150;
 const LEAST_TAIL_EXPONENT = 2;
 const LARGEST_EXPONENT = 308;
 const NORMAL_TOLERANCE = 1e-12;
+const LARGEST_MODERATE_T = 8;
+const LEAST_LARGE_DF_EXPONENT = 8;
+const EXPANSION_TOLERANCE = 1e-10;
+const SQRT_2PI = Math.sqrt(2 * Math.PI);
+
+/** P(T > t) by the t tail's asymptotic expansion in 1/ν up to 1/ν², around the normal tail Q(t) (read
+ *  as NORM.S.DIST at −t, which does not cancel the way 1 − Φ(t) does): Q(t) + φ(t)·((t³ + t)/4ν + (5t⁷ + 16t⁵ + 3t³ − 3t)/96ν²). */
+function expandedUpperTail(t: number, df: number): number {
+  const normalTail = Number(formulaValue(`=NORM.S.DIST(${-t},TRUE)`));
+  const density = Math.exp(-0.5 * t * t) / SQRT_2PI;
+  const first = (t ** 3 + t) / (4 * df);
+  const second = (5 * t ** 7 + 16 * t ** 5 + 3 * t ** 3 - 3 * t) / (96 * df * df);
+  return normalTail + density * (first + second);
+}
 const SCALES = [1e300, 1e305, 1e307, 1.5e308];
 const SMALL_VALUES = ["-1", "-0.5", "0", "0.25", "0.75", "1"];
 
@@ -86,16 +100,16 @@ describe(`tails and scale (seed ${baseSeed})`, () => {
     });
   });
 
-  it("the t distribution with a df near the largest number is the normal", () => {
+  it("the t distribution with a df from 1E8 up is its asymptotic expansion", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CASES }).forEach(() => {
-      const t = (random() * 2 - 1) * 8;
-      const df = largeMagnitude(random);
-      const student = formulaValue(`=T.DIST(${t},${df},TRUE)`);
-      const normal = formulaValue(`=NORM.S.DIST(${t},TRUE)`);
+      const t = (random() * 2 - 1) * LARGEST_MODERATE_T;
+      const df = 10 ** (LEAST_LARGE_DF_EXPONENT + random() * (LARGEST_EXPONENT - LEAST_LARGE_DF_EXPONENT));
+      const student = formulaValue(`=T.DIST.RT(${t},${df})`);
+      const expected = expandedUpperTail(t, df);
       assert.ok(
-        typeof student === "number" && typeof normal === "number" && Math.abs(student - normal) < NORMAL_TOLERANCE + 1 / df,
-        `seed ${baseSeed}: t ${t}, df ${df}`,
+        typeof student === "number" && Math.abs(student - expected) <= EXPANSION_TOLERANCE * expected,
+        `seed ${baseSeed}: t ${t}, df ${df}: ${String(student)} vs ${expected}`,
       );
     });
   });
