@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { takesArgumentCount } from "../../src/engine/functionArity.ts";
+import { bareName } from "../../src/engine/nameBinding.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const spilled = (formula: string) => spilledBeside(formula, [[""]]);
@@ -68,6 +69,7 @@ describe("a function's name as the function argument", () => {
       "=MAKEARRAY(2,2,ABS)",
       "=MAP({1,2},NOPE)",
       "=MAP({1,2},A1)",
+      "=MAP({1,2},(SUM)",
     ].forEach((formula) => assert.deepEqual(spilled(formula), VALUE, formula));
   });
 });
@@ -90,5 +92,13 @@ describe("every registered function", () => {
       const two = takesArgumentCount(definition, 2) ? spilled(`=MAKEARRAY(2,2,LAMBDA(x,y,${name}(x,y)))`) : VALUE;
       assert.deepEqual(spilled(`=MAKEARRAY(2,2,${name})`), two, `${name} with two arguments`);
     });
+  });
+});
+
+describe("bareName", () => {
+  it("is the name alone or in one pair of brackets, and null for anything else", () => {
+    assert.equal(bareName("SUM"), "SUM");
+    assert.equal(bareName(" ( sum ) "), "sum");
+    ["(SUM", "SUM)", "((SUM))", "SUM(1)", "A1:A2", "", "1"].forEach((text) => assert.equal(bareName(text), null, text));
   });
 });

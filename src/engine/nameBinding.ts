@@ -136,10 +136,13 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
 }
 
 /** A bare name, bracketed or not (`SUM`, `(SUM)`): what a name bound to a function's name is written as. */
-const BARE_NAME = /^\(?\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)?$/;
+const BARE_NAME = /^(?:\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)|([A-Za-z_][A-Za-z0-9_.]*))$/;
 
 /** The name `text` is when it is nothing but one (`(SUM)` is `SUM`), or null. */
-export const bareName = (text: string): string | null => BARE_NAME.exec(text.trim())?.[1] ?? null;
+export const bareName = (text: string): string | null => {
+  const match = BARE_NAME.exec(text.trim());
+  return match?.[1] ?? match?.[2] ?? null;
+};
 
 /** A use of `identifier` with `binding` written in: the bound text, the name a bound function's name is called
  *  by (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`), or the identifier as it was. */
