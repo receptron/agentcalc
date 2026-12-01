@@ -12,6 +12,7 @@ import { isSwitchMatch, switchCases, type SwitchCases } from "./functions/choose
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isUnion } from "./referenceAreas";
+import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
 import { isCellArray } from "./cellArray";
@@ -33,19 +34,33 @@ function callParts(text: string): { name: string; args: string[] } | null {
   return { name: (match[1] ?? "").toUpperCase(), args: parseFunctionArgs(call.slice(open + 1, -1)) };
 }
 
-/** What a LET name stands for while its calculation is read: a LAMBDA, so a call of it is inlined, or the text written. */
-const bindingOf = (name: string, written: string): Binding => {
-  const lambda = parseLambda(written);
-  return lambda ? { name, lambda } : { name, text: `(${written})` };
-};
+/** A number or logical value written as a formula reads it; null for anything else (text, an error, a table). */
+function writtenValue(value: FormulaValue): string | null {
+  if (typeof value === "number") return Number.isFinite(value) ? `(${String(value)})` : null;
+  return typeof value === "boolean" ? (value ? "TRUE" : "FALSE") : null;
+}
 
-/** LET's calculation with each name written in as the text it is bound to, or null for a malformed LET. */
-function letCalculation(args: string[]): string | null {
+/** What a LET name stands for while its calculation is read, or null when it cannot be written: a
+ *  LAMBDA, inlined where called; a reference or union as written; any other value evaluated once and
+ *  written as its number or logical value, so `LET(x,RAND(),x=x)` reads one draw, as LET does. */
+function bindingOf(name: string, written: string, evaluate: Evaluate): Binding | null {
+  const lambda = parseLambda(written);
+  if (lambda) return { name, lambda };
+  if (isSoleReference(written) || isUnion(written)) return { name, text: `(${written.trim()})` };
+  const value = writtenValue(evaluate(written));
+  return value === null ? null : { name, text: value };
+}
+
+/** LET's calculation with each name written in, or null for a malformed LET or a value that cannot be written. */
+function letCalculation(args: string[], evaluate: Evaluate): string | null {
   if (args.length < 3 || args.length % 2 === 0) return null;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index] ?? "", written: args[2 * index + 1] ?? "" }));
   if (!pairs.every(({ name }) => isValidName(name))) return null;
-  const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => [...bound, bindingOf(name, substituteNames(written, bound))], []);
-  return substituteNames(args.at(-1) ?? "", bindings);
+  const bindings = pairs.reduce<Binding[] | null>((bound, { name, written }) => {
+    const binding = bound === null ? null : bindingOf(name, substituteNames(written, bound), evaluate);
+    return bound === null || binding === null ? null : [...bound, binding];
+  }, []);
+  return bindings === null ? null : substituteNames(args.at(-1) ?? "", bindings);
 }
 
 /** IF's branch its condition chooses (null when that branch is left out, or the condition fails). */
@@ -91,7 +106,7 @@ function switchResult(args: string[], evaluate: Evaluate): string | null {
 }
 
 const CHOOSERS: Record<string, (args: string[], evaluate: Evaluate) => string | null> = {
-  LET: (args) => letCalculation(args),
+  LET: letCalculation,
   IF: ifBranch,
   IFS: ifsValue,
   CHOOSE: (args, evaluate) => (args.length > 1 ? chooseValue(args, evaluate) : null),
