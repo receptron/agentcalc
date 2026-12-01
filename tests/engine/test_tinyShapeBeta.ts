@@ -48,7 +48,8 @@ describe("BETA.DIST with a tiny second shape", () => {
   it("leaves a shape that is not tiny, or an x outside the tail, to the usual evaluation", () => {
     assert.equal(tinyShapeTail(0.1, Math.log(0.1), 2, 0.5, true), null);
     assert.equal(tinyShapeTail(0.6, Math.log(0.6), 1, 1e-12, true), null);
-    assert.equal(tinyShapeTail(0.1, Math.log(0.1), 20, 1e-12, true), null);
+    assert.equal(tinyShapeTail(0.1, Math.log(0.1), 20, 1e-12, false), null);
+    assert.equal(tinyShapeTail(0.1, Math.log(0.1), 90, 1e-12, true), null);
   });
 });
 
@@ -78,5 +79,7 @@ describe("the small-x side", () => {
 describe("past the turning point of the usual evaluation", () => {
   it("takes the expansion for a large first shape, where the continued fraction is slow", () => {
     closeTo(betaBelow(1e-7, 1e7, 1e-12), 2.1938393439574414e-13, 1e-12, "a = 1e7");
+    closeTo(betaBelow(1e-12, 1e12, 1e-12), 2.1938393439574474e-13, 1e-12, "a·y = 1");
+    closeTo(betaBelow(5e-12, 1e12, 1e-12), 1.148295591264534e-15, 1e-11, "a·y = 5");
   });
 });

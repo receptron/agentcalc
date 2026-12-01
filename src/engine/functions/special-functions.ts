@@ -105,12 +105,14 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (logComplement === -Infinity) return 1;
   const x = Math.exp(logX);
   const complement = Math.exp(logComplement);
-  const tail = tinyShapeTail(complement, logComplement, a, b, x >= (a + 1) / (a + b + 2));
-  if (tail !== null) return tail;
   // 1 − (the series) cancels as the answer shrinks; the reach bounds the digits it can lose.
-  if (Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
+  const bySeries = Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH;
+  const belowTurn = x < (a + 1) / (a + b + 2);
+  const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
+  if (tail !== null) return tail;
+  if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
   const front = Math.exp(a * logX + b * logComplement - logBeta(a, b));
-  if (x < (a + 1) / (a + b + 2)) return (front * betaContinuedFraction(x, a, b)) / a;
+  if (belowTurn) return (front * betaContinuedFraction(x, a, b)) / a;
   return 1 - (front * betaContinuedFraction(complement, b, a)) / b;
 }
 

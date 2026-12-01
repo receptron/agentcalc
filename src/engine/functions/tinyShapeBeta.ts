@@ -5,7 +5,7 @@
  *   A = ln y + γ + ψ(a) + P₁,   B = ψ′(a)/2 − ζ(2)/2 − P₂ − P₁²/2,
  *   Pₖ = Σₙ₌₁ (1 − a)ₙ yⁿ / (n! nᵏ),
  * from ln I_y(b, a) = b ln y − ln(b B(b, a)) + ln(1 + b Σ (1 − a)ₙ yⁿ / (n! (n + b))). Nothing cancels
- * while a·y ≤ 1 (TOMS 708's condition for its first-order form, `apser`).
+ * while a·y stays small (TOMS 708 asks a·y ≤ 1 for its first-order form, `apser`; `SPAN` below).
  */
 
 const EULER_GAMMA = 0.5772156649015329;
@@ -25,6 +25,10 @@ const DIGAMMA_TERMS = [1 / 12, -1 / 120, 1 / 252, -1 / 240, 1 / 132, -691 / 3276
 // B₂ₖ, the terms of ψ′(x) − (1/x + 1/(2x²)), in odd powers of 1/x.
 const TRIGAMMA_TERMS = [1 / 6, -1 / 30, 1 / 42, -1 / 30, 5 / 66, -691 / 2730, 7 / 6];
 const HALF = 0.5;
+// The largest a·y taken where the usual evaluation cancels; elsewhere it is 1, TOMS 708's bound. P₁'s terms
+// grow to about e^(a·y) before they fall, so digits go as a·y grows, but up to here the expansion was
+// measured (against mpmath) to stay ahead of the cancelling subtraction.
+const SPAN = 8;
 
 /** Σ terms[k] / x^(2k + 2), by Horner's rule in 1/x². */
 const evenPowerSeries = (terms: number[], x: number): number => {
@@ -61,8 +65,8 @@ function powerSums(a: number, y: number): { first: number; second: number } {
 /** I_x(a, b) for a tiny b, with y = 1 − x, or null outside the expansion's reach: the wider reach where
  *  the usual evaluation is 1 − I_y(b, a) and cancels (`cancels`), the narrow one elsewhere. */
 export function tinyShapeTail(y: number, logY: number, a: number, b: number, cancels: boolean): number | null {
-  const reach = cancels ? TINY_SHAPE_REACH : FAR_SIDE_REACH;
-  if (b > reach || a * y > 1 || y > HALF) return null;
+  const [reach, span] = cancels ? [TINY_SHAPE_REACH, SPAN] : [FAR_SIDE_REACH, 1];
+  if (b > reach || a * y > span || y > HALF) return null;
   const { first, second } = powerSums(a, y);
   const linear = logY + EULER_GAMMA + digamma(a) + first;
   const quadratic = trigamma(a) / 2 - ZETA_2 / 2 - second - (first * first) / 2;
