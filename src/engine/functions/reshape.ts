@@ -12,7 +12,7 @@ import { indexToColumn } from "../parser";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
-import { booleanArg, numberArg, optionalCountArg, optionalNumberArg, padArg, tableArg } from "./table-args";
+import { booleanArg, numberArg, optionalCountArg, optionalNumberArg, padArg, placedTableArg, tableArg } from "./table-args";
 
 const LOOKUP = "Lookup & Reference";
 const KEEP_ALL = 0;
@@ -60,7 +60,7 @@ const expandHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(rows)) return rows;
   const columns = optionalCountArg(args, context, 2);
   if (isSpreadsheetErrorValue(columns)) return columns;
-  return expandTable(tableArg(args, context, 0), rows, columns, padArg(args, context, 3));
+  return expandTable(placedTableArg(args, context, 0), rows, columns, padArg(args, context, 3));
 };
 
 const DEFINITIONS: { name: string; handler: FunctionHandler; minArgs: number; maxArgs: number; description: string; examples: string[] }[] = [
