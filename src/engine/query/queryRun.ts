@@ -110,14 +110,14 @@ function distinctValues(rows: QueryValue[][], col: number): QueryValue[] {
 }
 
 /** The columns of a grouped answer: each selected item, or with a pivot the grouped columns and then,
- *  for each pivot value, each aggregate. */
+ *  for each aggregate, a column per pivot value (Google's order). */
 function groupedColumns(query: ParsedQuery, table: TypedTable, items: SelectItem[], rows: QueryValue[][]): AnswerColumn[] {
   const [pivotId] = query.pivot;
   if (pivotId === undefined) return items.map((item) => ({ item }));
   const aggregates = items.filter((item) => item.kind === "aggregate");
   const pivots = distinctValues(rows, columnIndex(table, pivotId));
   const grouped = items.filter((item) => item.kind === "column").map((item): AnswerColumn => ({ item }));
-  return [...grouped, ...pivots.flatMap((value) => aggregates.map((item): AnswerColumn => ({ item, pivot: { value, aggregates: aggregates.length } })))];
+  return [...grouped, ...aggregates.flatMap((item) => pivots.map((value): AnswerColumn => ({ item, pivot: { value, aggregates: aggregates.length } })))];
 }
 
 /** A group's value for an answer column: its key, or an aggregate over its rows (those with the
@@ -155,7 +155,7 @@ function ordered(records: AnswerRecord[], orderBy: ParsedQuery["orderBy"]): Answ
 }
 
 /** The header of an answer column: its label, else the column's header, `sum Header` for an
- *  aggregate; for a pivot, the pivot value, followed by that when there are several aggregates. */
+ *  aggregate; for a pivot, the pivot value, followed by that when there are several aggregates or a label. */
 function headerOf(query: ParsedQuery, table: TypedTable, column: AnswerColumn): string {
   const { item } = column;
   const label = query.labels.find((entry) => sameItem(entry.item, item))?.text;
@@ -163,7 +163,7 @@ function headerOf(query: ParsedQuery, table: TypedTable, column: AnswerColumn): 
   const named = label ?? (item.kind === "aggregate" ? `${item.name} ${own}`.trim() : own);
   if (!column.pivot) return named;
   const value = column.pivot.value === null ? "" : String(column.pivot.value);
-  return column.pivot.aggregates === 1 ? value : `${value} ${named}`.trim();
+  return column.pivot.aggregates === 1 && label === undefined ? value : `${value} ${named}`.trim();
 }
 
 /** Every item a query names is a column of the data, of a type its use allows. */

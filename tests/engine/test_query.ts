@@ -215,7 +215,7 @@ describe("QUERY", () => {
     ]);
   });
 
-  it("pivots: a column per value, blank where a group has none", () => {
+  it("pivots: a column per value (per aggregate, then value), blank where a group has none", () => {
     assert.deepEqual(answer('=QUERY(A1:C6,"select B, sum(C) group by B pivot A")'), [
       ["Rep", "East", "North", "West", "east"],
       ["Ann", 10, 7, 1, ""],
@@ -223,9 +223,10 @@ describe("QUERY", () => {
       ["Cy", "", "", "", 5],
     ]);
     assert.deepEqual(answer('=QUERY(A1:C6,"select sum(C), count(C) pivot B")'), [
-      ["Ann sum Sales", "Ann count Sales", "Bob sum Sales", "Bob count Sales", "Cy sum Sales", "Cy count Sales"],
-      [18, 3, 20, 1, 5, 1],
+      ["Ann sum Sales", "Bob sum Sales", "Cy sum Sales", "Ann count Sales", "Bob count Sales", "Cy count Sales"],
+      [18, 20, 5, 3, 1, 1],
     ]);
+    assert.deepEqual(answer("=QUERY(A1:C6,\"select sum(C) pivot B label sum(C) 'Total'\")")[0], ["Ann Total", "Bob Total", "Cy Total"]);
   });
 
   it("orders, skips and limits; labels the header", () => {
