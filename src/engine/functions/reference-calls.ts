@@ -2,12 +2,14 @@
  * OFFSET and INDIRECT. Their calls are replaced by the reference they name before a formula is
  * evaluated (referenceCalls.ts), so these handlers answer only when a call reaches one directly:
  * with the cells of that reference. Registered so the names are known and a formula holding one is
- * read as one that may spill.
+ * read as one that may spill. AREAS counts the areas of a reference, an OFFSET or INDIRECT call's
+ * included.
  */
 
-import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import { resolvedCall } from "../referenceCalls";
+import { areaCount } from "../referenceAreas";
 import type { FormulaValue } from "../types";
 
 /** The cells a resolved reference names, or the error it resolved to. */
@@ -40,5 +42,33 @@ functionRegistry.register({
   maxArgs: 2,
   description: "Returns the reference written in a text, in A1 or R1C1 style",
   examples: ['INDIRECT("B2")', 'SUM(INDIRECT("A1:A" & B1))'],
+  category: "Lookup & Reference",
+});
+
+const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT)\s*\((.*)\)\s*$/is;
+
+/** The reference an OFFSET or INDIRECT argument names, where it is one left unresolved (inside an IF). */
+function namedReference(arg: string, context: FunctionContext): string {
+  const [, name, argumentText] = REFERENCE_CALL.exec(arg) ?? [];
+  return name !== undefined && argumentText !== undefined ? resolvedCall(name, argumentText, context) : arg;
+}
+
+/** AREAS(reference): its number of areas; an error the argument is, or #VALUE! for no reference. */
+const areasHandler: FunctionHandler = (args, context) => {
+  const reference = namedReference(requiredArg(context, args, 0), context);
+  if (isSpreadsheetError(reference)) return spreadsheetError(reference);
+  const count = areaCount(reference);
+  if (count !== null) return count;
+  const value = context.evaluateFormula(reference);
+  return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
+};
+
+functionRegistry.register({
+  name: "AREAS",
+  handler: areasHandler,
+  minArgs: 1,
+  maxArgs: 1,
+  description: "Returns the number of areas in a reference: 1 for a cell or range, the pieces of a union such as (A1:B2,C3)",
+  examples: ["AREAS(A1:B5)", "AREAS((A1:B2,C3,D4:E5))"],
   category: "Lookup & Reference",
 });

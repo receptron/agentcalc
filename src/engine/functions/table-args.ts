@@ -6,9 +6,10 @@
 import { flagArgument, answersTable, requiredArg, type FunctionContext } from "../registry";
 import { rowsOfRange } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
+import { isFormulaError } from "../formulaError";
 import { isSoleRangeReference } from "../spillCandidate";
-import type { CellArray } from "../types";
+import type { CellArray, CellValue } from "../types";
 
 export type Read<T> = T | SpreadsheetError;
 
@@ -31,6 +32,15 @@ export const numberArg = (args: string[], context: FunctionContext, index: numbe
 export const optionalNumberArg = (args: string[], context: FunctionContext, index: number, fallback: number): Read<number> =>
   isLeftOut(args, index) ? fallback : numberArg(args, context, index);
 
+/** Numbers that may be left out (`[fallback]` then): one value, or each cell of a range or array in order. */
+export function optionalNumbersArg(args: string[], context: FunctionContext, index: number, fallback: number): Read<number[]> {
+  if (isLeftOut(args, index)) return [fallback];
+  const arg = requiredArg(context, args, index);
+  if (answersTable(arg) || isSoleRangeReference(arg)) return allRead(tableArg(args, context, index).flat().map(toScalarNumber));
+  const one = numberArg(args, context, index);
+  return isSpreadsheetErrorValue(one) ? one : [one];
+}
+
 /** A count that may be left out (TAKE's and DROP's): undefined then. */
 export const optionalCountArg = (args: string[], context: FunctionContext, index: number): Read<number> | undefined =>
   isLeftOut(args, index) ? undefined : numberArg(args, context, index);
@@ -44,4 +54,16 @@ export function booleanArg(args: string[], context: FunctionContext, index: numb
 export function allRead<T>(values: Read<T>[]): T[] | SpreadsheetError {
   const failed = values.find((value): value is SpreadsheetError => isSpreadsheetErrorValue(value));
   return failed ?? values.filter((value): value is T => !isSpreadsheetErrorValue(value));
+}
+
+/** The pad_with argument at `index`, #N/A when it is left out. A calculation that fails pads with
+ *  its error, as an error value does, rather than failing the whole table. */
+export function padArg(args: string[], context: FunctionContext, index: number): CellValue {
+  if ((args[index]?.trim() ?? "") === "") return NA_ERROR;
+  try {
+    return context.evaluateFormula(requiredArg(context, args, index));
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
 }

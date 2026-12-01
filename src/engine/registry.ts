@@ -9,6 +9,7 @@ import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
 import { holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
 import { parseDate } from "./date-parser";
+import { compareText } from "./textCollation";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
@@ -115,7 +116,86 @@ export interface FunctionDefinition {
   /** Reads a last argument written empty as Excel does (0 or FALSE, `VLOOKUP(x,r,2,)` an exact
    *  match). Any other function is handed its arguments without it, as if it were left out. */
   readsTrailingEmpty?: boolean;
+  /** For a function that spills only for some arguments: whether this call (its whole text) may
+   *  answer a table. Any other call is read as one value inside an expression, as before. */
+  answersTableFor?: (call: string) => boolean;
 }
+
+// The distributions, their inverses and the counting functions take one number (or flag) in every
+// argument as well; the compatibility names are listed beside the current ones, since a call is
+// matched by the name it is written with.
+const STATISTICAL_ELEMENTWISE = [
+  "NORM.DIST",
+  "NORM.S.DIST",
+  "NORM.INV",
+  "NORM.S.INV",
+  "NORMDIST",
+  "NORMSDIST",
+  "NORMINV",
+  "NORMSINV",
+  "LOGNORM.DIST",
+  "LOGNORM.INV",
+  "LOGNORMDIST",
+  "LOGINV",
+  "T.DIST",
+  "T.DIST.2T",
+  "T.DIST.RT",
+  "T.INV",
+  "T.INV.2T",
+  "TDIST",
+  "TINV",
+  "CHISQ.DIST",
+  "CHISQ.DIST.RT",
+  "CHISQ.INV",
+  "CHISQ.INV.RT",
+  "CHIDIST",
+  "CHIINV",
+  "F.DIST",
+  "F.DIST.RT",
+  "F.INV",
+  "F.INV.RT",
+  "FDIST",
+  "FINV",
+  "BINOM.DIST",
+  "BINOM.DIST.RANGE",
+  "BINOM.INV",
+  "BINOMDIST",
+  "CRITBINOM",
+  "POISSON.DIST",
+  "POISSON",
+  "HYPGEOM.DIST",
+  "HYPGEOMDIST",
+  "NEGBINOM.DIST",
+  "NEGBINOMDIST",
+  "EXPON.DIST",
+  "EXPONDIST",
+  "GAMMA.DIST",
+  "GAMMADIST",
+  "GAMMA.INV",
+  "GAMMAINV",
+  "BETA.DIST",
+  "BETADIST",
+  "BETA.INV",
+  "BETAINV",
+  "WEIBULL.DIST",
+  "WEIBULL",
+  "CONFIDENCE.NORM",
+  "CONFIDENCE.T",
+  "CONFIDENCE",
+  "STANDARDIZE",
+  "PHI",
+  "GAUSS",
+  "FISHER",
+  "FISHERINV",
+  "GAMMA",
+  "GAMMALN",
+  "GAMMALN.PRECISE",
+  "FACT",
+  "FACTDOUBLE",
+  "COMBIN",
+  "PERMUT",
+  "PERMUTATIONA",
+];
 
 // Functions that take one value in every argument: given an array there (`ABS(A1:A3)`,
 // `IF(A1:A3>0,"Y","N")`), Excel evaluates them element by element and they answer a table.
@@ -221,6 +301,35 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "BASE",
   "DECIMAL",
   "COMBINA",
+  "QUOTIENT",
+  "MROUND",
+  "RANDBETWEEN",
+  "N",
+  "ERROR.TYPE",
+  "DATEDIF",
+  "DATEVALUE",
+  "TIMEVALUE",
+  "DAYS",
+  "DAYS360",
+  "YEARFRAC",
+  "WEEKNUM",
+  "ISOWEEKNUM",
+  "FV",
+  "PV",
+  "PMT",
+  "NPER",
+  "RATE",
+  "IPMT",
+  "PPMT",
+  "SLN",
+  "SYD",
+  "DB",
+  "DDB",
+  "EFFECT",
+  "NOMINAL",
+  "CUMIPMT",
+  "CUMPRINC",
+  ...STATISTICAL_ELEMENTWISE,
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */
@@ -228,7 +337,39 @@ export const isElementwise = (name: string): boolean => ELEMENTWISE_FUNCTIONS.ha
 
 // Functions that take one value in some arguments only (by position from 0): evaluated element by
 // element over an array there, while the others read their ranges as ranges (`LOOKUP(A1:A3, B:B, C:C)`).
-const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = { LOOKUP: [0], SERIESSUM: [0, 1, 2] };
+// Excel takes up to this many range and criteria pairs in COUNTIFS, SUMIFS and the like.
+const MAX_CRITERIA_PAIRS = 127;
+
+/** The places of the criteria in a call whose first criteria stands at `first`, one every second argument. */
+const criteriaPlaces = (first: number): number[] => Array.from({ length: MAX_CRITERIA_PAIRS }, (_, pair) => first + 2 * pair);
+
+// A lookup value, and the column, row or mode beside it, is one value; the table is read whole.
+// A criteria is one value too (`SUM(COUNTIF(A:A,{"a","b"}))` counts each); its range is read whole.
+// The holidays of WORKDAY and NETWORKDAYS are a list, and so are the delimiters of TEXTBEFORE and TEXTAFTER.
+const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
+  LOOKUP: [0],
+  SERIESSUM: [0, 1, 2],
+  WORKDAY: [0, 1],
+  NETWORKDAYS: [0, 1],
+  "WORKDAY.INTL": [0, 1, 2],
+  "NETWORKDAYS.INTL": [0, 1, 2],
+  TEXTBEFORE: [0, 2, 3, 4, 5],
+  TEXTAFTER: [0, 2, 3, 4, 5],
+  VLOOKUP: [0, 2, 3],
+  HLOOKUP: [0, 2, 3],
+  MATCH: [0, 2],
+  XMATCH: [0, 2, 3],
+  XLOOKUP: [0],
+  INDEX: [1, 2],
+  COUNTIF: [1],
+  SUMIF: [1],
+  AVERAGEIF: [1],
+  COUNTIFS: criteriaPlaces(1),
+  SUMIFS: criteriaPlaces(2),
+  AVERAGEIFS: criteriaPlaces(2),
+  MAXIFS: criteriaPlaces(2),
+  MINIFS: criteriaPlaces(2),
+};
 
 // IF, IFERROR and IFNA choose one of their arguments by the first. An array there makes them answer
 // element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value there makes
@@ -253,7 +394,20 @@ export function liftedOperands(name: string, call: string): ArrayOperand[] {
 
 // Of those, the ones that answer about an error rather than with it, so an error element must reach
 // them; any other function's element that is an error is that error.
-const ERROR_READING_FUNCTIONS = new Set(["IF", "IFERROR", "IFNA", "ISNUMBER", "ISTEXT", "ISNONTEXT", "ISBLANK", "ISERROR", "ISERR", "ISNA", "ISLOGICAL"]);
+const ERROR_READING_FUNCTIONS = new Set([
+  "IF",
+  "IFERROR",
+  "IFNA",
+  "ISNUMBER",
+  "ISTEXT",
+  "ISNONTEXT",
+  "ISBLANK",
+  "ISERROR",
+  "ISERR",
+  "ISNA",
+  "ISLOGICAL",
+  "ERROR.TYPE",
+]);
 
 /** How an error element reaches the elementwise function named `name` (see `ErrorElements`). */
 export const errorElementsFor = (name: string): ErrorElements => (ERROR_READING_FUNCTIONS.has(name.toUpperCase()) ? "written" : "answer");
@@ -326,6 +480,7 @@ export const CALL_NAMES: CallNames = {
   isCall: (name) => isCallableName(name),
   answersTable: (name, call) => {
     const definition = functionRegistry.get(name);
+    if (definition?.answersTableFor) return definition.answersTableFor(call);
     if (definition?.spills === true) return true;
     // A choosing function may answer a table it was given in any argument.
     return answersChosenArgument(name) ? argumentArrayOperands(call, CALL_NAMES).length > 0 : liftedOperands(name, call).length > 0;
@@ -436,18 +591,18 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false): (value:
     // `=` / `<>` compare like the bare criteria does — case-insensitive text
     // with wildcards, or the number. `<>` is exactly its negation.
     const equals = matchesTextOrNumber(value, preferDDMMYYYY);
-    // An ordering compares numbers only: Excel's `"<2"` matches neither a blank nor text,
-    // which toNumber would both read as 0.
-    const ordered = (test: (n: number) => boolean) => (v: CellValue) => holdsNumber(v) && test(toNumber(v));
+    // An ordering against a number compares numbers only: Excel's `"<2"` matches neither a blank
+    // nor text, which toNumber would both read as 0. Against text it orders text cells, as `<` does.
+    const ordered = isNaN(numValue) ? orderedText(value) : orderedNumber(numValue);
     switch (op) {
       case ">":
-        return ordered((n) => n > numValue);
+        return ordered((order) => order > 0);
       case ">=":
-        return ordered((n) => n >= numValue);
+        return ordered((order) => order >= 0);
       case "<":
-        return ordered((n) => n < numValue);
+        return ordered((order) => order < 0);
       case "<=":
-        return ordered((n) => n <= numValue);
+        return ordered((order) => order <= 0);
       case "=":
       case "==":
         return equals;
@@ -461,6 +616,26 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false): (value:
 
   return matchesTextOrNumber(criteria, preferDDMMYYYY);
 }
+
+type OrderedMatcher = (test: (order: number) => boolean) => (value: CellValue) => boolean;
+
+/** Matchers of the numbers that sort against `criteriaNumber` as `test` asks. */
+const orderedNumber =
+  (criteriaNumber: number): OrderedMatcher =>
+  (test) =>
+  (value) =>
+    holdsNumber(value) && test(toNumber(value) - criteriaNumber);
+
+/** Matchers of the text cells that sort against `criteriaText` as `test` asks, case-insensitively. */
+// Text that begins with another operator (`">="` read as `>` then `=`) or names a logical value is
+// left matching nothing, as before: how Excel orders against those is not settled.
+const UNSETTLED_TEXT = /^(?:[<>=!]|true$|false$)/i;
+
+const orderedText =
+  (criteriaText: string): OrderedMatcher =>
+  (test) =>
+  (value) =>
+    !UNSETTLED_TEXT.test(criteriaText) && typeof value === "string" && value !== "" && test(compareText(value, criteriaText));
 
 /** The number a criteria compares against: a date's serial (cells hold dates as serials), else
  *  the number the text holds, read the way a cell's is (`"5%"` is 0.05, `"1,200"` is 1200). */

@@ -39,7 +39,7 @@ function nextMatch(text: string, delimiters: string[], from: number): Match | nu
 }
 
 /** Every non-overlapping match, from the start. */
-function allMatches(text: string, delimiters: string[]): Match[] {
+export function allMatches(text: string, delimiters: string[]): Match[] {
   const matches: Match[] = [];
   const cursor = { at: 0 };
   while (cursor.at <= text.length) {
