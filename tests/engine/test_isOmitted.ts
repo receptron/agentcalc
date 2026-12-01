@@ -27,6 +27,11 @@ describe("ISOMITTED", () => {
     assert.equal(formulaValue("=ISOMITTED(1)"), false);
     assert.equal(formulaValue("=ISOMITTED(A1)"), false);
   });
+
+  it("cannot be undone by binding the engine's own names", () => {
+    assert.equal(formulaValue("=LAMBDA(a,LET(LAMBDA.OMITTED,LAMBDA(x,9),ISOMITTED(a)))()"), "#NAME?");
+    assert.equal(formulaValue("=LET(LET.VALUE,1,2)"), "#NAME?");
+  });
 });
 
 describe("a left-out parameter", () => {

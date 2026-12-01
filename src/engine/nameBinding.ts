@@ -13,9 +13,17 @@ const CELL_LIKE = /^[A-Za-z]{1,3}\d+$/;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_.]*/;
 const IDENTIFIER_BEFORE = /[A-Za-z0-9_.$!'"]/;
 
+/** The calls the engine writes for a bound name: a value held for it, and a LAMBDA parameter left out. */
+export const HELD_VALUE = "LET.VALUE";
+/** What a LAMBDA parameter stands for when its argument is written empty (`f(1,)`), which ISOMITTED tells apart. */
+export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
+const ENGINE_NAMES = new Set([HELD_VALUE, OMITTED_ARGUMENT.replace("()", "")]);
+
 /** Whether `name` may be bound: letters, digits, `_` and `.`, starting with a letter or `_`, and not
- *  a cell reference (`A1`), a logical value, or R or C (which Excel keeps for R1C1 references). */
-export const isValidName = (name: string): boolean => NAME.test(name) && !CELL_LIKE.test(name) && !/^(?:true|false|r|c)$/i.test(name);
+ *  a cell reference (`A1`), a logical value, R or C (which Excel keeps for R1C1 references), or a
+ *  call the engine writes (binding it would change what the engine's call means). */
+export const isValidName = (name: string): boolean =>
+  NAME.test(name) && !CELL_LIKE.test(name) && !/^(?:true|false|r|c)$/i.test(name) && !ENGINE_NAMES.has(name.toUpperCase());
 
 /** A LAMBDA written as text: its parameter names and its body. */
 export interface Lambda {
@@ -90,9 +98,6 @@ export function parseLambda(text: string): Lambda | null {
 }
 
 const sameName = (left: string, right: string): boolean => left.toUpperCase() === right.toUpperCase();
-
-/** What a LAMBDA parameter stands for when its argument is written empty (`f(1,)`), which ISOMITTED tells apart. */
-export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
 
 /** The arguments a call's brackets give a LAMBDA: empty brackets are one argument written empty, or none
  *  for a LAMBDA without parameters. */

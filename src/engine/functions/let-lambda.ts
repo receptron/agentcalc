@@ -8,7 +8,7 @@
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { bareName, OMITTED_ARGUMENT, parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
+import { bareName, HELD_VALUE, OMITTED_ARGUMENT, parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -17,7 +17,6 @@ import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, s
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
 
-const HELD_VALUE = "LET.VALUE";
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
 /** Whether `text` is nothing but the call a name bound to a value is written as. */
