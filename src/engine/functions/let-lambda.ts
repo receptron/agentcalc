@@ -8,8 +8,9 @@
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
+import { bareName, parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
 import { indexToColumn } from "../parser";
+import { takesArgumentCount } from "../functionArity";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
@@ -61,10 +62,12 @@ function valueOf(formula: string, context: FunctionContext): FormulaValue {
   }
 }
 
-/** What a name bound to `written` stands for: a LAMBDA, a reference as written, or its value. */
+/** What a name bound to `written` stands for: a LAMBDA, a function's name, a reference as written, or its value. */
 function bindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };
+  const named = functionName(written);
+  if (named !== null) return { name, text: named };
   if (isSoleReference(written)) return { name, text: written.trim() };
   return { name, text: hold(valueOf(written, context), holdings) };
 }
@@ -133,10 +136,26 @@ function elementSource(arg: string, context: FunctionContext, holdings: Holdings
   return tableSource(isCellArray(value) ? value : [[value]], holdings);
 }
 
-/** The LAMBDA an argument is, with the number of parameters wanted, or #VALUE!. */
-function lambdaArg(arg: string, parameterCount: number): Lambda | typeof VALUE_ERROR {
+/** A function argument, called with the texts of its arguments. */
+type Callee = (argumentTexts: string[]) => FormulaValue;
+
+const FUNCTION_NAME = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*$/;
+
+/** The registered function `text` names, bracketed or not (`SUM`, `(SUM)` as a LAMBDA's argument is written), or null. */
+function functionName(text: string): string | null {
+  const name = bareName(text);
+  return name !== null && FUNCTION_NAME.test(name) && functionRegistry.hasFunction(name) ? name : null;
+}
+
+/** What a function argument is, given `parameterCount` values: a LAMBDA of that many parameters, or the name
+ *  of a function that takes that many (Excel's eta-reduced LAMBDA, `SUM`). #VALUE! when it is neither. */
+function functionArgument(arg: string, parameterCount: number, context: FunctionContext): Callee | typeof VALUE_ERROR {
   const lambda = parseLambda(arg);
-  return lambda && lambda.params.length === parameterCount ? lambda : VALUE_ERROR;
+  if (lambda) return lambda.params.length === parameterCount ? (texts) => callFor(lambda, texts, context) : VALUE_ERROR;
+  const name = functionName(arg);
+  const definition = name === null ? undefined : functionRegistry.get(name);
+  if (name === null || !definition || !takesArgumentCount(definition, parameterCount)) return VALUE_ERROR;
+  return (texts) => normalizedValue(valueOf(`${name}(${texts.join(",")})`, context));
 }
 
 /** The LAMBDA's body over these argument texts, evaluated. */
@@ -148,26 +167,17 @@ function callFor(lambda: Lambda, argumentTexts: string[], context: FunctionConte
 /** Where one value is wanted, a table of more than one cell is #CALC!. */
 const singleCell = (value: FormulaValue): CellValue => (isCellArray(value) ? CALC_ERROR : value);
 
-/** What a function argument — a function's name (`SUM`, Excel's eta-reduced LAMBDA) or a LAMBDA of one
- *  parameter — answers for a table, or #VALUE! when it is neither. A table answer is #CALC!. */
+/** What a function argument of one parameter answers for a table, or #VALUE! when it is none. A table answer is #CALC!. */
 export function aggregatorFor(arg: string, context: FunctionContext): ((table: CellArray) => CellValue) | typeof VALUE_ERROR {
-  const name = arg.trim();
-  const lambda = parseLambda(name);
-  const isFunctionName = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*$/.test(name) && functionRegistry.hasFunction(name);
-  if (lambda ? lambda.params.length !== 1 : !isFunctionName) return VALUE_ERROR;
-  return (table) =>
-    singleCell(
-      withHoldings((holdings) => {
-        const text = hold(table, holdings);
-        return lambda ? callFor(lambda, [text], context) : normalizedValue(valueOf(`${name}(${text})`, context));
-      }),
-    );
+  const callee = functionArgument(arg, 1, context);
+  if (isSpreadsheetErrorValue(callee)) return callee;
+  return (table) => singleCell(withHoldings((holdings) => callee([hold(table, holdings)])));
 }
 
 // MAP(array1, [array2, …], lambda): the LAMBDA at each element, the arrays lined up as in A1:A3+B1:B3.
 const mapHandler: FunctionHandler = (args, context) => {
-  const lambda = lambdaArg(args.at(-1) ?? "", args.length - 1);
-  if (isSpreadsheetErrorValue(lambda)) return lambda;
+  const callee = functionArgument(args.at(-1) ?? "", args.length - 1, context);
+  if (isSpreadsheetErrorValue(callee)) return callee;
   return withHoldings((holdings) => {
     const sources = args.slice(0, -1).map((arg) => elementSource(arg, context, holdings));
     const shape = combinedShape(sources.map((source) => ({ rows: source.rows, columns: source.columns })));
@@ -176,7 +186,7 @@ const mapHandler: FunctionHandler = (args, context) => {
         const positions = sources.map((source) => ({ source, sourceRow: alignedIndex(source.rows, row), sourceCol: alignedIndex(source.columns, col) }));
         if (positions.some(({ sourceRow, sourceCol }) => sourceRow < 0 || sourceCol < 0)) return NA_ERROR;
         const texts = positions.map(({ source, sourceRow, sourceCol }) => source.textAt(sourceRow, sourceCol));
-        return singleCell(callFor(lambda, texts, context));
+        return singleCell(callee(texts));
       }),
     );
   });
@@ -186,12 +196,12 @@ const mapHandler: FunctionHandler = (args, context) => {
 const byLineHandler =
   (byRows: boolean): FunctionHandler =>
   (args, context) => {
-    const lambda = lambdaArg(requiredArg(context, args, 1), 1);
-    if (isSpreadsheetErrorValue(lambda)) return lambda;
+    const callee = functionArgument(requiredArg(context, args, 1), 1, context);
+    if (isSpreadsheetErrorValue(callee)) return callee;
     return withHoldings((holdings) => {
       const source = elementSource(requiredArg(context, args, 0), context, holdings);
       const lines = Array.from({ length: byRows ? source.rows : source.columns }, (_, index) =>
-        singleCell(callFor(lambda, [byRows ? source.rowText(index) : source.columnText(index)], context)),
+        singleCell(callee([byRows ? source.rowText(index) : source.columnText(index)])),
       );
       return byRows ? lines.map((value) => [value]) : [lines];
     });
@@ -200,12 +210,12 @@ const byLineHandler =
 // REDUCE([initial], array, lambda(accumulator, value)): the LAMBDA over every element in reading
 // order. An initial value left out is 0, as a blank argument reads in arithmetic.
 const reduceHandler: FunctionHandler = (args, context) => {
-  const lambda = lambdaArg(requiredArg(context, args, 2), 2);
-  if (isSpreadsheetErrorValue(lambda)) return lambda;
+  const callee = functionArgument(requiredArg(context, args, 2), 2, context);
+  if (isSpreadsheetErrorValue(callee)) return callee;
   const initial = args[0]?.trim() ? valueOf(args[0], context) : 0;
   return withHoldings((holdings) => {
     const source = elementSource(requiredArg(context, args, 1), context, holdings);
-    return elementTexts(source).reduce<FormulaValue>((accumulator, text) => callFor(lambda, [hold(accumulator, holdings), text], context), initial);
+    return elementTexts(source).reduce<FormulaValue>((accumulator, text) => callee([hold(accumulator, holdings), text]), initial);
   });
 };
 
@@ -217,14 +227,14 @@ function elementTexts(source: ElementSource): string[] {
 // SCAN([initial], array, lambda(accumulator, value)): REDUCE's accumulator after each element, in the
 // array's shape. An accumulator that is a table is #CALC! there, and carried on as that error.
 const scanHandler: FunctionHandler = (args, context) => {
-  const lambda = lambdaArg(requiredArg(context, args, 2), 2);
-  if (isSpreadsheetErrorValue(lambda)) return lambda;
+  const callee = functionArgument(requiredArg(context, args, 2), 2, context);
+  if (isSpreadsheetErrorValue(callee)) return callee;
   const initial = args[0]?.trim() ? valueOf(args[0], context) : 0;
   return withHoldings((holdings) => {
     const source = elementSource(requiredArg(context, args, 1), context, holdings);
     const steps: CellValue[] = [];
     elementTexts(source).reduce<FormulaValue>((accumulator, text) => {
-      const next = singleCell(callFor(lambda, [hold(accumulator, holdings), text], context));
+      const next = singleCell(callee([hold(accumulator, holdings), text]));
       steps.push(next);
       return next;
     }, initial);
@@ -243,11 +253,9 @@ const makeArraySize = (arg: string, context: FunctionContext): number | null => 
 const makeArrayHandler: FunctionHandler = (args, context) => {
   const [rows, columns] = [makeArraySize(requiredArg(context, args, 0), context), makeArraySize(requiredArg(context, args, 1), context)];
   if (rows === null || columns === null || !fitsInSheet(rows, columns)) return VALUE_ERROR;
-  const lambda = lambdaArg(requiredArg(context, args, 2), 2);
-  if (isSpreadsheetErrorValue(lambda)) return lambda;
-  return Array.from({ length: rows }, (_, row) =>
-    Array.from({ length: columns }, (_cell, col) => singleCell(callFor(lambda, [String(row + 1), String(col + 1)], context))),
-  );
+  const callee = functionArgument(requiredArg(context, args, 2), 2, context);
+  if (isSpreadsheetErrorValue(callee)) return callee;
+  return Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_cell, col) => singleCell(callee([String(row + 1), String(col + 1)]))));
 };
 
 const LET_LAMBDA_FUNCTIONS = [
