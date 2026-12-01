@@ -27,7 +27,7 @@ describe("DIFF and PCTCHANGE", () => {
     assert.deepEqual(spilledBeside("=DIFF(A1:A6,2)", SERIES), column(["#N/A", "#N/A", 5, 7, -6, -5]));
     assert.deepEqual(spilledBeside("=DIFF(A1:A6,-1)", SERIES), column([-2, -3, -4, 10, -5, "#N/A"]));
     assert.deepEqual(spilledBeside("=DIFF(A1:A6,0)", SERIES), column([0, 0, 0, 0, 0, 0]));
-    close(spilledBeside("=PCTCHANGE(A1:A6)", SERIES), column(["#N/A", 2, 1, 0.6666666666666667, -1, "#DIV/0!"]));
+    close(spilledBeside("=PCTCHANGE(A1:A6)", SERIES), column(["#N/A", 2, 1, 0.666666666666667, -1, "#DIV/0!"]));
   });
 
   it("lay a row's answers along the row, and give #N/A everywhere for a distance past the series", () => {
@@ -47,8 +47,8 @@ describe("DIFF and PCTCHANGE", () => {
 describe("ROLLING", () => {
   it("answers pandas' rolling with a function's name, or a LAMBDA, over each window", () => {
     assert.deepEqual(spilledBeside("=ROLLING(A1:A6,3,SUM)", SERIES), column(["#N/A", "#N/A", 10, 19, 16, 15]));
-    close(spilledBeside("=ROLLING(A1:A6,3,AVERAGE,1)", SERIES), column([1, 2, 3.3333333333333335, 6.333333333333333, 5.333333333333333, 5]));
-    close(spilledBeside("=ROLLING(A1:A6,3,STDEV)", SERIES), column(["#N/A", "#N/A", 2.5166114784235836, 3.5118845842842465, 5.033222956847167, 5]));
+    close(spilledBeside("=ROLLING(A1:A6,3,AVERAGE,1)", SERIES), column([1, 2, 3.33333333333333, 6.33333333333333, 5.33333333333333, 5]));
+    close(spilledBeside("=ROLLING(A1:A6,3,STDEV)", SERIES), column(["#N/A", "#N/A", 2.51661147842358, 3.51188458428425, 5.03322295684717, 5]));
     assert.deepEqual(spilledBeside("=ROLLING(A1:A6,2,LAMBDA(w,MAX(w)-MIN(w)))", SERIES), column(["#N/A", 2, 3, 4, 10, 5]));
   });
 
