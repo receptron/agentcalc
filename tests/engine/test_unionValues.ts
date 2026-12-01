@@ -96,6 +96,16 @@ describe("INDEX's area_num", () => {
     assert.equal(valueBelow(ROWS, "=INDEX((A1:A3,B1:B3),1,1,2)"), 10);
     assert.equal(valueBelow(ROWS, "=INDEX((A1:A3,B1:B3),3,1,2)"), 30);
     assert.equal(valueBelow(ROWS, "=INDEX((A1:A3,B1:B3),2,1)"), 2);
+    assert.equal(valueBelow(ROWS, "=INDEX((A1:A2,B1),1,1,2)"), 10);
+    assert.equal(valueBelow(ROWS, "=INDEX((A1,B1),1,1,1)"), 1);
+    assert.equal(valueBelow(ROWS, "=AREAS(INDEX((A1:A2,B1),1,1,2))"), 1);
+  });
+
+  it("reads a single cell as a table of one, as INDEX and VLOOKUP do in Excel", () => {
+    assert.equal(valueBelow(ROWS, "=INDEX(B2,1,1)"), 20);
+    assert.equal(valueBelow(ROWS, "=INDEX(S!B2,1)"), 20);
+    assert.equal(valueBelow(ROWS, "=INDEX(B2,2,1)"), "#REF!");
+    assert.equal(valueBelow(ROWS, "=VLOOKUP(2,A2,1,FALSE)"), 2);
   });
 
   it("is #REF! past the last area and #VALUE! below 1", () => {

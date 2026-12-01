@@ -21,6 +21,7 @@ import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type Spreads
 import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
 import { isLeftOut, numberArg } from "./table-args";
 import { unionPieces } from "../referenceAreas";
+import { isSoleReference } from "../spillCandidate";
 import { compareText } from "../textCollation";
 
 const inclusiveRange = (start: number, end: number): number[] => Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
@@ -32,13 +33,20 @@ interface LookupTable {
   cellAt: (row: number, col: number) => CellValue;
 }
 
+/** A single cell's reference as the range of that one cell (`Sheet2!B1` → `Sheet2!B1:B1`); a range as written. */
+function asRange(reference: string): string {
+  const trimmed = reference.trim();
+  if (trimmed.includes(":") || !isSoleReference(trimmed)) return trimmed;
+  return `${trimmed}:${trimmed.slice(trimmed.lastIndexOf("!") + 1)}`;
+}
+
 function lookupTable(arg: string, context: FunctionContext): LookupTable | null {
   if (answersTable(arg) && context.getRangeGrid) {
     const grid = context.getRangeGrid(arg);
     const bounds = { sheetPrefix: "", startRow: 1, startCol: 0, endRow: grid.length, endCol: (grid[0]?.length ?? 1) - 1 };
     return { bounds, cellAt: (row, col) => grid[row - 1]?.[col] ?? "" };
   }
-  const bounds = parseRangeBounds(arg);
+  const bounds = parseRangeBounds(asRange(arg));
   return bounds ? { bounds, cellAt: (row, col) => context.getCellValue(`${bounds.sheetPrefix}${indexToColumn(col)}${row}`) } : null;
 }
 
