@@ -14,6 +14,7 @@ import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
+import { unionPieces } from "../referenceAreas";
 import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
@@ -68,7 +69,8 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (lambda) return { name, lambda };
   const named = functionName(written);
   if (named !== null) return { name, text: named };
-  if (isSoleReference(written)) return { name, text: written.trim() };
+  // A union stays as written, so a function reading it area by area still sees each area.
+  if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
   return { name, text: hold(valueOf(written, context), holdings) };
 }
 
