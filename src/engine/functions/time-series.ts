@@ -13,14 +13,14 @@ import type { CellValue, FormulaValue } from "../types";
 import { autocorrelation, decomposition, exponentialAverage, type DecompositionModel } from "./time-series-math";
 import { numberArg } from "./table-args";
 
-interface Series {
+export interface Series {
   values: number[];
   /** Read from one row, so an answer per point is a row too. */
   isRow: boolean;
 }
 
 /** The series an argument holds: one row or one column of numbers. */
-function seriesArg(args: string[], context: FunctionContext, index: number): Series | SpreadsheetError {
+export function seriesArg(args: string[], context: FunctionContext, index: number): Series | SpreadsheetError {
   const arg = requiredArg(context, args, index);
   const grid: CellValue[][] = context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
   const isRow = grid.length === 1;
@@ -32,7 +32,7 @@ function seriesArg(args: string[], context: FunctionContext, index: number): Ser
 }
 
 /** Values per point laid out as the series was: a row, or a column. */
-const alongSeries = (series: Series, values: CellValue[]): FormulaValue => (series.isRow ? [values] : values.map((value) => [value]));
+export const alongSeries = (series: Series, values: CellValue[]): FormulaValue => (series.isRow ? [values] : values.map((value) => [value]));
 
 const autocorrelHandler: FunctionHandler = (args, context) => {
   const series = seriesArg(args, context, 0);
