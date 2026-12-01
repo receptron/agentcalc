@@ -67,19 +67,22 @@ describe("a function answer in a cell", () => {
 
 const baseSeed = Number(process.env.FINITE_SEED ?? Date.now() % 1_000_000);
 const ARGUMENTS = ["1E308", "-1E308", "1E300", "1E200", "1000", "-1000", "0", "0.5", "-1", "2", "A1:A3", "{1E308,1E308}"];
-const FUNCTION_NAMES = functionRegistry
-  .getAllFunctions()
-  .map((definition) => definition.name)
-  .filter((name) => !["RAND", "RANDARRAY", "RANDBETWEEN", "NOW", "TODAY"].includes(name));
-const MOST_ARGUMENTS = 3;
+const FUNCTIONS = functionRegistry.getAllFunctions().filter(({ name }) => !["RAND", "RANDARRAY", "RANDBETWEEN", "NOW", "TODAY"].includes(name));
+const EXTRA_ARGUMENTS = 3;
+
+/** How many arguments to hand a function: from its least, up to a few more, within its most. */
+function argumentCount(random: () => number, minArgs = 1, maxArgs = Number.POSITIVE_INFINITY): number {
+  const least = Math.max(1, minArgs);
+  return Math.min(maxArgs, least + Math.floor(random() * EXTRA_ARGUMENTS));
+}
 
 const isNonFinite = (value: unknown): boolean => typeof value === "number" && !Number.isFinite(value);
 
 describe(`no function answer reaching a cell is Infinity or NaN (seed ${baseSeed})`, () => {
   it("for every registered function, called with generated arguments near the largest number", () => {
     const random = seededRandom(baseSeed);
-    FUNCTION_NAMES.forEach((name) => {
-      const count = 1 + Math.floor(random() * MOST_ARGUMENTS);
+    FUNCTIONS.forEach(({ name, minArgs, maxArgs }) => {
+      const count = argumentCount(random, minArgs, maxArgs);
       const formula = `=${name}(${Array.from({ length: count }, () => pick(random, ARGUMENTS)).join(",")})`;
       const data = [
         [{ v: 1e308 }, { v: formula }],
