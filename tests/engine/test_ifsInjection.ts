@@ -80,8 +80,9 @@ describe("IFS — a text cell's operators are data, not syntax", () => {
     assert.equal(calculate("x>y", '=IFS(A1="other", "match", TRUE, "no")'), "no");
   });
 
-  it("treats a bare operator-bearing cell as truthy text, not a comparison", () => {
-    assert.equal(calculate("x>y", '=IFS(A1, "truthy", TRUE, "no")'), "truthy");
+  // A text condition is #VALUE!, as in IF and Excel; the point here is that it is never read as a comparison.
+  it("reads a bare operator-bearing cell as text, not a comparison", () => {
+    assert.equal(calculate("x>y", '=IFS(A1, "truthy", TRUE, "no")'), "#VALUE!");
     assert.equal(calculate("", '=IFS(A1, "truthy", TRUE, "empty")'), "empty");
   });
 
@@ -89,7 +90,7 @@ describe("IFS — a text cell's operators are data, not syntax", () => {
   // escapes it, and the condition parser tracks the escape.
   it("compares a quote-bearing cell without corrupting the parse", () => {
     assert.equal(calculate('a"b', '=IFS(A1="z", "match", TRUE, "no")'), "no", 'a"b is not z');
-    assert.equal(calculate('a"b', '=IFS(A1, "truthy", TRUE, "no")'), "truthy", "still non-empty text");
+    assert.equal(calculate('a"b', '=IFS(A1, "truthy", TRUE, "no")'), "#VALUE!", "text, not a logical value");
   });
 });
 
@@ -97,8 +98,8 @@ describe("IFS — operator characters inside a cell value stay data", () => {
   // A cell holding `x>y` renders into the condition as a quoted literal, and the
   // condition parser skips quoted regions when looking for the operator — so the
   // inner `>` is never read as a comparison (Codex review flagged this path).
-  it("treats a bare reference to a string with an operator as truthy text", () => {
-    assert.equal(calculate("x>y", '=IFS(A1, "hit")'), "hit");
+  it("reads a bare reference to a string with an operator as text", () => {
+    assert.equal(calculate("x>y", '=IFS(A1, "hit")'), "#VALUE!");
   });
 
   it("compares equal against a string literal that contains an operator", () => {
@@ -145,8 +146,8 @@ describe("IFS — a cell value ending in a backslash substitutes intact", () => 
     assert.equal(cellAt(new SpreadsheetEngine().calculate(trailingBackslashSheet("ab")).data, 0, 1), "ne");
   });
 
-  it("treats a bare backslash-bearing cell as truthy text", () => {
-    assert.equal(calculate("a\\b", '=IFS(A1, "truthy", TRUE, "no")'), "truthy");
+  it("reads a bare backslash-bearing cell as text", () => {
+    assert.equal(calculate("a\\b", '=IFS(A1, "truthy", TRUE, "no")'), "#VALUE!");
   });
 });
 

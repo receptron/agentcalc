@@ -378,7 +378,7 @@ const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
 // element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value there makes
 // them answer the chosen argument whole, and the other is never evaluated (`IF(FALSE,SORT(A1:A9),1)`
 // is 1), as in Excel.
-const CHOOSING_FUNCTIONS = new Set(["IF", "IFERROR", "IFNA"]);
+const CHOOSING_FUNCTIONS = new Set(["IF", "IFS", "IFERROR", "IFNA"]);
 const DECIDING_ARGUMENT = [0];
 
 /** Whether the function named `name` answers one of its arguments whole, a table included. */
