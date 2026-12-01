@@ -42,20 +42,31 @@ describe("operandsLeftOf", () => {
 
 describe("errorAnsweredAt", () => {
   const values: Record<string, string | number> = { "1/0": "#DIV/0!", A1: "#REF!", B1: 3 };
-  const evaluate = (operand: string) => {
-    const value = values[operand] ?? 0;
-    return typeof value === "string" ? spreadsheetError(value === "#REF!" ? "#REF!" : "#DIV/0!") : value;
+  const reader = {
+    evaluate: (operand: string) => {
+      const value = values[operand] ?? (operand === "C1" ? "a" : 0);
+      return typeof value === "string" && value.startsWith("#") ? spreadsheetError(value === "#REF!" ? "#REF!" : "#DIV/0!") : value;
+    },
+    isNumberText: (text: string) => text === "3",
   };
 
   it("answers the first error to the left, else the error itself", () => {
-    assert.equal(errorAnsweredAt("1/0+NA()", 4, "#N/A", evaluate), "#DIV/0!");
-    assert.equal(errorAnsweredAt("B1+A1*NA()", 6, "#N/A", evaluate), "#REF!");
-    assert.equal(errorAnsweredAt("B1+NA()", 3, "#N/A", evaluate), "#N/A");
-    assert.equal(errorAnsweredAt("NA()", 0, "#N/A", evaluate), "#N/A");
+    assert.equal(errorAnsweredAt("1/0+NA()", 4, "#N/A", reader), "#DIV/0!");
+    assert.equal(errorAnsweredAt("B1+A1*NA()", 6, "#N/A", reader), "#REF!");
+    assert.equal(errorAnsweredAt("B1+NA()", 3, "#N/A", reader), "#N/A");
+    assert.equal(errorAnsweredAt("NA()", 0, "#N/A", reader), "#N/A");
+  });
+
+  it("answers #VALUE! for text that is no number on the left of arithmetic, not beside & or =", () => {
+    assert.equal(errorAnsweredAt('"a"-NA()', 4, "#N/A", reader), "#VALUE!");
+    assert.equal(errorAnsweredAt("C1*NA()", 3, "#N/A", reader), "#VALUE!");
+    assert.equal(errorAnsweredAt('"3"-NA()', 4, "#N/A", reader), "#N/A");
+    assert.equal(errorAnsweredAt('"a"&NA()', 4, "#N/A", reader), "#N/A");
+    assert.equal(errorAnsweredAt("C1=NA()", 3, "#N/A", reader), "#N/A");
   });
 
   it("keeps the error when the text before it is not one it follows", () => {
-    assert.equal(errorAnsweredAt("SUM(1/0,NA()", 8, "#N/A", evaluate), "#N/A");
+    assert.equal(errorAnsweredAt("SUM(1/0,NA()", 8, "#N/A", reader), "#N/A");
   });
 });
 
@@ -70,6 +81,10 @@ describe("an expression over several errors", () => {
     assert.equal(formulaValue("=1/0&NA()"), "#DIV/0!");
     assert.equal(valueBelow(ERRORS, "=A1+A2"), "#DIV/0!");
     assert.equal(valueBelow(ERRORS, "=A2+A1"), "#N/A");
+    assert.equal(valueBelow(ERRORS, '="a"-A3/0'), "#VALUE!");
+    assert.equal(valueBelow(ERRORS, '="a"-NA()'), "#VALUE!");
+    assert.equal(valueBelow(ERRORS, '="3"-NA()'), "#N/A");
+    assert.equal(valueBelow(ERRORS, '="a"&NA()'), "#N/A");
     assert.equal(valueBelow(ERRORS, "=A1+#N/A"), "#DIV/0!");
     assert.equal(valueBelow(ERRORS, "=A3/A4+NA()"), "#DIV/0!");
   });
@@ -121,16 +136,16 @@ function applied(operator: string, left: number, right: number): Model {
 
 function modelled(node: Node): Model {
   if ("value" in node) return node.value;
+  const isJoin = node.operator === "&";
   const left = modelled(node.left);
-  if (isError(left)) return left;
+  const leftRead = isError(left) || isJoin ? left : asNumber(left);
+  if (isError(leftRead)) return leftRead;
   const right = modelled(node.right);
-  if (isError(right)) return right;
-  if (node.operator === "&") return `${left}${right}`;
-  const [leftNumber, rightNumber] = [asNumber(left), asNumber(right)];
-  if (isError(leftNumber)) return leftNumber;
-  if (isError(rightNumber)) return rightNumber;
-  const result = applied(node.operator, Number(leftNumber), Number(rightNumber));
-  return typeof result === "number" && Number.isNaN(result) ? { error: "#NUM!" } : result;
+  const rightRead = isError(right) || isJoin ? right : asNumber(right);
+  if (isError(rightRead)) return rightRead;
+  if (isJoin) return `${left}${right}`;
+  const result = applied(node.operator, Number(leftRead), Number(rightRead));
+  return typeof result === "number" && !Number.isFinite(result) ? { error: "#NUM!" } : result;
 }
 
 function generated(random: Random, depth: number): Node {
@@ -150,16 +165,22 @@ function written(node: Node, random: Random, outer = -1, onRight = false): strin
 }
 
 const baseSeed = Number(process.env.ERROR_ORDER_SEED ?? Date.now() % 1_000_000);
+// Seeds that once failed: text on the left of arithmetic, and a power that overflows (#402).
+const PINNED_SEEDS = [490747, 956045, 25844];
 
-describe(`generated expressions answer the modelled error (seed ${baseSeed})`, () => {
-  it("for each expression whose model is an error", () => {
-    const random = seededRandom(baseSeed);
-    Array.from({ length: 300 }).forEach(() => {
-      const node = generated(random, 3);
-      const expected = modelled(node);
-      if (!isError(expected)) return;
-      const formula = `=${written(node, random)}`;
-      assert.equal(valueBelow(ERRORS, formula), expected.error, `seed ${baseSeed}: ${formula}`);
-    });
+/** Each generated expression whose model is an error answers that error. */
+function checkSeed(seed: number): void {
+  const random = seededRandom(seed);
+  Array.from({ length: 300 }).forEach(() => {
+    const node = generated(random, 3);
+    const expected = modelled(node);
+    if (!isError(expected)) return;
+    const formula = `=${written(node, random)}`;
+    assert.equal(valueBelow(ERRORS, formula), expected.error, `seed ${seed}: ${formula}`);
   });
+}
+
+describe("generated expressions answer the modelled error", () => {
+  it(`for the seeds that once failed`, () => PINNED_SEEDS.forEach(checkSeed));
+  it(`for seed ${baseSeed}`, () => checkSeed(baseSeed));
 });

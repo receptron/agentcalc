@@ -10,6 +10,7 @@ import "./statistical-analysis";
 import "./regression";
 import "./linest";
 import "./time-series";
+import "./series-transforms";
 import "./outliers";
 import "./forecast-ets";
 import "./distributions";
