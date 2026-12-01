@@ -8,8 +8,12 @@ import assert from "node:assert/strict";
 import { valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { indexToColumn } from "../../src/engine/parser.ts";
-import { spreadUnionArguments } from "../../src/engine/unionArguments.ts";
 import { areaCount, unionPieces } from "../../src/engine/referenceAreas.ts";
+import { readsUnionAreas, spreadUnionArguments } from "../../src/engine/unionArguments.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+
+// From this many arguments up, a function is read as taking a list of values (registered ones use 253 to 255, or no limit).
+const MANY_ARGUMENTS = 30;
 
 const ROWS = [
   [1, 10],
@@ -44,6 +48,29 @@ describe("a union given to a function that reads lists of values", () => {
   it("leaves a name a LET binds to a LAMBDA calling that LAMBDA", () => {
     assert.equal(valueBelow(ROWS, "=LET(MAX,LAMBDA(x,x+100),MAX((A1,B1)))"), valueBelow(ROWS, "=LET(F,LAMBDA(x,x+100),F((A1,B1)))"));
     assert.equal(valueBelow(ROWS, "=LET(k,2,SUM((A1,B1))*k)"), 22);
+  });
+});
+
+// Functions that take any number of arguments but do not read a union area by area: LAMBDA's are
+// parameters; CONCATENATE reads no ranges; HSTACK, VSTACK and SUMPRODUCT read each argument as one
+// array (Excel answers #VALUE! for SUMPRODUCT over a union); CONCAT is not confirmed in Excel.
+const NOT_UNION_READERS = new Set(["LAMBDA", "CONCATENATE", "CONCAT", "HSTACK", "VSTACK", "SUMPRODUCT"]);
+
+describe("the union readers", () => {
+  it("decide every function that takes any number of arguments from the first", () => {
+    const undecided = functionRegistry
+      .getAllFunctions()
+      .filter((definition) => definition.internal !== true && definition.minArgs <= 1 && (definition.maxArgs ?? Infinity) >= MANY_ARGUMENTS)
+      .map((definition) => definition.name)
+      .filter((name) => !readsUnionAreas(name) && !NOT_UNION_READERS.has(name));
+    assert.deepEqual(undecided, []);
+  });
+
+  it("read a union in the statistics, math and logic they were added for", () => {
+    assert.equal(valueBelow(ROWS, "=MODE.MULT((A1:A3,A1))"), 1);
+    assert.equal(valueBelow(ROWS, "=GCD((B1,B2))"), 10);
+    assert.equal(valueBelow(ROWS, "=AND((A1,B1))"), true);
+    assert.equal(valueBelow(ROWS, "=ROUND(SKEW.P((A1:A3,B1:B3)),6)"), valueBelow(ROWS, "=ROUND(SKEW.P(A1:A3,B1:B3),6)"));
   });
 });
 

@@ -43,6 +43,14 @@ const UNION_READERS = new Set([
   "HARMEAN",
   "KURT",
   "SKEW",
+  "SKEW.P",
+  "MODE.MULT",
+  "GCD",
+  "LCM",
+  "MULTINOMIAL",
+  "AND",
+  "OR",
+  "XOR",
 ]);
 
 const CALL = /(?<![\w.$])([A-Za-z][A-Za-z0-9.]*)\s*\(/g;
