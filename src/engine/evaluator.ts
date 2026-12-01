@@ -18,6 +18,7 @@ import {
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
+const LEFTOVER_NAME = /[\p{L}_][\p{L}\p{N}_.]*/u;
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { arrayOperands } from "./arrayExpression";
@@ -32,7 +33,7 @@ import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
-import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, type FormulaError } from "./formulaError";
+import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -473,6 +474,10 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   if ((trimmedExpr.startsWith('"') && trimmedExpr.endsWith('"')) || (trimmedExpr.startsWith("'") && trimmedExpr.endsWith("'"))) {
     return literalText(trimmedExpr);
   }
+
+  // A name still standing here is one nothing resolved (no function, reference or bound name): Excel's #NAME?.
+  const leftoverName = LEFTOVER_NAME.exec(maskStringLiterals(expr))?.[0];
+  if (leftoverName !== undefined) throw undefinedNameError(leftoverName);
 
   return expr; // Return processed expression (with cell refs replaced, etc.)
 }
