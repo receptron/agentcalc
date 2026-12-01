@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { logGamma } from "../../src/engine/functions/special-functions.ts";
+import { logBeta, logGamma } from "../../src/engine/functions/special-functions.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -38,6 +38,20 @@ describe("ln Γ below ½", () => {
     assert.equal(formulaValue("=GAMMALN(0)"), "#NUM!");
     // P(k, 1) = 1 − k E₁(1) + O(k²) for a tiny shape k; E₁(1) = 0.21938393439552029.
     assertClose(Number(formulaValue("=GAMMA.DIST(1,1E-12,1,TRUE)")), 1 - 1e-12 * 0.21938393439552029, "GAMMA.DIST with shape 1e-12");
+  });
+});
+
+describe("the beta and gamma functions with a shape below ½", () => {
+  it("B(a, 1) = 1 / a, and the closed forms of BETA.DIST", () => {
+    [1e-300, 1e-10, 0.1, 0.4].forEach((a) => assertClose(logBeta(a, 1), -Math.log(a), `ln B(${a}, 1)`));
+    // I_x(a, 1) = xᵃ.
+    assertClose(Number(formulaValue("=BETA.DIST(0.5,0.1,1,TRUE)")), 0.5 ** 0.1, "BETA.DIST(0.5,0.1,1)");
+  });
+
+  it("BETA.INV and GAMMA.INV invert their distributions", () => {
+    const INVERSE = 1e-12;
+    assertClose(Number(formulaValue(`=BETA.INV(${0.5 ** 0.1},0.1,1)`)), 0.5, "BETA.INV", INVERSE);
+    assertClose(Number(formulaValue("=GAMMA.INV(GAMMA.DIST(2,0.2,1,TRUE),0.2,1)")), 2, "GAMMA.INV", INVERSE);
   });
 });
 
