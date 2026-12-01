@@ -37,6 +37,13 @@ describe("OUTLIERS", () => {
     assert.deepEqual(flags('=OUTLIERS(A1:A8,"zscore")'), [false, false, false, false, false, false, false, false]);
   });
 
+  it("answers #NUM! where the measure passes the largest number, as Excel answers an overflow", () => {
+    const huge = [[1e308], [1e308], [-1e308]];
+    assert.deepEqual(spilledBeside("=ZSCORE(A1:A3)", huge).flat(), ["#NUM!", "#NUM!", "#NUM!"]);
+    assert.deepEqual(spilledBeside('=OUTLIERS(A1:A3,"zscore")', huge).flat(), ["#NUM!", "#NUM!", "#NUM!"]);
+    assert.deepEqual(spilledBeside("=OUTLIERS(A1:A3)", huge).flat(), ["#NUM!", "#NUM!", "#NUM!"]);
+  });
+
   it("refuses a negative threshold and a method that is not one, and passes errors on", () => {
     assert.equal(formulaValue("=OUTLIERS({1,2,3},,-1)"), "#NUM!");
     assert.equal(formulaValue('=OUTLIERS({1,2,3},"mad")'), "#VALUE!");
