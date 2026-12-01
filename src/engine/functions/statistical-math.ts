@@ -4,6 +4,7 @@
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { overflowSafe } from "./overflowSafe";
 
 const arithmeticMean = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
@@ -14,10 +15,7 @@ const arithmeticMean = (values: number[]): number => values.reduce((sum, value) 
  * zero denominator and reports the division rather than a 0 that reads like a
  * genuine average of zeros.
  */
-export function computeAverage(values: number[]): number | SpreadsheetError {
-  if (values.length === 0) return DIV_ZERO_ERROR;
-  return arithmeticMean(values);
-}
+export const computeAverage = overflowSafe((values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : arithmeticMean(values)), 1);
 
 /**
  * The middle value (the mean of the middle two when the count is even), or
@@ -27,10 +25,10 @@ export function computeAverage(values: number[]): number | SpreadsheetError {
  * zero, the median of an empty set simply does not exist. Sorts a copy so the
  * caller's array keeps its order.
  */
-export function computeMedian(values: number[]): number | SpreadsheetError {
-  if (values.length === 0) return NUM_ERROR;
-  return arithmeticMean(middleValues(values.toSorted((a, b) => a - b)));
-}
+export const computeMedian = overflowSafe(
+  (values: number[]): number | SpreadsheetError => (values.length === 0 ? NUM_ERROR : arithmeticMean(middleValues(values.toSorted((a, b) => a - b)))),
+  1,
+);
 
 /** The one or two values sitting in the middle of a sorted list — two when the
  *  count is even, one when it is odd. Sliced rather than indexed, so the middle
@@ -88,16 +86,18 @@ const MIN_SAMPLE_SIZE = 2;
  * for VAR understates the spread. Fewer than two values leave no `n - 1` to
  * divide by, so Excel reports `#DIV/0!` rather than a silent 0.
  */
-export function sampleVariance(values: number[]): number | SpreadsheetError {
+function sampleVarianceOf(values: number[]): number | SpreadsheetError {
   if (values.length < MIN_SAMPLE_SIZE) return DIV_ZERO_ERROR;
   const mean = arithmeticMean(values);
   const sumSquaredDiffs = values.reduce((sum, value) => sum + (value - mean) ** 2, 0);
   return sumSquaredDiffs / (values.length - 1);
 }
 
+export const sampleVariance = overflowSafe(sampleVarianceOf, 2);
+
 /** Sample standard deviation (Excel STDEV): the square root of the sample
  *  variance, and `#DIV/0!` on the same fewer-than-two-values boundary. */
-export function sampleStdev(values: number[]): number | SpreadsheetError {
-  const variance = sampleVariance(values);
+export const sampleStdev = overflowSafe((values: number[]): number | SpreadsheetError => {
+  const variance = sampleVarianceOf(values);
   return typeof variance === "number" ? Math.sqrt(variance) : variance;
-}
+}, 1);
