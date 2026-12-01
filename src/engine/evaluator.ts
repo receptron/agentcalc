@@ -21,6 +21,7 @@ const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const LEFTOVER_NAME = /[\p{L}_][\p{L}\p{N}_.]*/u;
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
+import { finiteAnswer } from "./finiteAnswer";
 import { arrayOperands } from "./arrayExpression";
 import { isSoleRangeReference } from "./spillCandidate";
 import { parseDate } from "./date-parser";
@@ -270,25 +271,27 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       }
 
       // Execute function with context. Only a function that says it may answer a table answers one.
-      const result = func.handler(args, {
-        functionName: normalizedFuncName,
-        getCellValue: context.getCellValue,
-        getRangeValues: context.getRangeValues,
-        getRangeValuesRaw: context.getRangeValuesRaw,
-        getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
-        countFilledCells: context.countFilledCells,
-        evaluateFormula: context.evaluateFormula,
-        evaluateValue: context.evaluateValue,
-        getRangeGrid: context.getRangeGrid,
-        isBlankReference: (arg) => {
-          const ref = loneReference(arg);
-          return ref !== null && context.isCellEmpty?.(ref) === true;
-        },
-        preferDDMMYYYY: context.preferDDMMYYYY,
-        currentCell: context.currentCell,
-        currentSheet: context.currentSheet,
-        cellFormula: context.cellFormula,
-      });
+      const result = finiteAnswer(
+        func.handler(args, {
+          functionName: normalizedFuncName,
+          getCellValue: context.getCellValue,
+          getRangeValues: context.getRangeValues,
+          getRangeValuesRaw: context.getRangeValuesRaw,
+          getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
+          countFilledCells: context.countFilledCells,
+          evaluateFormula: context.evaluateFormula,
+          evaluateValue: context.evaluateValue,
+          getRangeGrid: context.getRangeGrid,
+          isBlankReference: (arg) => {
+            const ref = loneReference(arg);
+            return ref !== null && context.isCellEmpty?.(ref) === true;
+          },
+          preferDDMMYYYY: context.preferDDMMYYYY,
+          currentCell: context.currentCell,
+          currentSheet: context.currentSheet,
+          cellFormula: context.cellFormula,
+        }),
+      );
       return func.spills === true || answersChosenArgument(normalizedFuncName) ? normalizedValue(result) : scalarOf(result);
     }
 
