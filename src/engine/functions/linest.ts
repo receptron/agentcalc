@@ -8,6 +8,7 @@ import { holdsNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { fitRegression, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
+import { scaledRegression, unscaledPrediction, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
 import { booleanArg } from "./table-args";
 
@@ -42,7 +43,8 @@ function regressionTable(args: string[], context: FunctionContext, transformY: t
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
   const stats = booleanArg(args, context, 3);
   if (isSpreadsheetErrorValue(stats)) return stats;
-  return linestTable(fitRegression(data, withConstant), data, stats);
+  const scaled = scaledRegression(data);
+  return unscaledTable(linestTable(fitRegression(scaled.data, withConstant), scaled.data, stats), scaled);
 }
 
 const linestHandler: FunctionHandler = (args, context) => regressionTable(args, context, untransformed);
@@ -93,7 +95,8 @@ function curveAt(args: string[], context: FunctionContext, transformY: typeof lo
   if (isSpreadsheetErrorValue(grid)) return grid;
   const withConstant = booleanArg(args, context, 3, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
-  return predictions(data, grid, predictor(fitRegression(data, withConstant), data, withConstant));
+  const scaled = scaledRegression(data);
+  return predictions(data, grid, unscaledPrediction(predictor(fitRegression(scaled.data, withConstant), scaled.data, withConstant), scaled));
 }
 
 /** TREND at a table of new x. One variable is fitted as TREND at one new x fits it (trendAt), so a
