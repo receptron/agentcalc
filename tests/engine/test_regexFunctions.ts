@@ -56,6 +56,14 @@ describe("REGEXEXTRACT", () => {
     ['=REGEXTEST("q","\\q")', '=REGEXTEST("A","[\\A]")', '=REGEXTEST("a","a\\")'].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
   });
 
+  it("reads a ] written first in a class as the character, as PCRE2 does", () => {
+    assert.equal(formulaValue('=REGEXTEST("]","[]]")'), true);
+    assert.equal(formulaValue('=REGEXTEST("a","[]a]")'), true);
+    assert.equal(formulaValue('=REGEXTEST("a","[^]]")'), true);
+    assert.equal(formulaValue('=REGEXTEST("]","[^]]")'), false);
+    assert.equal(formulaValue('=REGEXEXTRACT("x^y","[\\^]")'), "^");
+  });
+
   it("reads (?P< as a named group only where it opens one, not inside a class or after a backslash", () => {
     assert.equal(formulaValue('=REGEXEXTRACT("P","[(?P<]")'), "P");
     assert.equal(formulaValue('=REGEXEXTRACT("x(?P<y","\\(\\?P<")'), "(?P<");
@@ -96,6 +104,12 @@ describe("over a range", () => {
   it("answers element by element", () => {
     assert.deepEqual(spilledBeside('=REGEXREPLACE(A1:A2,"[aeiou]","")', ROWS), [["bc-123"], ["Sn Rs, Tm L"]]);
     assert.deepEqual(spilledBeside('=REGEXTEST({"a","B"},"[a-z]")', [[""]]), [[true, false]]);
+  });
+
+  it("answers each text's first match or group where a mode answers a table, as TEXTSPLIT over a range does", () => {
+    const texts = [["abc"], ["def"]];
+    assert.deepEqual(spilledBeside('=REGEXEXTRACT(A1:A2,"[a-z]",1)', texts), [["a"], ["d"]]);
+    assert.deepEqual(spilledBeside('=REGEXEXTRACT(A1:A2,"([a-z])([a-z])",2)', texts), [["a"], ["d"]]);
   });
 });
 

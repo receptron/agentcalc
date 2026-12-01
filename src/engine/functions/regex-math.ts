@@ -54,13 +54,23 @@ function withJavaScriptSyntax(pattern: string): string {
     const following = pattern.codePointAt(state.index + 1);
     const escaped = char === "\\" && following !== undefined ? String.fromCodePoint(following) : "";
     const opensNamedGroup = !state.inClass && pattern.startsWith(PCRE_NAMED_GROUP, state.index);
+    const opening = !escaped && !state.inClass && char === "[" ? classOpening(pattern, state.index) : null;
     if (escaped) pieces.push(escapeFor(escaped, state.inClass, pattern[state.index + 2] ?? ""));
-    else pieces.push(opensNamedGroup ? "(?<" : char);
-    if (char === "[" && !state.inClass) state.inClass = true;
+    else pieces.push(opening?.text ?? (opensNamedGroup ? "(?<" : char));
+    if (opening) state.inClass = true;
     else if (char === "]" && state.inClass) state.inClass = false;
-    state.index += escaped ? 1 + escaped.length : opensNamedGroup ? PCRE_NAMED_GROUP.length : 1;
+    state.index += opening?.length ?? (escaped ? 1 + escaped.length : opensNamedGroup ? PCRE_NAMED_GROUP.length : 1);
   }
   return pieces.join("");
+}
+
+/** A character class's opening at `index`: `[`, a `^`, and a `]` written first, which PCRE2 reads as the
+ *  character itself (`[]a]`, `[^]]`) and JavaScript as the class's end. */
+function classOpening(pattern: string, index: number): { text: string; length: number } {
+  const negated = pattern[index + 1] === "^";
+  const bracketFirst = pattern[index + (negated ? 2 : 1)] === "]";
+  const text = `[${negated ? "^" : ""}${bracketFirst ? "\\]" : ""}`;
+  return { text, length: 1 + (negated ? 1 : 0) + (bracketFirst ? 1 : 0) };
 }
 
 const matchesOf = (text: string, pattern: RegExp): RegExpExecArray[] => [...text.matchAll(pattern)];
