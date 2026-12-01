@@ -15,14 +15,31 @@ export type Read<T> = T | SpreadsheetError;
 
 const isLeftOut = (args: string[], index: number): boolean => index >= args.length || args[index]?.trim() === "";
 
-/** A table argument. */
-export function tableArg(args: string[], context: FunctionContext, index: number): CellArray {
+/** A table argument, a single value read by `readValue` as a 1×1 table. */
+function tableArgReading(args: string[], context: FunctionContext, index: number, readValue: (arg: string) => CellValue): CellArray {
   const arg = requiredArg(context, args, index);
   if (answersTable(arg) && context.getRangeGrid) return context.getRangeGrid(arg);
   const rows = isSoleRangeReference(arg) && context.getRangeValuesRaw ? rowsOfRange(arg, context.getRangeValuesRaw) : null;
-  if (rows) return rows;
-  // A single value, an error included, is a 1×1 table: HSTACK(1/0, A1:A2) keeps the error as a cell.
-  return [[context.evaluateFormula(arg)]];
+  return rows ?? [[readValue(arg)]];
+}
+
+/** A table argument. */
+export const tableArg = (args: string[], context: FunctionContext, index: number): CellArray =>
+  tableArgReading(args, context, index, (arg) => context.evaluateFormula(arg));
+
+/** A table argument whose single value is a cell among the others even when its calculation fails:
+ *  `HSTACK(A1:A2,1/0)` keeps #DIV/0! beside A1, as it keeps `NA()`. */
+export const placedTableArg = (args: string[], context: FunctionContext, index: number): CellArray =>
+  tableArgReading(args, context, index, (arg) => valueOrError(arg, context));
+
+/** The value of `arg`, a calculation that fails (`1/0` throws where `NA()` answers) as its error value. */
+function valueOrError(arg: string, context: FunctionContext): CellValue {
+  try {
+    return context.evaluateFormula(arg);
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
 }
 
 export const numberArg = (args: string[], context: FunctionContext, index: number): Read<number> =>
@@ -60,10 +77,5 @@ export function allRead<T>(values: Read<T>[]): T[] | SpreadsheetError {
  *  its error, as an error value does, rather than failing the whole table. */
 export function padArg(args: string[], context: FunctionContext, index: number): CellValue {
   if ((args[index]?.trim() ?? "") === "") return NA_ERROR;
-  try {
-    return context.evaluateFormula(requiredArg(context, args, index));
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
+  return valueOrError(requiredArg(context, args, index), context);
 }
