@@ -15,7 +15,7 @@ import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type
 import { isFormulaError } from "./formulaError";
 import type { CellValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
-import { resolveIndexArea } from "./formulaRefs";
+import { positionOutsideError, resolveIndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
@@ -101,7 +101,7 @@ function indexReference(args: string[], context: EvaluatorContext): string | Spr
   const oneRow = bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol;
   const [row, column] = second === undefined && oneRow ? [1, first] : [first, second ?? 1];
   const area = resolveIndexArea(bounds, Number(row), Number(column));
-  if (!area) return REF_ERROR;
+  if (!area) return positionOutsideError(Math.min(Number(row), Number(column)), "index");
   const [startRow, startCol] = [area.rows[0], area.colIndexes[0]];
   if (area.rows.length !== 1 || area.colIndexes.length !== 1 || startRow === undefined || startCol === undefined) return null;
   return referenceText({ sheetPrefix: bounds.sheetPrefix, startRow, endRow: startRow, startCol, endCol: startCol });
@@ -117,6 +117,14 @@ const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
 const besideRangeOperator = (text: string, start: number, end: number): boolean =>
   text.slice(0, start).trimEnd().endsWith(":") || text.slice(end).trimStart().startsWith(":");
 
+/** `before`, `reference` and `after` joined, the spaces beside a range operator next to the reference
+ *  dropped (`A1 : A2` is not read as a range here). */
+function joinedAtRangeOperator(before: string, reference: string, after: string): string {
+  const head = before.trimEnd().endsWith(":") ? before.trimEnd() : before;
+  const tail = after.trimStart().startsWith(":") ? after.trimStart() : after;
+  return head + reference + tail;
+}
+
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
  *  by the cell it picks: there INDEX answers a reference, as in Excel, not that cell's value. An INDEX
  *  that picks a whole row or column, or reads an array, is left as written. */
@@ -129,7 +137,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(args, context);
     if (reference === null) return text;
-    return text.slice(0, match.index) + (typeof reference === "string" ? reference : reference.code) + text.slice(close + 1);
+    return joinedAtRangeOperator(text.slice(0, match.index), typeof reference === "string" ? reference : reference.code, text.slice(close + 1));
   }, formula);
   return resolved === formula ? formula : withSheetNamedOnce(resolved);
 }

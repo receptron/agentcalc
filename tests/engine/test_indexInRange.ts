@@ -40,6 +40,11 @@ describe("INDEX beside the range operator", () => {
   it("answers INDEX's error for a position outside", () => {
     assert.equal(valueBelow(ROWS, "=SUM(A1:INDEX(A1:A3,9))"), "#REF!");
     assert.equal(valueBelow(ROWS, '=SUM(A1:INDEX(A1:A3,"x"))'), "#VALUE!");
+    assert.equal(valueBelow(ROWS, "=SUM(A1:INDEX(A1:A3,-1))"), "#VALUE!");
+  });
+
+  it("takes spaces between the range operator and an INDEX", () => {
+    assert.equal(valueBelow(ROWS, "=SUM(INDEX(A1:A3,1) : INDEX(A1:A3,3))"), 9);
   });
 });
 
