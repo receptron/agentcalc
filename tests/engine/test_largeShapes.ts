@@ -1,0 +1,88 @@
+// The incomplete gamma and beta for large shapes near the mean (#349): Temme's asymptotic expansions, where
+// the series and continued fractions lost digits (or the sign). Reference values are 40-digit quadratures.
+// The generated checks look at what must hold whatever the reference: P + Q = 1, the beta's symmetry, and no
+// step where the region changes. Rerun with LARGE_SHAPES_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { log1pmx } from "../../src/engine/functions/log1pmx.ts";
+import { exactLambda } from "../../src/engine/functions/exactLambda.ts";
+import { isNearMean } from "../../src/engine/functions/largeShapeGamma.ts";
+import { regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper } from "../../src/engine/functions/special-functions.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { seededRandom } from "./seededRandom.ts";
+
+const closeTo = (actual: number, expected: number, tolerance: number, label: string): void =>
+  assert.ok(Math.abs(actual - expected) <= tolerance * Math.abs(expected), `${label}: ${actual} vs ${expected}`);
+const ISSUE_TOLERANCE = 1e-14;
+const formula = (text: string): number => Number(formulaValue(text));
+
+describe("the issue's formulas", () => {
+  it("answer just above one half, as a symmetric or near-symmetric distribution does", () => {
+    closeTo(formula("=BINOM.DIST(5E11,1E12,0.5,TRUE)"), 0.5000003989422804, ISSUE_TOLERANCE, "BINOM 1e12");
+    closeTo(formula("=BINOM.DIST(5E9,1E10,0.5,TRUE)"), 0.5000039894228039, ISSUE_TOLERANCE, "BINOM 1e10");
+    closeTo(formula("=BETA.DIST(0.5,1E9,1E9,TRUE)"), 0.5, ISSUE_TOLERANCE, "BETA symmetric");
+    closeTo(formula("=F.DIST(1,1E10,1E10,TRUE)"), 0.5, ISSUE_TOLERANCE, "F symmetric");
+    closeTo(formula("=CHISQ.DIST(1E10,1E10,TRUE)"), 0.5000018806319452, ISSUE_TOLERANCE, "CHISQ");
+    closeTo(formula("=GAMMA.DIST(1E12,1E12,1,TRUE)"), 0.5000001329807602, ISSUE_TOLERANCE, "GAMMA");
+    closeTo(formula("=POISSON.DIST(1E12,1E12,TRUE)"), 0.5000002659615203, ISSUE_TOLERANCE, "POISSON");
+  });
+
+  it("and away from the middle", () => {
+    closeTo(formula("=GAMMA.DIST(1E6,1E6,1,TRUE)"), 0.5001329807608725, ISSUE_TOLERANCE, "GAMMA 1e6");
+    closeTo(formula("=BETA.DIST(0.4995,1E6,1E6,TRUE)"), 0.07864957758090163, 1e-12, "BETA 1e6 off the mean");
+  });
+});
+
+describe("log1pmx", () => {
+  it("keeps the digits of ln(1 + x) − x near 0 and matches it away from 0", () => {
+    closeTo(log1pmx(1e-10), -5e-21 + 1e-30 / 3, 1e-15, "1e-10");
+    closeTo(log1pmx(-0.5), Math.log(0.5) + 0.5, 1e-15, "-0.5");
+    closeTo(log1pmx(3), Math.log(4) - 3, 1e-15, "3");
+  });
+});
+
+describe("exactLambda", () => {
+  it("is a − (a + b)·x without the product's rounding", () => {
+    assert.equal(exactLambda(3, 5, 0.25, 0.75), 1);
+    assert.equal(exactLambda(1e12, 1e12, 0.5, 0.5), 0);
+    assert.equal(exactLambda(1e15 + 1, 1e15, 0.5, 0.5), 0.5);
+  });
+});
+
+const baseSeed = Number(process.env.LARGE_SHAPES_SEED ?? Date.now() % 1_000_000);
+const CASES = 300;
+const CONSISTENCY = 1e-13;
+// A step this small changes the true value by far less than the tolerance, so only a jump between methods shows.
+const EDGE_STEP = 1e-15;
+const EDGE_TOLERANCE = 1e-10;
+
+describe(`generated large shapes (seed ${baseSeed})`, () => {
+  it("P + Q = 1, and the beta's I_x(a, b) + I_(1−x)(b, a) = 1", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: CASES }).forEach(() => {
+      const a = 10 ** (1 + 12 * random());
+      const x = a + (12 * random() - 6) * Math.sqrt(a);
+      if (x > 0) closeTo(regularizedGammaUpper(a, x) + regularizedGammaLower(a, x), 1, CONSISTENCY, `seed ${baseSeed}: gamma ${a}, ${x}`);
+      const b = a * 10 ** (2 * random() - 1);
+      const mean = a / (a + b);
+      const point = mean + (12 * random() - 6) * Math.sqrt((a * b) / ((a + b) ** 2 * (a + b + 1)));
+      if (point <= 0 || point >= 1) return;
+      const sum = regularizedBetaFromLogs(Math.log(point), Math.log1p(-point), a, b) + regularizedBetaFromLogs(Math.log1p(-point), Math.log(point), b, a);
+      closeTo(sum, 1, CONSISTENCY, `seed ${baseSeed}: beta ${a}, ${b}, ${point}`);
+    });
+  });
+
+  it("no step where the gamma's region changes", () => {
+    const random = seededRandom(baseSeed + 1);
+    Array.from({ length: CASES }).forEach(() => {
+      const a = 10 ** (1.5 + 3 * random());
+      // The edges of R's region: x = 0.8 (a + 50), x = a − 1 and a = 0.8 (x + 50).
+      [0.8 * (a + 50), a - 1, a / 0.8 - 50].forEach((edge) => {
+        const [below, above] = [edge * (1 - EDGE_STEP), edge * (1 + EDGE_STEP)];
+        if (below < 1 || isNearMean(a, below) === isNearMean(a, above)) return;
+        closeTo(regularizedGammaLower(a, above), regularizedGammaLower(a, below), EDGE_TOLERANCE, `seed ${baseSeed + 1}: a ${a} at ${edge}`);
+      });
+    });
+  });
+});
