@@ -8,7 +8,7 @@
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
+import { bareName, parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -62,10 +62,12 @@ function valueOf(formula: string, context: FunctionContext): FormulaValue {
   }
 }
 
-/** What a name bound to `written` stands for: a LAMBDA, a reference as written, or its value. */
+/** What a name bound to `written` stands for: a LAMBDA, a function's name, a reference as written, or its value. */
 function bindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };
+  const named = functionName(written);
+  if (named !== null) return { name, text: named };
   if (isSoleReference(written)) return { name, text: written.trim() };
   return { name, text: hold(valueOf(written, context), holdings) };
 }
@@ -139,14 +141,20 @@ type Callee = (argumentTexts: string[]) => FormulaValue;
 
 const FUNCTION_NAME = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*$/;
 
+/** The registered function `text` names, bracketed or not (`SUM`, `(SUM)` as a LAMBDA's argument is written), or null. */
+function functionName(text: string): string | null {
+  const name = bareName(text);
+  return name !== null && FUNCTION_NAME.test(name) && functionRegistry.hasFunction(name) ? name : null;
+}
+
 /** What a function argument is, given `parameterCount` values: a LAMBDA of that many parameters, or the name
  *  of a function that takes that many (Excel's eta-reduced LAMBDA, `SUM`). #VALUE! when it is neither. */
 function functionArgument(arg: string, parameterCount: number, context: FunctionContext): Callee | typeof VALUE_ERROR {
   const lambda = parseLambda(arg);
   if (lambda) return lambda.params.length === parameterCount ? (texts) => callFor(lambda, texts, context) : VALUE_ERROR;
-  const name = arg.trim();
-  const definition = FUNCTION_NAME.test(name) ? functionRegistry.get(name) : undefined;
-  if (!definition || !takesArgumentCount(definition, parameterCount)) return VALUE_ERROR;
+  const name = functionName(arg);
+  const definition = name === null ? undefined : functionRegistry.get(name);
+  if (name === null || !definition || !takesArgumentCount(definition, parameterCount)) return VALUE_ERROR;
   return (texts) => normalizedValue(valueOf(`${name}(${texts.join(",")})`, context));
 }
 

@@ -41,6 +41,20 @@ describe("a function's name as the function argument", () => {
     assert.deepEqual(spilled("=ROLLING({1,2,3},2,SUM)"), [["#N/A", 3, 5]]);
   });
 
+  it("bound to a name by LET, or given to a LAMBDA, and called by that name", () => {
+    assert.deepEqual(spilled("=LET(f,SUM,MAP({1,2},f))"), [[1, 2]]);
+    assert.deepEqual(spilled("=LET(f,SUM,f(1,2))"), [[3]]);
+    assert.deepEqual(spilled("=LET(f,SUM,g,f,REDUCE(0,{1,2},g))"), [[3]]);
+    assert.deepEqual(spilled("=LAMBDA(g,MAP({1,-2},g))(ABS)"), [[1, 2]]);
+    assert.deepEqual(spilled("=LAMBDA(g,g(-3))(ABS)"), [[3]]);
+    assert.deepEqual(spilled("=LET(f,IF,MAP({1},f))"), VALUE);
+  });
+
+  it("leaves a name bound to anything else uncalled", () => {
+    assert.deepEqual(spilled("=LET(x,5,x(2))"), [["#NAME?"]]);
+    assert.deepEqual(spilled("=LAMBDA(g,g(2))(B9)"), [["#NAME?"]]);
+  });
+
   it("written in lower case", () => {
     assert.deepEqual(spilled("=MAP({4,9},sqrt)"), [[2, 3]]);
   });
