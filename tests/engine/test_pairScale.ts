@@ -81,6 +81,8 @@ describe("a regression over data far from 1", () => {
     assert.equal(formulaValue("=FORECAST(3E-300,{5,6},{1E-300,2E-300})"), 7);
     assert.equal(formulaValue("=TREND({5,6},{1E-300,2E-300},3E-300)"), 7);
     assert.deepEqual(spilledBeside("=TREND({5,6},{1E-300,2E-300},{3E-300,4E-300})", [[""]]), [[7, 8]]);
+    assert.ok(Math.abs(Number(formulaValue("=FORECAST.LINEAR(-1.6E308,{1,2},{1.6E308,1.7E308})")) + 31) < 1e-9);
+    assert.ok(Math.abs(Number(formulaValue("=TREND({1,2},{1.6E308,1.7E308},-1.6E308)")) + 31) < 1e-9);
   });
 
   it("is still #NUM! where a sum of squares itself is past the largest number", () => {

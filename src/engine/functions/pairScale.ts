@@ -84,5 +84,12 @@ export const pairScaledLine =
     };
   };
 
-/** The line's value at x; a flat line is its center everywhere, even at an x the subtraction overflows. */
-export const valueOnLine = ({ yCenter, slope, xCenter }: Line, x: number): number => (slope === 0 ? yCenter : yCenter + slope * (x - xCenter));
+/** The line's value at x; a flat line is its center everywhere. An x and a center far apart on
+ *  either side of 0 differ by more than the largest number, so the difference is then taken in
+ *  halves, which halving makes exact, and doubled after the slope has brought it back down. */
+export function valueOnLine({ yCenter, slope, xCenter }: Line, x: number): number {
+  if (slope === 0) return yCenter;
+  const distance = x - xCenter;
+  if (Number.isFinite(distance)) return yCenter + slope * distance;
+  return yCenter + slope * (x / 2 - xCenter / 2) * 2;
+}
