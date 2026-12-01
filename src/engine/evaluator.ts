@@ -42,6 +42,8 @@ import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
 import { spreadUnionArguments } from "./unionArguments";
+import { isUnion } from "./referenceAreas";
+import { unionAnsweredBy } from "./unionCalls";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -225,12 +227,14 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
   if (inlined === null) return VALUE_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context));
+  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context), (call) => unionAnsweredBy(call, (text) => valueCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(referenced));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();
+  // A union of references (`(A1,B1)`) has no value of its own: only a function that reads its areas can use it.
+  if (isUnion(trimmed)) return VALUE_ERROR;
   if (isLoneLiteral(trimmed)) {
     const stringValue = literalText(trimmed);
 

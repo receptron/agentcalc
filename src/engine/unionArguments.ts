@@ -85,26 +85,51 @@ function openingAt(blanked: string, index: number, outer: Opening | undefined): 
   return { name, insideBinding: (outer?.insideBinding ?? false) || BINDS_NAMES.test(name) };
 }
 
-/** The union opening at `index` as a whole argument of a reader, written as its areas, and where it closes; or null. */
-function unionAt(formula: string, blanked: string, index: number, enclosing: Opening | undefined): { areas: string; close: number } | null {
+/** The union a call answers (`IF(…,(A1,B1),…)`), written out, or null. Without one, no call is read. */
+export type UnionAnswer = (call: string) => string | null;
+
+const CALL_START = /[A-Za-z][A-Za-z0-9.]*\s*\(/y;
+
+/** Where the argument starting at `index` closes: its bracket, or a call's; -1 when it is neither. */
+function argumentClose(blanked: string, index: number): number {
+  if (blanked[index] === "(") return closingBracket(blanked, index);
+  CALL_START.lastIndex = index;
+  return CALL_START.test(blanked) ? closingBracket(blanked, CALL_START.lastIndex - 1) : -1;
+}
+
+/** The union written, or answered by a call, as a whole argument of a reader at `index`, written as
+ *  its areas, and where it closes; or null. */
+function unionAt(
+  formula: string,
+  blanked: string,
+  index: number,
+  enclosing: Opening | undefined,
+  answer: UnionAnswer,
+): { areas: string; close: number } | null {
   if (!enclosing || enclosing.insideBinding || !readsUnionAreas(enclosing.name)) return null;
   if (!ARGUMENT_START.test(blanked.slice(Math.max(0, index - NAME_WINDOW), index))) return null;
-  const close = closingBracket(blanked, index);
+  const close = argumentClose(blanked, index);
   if (close === -1 || !endsArgumentAt(blanked, close + 1)) return null;
-  const areas = unionPieces(formula.slice(index, close + 1));
+  const written = formula.slice(index, close + 1);
+  // A call is asked only when a union may be written inside it, so most calls cost nothing more.
+  const union = blanked[index] === "(" ? written : MAY_HOLD_UNION.test(written) ? answer(written) : null;
+  const areas = union === null ? null : unionPieces(union);
   return areas !== null && areas.length > 1 ? { areas: areas.join(","), close } : null;
 }
 
-/** `formula` with each union given to a union-reading function written as its areas, in one pass. */
-export function spreadUnionArguments(formula: string): string {
+const noCalls: UnionAnswer = () => null;
+
+/** `formula` with each union given to a union-reading function written as its areas, in one pass; a
+ *  call answering a union is read through `answer`. */
+export function spreadUnionArguments(formula: string, answer: UnionAnswer = noCalls): string {
   if (!MAY_HOLD_UNION.test(formula)) return formula;
   const blanked = blankedLiterals(formula);
   const pieces: string[] = [];
   const opened: Opening[] = [];
   const cursor = { at: 0, index: 0 };
   while (cursor.index < blanked.length) {
-    const char = blanked[cursor.index];
-    const union = char === "(" ? unionAt(formula, blanked, cursor.index, opened.at(-1)) : null;
+    const char = blanked[cursor.index] ?? "";
+    const union = char === "(" || /[A-Za-z]/.test(char) ? unionAt(formula, blanked, cursor.index, opened.at(-1), answer) : null;
     if (union) {
       pieces.push(formula.slice(cursor.at, cursor.index), union.areas);
       cursor.at = cursor.index = union.close + 1;
