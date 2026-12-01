@@ -55,9 +55,10 @@ const UNION_READERS = new Set([
 /** Whether a function given a union reads its areas as separate arguments. */
 export const readsUnionAreas = (name: string): boolean => UNION_READERS.has(name.toUpperCase());
 
-// A LET or LAMBDA may bind a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`): inside one, a union
-// is rewritten when its piece is evaluated, after the names are written in.
-const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
+// Inside a call that evaluates its pieces itself, nothing is rewritten up front: a LET or LAMBDA may bind
+// a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`), and IF and the like read only the piece they
+// choose. Each piece is rewritten when it is evaluated.
+const EVALUATES_ITS_PIECES = /^(?:LET|LAMBDA|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)$/i;
 
 // A union is written as a bracket opening an argument: right after a call's bracket or a comma.
 const MAY_HOLD_UNION = /[(,]\s*\(/;
@@ -74,15 +75,15 @@ function endsArgumentAt(blanked: string, from: number): boolean {
 const NAME_WINDOW = 64;
 
 /** A bracket open at this point: the call it belongs to (empty for a plain bracket), and whether a
- *  LET or LAMBDA encloses it. */
+ *  call that evaluates its pieces itself encloses it. */
 interface Opening {
   name: string;
-  insideBinding: boolean;
+  insideDeferred: boolean;
 }
 
 function openingAt(blanked: string, index: number, outer: Opening | undefined): Opening {
   const name = NAME_BEFORE.exec(blanked.slice(Math.max(0, index - NAME_WINDOW), index))?.[1] ?? "";
-  return { name, insideBinding: (outer?.insideBinding ?? false) || BINDS_NAMES.test(name) };
+  return { name, insideDeferred: (outer?.insideDeferred ?? false) || EVALUATES_ITS_PIECES.test(name) };
 }
 
 /** The argument a call answers with as written (`IF(…,(A1,B1),…)` → `(A1,B1)`), or null. Without one, no call is read. */
@@ -110,9 +111,9 @@ function holdsUnion(formula: string, blanked: string, from: number, to: number):
 /** Whether a union is written anywhere in `text`. */
 export const writesUnion = (text: string): boolean => holdsUnion(text, blankedLiterals(text), 0, text.length);
 
-/** A reader's whole argument at `index` written anew, and where it closes; or null to leave it. A union
- *  is written as its areas; a call is written as the argument it answers with (so a condition it
- *  evaluates is evaluated once), that argument's union as its areas. */
+/** A function's whole argument at `index` written anew, and where it closes; or null to leave it. A call
+ *  holding a union is written as the argument it answers with, so a condition it evaluates is evaluated
+ *  once (`ROWS(IF(c,(A1,B1),A2))` reads the union, or A2). For a reader, a union is written as its areas. */
 function argumentAt(
   formula: string,
   blanked: string,
@@ -120,15 +121,16 @@ function argumentAt(
   enclosing: Opening | undefined,
   answer: UnionAnswer,
 ): { written: string; close: number } | null {
-  if (!enclosing || enclosing.insideBinding || !readsUnionAreas(enclosing.name)) return null;
+  if (!enclosing || enclosing.insideDeferred || enclosing.name === "") return null;
+  const reader = readsUnionAreas(enclosing.name);
   if (!ARGUMENT_START.test(blanked.slice(Math.max(0, index - NAME_WINDOW), index))) return null;
   const close = argumentClose(blanked, index);
   if (close === -1 || !endsArgumentAt(blanked, close + 1)) return null;
   const argument = formula.slice(index, close + 1);
   // A call is asked only when a union is written inside it: any other call is left exactly as it was.
-  const answered = isUnion(argument) ? argument : holdsUnion(formula, blanked, index, close) ? answer(argument) : null;
+  const answered = isUnion(argument) ? (reader ? argument : null) : holdsUnion(formula, blanked, index, close) ? answer(argument) : null;
   if (answered === null) return null;
-  return { written: isUnion(answered) ? (unionPieces(answered) ?? []).join(",") : answered, close };
+  return { written: reader && isUnion(answered) ? (unionPieces(answered) ?? []).join(",") : answered, close };
 }
 
 const noCalls: UnionAnswer = () => null;

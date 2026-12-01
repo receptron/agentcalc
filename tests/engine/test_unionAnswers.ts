@@ -79,6 +79,17 @@ describe("a call that may answer a union", () => {
   });
 });
 
+describe("a union a call answers, given to a function that does not read its areas", () => {
+  it("is read as that function reads a union written out", () => {
+    assert.equal(valueBelow(ROWS, "=COLUMNS(IF(TRUE,(A1,B1),A2))"), "#REF!");
+    assert.equal(valueBelow(ROWS, "=ROWS(LET(x,(A1,B1),x))"), "#REF!");
+    assert.equal(valueBelow(ROWS, "=ROWS(IF(FALSE,(A1,B1),A2))"), 1);
+    assert.equal(valueBelow(ROWS, "=AREAS(IF(TRUE,(A1,B1),A2))"), 2);
+    assert.equal(valueBelow(ROWS, "=INDEX(IF(TRUE,(A1:A3,B1:B3)),1,1,2)"), 10);
+    assert.equal(valueBelow(ROWS, "=LEN(IF(TRUE,(A1,B1)))"), "#VALUE!");
+  });
+});
+
 describe("a union a call answers", () => {
   it("is read area by area by a reader, as one written out", () => {
     assert.equal(valueBelow(ROWS, "=COUNT(LET(x,(A1,B1),x))"), 2);
@@ -163,7 +174,7 @@ describe(`formulas without a union, generated (seed ${baseSeed})`, () => {
       return null;
     };
     Array.from({ length: 300 }).forEach(() => {
-      const formula = `${pick(["SUM", "COUNT", "MAX"])}(${call(0)},${call(0)})`;
+      const formula = `${pick(["SUM", "COUNT", "MAX", "ROWS", "INDEX", "ROUND", "LEN"])}(${call(0)},${call(0)})`;
       assert.equal(spreadUnionArguments(formula, answer), formula, `seed ${baseSeed}: ${formula}`);
     });
     assert.deepEqual(askedFor, []);
