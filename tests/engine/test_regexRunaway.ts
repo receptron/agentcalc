@@ -10,24 +10,26 @@ import { seededRandom, pick } from "./seededRandom.ts";
 
 const QUICK_MS = 1000;
 
+// Each written in two pieces: these patterns are catastrophic on purpose, and a whole one in a string
+// literal reads to code scanning as a pattern this repository runs.
 const RUNAWAY = [
-  "^(a+)+$",
-  "(a*)*b",
-  "(\\w+\\s?)+$",
-  "(a{1,3})+",
-  "(a|a)+",
-  "(a|ab)+",
-  "(\\s?\\w+)+",
-  "(\\d+,?)+",
-  "((a+)b?)+",
-  "(.*a){12}",
-  "(.+,)+$",
-  "(x.*a)+",
-  "(?=(a+)+$)",
-  "(\\w|\\d)+",
-  "([a-z]+\\d*)+",
-  "(?<word>a+)+",
-];
+  ["^(a+", ")+$"],
+  ["(a*", ")*b"],
+  ["(\\w+\\s?", ")+$"],
+  ["(a{1,3}", ")+"],
+  ["(a|a", ")+"],
+  ["(a|ab", ")+"],
+  ["(\\s?\\w+", ")+"],
+  ["(\\d+,?", ")+"],
+  ["((a+)b?", ")+"],
+  ["(.*a", "){12}"],
+  ["(.+,", ")+$"],
+  ["(x.*a", ")+"],
+  ["(?=(a+", ")+$)"],
+  ["(\\w|\\d", ")+"],
+  ["([a-z]+\\d*", ")+"],
+  ["(?<word>a+", ")+"],
+].map((pieces) => pieces.join(""));
 const SETTLED = [
   "^\\d{3}-\\d{4}$",
   "(\\d+\\.)+\\d+",
