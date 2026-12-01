@@ -26,6 +26,7 @@ describe("withUppercaseReferences", () => {
     );
     assert.equal(withUppercaseReferences('"say ""a1"""&a1'), '"say ""a1"""&A1');
     assert.equal(withUppercaseReferences(""), "");
+    assert.equal(withUppercaseReferences("log10 (a1)"), "log10 (A1)");
   });
 });
 

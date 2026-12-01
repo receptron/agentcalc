@@ -14,14 +14,14 @@ const COLUMN = /^\$?[A-Za-z]{1,3}$/;
 const isWord = (token: string | undefined): boolean => token !== undefined && WORD.test(token);
 
 /** Whether the word at `at` is a reference: a cell (`a1`), or a column on either side of a `:` whose other side
- *  is one too (`a:b`). A word before `(` is a call, and one before `!` a sheet name. */
+ *  is one too (`a:b`). A word before `(`, spaces allowed, is a call, and one before `!` a sheet name. */
 function isReference(tokens: string[], at: number): boolean {
   const next = tokens[at + 1] ?? "";
-  if (next.startsWith("(") || next.startsWith("!")) return false;
+  if (/^\s*\(/.test(next) || next.startsWith("!")) return false;
   const word = tokens[at] ?? "";
   if (CELL.test(word)) return true;
   if (!COLUMN.test(word)) return false;
-  const columnAt = (index: number): boolean => COLUMN.test(tokens[index] ?? "") && !/^[(!]/.test(tokens[index + 1] ?? "");
+  const columnAt = (index: number): boolean => COLUMN.test(tokens[index] ?? "") && !/^(?:\s*\(|!)/.test(tokens[index + 1] ?? "");
   return (next === ":" && columnAt(at + 2)) || (tokens[at - 1] === ":" && columnAt(at - 2));
 }
 
