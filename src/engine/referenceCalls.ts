@@ -13,6 +13,11 @@ import { numberOrError } from "./registry";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
+import { unionPieces } from "./referenceAreas";
+
+// INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
+const INDEX_AREA_ARGUMENT = 3;
+const INDEX_MOST_ARGUMENTS = 4;
 import type { CellValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { positionOutsideError, resolveIndexArea } from "./formulaRefs";
@@ -89,12 +94,25 @@ export function resolvedCall(name: string, argumentText: string, context: Evalua
   return typeof reference === "string" ? reference : reference.code;
 }
 
+/** The area INDEX(reference, row, [column], [area_num]) picks from: area_num's area of a union, the
+ *  first when left out; its error, #VALUE! below 1 and #REF! past the last. Null for no reference. */
+function indexedReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
+  const areas = unionPieces(args[0] ?? "");
+  if (areas === null || args.length > INDEX_MOST_ARGUMENTS) return null;
+  const areaNumber = numberAt(args, INDEX_AREA_ARGUMENT, context, 1);
+  if (areaNumber === undefined || isSpreadsheetErrorValue(areaNumber)) return areaNumber ?? null;
+  const area = Math.trunc(areaNumber);
+  if (area < 1) return VALUE_ERROR;
+  return areas[area - 1] ?? REF_ERROR;
+}
+
 /** INDEX(reference, row, [column]) as the reference of the cells it picks, when it picks a rectangle
  *  of a written reference; null when it does not (a table, an array), so the call is left as written. */
 function indexReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
-  const reference = stripOuterParens(args[0] ?? "");
+  const reference = indexedReference(args, context);
+  if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
-  if (!bounds || args.length < 2 || args.length > 3) return null;
+  if (!bounds || args.length < 2) return null;
   const [first, second] = [numberAt(args, 1, context, 0), numberAt(args, 2, context)];
   const error = [first, second].find(isSpreadsheetErrorValue);
   if (error) return error;

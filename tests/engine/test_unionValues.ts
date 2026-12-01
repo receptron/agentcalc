@@ -101,6 +101,13 @@ describe("INDEX's area_num", () => {
     assert.equal(valueBelow(ROWS, "=AREAS(INDEX((A1:A2,B1),1,1,2))"), 1);
   });
 
+  it("names a cell beside the range operator, area_num included", () => {
+    assert.equal(valueBelow(ROWS, "=SUM(A1:INDEX(A1:B3,2,2,1))"), 33);
+    assert.equal(valueBelow(ROWS, "=SUM(A1:INDEX((A1:A3,B1:B3),2,1,2))"), 33);
+    assert.equal(valueBelow(ROWS, "=SUM(A1:INDEX((A1:A3,B1:B3),2,1,3))"), "#REF!");
+    assert.equal(valueBelow(ROWS, "=SUM(A1:INDEX(A1:B3,2,2))"), 33);
+  });
+
   it("reads a single cell as a table of one, as INDEX and VLOOKUP do in Excel", () => {
     assert.equal(valueBelow(ROWS, "=INDEX(B2,1,1)"), 20);
     assert.equal(valueBelow(ROWS, "=INDEX(S!B2,1)"), 20);
