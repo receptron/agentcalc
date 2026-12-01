@@ -11,6 +11,9 @@ import { normalCdf, normalQuantile, summarize } from "./distribution-math";
 
 type Result = number | SpreadsheetError;
 
+// The smallest positive number with all its digits (2⁻¹⁰²²); below it a double is subnormal.
+const SMALLEST_NORMAL = 2 ** -1022;
+
 const clampProbability = (p: number): number => Math.min(1, Math.max(0, p));
 const twoSidedNormal = (z: number): number => clampProbability(2 * normalCdf(-Math.abs(z)));
 
@@ -35,17 +38,25 @@ export function zTest(values: number[], x: number, sigma?: number): Result {
   return zTestOf(values, x, sigma) ?? zTestOf(...scaledDown(values, x, sigma)) ?? NUM_ERROR;
 }
 
-/** Z.TEST's probability, or null when its mean, variance or distance from x overflowed. */
+/** A sample variance below the smallest normal number has lost its digits, or underflowed to 0,
+ *  though the values differ: tiny values (1E-200) square to nothing. */
+const underflowedVariance = (values: number[], variance: number, sigma?: number): boolean =>
+  sigma === undefined && variance < SMALLEST_NORMAL && values.some((value) => value !== values[0]);
+
+/** Z.TEST's probability, or null when its mean, variance or distance from x overflowed, or the
+ *  sample variance underflowed. */
 function zTestOf(values: number[], x: number, sigma?: number): Result | null {
   const { count, mean, variance } = summarize(values);
   if (!Number.isFinite(mean) || variance === Number.POSITIVE_INFINITY || !Number.isFinite(mean - x)) return null;
+  if (underflowedVariance(values, variance, sigma)) return null;
   const sd = sigma ?? Math.sqrt(variance);
   if (!(sd > 0)) return DIV_ZERO_ERROR;
   return normalCdf(-(mean - x) / (sd / Math.sqrt(count)));
 }
 
 /** Z.TEST's arguments divided by their largest magnitude: the probability does not change with the
- *  scale, and near the largest number the mean and variance no longer overflow. */
+ *  scale, and near the largest number the mean and variance no longer overflow, nor underflow near
+ *  the smallest. */
 function scaledDown(values: number[], x: number, sigma?: number): [number[], number, number | undefined] {
   const scale = [...values, x, sigma ?? 0].reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
   return [values.map((value) => value / scale), x / scale, sigma === undefined ? undefined : sigma / scale];
