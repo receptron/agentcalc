@@ -5,11 +5,12 @@
 import { parseRangeBounds, type RangeBounds } from "../formulaRefs";
 import type { CellArray } from "../types";
 import { parseFunctionArgs } from "../expressionText";
+import { stripOuterParens } from "../condition";
 
 /** The bounds of a cell or range reference, or null when the argument is not one. A single cell
  *  is read as the one-cell range it is, so `ROW(A5)` and `ROW(A5:A9)` share one parse. */
 export function referenceBounds(arg: string): RangeBounds | null {
-  const reference = arg.trim();
+  const reference = stripOuterParens(arg.trim()).trim();
   if (reference.includes(":")) return parseRangeBounds(reference);
   const cell = reference.slice(reference.lastIndexOf("!") + 1);
   return parseRangeBounds(`${reference}:${cell}`);

@@ -39,6 +39,8 @@ describe("in formulas", () => {
     assert.equal(valueBelow(ROWS, "=SUMPRODUCT(ROW(A1:A3))"), 6);
     assert.equal(valueBelow(ROWS, "=SMALL(IF(A1:A3>1,ROW(A1:A3)),1)"), 2);
     assert.equal(valueBelow(ROWS, "=ROWS(ROW(A1:A3))"), 3);
+    assert.deepEqual(spilledBeside("=ROW((A2:A3))", ROWS), [[2], [3]]);
+    assert.equal(valueBelow(ROWS, "=ROW((C10))"), 10);
   });
 
   it("keep one value for one row or column", () => {
