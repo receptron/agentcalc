@@ -7,6 +7,7 @@
 
 import { findCellRefs } from "./expressionText";
 import { isDateFormat } from "./formatter";
+import { withUppercaseReferences } from "./referenceCase";
 
 // The functions whose answer is a date serial. NOW is left out: it carries a time of day.
 const DATE_FUNCTIONS: ReadonlySet<string> = new Set(["DATE", "TODAY", "EDATE", "EOMONTH", "WORKDAY", "WORKDAY.INTL"]);
@@ -34,7 +35,7 @@ export function leadingCall(body: string): string | null {
 /** Whether the formula (with its leading `=`), written on `sheet`, shows a date: it starts with a
  *  date function, or its first reference is a date — by its format, or by its own formula. */
 export function formulaShowsDate(formula: string, sheet: string, source: DateSource, seen: ReadonlySet<string> = new Set()): boolean {
-  const body = formula.replace(/^=/, "");
+  const body = withUppercaseReferences(formula.replace(/^=/, ""));
   const called = leadingCall(body);
   if (called !== null && DATE_FUNCTIONS.has(called)) return true;
   const first = findCellRefs(body)[0]?.ref;

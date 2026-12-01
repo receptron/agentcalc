@@ -19,6 +19,7 @@ import { splitSheetReference } from "./sheetReference";
 import { CALL_NAMES, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
+import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
 import { classifyThrownError, invalidRefError } from "./formulaError";
 import { isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError } from "./spreadsheet-errors";
@@ -158,7 +159,7 @@ function openSheet(
   const spillCandidates: CellCoordinates[] = data.flatMap((dataRow, row) =>
     dataRow.flatMap((_, col) => {
       const formula = formulaAt(row, col);
-      return formula !== null && arrayOperands(formula.substring(1), CALL_NAMES).length > 0 ? [{ row, col }] : [];
+      return formula !== null && arrayOperands(withUppercaseReferences(formula.substring(1)), CALL_NAMES).length > 0 ? [{ row, col }] : [];
     }),
   );
   // Each spilled cell, by its key, with the cell it spilled from.
@@ -234,7 +235,8 @@ function openSheet(
     cellsBeingCalculated.push({ row, col });
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const value = evaluateValue(internalLiterals(boundWholeReferences(formulaText.substring(1), extentOf)));
+      const body = withUppercaseReferences(formulaText.substring(1));
+      const value = evaluateValue(internalLiterals(boundWholeReferences(body, extentOf)));
       const result = placeResult(value, { row, col }, formulaText);
       cells[col] = result;
       return result;
