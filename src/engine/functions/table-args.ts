@@ -13,7 +13,7 @@ import type { CellArray, CellValue } from "../types";
 
 export type Read<T> = T | SpreadsheetError;
 
-const isLeftOut = (args: string[], index: number): boolean => index >= args.length || args[index]?.trim() === "";
+export const isLeftOut = (args: string[], index: number): boolean => index >= args.length || args[index]?.trim() === "";
 
 /** A table argument, a single value read by `readValue` as a 1×1 table. */
 function tableArgReading(args: string[], context: FunctionContext, index: number, readValue: (arg: string) => CellValue): CellArray {
