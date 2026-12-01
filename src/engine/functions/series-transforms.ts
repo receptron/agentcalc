@@ -1,0 +1,76 @@
+/**
+ * DIFF, PCTCHANGE and ROLLING: not Excel functions; they compute what pandas' `diff`, `pct_change` and
+ * `rolling` do, over a series read as the time series functions read theirs. Each answers a value per
+ * point, along the series. The rules live in series-transforms-math.ts.
+ */
+
+import { functionRegistry, requiredArg, type FunctionHandler } from "../registry";
+import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { aggregatorFor } from "./let-lambda";
+import { difference, percentChange, rollingWindows } from "./series-transforms-math";
+import { numberArg, optionalNumberArg } from "./table-args";
+import { alongSeries, seriesArg } from "./time-series";
+
+const ONE_PERIOD = 1;
+
+/** A handler for a point-by-point change at a distance: `change(values, periods)` along the series. */
+const changeHandler =
+  (change: (values: readonly number[], periods: number) => CellValue[] | SpreadsheetError): FunctionHandler =>
+  (args, context) => {
+    const series = seriesArg(args, context, 0);
+    if (isSpreadsheetErrorValue(series)) return series;
+    const periods = optionalNumberArg(args, context, 1, ONE_PERIOD);
+    if (typeof periods !== "number") return periods;
+    const changes = change(series.values, periods);
+    return isSpreadsheetErrorValue(changes) ? changes : alongSeries(series, changes);
+  };
+
+// ROLLING(values, window, function, [min_periods]): the function (a name such as SUM, or a LAMBDA of one
+// parameter) over each point's window, given as a column.
+const rollingHandler: FunctionHandler = (args, context) => {
+  const series = seriesArg(args, context, 0);
+  if (isSpreadsheetErrorValue(series)) return series;
+  const window = numberArg(args, context, 1);
+  if (typeof window !== "number") return window;
+  const aggregate = aggregatorFor(requiredArg(context, args, 2), context);
+  const minPeriods = optionalNumberArg(args, context, 3, window);
+  if (isSpreadsheetErrorValue(aggregate) || typeof minPeriods !== "number") return isSpreadsheetErrorValue(aggregate) ? aggregate : minPeriods;
+  const windows = rollingWindows(series.values.length, window, minPeriods);
+  if (isSpreadsheetErrorValue(windows)) return windows;
+  const column = (span: { start: number; end: number }): CellValue[][] => series.values.slice(span.start, span.end).map((value) => [value]);
+  return alongSeries(
+    series,
+    windows.map((span) => (span ? aggregate(column(span)) : NA_ERROR)),
+  );
+};
+
+const SERIES_TRANSFORMS = [
+  {
+    name: "DIFF",
+    handler: changeHandler(difference),
+    minArgs: 1,
+    maxArgs: 2,
+    description: "Each point of a series less the one periods (default 1) before it, as pandas' diff; #N/A where there is none; spills (not an Excel function)",
+    examples: ["DIFF(B2:B100)", "DIFF(B2:B100, 12)"],
+  },
+  {
+    name: "PCTCHANGE",
+    handler: changeHandler(percentChange),
+    minArgs: 1,
+    maxArgs: 2,
+    description: "Each point's change from the one periods (default 1) before it, as a fraction, as pandas' pct_change; spills (not an Excel function)",
+    examples: ["PCTCHANGE(B2:B100)", "PCTCHANGE(B2:B100, 12)"],
+  },
+  {
+    name: "ROLLING",
+    handler: rollingHandler,
+    minArgs: 3,
+    maxArgs: 4,
+    description:
+      "A function (SUM, AVERAGE, MEDIAN, STDEV… or a LAMBDA of one parameter) over each point's window of the last window points, as pandas' rolling; #N/A where fewer than min_periods (default the window) exist; spills (not an Excel function)",
+    examples: ["ROLLING(B2:B100, 7, AVERAGE)", "ROLLING(B2:B100, 3, LAMBDA(w, MAX(w) - MIN(w)), 1)"],
+  },
+];
+
+SERIES_TRANSFORMS.forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
