@@ -144,6 +144,25 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
   return null;
 }
 
+/** A bare name, bracketed or not (`SUM`, `(SUM)`): what a name bound to a function's name is written as. */
+const BARE_NAME = /^(?:\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)|([A-Za-z_][A-Za-z0-9_.]*))$/;
+
+/** The name `text` is when it is nothing but one (`(SUM)` is `SUM`), or null. */
+export const bareName = (text: string): string | null => {
+  const match = BARE_NAME.exec(text.trim());
+  return match?.[1] ?? match?.[2] ?? null;
+};
+
+/** A use of `identifier` with `binding` written in: the bound text, the name a bound function's name is called
+ *  by (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`), or the identifier as it was. */
+function writtenUse(identifier: string, isCall: boolean, after: string, binding: Binding): string {
+  if (!sameName(identifier, binding.name) || after.startsWith("!")) return identifier;
+  if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params, binding.lambda.body].join(", ")})`;
+  if (!isCall) return binding.text;
+  const called = bareName(binding.text);
+  return called !== null && isValidName(called) ? called : identifier;
+}
+
 /** `text` with `binding` written in. */
 export function substituteName(text: string, binding: Binding): string {
   const pieces: string[] = [];
@@ -166,8 +185,7 @@ export function substituteName(text: string, binding: Binding): string {
       state.index = call.end;
       continue;
     }
-    const isBoundUse = !isCall && !after.startsWith("!") && sameName(identifier, binding.name);
-    pieces.push(isBoundUse ? ("lambda" in binding ? `LAMBDA(${[...binding.lambda.params, binding.lambda.body].join(", ")})` : binding.text) : identifier);
+    pieces.push(writtenUse(identifier, isCall, after, binding));
     state.index += identifier.length;
   }
   return pieces.join("");
