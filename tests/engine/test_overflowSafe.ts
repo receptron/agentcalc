@@ -97,7 +97,13 @@ const STATISTICS: [string, 0 | 1 | 2, string][] = [
   ["KURT", 0, ""],
   ["TRIMMEAN", 1, ",0.2"],
 ];
-const SCALES = [1e300, 1e305, 1e307, 1.5e308];
+// A variance grows with the square of the scale, so its scales sit around the root of the largest
+// number, where some answers are finite and some are past it.
+const SCALES_BY_DEGREE: Record<0 | 1 | 2, number[]> = {
+  0: [1e300, 1e305, 1e307, 1.5e308],
+  1: [1e300, 1e305, 1e307, 1.5e308],
+  2: [1e150, 1e153, 1e154, 1.3e154],
+};
 const LARGEST_SMALL_VALUE = 1;
 const MOST_EXTRA_VALUES = 5;
 const LEAST_VALUES = 4;
@@ -120,11 +126,11 @@ describe(`a statistic of values scaled up is that of the small values, scaled ba
       const [name, degree, extra] = pick(random, STATISTICS);
       const count = LEAST_VALUES + Math.floor(random() * MOST_EXTRA_VALUES);
       const small = Array.from({ length: count }, () => Math.round((random() * 2 - 1) * LARGEST_SMALL_VALUE * HUNDREDTHS) / HUNDREDTHS);
-      const scale = pick(random, SCALES);
+      const scale = pick(random, SCALES_BY_DEGREE[degree]);
       const reference = formulaValue(`=${name}({${small.join(",")}}${extra})`);
       if (typeof reference !== "number") return;
       const formula = `=${name}({${small.map((value) => value * scale).join(",")}}${extra})`;
-      const expected = reference * scale ** degree;
+      const expected = Array.from({ length: degree }).reduce<number>((scaled) => scaled * scale, reference);
       assert.ok(
         matchesScaled(formulaValue(formula), expected, scale, degree),
         `seed ${baseSeed}: ${formula} is ${String(formulaValue(formula))}, expected ${expected}`,
