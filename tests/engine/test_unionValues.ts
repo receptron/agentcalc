@@ -58,17 +58,45 @@ describe("a union given to a function that reads lists of values", () => {
 });
 
 // Functions that take any number of arguments but do not read a union area by area: LAMBDA's are
-// parameters; CONCATENATE reads no ranges; HSTACK, VSTACK and SUMPRODUCT read each argument as one
-// array (Excel answers #VALUE! for SUMPRODUCT over a union); CONCAT is not confirmed in Excel.
-const NOT_UNION_READERS = new Set(["LAMBDA", "CONCATENATE", "CONCAT", "HSTACK", "VSTACK", "SUMPRODUCT"]);
+// parameters; CONCATENATE reads no ranges; HSTACK, VSTACK, SUMPRODUCT, SORTBY, CHOOSECOLS, CHOOSEROWS and
+// ANOVA.TEST read each argument as one array (Excel answers #VALUE! for SUMPRODUCT over a union); the
+// *IFS functions pair ranges with criteria; LET, MAP, IFS, CHOOSE and SWITCH evaluate their pieces
+// themselves; AGGREGATE's array form takes a k after the array, which splicing areas in would move;
+// CONCAT and TEXTJOIN are not confirmed in Excel.
+const NOT_UNION_READERS = new Set([
+  "LAMBDA",
+  "CONCATENATE",
+  "CONCAT",
+  "TEXTJOIN",
+  "HSTACK",
+  "VSTACK",
+  "SUMPRODUCT",
+  "SORTBY",
+  "CHOOSECOLS",
+  "CHOOSEROWS",
+  "ANOVA.TEST",
+  "SUMIFS",
+  "COUNTIFS",
+  "MAXIFS",
+  "MINIFS",
+  "AVERAGEIFS",
+  "LET",
+  "MAP",
+  "IFS",
+  "CHOOSE",
+  "SWITCH",
+  "AGGREGATE",
+]);
+// Past any function's leading arguments: a function reading value lists from there reads a union there.
+const PAST_LEADING_ARGUMENTS = 254;
 
 describe("the union readers", () => {
-  it("decide every function that takes any number of arguments from the first", () => {
+  it("decide every function that takes any number of arguments", () => {
     const undecided = functionRegistry
       .getAllFunctions()
-      .filter((definition) => definition.internal !== true && definition.minArgs <= 1 && (definition.maxArgs ?? Infinity) >= MANY_ARGUMENTS)
+      .filter((definition) => definition.internal !== true && (definition.maxArgs ?? Infinity) >= MANY_ARGUMENTS)
       .map((definition) => definition.name)
-      .filter((name) => !readsUnionAreas(name) && !NOT_UNION_READERS.has(name));
+      .filter((name) => !readsUnionAreas(name, PAST_LEADING_ARGUMENTS) && !NOT_UNION_READERS.has(name));
     assert.deepEqual(undecided, []);
   });
 
@@ -76,6 +104,14 @@ describe("the union readers", () => {
     assert.equal(valueBelow(ROWS, "=MODE.MULT((A1:A3,A1))"), 1);
     assert.equal(valueBelow(ROWS, "=GCD((B1,B2))"), 10);
     assert.equal(valueBelow(ROWS, "=AND((A1,B1))"), true);
+  });
+
+  it("read a union in the value lists after a function's leading arguments", () => {
+    assert.equal(valueBelow(ROWS, "=NPV(0,(A1,B1))"), 11);
+    assert.equal(valueBelow(ROWS, "=SUBTOTAL(9,(A1,B1))"), 11);
+    assert.equal(valueBelow(ROWS, "=SUBTOTAL(2,(A1,B1),A3)"), 3);
+    assert.equal(spreadUnionArguments("NPV((A1,B1),A2)"), "NPV((A1,B1),A2)");
+    assert.equal(spreadUnionArguments("SUBTOTAL(9,{1,2},(A1,B1))"), "SUBTOTAL(9,{1,2},A1,B1)");
     assert.equal(valueBelow(ROWS, "=ROUND(SKEW.P((A1:A3,B1:B3)),6)"), valueBelow(ROWS, "=ROUND(SKEW.P(A1:A3,B1:B3),6)"));
   });
 });

@@ -52,8 +52,14 @@ const UNION_READERS = new Set([
   "XOR",
 ]);
 
-/** Whether a function given a union reads its areas as separate arguments. */
-export const readsUnionAreas = (name: string): boolean => UNION_READERS.has(name.toUpperCase());
+// Functions whose arguments from this one on are lists of values (NPV's values after its rate, SUBTOTAL's
+// references after its function number). AGGREGATE is not here: in its array form a k follows the
+// array, and splicing a union's areas in would move it.
+const VALUE_LISTS_FROM: Readonly<Record<string, number>> = { NPV: 1, SUBTOTAL: 1 };
+
+/** Whether a function given a union as its argument at `position` (from 0) reads its areas as separate arguments. */
+export const readsUnionAreas = (name: string, position = 0): boolean =>
+  UNION_READERS.has(name.toUpperCase()) || position >= (VALUE_LISTS_FROM[name.toUpperCase()] ?? Number.POSITIVE_INFINITY);
 
 // Inside a call that evaluates its pieces itself, nothing is rewritten up front: a LET or LAMBDA may bind
 // a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`), and IF and the like read only the piece they
@@ -79,11 +85,13 @@ const NAME_WINDOW = 64;
 interface Opening {
   name: string;
   insideDeferred: boolean;
+  /** Which argument the scan is in, from 0, counted by the commas met at this bracket's own level. */
+  position: number;
 }
 
 function openingAt(blanked: string, index: number, outer: Opening | undefined): Opening {
   const name = NAME_BEFORE.exec(blanked.slice(Math.max(0, index - NAME_WINDOW), index))?.[1] ?? "";
-  return { name, insideDeferred: (outer?.insideDeferred ?? false) || EVALUATES_ITS_PIECES.test(name) };
+  return { name, insideDeferred: (outer?.insideDeferred ?? false) || EVALUATES_ITS_PIECES.test(name), position: 0 };
 }
 
 /** The argument a call answers with as written (`IF(…,(A1,B1),…)` → `(A1,B1)`), or null. Without one, no call is read. */
@@ -122,7 +130,7 @@ function argumentAt(
   answer: UnionAnswer,
 ): { written: string; close: number } | null {
   if (!enclosing || enclosing.insideDeferred || enclosing.name === "") return null;
-  const reader = readsUnionAreas(enclosing.name);
+  const reader = readsUnionAreas(enclosing.name, enclosing.position);
   if (!ARGUMENT_START.test(blanked.slice(Math.max(0, index - NAME_WINDOW), index))) return null;
   const close = argumentClose(blanked, index);
   if (close === -1 || !endsArgumentAt(blanked, close + 1)) return null;
@@ -152,7 +160,11 @@ export function spreadUnionArguments(formula: string, answer: UnionAnswer = noCa
       continue;
     }
     if (char === "(") opened.push(openingAt(blanked, cursor.index, opened.at(-1)));
-    if (char === ")") opened.pop();
+    // An array constant's commas are its own, so it is opened as a bracket that is no call.
+    if (char === "{") opened.push({ name: "", insideDeferred: opened.at(-1)?.insideDeferred ?? false, position: 0 });
+    if (char === ")" || char === "}") opened.pop();
+    const current = opened.at(-1);
+    if (char === "," && current) current.position += 1;
     cursor.index += 1;
   }
   pieces.push(formula.slice(cursor.at));
