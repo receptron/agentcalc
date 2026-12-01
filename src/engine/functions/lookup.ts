@@ -20,7 +20,7 @@ import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
 import { isLeftOut, numberArg } from "./table-args";
-import { unionPieces } from "../referenceAreas";
+import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
 import { compareText } from "../textCollation";
 
@@ -329,6 +329,8 @@ const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
     const arg = requiredArg(context, args, 0);
+    // A union has no one size: Excel answers #REF!.
+    if (isUnion(arg)) return REF_ERROR;
     if (!answersTable(arg)) return sizeOrValueError(referenceBounds(arg), of);
     const table = lookupTable(arg, context);
     return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
