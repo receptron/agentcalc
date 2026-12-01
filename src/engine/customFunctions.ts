@@ -9,6 +9,7 @@
  */
 
 import {
+  DefaultIntrinsics,
   newQuickJSWASMModuleFromVariant,
   shouldInterruptAfterDeadline,
   type InterruptHandler,
@@ -41,6 +42,12 @@ const CALCULATION_LIMIT_MS = 2000;
 /** The memory a workbook's functions may use between them. */
 const MEMORY_LIMIT_BYTES = 16 * 1024 * 1024;
 const STACK_LIMIT_BYTES = 1024 * 1024;
+// Without regular expressions: compiling a pattern is native work no interrupt or deadline can stop,
+// and a body could build and compile long ones in a loop. A literal is then a SyntaxError while the
+// body loads; a pattern built at run time fails its call. Formulas keep REGEXTEST and the rest.
+const INTRINSICS = { ...DefaultIntrinsics, RegExp: false };
+// What QuickJS says when a body holds a regular-expression literal.
+const NO_REGEXP = "RegExp are not supported";
 /** The most cells one argument may hand a function. */
 const MAX_ARGUMENT_CELLS = 100_000;
 
@@ -125,7 +132,7 @@ function buildSet(module: QuickJSWASMModule, usable: Map<string, CustomFunctionS
   const definitions = new Map<string, FunctionDefinition>();
   usable.forEach((spec, key) => {
     // A context per function: one definition can change its own globals, never another's.
-    const vm = runtime.newContext();
+    const vm = runtime.newContext({ intrinsics: INTRINSICS });
     const handles: QuickJSHandle[] = [];
     contexts.push({ vm, handles });
     // A body that closes its function early runs code right here, so loading is bounded too: by
@@ -207,6 +214,7 @@ const INTERRUPTED = "interrupted";
 /** Why a body did not load, as the problem reports it. */
 const loadError = (message: string): string => {
   if (message === INTERRUPTED) return "it runs code that does not finish while loading";
+  if (message === NO_REGEXP) return "it uses a regular expression, which a workbook function cannot (use REGEXTEST, REGEXEXTRACT or REGEXREPLACE in a formula)";
   return message || "it stopped while loading";
 };
 
