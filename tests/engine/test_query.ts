@@ -43,6 +43,15 @@ describe("reading a query", () => {
     assert.deepEqual(parsed.labels, [{ item: { kind: "column", id: "A" }, text: "Who" }]);
   });
 
+  it("takes an id spelled like a word that is not reserved (IS, like), and a reserved one backquoted", () => {
+    assert.deepEqual(parseQuery("select IS, like where IS is not null and like contains 'x'").select, [
+      { kind: "column", id: "IS" },
+      { kind: "column", id: "like" },
+    ]);
+    assert.deepEqual(parseQuery("select `by`").select, [{ kind: "column", id: "by" }]);
+    fails(() => parseQuery("select by"));
+  });
+
   it("takes keywords in any case, ids as written, an empty query as select *", () => {
     assert.deepEqual(parseQuery("SELECT `Col 1` WHERE x IS NOT NULL").select, [{ kind: "column", id: "Col 1" }]);
     assert.deepEqual(parseQuery(""), { select: "all", where: null, groupBy: [], pivot: [], orderBy: [], limit: null, offset: 0, labels: [] });
