@@ -66,11 +66,19 @@ function evaluateElement(formula: string, operands: ArrayOperand[], pieces: (str
     return text.slice(0, start) + (typeof piece === "string" ? piece : "") + text.slice(end);
   }, formula);
   try {
-    return context.evaluateFormula(elementFormula);
+    return elementValue(elementFormula, context);
   } catch (failure) {
     if (isFormulaError(failure)) return spreadsheetError(failure.display);
     throw failure;
   }
+}
+
+/** One element's answer. A table, from a function that spills (`REGEXEXTRACT(A1:A2,"[a-z]",1)`), is its
+ *  first cell, as Excel answers TEXTSPLIT over a range with each text's first piece. */
+function elementValue(formula: string, context: EvaluatorContext): CellValue {
+  if (!context.evaluateValue) return context.evaluateFormula(formula);
+  const value = normalizedValue(context.evaluateValue(formula));
+  return isCellArray(value) ? (value[0]?.[0] ?? "") : value;
 }
 
 const pieceAt = (table: OperandTable, row: number, col: number): string | SpreadsheetError => {

@@ -27,6 +27,7 @@ import "./let-lambda";
 import "./text";
 import "./number-text";
 import "./text-characters";
+import "./regex";
 import "./financial";
 import "./depreciation";
 import "./cash-flows";
