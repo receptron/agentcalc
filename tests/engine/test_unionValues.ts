@@ -27,6 +27,8 @@ describe("a union given to a function that reads lists of values", () => {
     assert.equal(valueBelow(ROWS, "=MAX((A1,B3))"), 30);
     assert.equal(valueBelow(ROWS, "=SUM(((A1,A2),B1))"), 13);
     assert.equal(valueBelow(ROWS, "=ROUND(SUM((A1,B1))/3,1)"), 3.7);
+    assert.equal(valueBelow(ROWS, "=LET(x,(A1,B1),SUM(x))"), 11);
+    assert.equal(valueBelow(ROWS, "=LET(x,(A1,B1),AREAS(x))"), 2);
   });
 
   it("leaves a bracketed value, a lone reference and text alone", () => {
@@ -58,6 +60,7 @@ describe("AREAS of an INDEX", () => {
   it("is 1, as INDEX names one area", () => {
     assert.equal(valueBelow(ROWS, "=AREAS(INDEX((A1:A3,B1:B3),1,1,2))"), 1);
     assert.equal(valueBelow(ROWS, "=AREAS(INDEX(A1:B3,1,1))"), 1);
+    assert.equal(valueBelow(ROWS, "=AREAS(INDEX(A1:B3,0,1))"), 1);
   });
 
   it("is INDEX's error, and #VALUE! for an INDEX of an array", () => {

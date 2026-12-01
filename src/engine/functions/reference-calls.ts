@@ -68,7 +68,7 @@ function indexCallArguments(text: string): string | null {
 
 /** An INDEX of a reference names one area: 1, or the error INDEX answers; #VALUE! for an INDEX of an array. */
 function indexAreas(text: string, context: FunctionContext): FormulaValue {
-  const answer = context.evaluateFormula(stripOuterParens(text));
+  const answer = (context.evaluateValue ?? context.evaluateFormula)(stripOuterParens(text));
   if (isSpreadsheetErrorValue(answer)) return answer;
   const [reference = ""] = parseFunctionArgs(indexCallArguments(text) ?? "");
   return unionPieces(reference) === null ? VALUE_ERROR : 1;
