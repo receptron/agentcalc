@@ -33,7 +33,7 @@ import { afterSteps } from "./stepBudget";
 /** Loading a function may run this many QuickJS interrupt checks (a fixed count of instructions
  *  each). A body that only defines its function needs none; one that closes its function early and
  *  runs code is stopped here, at the same point on every machine. */
-const LOAD_STEP_LIMIT = 1000;
+const LOAD_STEP_LIMIT = 300;
 /** One call may run this long before it is stopped (#NUM!). */
 const CALL_LIMIT_MS = 50;
 /** All the calls of one calculation together may run this long. */

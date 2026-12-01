@@ -350,6 +350,12 @@ describe("the functions are the workbook's alone", () => {
     set.dispose();
   });
 
+  // A backtracking regular expression is native code, and QuickJS checks for an interrupt inside it too.
+  it("stops a runaway regular expression a body runs while it loads, however long its text", async () => {
+    const RUNAWAY_LENGTH = 200;
+    await assertOnlyBodyRejected("REGEX", `}); /^(a+)+$/.test("${"a".repeat(RUNAWAY_LENGTH)}b"); (function () {`);
+  });
+
   // Loading is bounded by the work done, not the clock: a slow machine must not lose a sound function.
   it("loads every sound function however slowly the clock says loading went", async () => {
     const SLOW_STEP_MS = 1000;
