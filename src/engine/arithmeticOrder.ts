@@ -93,7 +93,8 @@ function primary(cursor: Cursor): Outcome {
   const [number] = NUMBER_AT.exec(cursor.text) ?? [];
   if (number === undefined) throw new Unreadable();
   cursor.at = NUMBER_AT.lastIndex;
-  return Number(number);
+  const value = Number(number);
+  return Number.isFinite(value) ? value : NUM_ERROR;
 }
 
 function bracketed(cursor: Cursor): Outcome {

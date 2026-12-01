@@ -22,6 +22,7 @@ describe("arithmeticError", () => {
     assert.equal(arithmeticError("1/(1e300*1e300)"), NUM_ERROR);
     assert.equal(arithmeticError(`${POWER_CALL}(0)(-1)`), DIV_ZERO_ERROR);
     assert.equal(arithmeticError(" - ( 1e308 + 1e308 ) "), NUM_ERROR);
+    assert.equal(arithmeticError("1e309+1/0"), NUM_ERROR);
   });
 
   it("is null for an expression that does not fail", () => {
@@ -45,6 +46,8 @@ describe("a formula", () => {
   it("answers the error met first, where a power's error won", () => {
     assert.equal(formulaValue("=1/0+(-1)^0.5"), "#DIV/0!");
     assert.equal(formulaValue("=(-1)^0.5+1/0"), "#NUM!");
+    assert.equal(formulaValue("=1E309"), "#NUM!");
+    assert.equal(formulaValue("=1E309+1/0"), "#NUM!");
     assert.equal(formulaValue("=1E300/(0^1E300)+1E200^1E200"), "#DIV/0!");
   });
 
