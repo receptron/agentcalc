@@ -9,6 +9,7 @@ import { holdsNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { sampleMean } from "./sampleMean";
 
 /** A column whose part not explained by the columns before it is this small, relative to its own
  *  size, is collinear with them; floating-point noise on an exactly collinear column is far below. */
@@ -158,7 +159,7 @@ export function linestTable(fit: Regression, data: RegressionData, stats: boolea
   const coefficients = [...fit.coefficients.toReversed(), fit.intercept];
   if (!stats) return [coefficients];
   const fitted = fittedValues(fit, data);
-  const mean = data.ys.reduce((sum, y) => sum + y, 0) / data.ys.length;
+  const mean = sampleMean(data.ys);
   const ssresid = sumOfSquares(data.ys.map((y, index) => y - (fitted[index] ?? 0)));
   const ssreg = sumOfSquares(fit.withConstant ? fitted.map((value) => value - mean) : fitted);
   const sstotal = sumOfSquares(fit.withConstant ? data.ys.map((y) => y - mean) : data.ys);

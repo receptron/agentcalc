@@ -5,6 +5,7 @@
  */
 
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
+import { sampleMean } from "./sampleMean";
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
 
@@ -153,7 +154,7 @@ export interface SampleSummary {
 
 export function summarize(values: number[]): SampleSummary {
   const count = values.length;
-  const mean = values.reduce((sum, value) => sum + value, 0) / count;
+  const mean = sampleMean(values);
   const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (count - 1);
   return { count, mean, variance };
 }
