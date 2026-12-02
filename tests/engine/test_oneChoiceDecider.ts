@@ -1,6 +1,6 @@
 // The union reading (unionCalls.ts) and the empty-cell reading (blankChoice.ts) pick the argument the
 // choosing function itself picks (choiceOutcome.ts), each deciding argument evaluated once, in order.
-// Where they have always read a deciding value as no choice, they still do. Rerun with CHOICE_SEED=<seed>.
+// The empty-cell reading keeps its own rule for IFERROR's and IFNA's first value. Rerun with CHOICE_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -38,11 +38,17 @@ describe("the union reading", () => {
     );
   });
 
-  it("reads a table, an empty value and an index that is no number as no choice, as it always has", () => {
+  it("takes an index or condition as the function takes it: text, a logical value, or nothing", () => {
     const { evaluate } = recordingEvaluate(values);
-    ["IF(ARR,(A1,B1),C1)", "IF(EMPTY,C1,(A1,B1))", "SWITCH(N2,EMPTY,X1,2,(A1,B1))", "CHOOSE(S2,A1,(A1,B1))", "CHOOSE(T,(A1,B1))"].forEach((call) =>
-      assert.equal(chosenAnswer(call, evaluate), null, call),
-    );
+    assert.equal(chosenAnswer("CHOOSE(S2,A1,(A1,B1))", evaluate), "(A1,B1)");
+    assert.equal(chosenAnswer("CHOOSE(T,(A1,B1))", evaluate), "(A1,B1)");
+    assert.equal(chosenAnswer("IF(EMPTY,C1,(A1,B1))", evaluate), "(A1,B1)");
+    assert.equal(chosenAnswer("SWITCH(EMPTY,N1,X1,EMPTY,(A1,B1))", evaluate), "(A1,B1)");
+  });
+
+  it("reads a table as no choice, since the function answers it element by element", () => {
+    const { evaluate } = recordingEvaluate(values);
+    ["IF(ARR,(A1,B1),C1)", "CHOOSE(ARR,(A1,B1))", "SWITCH(N2,ARR,X1,(A1,B1))"].forEach((call) => assert.equal(chosenAnswer(call, evaluate), null, call));
   });
 
   it("never evaluates IFS's last condition without its value", () => {
@@ -70,7 +76,8 @@ describe("the empty-cell reading of IFERROR and IFNA", () => {
 });
 
 const baseSeed = Number(process.env.CHOICE_SEED ?? Date.now() % 1_000_000);
-const DECIDING: CellValue[] = [true, false, 0, 1, 2, 2.5, 3, -1, "a", "", spreadsheetError("#N/A"), spreadsheetError("#DIV/0!")];
+const DECIDING: CellValue[] = [true, false, 0, 1, 2, 2.5, 3, -1, "a", "", "2", null, spreadsheetError("#N/A"), spreadsheetError("#DIV/0!")];
+const INDICES: CellValue[] = [1, 2, 3, 4, 2.7, 0, -1, "2", "1", "a", true, false, null, spreadsheetError("#N/A")];
 const CHOSEN = ["(A1,B1)", "(C1,(D1,E1))", "A1", "B2", ""];
 const COUNTS: Record<string, number[]> = { IF: [2, 3], IFS: [2, 4, 6], CHOOSE: [2, 3, 4], SWITCH: [3, 4, 5] };
 
@@ -94,7 +101,8 @@ function ownChoice(name: string, written: string[], values: Values): { choice: s
   const read: string[] = [];
   const readArgument: ReadArgument = (at) => {
     read.push(written[at] ?? "");
-    const value = values[written[at] ?? ""] ?? 0;
+    const text = written[at] ?? "";
+    const value = Object.hasOwn(values, text) ? (values[text] ?? null) : 0;
     return isCellArray(value) ? 0 : value;
   };
   return { choice: functionChoice(name, written, readArgument), read };
@@ -109,9 +117,11 @@ describe(`generated calls (seed ${baseSeed})`, () => {
       const count = pick(COUNTS[name] ?? [], 2);
       const args = Array.from({ length: count }, (__, at) => `V${trial}_${at}`);
       const index = (at: number): boolean => name === "CHOOSE" && at === 0;
-      const values: Values = Object.fromEntries(args.map((arg, at) => [arg, index(at) ? pick([1, 2, 3, 4, 2.7, 0, -1], 1) : pick(DECIDING, true)]));
+      const values: Values = Object.fromEntries(args.map((arg, at) => [arg, index(at) ? pick(INDICES, 1) : pick(DECIDING, true)]));
       const written = args.map((arg, at) => (!decides(name, at, count) && random() < 0.5 ? pick(CHOSEN, "") : arg));
-      const decidingValues: Values = Object.fromEntries(written.map((text, at) => [text, values[args[at] ?? ""] ?? 0]));
+      const decidingValues: Values = Object.fromEntries(
+        written.map((text, at) => [text, Object.hasOwn(values, args[at] ?? "") ? (values[args[at] ?? ""] ?? null) : 0]),
+      );
       const own = ownChoice(name, written, decidingValues);
       const { evaluate, asked } = recordingEvaluate(decidingValues);
       const call = `${name}(${written.join(",")})`;

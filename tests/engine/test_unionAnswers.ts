@@ -96,6 +96,9 @@ describe("a union a call answers", () => {
     assert.equal(valueBelow(ROWS, "=SUM(IF(TRUE,(A1,B1)))"), 11);
     assert.equal(valueBelow(ROWS, "=SUM(IF(A1>5,(A1,B1),(A2,B2)))"), 22);
     assert.equal(valueBelow(ROWS, "=SUM(CHOOSE(2,A1,(A1,B1)))"), 11);
+    assert.equal(valueBelow(ROWS, '=SUM(CHOOSE("2",A1,(A1,B1)))'), 11);
+    assert.equal(valueBelow(ROWS, "=SUM(CHOOSE(TRUE,(A1,B1)))"), 11);
+    assert.equal(valueBelow(ROWS, '=COUNT(CHOOSE(A2&"",(A1,B1),(A2,B2)))'), 2);
     assert.equal(valueBelow(ROWS, "=SUM(LET(x,(A1,B1),y,(A2,B2),IF(A1=1,y,x)))"), 22);
     assert.equal(valueBelow(ROWS, "=SUM(IFS(FALSE,(A1,B1),TRUE,(A2,B2)))"), 22);
     assert.equal(valueBelow(ROWS, "=SUM(SWITCH(2,1,(A1,B1),2,(A2,B2)))"), 22);

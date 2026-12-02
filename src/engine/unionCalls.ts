@@ -13,7 +13,7 @@ import { closingBracket } from "./referenceCalls";
 import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
 import { writesUnion } from "./unionArguments";
-import type { CellValue, FormulaValue } from "./types";
+import type { FormulaValue } from "./types";
 import { isCellArray } from "./cellArray";
 
 /** What a condition or an index evaluates to, a failure as an error value. */
@@ -64,27 +64,22 @@ function letCalculation(args: string[], evaluate: Evaluate): string | null {
 /** Thrown while a call is read when a deciding value decides nothing here. */
 class DecidesNothing extends Error {}
 
-/** Each deciding argument evaluated once, as the call would; one that decides nothing ends the reading. */
+/** Each deciding argument evaluated once, as the call would; a table, which the call decides by
+ *  element, ends the reading. */
 const oneValueReader =
-  (args: string[], evaluate: Evaluate, accepts: (at: number, value: CellValue) => boolean): ReadArgument =>
+  (args: string[], evaluate: Evaluate): ReadArgument =>
   (at) => {
     const value = evaluate(args[at] ?? "");
-    // A table decides one per element; an empty value has always been read as no choice here.
-    if (isCellArray(value) || value === null || !accepts(at, value)) throw new DecidesNothing();
+    if (isCellArray(value)) throw new DecidesNothing();
     return value;
   };
 
-const anyValue = (): boolean => true;
-
-// This reading has only ever taken a number index; CHOOSE itself also takes "2" or TRUE.
-const numberIndex = (at: number, value: CellValue): boolean => at !== 0 || typeof value === "number";
-
 /** The argument `outcomeOf` chooses, as written, or null when it answers a value instead. */
 const chosenBy =
-  (outcomeOf: OutcomeOf, accepts: (at: number, value: CellValue) => boolean = anyValue) =>
+  (outcomeOf: OutcomeOf) =>
   (args: string[], evaluate: Evaluate): string | null => {
     try {
-      const outcome = outcomeOf(args, oneValueReader(args, evaluate, accepts));
+      const outcome = outcomeOf(args, oneValueReader(args, evaluate));
       return "at" in outcome ? (args[outcome.at] ?? null) : null;
     } catch (thrown) {
       if (thrown instanceof DecidesNothing) return null;
@@ -92,13 +87,13 @@ const chosenBy =
     }
   };
 
-const chooseByNumber = chosenBy(chooseOutcome, numberIndex);
+const chooseChosen = chosenBy(chooseOutcome);
 
 const CHOOSERS: Record<string, (args: string[], evaluate: Evaluate) => string | null> = {
   LET: letCalculation,
   IF: chosenBy(ifOutcome),
   IFS: chosenBy(ifsOutcome),
-  CHOOSE: (args, evaluate) => (args.length > 1 ? chooseByNumber(args, evaluate) : null),
+  CHOOSE: (args, evaluate) => (args.length > 1 ? chooseChosen(args, evaluate) : null),
   SWITCH: chosenBy(switchOutcome),
 };
 
