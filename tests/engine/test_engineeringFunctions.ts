@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { erf, erfBetween, erfc } from "../../src/engine/functions/engineering-math.ts";
-import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 
 const ULPS = 4;
@@ -15,9 +15,6 @@ const closeRelative = (actual: number, expected: number, label: string): void =>
 
 const EXAMPLE_TOLERANCE = 1e-8;
 const closeToExample = (formula: string, expected: number): void => assert.ok(Math.abs(Number(formulaValue(formula)) - expected) < EXAMPLE_TOLERANCE, formula);
-
-const expectAll = (cases: readonly (readonly [string, unknown])[]): void =>
-  cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
 
 describe("base conversions", () => {
   it("answer Microsoft's examples", () => {

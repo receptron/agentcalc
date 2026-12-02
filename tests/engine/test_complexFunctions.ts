@@ -6,11 +6,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { parseComplex, writeComplex } from "../../src/engine/functions/complex-math.ts";
-import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 
-const expectAll = (cases: readonly (readonly [string, unknown])[]): void =>
-  cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
+/** `text` read as a complex number: its parts and suffix, or null. */
+const read = (text: string): readonly [number, number, string | null] | null => {
+  const parsed = parseComplex(text);
+  return parsed === null ? null : [parsed.value.re, parsed.value.im, parsed.suffix];
+};
 
 describe("complex-number functions", () => {
   it("answer Microsoft's examples", () => {
@@ -59,10 +62,6 @@ describe("complex-number functions", () => {
   });
 
   it("read the text forms Excel reads, and #NUM! for any other text", () => {
-    const read = (text: string): readonly [number, number, string | null] | null => {
-      const parsed = parseComplex(text);
-      return parsed === null ? null : [parsed.value.re, parsed.value.im, parsed.suffix];
-    };
     assert.deepEqual(read("3+4i"), [3, 4, "i"]);
     assert.deepEqual(read("-3-4j"), [-3, -4, "j"]);
     assert.deepEqual(read("+3+i"), [3, 1, "i"]);

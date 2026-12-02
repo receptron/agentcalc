@@ -26,7 +26,7 @@ export function timesPowerOfTwo(value: number, exponent: number): number {
   if (value === 0 || !Number.isFinite(value)) return value;
   const binaryExponent = Math.log2(Math.abs(value)) + exponent;
   if (binaryExponent > PAST_LARGEST) return value * Number.POSITIVE_INFINITY;
-  if (binaryExponent < BELOW_SMALLEST) return value * 0;
+  if (binaryExponent < BELOW_SMALLEST) return value < 0 ? -0 : 0;
   const steps = Math.floor(Math.abs(exponent) / LARGEST_STEP);
   const stepFactor = 2 ** (Math.sign(exponent) * LARGEST_STEP);
   const stepped = Array.from({ length: steps }).reduce<number>((product) => product * stepFactor, value);
