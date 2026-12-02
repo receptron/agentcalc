@@ -80,6 +80,9 @@ describe("FVSCHEDULE", () => {
   it("answers #VALUE! for anything in the schedule that is no number, and an error itself", () => {
     assert.equal(formulaValue('=FVSCHEDULE(1,{0.1,"a"})'), "#VALUE!");
     assert.equal(formulaValue("=FVSCHEDULE(1,{0.1,TRUE})"), "#VALUE!");
+    assert.equal(formulaValue('=FVSCHEDULE(1,{"",0.1})'), "#VALUE!");
+    assert.equal(formulaValue('=FVSCHEDULE(1,"")'), "#VALUE!");
+    assert.equal(valueBelow([[0.1], [""]], "=FVSCHEDULE(1,A2)"), 1);
     assert.equal(valueBelow([[0.1], ["=NA()"]], "=FVSCHEDULE(1,A1:A2)"), "#N/A");
   });
 });

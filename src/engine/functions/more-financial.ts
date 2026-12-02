@@ -7,6 +7,7 @@
 import { cellsOf } from "../cellArray";
 import { decimalDollar, equivalentRate, fractionalDollar, interestOfEvenPrincipal, periodsToGrow, scheduledFutureValue } from "../moreFinancialMath";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
+import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { variableDecliningBalance } from "../variableDepreciation";
 import { booleanArg, numberArg, numericHandler } from "./distribution-args";
@@ -31,16 +32,20 @@ const vdbHandler: FunctionHandler = (args, context) => {
   return variableDecliningBalance({ cost, salvage, life, start, end, factor, noSwitch });
 };
 
-/** A schedule rate: a number, a blank cell as 0 (no interest), an error itself, anything else #VALUE!. */
-const scheduleRate = (cell: unknown): number | SpreadsheetError => {
-  if (typeof cell === "number" || isSpreadsheetErrorValue(cell)) return cell;
-  return cell === "" || cell === null || cell === undefined ? 0 : VALUE_ERROR;
-};
+/** A schedule rate: a number, an error itself, a blank cell 0 (no interest), anything else #VALUE!.
+ *  A blank cell reaches here as "", so "" is blank only in a reference; in an array or a calculation
+ *  it is text. A cell whose formula answers "" reads as blank too, as the engine cannot tell them apart. */
+const scheduleRate =
+  (readsCells: boolean) =>
+  (cell: unknown): number | SpreadsheetError => {
+    if (typeof cell === "number" || isSpreadsheetErrorValue(cell)) return cell;
+    return readsCells && (cell === "" || cell === null || cell === undefined) ? 0 : VALUE_ERROR;
+  };
 
 /** Every rate of FVSCHEDULE's schedule, or the first error among them. */
 function scheduleRates(arg: string, context: FunctionContext): number[] | SpreadsheetError {
   const value = context.evaluateValue ? context.evaluateValue(arg) : context.evaluateFormula(arg);
-  const rates = cellsOf(value).map(scheduleRate);
+  const rates = cellsOf(value).map(scheduleRate(isSoleReference(arg)));
   const error = rates.find(isSpreadsheetErrorValue);
   return error ?? rates.filter((rate): rate is number => typeof rate === "number");
 }
