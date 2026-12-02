@@ -1,0 +1,134 @@
+// Regression and correlation over data far from 1 answer as over data near 1. The generated check
+// multiplies small data by powers of two past the safe range and expects each statistic to be
+// exactly the small data's, multiplied back by the powers as the statistic scales: a power of two
+// multiplies exactly. Rerun with PAIR_SCALE_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { pairScaled, scaleExponent, timesPowerOfTwo } from "../../src/engine/functions/pairScale.ts";
+import type { NumericPairs } from "../../src/engine/functions/analysis-math.ts";
+import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+
+describe("scaleExponent", () => {
+  it("is 0 within 2^±450, for all zeros and for a value that is not finite", () => {
+    [[1, 2, 3], [1e100, -1e-100], [2 ** 450, 2 ** -450], [0, 0], [], [Number.POSITIVE_INFINITY], [Number.NaN]].forEach((values) =>
+      assert.equal(scaleExponent(values), 0, String(values)),
+    );
+  });
+
+  it("is an even exponent near the largest magnitude past it", () => {
+    [[1e300], [1e-300], [-1.7e308], [5e-324], [2 ** 451], [2 ** -452, 0]].forEach((values) => {
+      const exponent = scaleExponent(values);
+      assert.equal(Math.abs(exponent % 2), 0, String(values));
+      const largest = Math.max(...values.map(Math.abs));
+      assert.ok(Math.abs(timesPowerOfTwo(largest, -exponent)) >= 0.25 && Math.abs(timesPowerOfTwo(largest, -exponent)) < 4, String(values));
+    });
+  });
+});
+
+describe("timesPowerOfTwo", () => {
+  it("multiplies by powers no single double holds, exactly", () => {
+    assert.equal(timesPowerOfTwo(3, 0), 3);
+    assert.equal(timesPowerOfTwo(timesPowerOfTwo(1.5, -1070), 1070), 1.5);
+    assert.equal(timesPowerOfTwo(5e-324, 1074), 1);
+    assert.equal(timesPowerOfTwo(1, 1024), Number.POSITIVE_INFINITY);
+  });
+});
+
+describe("pairScaled", () => {
+  it("hands data within range to the statistic as it is", () => {
+    const seen: NumericPairs[] = [];
+    const pairs = { ys: [1, 2], xs: [3, 4] };
+    pairScaled((given) => (seen.push(given), 7), { yDegree: 1, xDegree: 0 })(pairs);
+    assert.equal(seen[0], pairs);
+  });
+
+  it("multiplies the answer back by y and x as it scales, and keeps an error", () => {
+    const ratio = pairScaled(({ ys, xs }) => (ys[0] ?? 0) / (xs[0] ?? 1), { yDegree: 1, xDegree: -1 });
+    assert.equal(ratio({ ys: [3e200], xs: [1.5e200] }), 2);
+    assert.equal(ratio({ ys: [3e-200], xs: [1.5e200] }), 0);
+    assert.equal(ratio({ ys: [3e200], xs: [1.5e-200] }), Number.POSITIVE_INFINITY);
+    assert.equal(pairScaled(() => DIV_ZERO_ERROR, { yDegree: 1, xDegree: 0 })({ ys: [1e300], xs: [1] }), DIV_ZERO_ERROR);
+  });
+});
+
+describe("a regression over data far from 1", () => {
+  it("answers as over the data near 1, where it was #NUM!, #DIV/0! or a wrong 0", () => {
+    assert.ok(Math.abs(Number(formulaValue("=RSQ({1,3,2,5}*1E307,{1,2,3,4})")) - Number(formulaValue("=RSQ({1,3,2,5},{1,2,3,4})"))) < 1e-15);
+    assert.ok(Math.abs(Number(formulaValue("=CORREL({1,3,2,5}*1E307,{1,2,3,4})")) - Number(formulaValue("=CORREL({1,3,2,5},{1,2,3,4})"))) < 1e-15);
+    assert.ok(Math.abs(Number(formulaValue("=PEARSON({1,3,2,5}*1E-200,{1,2,3,4}*1E-200)")) - Number(formulaValue("=PEARSON({1,3,2,5},{1,2,3,4})"))) < 1e-15);
+    assert.ok(Math.abs(Number(formulaValue("=SLOPE({1,3,2,5}*1E-200,{1,2,3,4}*1E-200)")) - 1.1) < 1e-15);
+    assert.equal(typeof formulaValue("=STEYX({1,3,2,5}*1E307,{1,2,3,4})"), "number");
+  });
+
+  it("fits LINEST's line and statistics", () => {
+    const [[slopeOfLarge, constantOfLarge] = []] = spilledBeside("=LINEST({1E308,1E308,-5})", [[""]]);
+    assert.equal(slopeOfLarge, -5e307);
+    assert.ok(Math.abs(Number(constantOfLarge) - (1e308 / 3) * 5) < 1e294);
+    const [line = [], errors = [], fit = []] = spilledBeside("=LINEST({1,3,2,5}*1E300,{1,2,3,4},TRUE,TRUE)", [[""]]);
+    assert.ok(Math.abs(Number(line[0]) - 1.1e300) < 1e286);
+    assert.equal(typeof errors[0], "number");
+    assert.ok(Math.abs(Number(fit[0]) - 0.6914285714285715) < 1e-15);
+    const [slopeLine = []] = spilledBeside("=LINEST({1,3,2,5},{1,2,3,4}*1E300)", [[""]]);
+    assert.ok(Math.abs(Number(slopeLine[0]) - 1.1e-300) < 1e-314);
+  });
+
+  it("predicts at a new x as written, which scaling with the data would overflow", () => {
+    assert.equal(formulaValue("=FORECAST.LINEAR(1E300,{5,5},{1E-300,2E-300})"), 5);
+    assert.equal(formulaValue("=TREND({5,5},{1E-300,2E-300},1E300)"), 5);
+    assert.equal(formulaValue("=FORECAST(3E-300,{5,6},{1E-300,2E-300})"), 7);
+    assert.equal(formulaValue("=TREND({5,6},{1E-300,2E-300},3E-300)"), 7);
+    assert.deepEqual(spilledBeside("=TREND({5,6},{1E-300,2E-300},{3E-300,4E-300})", [[""]]), [[7, 8]]);
+    assert.ok(Math.abs(Number(formulaValue("=FORECAST.LINEAR(-1.6E308,{1,2},{1.6E308,1.7E308})")) + 31) < 1e-9);
+    assert.ok(Math.abs(Number(formulaValue("=TREND({1,2},{1.6E308,1.7E308},-1.6E308)")) + 31) < 1e-9);
+  });
+
+  it("is still #NUM! where a sum of squares itself is past the largest number", () => {
+    const [, , , , squares = []] = spilledBeside("=LINEST({1,3,2,5}*1E300,{1,2,3,4},TRUE,TRUE)", [[""]]);
+    assert.deepEqual(squares, ["#NUM!", "#NUM!"]);
+  });
+});
+
+const baseSeed = Number(process.env.PAIR_SCALE_SEED ?? Date.now() % 1_000_000);
+const GENERATED_CASES = 200;
+const SMALL_VALUES = [-7, -3, -1.5, -1, 0, 0.5, 1, 2, 2.25, 3, 5, 8, 13];
+const LEAST_FAR_EXPONENT = 452;
+const MOST_FAR_EXPONENT = 900;
+const LEAST_COUNT = 3;
+const MOST_EXTRA = 4;
+
+/** A statistic as a formula over y and x, and how it scales with y and with x. */
+const STATISTICS: [string, number, number][] = [
+  ["CORREL", 0, 0],
+  ["PEARSON", 0, 0],
+  ["RSQ", 0, 0],
+  ["SLOPE", 1, -1],
+  ["INTERCEPT", 1, 0],
+  ["STEYX", 1, 0],
+  ["COVARIANCE.S", 1, 1],
+  ["COVARIANCE.P", 1, 1],
+];
+
+const farExponent = (random: () => number): number =>
+  (random() < 0.5 ? -1 : 1) * (LEAST_FAR_EXPONENT + Math.floor(random() * (MOST_FAR_EXPONENT - LEAST_FAR_EXPONENT)));
+
+const written = (values: number[], exponent: number): string => `{${values.map((value) => String(timesPowerOfTwo(value, exponent))).join(",")}}`;
+
+describe(`a statistic of data scaled by powers of two is that of the data, scaled back (seed ${baseSeed})`, () => {
+  it("for generated data and exponents past the safe range", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: GENERATED_CASES }).forEach(() => {
+      const count = LEAST_COUNT + Math.floor(random() * MOST_EXTRA);
+      const [ys, xs] = [Array.from({ length: count }, () => pick(random, SMALL_VALUES)), Array.from({ length: count }, () => pick(random, SMALL_VALUES))];
+      const [name, yDegree, xDegree] = pick(random, STATISTICS);
+      const [yExponent, xExponent] = [farExponent(random), random() < 0.5 ? 0 : farExponent(random)];
+      const reference = formulaValue(`=${name}(${written(ys, 0)},${written(xs, 0)})`);
+      const scaled = formulaValue(`=${name}(${written(ys, yExponent)},${written(xs, xExponent)})`);
+      const expected = typeof reference === "number" ? timesPowerOfTwo(reference, yDegree * yExponent + xDegree * xExponent) : reference;
+      if (typeof expected === "number" && (!Number.isFinite(expected) || (expected !== 0 && Math.abs(expected) < 2 ** -1022))) return;
+      assert.equal(scaled, expected, `seed ${baseSeed}: ${name} y·2^${yExponent} x·2^${xExponent} ${String(ys)} | ${String(xs)}`);
+    });
+  });
+});

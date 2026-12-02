@@ -11,6 +11,9 @@ import { normalCdf, normalQuantile, summarize } from "./distribution-math";
 
 type Result = number | SpreadsheetError;
 
+// The smallest positive number with all its digits (2⁻¹⁰²²); below it a double is subnormal.
+const SMALLEST_NORMAL = 2 ** -1022;
+
 const clampProbability = (p: number): number => Math.min(1, Math.max(0, p));
 const twoSidedNormal = (z: number): number => clampProbability(2 * normalCdf(-Math.abs(z)));
 
@@ -32,23 +35,36 @@ export function fTest(first: number[], second: number[]): Result {
 export function zTest(values: number[], x: number, sigma?: number): Result {
   if (values.length === 0) return NA_ERROR;
   if (sigma !== undefined && sigma <= 0) return NUM_ERROR;
-  return zTestOf(values, x, sigma) ?? zTestOf(...scaledDown(values, x, sigma)) ?? NUM_ERROR;
+  return zTestOf(values, x, sigma) ?? zTestOverScaled(values, x, sigma);
 }
 
-/** Z.TEST's probability, or null when its mean, variance or distance from x overflowed. */
+/** A sample variance below the smallest normal number has lost its digits, or underflowed to 0,
+ *  though the values differ: tiny values (1E-200) square to nothing. */
+const underflowedVariance = (values: number[], variance: number, sigma?: number): boolean =>
+  sigma === undefined && variance < SMALLEST_NORMAL && values.some((value) => value !== values[0]);
+
+/** Z.TEST's probability, or null when its mean, variance or distance from x overflowed, or the
+ *  sample variance underflowed. */
 function zTestOf(values: number[], x: number, sigma?: number): Result | null {
   const { count, mean, variance } = summarize(values);
   if (!Number.isFinite(mean) || variance === Number.POSITIVE_INFINITY || !Number.isFinite(mean - x)) return null;
+  if (underflowedVariance(values, variance, sigma)) return null;
   const sd = sigma ?? Math.sqrt(variance);
   if (!(sd > 0)) return DIV_ZERO_ERROR;
   return normalCdf(-(mean - x) / (sd / Math.sqrt(count)));
 }
 
-/** Z.TEST's arguments divided by their largest magnitude: the probability does not change with the
- *  scale, and near the largest number the mean and variance no longer overflow. */
-function scaledDown(values: number[], x: number, sigma?: number): [number[], number, number | undefined] {
-  const scale = [...values, x, sigma ?? 0].reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
-  return [values.map((value) => value / scale), x / scale, sigma === undefined ? undefined : sigma / scale];
+/** Z.TEST over its values divided by their largest magnitude, x and sigma divided alike: the
+ *  probability does not change with the scale, and the values' mean and variance neither overflow
+ *  nor underflow. Only the values set the scale, so an ordinary x beside tiny values cannot push
+ *  them back to 0; such an x lies past the largest number from them, a probability of 0 or 1. */
+function zTestOverScaled(values: number[], x: number, sigma?: number): Result {
+  const scale = values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+  if (scale === 0) return NUM_ERROR;
+  const { count, mean, variance } = summarize(values.map((value) => value / scale));
+  const sd = sigma === undefined ? Math.sqrt(variance) : sigma / scale;
+  if (!(sd > 0)) return DIV_ZERO_ERROR;
+  return normalCdf(-(mean - x / scale) / (sd / Math.sqrt(count)));
 }
 
 // ---------------------------------------------------------------- CHISQ.TEST
