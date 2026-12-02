@@ -13,6 +13,9 @@ const ULPS = 4;
 const closeRelative = (actual: number, expected: number, label: string): void =>
   assert.ok(Math.abs(actual - expected) <= ULPS * Number.EPSILON * Math.abs(expected), `${label}: ${actual} vs ${expected}`);
 
+const EXAMPLE_TOLERANCE = 1e-8;
+const closeToExample = (formula: string, expected: number): void => assert.ok(Math.abs(Number(formulaValue(formula)) - expected) < EXAMPLE_TOLERANCE, formula);
+
 const expectAll = (cases: readonly (readonly [string, unknown])[]): void =>
   cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
 
@@ -162,31 +165,30 @@ describe("DELTA and GESTEP", () => {
 
 // erf and erfc at x, to 20 digits (mpmath, 40-digit working precision).
 const ERF_REFERENCE: readonly (readonly [number, number, number])[] = [
-  [1e-300, 1.1283791670955125739e-300, 1],
-  [1e-8, 1.1283791670955125363e-8, 0.99999998871620832904],
-  [0.1, 0.1124629160182848922, 0.8875370839817151078],
-  [0.5, 0.52049987781304653768, 0.47950012218695346232],
-  [0.745, 0.70792892009573768414, 0.29207107990426231586],
-  [1, 0.84270079294971486934, 0.15729920705028513066],
-  [2, 0.99532226501895273416, 0.0046777349810472658379],
-  [3.5, 0.99999925690162765859, 7.4309837234141274552e-7],
-  [5, 0.99999999999846254021, 1.5374597944280348502e-12],
-  [6, 0.99999999999999997848, 2.1519736712498913117e-17],
-  [10, 1, 2.088487583762544757e-45],
-  [26, 1, 5.6631924088561428465e-296],
-  [-0.3, -0.32862675945912742764, 1.3286267594591274276],
-  [-2, -0.99532226501895273416, 1.9953222650189527342],
+  [1e-300, 1.1283791670955126e-300, 1],
+  [1e-8, 1.1283791670955126e-8, 0.9999999887162083],
+  [0.1, 0.1124629160182849, 0.8875370839817152],
+  [0.5, 0.5204998778130465, 0.4795001221869535],
+  [0.745, 0.7079289200957377, 0.29207107990426234],
+  [1, 0.8427007929497149, 0.15729920705028513],
+  [2, 0.9953222650189527, 0.004677734981047266],
+  [3.5, 0.9999992569016276, 7.430983723414128e-7],
+  [5, 0.9999999999984626, 1.537459794428035e-12],
+  [6, 1.0, 2.1519736712498913e-17],
+  [10, 1, 2.088487583762545e-45],
+  [26, 1, 5.663192408856143e-296],
+  [-0.3, -0.32862675945912745, 1.3286267594591274],
+  [-2, -0.9953222650189527, 1.9953222650189528],
 ];
 
 describe("ERF and ERFC", () => {
   it("answer Microsoft's examples", () => {
-    const close = (formula: string, expected: number): void => assert.ok(Math.abs(Number(formulaValue(formula)) - expected) < 1e-8, formula);
-    close("=ERF(0.745)", 0.70792892);
-    close("=ERF(1)", 0.84270079);
-    close("=ERF.PRECISE(0.745)", 0.70792892);
-    close("=ERFC(1)", 0.15729921);
-    close("=ERFC.PRECISE(1)", 0.15729921);
-    close("=ERF(0,1)", 0.84270079);
+    closeToExample("=ERF(0.745)", 0.70792892);
+    closeToExample("=ERF(1)", 0.84270079);
+    closeToExample("=ERF.PRECISE(0.745)", 0.70792892);
+    closeToExample("=ERFC(1)", 0.15729921);
+    closeToExample("=ERFC.PRECISE(1)", 0.15729921);
+    closeToExample("=ERF(0,1)", 0.84270079);
   });
 
   it("keep every digit near 0 and in the tails", () => {
@@ -197,12 +199,12 @@ describe("ERF and ERFC", () => {
   });
 
   it("take the difference of two bounds on one side from the tails, so it keeps its digits", () => {
-    closeRelative(erfBetween(5, 6), 1.5374382746913223513e-12, "erf(6) − erf(5)");
-    closeRelative(erfBetween(-6, -5), 1.5374382746913223513e-12, "erf(−5) − erf(−6)");
-    closeRelative(erfBetween(3, 3.5), 0.000021347398626244028627, "erf(3.5) − erf(3)");
-    closeRelative(erfBetween(10, 11), 2.088487582321678619057e-45, "erf(11) − erf(10)");
-    closeRelative(erfBetween(-1, 2), 1.8380230579686676035, "erf(2) − erf(−1)");
-    closeRelative(Number(formulaValue("=ERF(5,6)")), 1.5374382746913223513e-12, "=ERF(5,6)");
+    closeRelative(erfBetween(5, 6), 1.5374382746913223e-12, "erf(6) − erf(5)");
+    closeRelative(erfBetween(-6, -5), 1.5374382746913223e-12, "erf(−5) − erf(−6)");
+    closeRelative(erfBetween(3, 3.5), 2.1347398626244027e-5, "erf(3.5) − erf(3)");
+    closeRelative(erfBetween(10, 11), 2.0884875823216785e-45, "erf(11) − erf(10)");
+    closeRelative(erfBetween(-1, 2), 1.8380230579686676, "erf(2) − erf(−1)");
+    closeRelative(Number(formulaValue("=ERF(5,6)")), 1.5374382746913223e-12, "=ERF(5,6)");
   });
 
   it("are #VALUE! for text and a logical value", () => {

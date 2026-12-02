@@ -103,24 +103,39 @@ const RADIXES: readonly (readonly [string, Radix])[] = [
   ["HEX", HEXADECIMAL],
 ];
 
-const conversionDefinitions = (): FunctionDefinition[] =>
-  RADIXES.flatMap(([fromName, from]) => [
-    { name: `${fromName}2DEC`, handler: toDecimalHandler(from), minArgs: 1, maxArgs: 1, description: `Converts a ${fromName.toLowerCase()} number to decimal` },
+const conversionName = (from: string, to: string): string => `${from}2${to}`;
+
+const decimalDefinitions = (): FunctionDefinition[] =>
+  RADIXES.flatMap(([name, radix]) => [
     {
-      name: `DEC2${fromName}`,
-      handler: fromDecimalHandler(from),
+      name: conversionName(name, "DEC"),
+      handler: toDecimalHandler(radix),
       minArgs: 1,
-      maxArgs: 2,
-      description: `Converts a decimal number to ${fromName.toLowerCase()}`,
+      maxArgs: 1,
+      description: `Converts a ${name.toLowerCase()} number to decimal`,
     },
-    ...RADIXES.filter(([toName]) => toName !== fromName).map(([toName, to]) => ({
-      name: `${fromName}2${toName}`,
-      handler: betweenRadixesHandler(from, to),
+    {
+      name: conversionName("DEC", name),
+      handler: fromDecimalHandler(radix),
       minArgs: 1,
       maxArgs: 2,
-      description: `Converts a ${fromName.toLowerCase()} number to ${toName.toLowerCase()}`,
-    })),
+      description: `Converts a decimal number to ${name.toLowerCase()}`,
+    },
   ]);
+
+const radixPairs = (): (readonly [string, Radix, string, Radix])[] =>
+  RADIXES.flatMap(([fromName, from]) =>
+    RADIXES.filter(([toName]) => toName !== fromName).map(([toName, to]): readonly [string, Radix, string, Radix] => [fromName, from, toName, to]),
+  );
+
+const betweenRadixDefinitions = (): FunctionDefinition[] =>
+  radixPairs().map(([fromName, from, toName, to]) => ({
+    name: conversionName(fromName, toName),
+    handler: betweenRadixesHandler(from, to),
+    minArgs: 1,
+    maxArgs: 2,
+    description: `Converts a ${fromName.toLowerCase()} number to ${toName.toLowerCase()}`,
+  }));
 
 const ERF_DEFINITIONS: FunctionDefinition[] = [
   {
@@ -202,6 +217,6 @@ const OTHER_DEFINITIONS: FunctionDefinition[] = [
   },
 ];
 
-[...conversionDefinitions(), ...ERF_DEFINITIONS, ...OTHER_DEFINITIONS].forEach((definition) =>
-  functionRegistry.register({ ...definition, category: "Engineering" }),
-);
+[decimalDefinitions(), betweenRadixDefinitions(), ERF_DEFINITIONS, OTHER_DEFINITIONS]
+  .flat()
+  .forEach((definition) => functionRegistry.register({ ...definition, category: "Engineering" }));

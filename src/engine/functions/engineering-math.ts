@@ -30,7 +30,7 @@ export function readInRadix(text: string, radix: Radix): number | SpreadsheetErr
 }
 
 /** Whether `value` fits `radix`'s signed range. */
-export const fitsRadix = (value: number, radix: Radix): boolean => value >= -halfSpanOf(radix) && value < halfSpanOf(radix);
+const fitsRadix = (value: number, radix: Radix): boolean => value >= -halfSpanOf(radix) && value < halfSpanOf(radix);
 
 /** `value` (a whole number) written in `radix`: a negative one in 10 characters of two's complement,
  *  whatever valid `places` says; otherwise its digits padded to `places`. #NUM! when the value does
@@ -48,7 +48,7 @@ const LARGEST_BITS_VALUE = 2 ** 48 - 1;
 const LONGEST_SHIFT = 53;
 
 /** Whether `value` is a whole number from 0 to 2^48 − 1, as the bit functions take. */
-export const isBitsValue = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= LARGEST_BITS_VALUE;
+const isBitsValue = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= LARGEST_BITS_VALUE;
 
 export type BitOperation = "and" | "or" | "xor";
 
