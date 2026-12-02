@@ -6,6 +6,7 @@ import { parseRangeBounds, type RangeBounds } from "../formulaRefs";
 import type { CellArray } from "../types";
 import { parseFunctionArgs } from "../expressionText";
 import { stripOuterParens } from "../condition";
+import { callParts } from "../unionCalls";
 
 /** The bounds of a cell or range reference, or null when the argument is not one. A single cell
  *  is read as the one-cell range it is, so `ROW(A5)` and `ROW(A5:A9)` share one parse. */
@@ -25,10 +26,19 @@ export function positionsOf(bounds: RangeBounds, axis: "row" | "column"): number
   return axis === "row" ? numbers.map((number) => [number]) : [numbers];
 }
 
-/** Whether a ROW or COLUMN call names a reference spanning several rows or columns, so answers a table. */
+/** The references an argument may name as written: itself, or, for a choosing call or LET, any of its
+ *  arguments in turn (`IF(c,A2:A4,A9)` may name either). */
+function referencesWrittenIn(arg: string): string[] {
+  const call = callParts(arg);
+  return call === null ? [arg] : call.args.flatMap(referencesWrittenIn);
+}
+
+/** Whether a ROW or COLUMN call may name a reference spanning several rows or columns, so answers a table. */
 export function spansSeveral(call: string, axis: "row" | "column"): boolean {
-  const [reference] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, call.lastIndexOf(")")));
-  const bounds = reference === undefined ? null : referenceBounds(reference);
-  if (bounds === null) return false;
-  return axis === "row" ? bounds.endRow > bounds.startRow : bounds.endCol > bounds.startCol;
+  const [argument] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, call.lastIndexOf(")")));
+  return referencesWrittenIn(argument ?? "").some((reference) => {
+    const bounds = referenceBounds(reference);
+    if (bounds === null) return false;
+    return axis === "row" ? bounds.endRow > bounds.startRow : bounds.endCol > bounds.startCol;
+  });
 }
