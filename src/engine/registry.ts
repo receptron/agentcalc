@@ -335,6 +335,12 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "NOMINAL",
   "CUMIPMT",
   "CUMPRINC",
+  "VDB",
+  "PDURATION",
+  "RRI",
+  "ISPMT",
+  "DOLLARDE",
+  "DOLLARFR",
   ...STATISTICAL_ELEMENTWISE,
 ]);
 
@@ -354,6 +360,7 @@ const criteriaPlaces = (first: number): number[] => Array.from({ length: MAX_CRI
 // The holidays of WORKDAY and NETWORKDAYS are a list, and so are the delimiters of TEXTBEFORE and TEXTAFTER.
 const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
   LOOKUP: [0],
+  FVSCHEDULE: [0],
   SERIESSUM: [0, 1, 2],
   WORKDAY: [0, 1],
   NETWORKDAYS: [0, 1],
