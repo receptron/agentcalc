@@ -33,6 +33,7 @@ import "./regex";
 import "./financial";
 import "./depreciation";
 import "./cash-flows";
+import "./more-financial";
 import "./lookup";
 import "./reference-calls";
 import "./address";
