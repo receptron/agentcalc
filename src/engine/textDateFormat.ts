@@ -208,15 +208,17 @@ interface ShownTime {
 /** How many digits of a second the code shows: 0 without a fraction of a second. */
 const fractionDigits = (tokens: readonly DateToken[]): number => tokens.reduce((digits, token) => (token.kind === "fraction" ? token.digits : digits), 0);
 
-/** `serial` rounded to `digits` decimals of a second: the time of day for the date and its
- *  fraction, the whole serial for the elapsed units, as `serialToDate` rounds to the second. */
+/** `serial`'s time of day rounded to `digits` decimals of a second, as `serialToDate` rounds to the
+ *  second. The elapsed units count the whole days and that same rounded time, so an elapsed hour
+ *  never disagrees with the minutes and seconds beside it. */
 const shownTime = (serial: number, digits: number): ShownTime => {
   const scale = 10 ** digits;
   const days = Math.floor(serial);
   const timeUnits = Math.round((serial - days) * SECONDS_PER_DAY * scale);
+  const timeSeconds = Math.floor(timeUnits / scale);
   return {
-    date: serialToDate(days + Math.floor(timeUnits / scale) / SECONDS_PER_DAY),
-    elapsedSeconds: Math.floor(Math.round(serial * SECONDS_PER_DAY * scale) / scale),
+    date: serialToDate(days + timeSeconds / SECONDS_PER_DAY),
+    elapsedSeconds: days * SECONDS_PER_DAY + timeSeconds,
     fraction: String(timeUnits % scale).padStart(digits, "0"),
   };
 };

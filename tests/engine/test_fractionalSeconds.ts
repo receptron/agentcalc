@@ -96,3 +96,31 @@ describe(`h:mm:ss.000 reads back as the time rounded to the millisecond (seed ${
     });
   });
 });
+
+/** The seconds `[h]:mm:ss` or `h:mm:ss` writes, a fraction included. */
+const secondsWritten = (shown: string): number => {
+  const [hours = "", minutes = "", rest = ""] = shown.split(":");
+  return (Number(hours) * 60 + Number(minutes)) * 60 + Number(rest);
+};
+
+describe(`an elapsed unit agrees with the time of day beside it (seed ${baseSeed})`, () => {
+  it("for serials near a rounding half, at every precision", () => {
+    const random = seededRandom(baseSeed);
+    ["", ".0", ".00", ".000"].forEach((fraction) => {
+      const scale = 10 ** Math.max(fraction.length - 1, 0);
+      Array.from({ length: 2000 }).forEach(() => {
+        const days = Math.floor(random() * LAST_SERIAL);
+        const serial = days + (Math.floor(random() * SECONDS_PER_DAY * scale) + 0.5) / scale / SECONDS_PER_DAY;
+        const elapsed = rendered(serial, `[h]:mm:ss${fraction}`) ?? "";
+        const clock = rendered(serial, `h:mm:ss${fraction}`) ?? "";
+        const expected = days * SECONDS_PER_DAY + secondsWritten(clock);
+        assert.ok(Math.abs(secondsWritten(elapsed) - expected) < 1 / (2 * scale), `seed ${baseSeed}: ${serial} as ${elapsed} beside ${clock}`);
+      });
+    });
+  });
+
+  it("pins the hour main wrote one ahead", () => {
+    assert.equal(formulaValue('=TEXT(1+3599.5/86400,"[h]:mm:ss")'), "24:59:59");
+    assert.equal(formulaValue('=TEXT(1+3599.995/86400,"[h]:mm:ss.00")'), "24:59:59.99");
+  });
+});
