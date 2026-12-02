@@ -62,6 +62,39 @@ describe("element by element", () => {
     assert.deepEqual(spilledBeside("=IFS(FALSE,1,{TRUE;#N/A;FALSE},2)", [[""]]), [[2], ["#N/A"], ["#N/A"]]);
   });
 
+  it("CHOOSE over an array index, and the left lookup it builds (#450)", () => {
+    assert.deepEqual(spilledBeside('=CHOOSE(A1:A3+1,"a","b","c")', ROWS), [["b"], ["a"], ["c"]]);
+    assert.deepEqual(spilledBeside('=CHOOSE({1,2},"a","b")', [[""]]), [["a", "b"]]);
+    assert.deepEqual(spilledBeside("=CHOOSE({1,2},B1:B3,A1:A3)", ROWS), [
+      [10, 1],
+      [20, 0],
+      [30, 2],
+    ]);
+    assert.equal(valueBelow(ROWS, "=VLOOKUP(20,CHOOSE({1,2},B1:B3,C1:C3),2,FALSE)"), "Bc");
+    assert.deepEqual(spilledBeside('=CHOOSE(A1:A3,"p","q")', ROWS), [["p"], ["#VALUE!"], ["q"]]);
+  });
+
+  it("SWITCH over an array expression or case value, never over its default (#450)", () => {
+    assert.deepEqual(spilledBeside('=SWITCH(A1:A3,1,"one","x")', ROWS), [["one"], ["x"], ["x"]]);
+    assert.deepEqual(spilledBeside('=SWITCH(1,A1:A3,"m","x")', ROWS), [["m"], ["x"], ["x"]]);
+    assert.deepEqual(spilledBeside('=SWITCH(C1:C3,"bc",B1:B3,"none")', ROWS), [["none"], [20], ["none"]]);
+    assert.deepEqual(spilledBeside('=SWITCH(1,1,"a",B1:B3)', ROWS), [["a"]]);
+  });
+
+  it("CHOOSE and SWITCH answer a chosen table whole when they decide by one value (#450)", () => {
+    assert.deepEqual(spilledBeside("=CHOOSE(2,1,B1:B3)", ROWS), [[10], [20], [30]]);
+    assert.deepEqual(spilledBeside('=SWITCH(5,1,"a",B1:B3)', ROWS), [[10], [20], [30]]);
+    assert.equal(valueBelow(ROWS, "=SUM(CHOOSE(2,1,B1:B3))"), 60);
+    assert.equal(valueBelow(ROWS, "=SUM(CHOOSE(2,A1,(A1,B1)))"), 11);
+    assert.equal(valueBelow(ROWS, '=CHOOSE(1,"x",1/0)'), "x");
+  });
+
+  it("CHOOSE answers an error element only where its index picks it", () => {
+    assert.deepEqual(spilledBeside('=CHOOSE(A1:A3+1,"z",{1;#N/A;3},"n")', ROWS), [[1], ["z"], ["n"]]);
+    assert.deepEqual(spilledBeside('=CHOOSE(A1:A3+1,{1;#N/A;3},"m","n")', ROWS), [["m"], ["#N/A"], ["n"]]);
+    assert.deepEqual(spilledBeside("=CHOOSE({2,2},NA(),5)", [[""]]), [[5, 5]]);
+  });
+
   it("math, text and date functions", () => {
     assert.deepEqual(spilledBeside("=ABS(A1:A3-1)", ROWS), [[0], [1], [1]]);
     assert.deepEqual(spilledBeside("=ROUND(A1:A3/3,1)", ROWS), [[0.3], [0], [0.7]]);
@@ -112,7 +145,7 @@ describe("the list", () => {
   it("names only functions that take one value in each argument", () => {
     ["ABS", "LEN", "ISNUMBER", "abs"].forEach((name) => assert.equal(isElementwise(name), true, name));
     // IF, IFERROR and IFNA choose an argument, and are lifted only over an array that decides (#324).
-    ["IF", "IFERROR", "IFNA", "if"].forEach((name) => assert.equal(answersChosenArgument(name), true, name));
+    ["IF", "IFERROR", "IFNA", "IFS", "CHOOSE", "SWITCH", "if"].forEach((name) => assert.equal(answersChosenArgument(name), true, name));
     ["SUM", "INDEX", "VLOOKUP", "COUNTIF", "TEXTJOIN", "CONCAT"].forEach((name) => assert.equal(isElementwise(name), false, name));
   });
 
@@ -163,6 +196,9 @@ const CALLS = [
   "NOT(#)",
   'IFS(#>5,"a",#>0,"b",TRUE,"c")',
   "IFS(FALSE,1,#>0,#)",
+  'CHOOSE(#,"a",#,"c")',
+  'SWITCH(#,2,"two",0,#,"other")',
+  'SWITCH(7,#,"seven",-3,"minus",#)',
 ];
 const VALUES = [-3, -1.5, 0, 0.25, 2, 7, "ab", "", "=1/0", "=NA()", true];
 
@@ -224,6 +260,30 @@ describe(`each element is the call on that cell (seed ${baseSeed})`, () => {
       const lifted = spilledColumn(`=${call.replaceAll("#", `A1:A${rows.length}`)}`, rows);
       const single = rows.map((_, index) => valueBelow(rows, `=${call.replaceAll("#", `A${index + 1}`)}`));
       assert.deepEqual(lifted, single, `seed ${baseSeed}: ${call} over ${JSON.stringify(rows)}`);
+    });
+  });
+});
+
+// With one value deciding, CHOOSE and SWITCH answer what the argument they choose answers written alone,
+// a table included (#450). An empty cell is left out: a lone reference to one answers "" where a call answers 0.
+const ARGUMENTS = ["A1", '"t"', "5", "1/0", "B1:B3", "SUM(B1:B3)", "TRUE", "{1,2}", "A1:A3>0", "NA()", "SORT(A1:A3)", "IF(A1,B1:B3)", "B2", "A1:B2"];
+const AROUND = [(f: string) => f, (f: string) => `${f}&"!"`, (f: string) => `ISERROR(${f})`, (f: string) => `IFERROR(${f},"z")`, (f: string) => `-${f}`];
+
+/** A CHOOSE or SWITCH call over `values` that picks the one at `picked`. */
+const choosingCall = (values: string[], picked: number, useSwitch: boolean): string =>
+  useSwitch ? `SWITCH(${picked + 1},${values.map((value, at) => `${at + 1},${value}`).join(",")})` : `CHOOSE(${picked + 1},${values.join(",")})`;
+
+describe(`a chosen argument is answered as written alone (seed ${baseSeed})`, () => {
+  it("for generated calls", () => {
+    const random = seededRandom(baseSeed + 2);
+    const pick = <T>(items: T[]): T | undefined => items[Math.floor(random() * items.length)];
+    Array.from({ length: 150 }).forEach(() => {
+      const values = Array.from({ length: 1 + Math.floor(random() * 3) }, () => pick(ARGUMENTS) ?? "5");
+      const picked = Math.floor(random() * values.length);
+      const around = pick(AROUND) ?? ((f: string) => f);
+      const call = around(choosingCall(values, picked, random() < 0.5));
+      const alone = around(`(${values[picked] ?? ""})`);
+      assert.deepEqual(spilledBeside(`=${call}`, ROWS), spilledBeside(`=${alone}`, ROWS), `seed ${baseSeed}: ${call}`);
     });
   });
 });
