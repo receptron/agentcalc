@@ -37,9 +37,11 @@ describe("the issue's formulas", () => {
     assert.equal(below("=SUM(LET(x,OFFSET(A1,1,0,3,1),x))"), 9);
   });
 
-  it("read an empty cell a nested LET answers as empty", () => {
+  it("read an empty cell a bound call answers as empty", () => {
     assert.equal(below('=LET(x,LET(y,C1,y),x)&"!"'), "!");
     assert.equal(below("=COUNTA(LET(x,LET(y,IF(TRUE,B2),y),x))"), 0);
+    assert.equal(below('=LET(x,IF(TRUE,IF(TRUE,OFFSET(B1,1,0))),x)&""'), "");
+    assert.equal(below('=LET(x,INDEX(C1:C5,2),x)&"!"'), "!");
   });
 });
 
@@ -74,6 +76,10 @@ const BINDINGS: readonly (readonly [string, string])[] = [
   ["LET(y,INDEX(A1:A5,4),y)", "A4"],
   ["LET(y,IF(TRUE,B2),y)", "B2"],
   ["IF(TRUE,IF(TRUE,OFFSET(B1,1,0)))", "B2"],
+  ["INDEX(C1:C5,2)", "C2"],
+  ["CHOOSE(1,INDEX(C1:C3,3))", "C3"],
+  ["LET(y,OFFSET(C1,1,0),y)", "C2"],
+  ["OFFSET(C1,0,0,2,1)", "C1:C2"],
 ];
 const CALCULATIONS = ["x", "x*2", "ROW(x)", "COLUMN(x)", "ISREF(x)", "ISBLANK(x)", "SUM(x)", "ROWS(x)", 'x&"!"', "COUNTA(x)", "ISFORMULA(x)"];
 const MORE = ["SUM(x:A5)", "TYPE(x)", "N(x)", "AREAS(x)", "ISERROR(x)", "FORMULATEXT(x)", "LET(z,x,ROW(z)+N(z))"];

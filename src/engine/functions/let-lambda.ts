@@ -17,8 +17,7 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
-import { evaluatesAlike } from "../blankChoice";
-import { referenceNamedBy } from "./chosenArgument";
+import { alikeReferenceOf } from "./chosenArgument";
 import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
@@ -84,11 +83,9 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as
- *  for a reference written; null for anything else, and for a call that may answer anew when its value
- *  is evaluated after this (a draw deciding a condition is drawn once). */
+ *  for a reference written; null for anything else. */
 function boundReference(written: string, context: FunctionContext): string | null {
-  if (!evaluatesAlike(written, (name) => functionRegistry.isBuiltIn(name))) return null;
-  const reference = referenceNamedBy(written, context);
+  const reference = alikeReferenceOf(context)(written);
   return reference !== null && isSoleReference(reference) ? reference : null;
 }
 

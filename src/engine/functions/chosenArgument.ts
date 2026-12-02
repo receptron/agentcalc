@@ -5,7 +5,7 @@
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
-import { letEvaluatesAlike } from "../blankChoice";
+import { evaluatesAlike, letEvaluatesAlike } from "../blankChoice";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../condition";
 import { isFormulaError } from "../formulaError";
@@ -124,3 +124,10 @@ export function referenceNamedBy(arg: string, context: FunctionContext): string 
   const steps = { resolved: (text: string) => calledReference(text, context), chosen: (text: string) => chosenText(text, context) };
   return referenceThrough(arg, steps);
 }
+
+/** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
+ *  holding a draw or a workbook function is never decided ahead of its own evaluation. */
+export const alikeReferenceOf =
+  (context: FunctionContext): ReferenceOf =>
+  (text) =>
+    evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) ? referenceNamedBy(text, context) : null;

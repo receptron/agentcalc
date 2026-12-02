@@ -45,7 +45,8 @@ import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
-import { callParts, chosenAnswer, letWrittenInPlace } from "./unionCalls";
+import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
+import { alikeReferenceOf } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -205,6 +206,7 @@ function blankChosenBy(text: string, context: EvaluatorContext): string | null {
     isCellEmpty,
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
+    referenceOf: boundReferenceOf(context),
   });
   // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
   // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
@@ -214,13 +216,16 @@ function blankChosenBy(text: string, context: EvaluatorContext): string | null {
 // What a value a LET binds is written as while only the reference its calculation answers is looked for.
 const STAND_IN = (): FormulaValue => 0;
 
+/** The reference a call a LET binds answers (`INDEX(A1:A5,3)` → `A3`), as LET's handler binds it. */
+const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...context, functionName: "LET" });
+
 /** The range the LET call `text` answers, through LETs nested in its calculation, its values written in
- *  by `evaluate`; or null. */
-function letRange(text: string, evaluate: (text: string) => FormulaValue): string | null {
-  const written = letWrittenInPlace(text, evaluate, { mayAnswerTable: answersTable });
+ *  by `evaluate` and its calls answering a reference by `referenceOf`; or null. */
+function letRange(text: string, evaluate: (text: string) => FormulaValue, referenceOf?: ReferenceOf): string | null {
+  const written = letWrittenInPlace(text, evaluate, { mayAnswerTable: answersTable, referenceOf });
   if (written === null) return null;
   const inner = stripOuterParens(written);
-  return isSoleRangeReference(inner) ? inner : letRange(inner, evaluate);
+  return isSoleRangeReference(inner) ? inner : letRange(inner, evaluate, referenceOf);
 }
 
 /** The range the LET call `text` answers, written in place (`LET(x,A1:C1,x)` → `A1:C1`), or null. Its
@@ -228,7 +233,8 @@ function letRange(text: string, evaluate: (text: string) => FormulaValue): strin
 function letRangeBy(text: string, context: EvaluatorContext): string | null {
   const call = callParts(text);
   if (call?.name !== "LET" || !letEvaluatesAlike(text, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
-  return letRange(text, STAND_IN) === null ? null : letRange(text, (part) => outcomeOf(part, context));
+  const referenceOf = boundReferenceOf(context);
+  return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
