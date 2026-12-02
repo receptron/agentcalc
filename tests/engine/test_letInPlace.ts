@@ -50,6 +50,9 @@ describe("an aggregate over a LET", () => {
     assert.equal(below("=SUM(LET(x,CHOOSE(2,A2:C2,TRUE),x))"), 1);
     assert.equal(below("=SUM(LET(f,LAMBDA(y,y),f(TRUE)))"), 1);
     assert.equal(below("=AND(LET(x,FALSE,x),TRUE)"), false);
+    assert.equal(below('=SUM(LET(x,"x",x))'), below('=SUM("x")'));
+    assert.equal(below('=SUM(LET(x,IFERROR(1/0,"x"),x))'), below('=SUM(IFERROR(1/0,"x"))'));
+    assert.equal(below('=AND(LET(x,IFERROR(1/0,"x"),x),TRUE)'), below('=AND(IFERROR(1/0,"x"),TRUE)'));
   });
 
   it("reads a reference it answers as the reference", () => {
