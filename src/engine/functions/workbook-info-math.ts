@@ -3,7 +3,6 @@
  * top-left cell and the sheet it names. Pure; the reference's text is all they need.
  */
 
-import { parseRangeBounds } from "../formulaRefs";
 import { columnToIndex, indexToColumn } from "../parser";
 import { splitSheetReference } from "../sheetReference";
 
@@ -32,16 +31,6 @@ export function topLeftCell(reference: string): string {
   const col = Math.min(...places.map((place) => place.col));
   const row = Math.min(...places.map((place) => place.row));
   return `${prefix}${indexToColumn(col)}${row}`;
-}
-
-const span = (first: number, last: number): number[] => Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
-
-/** Every cell of one area, row by row, its sheet prefix kept: one cell for a lone reference. */
-export function areaCells(area: string): string[][] {
-  const bounds = parseRangeBounds(area);
-  if (bounds === null) return [[topLeftCell(area)]];
-  const columns = span(bounds.startCol, bounds.endCol).map(indexToColumn);
-  return span(bounds.startRow, bounds.endRow).map((row) => columns.map((column) => `${bounds.sheetPrefix}${column}${row}`));
 }
 
 /** The sheet an area is on: the one it names, or `currentSheet` when it names none. */

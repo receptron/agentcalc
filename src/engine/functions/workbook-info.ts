@@ -7,10 +7,10 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { unionPieces } from "../referenceAreas";
 import { isSpreadsheetError, isSpreadsheetErrorValue, NA_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue, FormulaValue } from "../types";
+import type { FormulaValue } from "../types";
 import { caughtValue } from "./information";
 import { namedReference } from "./reference-calls";
-import { areaCells, sheetNumber, sheetOfArea } from "./workbook-info-math";
+import { sheetNumber, sheetOfArea, topLeftCell } from "./workbook-info-math";
 
 const CATEGORY = "Information";
 
@@ -35,31 +35,28 @@ function referenced(arg: string, context: FunctionContext): Referenced {
   return isSpreadsheetErrorValue(value) ? { kind: "error", error: value } : { kind: "value", value };
 }
 
-/** The formula each cell of a one-area reference holds, row by row, null for none; an error for an
- *  argument that is no such reference (#VALUE!, or the error it is). */
-function formulasOf(arg: string, context: FunctionContext): (string | null)[][] | SpreadsheetError {
+/** The formula the top-left cell of a one-area reference holds, null for none; an error for an argument
+ *  that is no such reference (#VALUE!, or the error it is). */
+function formulaOf(arg: string, context: FunctionContext): string | null | SpreadsheetError {
   const read = referenced(arg, context);
   if (read.kind === "error") return read.error;
   if (read.kind === "value" || read.areas.length !== 1) return VALUE_ERROR;
   const [area = ""] = read.areas;
-  return areaCells(area).map((row) => row.map((cell) => context.cellFormula?.(cell) ?? null));
+  return context.cellFormula?.(topLeftCell(area)) ?? null;
 }
-
-/** One answer per cell: the answer alone for one cell, a table that spills for a range. */
-const perCell =
-  (answer: (formula: string | null) => CellValue): FunctionHandler =>
-  (args, context) => {
-    const formulas = formulasOf(requiredArg(context, args, 0), context);
-    if (isSpreadsheetErrorValue(formulas)) return formulas;
-    const answers = formulas.map((row) => row.map(answer));
-    return answers.length === 1 && answers[0]?.length === 1 ? (answers[0][0] ?? NA_ERROR) : answers;
-  };
 
 /** Microsoft documents FORMULATEXT as #N/A for a formula longer than this, its `=` counted. */
 const MAX_FORMULA_TEXT_LENGTH = 8192;
 
-const formulaText = (formula: string | null): CellValue => (formula === null || formula.length > MAX_FORMULA_TEXT_LENGTH ? NA_ERROR : formula);
-const isFormula = (formula: string | null): CellValue => formula !== null;
+const formulaTextHandler: FunctionHandler = (args, context) => {
+  const formula = formulaOf(requiredArg(context, args, 0), context);
+  return formula === null || (typeof formula === "string" && formula.length > MAX_FORMULA_TEXT_LENGTH) ? NA_ERROR : formula;
+};
+
+const isFormulaHandler: FunctionHandler = (args, context) => {
+  const formula = formulaOf(requiredArg(context, args, 0), context);
+  return isSpreadsheetErrorValue(formula) ? formula : formula !== null;
+};
 
 const isRefHandler: FunctionHandler = (args, context) => referenced(requiredArg(context, args, 0), context).kind === "areas";
 
@@ -92,24 +89,14 @@ const definition = (
   examples: string[],
 ): FunctionDefinition => ({ name, handler, ...argCounts, description, examples, category: CATEGORY });
 
-/** A definition whose answer may be a table, which spills. */
-const spilling = (each: FunctionDefinition): FunctionDefinition => ({ ...each, spills: true });
-
 const ONE_ARGUMENT = { minArgs: 1, maxArgs: 1 };
 const OPTIONAL_ARGUMENT = { minArgs: 0, maxArgs: 1 };
 
 [
-  spilling(
-    definition("FORMULATEXT", perCell(formulaText), ONE_ARGUMENT, "Returns the formula a cell holds, as text, #N/A for none; one per cell of a range", [
-      "FORMULATEXT(B2)",
-      "FORMULATEXT(A1:A5)",
-    ]),
-  ),
-  spilling(
-    definition("ISFORMULA", perCell(isFormula), ONE_ARGUMENT, "Returns TRUE if the referenced cell holds a formula; one per cell of a range", [
-      "ISFORMULA(B2)",
-    ]),
-  ),
+  definition("FORMULATEXT", formulaTextHandler, ONE_ARGUMENT, "Returns the formula a cell holds, as text; #N/A for a cell with no formula", [
+    "FORMULATEXT(B2)",
+  ]),
+  definition("ISFORMULA", isFormulaHandler, ONE_ARGUMENT, "Returns TRUE if the referenced cell holds a formula", ["ISFORMULA(B2)"]),
   definition("ISREF", isRefHandler, ONE_ARGUMENT, "Returns TRUE if the value is a reference", ["ISREF(A1:B2)"]),
   definition("SHEET", sheetHandler, OPTIONAL_ARGUMENT, "Returns the number of a sheet: this one, a reference's, or one named by text", [
     "SHEET()",
