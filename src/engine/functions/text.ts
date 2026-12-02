@@ -39,7 +39,7 @@ export const toProperCase = (text: string): string => {
 // Excel truncates a fractional count toward zero and rejects a non-finite or
 // negative one with #VALUE! (LEFT/RIGHT with "x" or -1). Normalising once keeps
 // LEFT and RIGHT consistent instead of each feeding a raw Number() to substring.
-const normalizeCharCount = (count: number): number | SpreadsheetError => {
+export const normalizeCharCount = (count: number): number | SpreadsheetError => {
   // Test the sign before truncating: Math.trunc(-0.5) is -0, which is not < 0.
   if (!Number.isFinite(count) || count < 0) return VALUE_ERROR;
   return Math.trunc(count);
@@ -82,13 +82,13 @@ function valueOf(context: FunctionContext, arg: string): CellValue {
 }
 
 /** A number argument, read as `Number` reads its value. */
-const numberOf = (context: FunctionContext, args: string[], index: number): number => Number(valueOf(context, requiredArg(context, args, index)));
+export const numberOf = (context: FunctionContext, args: string[], index: number): number => Number(valueOf(context, requiredArg(context, args, index)));
 
 /** An argument as text. A reference to a blank cell is "", as Excel reads it in a text function,
  *  where evaluating the reference reads it as 0. */
 const textOf = (context: FunctionContext, arg: string): string => (context.isBlankReference?.(arg) ? "" : toString(valueOf(context, arg)));
 
-const textArg = (context: FunctionContext, args: string[], index: number): string => textOf(context, requiredArg(context, args, index));
+export const textArg = (context: FunctionContext, args: string[], index: number): string => textOf(context, requiredArg(context, args, index));
 
 const concatenateHandler: FunctionHandler = (args, context) => {
   return args
