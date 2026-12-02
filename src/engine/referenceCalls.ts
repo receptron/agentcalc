@@ -22,6 +22,7 @@ import type { CellValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { positionOutsideError, resolveIndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT)\s*\(/i;
@@ -136,10 +137,6 @@ export function indexCallReference(text: string, context: EvaluatorContext): str
   return reference === null || typeof reference === "string" ? reference : reference.code;
 }
 
-// A range whose two ends name the same sheet (`Data!A1:Data!A3`, as a resolved INDEX leaves it) is
-// written with the sheet once.
-const SAME_SHEET_ENDS = /((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)(\$?[A-Za-z]{1,3}\$?\d+):\1(\$?[A-Za-z]{1,3}\$?\d+)/g;
-
 const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
 
 /** Whether the text beside `start` (before it) or `end` (after it), past spaces, is the range operator. */
@@ -168,18 +165,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
     if (reference === null) return text;
     return joinedAtRangeOperator(text.slice(0, match.index), typeof reference === "string" ? reference : reference.code, text.slice(close + 1));
   }, formula);
-  return resolved === formula ? formula : withSheetNamedOnce(resolved);
-}
-
-/** `formula` with each same-sheet range written with its sheet once, string literals left alone. */
-export function withSheetNamedOnce(formula: string): string {
-  const outsideText = formula.replace(/"(?:[^"]|"")*"/g, (literal) => " ".repeat(literal.length));
-  const matches = [...outsideText.matchAll(SAME_SHEET_ENDS)];
-  return matches.reduceRight((text, match) => {
-    const [whole, prefix = "", start = "", end = ""] = match;
-    const at = match.index ?? 0;
-    return text.slice(0, at) + `${prefix}${start}:${end}` + text.slice(at + whole.length);
-  }, formula);
+  return resolved === formula ? formula : withSheetNamedOnceAtEnds(resolved);
 }
 
 /** `formula` with every OFFSET and INDIRECT call replaced by the reference it names, innermost first
