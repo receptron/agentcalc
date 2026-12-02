@@ -1,0 +1,47 @@
+/**
+ * A number as mantissa × 2^exponent, for products and recurrences whose steps pass the largest or
+ * smallest number though their answer does not. Scaling by a power of two is exact, so carrying the
+ * exponent apart costs no digits, where going through a logarithm and back would. Pure.
+ */
+
+export interface ScaledNumber {
+  readonly mantissa: number;
+  readonly exponent: number;
+}
+
+// The mantissa is kept between 2^−KEEP_WITHIN and 2^KEEP_WITHIN.
+const KEEP_WITHIN = 500;
+// The largest power of two applied in one multiplication, well inside the number range.
+const LARGEST_STEP = 1000;
+// fdlibm's split of ln 2: the high part has trailing zero bits, so q·LN2_HIGH is exact.
+const LN2_HIGH = 0.6931471803691238;
+const LN2_LOW = 1.9082149292705877e-10;
+
+/** `value` × 2^`exponent`, exactly unless the answer itself leaves the number range. */
+export function timesPowerOfTwo(value: number, exponent: number): number {
+  if (value === 0 || !Number.isFinite(value)) return value;
+  const steps = Math.floor(Math.abs(exponent) / LARGEST_STEP);
+  const stepFactor = 2 ** (Math.sign(exponent) * LARGEST_STEP);
+  const stepped = Array.from({ length: steps }).reduce<number>((product) => product * stepFactor, value);
+  return stepped * 2 ** (exponent - Math.sign(exponent) * steps * LARGEST_STEP);
+}
+
+/** `scaled` with its mantissa brought back between 2^−KEEP_WITHIN and 2^KEEP_WITHIN. */
+export function normalised(scaled: ScaledNumber): ScaledNumber {
+  const { mantissa, exponent } = scaled;
+  if (mantissa === 0 || !Number.isFinite(mantissa)) return scaled;
+  const shift = Math.floor(Math.log2(Math.abs(mantissa)));
+  if (Math.abs(shift) <= KEEP_WITHIN) return scaled;
+  return { mantissa: mantissa * 2 ** -shift, exponent: exponent + shift };
+}
+
+/** The scaled number as a plain one. */
+export const plainValue = (scaled: ScaledNumber): number => timesPowerOfTwo(scaled.mantissa, scaled.exponent);
+
+/** e^(−x) for x ≥ 0 as a scaled number: x = q·ln 2 + r with ln 2 split in two (as fdlibm does), so
+ *  q·ln 2 is formed exactly and e^(−x) = 2^(−q)·e^(−r) never underflows on the way. */
+export function scaledExpOfNegative(x: number): ScaledNumber {
+  const q = Math.round(x / Math.LN2);
+  const r = x - q * LN2_HIGH - q * LN2_LOW;
+  return { mantissa: Math.exp(-r), exponent: -q };
+}
