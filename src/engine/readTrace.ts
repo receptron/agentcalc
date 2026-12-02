@@ -14,15 +14,31 @@ export interface ReadTrace {
   cells: Map<string, CircularCell>;
   /** The cells found on a loop by an earlier calculation: they answer #REF! without being calculated. */
   loopCells: ReadonlySet<string>;
+  /** Whether reads are recorded. A calculation that records none runs as if there were no trace. */
+  recording: boolean;
+  /** Whether a cell was read while it was being calculated: there is a loop to find. */
+  closedLoop: boolean;
 }
 
-/** A trace for one calculation. Given `earlier`, it adds to that one's reads, so the loops found
- *  are those of every calculation so far. */
+/** A calculation that records no reads, only whether one closed a loop. */
+export const untracedCalculation = (): ReadTrace => ({
+  stack: [],
+  reads: new Map(),
+  cells: new Map(),
+  loopCells: new Set(),
+  recording: false,
+  closedLoop: false,
+});
+
+/** A trace recording one calculation's reads. Given `earlier`, it adds to that one's reads, so the
+ *  loops found are those of every calculation so far. */
 export const newReadTrace = (loopCells: ReadonlySet<string> = new Set(), earlier?: ReadTrace): ReadTrace => ({
   stack: [],
   reads: earlier?.reads ?? new Map(),
   cells: earlier?.cells ?? new Map(),
   loopCells,
+  recording: true,
+  closedLoop: false,
 });
 
 /** The key of a sheet's cell, unambiguous whatever the sheet is called. */
