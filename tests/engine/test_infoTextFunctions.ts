@@ -65,6 +65,13 @@ describe("FORMULATEXT and ISFORMULA", () => {
     assert.equal(valueBelow(rows, "=FORMULATEXT(B1)"), "#N/A");
     assert.equal(valueBelow(rows, "=FORMULATEXT((A1,B1))"), "#VALUE!");
   });
+
+  it("answer #N/A for a formula longer than 8192 characters, as Microsoft documents, and the formula up to it", () => {
+    const formulaOfLength = (length: number): string => `="${"x".repeat(length - 3)}"`;
+    assert.equal(valueBelow([[formulaOfLength(8193)]], "=FORMULATEXT(A1)"), "#N/A");
+    assert.equal(valueBelow([[formulaOfLength(8193)]], "=ISFORMULA(A1)"), true);
+    assert.equal(valueBelow([[formulaOfLength(8192)]], "=FORMULATEXT(A1)"), formulaOfLength(8192));
+  });
 });
 
 describe("ISREF", () => {

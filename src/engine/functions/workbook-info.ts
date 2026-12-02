@@ -45,7 +45,13 @@ function formulaOf(arg: string, context: FunctionContext): string | null | Sprea
   return context.cellFormula?.(topLeftCell(area)) ?? null;
 }
 
-const formulaTextHandler: FunctionHandler = (args, context) => formulaOf(requiredArg(context, args, 0), context) ?? NA_ERROR;
+/** Microsoft documents FORMULATEXT as #N/A for a formula longer than this, its `=` counted. */
+const MAX_FORMULA_TEXT_LENGTH = 8192;
+
+const formulaTextHandler: FunctionHandler = (args, context) => {
+  const formula = formulaOf(requiredArg(context, args, 0), context);
+  return formula === null || (typeof formula === "string" && formula.length > MAX_FORMULA_TEXT_LENGTH) ? NA_ERROR : formula;
+};
 
 const isFormulaHandler: FunctionHandler = (args, context) => {
   const formula = formulaOf(requiredArg(context, args, 0), context);
