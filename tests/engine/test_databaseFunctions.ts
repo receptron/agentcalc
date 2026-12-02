@@ -100,6 +100,15 @@ describe("criteria", () => {
     ]);
   });
 
+  it("a wildcard pattern is a beginning too; =pattern matches the whole value", () => {
+    expectBelow(FRUIT, [
+      ['=DSUM(A1:C6,"Profit",{"Tree";"?pple"})', 180],
+      ['=DSUM(A1:C6,"Profit",{"Tree";"=?pple"})', 105],
+      ['=DCOUNT(A1:C6,"Profit",{"Tree";"????"})', 5],
+      ['=DCOUNT(A1:C6,"Profit",{"Tree";"=????"})', 2],
+    ]);
+  });
+
   it("a repeated label sets two conditions on one field; a comparison reads a number", () => {
     expectBelow(FRUIT, [
       ['=DSUM(A1:C6,"Profit",I1:J2)', 180],
