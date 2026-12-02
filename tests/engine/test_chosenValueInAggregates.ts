@@ -65,6 +65,19 @@ describe("a value chosen by one value", () => {
   });
 });
 
+describe("a deciding argument that is a call", () => {
+  it("decides by one value when the call answers one value, though it could answer a table", () => {
+    assert.equal(answer("=SUM(IFERROR(IF(FALSE,B1:B3,TRUE),7))"), 1);
+    assert.equal(answer("=SUM(IFNA(IF(FALSE,B1:B3,TRUE),7))"), 1);
+    assert.equal(answer("=SUM(IF(CHOOSE(2,A1:A3,TRUE),TRUE,B1:B3))"), 1);
+  });
+
+  it("decides by an array when the call answers a table", () => {
+    assert.equal(answer("=SUM(IFERROR(IF(TRUE,B1:B3,5),7))"), 10);
+    assert.equal(answer("=SUM(IF(IF(TRUE,A1:A3,1)>0,5,1))"), 11);
+  });
+});
+
 describe("a call an array decides", () => {
   it("is read as a table, element by element, as before", () => {
     assert.equal(answer("=SUM(IF(A1:A3>0,B1:B3,5))"), 15);

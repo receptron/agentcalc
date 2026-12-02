@@ -17,7 +17,7 @@ export interface ChoosingSources {
   /** A deciding argument's value, as the function reads it. */
   evaluate: ScalarEvaluate;
   /** Whether an array decides the call (`IF(A1:A3>0,…)`), so it answers element by element. */
-  decidesByArray: (name: string, call: string) => boolean;
+  decidesByArray: (name: string, call: string, args: string[]) => boolean;
   /** Whether the function takes `count` arguments; a call it refuses is left to answer its own error. */
   takesArgumentCount: (name: string, count: number) => boolean;
 }
@@ -33,7 +33,7 @@ const chosenText = (text: string): ChosenReading => (text.trim() === "" ? { kind
 export function chosenReading(text: string, { evaluate, decidesByArray, takesArgumentCount }: ChoosingSources): ChosenReading | null {
   const call = callParts(text);
   const outcomeOf = call ? CHOICE_OUTCOMES[call.name] : undefined;
-  if (!call || !outcomeOf || !accepts(call.name, call.args, takesArgumentCount) || decidesByArray(call.name, text)) return null;
+  if (!call || !outcomeOf || !accepts(call.name, call.args, takesArgumentCount) || decidesByArray(call.name, text, call.args)) return null;
   const outcome = outcomeOf(call.args, evaluate);
   return "value" in outcome ? { kind: "value", value: outcome.value } : chosenText(call.args[outcome.at] ?? "");
 }
