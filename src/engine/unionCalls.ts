@@ -117,7 +117,7 @@ const CHOOSERS: Record<string, (args: string[], evaluate: Evaluate) => string | 
 };
 
 /** The argument a choosing call answers with, as written; null when there is none to read. */
-export const chosenArgument = (name: string, args: string[], evaluate: Evaluate): string | null => CHOOSERS[name]?.(args, evaluate) ?? null;
+const chosenArgument = (name: string, args: string[], evaluate: Evaluate): string | null => CHOOSERS[name]?.(args, evaluate) ?? null;
 
 /** The argument `text` answers with as written, through IF, IFS, CHOOSE and SWITCH calls, each
  *  choosing by its condition, index or case values; through LET only to a union, as LET's names stand

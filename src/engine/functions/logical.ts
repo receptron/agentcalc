@@ -2,49 +2,19 @@
  * Logical Functions
  */
 
-import {
-  answerArgumentWhole,
-  answersTable,
-  blankAwareRangeReader,
-  functionRegistry,
-  requiredArg,
-  type FunctionContext,
-  type FunctionHandler,
-} from "../registry";
+import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
-import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { allTrue, anyTrue, logicalOf, negated, oddlyTrue } from "../logicalValues";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { allTrue, anyTrue, negated, oddlyTrue } from "../logicalValues";
 import { isHeldValueCall } from "./let-lambda";
 import { letAnswersOneValue } from "../letCalculation";
 import { cellsOf, isCellArray } from "../cellArray";
 import { chosenOf } from "./chosenArgument";
-import { isLoneLiteral, literalText } from "../stringLiterals";
-import type { CellValue, FormulaValue } from "../types";
+import { ifOutcome, iferrorOutcome, ifnaOutcome, ifsOutcome } from "../choiceOutcome";
+import { choosingHandler } from "./choosingHandler";
+import type { CellValue } from "../types";
 
-const ifHandler: FunctionHandler = (args, context) => {
-  const condition = requiredArg(context, args, 0);
-  const trueValue = requiredArg(context, args, 1);
-  // A left-out value_if_false is FALSE; one written empty (`IF(c,1,)`) answers 0.
-  const falseValue = args[2];
-
-  // Evaluate condition - use evaluateFormula to handle nested functions like MONTH()
-  const conditionResult = logicalOf(context.evaluateFormula(condition));
-  if (isSpreadsheetErrorValue(conditionResult)) return conditionResult;
-
-  // Return the appropriate value based on condition
-  const resultValue = conditionResult ? trueValue : falseValue;
-  if (resultValue === undefined) return false;
-
-  // A branch that is one string literal is its text as written, never read as a date.
-  if (isLoneLiteral(resultValue.trim())) return literalText(resultValue.trim());
-
-  // Everything else — a nested call, an arithmetic expression, a reference — is
-  // evaluated by the engine. Hand-rolling it here silently returned a plausible
-  // wrong value twice over: a hard-coded list of nine function names sent
-  // `ROUND(A1,1)` back as its own text, and the fallback read `A1+1` through
-  // `parseFloat("3+1")`, yielding 3.
-  return answerArgumentWhole(context, resultValue);
-};
+const ifHandler = choosingHandler(ifOutcome, true);
 
 const countsInRange = (value: CellValue): boolean => typeof value === "number" || typeof value === "boolean" || isSpreadsheetErrorValue(value);
 
@@ -86,51 +56,17 @@ const xorHandler = overArgValues(oddlyTrue);
 
 const notHandler: FunctionHandler = (args, context) => negated(context.evaluateFormula(requiredArg(context, args, 0)));
 
-const iferrorHandler: FunctionHandler = (args, context) => {
-  try {
-    const result = context.evaluateFormula(requiredArg(context, args, 0));
-    // Catches NaN/∞ and the formula error VALUES functions return (a math domain
-    // miss like SQRT(-1) → #NUM!), so IFERROR(SQRT(-1), 0) is 0. Text that
-    // merely spells an error is not an error value, so it passes through
-    // whether it was written as a literal (IFERROR("#NUM!", 42)) or computed
-    // (IFERROR(CONCAT("#N","UM!"), 42)) — the computed case is why errors carry
-    // provenance at all (#2451).
-    if (isErrorResult(result)) {
-      return answerArgumentWhole(context, requiredArg(context, args, 1));
-    }
-    return result;
-  } catch {
-    // If evaluation throws an error, return the fallback value
-    return answerArgumentWhole(context, requiredArg(context, args, 1));
-  }
-};
+const iferrorHandler = choosingHandler(iferrorOutcome, false);
 
-const ifnaHandler: FunctionHandler = (args, context) => {
-  const result = context.evaluateFormula(requiredArg(context, args, 0));
-  const isNotAvailable = isSpreadsheetErrorValue(result) && result.code === NA_ERROR.code;
-  if (result === null || result === undefined || isNotAvailable) {
-    return answerArgumentWhole(context, requiredArg(context, args, 1));
-  }
-  return result;
-};
+const ifnaHandler = choosingHandler(ifnaOutcome, false);
 
-/** IFS's value for its first condition that holds, from the pair at `at`: a condition is read as IF
- *  reads one, so an error there is IFS's answer and text that is no logical value is #VALUE!. #N/A
- *  when none holds. */
-function ifsFrom(args: string[], context: FunctionContext, at: number): FormulaValue {
-  if (at >= args.length) return NA_ERROR;
-  const holds = logicalOf(context.evaluateFormula(requiredArg(context, args, at)));
-  if (isSpreadsheetErrorValue(holds)) return holds;
-  if (!holds) return ifsFrom(args, context, at + 2);
-  const value = requiredArg(context, args, at + 1);
-  return isLoneLiteral(value.trim()) ? literalText(value.trim()) : answerArgumentWhole(context, value);
-}
+const answerIfs = choosingHandler(ifsOutcome, true);
 
 const ifsHandler: FunctionHandler = (args, context) => {
   if (args.length < 2 || args.length % 2 !== 0) {
     throw new Error("IFS requires an even number of arguments (condition-value pairs)");
   }
-  return ifsFrom(args, context, 0);
+  return answerIfs(args, context);
 };
 
 const trueHandler: FunctionHandler = () => true;

@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { chosenReading, type ChosenReading } from "../../src/engine/chosenReading.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
-import { NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { FormulaValue } from "../../src/engine/types.ts";
+import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 
 // A1:A3 hold 1, 0, 2; B1:B3 hold 10, the text "3", TRUE; C1:C3 are empty.
 const ROWS: (string | number)[][] = [
@@ -68,8 +68,10 @@ describe("a call an array decides", () => {
 });
 
 describe("chosenReading", () => {
-  const VALUES: Record<string, FormulaValue> = { TRUE: true, FALSE: false, "1": 1, "2": 2, "NA()": NA_ERROR };
-  const evaluate = (text: string): FormulaValue => {
+  const VALUES: Record<string, CellValue> = { TRUE: true, FALSE: false, "1": 1, "2": 2, "5": 5, "NA()": NA_ERROR };
+  const evaluated: string[] = [];
+  const evaluate = (text: string): CellValue => {
+    evaluated.push(text);
     if (text === "1/0") throw new Error("Division by zero");
     return VALUES[text] ?? text;
   };
@@ -84,11 +86,21 @@ describe("chosenReading", () => {
     assert.deepEqual(read("IFERROR(1,B1:B3)"), { kind: "value", value: 1 });
   });
 
+  it("answers a failed choice from the deciding values already read, never evaluating the call again", () => {
+    evaluated.length = 0;
+    assert.deepEqual(read("CHOOSE(5,B1:B3,1)"), { kind: "value", value: VALUE_ERROR });
+    assert.deepEqual(read("IF(NA(),B1:B3,1)"), { kind: "value", value: NA_ERROR });
+    assert.deepEqual(read("IF(FALSE,B1:B3)"), { kind: "value", value: false });
+    assert.deepEqual(read("SWITCH(5,1,B1:B3)"), { kind: "value", value: NA_ERROR });
+    assert.deepEqual(evaluated, ["5", "NA()", "FALSE", "5", "1"]);
+  });
+
   it("is null for anything that is no choosing call one value decides", () => {
     assert.equal(read("SUM(B1:B3)"), null);
     assert.equal(read("CHOOSE(2,B1:B3,TRUE)+1"), null);
     assert.equal(read("LET(x,1,x)"), null);
     assert.equal(read("IF(A1:A3>0,1,2)"), null);
+    assert.equal(read("IFS(TRUE,1,FALSE)"), null);
   });
 
   it("lets a failure thrown in IFNA's first argument through, as IFNA does", () => {

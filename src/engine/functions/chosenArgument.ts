@@ -1,6 +1,6 @@
 /**
  * The reading of an argument that is a choosing call one value decides, in a formula being calculated:
- * `chosenReading` given the context's evaluation and the registry's test for an array deciding.
+ * `chosenReading` given the evaluation the choosing functions use and the registry's test for an array deciding.
  */
 
 import { chosenReading, type ChosenReading } from "../chosenReading";
@@ -10,4 +10,4 @@ const decidesByArray = (name: string, call: string): boolean => liftedOperands(n
 
 /** What `arg` is read as, when it is a choosing call one value decides (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
 export const chosenOf = (arg: string, context: FunctionContext): ChosenReading | null =>
-  context.evaluateValue ? chosenReading(arg, { evaluate: context.evaluateValue, decidesByArray }) : null;
+  chosenReading(arg, { evaluate: context.evaluateFormula, decidesByArray });
