@@ -72,7 +72,7 @@ describe("base conversions", () => {
     ]);
   });
 
-  it("read places as Excel does: truncated, at least the digits, 1 to 10, ignored for a negative value", () => {
+  it("read places as Excel does: truncated, 1 to 10 and nonnumeric #VALUE! for every value, its length ignored for a negative one", () => {
     expectAll([
       ["=DEC2BIN(9,4.9)", "1001"],
       ["=DEC2BIN(9,3)", "#NUM!"],
@@ -81,6 +81,10 @@ describe("base conversions", () => {
       ["=DEC2BIN(1,10)", "0000000001"],
       ["=DEC2BIN(1,11)", "#NUM!"],
       ["=DEC2BIN(-1,2)", "1111111111"],
+      ["=DEC2BIN(-1,11)", "#NUM!"],
+      ["=DEC2BIN(-1,0)", "#NUM!"],
+      ['=DEC2BIN(-1,"x")', "#VALUE!"],
+      ["=BIN2OCT(1111111111,11)", "#NUM!"],
       ["=DEC2BIN(1,)", "1"],
       ['=DEC2BIN(1,"x")', "#VALUE!"],
       ['=BIN2HEX(1,"x")', "#VALUE!"],

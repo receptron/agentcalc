@@ -33,16 +33,15 @@ export function readInRadix(text: string, radix: Radix): number | SpreadsheetErr
 export const fitsRadix = (value: number, radix: Radix): boolean => value >= -halfSpanOf(radix) && value < halfSpanOf(radix);
 
 /** `value` (a whole number) written in `radix`: a negative one in 10 characters of two's complement,
- *  `places` ignored; otherwise its digits padded to `places`. #NUM! when it does not fit, or
- *  `places` is below 1, above 10 or too few for the digits. */
+ *  whatever valid `places` says; otherwise its digits padded to `places`. #NUM! when the value does
+ *  not fit, `places` (truncated) is below 1 or above 10, or a positive value needs more. */
 export function writeInRadix(value: number, radix: Radix, places: number | null): string | SpreadsheetError {
-  if (!fitsRadix(value, radix)) return NUM_ERROR;
+  const width = places === null ? null : Math.trunc(places);
+  if (!fitsRadix(value, radix) || (width !== null && (width < 1 || width > MOST_CHARACTERS))) return NUM_ERROR;
   if (value < 0) return (value + spanOf(radix)).toString(radix.base).toUpperCase();
   const digits = value.toString(radix.base).toUpperCase();
-  if (places === null) return digits;
-  const width = Math.trunc(places);
-  if (width < 1 || width > MOST_CHARACTERS || digits.length > width) return NUM_ERROR;
-  return digits.padStart(width, "0");
+  if (width === null) return digits;
+  return digits.length > width ? NUM_ERROR : digits.padStart(width, "0");
 }
 
 const LARGEST_BITS_VALUE = 2 ** 48 - 1;
