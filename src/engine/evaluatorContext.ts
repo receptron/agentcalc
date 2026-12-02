@@ -26,6 +26,8 @@ export interface EvaluatorContext {
   currentSheet?: string | undefined;
   /** The formula a referenced cell holds; see FunctionContext. */
   cellFormula?: ((ref: string) => string | null) | undefined;
+  /** The number format a referenced cell is written with; see FunctionContext. */
+  cellFormat?: ((ref: string) => string | null) | undefined;
   /** The workbook's sheets, in order; see FunctionContext. */
   sheetNames?: readonly string[] | undefined;
   /** `A:A` or `1:1` bounded to its sheet's data, as written ones are before a formula is evaluated:
