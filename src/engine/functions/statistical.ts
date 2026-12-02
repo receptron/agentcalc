@@ -225,9 +225,9 @@ const sumifHandler: FunctionHandler = (args, context) => {
   return error ?? sum;
 };
 
-/** What each matched row adds to AVERAGEIF's sum, in row order. */
+/** The numbers of the matched rows, in row order: what AVERAGEIF adds up. */
 const matchedAddends = (criteriaRange: CellValue[], valueRange: CellValue[], matches: (value: CellValue) => boolean): number[] =>
-  criteriaRange.flatMap((criteriaValue, index) => (matches(criteriaValue) ? [toNumber(valueRange[index] ?? "")] : []));
+  criteriaRange.flatMap((criteriaValue, index) => (matches(criteriaValue) ? rangeNumbers([valueRange[index] ?? ""]) : []));
 
 const averageifHandler: FunctionHandler = (args, context) => {
   const { criteriaRange, valueRange, matches } = readConditionalRanges(args, context);

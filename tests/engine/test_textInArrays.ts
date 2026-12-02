@@ -57,6 +57,15 @@ describe("text a formula cell answers, read through a reference", () => {
     assert.equal(valueBelow(ROWS, '=MAXIFS(A1:A3,C1:C3,"x")'), 2);
   });
 
+  it("is skipped by AVERAGEIF's sum when the numbers' sum overflows", () => {
+    const rows = [
+      ['="1E307"', "x"],
+      ["1E308", "x"],
+      ["1E308", "x"],
+    ];
+    assert.equal(valueBelow(rows, '=AVERAGEIF(B1:B3,"x",A1:A3)'), 1e308);
+  });
+
   it("drops its pair from the paired statistics", () => {
     assert.equal(valueBelow(ROWS, "=SUMX2MY2(A1:A3,B1:B3)"), 4 - 1 + 9 - 1);
     assert.equal(valueBelow(ROWS, "=CORREL(A1:A3,B1:B3)"), "#DIV/0!");
