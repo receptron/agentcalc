@@ -388,6 +388,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           currentCell: context.currentCell,
           currentSheet: context.currentSheet,
           cellFormula: context.cellFormula,
+          sheetNames: context.sheetNames,
         }),
       );
       return func.spills === true || answersChosenArgument(normalizedFuncName) ? normalizedValue(result) : scalarOf(result);

@@ -48,6 +48,8 @@ export interface FunctionContext {
   currentSheet?: string | undefined;
   /** The formula a referenced cell holds, as written (with its `=`), or null for a value or a blank. */
   cellFormula?: ((ref: string) => string | null) | undefined;
+  /** The workbook's sheets, in order (SHEET, SHEETS). */
+  sheetNames?: readonly string[] | undefined;
 }
 
 export interface CellCoordinates {
@@ -368,6 +370,8 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ISPMT",
   "DOLLARDE",
   "DOLLARFR",
+  "VALUETOTEXT",
+  "ENCODEURL",
   ...STATISTICAL_ELEMENTWISE,
   ...ENGINEERING_ELEMENTWISE,
 ]);
@@ -467,6 +471,7 @@ const ERROR_READING_FUNCTIONS = new Set([
   "ISNA",
   "ISLOGICAL",
   "ERROR.TYPE",
+  "VALUETOTEXT",
 ]);
 
 /** How an error element reaches the elementwise function named `name` (see `ErrorElements`). */
