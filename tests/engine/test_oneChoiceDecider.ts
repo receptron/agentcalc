@@ -82,31 +82,40 @@ function decides(name: string, at: number, count: number): boolean {
   return name === "SWITCH" && at % 2 === 1 && at < count - 1;
 }
 
-/** What the function itself answers with, as written, from the same deciding values; null for a value. */
+/** What the function itself answers with, as written, from the deciding values `read` gives; null for a value. */
 function functionChoice(name: string, args: string[], read: ReadArgument): string | null {
   const outcome = (CHOICE_OUTCOMES[name] ?? (() => ({ value: 0 })))(args, read);
   const chosen = "at" in outcome ? (args[outcome.at] ?? "") : "";
   return chosen.trim() === "" ? null : chosen;
 }
 
+/** The function's own choice for `written`, and the deciding arguments it reads, in order. */
+function ownChoice(name: string, written: string[], values: Values): { choice: string | null; read: string[] } {
+  const read: string[] = [];
+  const readArgument: ReadArgument = (at) => {
+    read.push(written[at] ?? "");
+    const value = values[written[at] ?? ""] ?? 0;
+    return isCellArray(value) ? 0 : value;
+  };
+  return { choice: functionChoice(name, written, readArgument), read };
+}
+
 describe(`generated calls (seed ${baseSeed})`, () => {
-  it("the union reading answers the argument the function chooses, a number index and one value deciding", () => {
+  it("the union reading answers the argument the function chooses, reading the deciding arguments it reads, in its order", () => {
     const random = seededRandom(baseSeed);
-    const pick = <T>(items: T[]): T => items[Math.floor(random() * items.length)] as T;
+    const pick = <T>(items: T[], fallback: T): T => items[Math.floor(random() * items.length)] ?? fallback;
     Array.from({ length: 2000 }).forEach((_, trial) => {
-      const name = pick(Object.keys(COUNTS));
-      const count = pick(COUNTS[name] ?? [2]);
+      const name = pick(Object.keys(COUNTS), "IF");
+      const count = pick(COUNTS[name] ?? [], 2);
       const args = Array.from({ length: count }, (__, at) => `V${trial}_${at}`);
-      const values: Values = Object.fromEntries(args.map((arg, at) => [arg, name === "CHOOSE" && at === 0 ? pick([1, 2, 3, 4, 2.7, 0, -1]) : pick(DECIDING)]));
-      const written = args.map((arg, at) => (!decides(name, at, count) && random() < 0.5 ? pick(CHOSEN) : arg));
+      const index = (at: number): boolean => name === "CHOOSE" && at === 0;
+      const values: Values = Object.fromEntries(args.map((arg, at) => [arg, index(at) ? pick([1, 2, 3, 4, 2.7, 0, -1], 1) : pick(DECIDING, true)]));
+      const written = args.map((arg, at) => (!decides(name, at, count) && random() < 0.5 ? pick(CHOSEN, "") : arg));
       const decidingValues: Values = Object.fromEntries(written.map((text, at) => [text, values[args[at] ?? ""] ?? 0]));
-      const ownRead: ReadArgument = (at) => {
-        const value = decidingValues[written[at] ?? ""] ?? 0;
-        return isCellArray(value) ? 0 : value;
-      };
-      const expected = functionChoice(name, written, ownRead);
-      const reading = chosenAnswer(`${name}(${written.join(",")})`, recordingEvaluate(decidingValues).evaluate);
-      assert.equal(reading, expected, `seed ${baseSeed}: ${name}(${written.join(",")}) over ${JSON.stringify(decidingValues)}`);
+      const own = ownChoice(name, written, decidingValues);
+      const { evaluate, asked } = recordingEvaluate(decidingValues);
+      const call = `${name}(${written.join(",")})`;
+      assert.deepEqual([chosenAnswer(call, evaluate), asked], [own.choice, own.read], `seed ${baseSeed}: ${call} over ${JSON.stringify(decidingValues)}`);
     });
   });
 });
