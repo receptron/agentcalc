@@ -9,6 +9,7 @@ import { formatWithPattern } from "../textFormat";
 import { renderTextSection, splitFormatSections, splitTextSection } from "../formatSections";
 import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
 import { parseNumericString } from "../numericCoercion";
+import { withoutExtraSpaces } from "./text-characters-math";
 import { dateSerialFromText } from "../dateText";
 import { dateTimeValueOf, readingNow } from "../timeText";
 import type { CellValue } from "../types";
@@ -162,9 +163,7 @@ const properHandler: FunctionHandler = (args, context) => {
 };
 
 const trimHandler: FunctionHandler = (args, context) => {
-  const text = textArg(context, args, 0);
-  // Trim leading/trailing spaces and replace multiple spaces with single space
-  return text.trim().replace(/\s+/g, " ");
+  return withoutExtraSpaces(textArg(context, args, 0));
 };
 
 const substituteHandler: FunctionHandler = (args, context) => {
