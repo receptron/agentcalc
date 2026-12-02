@@ -36,29 +36,57 @@ function writtenValue(value: FormulaValue): string | null {
   return typeof value === "boolean" ? (value ? "TRUE" : "FALSE") : null;
 }
 
+/** How a LET's names are written in place, where the union reading brackets a reference: a reference
+ *  as LET itself writes it, a choosing call as the argument it picks, and a value only when its text
+ *  cannot answer a table (a table of one cell evaluates to its one value, which reads otherwise). */
+export interface InPlaceWriting {
+  mayAnswerTable: (text: string) => boolean;
+}
+
+/** The argument a choosing call `written` answers with, as written and out of its brackets; null
+ *  for anything else or when nothing decides. */
+function chosenInPlace(written: string, evaluate: Evaluate): string | null {
+  const call = callParts(written);
+  const chosen = call === null || call.name === "LET" ? null : chosenAnswer(written, evaluate);
+  return chosen === null ? null : stripOuterParens(chosen);
+}
+
 /** What a LET name stands for while its calculation is read, or null when it cannot be written: a
  *  LAMBDA, inlined where called; a reference or union as written; any other value evaluated once and
  *  written as its number or logical value, so `LET(x,RAND(),x=x)` reads one draw, as LET does. */
-function bindingOf(name: string, written: string, evaluate: Evaluate): Binding | null {
+function bindingOf(name: string, written: string, evaluate: Evaluate, inPlace?: InPlaceWriting): Binding | null {
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };
+  if (inPlace && isSoleReference(stripOuterParens(written))) return { name, text: stripOuterParens(written) };
+  const chosen = inPlace ? chosenInPlace(written, evaluate) : null;
+  if (chosen !== null) return bindingOf(name, chosen, evaluate, inPlace);
   if (isSoleReference(written) || isUnion(written)) return { name, text: `(${written.trim()})` };
   const union = writesUnion(written) ? unionAnsweredBy(written, evaluate) : null;
   if (union !== null) return { name, text: `(${union})` };
+  if (inPlace?.mayAnswerTable(written)) return null;
   const value = writtenValue(evaluate(written));
   return value === null ? null : { name, text: value };
 }
 
 /** LET's calculation with each name written in, or null for a malformed LET or a value that cannot be written. */
-function letCalculation(args: string[], evaluate: Evaluate): string | null {
+function letCalculation(args: string[], evaluate: Evaluate, inPlace?: InPlaceWriting): string | null {
   if (args.length < 3 || args.length % 2 === 0) return null;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index] ?? "", written: args[2 * index + 1] ?? "" }));
   if (!pairs.every(({ name }) => isValidName(name))) return null;
   const bindings = pairs.reduce<Binding[] | null>((bound, { name, written }) => {
-    const binding = bound === null ? null : bindingOf(name, substituteNames(written, bound), evaluate);
+    const binding = bound === null ? null : bindingOf(name, substituteNames(written, bound), evaluate, inPlace);
     return bound === null || binding === null ? null : [...bound, binding];
   }, []);
   return bindings === null ? null : substituteNames(args.at(-1) ?? "", bindings);
+}
+
+/** The LET call `text` is, with its names written into its calculation as they read in place
+ *  (`LET(x,B1,x)` → `B1`), or null for any other text, a malformed LET, or a value bound that cannot be
+ *  written (text, an error, a table). A choosing call bound is decided here and evaluated again when
+ *  it picks no reference, so `evaluate` must answer alike each time. */
+export function letWrittenInPlace(text: string, evaluate: Evaluate, writing: InPlaceWriting): string | null {
+  const call = callParts(text);
+  return call?.name === "LET" ? letCalculation(call.args, evaluate, writing) : null;
 }
 
 /** Thrown while a call is read when a deciding value decides nothing here. */
