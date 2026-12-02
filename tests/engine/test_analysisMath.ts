@@ -34,7 +34,11 @@ const REGRESSION = pairsOf([2, 3, 9, 1, 8, 7, 5], [6, 5, 11, 7, 5, 4, 4]);
 
 describe("numericPairs", () => {
   it("keeps the pairs where both sides hold a number, in order", () => {
-    assert.deepEqual(numericPairs([1, "", 3, "x", 5], [10, 20, "", 40, "50"]), pairsOf([1, 5], [10, 50]));
+    assert.deepEqual(numericPairs([1, "", 3, "x", 5], [10, 20, "", 40, 50]), pairsOf([1, 5], [10, 50]));
+  });
+
+  it("treats numeric text as text, dropping its pair (#259)", () => {
+    assert.deepEqual(numericPairs([1, 5], [10, "50"]), pairsOf([1], [10]));
   });
 
   it("treats a boolean as no number", () => {

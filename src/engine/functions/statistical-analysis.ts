@@ -24,7 +24,7 @@ import {
   type RangeCondition,
 } from "./analysis-math";
 import { computeAverage } from "./statistical-math";
-import { holdsNumber, toScalarNumber } from "../numericCoercion";
+import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
@@ -100,7 +100,7 @@ const matchedValues = (args: string[], context: FunctionContext): CellValue[] | 
 
 const sumifsHandler: FunctionHandler = (args, context) => {
   const values = matchedValues(args, context);
-  return Array.isArray(values) ? values.reduce((sum: number, value) => sum + toNumber(value), 0) : values;
+  return Array.isArray(values) ? values.filter(isRangeNumber).reduce((sum: number, value) => sum + toNumber(value), 0) : values;
 };
 
 // AVERAGEIFS skips a matched cell that holds no number rather than counting it
@@ -108,7 +108,7 @@ const sumifsHandler: FunctionHandler = (args, context) => {
 const averageifsHandler: FunctionHandler = (args, context) => {
   const values = matchedValues(args, context);
   if (!Array.isArray(values)) return values;
-  const numbers = values.filter(holdsNumber).map(toNumber);
+  const numbers = values.filter(isRangeNumber).map(toNumber);
   return computeAverage(numbers);
 };
 
@@ -118,7 +118,7 @@ const extremeIfsHandler =
   (args, context) => {
     const values = matchedValues(args, context);
     if (!Array.isArray(values)) return values;
-    const numbers = values.filter(holdsNumber).map(toNumber);
+    const numbers = values.filter(isRangeNumber).map(toNumber);
     return numbers.length > 0 ? numbers.reduce((extreme, value) => pick(extreme, value)) : 0;
   };
 
