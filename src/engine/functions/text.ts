@@ -240,7 +240,7 @@ const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
-  return isRenderableSerial(date.serial) ? renderDatePattern(date.serial, date.tokens) : VALUE_ERROR;
+  return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens) : VALUE_ERROR;
 };
 
 // Text goes through the format's text section, or comes back as it is when there is none.
