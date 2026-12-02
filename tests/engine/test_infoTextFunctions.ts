@@ -140,10 +140,14 @@ describe("VALUETOTEXT and ARRAYTOTEXT", () => {
     assert.equal(valueBelow([[""]], "=VALUETOTEXT(A1,1)"), '""');
   });
 
-  it("refuse a format other than 0 or 1, and answer a format's error", () => {
+  it("refuse a format other than exactly 0 or 1, and answer a format's error", () => {
     expectAll([
       ["=VALUETOTEXT(1,2)", "#VALUE!"],
       ["=ARRAYTOTEXT({1},-1)", "#VALUE!"],
+      ["=VALUETOTEXT(1,1.9)", "#VALUE!"],
+      ["=VALUETOTEXT(1,-0.5)", "#VALUE!"],
+      ["=ARRAYTOTEXT(1,0.5)", "#VALUE!"],
+      ["=VALUETOTEXT(1,1)", "1"],
       ['=VALUETOTEXT(1,"x")', "#VALUE!"],
       ["=VALUETOTEXT(1,NA())", "#N/A"],
       ["=VALUETOTEXT(1,TRUE)", "1"],

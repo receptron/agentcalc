@@ -11,8 +11,8 @@ export type ValueTextFormat = "concise" | "strict";
 
 const FORMAT_CODES: Readonly<Record<number, ValueTextFormat>> = { 0: "concise", 1: "strict" };
 
-/** The format a number names, or null for one that is neither 0 nor 1. */
-export const valueTextFormat = (code: number): ValueTextFormat | null => FORMAT_CODES[Math.trunc(code)] ?? null;
+/** The format a number names, or null for any other number, a fraction included, as Microsoft documents. */
+export const valueTextFormat = (code: number): ValueTextFormat | null => FORMAT_CODES[code] ?? null;
 
 const QUOTE = '"';
 
