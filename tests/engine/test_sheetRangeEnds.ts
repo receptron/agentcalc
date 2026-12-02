@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { withSheetNamedOnceAtEnds } from "../../src/engine/sheetRangeEnds.ts";
 import { referencedAreas } from "../../src/core/errorOrigins.ts";
 import { formulaParts } from "../../src/core/formulaParts.ts";
+import { explainCells } from "../../src/core/explainCells.ts";
+import { dependentCells } from "../../src/core/dependentCells.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -118,6 +120,37 @@ describe(`S!X:S!Y answers as S!X:Y (seed ${baseSeed})`, () => {
       const both = answer(`=${call}(${first}!${start}:${second}!${end})`);
       const once = answer(`=${call}(${first}!${start}:${end})`);
       assert.equal(both, once, `seed ${baseSeed}: ${call}(${first}!${start}:${second}!${end})`);
+    });
+  });
+});
+
+const READER_CALLS = ["SUM(#)", "ROWS(#)", "#*2", "INDEX(#,1,1)", "IFERROR(SUM(#),0)+COUNT(#)", "SUM(OFFSET(Data!A1,0,0):#)", "SUM(IF(TRUE,#))"];
+
+/** What every reader in the engine and in the replies to an agent makes of `formula` written in S!A1. */
+function everyReading(formula: string): unknown {
+  const book = [...BOOK, sheet("S", [[formula]])];
+  // The formula as written is quoted (and cut to a length) in a reply; everything else must agree.
+  const shown = (lines: string[]): string[] =>
+    lines.map((line) => line.replace(/, from =.*?(?=\. It |\.$)/, ", from <formula>").replaceAll(formula, "<formula>"));
+  return {
+    grid: new SpreadsheetEngine().calculateWorkbook(book).at(-1)?.data,
+    areas: referencedAreas(formula, "S"),
+    parts: formulaParts(formula),
+    explained: shown(explainCells(book, ["S!A1"])),
+    dependents: shown(dependentCells(book, ["Data!A2"])),
+  };
+}
+
+describe(`every reader reads S!X:S!Y as S!X:Y (seed ${baseSeed})`, () => {
+  it("the calculated sheet, the areas read, the parts explained, the explanation and the dependents", () => {
+    const random = seededRandom(baseSeed + 1);
+    Array.from({ length: GENERATED_RUNS }).forEach(() => {
+      const name = pick(random, SHEET_NAMES);
+      const range = `${writtenName(name, random)}!${cellName(random)}:${writtenName(name, random)}!${cellName(random)}`;
+      const call = pick(random, READER_CALLS);
+      const both = `=${call.replaceAll("#", range)}`;
+      const once = `=${withSheetNamedOnceAtEnds(call.replaceAll("#", range))}`;
+      assert.deepEqual(everyReading(both), everyReading(once), `seed ${baseSeed}: ${both}`);
     });
   });
 });
