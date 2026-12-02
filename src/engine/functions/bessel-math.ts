@@ -130,6 +130,7 @@ const underflowsJ = (n: number, x: number): boolean => n > x && n * Math.log(x /
 /** J_n(x) for x > 0. */
 function besselJOfPositive(n: number, x: number): BesselValue {
   if (underflowsJ(n, x)) return 0;
+  if (n > MAX_STEPS) return null;
   if (x < SERIES_BELOW) return powerSeries(x, n, -1);
   if (x >= HANKEL_FROM && n < x / 2) return jByUpwardRecurrence(n, x);
   const values = millerValues(n, x);
@@ -221,11 +222,15 @@ function seriesRatio(half: number, n: number, sign: 1 | -1): number | null {
   return sum;
 }
 
+/** Whether the series is below the smallest number: it is at most (x/2)^n / n! · e^((x/2)² / (n+1)). */
+const seriesUnderflows = (half: number, n: number): boolean => n > 0 && n * Math.log(half) - logGamma(n + 1) + (half * half) / (n + 1) < LOG_SMALLEST;
+
 /** Σ sign^k (x/2)^(2k+n) / (k!(n+k)!): I_n(x) with sign +1, J_n(x) with sign −1, for x ≠ 0 and
  *  odd in x for an odd n. */
 function powerSeries(x: number, n: number, sign: 1 | -1): BesselValue {
-  if (n > MAX_STEPS) return null;
   const half = Math.abs(x) / 2;
+  if (seriesUnderflows(half, n)) return 0;
+  if (n > MAX_STEPS) return null;
   const ratio = seriesRatio(half, n, sign);
   if (ratio === null) return null;
   const first = firstITerm(half, n);

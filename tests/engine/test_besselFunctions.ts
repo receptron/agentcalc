@@ -95,6 +95,15 @@ describe("Bessel functions", () => {
     assert.equal(formulaValue("=BESSELI(0,0)"), 1);
     assert.equal(formulaValue("=BESSELJ(1E-100,0)"), 1);
     assert.equal(formulaValue("=BESSELY(1E-310,1)"), "#NUM!");
+    assert.equal(formulaValue("=BESSELK(1E+15,0)"), 0);
+    assert.equal(formulaValue("=BESSELK(1E+300,3)"), 0);
+    // An order past the longest recurrence is not attempted; one whose value is below the smallest
+    // number is 0 without a recurrence.
+    assert.equal(formulaValue("=BESSELJ(1E+15,1E+14)"), "#NUM!");
+    assert.equal(formulaValue("=BESSELJ(1,1E+9)"), 0);
+    assert.equal(formulaValue("=BESSELI(1,1E+9)"), 0);
+    assert.equal(formulaValue("=BESSELI(1E+6,1E+9)"), 0);
+    assert.equal(formulaValue("=BESSELI(1E+9,1E+6)"), "#NUM!");
     assert.equal(formulaValue("=BESSELJ(-2,3)"), -Number(formulaValue("=BESSELJ(2,3)")));
     assert.equal(formulaValue("=BESSELI(-2,2)"), formulaValue("=BESSELI(2,2)"));
   });
