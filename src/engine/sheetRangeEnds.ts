@@ -8,7 +8,8 @@ import { sameSheetName } from "./sheetNames";
 const SHEET = String.raw`'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*`;
 const END = String.raw`\$?[A-Za-z]{1,3}\$?\d+|\$?[A-Za-z]{1,3}|\$?\d+`;
 const SHEET_AT_BOTH_ENDS = new RegExp(String.raw`(?<![\p{L}\p{N}_.$'!])(${SHEET})!(${END}):(${SHEET})!(${END})(?![\p{L}\p{N}_.$(!:])`, "gu");
-const STRING_LITERAL = /"(?:[^"]|"")*"?/g;
+// A quoted sheet name is matched first, so a `"` inside it (`'A"B'`) is not read as a string literal.
+const QUOTED_NAME_OR_LITERAL = /'(?:[^']|'')*'|"(?:[^"]|"")*"?/g;
 
 const REF_ERROR = "#REF!";
 
@@ -33,7 +34,7 @@ function rewritten(whole: string, firstSheet: string, start: string, secondSheet
  *  ends name different sheets. Names are compared without case, as Excel compares them; string literals are left alone. */
 export function withSheetNamedOnceAtEnds(formula: string): string {
   if (!formula.includes("!")) return formula;
-  const outsideText = formula.replace(STRING_LITERAL, (literal) => " ".repeat(literal.length));
+  const outsideText = formula.replace(QUOTED_NAME_OR_LITERAL, (piece) => (piece.startsWith('"') ? " ".repeat(piece.length) : piece));
   const matches = [...outsideText.matchAll(SHEET_AT_BOTH_ENDS)];
   return matches.reduceRight((text, match) => {
     const [, firstSheet = "", start = "", secondSheet = "", end = ""] = match;

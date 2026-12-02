@@ -32,6 +32,8 @@ describe("withSheetNamedOnceAtEnds", () => {
     assert.equal(withSheetNamedOnceAtEnds("Data!$A$1:data!B$2"), "Data!$A$1:B$2");
     assert.equal(withSheetNamedOnceAtEnds("'Data'!A1:Data!A2"), "'Data'!A1:A2");
     assert.equal(withSheetNamedOnceAtEnds("'It''s'!A1:'it''S'!A2"), "'It''s'!A1:A2");
+    assert.equal(withSheetNamedOnceAtEnds(`SUM('A"B'!A1:'a"b'!A2)`), `SUM('A"B'!A1:A2)`);
+    assert.equal(withSheetNamedOnceAtEnds(`"it's"&Data!A1:Data!A2&"'"`), `"it's"&Data!A1:A2&"'"`);
   });
 
   it("reads whole columns and rows as it reads cells", () => {
