@@ -98,7 +98,7 @@ describe("ISREF", () => {
 describe("SHEET and SHEETS", () => {
   const sheets = workbook({
     First: [["=SHEET()", "=SHEETS()", '=SHEET("third")', "=SHEET(Third!A1)", '=SHEET("Nope")', "=SHEETS(Third!A1:B2)"]],
-    Second: [["=SHEET()", "=SHEET(A1)", "=SHEETS(A1)", "=SHEETS(1)", "=SHEET(1)", "=SHEET(1/0)"]],
+    Second: [["=SHEET()", "=SHEET(A1)", "=SHEETS(A1)", "=SHEETS(1)", "=SHEET(1)", "=SHEET(1/0)", "=SHEET(TRUE)", '=SHEET("1")']],
     Third: [[1]],
   });
 
@@ -107,7 +107,7 @@ describe("SHEET and SHEETS", () => {
   });
 
   it("answer for a reference on this sheet, and #REF! or #N/A where Microsoft documents them", () => {
-    assert.deepEqual(sheets["Second"]?.[0], [2, 2, 1, "#REF!", "#N/A", "#DIV/0!"]);
+    assert.deepEqual(sheets["Second"]?.[0], [2, 2, 1, "#REF!", "#REF!", "#DIV/0!", "#REF!", "#N/A"]);
   });
 
   it("count the one sheet a lone sheet is", () => {
