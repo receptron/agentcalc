@@ -6,6 +6,7 @@
 
 import { parseRangeBounds } from "./formulaRefs";
 import { splitSheetReference } from "./sheetReference";
+import { sameSheetName } from "./sheetNames";
 import { indexToColumn } from "./parser";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
@@ -57,7 +58,7 @@ export const isSubtotalFormula = (formula: string | null): boolean => formula !=
  *  SUBTOTAL never skips its own cell: reading it is how a circular reference is caught. */
 export function namesCell(ref: string, sheet: string | undefined, row: number, col: number): boolean {
   const qualified = splitSheetReference(ref);
-  if (qualified !== null && qualified.sheetName !== sheet) return false;
+  if (qualified !== null && (sheet === undefined || !sameSheetName(qualified.sheetName, sheet))) return false;
   const cell = (qualified?.ref ?? ref).replace(/\$/g, "").toUpperCase();
   return cell === `${indexToColumn(col)}${row + 1}`;
 }

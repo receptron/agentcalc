@@ -8,13 +8,15 @@ import { parseDate, getDefaultDateFormat } from "./date-parser";
 import type { SheetData, SpreadsheetCell } from "./types";
 import { isObj } from "./guards";
 import { splitSheetReference } from "./sheetReference";
+import { sheetNameMatching } from "./sheetNames";
 
 /** A cell's format and formula, read off the sheets as they were given (dates already carrying
  *  the format they were typed in). A reference names its sheet, or is on `sheet`. */
 export function sheetsDateSource(sheets: SheetData[]): DateSource {
   return (ref, sheet) => {
     const qualified = splitSheetReference(ref);
-    const target = qualified?.sheetName ?? sheet;
+    const names = sheets.map((each) => each.name);
+    const target = qualified === null ? sheet : (sheetNameMatching(names, qualified.sheetName) ?? qualified.sheetName);
     const coord = parseSingleCellRef(qualified?.ref ?? ref);
     const cell = coord ? sheets.find((candidate) => candidate.name === target)?.data[coord.row]?.[coord.col] : undefined;
     if (!isObj(cell)) return null;
