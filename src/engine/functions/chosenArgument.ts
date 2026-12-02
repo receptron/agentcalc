@@ -5,10 +5,17 @@
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
+import { letEvaluatesAlike } from "../blankChoice";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
+import { stripOuterParens } from "../condition";
+import { isFormulaError } from "../formulaError";
+import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersTable, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
+import { isUnion } from "../referenceAreas";
+import { spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
+import { callParts, letWrittenInPlace } from "../unionCalls";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
 
@@ -55,8 +62,40 @@ const takesArgumentCount = (name: string, count: number): boolean => {
   return definition !== undefined && takesCount(definition, count);
 };
 
-/** What `arg` is read as, when it is a choosing call one value decides (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
+/** `evaluate` with a failure answered as its error value, as LET holds a failed value. */
+const caught =
+  (evaluate: (text: string) => FormulaValue) =>
+  (text: string): FormulaValue => {
+    try {
+      return evaluate(text);
+    } catch (failure) {
+      if (isFormulaError(failure)) return spreadsheetError(failure.display);
+      throw failure;
+    }
+  };
+
+/** A calculation written in place as a whole argument, so out of its brackets (an inlined LAMBDA
+ *  writes `((A1))`): a reference is then read as the reference. A union keeps its own brackets. */
+const inPlace = (written: string): string => (isUnion(written) ? written.trim() : stripOuterParens(written));
+
+/** What a LET call `arg` is read as: its calculation with its names written in, or, when a value bound
+ *  cannot be written (text, an error), the one value it answers. Null for any other text, for a table
+ *  answer (read as a range is), and for a LET that may answer anew when evaluated again. */
+function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue): ChosenReading | null {
+  const call = callParts(arg);
+  if (call?.name !== "LET" || !letEvaluatesAlike(arg, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
+  const written = letWrittenInPlace(arg, caught(evaluate), { mayAnswerTable: answersTable });
+  if (written !== null) return { kind: "argument", text: inPlace(written) };
+  // A table of one cell evaluates to its one value, so only the LET's text tells one value from it.
+  if (!letAnswersOneValue(arg, answersTable)) return null;
+  const value = evaluate(arg);
+  return isCellArray(value) ? null : { kind: "value", value };
+}
+
+/** What `arg` is read as, when it is a LET call or a choosing call one value decides (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
 export function chosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const evaluate = context.evaluateValue ?? context.evaluateFormula;
+  const letReading = letReadingOf(arg, evaluate);
+  if (letReading !== null) return letReading;
   return chosenReading(arg, { placed: (args) => placedArguments(args, evaluate), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
 }
