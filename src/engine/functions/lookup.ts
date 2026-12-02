@@ -17,7 +17,8 @@ import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableO
 import { approximateMatchIndex, isApproximateMatch, isNearerOnSide } from "./lookup-math";
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import type { CellValue, FormulaValue } from "../types";
-import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
+import { namedReference } from "./reference-calls";
 import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
 import { isLeftOut, numberArg } from "./table-args";
 import { isUnion, unionPieces } from "../referenceAreas";
@@ -320,7 +321,9 @@ const positionHandler =
       if (!cell) return VALUE_ERROR;
       return axis === "row" ? cell.row + 1 : cell.col + 1;
     }
-    const bounds = referenceBounds(requiredArg(context, args, 0));
+    const reference = namedReference(requiredArg(context, args, 0), context);
+    if (isSpreadsheetError(reference)) return spreadsheetError(reference);
+    const bounds = referenceBounds(reference);
     return bounds ? positionsOf(bounds, axis) : VALUE_ERROR;
   };
 
@@ -338,7 +341,8 @@ const sizeOrValueError = (bounds: RangeBounds | null, of: (bounds: RangeBounds) 
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
-    const arg = requiredArg(context, args, 0);
+    const arg = namedReference(requiredArg(context, args, 0), context);
+    if (isSpreadsheetError(arg)) return spreadsheetError(arg);
     // A union has no one size: Excel answers #REF!.
     if (isUnion(arg)) return REF_ERROR;
     if (!answersTable(arg)) return sizeOrValueError(referenceBounds(arg), of);

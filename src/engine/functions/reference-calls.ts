@@ -8,7 +8,9 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
-import { closingBracket, resolvedCall } from "../referenceCalls";
+import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { referenceThrough } from "../referenceThroughChoice";
+import { chosenOf } from "./chosenArgument";
 import { areaCount, unionPieces } from "../referenceAreas";
 import { stripOuterParens } from "../condition";
 import { parseFunctionArgs } from "../expressionText";
@@ -50,10 +52,25 @@ functionRegistry.register({
 
 const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT)\s*\((.*)\)\s*$/is;
 
-/** The reference an OFFSET or INDIRECT argument names, where it is one left unresolved (inside an IF). */
+/** The reference an OFFSET, INDIRECT or INDEX call `text` names, or its error code; null for other text. */
+function calledReference(text: string, context: FunctionContext): string | null {
+  const [, name, argumentText] = REFERENCE_CALL.exec(text) ?? [];
+  if (name !== undefined && argumentText !== undefined) return resolvedCall(name, argumentText, context);
+  return indexCallReference(text, context);
+}
+
+/** The argument a choosing call `text` answers with, as written, when one value decides it. */
+function chosenText(text: string, context: FunctionContext): string | null {
+  const chosen = chosenOf(text, context);
+  return chosen?.kind === "argument" ? chosen.text : null;
+}
+
+/** The reference an argument names where a function needs the reference itself: through an OFFSET,
+ *  INDIRECT or INDEX call left unresolved (inside an IF), and through the argument a choosing call or
+ *  LET answers with (`ROW(IF(c,A5))`). Any other argument as written. */
 export function namedReference(arg: string, context: FunctionContext): string {
-  const [, name, argumentText] = REFERENCE_CALL.exec(arg) ?? [];
-  return name !== undefined && argumentText !== undefined ? resolvedCall(name, argumentText, context) : arg;
+  const steps = { resolved: (text: string) => calledReference(text, context), chosen: (text: string) => chosenText(text, context) };
+  return referenceThrough(arg, steps) ?? arg;
 }
 
 const INDEX_CALL = /^INDEX\s*\(/i;

@@ -125,6 +125,17 @@ function indexReference(args: string[], context: EvaluatorContext): string | Spr
   return referenceText({ sheetPrefix: bounds.sheetPrefix, startRow, endRow: startRow, startCol, endCol: startCol });
 }
 
+const WHOLE_INDEX_CALL = /^INDEX\s*\(/i;
+
+/** The reference of the cell an INDEX call `text`, whole, picks from a written reference, or the error
+ *  code it answers; null for any other text and for an INDEX that picks a table or reads an array. */
+export function indexCallReference(text: string, context: EvaluatorContext): string | null {
+  const open = text.indexOf("(");
+  if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
+  const reference = indexReference(parseFunctionArgs(text.slice(open + 1, -1)), context);
+  return reference === null || typeof reference === "string" ? reference : reference.code;
+}
+
 // A range whose two ends name the same sheet (`Data!A1:Data!A3`, as a resolved INDEX leaves it) is
 // written with the sheet once.
 const SAME_SHEET_ENDS = /((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)(\$?[A-Za-z]{1,3}\$?\d+):\1(\$?[A-Za-z]{1,3}\$?\d+)/g;
@@ -132,12 +143,12 @@ const SAME_SHEET_ENDS = /((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)(\$?[A-Za-z]{1,3}\
 const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
 
 /** Whether the text beside `start` (before it) or `end` (after it), past spaces, is the range operator. */
-const besideRangeOperator = (text: string, start: number, end: number): boolean =>
+export const besideRangeOperator = (text: string, start: number, end: number): boolean =>
   text.slice(0, start).trimEnd().endsWith(":") || text.slice(end).trimStart().startsWith(":");
 
 /** `before`, `reference` and `after` joined, the spaces beside a range operator next to the reference
  *  dropped (`A1 : A2` is not read as a range here). */
-function joinedAtRangeOperator(before: string, reference: string, after: string): string {
+export function joinedAtRangeOperator(before: string, reference: string, after: string): string {
   const head = before.trimEnd().endsWith(":") ? before.trimEnd() : before;
   const tail = after.trimStart().startsWith(":") ? after.trimStart() : after;
   return head + reference + tail;
@@ -161,7 +172,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
 }
 
 /** `formula` with each same-sheet range written with its sheet once, string literals left alone. */
-function withSheetNamedOnce(formula: string): string {
+export function withSheetNamedOnce(formula: string): string {
   const outsideText = formula.replace(/"(?:[^"]|"")*"/g, (literal) => " ".repeat(literal.length));
   const matches = [...outsideText.matchAll(SAME_SHEET_ENDS)];
   return matches.reduceRight((text, match) => {

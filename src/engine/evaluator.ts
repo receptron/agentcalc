@@ -48,6 +48,7 @@ import { isUnion } from "./referenceAreas";
 import { callParts, chosenAnswer, letWrittenInPlace } from "./unionCalls";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
 import { resolveReferenceCalls } from "./referenceCalls";
+import { resolveChoiceRanges } from "./choiceRanges";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import {
@@ -309,7 +310,9 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const referenced = spreadUnionArguments(resolveReferenceCalls(inlined, context), (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
+  const referenced = spreadUnionArguments(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), (call) =>
+    chosenAnswer(call, (text) => formulaCaught(text, context)),
+  );
   // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(referenced));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also

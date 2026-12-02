@@ -1,0 +1,68 @@
+/**
+ * A choosing call that ends a range (`SUM(A1:CHOOSE(2,A3,A4))`, `IF(c,A1,B1):A5`) answers a reference
+ * there, as in Excel: the call is replaced by the cell it chooses before the formula is read, as an
+ * INDEX call there is. One inside a choosing, LET or LAMBDA call is left as written, so a branch never
+ * taken is never decided; that piece is read this way when it is evaluated on its own.
+ */
+
+import { stripOuterParens } from "./condition";
+import { isFormulaError } from "./formulaError";
+import { blankedLiterals } from "./percentOperator";
+import { besideRangeOperator, closingBracket, joinedAtRangeOperator, withSheetNamedOnce } from "./referenceCalls";
+import { isSoleReference } from "./spillCandidate";
+import { spreadsheetError } from "./spreadsheet-errors";
+import type { FormulaValue } from "./types";
+import { chosenAnswer, type Evaluate } from "./unionCalls";
+import type { EvaluatorContext } from "./evaluatorContext";
+
+const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH)\s*\(/gi;
+const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH)\s*\(/i;
+const READ_PIECE_BY_PIECE = new Set(["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH"]);
+const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
+
+/** The names of the calls whose brackets hold position `at` of literal-blanked text, outermost first. */
+export function enclosingCalls(blanked: string, at: number): string[] {
+  return Array.from(blanked.slice(0, at)).reduce<string[]>((open, char, index) => {
+    if (char === "(") return [...open, (CALL_NAME_BEFORE.exec(blanked.slice(0, index))?.[1] ?? "").toUpperCase()];
+    return char === ")" ? open.slice(0, -1) : open;
+  }, []);
+}
+
+/** `evaluate` as the choosing functions read a deciding argument, a failure as its error value. */
+const caughtEvaluate =
+  (context: EvaluatorContext): Evaluate =>
+  (text: string): FormulaValue => {
+    try {
+      return (context.evaluateValue ?? context.evaluateFormula)(text);
+    } catch (failure) {
+      if (isFormulaError(failure)) return spreadsheetError(failure.display);
+      throw failure;
+    }
+  };
+
+/** The one cell the call `text` chooses, or null when it chooses no single cell. */
+function chosenCell(text: string, evaluate: Evaluate): string | null {
+  const answer = chosenAnswer(text, evaluate);
+  const cell = answer === null ? "" : stripOuterParens(answer).trim();
+  return isSoleReference(cell) && !cell.includes(":") ? cell : null;
+}
+
+/** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and
+ *  sits in no call read piece by piece. */
+function resolvedAt(text: string, start: number, nameLength: number, evaluate: Evaluate): string {
+  const blanked = blankedLiterals(text);
+  const close = closingBracket(blanked, start + nameLength - 1);
+  if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
+  if (enclosingCalls(blanked, start).some((name) => READ_PIECE_BY_PIECE.has(name))) return text;
+  const cell = chosenCell(text.slice(start, close + 1), evaluate);
+  return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1));
+}
+
+/** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
+export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
+  if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;
+  const evaluate = caughtEvaluate(context);
+  const starts = [...blankedLiterals(formula).matchAll(CHOOSING_CALL)];
+  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match.index ?? 0, match[0].length, evaluate), formula);
+  return resolved === formula ? formula : withSheetNamedOnce(resolved);
+}
