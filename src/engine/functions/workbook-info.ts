@@ -78,7 +78,7 @@ const sheetsHandler: FunctionHandler = (args, context) => {
   const read = referenced(arg, context);
   if (read.kind === "error") return read.error;
   if (read.kind === "value") return REF_ERROR;
-  return new Set(read.areas.map((area) => sheetOfArea(area, currentSheetOf(context)).toUpperCase())).size;
+  return new Set(read.areas.map((area) => sheetNumber(sheetOfArea(area, currentSheetOf(context)), sheetNamesOf(context)))).size;
 };
 
 const definition = (

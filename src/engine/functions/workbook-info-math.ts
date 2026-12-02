@@ -4,6 +4,7 @@
  */
 
 import { columnToIndex, indexToColumn } from "../parser";
+import { sheetIndexMatching } from "../sheetNames";
 import { splitSheetReference } from "../sheetReference";
 
 const FIRST_ROW = 1;
@@ -36,9 +37,9 @@ export function topLeftCell(reference: string): string {
 /** The sheet an area is on: the one it names, or `currentSheet` when it names none. */
 export const sheetOfArea = (reference: string, currentSheet: string): string => splitSheetReference(reference)?.sheetName ?? currentSheet;
 
-/** A sheet's 1-based place among `sheetNames`, matched without case as Excel does, or null when there is none. */
+/** A sheet's 1-based place among `sheetNames`, matched as every reference matches a sheet name
+ *  (without case), or null when there is none. */
 export function sheetNumber(name: string, sheetNames: readonly string[]): number | null {
-  const wanted = name.toUpperCase();
-  const index = sheetNames.findIndex((each) => each.toUpperCase() === wanted);
+  const index = sheetIndexMatching(sheetNames, name);
   return index === -1 ? null : index + 1;
 }

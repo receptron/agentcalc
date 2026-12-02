@@ -112,6 +112,16 @@ describe("ISREF", () => {
   });
 });
 
+describe("sheet names written in another case", () => {
+  it("reach their sheet, as every reference does (#486)", () => {
+    const { Main = [] } = workbook({
+      Main: [['=SHEET("data")', "=SHEET(data!A1)", "=FORMULATEXT(data!A1)", "=ISFORMULA(DATA!A1)", "=SHEETS((data!A1,Data!B1))", "=ISREF(dAtA!A1)"]],
+      Data: [["=1+1", 2]],
+    });
+    assert.deepEqual(Main[0], [2, 2, "=1+1", true, 1, true]);
+  });
+});
+
 describe("SHEET and SHEETS", () => {
   const sheets = workbook({
     First: [["=SHEET()", "=SHEETS()", '=SHEET("third")', "=SHEET(Third!A1)", '=SHEET("Nope")', "=SHEETS(Third!A1:B2)"]],
