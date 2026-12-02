@@ -174,7 +174,8 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
 export function resolveReferenceCalls(formula: string, context: EvaluatorContext): string {
   if (RESOLVED_PIECE_BY_PIECE.test(blankedLiterals(formula))) return formula;
   const withIndexRanges = /\bINDEX\s*\(/i.test(formula) ? resolveIndexRanges(formula, context) : formula;
-  return resolveOffsetAndIndirect(withIndexRanges, context);
+  const resolved = resolveOffsetAndIndirect(withIndexRanges, context);
+  return resolved === withIndexRanges ? resolved : withSheetNamedOnceAtEnds(resolved);
 }
 
 /** `formula` with every OFFSET and INDIRECT call replaced by the reference it names. */

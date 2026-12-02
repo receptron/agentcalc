@@ -80,6 +80,8 @@ describe("a range with the sheet at both ends, in a workbook", () => {
   it("meets a reference a choosing call or INDEX answers at one end", () => {
     assert.equal(answer("=SUM(IF(TRUE,Data!A2):data!A3)"), 5);
     assert.equal(answer("=SUM(INDEX(Data!A1:A3,2):DATA!A3)"), 5);
+    assert.equal(answer("=SUM(OFFSET(Data!A1,0,0):data!A2)"), 3);
+    assert.equal(answer('=SUM(INDIRECT("Data!A2"):DATA!A3)'), 5);
   });
 
   it("is one area in what a formula reads", () => {

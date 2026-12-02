@@ -35,11 +35,15 @@ function rewritten(whole: string, firstSheet: string, start: string, secondSheet
 export function withSheetNamedOnceAtEnds(formula: string): string {
   if (!formula.includes("!")) return formula;
   const outsideText = formula.replace(QUOTED_NAME_OR_LITERAL, (piece) => (piece.startsWith('"') ? " ".repeat(piece.length) : piece));
-  const matches = [...outsideText.matchAll(SHEET_AT_BOTH_ENDS)];
-  return matches.reduceRight((text, match) => {
+  const pieces: string[] = [];
+  const cursor = { at: 0 };
+  [...outsideText.matchAll(SHEET_AT_BOTH_ENDS)].forEach((match) => {
     const [, firstSheet = "", start = "", secondSheet = "", end = ""] = match;
     const at = match.index ?? 0;
-    const whole = text.slice(at, at + match[0].length);
-    return text.slice(0, at) + rewritten(whole, firstSheet, start, secondSheet, end) + text.slice(at + whole.length);
-  }, formula);
+    const whole = formula.slice(at, at + match[0].length);
+    pieces.push(formula.slice(cursor.at, at), rewritten(whole, firstSheet, start, secondSheet, end));
+    cursor.at = at + whole.length;
+  });
+  pieces.push(formula.slice(cursor.at));
+  return pieces.join("");
 }
