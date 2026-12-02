@@ -2,7 +2,8 @@
  * ODDFPRICE, ODDFYIELD, ODDLPRICE and ODDLYIELD. The rules live in oddCouponMath.ts; this file
  * reads the arguments as the bond functions do and answers the errors Microsoft's pages give: the
  * dates out of order (maturity > first_coupon > settlement > issue, or maturity > settlement >
- * last_interest), a rate or yield below 0, or a price not above 0 is #NUM!. ODDFPRICE and ODDFYIELD
+ * last_interest), a rate or yield below 0, or a price or redemption not above 0 is #NUM!, as PRICE
+ * and YIELD answer. ODDFPRICE and ODDFYIELD
  * also need first_coupon on the schedule stepped back from maturity, as Excel does.
  */
 
@@ -24,7 +25,7 @@ const oddFirstHandler = (
 ): FunctionHandler =>
   valuesHandler(FIRST_READINGS, ([settlement = 0, maturity = 0, issue = 0, firstCoupon = 0, rate = 0, value = 0, redemption = 0, frequency = 1, basis = 0]) => {
     const bond = { settlement, maturity, issue, firstCoupon, frequency, basis };
-    return inFirstOrder(bond) && accepts(rate, value) ? rule(bond, rate, value, redemption) : NUM_ERROR;
+    return inFirstOrder(bond) && accepts(rate, value) && redemption > 0 ? rule(bond, rate, value, redemption) : NUM_ERROR;
   });
 
 /** ODDLPRICE and ODDLYIELD: settlement, maturity, last_interest, rate, yld or pr, redemption, frequency, [basis]. */
@@ -35,7 +36,7 @@ const oddLastHandler = (
   valuesHandler(LAST_READINGS, ([settlement = 0, maturity = 0, lastInterest = 0, rate = 0, value = 0, redemption = 0, frequency = 1, basis = 0]) => {
     const bond = { settlement, maturity, lastInterest, frequency, basis };
     const inOrder = maturity > settlement && settlement > lastInterest;
-    return inOrder && accepts(rate, value) ? rule(bond, rate, value, redemption) : NUM_ERROR;
+    return inOrder && accepts(rate, value) && redemption > 0 ? rule(bond, rate, value, redemption) : NUM_ERROR;
   });
 
 const priceAccepts = (rate: number, yld: number): boolean => rate >= 0 && yld >= 0;

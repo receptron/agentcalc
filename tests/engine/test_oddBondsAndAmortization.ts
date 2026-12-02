@@ -93,6 +93,8 @@ describe("errors", () => {
     assert.equal(formulaValue(`=ODDFPRICE(${first},7.85%,6.25%,100,3)`), "#NUM!");
     assert.equal(formulaValue(`=ODDFPRICE(${first},7.85%,6.25%,100,2,5)`), "#NUM!");
     assert.equal(formulaValue(`=ODDFYIELD(${first},5.75%,0,100,2)`), "#NUM!");
+    assert.equal(formulaValue(`=ODDFPRICE(${first},7.85%,6.25%,0,2)`), "#NUM!", "redemption 0");
+    assert.equal(formulaValue(`=ODDFYIELD(${first},5.75%,84.5,-1,2)`), "#NUM!", "redemption below 0");
   });
 
   it("ODDLPRICE and ODDLYIELD", () => {
@@ -101,6 +103,8 @@ describe("errors", () => {
     assert.equal(formulaValue(`=ODDLPRICE(${last},3.75%,-1%,100,2)`), "#NUM!");
     assert.equal(formulaValue(`=ODDLYIELD(${last},-1%,99,100,2)`), "#NUM!");
     assert.equal(formulaValue(`=ODDLYIELD(${last},3.75%,0,100,2)`), "#NUM!");
+    assert.equal(formulaValue(`=ODDLPRICE(${last},3.75%,4.05%,0,2)`), "#NUM!", "redemption 0");
+    assert.equal(formulaValue(`=ODDLYIELD(${last},3.75%,99,-1,2)`), "#NUM!", "redemption below 0");
   });
 
   it("AMORLINC and AMORDEGRC", () => {
