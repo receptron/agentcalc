@@ -74,19 +74,24 @@ function unswitched({ cost, salvage, life, start, end, factor }: VdbArguments): 
   }, 0);
 }
 
-/** VDB with the switch: the schedule from the start of the first whole period touched, less the
- *  part of that first period and of the last one outside start…end. */
-function switched({ cost, salvage, life, start, end, factor }: VdbArguments): number {
-  const first = Math.floor(start);
-  const last = Math.ceil(end);
-  // The schedule from period `from` on: the book value left then, its straight line over the rest.
-  const from = (wholeStart: number): Plan => {
-    const spent = switchedDepreciation({ cost, salvage, life, remaining: life, factor }, wholeStart);
-    return { cost: cost - spent, salvage, life, remaining: life - wholeStart, factor };
-  };
-  const partOf = (wholeStart: number, share: number): number => share * switchedDepreciation(from(wholeStart), 1);
-  const outside = (start > first ? partOf(first, start - first) : 0) + (end < last ? partOf(last - 1, last - end) : 0);
-  return switchedDepreciation(from(first), last - first) - outside;
+/** A fractional start in the second half of the life, with a factor above 1, is moved back to the
+ *  half and the span with it, and the straight line spread over one more period. This is the
+ *  original OpenOffice rule that Excel, Gnumeric and Google Sheets share; LibreOffice changed it in
+ *  5.3, and its answers differ from Excel's for a fractional period with the switch (LibreOffice
+ *  bug 101204). It is why VDB with the switch does not add up over fractional spans in Excel. */
+function shiftedSpan({ life, start, end, factor }: VdbArguments): { start: number; end: number; lineLife: number } {
+  const half = life / 2;
+  if (Number.isInteger(start) || factor <= 1 || start < half) return { start, end, lineLife: life };
+  return { start: half, end: end - (start - half), lineLife: life + 1 };
+}
+
+/** VDB with the switch: the schedule's depreciation up to start is spent, and the schedule over
+ *  what is left then runs for end − start periods, its last one in part. */
+function switched(args: VdbArguments): number {
+  const { cost, salvage, life, factor } = args;
+  const { start, end, lineLife } = shiftedSpan(args);
+  const spent = switchedDepreciation({ cost, salvage, life, remaining: lineLife, factor }, start);
+  return switchedDepreciation({ cost: cost - spent, salvage, life, remaining: life - start, factor }, end - start);
 }
 
 const isOutOfRange = ({ cost, salvage, life, start, end, factor }: VdbArguments): boolean =>

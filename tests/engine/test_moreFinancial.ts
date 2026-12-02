@@ -1,7 +1,7 @@
 // VDB, FVSCHEDULE, PDURATION, RRI, ISPMT, DOLLARDE and DOLLARFR against the worked examples on
 // Microsoft's pages, the errors those pages give, and generated properties that tie each rule to
-// another: VDB adds up over its periods, RRI and PDURATION undo each other, and so do DOLLARFR and
-// DOLLARDE. Rerun with MORE_FINANCIAL_SEED=<seed>.
+// another: VDB adds up over its periods (with the switch, only at whole periods, as in Excel), RRI
+// and PDURATION undo each other, and so do DOLLARFR and DOLLARDE. Rerun with MORE_FINANCIAL_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -34,6 +34,18 @@ describe("VDB", () => {
     assert.equal(cents(vdb({ cost: 1000, salvage: 0, life: 5, start: 1, end: 2, factor: 1, noSwitch: true })), "160.00");
     assert.equal(cents(formulaValue("=VDB(1000,0,5,1,2,1,TRUE)")), "160.00");
     assert.equal(cents(formulaValue("=VDB(1000,0,5,1,2,1,FALSE)")), "200.00");
+  });
+
+  it("with the switch, does not add up over a fractional split, as Excel does not", () => {
+    // Excel's value, recorded by ExcelFinancialFunctions' compatibility page; LibreOffice (since 5.3) gives 0.
+    const split = "VDB(100,10,13,0,1,1,SWITCH)-VDB(100,10,13,0,0.5,1,SWITCH)-VDB(100,10,13,0.5,1,1,SWITCH)";
+    assert.equal(formulaValue(`=ROUND(${split.replaceAll("SWITCH", "FALSE")},4)`), 0.1479);
+    assert.equal(formulaValue(`=ROUND(${split.replaceAll("SWITCH", "TRUE")},4)`), 0);
+  });
+
+  it("moves a fractional start past half the life back to the half, as Gnumeric's get_vdb does (not checked in Excel)", () => {
+    assert.equal(cents(vdb({ start: 6.5, end: 8 })), "220.20");
+    assert.equal(cents(vdb({ start: 4.5, end: 8 })), "477.05");
   });
 
   it("answers #NUM! for what it refuses", () => {
@@ -116,13 +128,14 @@ const TOLERANCE = 1e-9;
 const MAX_LIFE = 30;
 
 describe(`generated properties (seed ${baseSeed})`, () => {
-  it("VDB adds up over consecutive spans, and over its whole life is cost − salvage", () => {
+  it("VDB adds up over consecutive spans (with the switch, at whole periods), and over its whole life is cost − salvage", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: RUNS }).forEach(() => {
       const cost = between(random, 1, 1e6);
       const life = 1 + Math.floor(random() * MAX_LIFE);
       const args = { cost, salvage: random() * cost, life, factor: between(random, 0.1, 4), noSwitch: random() < 0.5 };
-      const [a, b] = [random() * life, random() * life].sort((x, y) => x - y);
+      const bound = (): number => (args.noSwitch ? random() * life : Math.floor(random() * (life + 1)));
+      const [a, b] = [bound(), bound()].sort((x, y) => x - y);
       const whole = vdb({ ...args, start: 0, end: life });
       const message = `seed ${baseSeed}: ${JSON.stringify({ ...args, a, b })}`;
       assert.ok(
