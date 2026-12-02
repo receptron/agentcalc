@@ -403,7 +403,6 @@ export function liftedOperands(name: string, call: string): ArrayOperand[] {
 // them; any other function's element that is an error is that error.
 const ERROR_READING_FUNCTIONS = new Set([
   "IF",
-  "IFS",
   "IFERROR",
   "IFNA",
   "ISNUMBER",
