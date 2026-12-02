@@ -59,6 +59,12 @@ describe("a circular reference", () => {
     assert.deepEqual(firstRow([["=OFFSET(A1,0,1)", "=A1"]]), ["#REF!", "#REF!"]);
   });
 
+  it("is found through a LET name and a LAMBDA argument", () => {
+    assert.deepEqual(firstRow([["=LET(x,B1,x+1)", "=A1"]]), ["#REF!", "#REF!"]);
+    assert.deepEqual(firstRow([["=LAMBDA(x,x+1)(B1)", "=A1"]]), ["#REF!", "#REF!"]);
+    assert.deepEqual(firstRow([["=LET(f,LAMBDA(x,x+1),f(B1))", "=A1"]]), ["#REF!", "#REF!"]);
+  });
+
   it("is caught by IFERROR as any error is", () => {
     assert.deepEqual(firstRow([["=B1", "=A1", "=IFERROR(A1,9)"]]), ["#REF!", "#REF!", 9]);
   });
