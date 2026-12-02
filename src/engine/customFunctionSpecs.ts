@@ -24,9 +24,8 @@ const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
 const PARAM_NAME = /^[A-Za-z_$][\w$]*$/;
 // More than this many parameters is a definition written wrong, not a function anyone calls.
 const MAX_PARAMS = 32;
-/** The longest body loaded. Compiling a regular-expression literal is native work no interrupt can
- *  stop, and it grows faster than its length (an alternation of many branches); this keeps the
- *  worst body quick to load, far above any function written by hand. */
+/** The longest body loaded. Parsing a body is native work no interrupt can stop; this keeps the
+ *  worst one quick to load, far above any function written by hand. */
 export const MAX_BODY_CHARACTERS = 20_000;
 
 // Characters as a reader counts them (an emoji is one), without spelling out a body far past the limit.
