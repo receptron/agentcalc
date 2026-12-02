@@ -24,7 +24,8 @@ export interface RangeReadOptions {
  *  bottom-right corner, since a table spills right and down. */
 function ensureSpillsCovering(sheet: OpenSheet, coords: readonly CellCoordinates[]): void {
   const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
-  if (corner.row >= 0) sheet.ensureSpillsReaching(corner.row, corner.col);
+  const from = coords.reduce((near, { row, col }) => ({ row: Math.min(near.row, row), col: Math.min(near.col, col) }), corner);
+  if (corner.row >= 0) sheet.ensureSpillsReaching(corner.row, corner.col, from);
 }
 
 /** Cells read in reading order, put back into the rows they came from. */
