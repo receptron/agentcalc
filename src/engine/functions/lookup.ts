@@ -23,6 +23,7 @@ import { isLeftOut, numberArg } from "./table-args";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
 import { compareText } from "../textCollation";
+import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
 
 const inclusiveRange = (start: number, end: number): number[] => Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
 
@@ -227,10 +228,22 @@ function xlookupMatchIndex(lookupValue: CellValue, lookupArray: CellValue[], mat
   return matchIdx;
 }
 
+/** An array argument's rows and columns: a range's, or the table a formula answers; one value is 1 by 1.
+ *  A union of references has no one shape (null). */
+function arrayShape(arg: string, context: FunctionContext): ArrayShape | null {
+  if (isUnion(arg)) return null;
+  const table = lookupTable(arg, context);
+  if (!table) return { rows: 1, cols: 1 };
+  const { startRow, endRow, startCol, endCol } = table.bounds;
+  return { rows: endRow - startRow + 1, cols: endCol - startCol + 1 };
+}
+
 const xlookupHandler: FunctionHandler = (args, context) => {
   const lookupValue = context.evaluateFormula(requiredArg(context, args, 0));
   const lookupArrayRange = requiredArg(context, args, 1);
   const returnArrayRange = requiredArg(context, args, 2);
+  const shapeError = xlookupShapeError(arrayShape(lookupArrayRange, context), arrayShape(returnArrayRange, context));
+  if (shapeError) return shapeError;
   const ifNotFound = args.length >= 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : NA_ERROR;
   const matchMode = args.length >= 5 ? numberArgument(requiredArg(context, args, 4), context) : 0;
   const searchMode = args.length >= 6 ? numberArgument(requiredArg(context, args, 5), context) : 1;
@@ -267,10 +280,7 @@ const xlookupHandler: FunctionHandler = (args, context) => {
     return matchedLine(returnTable, isRowRange(lookupTableShape.bounds), matchIdx);
   }
 
-  // A match past the end of the return range has nothing to return — the two
-  // ranges are independent arguments and need not be the same length.
-  const found = returnArray[matchIdx];
-  return found === undefined ? NA_ERROR : found;
+  return returnArray[matchIdx] ?? NA_ERROR;
 };
 
 const isTwoDimensional = (bounds: RangeBounds): boolean => bounds.endRow !== bounds.startRow && bounds.endCol !== bounds.startCol;

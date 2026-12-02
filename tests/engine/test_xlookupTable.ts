@@ -27,18 +27,18 @@ describe("XLOOKUP over a table", () => {
     assert.deepEqual(answer("=XLOOKUP(10,B1:D1,B1:D3)"), [[10], [20], [30]]);
   });
 
-  it("answers if_not_found or #N/A without a match, and #N/A past the return range's end", () => {
+  it("answers if_not_found or #N/A without a match, and #VALUE! for a return range of another length", () => {
     assert.deepEqual(answer('=XLOOKUP("z",A1:A3,B1:D3)'), [["#N/A"]]);
     assert.deepEqual(answer('=XLOOKUP("z",A1:A3,B1:D3,"none")'), [["none"]]);
-    assert.deepEqual(answer('=XLOOKUP("c",A1:A3,B1:D2)'), [["#N/A"]]);
-    assert.deepEqual(answer("=XLOOKUP(100,B1:D1,B1:C3)"), [["#N/A"]]);
+    assert.deepEqual(answer('=XLOOKUP("c",A1:A3,B1:D2)'), [["#VALUE!"]]);
+    assert.deepEqual(answer("=XLOOKUP(100,B1:D1,B1:C3)"), [["#VALUE!"]]);
   });
 
   it("still answers one cell for a return range of one column or one row", () => {
     assert.deepEqual(answer('=XLOOKUP("b",A1:A3,B1:B3)'), [[2]]);
     assert.deepEqual(answer("=XLOOKUP(20,B2:D2,B3:D3)"), [[30]]);
-    // A one-row return range beside a column lookup is read position by position, as it always was.
-    assert.deepEqual(answer('=XLOOKUP("b",A1:A3,B1:D1)'), [[10]]);
+    // A one-row return range beside a column lookup does not fit it (#465).
+    assert.deepEqual(answer('=XLOOKUP("b",A1:A3,B1:D1)'), [["#VALUE!"]]);
   });
 
   it("reads a one-cell lookup range as a column", () => {
