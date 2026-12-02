@@ -7,6 +7,7 @@
  */
 
 import { exactLambda } from "./exactLambda";
+import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
 import { isNearMean, poissonAsymptotic } from "./largeShapeGamma";
 import { tinyShapeTail } from "./tinyShapeBeta";
@@ -60,9 +61,56 @@ export function logBeta(a: number, b: number): number {
   const q = Math.max(a, b);
   if (q >= STIRLING_FROM) {
     const correction = stirlingCorrection(q) - stirlingCorrection(p + q);
-    return logGamma(p) + correction + p - p * Math.log(p + q) + (q - 0.5) * Math.log1p(-p / (p + q));
+    const stirling = logGamma(p) + correction + p - p * Math.log(p + q) + (q - 0.5) * Math.log1p(-p / (p + q));
+    return Number.isFinite(stirling) || p < STIRLING_FROM ? stirling : logBetaOfHugeShapes(p, q);
   }
   return logGamma(p) + logGamma(q) - logGamma(p + q);
+}
+
+/** ln B(p, q) for p ≤ q both near the largest number, where ln Γ(p) and p·ln(p + q) overflow though
+ *  their difference does not: Stirling's form for both gammas, with each logarithm of a ratio taken
+ *  through log1p and p + q never formed: ln √2π + δ(p) + δ(q) − δ(p+q) − ½ ln p − p·ln(1 + q/p)
+ *  − (q − ½)·ln(1 + p/q). */
+function logBetaOfHugeShapes(p: number, q: number): number {
+  const remainders = stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
+  return LN_SQRT_2PI + remainders - HALF * Math.log(p) - p * Math.log1p(q / p) - (q - HALF) * Math.log1p(p / q);
+}
+
+// ln of the smallest positive double: a front below e to this is 0.
+const LOG_SMALLEST = Math.log(Number.MIN_VALUE);
+// The rounding of a sum of three terms, each to half an ulp, with room for ln B's own error.
+const LOG_FRONT_ROUNDING = 8 * Number.EPSILON;
+
+/** (a + 1) / (a + b + 2), where the fraction switches sides; for shapes whose sum is past the largest
+ *  number, as 1 / (1 + (b + 1)/(a + 1)), which does not overflow. */
+function turningPoint(a: number, b: number): number {
+  const total = a + b + 2;
+  return Number.isFinite(total) ? (a + 1) / total : 1 / (1 + (b + 1) / (a + 1));
+}
+
+/** Whether the continued fraction's front x^a (1−x)^b / B(a, b) is below the smallest double even
+ *  allowing for the rounding of its three terms. Far from the mean with shapes near the largest
+ *  number it is, and the fraction's own terms overflow to NaN, so the answer is the limit. Near the
+ *  mean the terms cancel, their rounding can be larger than the front, and this is not trusted. */
+function frontVanishes(logFront: number, xTerm: number, complementTerm: number, a: number, b: number): boolean {
+  // A term past the largest number in magnitude (a·ln x for a near it) leaves the front past the smallest.
+  if (!Number.isFinite(logFront)) return logFront === Number.NEGATIVE_INFINITY;
+  // Each term is scaled before the sum, which itself could pass the largest number for shapes near it.
+  const rounding = [xTerm, complementTerm, logBeta(a, b)].reduce((sum, term) => sum + LOG_FRONT_ROUNDING * Math.abs(term), 0);
+  return logFront + rounding < LOG_SMALLEST;
+}
+
+/** Whether the front vanishes by Stirling's form, ½·ln(ab / 2π(a+b)) − f − δ, when the direct one is
+ *  NaN: for both shapes near the largest number ln B is itself below −the largest number (−Infinity),
+ *  and a·ln x + b·ln(1−x) − ln B is then −Infinity + Infinity. f, the distance from the mean through λ
+ *  and log1pmx, has no such cancellation; this is only reached away from the mean, where it is vast. */
+function stirlingFrontVanishes(logFront: number, x: number, complement: number, a: number, b: number): boolean {
+  if (!Number.isNaN(logFront)) return false;
+  const lambda = exactLambda(a, b, x, complement);
+  const f = -a * log1pmx(-lambda / a) - b * log1pmx(lambda / b);
+  const logRoot = HALF * Math.log(b / (1 + b / a) / (2 * Math.PI));
+  const remainders = stirlingCorrection(a) + stirlingCorrection(b) - stirlingCorrection(a + b);
+  return logRoot - f - remainders + LOG_FRONT_ROUNDING * Math.abs(f) < LOG_SMALLEST;
 }
 
 /** Lentz's evaluation of the incomplete beta continued fraction. */
@@ -110,13 +158,15 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const complement = Math.exp(logComplement);
   // 1 − (the series) cancels as the answer shrinks; the reach bounds the digits it can lose.
   const bySeries = Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH;
-  const belowTurn = x < (a + 1) / (a + b + 2);
+  const belowTurn = x < turningPoint(a, b);
   const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
   if (tail !== null) return tail;
   const nearMean = betaNearItsMean(x, complement, a, b);
   if (nearMean !== null) return nearMean;
   if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
-  const front = Math.exp(a * logX + b * logComplement - logBeta(a, b));
+  const logFront = a * logX + b * logComplement - logBeta(a, b);
+  if (frontVanishes(logFront, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : 1;
+  const front = Math.exp(logFront);
   if (belowTurn) return (front * betaContinuedFraction(x, a, b)) / a;
   return 1 - (front * betaContinuedFraction(complement, b, a)) / b;
 }

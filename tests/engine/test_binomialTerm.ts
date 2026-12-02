@@ -62,7 +62,8 @@ describe("a trial count past what ln Γ can hold", () => {
   it("answers a number or #NUM!, never NaN", () => {
     assert.equal(formulaValue("=BINOM.DIST(0,1E308,0.5,FALSE)"), 0);
     assert.equal(formulaValue("=BINOM.DIST(1E308,1E308,0.5,FALSE)"), 0);
-    assert.equal(formulaValue("=BINOM.DIST(0,1E308,0.5,TRUE)"), "#NUM!");
+    // P(X ≤ 0) = ½^1e308, below the smallest double.
+    assert.equal(formulaValue("=BINOM.DIST(0,1E308,0.5,TRUE)"), 0);
     assert.equal(formulaValue("=BINOM.DIST.RANGE(1E308,0.5,0,3)"), 0);
     // f = s = 1e308 at p = ½: ½ · C(2s, s) / 4ˢ ≈ ½ / √(π s), though 2s is past the largest double.
     assertClose(Number(formulaValue("=NEGBINOM.DIST(1E308,1E308,0.5,FALSE)")), 0.5 / Math.sqrt(Math.PI * 1e308), "NEGBINOM at 1e308");
@@ -92,7 +93,8 @@ describe("a trial count past what ln Γ can hold", () => {
   });
 
   it("BINOM.INV stops where a double skips integers", () => {
-    assert.equal(formulaValue("=BINOM.INV(1E308,0.5,0.5)"), "#NUM!");
+    // The search ends, at the median n/2, though a double there no longer holds every integer.
+    assertClose(Number(formulaValue("=BINOM.INV(1E308,0.5,0.5)")), 5e307, "median of 1e308 trials");
     assert.equal(typeof formulaValue("=BINOM.INV(1E17,0.5,0.5)"), "number");
     assert.equal(formulaValue("=BINOM.INV(1E308,1,0.5)"), 1e308);
     assert.equal(formulaValue("=BINOM.INV(1E308,0,0.5)"), 0);
