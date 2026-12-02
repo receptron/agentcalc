@@ -6,6 +6,7 @@
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { lagProducts } from "./fft-math";
+import { sampleMean } from "./sampleMean";
 
 export const MAX_SEASONALITY = 8760;
 const MAX_MISSING_SHARE = 0.3;
@@ -22,7 +23,7 @@ const SEARCH_STARTS = 3;
 const CORRELATION_RESOLUTION = 1e12;
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
-const mean = (values: readonly number[]): number => sum(values) / values.length;
+const mean = sampleMean;
 
 function median(values: readonly number[]): number {
   const sorted = values.toSorted((left, right) => left - right);
