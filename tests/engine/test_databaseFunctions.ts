@@ -153,6 +153,14 @@ describe("errors", () => {
       ["=DSUM(A1:C6,TRUE,F1:F2)", "#VALUE!"],
       ['=DSUM(A1:C6,"profit",F1:F2)', 180],
       ["=DSUM(A1:C6,3.9,F1:F2)", 180],
+      ['=DSUM(A1:C6,"Profit ",F1:F2)', "#VALUE!"],
+    ]);
+  });
+
+  it("a label is matched as written, without case: a space makes it name no field", () => {
+    expectBelow(FRUIT, [
+      ['=DSUM(A1:C6,"Profit",{"TREE";"=Apple"})', 105],
+      ['=DSUM(A1:C6,"Profit",{" Tree ";"=Apple"})', 0],
     ]);
   });
 

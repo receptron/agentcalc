@@ -16,7 +16,7 @@ export type RecordTest = (record: DatabaseRecord, index: number) => boolean;
 /** A criteria cell's text that compares (`>10`, `<>Apple`, `=Apple`) rather than being a beginning. */
 const COMPARISON_START = /^[<>=]/;
 
-const sameLabel = (label: CellValue, name: string): boolean => String(label).trim().toLowerCase() === name.trim().toLowerCase();
+const sameLabel = (label: CellValue, name: string): boolean => String(label).toLowerCase() === name.toLowerCase();
 
 /** The column of `labels` that `field` names: a label, matched without case, or a 1-based column
  *  number (truncated). Null when the field is left out; #VALUE! when it names no column. */
