@@ -26,6 +26,7 @@ import { isObj, isRecord } from "./guards";
 import { isBlankCell, isEmptyCell } from "./cellEmpty";
 import { parseNumericString } from "./numericCoercion";
 import { splitSheetReference } from "./sheetReference";
+import { sheetNameMatching } from "./sheetNames";
 import { CALL_NAMES, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
@@ -144,15 +145,15 @@ function calculatedWithLoops(
   return { ...calculated, circularLoops: loops };
 }
 
-/** Open `sheet` in `opened`: everything a cell of it needs to be calculated, nothing calculated yet.
- *  `finish` walks every cell and formats it — what calculating the sheet itself means; a sheet opened
- *  only because another one reads it is never finished, just read. */
-/** The workbook's sheet names in order; the sheet itself is one of them even when no others are given. */
-function workbookSheetNames(sheet: SheetData, allSheets: SheetData[] | undefined): string[] {
+/** The workbook's sheet names in order (SHEET, SHEETS); the sheet itself is one of them even when no others are given. */
+function orderedSheetNames(sheet: SheetData, allSheets: SheetData[] | undefined): string[] {
   const names = (allSheets ?? []).map((each) => each.name);
   return names.includes(sheet.name) ? names : [...names, sheet.name];
 }
 
+/** Open `sheet` in `opened`: everything a cell of it needs to be calculated, nothing calculated yet.
+ *  `finish` walks every cell and formats it — what calculating the sheet itself means; a sheet opened
+ *  only because another one reads it is never finished, just read. */
 function openSheet(
   sheet: SheetData,
   allSheets: SheetData[] | undefined,
@@ -176,7 +177,10 @@ function openSheet(
 
   const data = processedData;
   const sheetName = sheet.name;
-  const sheetNames = workbookSheetNames(sheet, allSheets);
+  const sheetNames = orderedSheetNames(sheet, allSheets);
+  // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
+  const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
+  const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
   const errors: CalculationError[] = [];
   const formulas: FormulaInfo[] = [];
 
@@ -197,7 +201,8 @@ function openSheet(
 
   // How far a sheet reaches, for bounding `A:A` and `1:1`; null for a sheet that does not exist.
   const extentOf = (name: string | null, reach?: ExtentReach): SheetExtent | null => {
-    const named = name === null || name === sheetName ? self : (opened.get(name) ?? openOther(name));
+    const own = name === null ? sheetName : sheetNamed(name);
+    const named = own === sheetName ? self : (opened.get(own) ?? openOther(own));
     return named ? named.extent(reach) : null;
   };
 
@@ -380,7 +385,8 @@ function openSheet(
   const resolveSheetData = (fullRef: string): ResolvedSheetRef | null => {
     const qualified = splitSheetReference(fullRef);
     if (!qualified) return { sheetData: calculated, ref: fullRef, read: getRawValue, sheet: self };
-    const target = opened.get(qualified.sheetName) ?? openOther(qualified.sheetName);
+    const name = sheetNamed(qualified.sheetName);
+    const target = opened.get(name) ?? openOther(name);
     return target ? { sheetData: target.calculated, ref: qualified.ref, read: target.read, sheet: target } : null;
   };
 
@@ -427,7 +433,8 @@ function openSheet(
 
   /** The rows of the sheet a reference names, as written. */
   const sourceSheetOf = (ref: string): SpreadsheetCell[][] | undefined => {
-    const name = splitSheetReference(ref)?.sheetName ?? sheetName;
+    const written = splitSheetReference(ref)?.sheetName;
+    const name = written === undefined ? sheetName : sheetNamed(written);
     return name === sheetName ? data : processedAllSheets?.find((other) => other.name === name)?.data;
   };
 
