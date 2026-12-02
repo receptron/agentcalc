@@ -1,27 +1,16 @@
 /**
  * The reading of an argument that is a choosing call one value decides, in a formula being calculated:
  * `chosenReading` given the evaluation the choosing functions use and the registry's test for an array
- * deciding. Each deciding argument is evaluated once, whether to test it for a table or to decide.
+ * deciding. Each deciding argument is evaluated at most once, to test it for a table and to decide.
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
-import { chosenReading, type ChosenReading } from "../chosenReading";
+import { chosenReading, type ChosenReading, type PlacedArguments } from "../chosenReading";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersTable, decidingArgumentPlaces, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
 import type { FormulaValue } from "../types";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
-
-/** `evaluate`, each text evaluated once: a later call answers, or throws, what the first did. */
-function rememberedEvaluation(evaluate: (text: string) => FormulaValue): (text: string) => FormulaValue {
-  const seen = new Map<string, Remembered>();
-  return (text) => {
-    const remembered = seen.get(text) ?? attempt(evaluate, text);
-    seen.set(text, remembered);
-    if ("thrown" in remembered) throw remembered.thrown;
-    return remembered.value;
-  };
-}
 
 function attempt(evaluate: (text: string) => FormulaValue, text: string): Remembered {
   try {
@@ -31,20 +20,35 @@ function attempt(evaluate: (text: string) => FormulaValue, text: string): Rememb
   }
 }
 
-/** Whether a deciding argument answers a table; one that fails does not. */
-function answersTableNow(valueOf: (text: string) => FormulaValue, text: string): boolean {
-  if (!answersTable(text)) return false;
-  const remembered = attempt(valueOf, text);
-  return "value" in remembered && isCellArray(remembered.value);
+/** `args` read by place, each evaluated once even where two are written alike (a volatile call draws
+ *  once per argument): a later read answers, or throws, what the first did. */
+export function placedArguments(args: string[], evaluate: (text: string) => FormulaValue): PlacedArguments {
+  const seen = new Map<number, Remembered>();
+  const rememberedAt = (at: number): Remembered => {
+    const remembered = seen.get(at) ?? attempt(evaluate, args[at] ?? "");
+    seen.set(at, remembered);
+    return remembered;
+  };
+  return {
+    read: (at) => {
+      const remembered = rememberedAt(at);
+      if ("thrown" in remembered) throw remembered.thrown;
+      return scalarOf(remembered.value);
+    },
+    answersTable: (at) => {
+      const remembered = rememberedAt(at);
+      return "value" in remembered && isCellArray(remembered.value);
+    },
+  };
 }
 
 /** Whether an array decides the call: one written in a deciding argument (a range, an array constant),
  *  or a call there that may answer a table and does (`IF(FALSE,B1:B3,TRUE)` answers one value). */
-function decidesByArray(name: string, call: string, args: string[], valueOf: (text: string) => FormulaValue): boolean {
+function decidesByArray(name: string, call: string, written: string[], placed: PlacedArguments): boolean {
   const operands = decidingOperands(name, call);
   if (operands.length === 0) return false;
   if (operands.some(({ kind }) => kind !== "call")) return true;
-  return decidingArgumentPlaces(name, args.length).some((place) => answersTableNow(valueOf, args[place] ?? ""));
+  return decidingArgumentPlaces(name, written.length).some((at) => answersTable(written[at] ?? "") && placed.answersTable(at));
 }
 
 const takesArgumentCount = (name: string, count: number): boolean => {
@@ -54,10 +58,6 @@ const takesArgumentCount = (name: string, count: number): boolean => {
 
 /** What `arg` is read as, when it is a choosing call one value decides (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
 export function chosenOf(arg: string, context: FunctionContext): ChosenReading | null {
-  const valueOf = rememberedEvaluation(context.evaluateValue ?? context.evaluateFormula);
-  return chosenReading(arg, {
-    evaluate: (text) => scalarOf(valueOf(text)),
-    decidesByArray: (name, call, args) => decidesByArray(name, call, args, valueOf),
-    takesArgumentCount,
-  });
+  const evaluate = context.evaluateValue ?? context.evaluateFormula;
+  return chosenReading(arg, { placed: (args) => placedArguments(args, evaluate), decidesByArray, takesArgumentCount });
 }

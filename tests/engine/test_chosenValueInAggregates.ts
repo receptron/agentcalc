@@ -6,6 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { chosenReading, type ChosenReading } from "../../src/engine/chosenReading.ts";
+import { placedArguments } from "../../src/engine/functions/chosenArgument.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -96,7 +97,7 @@ describe("chosenReading", () => {
   };
   const read = (text: string): ChosenReading | null =>
     chosenReading(text, {
-      evaluate,
+      placed: (args) => ({ read: (at) => evaluate(args[at] ?? ""), answersTable: () => false }),
       decidesByArray: (_, call) => call.includes(":") && call.startsWith("IF(A"),
       takesArgumentCount: (name, count) => count >= 2 && (name !== "IF" || count <= 3),
     });
@@ -130,6 +131,31 @@ describe("chosenReading", () => {
 
   it("lets a failure thrown in IFNA's first argument through, as IFNA does", () => {
     assert.throws(() => read("IFNA(1/0,5)"), /Division by zero/);
+  });
+});
+
+describe("placedArguments", () => {
+  it("evaluates each place once, two written alike included, for its value and its table test", () => {
+    const draws: string[] = [];
+    const evaluate = (text: string) => {
+      draws.push(text);
+      return text === "T" ? [[1], [2]] : draws.length;
+    };
+    const placed = placedArguments(["N()", "N()", "T"], evaluate);
+    assert.deepEqual([placed.answersTable(0), placed.read(0), placed.read(1), placed.read(0)], [false, 1, 2, 1]);
+    assert.deepEqual([placed.answersTable(2), placed.read(2)], [true, VALUE_ERROR]);
+    assert.deepEqual(draws, ["N()", "N()", "T"]);
+  });
+
+  it("throws, on each read, what the one evaluation threw", () => {
+    const counted: string[] = [];
+    const placed = placedArguments(["1/0"], (text) => {
+      counted.push(text);
+      throw new Error("Division by zero");
+    });
+    assert.equal(placed.answersTable(0), false);
+    assert.throws(() => placed.read(0), /Division by zero/);
+    assert.deepEqual(counted, ["1/0"]);
   });
 });
 

@@ -21,4 +21,9 @@ function answerOf(outcome: Outcome, args: string[], context: FunctionContext, ke
 export const choosingHandler =
   (decide: OutcomeOf, keepsLiteral: boolean): FunctionHandler =>
   (args, context) =>
-    answerOf(decide(args, context.evaluateFormula), args, context, keepsLiteral);
+    answerOf(
+      decide(args, (at) => context.evaluateFormula(requiredArg(context, args, at))),
+      args,
+      context,
+      keepsLiteral,
+    );
