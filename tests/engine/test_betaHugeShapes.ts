@@ -11,10 +11,13 @@ import { seededRandom } from "./seededRandom.ts";
 
 const TWO_OVER_SQRT_PI = 2 / Math.sqrt(Math.PI);
 
+/** The beta(n, n) density at ½ to first order: 2√n/√π · (1 − 1/8n). */
+const peak = (n: number): number => TWO_OVER_SQRT_PI * Math.sqrt(n) * (1 - 1 / (8 * n));
+
 describe("ln B with shapes near the largest number", () => {
   it("is finite where ln Γ overflows, and 2q·ln ½ for equal shapes", () => {
-    const equal = logBeta(1e308, 1e308);
-    assert.ok(Math.abs(equal - 2e308 * Math.log(0.5)) <= 1e-15 * Math.abs(equal) || Math.abs(equal / 1e308 - 2 * Math.log(0.5)) < 1e-15, String(equal));
+    // ln B(q, q) ≈ 2q·ln ½ for a huge q; compared per unit of q, since 2q itself is past the largest number.
+    assert.ok(Math.abs(logBeta(1e308, 1e308) / 1e308 - 2 * Math.log(0.5)) < 1e-15, String(logBeta(1e308, 1e308)));
     assert.ok(Number.isFinite(logBeta(6e307, 4e307)) && logBeta(6e307, 4e307) < 0);
   });
 
@@ -52,7 +55,6 @@ describe("the beta distribution with huge shapes", () => {
   });
 
   it("is the density at the mean, where it was 0 or had lost digits", () => {
-    const peak = (n: number): number => TWO_OVER_SQRT_PI * Math.sqrt(n) * (1 - 1 / (8 * n));
     [1e10, 1e12, 1e200].forEach((n) => {
       const density = Number(formulaValue(`=BETA.DIST(0.5,${n},${n},FALSE)`));
       assert.ok(Math.abs(density - peak(n)) <= 1e-13 * peak(n), `${n}: ${density} vs ${peak(n)}`);
