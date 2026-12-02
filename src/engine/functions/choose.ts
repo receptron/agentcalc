@@ -1,51 +1,21 @@
 /**
  * CHOOSE and SWITCH. Only the argument chosen is evaluated, as in Excel, so an error in another
- * one does not reach the answer. The choices live in choose-math.ts.
+ * one does not reach the answer. The choices are made in choiceOutcome.ts.
  */
 
-import { answerArgumentWhole, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { NA_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue, FormulaValue } from "../types";
-import { chosenPosition, isSwitchMatch, switchCases, type SwitchCases } from "./choose-math";
-import { numberArg } from "./table-args";
+import { chooseOutcome, switchOutcome } from "../choiceOutcome";
+import { functionRegistry } from "../registry";
+import { choosingHandler } from "./choosingHandler";
 
 const MAX_CHOOSE_ARGS = 255;
 // Excel: an expression and up to 126 value / result pairs, plus the default.
 const MAX_SWITCH_ARGS = 254;
 
-const valueAt = (args: string[], context: FunctionContext, index: number): CellValue => context.evaluateFormula(requiredArg(context, args, index));
-
-/** The argument at `index` handed back as the answer, a table included: one written empty is 0. */
-const answerAt = (args: string[], context: FunctionContext, index: number): FormulaValue => answerArgumentWhole(context, requiredArg(context, args, index));
-
 /** CHOOSE(index_num, value1, [value2], …). */
-const chooseHandler: FunctionHandler = (args, context) => {
-  const index = numberArg(args, context, 0);
-  if (isSpreadsheetErrorValue(index)) return index;
-  const position = chosenPosition(index, args.length - 1);
-  return isSpreadsheetErrorValue(position) ? position : answerAt(args, context, position + 1);
-};
-
-/** Where the result of the first case equal to `value` is, an error met among the case values, or
- *  undefined when no case matches. A case value is evaluated only until one matches. */
-function matchedResultAt(args: string[], context: FunctionContext, value: CellValue, pairs: SwitchCases["pairs"]): number | SpreadsheetError | undefined {
-  const [first, ...rest] = pairs;
-  if (!first) return undefined;
-  const candidate = valueAt(args, context, first.valueAt);
-  if (isSpreadsheetErrorValue(candidate)) return candidate;
-  return isSwitchMatch(value, candidate) ? first.resultAt : matchedResultAt(args, context, value, rest);
-}
+const chooseHandler = choosingHandler(chooseOutcome, false);
 
 /** SWITCH(expression, value1, result1, [value2, result2], …, [default]). */
-const switchHandler: FunctionHandler = (args, context) => {
-  const value = valueAt(args, context, 0);
-  if (isSpreadsheetErrorValue(value)) return value;
-  const { pairs, defaultAt } = switchCases(args.length);
-  const resultAt = matchedResultAt(args, context, value, pairs);
-  if (isSpreadsheetErrorValue(resultAt)) return resultAt;
-  if (resultAt !== undefined) return answerAt(args, context, resultAt);
-  return defaultAt === undefined ? NA_ERROR : answerAt(args, context, defaultAt);
-};
+const switchHandler = choosingHandler(switchOutcome, false);
 
 functionRegistry.register({
   name: "CHOOSE",

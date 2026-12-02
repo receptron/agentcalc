@@ -393,17 +393,23 @@ const DECIDING_ARGUMENTS: Readonly<Record<string, (argCount: number) => readonly
 /** Whether the function named `name` answers one of its arguments whole, a table included. */
 export const answersChosenArgument = (name: string): boolean => Object.hasOwn(DECIDING_ARGUMENTS, name.toUpperCase());
 
+/** The places of a choosing function's deciding arguments, for a call with `argCount` arguments. */
+const decidingArgumentPlaces = (name: string, argCount: number): readonly number[] => DECIDING_ARGUMENTS[name.toUpperCase()]?.(argCount) ?? [];
+
 /** The places of the arguments that decide which argument a choosing function's `call` answers. */
 function decidingPlaces(name: string, call: string): readonly number[] {
   const inner = call.slice(call.indexOf("(") + 1, call.lastIndexOf(")"));
-  return DECIDING_ARGUMENTS[name.toUpperCase()]?.(parseFunctionArgs(inner).length) ?? [];
+  return decidingArgumentPlaces(name, parseFunctionArgs(inner).length);
 }
+
+/** The array operands written in the arguments that decide a choosing function's `call`. */
+export const decidingOperands = (name: string, call: string): ArrayOperand[] => argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call));
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
   if (answersChosenArgument(name)) {
-    const decides = argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).length > 0;
+    const decides = decidingOperands(name, call).length > 0;
     return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];

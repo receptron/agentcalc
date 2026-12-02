@@ -24,10 +24,10 @@ export type Evaluate = (text: string) => FormulaValue;
 /** A value that decides one argument: an array (`IF(A1:A3>0,…)`) decides one per element, so none here. */
 const oneValue = (value: FormulaValue): CellValue | null => (isCellArray(value) ? null : value);
 
-const CHOOSING_CALL = /^(LET|IF|IFS|CHOOSE|SWITCH)\s*\(/i;
+const CHOOSING_CALL = /^(LET|IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA)\s*\(/i;
 
-/** The call `text` is, whole: its name and its arguments; or null. */
-function callParts(text: string): { name: string; args: string[] } | null {
+/** The choosing call `text` is, whole: its name and its arguments; or null. */
+export function callParts(text: string): { name: string; args: string[] } | null {
   const call = stripOuterParens(text);
   const match = CHOOSING_CALL.exec(call);
   const open = match ? match[0].length - 1 : -1;
