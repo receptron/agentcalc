@@ -156,7 +156,7 @@ describe("complex-number functions", () => {
   });
 
   it("never answer #ERROR! however large or small the parts", () => {
-    const PARTS = ["0", "1E-320", "1E-308", "1", "710.5", "1000", "1.7E+308", "-1.7E+308", "1.7976931348623157E+308"];
+    const PARTS = ["0", "5E-324", "1E-320", "1E-308", "1", "710.5", "1000", "1.7E+308", "-1.7E+308", "1.7976931348623157E+308"];
     const ONE_ARGUMENT_FUNCTIONS = [
       "IMABS",
       "IMARGUMENT",

@@ -110,6 +110,7 @@ describe("Bessel functions", () => {
 
   it("never answer #ERROR! however large or small x and n", () => {
     const XS = [
+      "5E-324",
       "1E-320",
       "-1E-320",
       "1E-308",
@@ -136,6 +137,10 @@ describe("Bessel functions", () => {
       ),
     );
     assert.equal(formulaValue("=BESSELK(1.7976931348623157E+308,0)"), 0);
+    // At the smallest subnormal x, x / 2 rounds to 0; mpmath at that double's exact value:
+    closeRelative(Number(formulaValue("=BESSELY(5E-324,0)")), -473.9990734230043, REFERENCE_ULPS, "Y0(5e-324)");
+    closeRelative(Number(formulaValue("=BESSELK(5E-324,0)")), 744.5560034370397, REFERENCE_ULPS, "K0(5e-324)");
+    closeRelative(Number(formulaValue("=BESSELK(1E-310,0)")), 713.9173103438126, REFERENCE_ULPS, "K0(1e-310)");
     assert.equal(formulaValue("=BESSELI(1E-308,1)"), 5e-309);
     assert.equal(formulaValue("=BESSELK(1E-308,1)"), 1e308);
     closeRelative(Number(formulaValue("=BESSELY(1E-308,1)")), -6.366197723675814e307, REFERENCE_ULPS, "Y1(1e-308)");

@@ -121,11 +121,18 @@ function jByUpwardRecurrence(n: number, x: number): number {
 // recurrence there multiplies by 2k/x at each step, which for a tiny x overflows in one.
 const SERIES_BELOW = 1;
 
+// x / 2 is exact from twice the smallest normal number up; below it, halving a subnormal rounds
+// (the smallest to 0), so ln(x / 2) is taken as ln x − ln 2 there.
+const EXACT_HALVING_FROM = 2 ** -1021;
+
+/** ln(x / 2) for x > 0, finite even at the smallest subnormal x. */
+const logOfHalf = (x: number): number => (x >= EXACT_HALVING_FROM ? Math.log(x / 2) : Math.log(x) - Math.LN2);
+
 // ln of the smallest positive number: a value whose logarithm is below this is 0.
 const LOG_SMALLEST = Math.log(Number.MIN_VALUE);
 
 /** Whether J_n(x) is below the smallest number: past x, J_n(x) < (x/2)^n / n!. */
-const underflowsJ = (n: number, x: number): boolean => n > x && n * Math.log(x / 2) - logGamma(n + 1) < LOG_SMALLEST;
+const underflowsJ = (n: number, x: number): boolean => n > x && n * logOfHalf(x) - logGamma(n + 1) < LOG_SMALLEST;
 
 /** J_n(x) for x > 0. */
 function besselJOfPositive(n: number, x: number): BesselValue {
@@ -152,7 +159,7 @@ export function besselJ(x: number, n: number): BesselValue {
  *  Y1 = −2 J0 / (πx) + (2/π)(ln(x/2) + γ − 1) J1 − (2/π) Σ (−1)^k (2k + 1) J_2k+1 / (k(k + 1)). */
 function neumannY01(x: number): { y0: number; y1: number } {
   const values = millerValues(1, x) ?? [];
-  const logTerm = Math.log(x / 2) + EULER_GAMMA;
+  const logTerm = logOfHalf(x) + EULER_GAMMA;
   const sums = values.reduce(
     (acc, value, index) => {
       if (index < 2) return acc;
@@ -183,7 +190,7 @@ function climb(n: number, first: number, second: number, step: (k: number, curre
  *  Y1 = −2/(πx) + (2/π) ln(x/2) J1 − (x/2π) Σ_{k≥0} (−1)^k (ψ(k+1) + ψ(k+2)) (x²/4)^k / (k!(k+1)!). */
 function seriesY01(x: number): { y0: number; y1: number } {
   const sums = kSeriesSums(-(x * x) / 4);
-  const logHalf = Math.log(x / 2);
+  const logHalf = logOfHalf(x);
   const y0 = TWO_OVER_PI * (logHalf + EULER_GAMMA) * (powerSeries(x, 0, -1) ?? 0) - TWO_OVER_PI * sums.k0;
   const y1 = -TWO_OVER_PI / x + TWO_OVER_PI * logHalf * (powerSeries(x, 1, -1) ?? 0) - (x / (2 * Math.PI)) * sums.k1;
   return { y0, y1 };
@@ -247,7 +254,7 @@ export const besselI = (x: number, n: number): BesselValue => (x === 0 ? Number(
  *  K1 = 1/x + ln(x/2) I1 − (x/4) Σ_{k≥0} (ψ(k+1) + ψ(k+2)) (x²/4)^k / (k!(k+1)!). */
 function seriesK01(x: number): { k0: number; k1: number } {
   const sums = kSeriesSums((x * x) / 4);
-  const logHalf = Math.log(x / 2);
+  const logHalf = logOfHalf(x);
   const k0 = -(logHalf + EULER_GAMMA) * (besselI(x, 0) ?? 0) + sums.k0;
   const k1 = 1 / x + logHalf * (besselI(x, 1) ?? 0) - (x / 4) * sums.k1;
   return { k0: k0 * Math.exp(x), k1: k1 * Math.exp(x) };
