@@ -117,6 +117,10 @@ function jByUpwardRecurrence(n: number, x: number): number {
   return current;
 }
 
+// Below this x, J and Y come from their power series, whose terms shrink from the first: Miller's
+// recurrence there multiplies by 2k/x at each step, which for a tiny x overflows in one.
+const SERIES_BELOW = 1;
+
 // ln of the smallest positive number: a value whose logarithm is below this is 0.
 const LOG_SMALLEST = Math.log(Number.MIN_VALUE);
 
@@ -126,6 +130,7 @@ const underflowsJ = (n: number, x: number): boolean => n > x && n * Math.log(x /
 /** J_n(x) for x > 0. */
 function besselJOfPositive(n: number, x: number): BesselValue {
   if (underflowsJ(n, x)) return 0;
+  if (x < SERIES_BELOW) return powerSeries(x, n, -1);
   if (x >= HANKEL_FROM && n < x / 2) return jByUpwardRecurrence(n, x);
   const values = millerValues(n, x);
   if (values !== null) return values[n] ?? 0;
@@ -172,10 +177,27 @@ function climb(n: number, first: number, second: number, step: (k: number, curre
   return current;
 }
 
+/** Y0 and Y1 for 0 < x < SERIES_BELOW from their series, which are K's with alternating signs:
+ *  Y0 = (2/π)(ln(x/2) + γ) J0 − (2/π) Σ_{k≥1} (−1)^k H_k (x²/4)^k / (k!)²,
+ *  Y1 = −2/(πx) + (2/π) ln(x/2) J1 − (x/2π) Σ_{k≥0} (−1)^k (ψ(k+1) + ψ(k+2)) (x²/4)^k / (k!(k+1)!). */
+function seriesY01(x: number): { y0: number; y1: number } {
+  const sums = kSeriesSums(-(x * x) / 4);
+  const logHalf = Math.log(x / 2);
+  const y0 = TWO_OVER_PI * (logHalf + EULER_GAMMA) * (powerSeries(x, 0, -1) ?? 0) - TWO_OVER_PI * sums.k0;
+  const y1 = -TWO_OVER_PI / x + TWO_OVER_PI * logHalf * (powerSeries(x, 1, -1) ?? 0) - (x / (2 * Math.PI)) * sums.k1;
+  return { y0, y1 };
+}
+
+/** Y0 and Y1 at x > 0, by the method that keeps their digits there. */
+function startingY01(x: number): { y0: number; y1: number } {
+  if (x < SERIES_BELOW) return seriesY01(x);
+  return x >= HANKEL_FROM ? { y0: hankel(0, x).y, y1: hankel(1, x).y } : neumannY01(x);
+}
+
 /** BESSELY: Y_n(x) for x > 0 and n ≥ 0, climbing upward from Y0 and Y1. */
 export function besselY(x: number, n: number): BesselValue {
   if (n > MAX_STEPS) return null;
-  const start = x >= HANKEL_FROM ? { y0: hankel(0, x).y, y1: hankel(1, x).y } : neumannY01(x);
+  const start = startingY01(x);
   return climb(n, start.y0, start.y1, (k, current, previous) => ((2 * k) / x) * current - previous);
 }
 
@@ -188,30 +210,32 @@ function firstITerm(half: number, n: number): ScaledNumber {
 }
 
 /** Σ_k (x/2)^(2k) n! / (k!(n+k)!), the I series divided by its first term; null past MAX_STEPS. */
-function iSeriesRatio(half: number, n: number): number | null {
-  const quarterSquare = half * half;
+function seriesRatio(half: number, n: number, sign: 1 | -1): number | null {
+  const step = sign * half * half;
   let [term, sum] = [1, 1];
-  for (let k = 1; term > sum * EPSILON; k += 1) {
+  for (let k = 1; Math.abs(term) > Math.abs(sum) * EPSILON; k += 1) {
     if (k > MAX_STEPS) return null;
-    term *= quarterSquare / (k * (n + k));
+    term *= step / (k * (n + k));
     sum += term;
   }
   return sum;
 }
 
-/** BESSELI: I_n(x) for n ≥ 0 by its power series Σ (x/2)^(2k+n) / (k!(n+k)!), all of whose terms
- *  are positive. I_n(−x) = (−1)^n I_n(x). */
-export function besselI(x: number, n: number): BesselValue {
-  if (x === 0) return n === 0 ? 1 : 0;
+/** Σ sign^k (x/2)^(2k+n) / (k!(n+k)!): I_n(x) with sign +1, J_n(x) with sign −1, for x ≠ 0 and
+ *  odd in x for an odd n. */
+function powerSeries(x: number, n: number, sign: 1 | -1): BesselValue {
   if (n > MAX_STEPS) return null;
   const half = Math.abs(x) / 2;
-  const ratio = iSeriesRatio(half, n);
+  const ratio = seriesRatio(half, n, sign);
   if (ratio === null) return null;
   const first = firstITerm(half, n);
   const sum = normalised({ mantissa: ratio, exponent: 0 });
   const value = plainValue({ mantissa: first.mantissa * sum.mantissa, exponent: first.exponent + sum.exponent });
   return x > 0 ? value : oddPower(n) * value;
 }
+
+/** BESSELI: I_n(x) for n ≥ 0 by its power series, all of whose terms are positive. */
+export const besselI = (x: number, n: number): BesselValue => (x === 0 ? Number(n === 0) : powerSeries(x, n, 1));
 
 /** e^x K0(x) and e^x K1(x) for 0 < x ≤ K_SERIES_UP_TO, from their series:
  *  K0 = −(ln(x/2) + γ) I0 + Σ_{k≥1} H_k (x²/4)^k / (k!)²,

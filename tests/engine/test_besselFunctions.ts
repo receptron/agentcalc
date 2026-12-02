@@ -20,6 +20,9 @@ const FUNCTIONS: Record<Kind, (x: number, n: number) => number | null> = { J: be
 
 // mpmath.besselj / bessely / besseli / besselk at 50 digits, rounded to the nearest double.
 const REFERENCES: readonly (readonly [Kind, number, number, number])[] = [
+  ["J", 1e-100, 0, 1],
+  ["J", 1e-100, 1, 5e-101],
+  ["J", 0.999, 3, 0.019507190697469017],
   ["J", 1.9, 2, 0.3299257276923872],
   ["J", -7.7, 3, 0.27869709340970183],
   ["J", 24.9, 0, 0.0832459683530155],
@@ -29,12 +32,16 @@ const REFERENCES: readonly (readonly [Kind, number, number, number])[] = [
   ["J", 100000, 1, 0.0018467575628825677],
   ["J", 0.1, 100, 8.452516535121789e-289],
   ["J", 333.3, 500, 1.4558150669252718e-49],
+  ["Y", 1e-100, 0, -146.66092407099424],
   ["Y", 0.001, 0, -4.471416611375923],
+  ["Y", 0.5, 1, -1.471472392670243],
+  ["Y", 1.001, 0, 0.0890377424468586],
   ["Y", 2.5, 1, 0.1459181379667858],
   ["Y", 19.3, 2, 0.042900456807588735],
   ["Y", 25, 0, -0.12724943226800614],
   ["Y", 1000, 10, -0.005949000574162668],
   ["Y", 1.9, 100, -5.063520073257838e157],
+  ["I", 1e-100, 1, 5e-101],
   ["I", 0.1, 0, 1.0025015629340956],
   ["I", 1.5, 1, 0.9816664285779075],
   ["I", -5, 3, -10.331150169151138],
@@ -62,7 +69,7 @@ describe("Bessel functions", () => {
     closeRelative(Number(formulaValue("=BESSELK(1.5,1)")), 0.2773878004568438, REFERENCE_ULPS, "BESSELK(1.5,1)");
   });
 
-  it("agree with 50-digit values, past each method's switch and at large x and orders", () => {
+  it("agree with 50-digit values: tiny x, past each method's switch, and at large x and orders", () => {
     REFERENCES.forEach(([kind, x, n, expected]) => closeRelative(FUNCTIONS[kind](x, n), expected, REFERENCE_ULPS, `${kind}(${x}, ${n})`));
   });
 
@@ -86,6 +93,8 @@ describe("Bessel functions", () => {
     assert.equal(formulaValue("=BESSELJ(0,0)"), 1);
     assert.equal(formulaValue("=BESSELJ(0,3)"), 0);
     assert.equal(formulaValue("=BESSELI(0,0)"), 1);
+    assert.equal(formulaValue("=BESSELJ(1E-100,0)"), 1);
+    assert.equal(formulaValue("=BESSELY(1E-310,1)"), "#NUM!");
     assert.equal(formulaValue("=BESSELJ(-2,3)"), -Number(formulaValue("=BESSELJ(2,3)")));
     assert.equal(formulaValue("=BESSELI(-2,2)"), formulaValue("=BESSELI(2,2)"));
   });
