@@ -74,25 +74,24 @@ export function shiftedLeft(value: number, shift: number): number | SpreadsheetE
   return answer <= LARGEST_BITS_VALUE ? answer : NUM_ERROR;
 }
 
-// Below this |x| erf is its Taylor series (no underflow of x² near 0); from it on, 1 − erfc.
-const SERIES_BELOW = 1.25;
-// Below this x erfc is 1 − erf's series; from it on, its continued fraction, which needs fewer terms
-// the farther x is from 0 and where 1 − erf would lose digits.
+// Below this x erfc is 1 − erf's series, and erf is that series; from it on erfc is its continued
+// fraction, which needs fewer terms the farther x is from 0, and erf is 1 − erfc.
 const FRACTION_FROM = 0.75;
 const SERIES_TERMS = 40;
 // From this |x| on, a difference of two bounds on one side of 0 is taken between erfc's tails.
 const TAIL_FROM = 0.5;
 const TWO_OVER_ROOT_PI = 2 / Math.sqrt(Math.PI);
 
+/** erf(x) for |x| < FRACTION_FROM: 2x/√π · e^(−x²) · Σ (2x²)ⁿ / (1·3·…·(2n+1)) (A&S 7.1.6). Every term is
+ *  positive, so nothing cancels; the alternating Taylor series lost several digits near |x| = 1. */
 function erfSeries(x: number): number {
-  const square = x * x;
-  const terms = Array.from({ length: SERIES_TERMS }, (_, n) => n);
-  const state = { power: x, sum: 0 };
-  terms.forEach((n) => {
-    state.sum += state.power / (2 * n + 1);
-    state.power *= -square / (n + 1);
-  });
-  return TWO_OVER_ROOT_PI * state.sum;
+  const magnitude = Math.abs(x);
+  if (magnitude === 0) return x;
+  const twiceSquare = 2 * magnitude * magnitude;
+  // Nested from the last term, 1 + a/3·(1 + a/5·(1 + …)), so each rounding is of a number near the sum.
+  const sum = Array.from({ length: SERIES_TERMS }, (_, index) => SERIES_TERMS - index).reduce((inner, n) => 1 + (twiceSquare / (2 * n + 1)) * inner, 1);
+  const value = TWO_OVER_ROOT_PI * magnitude * gaussianOf(magnitude) * sum;
+  return x < 0 ? -value : value;
 }
 
 // x split as high + low, the high part with at most this many significant bits, so its square is exact.
@@ -105,6 +104,11 @@ function expMinusSquare(x: number): number {
   const low = x - high;
   return Math.exp(-high * high) * Math.exp(-low * (2 * high + low));
 }
+
+// Below this x, rounding x² moves e^(−x²) by under half a unit, and the split in expMinusSquare would
+// overflow its scale for subnormal x.
+const EXACT_SQUARE_FROM = 1;
+const gaussianOf = (x: number): number => (x < EXACT_SQUARE_FROM ? Math.exp(-x * x) : expMinusSquare(x));
 
 // Terms of erfc's continued fraction, evaluated from the last: enough from FRACTION_FROM on that
 // more no longer change the answer.
@@ -120,7 +124,7 @@ const erfcOfPositive = (x: number): number => (x < FRACTION_FROM ? 1 - erfSeries
 
 /** erf(x), the error function. */
 export function erf(x: number): number {
-  if (Math.abs(x) < SERIES_BELOW) return erfSeries(x);
+  if (Math.abs(x) < FRACTION_FROM) return erfSeries(x);
   const value = 1 - erfcOfPositive(Math.abs(x));
   return x < 0 ? -value : value;
 }
