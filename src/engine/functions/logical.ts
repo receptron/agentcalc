@@ -17,6 +17,7 @@ import { allTrue, anyTrue, logicalOf, negated, oddlyTrue } from "../logicalValue
 import { isHeldValueCall } from "./let-lambda";
 import { letAnswersOneValue } from "../letCalculation";
 import { cellsOf, isCellArray } from "../cellArray";
+import { chosenOf } from "./chosenArgument";
 import { isLoneLiteral, literalText } from "../stringLiterals";
 import type { CellValue, FormulaValue } from "../types";
 
@@ -51,6 +52,10 @@ const countsInRange = (value: CellValue): boolean => typeof value === "number" |
  *  skips their text and blanks, a single cell's too), or the argument's one value, read directly. */
 function argValues(arg: string, context: FunctionContext): CellValue[] {
   const text = arg.trim();
+  // A choosing call one value decides reads as what it chooses, written in its place.
+  const chosen = chosenOf(text, context);
+  if (chosen?.kind === "argument") return argValues(chosen.text, context);
+  if (chosen?.kind === "value") return [chosen.value];
   // getRangeGrid raises #REF! for a sheet that does not exist, where the plain reader finds no cells.
   if (isSoleReference(text)) return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
   if (!answersTable(text) || !context.evaluateValue) return [context.evaluateFormula(text)];

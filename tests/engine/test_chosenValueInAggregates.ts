@@ -1,0 +1,126 @@
+// An aggregate over a choosing call that one value decides reads what the call chooses as if it were
+// written in its place (#453): `SUM(CHOOSE(2,B1:B3,TRUE))` counts the TRUE, as `SUM(TRUE)` does.
+// The generated check: the aggregate over the call equals the aggregate over the chosen argument.
+// Rerun with CHOSEN_VALUE_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { chosenReading, type ChosenReading } from "../../src/engine/chosenReading.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+import { NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { FormulaValue } from "../../src/engine/types.ts";
+
+// A1:A3 hold 1, 0, 2; B1:B3 hold 10, the text "3", TRUE; C1:C3 are empty.
+const ROWS: (string | number)[][] = [
+  [1, 10, ""],
+  [0, '="3"', ""],
+  [2, "=TRUE", ""],
+];
+const answer = (formula: string) => valueBelow(ROWS, formula);
+
+describe("a value chosen by one value", () => {
+  it("is read as written in its place, the issue's formulas", () => {
+    assert.equal(answer("=SUM(CHOOSE(2,B1:B3,TRUE))"), 1);
+    assert.equal(answer("=SUM(SWITCH(2,1,B1:B3,2,TRUE))"), 1);
+    assert.equal(answer('=SUM(CHOOSE(2,B1:B3,"3"))'), 3);
+    assert.equal(answer("=SUM(IF(FALSE,B1:B3,TRUE))"), 1);
+  });
+
+  it("through IFS, IFERROR and IFNA", () => {
+    assert.equal(answer("=SUM(IFS(FALSE,B1:B3,TRUE,TRUE))"), 1);
+    assert.equal(answer("=SUM(IFERROR(TRUE,B1:B3))"), 1);
+    assert.equal(answer("=SUM(IFNA(TRUE,B1:B3))"), 1);
+    assert.equal(answer("=SUM(IFERROR(1/0,TRUE),A1:A3)"), 4);
+    assert.equal(answer("=SUM(IFNA(NA(),TRUE),A1:A3)"), 4);
+  });
+
+  it("in the other aggregates", () => {
+    assert.equal(answer("=COUNT(CHOOSE(2,B1:B3,TRUE),7)"), 2);
+    assert.equal(answer("=AVERAGE(CHOOSE(1,TRUE,B1:B3),7)"), 4);
+    assert.equal(answer('=MEDIAN(CHOOSE(2,B1:B3,"3"),7)'), 5);
+    assert.equal(answer("=MIN(IF(TRUE,TRUE,B1:B3),7)"), 1);
+    assert.equal(answer("=PRODUCT(SWITCH(1,1,TRUE,B1:B3),7)"), 7);
+    assert.equal(answer("=AND(IF(FALSE,B1:B3,C1),TRUE)"), true);
+  });
+
+  it("is a branch left out as FALSE, one written empty as 0, and a failed choice as its error", () => {
+    assert.equal(answer("=COUNT(IF(FALSE,B1:B3),7)"), 2);
+    assert.equal(answer("=COUNT(IF(FALSE,B1:B3,),7)"), 2);
+    assert.equal(answer("=SUM(IF(NA(),B1:B3,1))"), "#N/A");
+    assert.equal(answer("=SUM(CHOOSE(5,B1:B3,1))"), "#VALUE!");
+    assert.equal(answer("=SUM(IFNA(1/0,5),7)"), "#DIV/0!");
+  });
+
+  it("keeps a chosen reference a reference: its text, logical values and blanks are skipped", () => {
+    assert.equal(answer("=SUM(CHOOSE(2,A1:A3,B2))"), 0);
+    assert.equal(answer("=COUNT(IF(TRUE,B3,A1:A3),7)"), 1);
+    assert.equal(answer("=SUM(CHOOSE(2,A1:A3,B1:B3))"), 10);
+  });
+});
+
+describe("a call an array decides", () => {
+  it("is read as a table, element by element, as before", () => {
+    assert.equal(answer("=SUM(IF(A1:A3>0,B1:B3,5))"), 15);
+    assert.equal(answer("=COUNT(CHOOSE(A1:A3+1,TRUE,B1:B3,B1:B3))"), 1);
+    assert.equal(answer('=SUM(IFERROR(1/A1:A3,"x"))'), 1.5);
+  });
+});
+
+describe("chosenReading", () => {
+  const VALUES: Record<string, FormulaValue> = { TRUE: true, FALSE: false, "1": 1, "2": 2, "NA()": NA_ERROR };
+  const evaluate = (text: string): FormulaValue => {
+    if (text === "1/0") throw new Error("Division by zero");
+    return VALUES[text] ?? text;
+  };
+  const read = (text: string): ChosenReading | null =>
+    chosenReading(text, { evaluate, decidesByArray: (_, call) => call.includes(":") && call.startsWith("IF(A") });
+
+  it("names the argument chosen, or the value answered", () => {
+    assert.deepEqual(read("CHOOSE(2,B1:B3,TRUE)"), { kind: "argument", text: "TRUE" });
+    assert.deepEqual(read("IF(FALSE,B1:B3, C1 )"), { kind: "argument", text: "C1" });
+    assert.deepEqual(read("IF(FALSE,B1:B3,)"), { kind: "value", value: 0 });
+    assert.deepEqual(read("IFERROR(1/0,B1:B3)"), { kind: "argument", text: "B1:B3" });
+    assert.deepEqual(read("IFERROR(1,B1:B3)"), { kind: "value", value: 1 });
+  });
+
+  it("is null for anything that is no choosing call one value decides", () => {
+    assert.equal(read("SUM(B1:B3)"), null);
+    assert.equal(read("CHOOSE(2,B1:B3,TRUE)+1"), null);
+    assert.equal(read("LET(x,1,x)"), null);
+    assert.equal(read("IF(A1:A3>0,1,2)"), null);
+  });
+
+  it("lets a failure thrown in IFNA's first argument through, as IFNA does", () => {
+    assert.throws(() => read("IFNA(1/0,5)"), /Division by zero/);
+  });
+});
+
+const baseSeed = Number(process.env.CHOSEN_VALUE_SEED ?? Date.now() % 1_000_000);
+const AGGREGATES = ["SUM", "COUNT", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV", "SUMSQ", "AVERAGEA", "MINA", "DEVSQ", "AND", "OR"];
+const CHOICES = ["TRUE", "FALSE", '"3"', '"x"', "5", "-2", "A1", "B2", "B3", "C1", "A1:A3", "B1:B3", "1/0", "NA()"];
+
+/** A choosing call deciding by a written value, and the argument it chooses. */
+function choosingCall(random: () => number, chosen: string, other: string): string {
+  const firstOrSecond = random() < 0.5;
+  const [first, second] = firstOrSecond ? [chosen, other] : [other, chosen];
+  return pick(random, [
+    `IF(${firstOrSecond ? "TRUE" : "FALSE"},${first},${second})`,
+    `CHOOSE(${firstOrSecond ? 1 : 2},${first},${second})`,
+    `SWITCH(${firstOrSecond ? 1 : 2},1,${first},2,${second})`,
+    `IFS(${firstOrSecond ? "TRUE" : "FALSE"},${first},TRUE,${second})`,
+  ]);
+}
+
+describe(`an aggregate over a choosing call is the aggregate over what it chooses (seed ${baseSeed})`, () => {
+  it("for generated calls", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: 300 }).forEach(() => {
+      const aggregate = pick(random, AGGREGATES);
+      const chosen = pick(random, CHOICES);
+      const call = choosingCall(random, chosen, pick(random, ["B1:B3", "A1:A3", "{1,2}"]));
+      const over = (argument: string) => answer(`=${aggregate}(${argument},7)`);
+      assert.deepEqual(over(call), over(chosen), `seed ${baseSeed}: ${aggregate} over ${call}`);
+    });
+  });
+});

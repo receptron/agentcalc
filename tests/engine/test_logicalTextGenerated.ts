@@ -1,7 +1,8 @@
 // Generated IF / NOT / AND / OR / XOR formulas checked against a reference written from the rules:
 // an argument written directly is read as a logical value (text that is none is #VALUE!), while
 // AND / OR / XOR read only the numbers, logical values and errors of a reference, a single cell's
-// as a range's, and are #VALUE! with nothing to read. The first error, in order, is the answer.
+// as a range's, and are #VALUE! with nothing to read; an IF among them is read as the branch it
+// chooses, written in its place. The first error, in order, is the answer.
 // Text reads as the engine reads it: empty is FALSE, a number's text is that number. A failure
 // prints the seed; rerun one with LOGICAL_SEED=<seed>.
 
@@ -74,8 +75,18 @@ function logical(answer: Answer): boolean | { error: string } {
 
 const countsInReference = (answer: Answer): boolean => typeof answer !== "string";
 
+/** What an IF in a list is read as: the branch its condition chooses, as if written there, so a
+ *  chosen reference is read as a reference. A failed condition leaves the IF, which answers the error. */
+function chosenNode(node: Node): Node {
+  if (node.call?.name !== "IF") return node;
+  const [condition, whenTrue, whenFalse] = node.call.args;
+  const holds = logical(expected(condition ?? node));
+  const branch = isError(holds) ? undefined : holds ? whenTrue : whenFalse;
+  return branch ? chosenNode(branch) : node;
+}
+
 function listValues(args: Node[]): Answer[] {
-  return args.flatMap((arg) => (arg.cells ? arg.cells.filter(countsInReference) : [expected(arg)]));
+  return args.map(chosenNode).flatMap((arg) => (arg.cells ? arg.cells.filter(countsInReference) : [expected(arg)]));
 }
 
 function combined(name: "AND" | "OR" | "XOR", args: Node[]): Answer {

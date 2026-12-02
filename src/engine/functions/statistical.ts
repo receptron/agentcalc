@@ -20,6 +20,7 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "
 import { holdsNumber, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
+import { chosenOf } from "./chosenArgument";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -55,23 +56,22 @@ interface ArgumentValue {
   isScalar: boolean;
 }
 
-export const collectArgumentValues = (args: string[], context: FunctionContext, readRange: RangeGetter): ArgumentValue[] => {
-  const collected: ArgumentValue[] = [];
+/** The values one argument contributes. A choosing call one value decides is read as Excel reads it:
+ *  its chosen argument as if written in its place, or its one value (`SUM(CHOOSE(2,B1:B3,TRUE))` counts the TRUE). */
+function argumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
+  const chosen = chosenOf(arg, context);
+  if (chosen?.kind === "argument") return argumentValues(chosen.text, context, readRange);
+  if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
+  // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
+  if (chosen || isReference(arg) || answersTable(arg)) return readRange(arg).map((value) => ({ value, isScalar: false }));
+  return [{ value: context.evaluateFormula(arg), isScalar: true }];
+}
 
-  for (const rawArg of args) {
+export const collectArgumentValues = (args: string[], context: FunctionContext, readRange: RangeGetter): ArgumentValue[] =>
+  args.flatMap((rawArg) => {
     const arg = rawArg?.trim();
-    if (!arg) continue;
-
-    // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
-    if (isReference(arg) || answersTable(arg)) {
-      readRange(arg).forEach((value) => collected.push({ value, isScalar: false }));
-    } else {
-      collected.push({ value: context.evaluateFormula(arg), isScalar: true });
-    }
-  }
-
-  return collected;
-};
+    return arg ? argumentValues(arg, context, readRange) : [];
+  });
 
 /** The numbers an aggregate reads from its arguments, or the first error among them in argument
  *  order — an error cell in a range, or an argument that evaluated to one — read in one pass, so
