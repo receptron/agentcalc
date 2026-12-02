@@ -22,6 +22,8 @@ describe("an empty cell chosen", () => {
     assert.equal(below('=IFNA(NA(),B1)&"!"'), "!");
     assert.equal(below('=IF(TRUE,$B$1)&"!"'), "!");
     assert.equal(below('=IF(TRUE,B1,RAND())&"!"'), "!");
+    assert.equal(below('=IFERROR(IF(TRUE,B1,RAND()),1)&"!"'), "!");
+    assert.equal(below('=IFNA(IF(TRUE,B1,NOSUCH()),1)&"!"'), "!");
   });
 
   it("through nested choosing calls", () => {

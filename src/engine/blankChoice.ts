@@ -17,6 +17,8 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 const CHOOSING_CALL = /^(IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)\s*\(/i;
 const FALLBACK_ARGUMENTS = 2;
 
+type IsCellEmpty = (ref: string) => boolean;
+
 interface CallParts {
   name: string;
   args: string[];
@@ -39,7 +41,7 @@ export function soleCell(text: string): string | null {
 
 /** Whether an argument of the call, or of a choosing call inside it, is an empty cell's reference: only
  *  then can the call answer one, so no other call is evaluated here. */
-function mayAnswerBlank(call: CallParts, isCellEmpty: (ref: string) => boolean): boolean {
+function mayAnswerBlank(call: CallParts, isCellEmpty: IsCellEmpty): boolean {
   return call.args.some((arg) => {
     const cell = soleCell(arg);
     if (cell !== null) return isCellEmpty(cell);
@@ -48,27 +50,31 @@ function mayAnswerBlank(call: CallParts, isCellEmpty: (ref: string) => boolean):
   });
 }
 
-/** IFERROR's or IFNA's argument as written: the first, unless its value is the error caught. */
-function fallbackAnswer({ name, args }: CallParts, evaluate: Evaluate): string | null {
+/** IFERROR's or IFNA's argument as written: the first, unless its value is the error caught. An empty
+ *  cell the first answers is never an error, so it is found without evaluating the first whole, whose
+ *  branches not taken are then never read. */
+function fallbackAnswer({ name, args }: CallParts, evaluate: Evaluate, isCellEmpty: IsCellEmpty): string | null {
   if (args.length !== FALLBACK_ARGUMENTS) return null;
+  const blank = answeredBlank(args[0] ?? "", evaluate, isCellEmpty);
+  if (blank !== null) return blank;
   const value = evaluate(args[0] ?? "");
   if (isCellArray(value)) return null;
   const caught = isSpreadsheetErrorValue(value) && (name === "IFERROR" || value.code === "#N/A");
-  return (caught ? args[1] : args[0]) ?? null;
+  return caught ? (args[1] ?? null) : null;
 }
 
 /** The argument the call answers with, as written, or null when nothing decides. */
-function answeredText(call: CallParts, text: string, evaluate: Evaluate): string | null {
-  const answer = call.name === "IFERROR" || call.name === "IFNA" ? fallbackAnswer(call, evaluate) : chosenAnswer(text, evaluate);
+function answeredText(call: CallParts, text: string, evaluate: Evaluate, isCellEmpty: IsCellEmpty): string | null {
+  const answer = call.name === "IFERROR" || call.name === "IFNA" ? fallbackAnswer(call, evaluate, isCellEmpty) : chosenAnswer(text, evaluate);
   return answer === null || answer.trim() === "" ? null : answer;
 }
 
 /** The empty cell `text` answers, through choosing calls, as its reference; null for anything else. */
-function answeredBlank(text: string, evaluate: Evaluate, isCellEmpty: (ref: string) => boolean): string | null {
+function answeredBlank(text: string, evaluate: Evaluate, isCellEmpty: IsCellEmpty): string | null {
   const cell = soleCell(text);
   if (cell !== null) return isCellEmpty(cell) ? cell : null;
   const call = choosingCall(text);
-  const answer = call === null ? null : answeredText(call, text, evaluate);
+  const answer = call === null ? null : answeredText(call, text, evaluate, isCellEmpty);
   return answer === null ? null : answeredBlank(answer, evaluate, isCellEmpty);
 }
 
@@ -81,7 +87,7 @@ const CALL_NAME = /([A-Za-z_][\w.]*)\s*\(/g;
  *  function names are built in (a workbook function may answer differently each time). */
 export interface BlankChoiceReader {
   evaluate: Evaluate;
-  isCellEmpty: (ref: string) => boolean;
+  isCellEmpty: IsCellEmpty;
   isBuiltIn: (name: string) => boolean;
 }
 
