@@ -1,0 +1,63 @@
+/**
+ * The rules of Excel's database functions (DSUM, DCOUNT, DGET, …): which column the field names,
+ * how one criteria cell tests a record, and which records a criteria range lets through.
+ */
+
+import { parseCriteria } from "../registry";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+
+/** One record of the database, its cells in column order. */
+export type DatabaseRecord = CellValue[];
+
+/** Whether the record at `index` (0 for the first record) meets one criteria cell. */
+export type RecordTest = (record: DatabaseRecord, index: number) => boolean;
+
+/** A criteria cell's text that compares (`>10`, `<>Apple`, `=Apple`) rather than being a beginning. */
+const COMPARISON_START = /^[<>=]/;
+
+const sameLabel = (label: CellValue, name: string): boolean => String(label).toLowerCase() === name.toLowerCase();
+
+/** The column of `labels` that `field` names: a label, matched without case, or a 1-based column
+ *  number (truncated). Null when the field is left out; #VALUE! when it names no column. */
+export function fieldColumn(labels: CellValue[], field: CellValue | null): number | null | SpreadsheetError {
+  if (field === null) return null;
+  if (isSpreadsheetErrorValue(field)) return field;
+  if (typeof field === "number") {
+    const column = Math.trunc(field) - 1;
+    return column >= 0 && column < labels.length ? column : VALUE_ERROR;
+  }
+  if (typeof field !== "string" || field === "") return VALUE_ERROR;
+  const column = labels.findIndex((label) => sameLabel(label, field));
+  return column >= 0 ? column : VALUE_ERROR;
+}
+
+/** The column a criteria label names in the database, or null when it names none (a blank label
+ *  among them), which makes the cells under it computed criteria. */
+export function criteriaColumn(labels: CellValue[], criteriaLabel: CellValue): number | null {
+  if (criteriaLabel === "") return null;
+  const column = labels.findIndex((label) => sameLabel(label, String(criteriaLabel)));
+  return column >= 0 ? column : null;
+}
+
+/** How a criteria cell under a field's label tests that field's value: a number or logical value
+ *  matches equal values; text that begins with `<`, `>` or `=` compares as SUMIFS does; other text
+ *  matches values that begin with it, as Excel documents. Null for a blank cell, which sets no
+ *  condition. */
+export function valueTest(criterion: CellValue, preferDDMMYYYY: boolean): ((value: CellValue) => boolean) | null | SpreadsheetError {
+  if (criterion === "") return null;
+  if (isSpreadsheetErrorValue(criterion)) return criterion;
+  if (typeof criterion === "boolean") return (value) => value === criterion;
+  if (typeof criterion === "number") return parseCriteria(String(criterion), preferDDMMYYYY);
+  if (COMPARISON_START.test(criterion)) return parseCriteria(criterion, preferDDMMYYYY);
+  return parseCriteria(`${criterion}*`, preferDDMMYYYY);
+}
+
+/** Whether a computed criteria's answer for a record lets it through: TRUE, or a number other than
+ *  0, as IF reads a condition. Text, an error or a blank lets nothing through. */
+export const computedAnswerPasses = (answer: CellValue): boolean => answer === true || (typeof answer === "number" && answer !== 0 && !Number.isNaN(answer));
+
+/** The indexes of the records that meet every test of any one alternative (a criteria row). */
+export function matchingRecords(records: DatabaseRecord[], alternatives: RecordTest[][]): number[] {
+  return records.flatMap((record, index) => (alternatives.some((tests) => tests.every((test) => test(record, index))) ? [index] : []));
+}
