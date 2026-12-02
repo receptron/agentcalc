@@ -86,6 +86,15 @@ describe("a circular reference", () => {
     );
   });
 
+  it("is found whole when it is too deep for one calculation to read it all", () => {
+    // Every cell reads the whole column: the first calculation runs out of stack before every read.
+    const cells = 500;
+    const [result] = calculated([sheetOf(Array.from({ length: cells }, () => ["=SUM(A:A)"]))]);
+    assert.ok(result?.data.every((row) => row[0] === "#REF!"));
+    assert.equal(result?.circularLoops?.flat().length, cells);
+    assert.equal(result?.errors.length, cells);
+  });
+
   it("is not there without a loop: no list, and the cells calculate as before", () => {
     const [result] = calculated([sheetOf([["=B1+1", 2, "=SUM(A1:B1)"]])]);
     assert.deepEqual(result?.data[0], [3, 2, 5]);

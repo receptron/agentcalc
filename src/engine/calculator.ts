@@ -8,7 +8,17 @@ import { formatCellForDisplay } from "./cellFormatting";
 import { formulaShowsDate, type DateSource } from "./dateDisplay";
 import { evaluateFormula as evaluateFormulaFn } from "./evaluator";
 import { parseSingleCellRef } from "./formulaRefs";
-import type { SheetData, CellValue, CalculatedSheet, CalculationError, FormulaInfo, SpreadsheetCell, CalculateOptions, FormulaValue } from "./types";
+import type {
+  SheetData,
+  CellValue,
+  CalculatedSheet,
+  CalculationError,
+  CircularCell,
+  FormulaInfo,
+  SpreadsheetCell,
+  CalculateOptions,
+  FormulaValue,
+} from "./types";
 import { isCellArray, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, scalarOf } from "./cellArray";
 import { arrayOperands } from "./arrayExpression";
 import { spillTargets } from "./spillTargets";
@@ -99,17 +109,35 @@ const formatCodeAt = (cell: unknown): string => (isRecord(cell) && typeof cell["
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
+  const calculateTraced = (trace: ReadTrace): CalculatedSheet => openSheet(sheet, allSheets, options, new Map(), trace).finish();
+  const sheetNames = (allSheets ?? [sheet]).map((each) => each.name);
   const trace = newReadTrace();
-  const calculated = openSheet(sheet, allSheets, options, new Map(), trace).finish();
-  const loops = tracedLoops(
-    trace,
-    (allSheets ?? [sheet]).map((each) => each.name),
-  );
-  if (loops.length === 0) return calculated;
-  // Calculated again with every loop cell #REF!, as Google Sheets shows a circular reference: the
-  // first calculation read 0 where each loop closed, so its numbers depend on where it started.
-  const loopCells = new Set(loops.flatMap((cells) => cells.map((cell) => cellKey(trace, cell))));
-  return { ...openSheet(sheet, allSheets, options, new Map(), newReadTrace(loopCells)).finish(), circularLoops: loops };
+  const calculated = calculateTraced(trace);
+  if (tracedLoops(trace, sheetNames).length === 0) return calculated;
+  return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
+}
+
+/** How many times a sheet with circular references is calculated again, at most, to find them all. */
+const MAX_LOOP_CALCULATIONS = 8;
+
+/** The sheet calculated again with every loop cell `earlier` found answering #REF!, as Google Sheets
+ *  shows a circular reference: the first calculation read 0 where each loop closed, so its numbers
+ *  depend on where it started. A deep loop can stop a calculation before every read is made, so it is
+ *  repeated, the reads added up, while that finds loop cells not yet pinned. */
+function calculatedWithLoops(
+  calculateTraced: (trace: ReadTrace) => CalculatedSheet,
+  earlier: ReadTrace,
+  sheetNames: string[],
+  calculationsLeft: number,
+): CalculatedSheet {
+  const keysOf = (loops: CircularCell[][]): string[] => loops.flatMap((cells) => cells.map((cell) => cellKey(earlier, cell)));
+  const loopCells = new Set(keysOf(tracedLoops(earlier, sheetNames)));
+  const trace = newReadTrace(loopCells, earlier);
+  const calculated = calculateTraced(trace);
+  const loops = tracedLoops(trace, sheetNames);
+  const grew = keysOf(loops).some((key) => !loopCells.has(key));
+  if (grew && calculationsLeft > 1) return calculatedWithLoops(calculateTraced, trace, sheetNames, calculationsLeft - 1);
+  return { ...calculated, circularLoops: loops };
 }
 
 /** Open `sheet` in `opened`: everything a cell of it needs to be calculated, nothing calculated yet.

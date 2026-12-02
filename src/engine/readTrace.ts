@@ -16,10 +16,12 @@ export interface ReadTrace {
   loopCells: ReadonlySet<string>;
 }
 
-export const newReadTrace = (loopCells: ReadonlySet<string> = new Set()): ReadTrace => ({
+/** A trace for one calculation. Given `earlier`, it adds to that one's reads, so the loops found
+ *  are those of every calculation so far. */
+export const newReadTrace = (loopCells: ReadonlySet<string> = new Set(), earlier?: ReadTrace): ReadTrace => ({
   stack: [],
-  reads: new Map(),
-  cells: new Map(),
+  reads: earlier?.reads ?? new Map(),
+  cells: earlier?.cells ?? new Map(),
   loopCells,
 });
 
