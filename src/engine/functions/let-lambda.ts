@@ -17,6 +17,8 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
+import { evaluatesAlike } from "../blankChoice";
+import { referenceNamedBy } from "./chosenArgument";
 import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
@@ -76,7 +78,18 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
   const union = writesUnion(written) ? unionAnsweredBy(written, (text) => valueOf(text, context)) : null;
   if (union !== null) return { name, text: union.trim() };
+  const reference = boundReference(written, context);
+  if (reference !== null) return { name, text: reference };
   return { name, text: hold(valueOf(written, context), holdings) };
+}
+
+/** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as
+ *  for a reference written; null for anything else, and for a call that may answer anew when its value
+ *  is evaluated after this (a draw deciding a condition is drawn once). */
+function boundReference(written: string, context: FunctionContext): string | null {
+  if (!evaluatesAlike(written, (name) => functionRegistry.isBuiltIn(name))) return null;
+  const reference = referenceNamedBy(written, context);
+  return reference !== null && isSoleReference(reference) ? reference : null;
 }
 
 // LET(name1, value1, [name2, value2, …], calculation): each value may use the names before it.

@@ -43,13 +43,25 @@ function writtenValue(value: FormulaValue): string | null {
  *  cannot answer a table (a table of one cell evaluates to its one value, which reads otherwise). */
 export interface InPlaceWriting {
   mayAnswerTable: (text: string) => boolean;
+  /** The reference a bound call answers (`INDEX(A1:A5,3)` → `A3`), or null; left out, none is. */
+  referenceOf?: ReferenceOf;
 }
 
-/** The argument a choosing call `written` answers with, as written and out of its brackets; null
- *  for anything else or when nothing decides. */
-function chosenInPlace(written: string, evaluate: Evaluate): string | null {
+/** The reference, union or error code a call names, or null when it names none. */
+export type ReferenceOf = (text: string) => string | null;
+
+/** The single reference `written` answers through `inPlace`'s reader, or null. */
+function answeredReference(written: string, inPlace?: InPlaceWriting): string | null {
+  const reference = inPlace?.referenceOf?.(written) ?? null;
+  return reference !== null && isSoleReference(reference) ? reference : null;
+}
+
+/** The argument a choosing call `written` answers with, as written and out of its brackets, and a
+ *  LET's calculation with its names written in; null for anything else or when nothing decides. */
+function chosenInPlace(written: string, evaluate: Evaluate, inPlace: InPlaceWriting): string | null {
   const call = callParts(written);
-  const chosen = call === null || call.name === "LET" ? null : chosenAnswer(written, evaluate);
+  if (call === null) return null;
+  const chosen = call.name === "LET" ? letCalculation(call.args, evaluate, inPlace) : chosenAnswer(written, evaluate);
   return chosen === null ? null : stripOuterParens(chosen);
 }
 
@@ -60,8 +72,10 @@ function bindingOf(name: string, written: string, evaluate: Evaluate, inPlace?: 
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };
   if (inPlace && isSoleReference(stripOuterParens(written))) return { name, text: stripOuterParens(written) };
-  const chosen = inPlace ? chosenInPlace(written, evaluate) : null;
+  const chosen = inPlace ? chosenInPlace(written, evaluate, inPlace) : null;
   if (chosen !== null) return bindingOf(name, chosen, evaluate, inPlace);
+  const reference = answeredReference(written, inPlace);
+  if (reference !== null) return { name, text: reference };
   if (isSoleReference(written) || isUnion(written)) return { name, text: `(${written.trim()})` };
   const union = writesUnion(written) ? unionAnsweredBy(written, evaluate) : null;
   if (union !== null) return { name, text: `(${union})` };
