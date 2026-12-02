@@ -5,7 +5,7 @@
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
-import { letEvaluatesAlike } from "../blankChoice";
+import { evaluatesAlike, letEvaluatesAlike } from "../blankChoice";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../condition";
 import { isFormulaError } from "../formulaError";
@@ -15,7 +15,9 @@ import { answersTable, decidingOperands, functionRegistry, type FunctionContext 
 import { isUnion } from "../referenceAreas";
 import { spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
-import { callParts, letWrittenInPlace } from "../unionCalls";
+import { callParts, letWrittenInPlace, type ReferenceOf } from "../unionCalls";
+import { indexCallReference, resolvedCall } from "../referenceCalls";
+import { referenceThrough } from "../referenceThroughChoice";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
 
@@ -81,10 +83,10 @@ const inPlace = (written: string): string => (isUnion(written) ? written.trim() 
 /** What a LET call `arg` is read as: its calculation with its names written in, or, when a value bound
  *  cannot be written (text, an error), the one value it answers. Null for any other text, for a table
  *  answer (read as a range is), and for a LET that may answer anew when evaluated again. */
-function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue): ChosenReading | null {
+function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue, referenceOf: ReferenceOf): ChosenReading | null {
   const call = callParts(arg);
   if (call?.name !== "LET" || !letEvaluatesAlike(arg, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
-  const written = letWrittenInPlace(arg, caught(evaluate), { mayAnswerTable: answersTable });
+  const written = letWrittenInPlace(arg, caught(evaluate), { mayAnswerTable: answersTable, referenceOf });
   if (written !== null) return { kind: "argument", text: inPlace(written) };
   // A table of one cell evaluates to its one value, so only the LET's text tells one value from it.
   if (!letAnswersOneValue(arg, answersTable)) return null;
@@ -95,7 +97,37 @@ function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue): Ch
 /** What `arg` is read as, when it is a LET call or a choosing call one value decides (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
 export function chosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const evaluate = context.evaluateValue ?? context.evaluateFormula;
-  const letReading = letReadingOf(arg, evaluate);
+  const letReading = letReadingOf(arg, evaluate, (bound) => referenceNamedBy(bound, context));
   if (letReading !== null) return letReading;
   return chosenReading(arg, { placed: (args) => placedArguments(args, evaluate), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
 }
+
+const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT)\s*\((.*)\)\s*$/is;
+
+/** The reference an OFFSET, INDIRECT or INDEX call `text` names, or its error code; null for other text. */
+function calledReference(text: string, context: FunctionContext): string | null {
+  const [, name, argumentText] = REFERENCE_CALL.exec(text) ?? [];
+  if (name !== undefined && argumentText !== undefined) return resolvedCall(name, argumentText, context);
+  return indexCallReference(text, context);
+}
+
+/** The argument a choosing call or LET `text` answers with, as written, when one value decides it. */
+function chosenText(text: string, context: FunctionContext): string | null {
+  const chosen = chosenOf(text, context);
+  return chosen?.kind === "argument" ? chosen.text : null;
+}
+
+/** The reference, union or error code an argument names: through an OFFSET, INDIRECT or INDEX call
+ *  left unresolved (inside an IF), and through the argument a choosing call or LET answers with
+ *  (`ROW(IF(c,A5))`), a LET's names bound to such a call standing for its reference. Null for none. */
+export function referenceNamedBy(arg: string, context: FunctionContext): string | null {
+  const steps = { resolved: (text: string) => calledReference(text, context), chosen: (text: string) => chosenText(text, context) };
+  return referenceThrough(arg, steps);
+}
+
+/** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
+ *  holding a draw or a workbook function is never decided ahead of its own evaluation. */
+export const alikeReferenceOf =
+  (context: FunctionContext): ReferenceOf =>
+  (text) =>
+    evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) ? referenceNamedBy(text, context) : null;
