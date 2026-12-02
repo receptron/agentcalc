@@ -69,7 +69,7 @@ export const isZero = (z: Complex): boolean => z.re === 0 && z.im === 0;
 /** a / b for b ≠ 0, null for b = 0. Both are scaled by a power of two near b's size first, which is
  *  exact, so b's squares neither overflow nor underflow; `(−238+240i) / (10+24i)` stays exactly 5+12i. */
 export function divide(a: Complex, b: Complex): Complex | null {
-  if (isZero(b)) return null;
+  if (isZero(b) || !finite(b)) return null;
   const shift = -Math.floor(Math.log2(Math.max(Math.abs(b.re), Math.abs(b.im))));
   const [c, d] = [timesPowerOfTwo(b.re, shift), timesPowerOfTwo(b.im, shift)];
   const [p, q] = [timesPowerOfTwo(a.re, shift), timesPowerOfTwo(a.im, shift)];
@@ -109,11 +109,14 @@ export const cosh = (z: Complex): Complex => ({ re: Math.cosh(z.re) * Math.cos(z
 
 const ONE: Complex = { re: 1, im: 0 };
 
-/** 1 / f(z), or null where f(z) is 0 (a pole). */
+/** 1 / f(z), or null where f(z) is 0 (a pole). Where f(z) is past the largest number (cosh of a
+ *  large real part, sin of a large imaginary one), 1 / f(z) is below the smallest, so 0. */
 export const reciprocalOf =
   (f: (z: Complex) => Complex) =>
-  (z: Complex): Complex | null =>
-    divide(ONE, f(z));
+  (z: Complex): Complex | null => {
+    const denominator = f(z);
+    return finite(denominator) ? divide(ONE, denominator) : { re: 0, im: 0 };
+  };
 
 /** tan z = (sin 2x + i sinh 2y) / (cos 2x + cosh 2y), null at a pole. Dividing sin z by cos z
  *  instead costs the last digits. Past cosh's range the imaginary part is ±1 and the real part 0. */

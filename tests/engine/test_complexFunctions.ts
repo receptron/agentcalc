@@ -114,6 +114,18 @@ describe("complex-number functions", () => {
       ["=IMCSC(0)", "#NUM!"],
       ['=IMEXP("1000")', "#NUM!"],
       ["=IMREAL(NA())", "#N/A"],
+      ['=IMCOSH("1000")', "#NUM!"],
+    ]);
+  });
+
+  it("answer 0 for a reciprocal whose denominator is past the largest number", () => {
+    // sech(1000+i) is about 5.5E-435 − 8.5E-435i, below the smallest number; sech(700+i) is mpmath's.
+    expectAll([
+      ['=IMSECH("1000+i")', "0"],
+      ['=IMCSCH("-1000+i")', "0"],
+      ['=IMSEC("1+1000i")', "0"],
+      ['=IMCSC("1-1000i")', "0"],
+      ['=IMSECH("700+i")', "1.06544119434148E-304-1.65932634623297E-304i"],
     ]);
   });
 

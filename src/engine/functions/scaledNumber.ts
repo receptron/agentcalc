@@ -20,6 +20,7 @@ const LN2_LOW = 1.9082149292705877e-10;
 /** `value` × 2^`exponent`, exactly unless the answer itself leaves the number range. */
 export function timesPowerOfTwo(value: number, exponent: number): number {
   if (value === 0 || !Number.isFinite(value)) return value;
+  if (!Number.isFinite(exponent)) return exponent > 0 ? value * Number.POSITIVE_INFINITY : value * 0;
   const steps = Math.floor(Math.abs(exponent) / LARGEST_STEP);
   const stepFactor = 2 ** (Math.sign(exponent) * LARGEST_STEP);
   const stepped = Array.from({ length: steps }).reduce<number>((product) => product * stepFactor, value);
