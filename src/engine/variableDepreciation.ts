@@ -94,8 +94,9 @@ function switched(args: VdbArguments): number {
   return switchedDepreciation({ cost: cost - spent, salvage, life, remaining: life - start, factor }, end - start);
 }
 
+// Microsoft's page asks for positive arguments; a cost of 0 is refused as DDB refuses it.
 const isOutOfRange = ({ cost, salvage, life, start, end, factor }: VdbArguments): boolean =>
-  cost < 0 || salvage < 0 || salvage > cost || life <= 0 || start < 0 || end < start || end > life || factor <= 0;
+  cost <= 0 || salvage < 0 || salvage > cost || life <= 0 || start < 0 || end < start || end > life || factor <= 0;
 
 /** VDB, or #NUM! for the arguments Excel refuses. */
 export function variableDecliningBalance(args: VdbArguments): Answer {

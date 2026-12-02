@@ -51,6 +51,7 @@ describe("VDB", () => {
   it("answers #NUM! for what it refuses", () => {
     const refused: Partial<VdbArguments>[] = [
       { cost: -1 },
+      { cost: 0, salvage: 0 },
       { salvage: -1 },
       { salvage: 2500 },
       { life: 0 },
