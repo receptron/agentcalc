@@ -417,6 +417,7 @@ describe("regular expressions in a workbook function", () => {
     spec("BUILT", [], "return new RegExp('a').test('a');"),
     spec("BY.MATCH", [], "return 'abc'.match('b') ? 1 : 0;"),
     spec("BY.SEARCH", [], "return 'abc'.search('b');"),
+    spec("BY.MATCH.ALL", [], "return [...'abc'.matchAll('b')].length;"),
     spec("BY.FUNCTION", [], "return Function('return /a/')().test('a');"),
     spec("BY.EVAL", [], "return (0, eval)('/a/').test('a');"),
     spec(
@@ -424,7 +425,7 @@ describe("regular expressions in a workbook function", () => {
       [],
       `const p = Array.from({ length: 3000 }, (_, i) => 'a' + i).join('|'); for (let i = 0; i < ${COMPILES_IN_A_LOOP}; i++) new RegExp(p + i); return 1;`,
     ),
-    spec("PLAIN.TEXT", ["s"], "return s.split(',').map((part) => part.replace('X', '-').replaceAll('Y', '+')).join('|') + s.indexOf('b');"),
+    spec("PLAIN.TEXT", ["s"], "return s.split(',').map((part) => part.replace('X', '-').replaceAll('Y', '+')).join('|') + s.indexOf('b') + s.includes('b');"),
   ];
 
   it("names the cause when a body holds a literal, and keeps the other functions", async () => {
@@ -447,7 +448,7 @@ describe("regular expressions in a workbook function", () => {
     const out = calculateWith(set, () => new SpreadsheetEngine().calculate({ name: "S", data: [formulas] })).data;
     const answers = BODIES.map((_, column) => cellAt(out, 0, column));
     const failed = BODIES.slice(0, -1).map(() => "#VALUE!");
-    assert.deepEqual(answers, [...failed, "a-b|c+d2"]);
+    assert.deepEqual(answers, [...failed, "a-b|c+d2true"]);
     set.dispose();
   });
 
