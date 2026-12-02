@@ -8,9 +8,9 @@
 import { stripOuterParens } from "./condition";
 import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
-import { besideRangeOperator, closingBracket, joinedAtRangeOperator, withSheetNamedOnce } from "./referenceCalls";
+import { besideRangeOperator, closingBracket, indexCallReference, joinedAtRangeOperator, withSheetNamedOnce } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
-import { spreadsheetError } from "./spreadsheet-errors";
+import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 import { chosenAnswer, type Evaluate } from "./unionCalls";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -40,29 +40,30 @@ const caughtEvaluate =
     }
   };
 
-/** The one cell the call `text` chooses, or null when it chooses no single cell. */
-function chosenCell(text: string, evaluate: Evaluate): string | null {
+/** The one cell the call `text` chooses, written or as an INDEX call picks it, or the error code that
+ *  INDEX answers; null when it chooses no single cell. */
+function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext): string | null {
   const answer = chosenAnswer(text, evaluate);
-  const cell = answer === null ? "" : stripOuterParens(answer).trim();
-  return isSoleReference(cell) && !cell.includes(":") ? cell : null;
+  const chosen = answer === null ? "" : stripOuterParens(answer).trim();
+  const cell = indexCallReference(chosen, context) ?? chosen;
+  return isSpreadsheetError(cell) || (isSoleReference(cell) && !cell.includes(":")) ? cell : null;
 }
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and
  *  sits in no call read piece by piece. */
-function resolvedAt(text: string, start: number, nameLength: number, evaluate: Evaluate): string {
+function resolvedAt(text: string, start: number, nameLength: number, context: EvaluatorContext): string {
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + nameLength - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
   if (enclosingCalls(blanked, start).some((name) => READ_PIECE_BY_PIECE.has(name))) return text;
-  const cell = chosenCell(text.slice(start, close + 1), evaluate);
+  const cell = chosenCell(text.slice(start, close + 1), caughtEvaluate(context), context);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1));
 }
 
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
 export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;
-  const evaluate = caughtEvaluate(context);
   const starts = [...blankedLiterals(formula).matchAll(CHOOSING_CALL)];
-  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match.index ?? 0, match[0].length, evaluate), formula);
+  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match.index ?? 0, match[0].length, context), formula);
   return resolved === formula ? formula : withSheetNamedOnce(resolved);
 }

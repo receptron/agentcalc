@@ -65,6 +65,9 @@ describe("the issue's formulas", () => {
     assert.equal(below("=FORMULATEXT(IF(TRUE,A1))"), "#N/A");
     assert.equal(below("=SUM(IF(TRUE,A1):A3)"), 1 + 11 + 21);
     assert.equal(below("=SUM(A1:CHOOSE(2,A2,A3))"), 1 + 11 + 21);
+    assert.equal(below("=SUM(A1:IF(TRUE,INDEX(A1:A5,3),A4))"), 1 + 11 + 21);
+    assert.equal(below("=SUM(IF(TRUE,INDEX(A1:A5,3),A4):A4)"), 21 + 31);
+    assert.equal(below("=SUM(A1:CHOOSE(1,INDEX(A1:A5,9)))"), "#REF!");
   });
 
   it("keep a value, an error and a branch not taken as they were", () => {
