@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { blankChosen, soleCell } from "../../src/engine/blankChoice.ts";
+import { blankChosen, soleCell, type BlankChoiceReader } from "../../src/engine/blankChoice.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
@@ -54,24 +54,35 @@ describe("what does not change", () => {
 });
 
 describe("blankChosen", () => {
-  const empty = (ref: string) => ref.replaceAll("$", "") === "B1";
   const asked: string[] = [];
-  const evaluate = (text: string): FormulaValue => {
-    asked.push(text);
-    return text === "TRUE";
+  const reader: BlankChoiceReader = {
+    evaluate: (text: string): FormulaValue => {
+      asked.push(text);
+      return text === "TRUE";
+    },
+    isCellEmpty: (ref: string) => ref.replaceAll("$", "") === "B1",
+    isBuiltIn: (name: string) => ["IF", "CHOOSE", "SUM", "RAND", "RANDBETWEEN", "TODAY"].includes(name),
   };
 
   it("names the empty cell a choosing call answers", () => {
-    assert.equal(blankChosen("IF(TRUE,B1)", evaluate, empty), "B1");
-    assert.equal(blankChosen("(IF(TRUE,(B1)))", evaluate, empty), "B1");
-    assert.equal(blankChosen("IF(FALSE,B1)", evaluate, empty), null);
-    assert.equal(blankChosen("SUM(B1)", evaluate, empty), null);
+    assert.equal(blankChosen("IF(TRUE,B1)", reader), "B1");
+    assert.equal(blankChosen("(IF(TRUE,(B1)))", reader), "B1");
+    assert.equal(blankChosen("IF(FALSE,B1)", reader), null);
+    assert.equal(blankChosen("SUM(B1)", reader), null);
   });
 
   it("evaluates nothing when no argument is an empty cell", () => {
     asked.length = 0;
-    assert.equal(blankChosen("IF(TRUE,A1,C1)", evaluate, empty), null);
-    assert.equal(blankChosen("IF(TRUE,IF(TRUE,A1))", evaluate, empty), null);
+    assert.equal(blankChosen("IF(TRUE,A1,C1)", reader), null);
+    assert.equal(blankChosen("IF(TRUE,IF(TRUE,A1))", reader), null);
+    assert.deepEqual(asked, []);
+  });
+
+  it("evaluates nothing ahead for a call that may answer differently again", () => {
+    asked.length = 0;
+    ["IF(RAND()<1,B1)", "IF(TODAY()>0,B1)", "CHOOSE(RANDBETWEEN(1,1),B1)", "IF(MINE(),B1)", "IF(TRUE,B1,f(1))"].forEach((call) =>
+      assert.equal(blankChosen(call, reader), null, call),
+    );
     assert.deepEqual(asked, []);
   });
 
@@ -79,6 +90,16 @@ describe("blankChosen", () => {
     assert.equal(soleCell(" (S2!A1) "), "S2!A1");
     assert.equal(soleCell("A1:A2"), null);
     assert.equal(soleCell("A1+1"), null);
+  });
+});
+
+describe("random draws", () => {
+  it("are the same as when the empty cell is not chosen ahead", () => {
+    const draws = (formula: string) => valueBelow([[5, "", "t"]], formula);
+    // The draw decides between the empty cell and 1; the second RAND is the formula's second draw either way.
+    const chosen = draws('=IF(RAND()<0.5,B1,1)&"|"&RAND()');
+    const shown = draws('=IF(RAND()<0.5,0,1)&"|"&RAND()');
+    assert.equal(chosen, shown);
   });
 });
 

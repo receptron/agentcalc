@@ -186,7 +186,8 @@ function groupOutcome(expr: string, open: number, close: number, context: Evalua
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
   const isCellEmpty = context.isCellEmpty;
-  return isCellEmpty ? blankChosen(text, (part) => formulaCaught(part, context), isCellEmpty) : null;
+  if (!isCellEmpty) return null;
+  return blankChosen(text, { evaluate: (part) => formulaCaught(part, context), isCellEmpty, isBuiltIn: (name) => functionRegistry.isBuiltIn(name) });
 }
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.

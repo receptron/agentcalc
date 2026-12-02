@@ -71,10 +71,31 @@ function answeredBlank(text: string, evaluate: Evaluate, isCellEmpty: (ref: stri
   return answer === null ? null : answeredBlank(answer, evaluate, isCellEmpty);
 }
 
+// Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
+// evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
+const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY"]);
+const CALL_NAME = /([A-Za-z_][\w.]*)\s*\(/g;
+
+/** What reading a choosing call ahead of time needs: evaluation, which cells are empty, and which
+ *  function names are built in (a workbook function may answer differently each time). */
+export interface BlankChoiceReader {
+  evaluate: Evaluate;
+  isCellEmpty: (ref: string) => boolean;
+  isBuiltIn: (name: string) => boolean;
+}
+
+/** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
+ *  not answer anew. */
+function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
+  const names = Array.from(blankedLiterals(text).matchAll(CALL_NAME), (match) => (match[1] ?? "").toUpperCase());
+  return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
+}
+
 /** The empty cell the choosing call `text` answers, as its reference (`IF(TRUE,D1)` → `D1` when D1 is
- *  empty), or null: for any other call, for a filled cell chosen, or when nothing decides. */
-export function blankChosen(text: string, evaluate: Evaluate, isCellEmpty: (ref: string) => boolean): string | null {
+ *  empty), or null: for any other call, for a filled cell chosen, when nothing decides, and for a call
+ *  that may answer differently when evaluated again, as the call itself is evaluated after this. */
+export function blankChosen(text: string, { evaluate, isCellEmpty, isBuiltIn }: BlankChoiceReader): string | null {
   const call = choosingCall(text);
-  if (call === null || !mayAnswerBlank(call, isCellEmpty)) return null;
+  if (call === null || !mayAnswerBlank(call, isCellEmpty) || !evaluatesAlike(text, isBuiltIn)) return null;
   return answeredBlank(text, evaluate, isCellEmpty);
 }
