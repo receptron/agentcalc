@@ -35,6 +35,8 @@ import "./depreciation";
 import "./cash-flows";
 import "./more-financial";
 import "./bonds";
+import "./odd-bonds";
+import "./french-depreciation";
 import "./lookup";
 import "./reference-calls";
 import "./address";

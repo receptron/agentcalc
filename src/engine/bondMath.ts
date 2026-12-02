@@ -59,7 +59,7 @@ const BISECTION_STEPS = 200;
 const YIELD_CEILING = 1e10;
 
 /** The yield at which `price(yield)`, falling as the yield rises, equals `target`; null if none. */
-function solveFalling(price: (yld: number) => number, target: number, floor: number): number | null {
+export function solveFalling(price: (yld: number) => number, target: number, floor: number): number | null {
   const bracket = { low: floor, high: 1 };
   while (price(bracket.high) > target && bracket.high < YIELD_CEILING) bracket.high *= 2;
   if (price(bracket.high) > target) return null;
