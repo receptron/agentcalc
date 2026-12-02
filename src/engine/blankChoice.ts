@@ -11,6 +11,7 @@ import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { chosenAnswer, type Evaluate } from "./unionCalls";
 import { isCellArray } from "./cellArray";
+import type { CellArray } from "./types";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 
 const CHOOSING_CALL = /^(IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)\s*\(/i;
@@ -91,11 +92,22 @@ function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boo
   return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
 }
 
+// A deciding argument not read ahead stands as a table: every chooser reads a table there as deciding
+// nothing ahead (one per element), so the call is left to be evaluated as written.
+const NOT_READ_AHEAD: CellArray = [];
+
+/** `evaluate` for the deciding arguments only when each answers alike when evaluated again, as the
+ *  call itself evaluates it after this. */
+const readAhead =
+  (evaluate: Evaluate, isBuiltIn: (name: string) => boolean): Evaluate =>
+  (text) =>
+    evaluatesAlike(text, isBuiltIn) ? evaluate(text) : NOT_READ_AHEAD;
+
 /** The empty cell the choosing call `text` answers, as its reference (`IF(TRUE,D1)` → `D1` when D1 is
- *  empty), or null: for any other call, for a filled cell chosen, when nothing decides, and for a call
- *  that may answer differently when evaluated again, as the call itself is evaluated after this. */
+ *  empty), or null: for any other call, for a filled cell chosen, and when nothing decides, a deciding
+ *  argument that may answer differently when evaluated again included. */
 export function blankChosen(text: string, { evaluate, isCellEmpty, isBuiltIn }: BlankChoiceReader): string | null {
   const call = choosingCall(text);
-  if (call === null || !mayAnswerBlank(call, isCellEmpty) || !evaluatesAlike(text, isBuiltIn)) return null;
-  return answeredBlank(text, evaluate, isCellEmpty);
+  if (call === null || !mayAnswerBlank(call, isCellEmpty)) return null;
+  return answeredBlank(text, readAhead(evaluate, isBuiltIn), isCellEmpty);
 }

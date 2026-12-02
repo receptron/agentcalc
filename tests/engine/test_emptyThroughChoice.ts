@@ -21,6 +21,7 @@ describe("an empty cell chosen", () => {
     assert.equal(below('=IFERROR(1/0,B1)&"!"'), "!");
     assert.equal(below('=IFNA(NA(),B1)&"!"'), "!");
     assert.equal(below('=IF(TRUE,$B$1)&"!"'), "!");
+    assert.equal(below('=IF(TRUE,B1,RAND())&"!"'), "!");
   });
 
   it("through nested choosing calls", () => {
@@ -80,10 +81,15 @@ describe("blankChosen", () => {
 
   it("evaluates nothing ahead for a call that may answer differently again", () => {
     asked.length = 0;
-    ["IF(RAND()<1,B1)", "IF(TODAY()>0,B1)", "CHOOSE(RANDBETWEEN(1,1),B1)", "IF(MINE(),B1)", "IF(TRUE,B1,f(1))"].forEach((call) =>
+    ["IF(RAND()<1,B1)", "IF(TODAY()>0,B1)", "CHOOSE(RANDBETWEEN(1,1),B1)", "IF(MINE(),B1)", "IFERROR(f(1),B1)", "IF(TRUE,IF(RAND()<1,B1))"].forEach((call) =>
       assert.equal(blankChosen(call, reader), null, call),
     );
-    assert.deepEqual(asked, []);
+    assert.deepEqual(asked, ["TRUE"]);
+  });
+
+  it("reads ahead past such a call in a branch it does not evaluate", () => {
+    assert.equal(blankChosen("IF(TRUE,B1,RAND())", reader), "B1");
+    assert.equal(blankChosen("IF(TRUE,B1,f(1))", reader), "B1");
   });
 
   it("soleCell takes one cell, never a range", () => {
