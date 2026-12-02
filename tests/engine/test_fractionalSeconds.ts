@@ -103,20 +103,42 @@ const secondsWritten = (shown: string): number => {
   return (Number(hours) * 60 + Number(minutes)) * 60 + Number(rest);
 };
 
+const PRECISIONS = ["", ".0", ".00", ".000"];
+
+/** The day the clock shown for `serial` belongs to: the next one when rounding carried it past midnight. */
+const clockDay = (serial: number, clockSeconds: number): number => {
+  const day = Math.floor(serial);
+  const unroundedSeconds = (serial - day) * SECONDS_PER_DAY;
+  return unroundedSeconds - clockSeconds > SECONDS_PER_DAY / 2 ? day + 1 : day;
+};
+
+/** Asserts `[h]:mm:ss<fraction>` writes the clock's day plus the clock, to within half its last digit. */
+const assertElapsedMatchesClock = (serial: number, fraction: string, context: string): void => {
+  const scale = 10 ** Math.max(fraction.length - 1, 0);
+  const elapsed = rendered(serial, `[h]:mm:ss${fraction}`) ?? "";
+  const clock = rendered(serial, `h:mm:ss${fraction}`) ?? "";
+  const expected = clockDay(serial, secondsWritten(clock)) * SECONDS_PER_DAY + secondsWritten(clock);
+  assert.ok(Math.abs(secondsWritten(elapsed) - expected) < 1 / (2 * scale), `${context}: ${serial} as ${elapsed} beside ${clock}`);
+};
+
 describe(`an elapsed unit agrees with the time of day beside it (seed ${baseSeed})`, () => {
   it("for serials near a rounding half, at every precision", () => {
     const random = seededRandom(baseSeed);
-    ["", ".0", ".00", ".000"].forEach((fraction) => {
+    PRECISIONS.forEach((fraction) => {
       const scale = 10 ** Math.max(fraction.length - 1, 0);
       Array.from({ length: 2000 }).forEach(() => {
         const days = Math.floor(random() * LAST_SERIAL);
         const serial = days + (Math.floor(random() * SECONDS_PER_DAY * scale) + 0.5) / scale / SECONDS_PER_DAY;
-        const elapsed = rendered(serial, `[h]:mm:ss${fraction}`) ?? "";
-        const clock = rendered(serial, `h:mm:ss${fraction}`) ?? "";
-        const expected = days * SECONDS_PER_DAY + secondsWritten(clock);
-        assert.ok(Math.abs(secondsWritten(elapsed) - expected) < 1 / (2 * scale), `seed ${baseSeed}: ${serial} as ${elapsed} beside ${clock}`);
+        assertElapsedMatchesClock(serial, fraction, `seed ${baseSeed}`);
       });
     });
+  });
+
+  it("counts the day a rounding carries the clock into", () => {
+    const carried = 537061.999994213;
+    assert.equal(rendered(carried, "[h]:mm:ss"), "12889488:00:00");
+    assert.equal(rendered(carried, "h:mm:ss"), "0:00:00");
+    PRECISIONS.forEach((fraction) => assertElapsedMatchesClock(carried, fraction, "seed 533815"));
   });
 
   it("pins the hour main wrote one ahead", () => {
