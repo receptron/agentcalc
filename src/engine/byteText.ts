@@ -64,31 +64,39 @@ const doubleBytes = (): ReadonlySet<string> => (cache.doubleBytes ??= shiftJisDo
 
 const inCjkBlock = (codePoint: number): boolean => CJK_RANGES.some(([first, last]) => codePoint >= first && codePoint <= last);
 
-/** The bytes one character (one code point) counts. */
-export function characterBytes(character: string): number {
+/** Whether one character (one code point) is double-byte. */
+function isDoubleByte(character: string): boolean {
   const codePoint = character.codePointAt(0) ?? 0;
-  if (codePoint < SINGLE_BYTE_LIMIT) return character.length;
-  return inCjkBlock(codePoint) || doubleBytes().has(character) ? DOUBLE_BYTE : character.length;
+  return codePoint >= SINGLE_BYTE_LIMIT && (inCjkBlock(codePoint) || doubleBytes().has(character));
 }
+
+/** The bytes one character (one code point) counts: two for a double-byte one, else as LEN counts it. */
+export const characterBytes = (character: string): number => (isDoubleByte(character) ? DOUBLE_BYTE : character.length);
 
 interface Measured {
   character: string;
   bytes: number;
 }
 
-/** The text's characters, each with the bytes it counts. */
-const measured = (text: string): Measured[] => Array.from(text, (character) => ({ character, bytes: characterBytes(character) }));
+/** The text in the pieces a cut keeps or drops whole: a double-byte character (two bytes), and every
+ *  other UTF-16 unit (one byte), so the rest is cut where LEFT, MID and REPLACE cut it. */
+const measured = (text: string): Measured[] =>
+  Array.from(text).flatMap((character) =>
+    isDoubleByte(character)
+      ? [{ character, bytes: DOUBLE_BYTE }]
+      : Array.from({ length: character.length }, (_, unit) => ({ character: character.charAt(unit), bytes: 1 })),
+  );
 
 export const byteLength = (text: string): number => byteLengthOf(measured(text));
 
 /** The characters that fit in `count` bytes from the start, and the bytes left over inside the next one. */
-function fitting(characters: Measured[], count: number): { kept: string; leftOver: number } {
+function fitting(characters: Measured[], count: number): { kept: string[]; leftOver: number } {
   const fit = characters.reduce(
     (sum, { bytes }) => (sum.open && sum.bytes + bytes <= count ? { bytes: sum.bytes + bytes, taken: sum.taken + 1, open: true } : { ...sum, open: false }),
     { bytes: 0, taken: 0, open: true },
   );
   const kept = characters.slice(0, fit.taken).map(({ character }) => character);
-  return { kept: kept.join(""), leftOver: Math.min(count, byteLengthOf(characters)) - fit.bytes };
+  return { kept, leftOver: Math.min(count, byteLengthOf(characters)) - fit.bytes };
 }
 
 const byteLengthOf = (characters: readonly Measured[]): number => characters.reduce((sum, { bytes }) => sum + bytes, 0);
@@ -96,13 +104,13 @@ const byteLengthOf = (characters: readonly Measured[]): number => characters.red
 /** The first `count` bytes; `count` is a whole number of at least 0. */
 export function leftBytes(text: string, count: number): string {
   const { kept, leftOver } = fitting(measured(text), count);
-  return kept + CUT_FILLER.repeat(leftOver);
+  return kept.join("") + CUT_FILLER.repeat(leftOver);
 }
 
 /** The last `count` bytes; `count` is a whole number of at least 0. */
 export function rightBytes(text: string, count: number): string {
   const { kept, leftOver } = fitting(measured(text).reverse(), count);
-  return CUT_FILLER.repeat(leftOver) + Array.from(kept).reverse().join("");
+  return CUT_FILLER.repeat(leftOver) + kept.reverse().join("");
 }
 
 /** `count` bytes from the 1-based byte `start`; both are whole numbers, `start` at least 1. */

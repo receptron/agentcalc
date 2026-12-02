@@ -42,6 +42,14 @@ describe("a cut through a double-byte character", () => {
       ['=MIDB("熊本市",2,4)', " 本 "],
       ['=REPLACEB("熊本",2,2,"x")', " x "],
     ]));
+
+  it("never falls inside a character that is not double-byte: an emoji is cut where LEFT cuts it", () =>
+    expectAll([
+      ['=LEFTB("😀a",1)=LEFT("😀a",1)', true],
+      ['=MIDB("😀a",2,2)=MID("😀a",2,2)', true],
+      ['=REPLACEB("😀a",1,1,"x")=REPLACE("😀a",1,1,"x")', true],
+      ['=LEFTB("𠮷",1)', " "],
+    ]));
 });
 
 describe("FINDB and SEARCHB", () => {
@@ -109,7 +117,7 @@ describe("PHONETIC", () => {
 });
 
 const baseSeed = Number(process.env.BYTE_TEXT_SEED ?? Date.now() % 1_000_000);
-const SINGLE = ["a", "B", "7", " ", "é", "ｱ", "~"];
+const SINGLE = ["a", "B", "7", " ", "é", "ｱ", "~", "😀"];
 const MIXED = [...SINGLE, "熊", "本", "あ", "Ａ", "○"];
 const textOf = (random: () => number, characters: readonly string[]): string =>
   Array.from({ length: Math.floor(random() * 8) }, () => pick(random, characters)).join("");
