@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { withSheetNamedOnceAtEnds } from "../../src/engine/sheetRangeEnds.ts";
 import { referencedAreas } from "../../src/core/errorOrigins.ts";
+import { formulaParts } from "../../src/core/formulaParts.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -82,6 +83,11 @@ describe("a range with the sheet at both ends, in a workbook", () => {
     assert.equal(answer("=SUM(INDEX(Data!A1:A3,2):DATA!A3)"), 5);
     assert.equal(answer("=SUM(OFFSET(Data!A1,0,0):data!A2)"), 3);
     assert.equal(answer('=SUM(INDIRECT("Data!A2"):DATA!A3)'), 5);
+  });
+
+  it("is a sole reference, not a calculation, among the parts an explanation shows", () => {
+    assert.deepEqual(formulaParts("=SUM(Data!A1:Data!A2)"), []);
+    assert.deepEqual(formulaParts("=SUM(Data!A1:data!A2)/COUNT(Data!A1:Data!A2)"), ["SUM(Data!A1:A2)", "COUNT(Data!A1:A2)"]);
   });
 
   it("is one area in what a formula reads", () => {
