@@ -52,6 +52,8 @@ const locateBytesHandler =
     const start = args.length === 3 ? Math.trunc(numberOf(context, args, 2)) : FIRST_BYTE;
     const index = Number.isFinite(start) && start >= FIRST_BYTE ? indexAtByte(within, start) : null;
     if (index === null) return VALUE_ERROR;
+    // An empty find_text matches at start_num itself, inside a double-byte character too, as FIND's does.
+    if (find === "") return start;
     const position = locateSubstring(find, within, index, { caseInsensitive });
     return isSpreadsheetErrorValue(position) ? position : bytePositionOf(within, position);
   };

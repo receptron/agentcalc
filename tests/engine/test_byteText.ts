@@ -60,6 +60,8 @@ describe("FINDB and SEARCHB", () => {
       ['=SEARCHB("b","熊AB")', 4],
       ['=SEARCHB("?B","熊AB")', 3],
       ['=FINDB("","熊本",5)', 5],
+      ['=FINDB("","熊本",2)', 2],
+      ['=SEARCHB("","熊本",4)', 4],
     ]));
 
   it("refuse a start below 1 or past the end, and no match", () =>
@@ -122,6 +124,13 @@ const MIXED = [...SINGLE, "熊", "本", "あ", "Ａ", "○"];
 const textOf = (random: () => number, characters: readonly string[]): string =>
   Array.from({ length: Math.floor(random() * 8) }, () => pick(random, characters)).join("");
 const countOf = (random: () => number): number => Math.floor(random() * 12);
+
+describe("a long text", () => {
+  it("of the longest a cell holds is searched to its end", () => {
+    assert.equal(valueBelow([["a".repeat(32767)]], '=FINDB("z",A1)'), "#VALUE!");
+    assert.equal(valueBelow([["a".repeat(32766) + "z"]], '=FINDB("z",A1)'), 32767);
+  });
+});
 
 describe(`generated texts (seed ${baseSeed})`, () => {
   it("without double-byte characters, each B function answers as the function without B", () => {

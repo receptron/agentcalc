@@ -130,14 +130,14 @@ export function replaceBytes(text: string, start: number, count: number, replace
 /** The 0-based UTF-16 index of the first character starting at or after the 1-based byte `start`, or
  *  null when `start` is past the end of the text and one past it. */
 export function indexAtByte(text: string, start: number): number | null {
-  const places = measured(text).reduce<{ byte: number; index: number }[]>(
-    (found, { character, bytes }) => {
-      const last = found.at(-1) ?? { byte: 1, index: 0 };
-      return [...found, { byte: last.byte + bytes, index: last.index + character.length }];
-    },
-    [{ byte: 1, index: 0 }],
-  );
-  return places.find(({ byte }) => byte >= start)?.index ?? null;
+  const place = { byte: 1, index: 0 };
+  const reached = measured(text).some(({ character, bytes }) => {
+    if (place.byte >= start) return true;
+    place.byte += bytes;
+    place.index += character.length;
+    return false;
+  });
+  return reached || place.byte >= start ? place.index : null;
 }
 
 /** The 1-based byte position of the 1-based UTF-16 `position` in `text`. */
