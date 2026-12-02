@@ -52,6 +52,12 @@ describe("a value chosen by one value", () => {
     assert.equal(answer("=SUM(IFNA(1/0,5),7)"), "#DIV/0!");
   });
 
+  it("is a call its function refuses for its argument count, answering that refusal as the call does", () => {
+    ["IFERROR(1/0)", "IF(TRUE)", "CHOOSE(1)", "IF(TRUE,1,2,3)", "IFS(TRUE,1,FALSE)"].forEach((call) =>
+      assert.equal(answer(`=SUM(${call})`), answer(`=${call}`), call),
+    );
+  });
+
   it("keeps a chosen reference a reference: its text, logical values and blanks are skipped", () => {
     assert.equal(answer("=SUM(CHOOSE(2,A1:A3,B2))"), 0);
     assert.equal(answer("=COUNT(IF(TRUE,B3,A1:A3),7)"), 1);
@@ -76,7 +82,11 @@ describe("chosenReading", () => {
     return VALUES[text] ?? text;
   };
   const read = (text: string): ChosenReading | null =>
-    chosenReading(text, { evaluate, decidesByArray: (_, call) => call.includes(":") && call.startsWith("IF(A") });
+    chosenReading(text, {
+      evaluate,
+      decidesByArray: (_, call) => call.includes(":") && call.startsWith("IF(A"),
+      takesArgumentCount: (name, count) => count >= 2 && (name !== "IF" || count <= 3),
+    });
 
   it("names the argument chosen, or the value answered", () => {
     assert.deepEqual(read("CHOOSE(2,B1:B3,TRUE)"), { kind: "argument", text: "TRUE" });
@@ -101,6 +111,8 @@ describe("chosenReading", () => {
     assert.equal(read("LET(x,1,x)"), null);
     assert.equal(read("IF(A1:A3>0,1,2)"), null);
     assert.equal(read("IFS(TRUE,1,FALSE)"), null);
+    assert.equal(read("IF(TRUE)"), null);
+    assert.equal(read("IF(TRUE,1,2,3)"), null);
   });
 
   it("lets a failure thrown in IFNA's first argument through, as IFNA does", () => {

@@ -18,19 +18,22 @@ export interface ChoosingSources {
   evaluate: ScalarEvaluate;
   /** Whether an array decides the call (`IF(A1:A3>0,…)`), so it answers element by element. */
   decidesByArray: (name: string, call: string) => boolean;
+  /** Whether the function takes `count` arguments; a call it refuses is left to answer its own error. */
+  takesArgumentCount: (name: string, count: number) => boolean;
 }
 
-/** IFS with an odd number of arguments is refused by IFS itself, so nothing is chosen. */
-const isWellFormed = (name: string, args: string[]): boolean => name !== "IFS" || args.length % 2 === 0;
+/** Whether the function accepts the call's arguments; IFS also refuses an odd number of them. */
+const accepts = (name: string, args: string[], takesArgumentCount: ChoosingSources["takesArgumentCount"]): boolean =>
+  takesArgumentCount(name, args.length) && (name !== "IFS" || args.length % 2 === 0);
 
 /** An argument chosen as written; one written empty answers 0, as the call does (`IF(FALSE,1,)`). */
 const chosenText = (text: string): ChosenReading => (text.trim() === "" ? { kind: "value", value: 0 } : { kind: "argument", text: text.trim() });
 
 /** What `text` is read as, when it is a choosing call that one value decides; null for anything else. */
-export function chosenReading(text: string, { evaluate, decidesByArray }: ChoosingSources): ChosenReading | null {
+export function chosenReading(text: string, { evaluate, decidesByArray, takesArgumentCount }: ChoosingSources): ChosenReading | null {
   const call = callParts(text);
   const outcomeOf = call ? CHOICE_OUTCOMES[call.name] : undefined;
-  if (!call || !outcomeOf || !isWellFormed(call.name, call.args) || decidesByArray(call.name, text)) return null;
+  if (!call || !outcomeOf || !accepts(call.name, call.args, takesArgumentCount) || decidesByArray(call.name, text)) return null;
   const outcome = outcomeOf(call.args, evaluate);
   return "value" in outcome ? { kind: "value", value: outcome.value } : chosenText(call.args[outcome.at] ?? "");
 }
