@@ -9,6 +9,7 @@ import { holdsNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import type { CellValue } from "../types";
 import { overflowSafe } from "./overflowSafe";
+import { pairScaled } from "./pairScale";
 
 /** The numeric pairs two ranges share by position: `ys[i]` and `xs[i]` came from the same row. */
 export interface NumericPairs {
@@ -50,24 +51,33 @@ export const sumOfCrossDeviations = ({ ys, xs }: NumericPairs): number => {
 
 /** Pearson correlation (CORREL). Fewer than two pairs, or a side that never
  *  varies, leaves a zero denominator: `#DIV/0!`. */
-export function correlation(pairs: NumericPairs): number | SpreadsheetError {
-  if (pairs.ys.length < MIN_PAIRS) return DIV_ZERO_ERROR;
-  const denominator = Math.sqrt(sumOfSquaredDeviations(pairs.ys) * sumOfSquaredDeviations(pairs.xs));
-  return denominator === 0 ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / denominator;
-}
+export const correlation = pairScaled(
+  (pairs: NumericPairs): number | SpreadsheetError => {
+    if (pairs.ys.length < MIN_PAIRS) return DIV_ZERO_ERROR;
+    const denominator = Math.sqrt(sumOfSquaredDeviations(pairs.ys) * sumOfSquaredDeviations(pairs.xs));
+    return denominator === 0 ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / denominator;
+  },
+  { yDegree: 0, xDegree: 0 },
+);
 
 /** Least-squares slope of y on x (SLOPE). An x that never varies has no slope: `#DIV/0!`. */
-export function slope(pairs: NumericPairs): number | SpreadsheetError {
-  if (pairs.ys.length < MIN_PAIRS) return DIV_ZERO_ERROR;
-  const xSpread = sumOfSquaredDeviations(pairs.xs);
-  return xSpread === 0 ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / xSpread;
-}
+export const slope = pairScaled(
+  (pairs: NumericPairs): number | SpreadsheetError => {
+    if (pairs.ys.length < MIN_PAIRS) return DIV_ZERO_ERROR;
+    const xSpread = sumOfSquaredDeviations(pairs.xs);
+    return xSpread === 0 ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / xSpread;
+  },
+  { yDegree: 1, xDegree: -1 },
+);
 
 /** Where the least-squares line crosses x = 0 (INTERCEPT). */
-export function intercept(pairs: NumericPairs): number | SpreadsheetError {
-  const fitted = slope(pairs);
-  return typeof fitted === "number" ? mean(pairs.ys) - fitted * mean(pairs.xs) : fitted;
-}
+export const intercept = pairScaled(
+  (pairs: NumericPairs): number | SpreadsheetError => {
+    const fitted = slope(pairs);
+    return typeof fitted === "number" ? mean(pairs.ys) - fitted * mean(pairs.xs) : fitted;
+  },
+  { yDegree: 1, xDegree: 0 },
+);
 
 /** The square of the correlation (RSQ). */
 export function rSquared(pairs: NumericPairs): number | SpreadsheetError {

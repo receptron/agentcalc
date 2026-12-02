@@ -1,6 +1,7 @@
 // A distribution's tail near the largest number is its limit, 0 or 1, where the calculation of z²
-// or of the t distribution's beta overflowed; a t with a large df follows the normal. The generated checks draw z and t from moderate up to
-// the largest number, and scale Z.TEST's data near it. Rerun with TAILS_SEED=<seed>.
+// or of the t distribution's beta overflowed; a t with a large df follows the normal. The generated
+// checks draw z and t from moderate up to the largest number, and scale Z.TEST's data near it and
+// near the smallest number. Rerun with TAILS_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -56,6 +57,17 @@ describe("a tail near the largest number", () => {
     assert.equal(formulaValue("=Z.TEST({1,2,3},-1E308)"), 0);
   });
 
+  it("is Z.TEST's probability for data whose variance underflows, where it was #DIV/0!", () => {
+    assert.equal(formulaValue("=Z.TEST({1E-200,2E-200,3E-200},2E-200)"), 0.5);
+    const tiny = Number(formulaValue("=Z.TEST({1E-200,2E-200,3E-200,7E-200},2.5E-200)"));
+    assert.ok(Math.abs(tiny - Number(formulaValue("=Z.TEST({1,2,3,7},2.5)"))) < NORMAL_TOLERANCE, String(tiny));
+    assert.equal(formulaValue("=Z.TEST({0,1E-320},0)"), formulaValue("=Z.TEST({0,1},0)"));
+    assert.equal(formulaValue("=Z.TEST({1E-200,1E-200},0)"), "#DIV/0!");
+    assert.equal(formulaValue("=Z.TEST({1E-200,2E-200},1)"), 1);
+    assert.equal(formulaValue("=Z.TEST({1E-200,2E-200},-1)"), 0);
+    assert.equal(formulaValue("=Z.TEST({1E-200,2E-200,4E-200},1E-200,1)"), 0.5);
+  });
+
   it("keeps the errors it had", () => {
     assert.equal(formulaValue("=Z.TEST({1E308,1E308},-1E308)"), "#DIV/0!");
     assert.equal(formulaValue("=Z.TEST({5},1)"), "#DIV/0!");
@@ -83,7 +95,7 @@ function expandedUpperTail(t: number, df: number): number {
   const second = (5 * t ** 7 + 16 * t ** 5 + 3 * t ** 3 - 3 * t) / (96 * df * df);
   return normalTail + density * (first + second);
 }
-const SCALES = [1e300, 1e305, 1e307, 1.5e308];
+const SCALES = [1e300, 1e305, 1e307, 1.5e308, 1e-150, 1e-160, 1e-200, 1e-300];
 const SMALL_VALUES = ["-1", "-0.5", "0", "0.25", "0.75", "1"];
 
 /** A magnitude from 10² up to 10³⁰⁸, evenly in its exponent. */
@@ -114,7 +126,7 @@ describe(`tails and scale (seed ${baseSeed})`, () => {
     });
   });
 
-  it("Z.TEST does not change when its data and x are scaled near the largest number", () => {
+  it("Z.TEST does not change when its data and x are scaled near the largest or the smallest number", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CASES }).forEach(() => {
       const values = Array.from({ length: 3 + Math.floor(random() * 4) }, () => Number(pick(random, SMALL_VALUES)));

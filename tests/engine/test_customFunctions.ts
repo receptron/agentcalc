@@ -6,7 +6,7 @@ import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { calculateWith, loadCustomFunctions, asCellValue, decodedResult, type CustomFunctionSet } from "../../src/engine/customFunctions.ts";
-import { checkedSpecs, problemWith, specsOf, type CustomFunctionSpec } from "../../src/engine/customFunctionSpecs.ts";
+import { MAX_BODY_CHARACTERS, checkedSpecs, problemWith, specsOf, type CustomFunctionSpec } from "../../src/engine/customFunctionSpecs.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -59,6 +59,43 @@ describe("problemWith", () => {
       ) ?? "",
       /at most/,
     );
+  });
+});
+
+describe("a body's length", () => {
+  const bodyOf = (length: number): string => `return 1;${" ".repeat(length - "return 1;".length)}`;
+
+  it("is accepted up to the limit and refused one character past it", () => {
+    assert.equal(problemWith(spec("F", [], bodyOf(MAX_BODY_CHARACTERS)), isBuiltIn), null);
+    assert.equal(problemWith(spec("F", [], bodyOf(MAX_BODY_CHARACTERS + 1)), isBuiltIn), `a body is at most ${MAX_BODY_CHARACTERS} characters`);
+  });
+
+  it("counts an emoji as one character, as a reader does", () => {
+    const EMOJI = "\u{1F600}";
+    const comment = (count: number): string => `// ${EMOJI.repeat(count)}\nreturn 1;`;
+    const fitting = comment(MAX_BODY_CHARACTERS - "// \nreturn 1;".length);
+    assert.equal(Array.from(fitting).length, MAX_BODY_CHARACTERS);
+    assert.ok(fitting.length > MAX_BODY_CHARACTERS);
+    assert.equal(problemWith(spec("F", [], fitting), isBuiltIn), null);
+    assert.match(problemWith(spec("F", [], `${fitting}${EMOJI}`), isBuiltIn) ?? "", /at most/);
+  });
+
+  // A body past the limit is refused by its length, before any of it is parsed.
+  it("refuses a body too long to load quickly, before any of it is compiled", async () => {
+    const RUNAWAY_BRANCHES = 50_000;
+    const body = `const r = /${Array.from({ length: RUNAWAY_BRANCHES }, (_, i) => `a${i}`).join("|")}/; return 1;`;
+    const set = await loadCustomFunctions([{ functions: [spec("LONG", [], body), spec("FINE", [], "return 1;")] }]);
+    assert.deepEqual(set.problems, [{ name: "LONG", reason: `a body is at most ${MAX_BODY_CHARACTERS} characters` }]);
+    assert.equal(set.definitions.has("FINE"), true);
+    set.dispose();
+  });
+
+  it("does not hold back the longest body allowed", async () => {
+    const body = `return "${"a|".repeat((MAX_BODY_CHARACTERS - 'return "a";'.length) / 2)}a";`;
+    assert.ok(body.length <= MAX_BODY_CHARACTERS);
+    const set = await loadCustomFunctions([{ functions: [spec("WIDE", [], body)] }]);
+    assert.deepEqual(set.problems, []);
+    set.dispose();
   });
 });
 
@@ -350,12 +387,6 @@ describe("the functions are the workbook's alone", () => {
     set.dispose();
   });
 
-  // A backtracking regular expression is native code, and QuickJS checks for an interrupt inside it too.
-  it("stops a runaway regular expression a body runs while it loads, however long its text", async () => {
-    const RUNAWAY_LENGTH = 200;
-    await assertOnlyBodyRejected("REGEX", `}); /^(a+)+$/.test("${"a".repeat(RUNAWAY_LENGTH)}b"); (function () {`);
-  });
-
   // Loading is bounded by the work done, not the clock: a slow machine must not lose a sound function.
   it("loads every sound function however slowly the clock says loading went", async () => {
     const SLOW_STEP_MS = 1000;
@@ -374,5 +405,58 @@ describe("the functions are the workbook's alone", () => {
   it("does not load QuickJS for a workbook without functions", async () => {
     const set = await loadCustomFunctions([{ name: "S" }]);
     assert.equal(set.definitions.size, 0);
+  });
+});
+
+// Compiling a pattern is native work no deadline stops, so a workbook function has no regular expressions.
+describe("regular expressions in a workbook function", () => {
+  const NO_REGEX =
+    "does not compile: it uses a regular expression, which a workbook function cannot (use REGEXTEST, REGEXEXTRACT or REGEXREPLACE in a formula)";
+  const COMPILES_IN_A_LOOP = 400;
+  const BODIES: CustomFunctionSpec[] = [
+    spec("BUILT", [], "return new RegExp('a').test('a');"),
+    spec("BY.MATCH", [], "return 'abc'.match('b') ? 1 : 0;"),
+    spec("BY.SEARCH", [], "return 'abc'.search('b');"),
+    spec("BY.MATCH.ALL", [], "return [...'abc'.matchAll('b')].length;"),
+    spec("BY.FUNCTION", [], "return Function('return /a/')().test('a');"),
+    spec("BY.EVAL", [], "return (0, eval)('/a/').test('a');"),
+    spec(
+      "MANY",
+      [],
+      `const p = Array.from({ length: 3000 }, (_, i) => 'a' + i).join('|'); for (let i = 0; i < ${COMPILES_IN_A_LOOP}; i++) new RegExp(p + i); return 1;`,
+    ),
+    spec("PLAIN.TEXT", ["s"], "return s.split(',').map((part) => part.replace('X', '-').replaceAll('Y', '+')).join('|') + s.indexOf('b') + s.includes('b');"),
+  ];
+
+  it("names the cause when a body holds a literal, and keeps the other functions", async () => {
+    const set = await loadCustomFunctions([{ functions: [spec("LITERAL", ["s"], "return /^a+$/.test(s);"), spec("FINE", [], "return 1;")] }]);
+    assert.deepEqual(set.problems, [{ name: "LITERAL", reason: NO_REGEX }]);
+    assert.equal(set.definitions.has("FINE"), true);
+    set.dispose();
+  });
+
+  it("names the cause for a literal in code a body runs while it loads", async () => {
+    const set = await loadCustomFunctions([{ functions: [spec("ESCAPE", [], `}); /^(a+)+$/.test("${"a".repeat(COMPILES_IN_A_LOOP)}b"); (function () {`)] }]);
+    assert.deepEqual(set.problems, [{ name: "ESCAPE", reason: NO_REGEX }]);
+    set.dispose();
+  });
+
+  it("fails a call that builds a pattern, however it gets there, and leaves plain text methods working", async () => {
+    const set = await loadCustomFunctions([{ functions: BODIES }]);
+    assert.deepEqual(set.problems, []);
+    const formulas = BODIES.map((body) => ({ v: body.params.length === 0 ? `=${body.name}()` : `=${body.name}("aXb,cYd")` }));
+    const out = calculateWith(set, () => new SpreadsheetEngine().calculate({ name: "S", data: [formulas] })).data;
+    const answers = BODIES.map((_, column) => cellAt(out, 0, column));
+    const failed = BODIES.slice(0, -1).map(() => "#VALUE!");
+    assert.deepEqual(answers, [...failed, "a-b|c+d2true"]);
+    set.dispose();
+  });
+
+  it("leaves the spreadsheet's own REGEX functions to formulas, beside a workbook function", async () => {
+    const set = await loadCustomFunctions([{ functions: [spec("ONE", [], "return 1;")] }]);
+    const sheet: SheetData = { name: "S", data: [[{ v: '=REGEXTEST("abc","^a")' }, { v: "=ONE()" }]] };
+    const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet)).data;
+    assert.deepEqual([cellAt(out, 0, 0), cellAt(out, 0, 1)], [true, 1]);
+    set.dispose();
   });
 });
