@@ -5,7 +5,7 @@
  */
 
 import { stripOuterParens } from "./condition";
-import { parseFunctionArgs } from "./expressionText";
+import { parseFunctionArgs, renderOperand } from "./expressionText";
 import { isValidName, parseLambda, substituteNames, type Binding } from "./nameBinding";
 import { chooseOutcome, ifOutcome, ifsOutcome, switchOutcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
@@ -30,15 +30,17 @@ export function callParts(text: string): { name: string; args: string[] } | null
   return { name: (match[1] ?? "").toUpperCase(), args: parseFunctionArgs(call.slice(open + 1, -1)) };
 }
 
-/** A number or logical value written as a formula reads it; null for anything else (text, an error, a table). */
+/** A number, logical value or text written as a formula reads it, text as the engine's own literal;
+ *  null for anything else (an error, a table). */
 function writtenValue(value: FormulaValue): string | null {
   if (typeof value === "number") return Number.isFinite(value) ? `(${String(value)})` : null;
+  if (typeof value === "string") return renderOperand(value);
   return typeof value === "boolean" ? (value ? "TRUE" : "FALSE") : null;
 }
 
 /** What a LET name stands for while its calculation is read, or null when it cannot be written: a
  *  LAMBDA, inlined where called; a reference or union as written; any other value evaluated once and
- *  written as its number or logical value, so `LET(x,RAND(),x=x)` reads one draw, as LET does. */
+ *  written as its number, logical value or text, so `LET(x,RAND(),x=x)` reads one draw, as LET does. */
 function bindingOf(name: string, written: string, evaluate: Evaluate): Binding | null {
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };

@@ -99,6 +99,16 @@ describe("a union a call answers", () => {
     assert.equal(valueBelow(ROWS, '=SUM(CHOOSE("2",A1,(A1,B1)))'), 11);
     assert.equal(valueBelow(ROWS, "=SUM(CHOOSE(TRUE,(A1,B1)))"), 11);
     assert.equal(valueBelow(ROWS, '=COUNT(CHOOSE(A2&"",(A1,B1),(A2,B2)))'), 2);
+  });
+
+  it("through a LET name bound to text, as with the text written in place", () => {
+    assert.equal(valueBelow(ROWS, '=SUM(LET(i,"1",CHOOSE(i,(A1,B1),A2)))'), 11);
+    assert.equal(valueBelow(ROWS, '=SUM(LET(i,"a",SWITCH(i,"a",(A1,B1),A2)))'), 11);
+    assert.equal(valueBelow(ROWS, '=SUM(LET(i,"a""b",SWITCH(i,"a""b",(A1,B1),A2)))'), 11);
+    assert.equal(valueBelow(ROWS, '=SUM(LET(i,"a,b",IF(i="a,b",(A1,B1),A2)))'), 11);
+    assert.equal(valueBelow(ROWS, '=SUM(LET(i,"x\\y",IF(i="x\\y",(A1,B1),A2)))'), 11);
+    assert.equal(valueBelow(ROWS, '=SUM(LET(i,"a"&CHAR(10)&"b",IF(LEN(i)=3,(A1,B1),A2)))'), 11);
+    assert.equal(valueBelow(ROWS, '=SUM(LET(i,"i",IF(i="i",(A1,B1),A2)))'), 11);
     assert.equal(valueBelow(ROWS, "=SUM(LET(x,(A1,B1),y,(A2,B2),IF(A1=1,y,x)))"), 22);
     assert.equal(valueBelow(ROWS, "=SUM(IFS(FALSE,(A1,B1),TRUE,(A2,B2)))"), 22);
     assert.equal(valueBelow(ROWS, "=SUM(SWITCH(2,1,(A1,B1),2,(A2,B2)))"), 22);
