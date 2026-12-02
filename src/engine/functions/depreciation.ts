@@ -5,26 +5,32 @@
  */
 
 import { decliningBalance, doubleDecliningBalance, effectiveRate, nominalRate, straightLine, sumOfYearsDigits } from "../depreciation";
-import { functionRegistry, type FunctionHandler, type FunctionDefinition } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler, type FunctionDefinition } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { numberArg } from "./distribution-args";
 
 type Rule = (values: number[]) => number | SpreadsheetError;
 
+/** `required` numbers and optional ones with `defaults`, or the first error among them. */
+export function numbersWithDefaults(args: string[], context: FunctionContext, required: number, defaults: number[]): number[] | SpreadsheetError {
+  const read = (index: number, fallback: number | undefined) => {
+    if (fallback !== undefined && index >= args.length) return fallback;
+    return (args[index]?.trim() ?? "") === "" ? 0 : numberArg(args, context, index);
+  };
+  const values = [
+    ...Array.from({ length: required }, (_, index) => read(index, undefined)),
+    ...defaults.map((fallback, offset) => read(required + offset, fallback)),
+  ];
+  const error = values.find(isSpreadsheetErrorValue);
+  return error ?? values.filter((value): value is number => typeof value === "number");
+}
+
 /** A handler over `required` numbers and optional ones with `defaults`. */
 const numbersThen =
   (required: number, defaults: number[], rule: Rule): FunctionHandler =>
   (args, context) => {
-    const read = (index: number, fallback: number | undefined) => {
-      if (fallback !== undefined && index >= args.length) return fallback;
-      return (args[index]?.trim() ?? "") === "" ? 0 : numberArg(args, context, index);
-    };
-    const values = [
-      ...Array.from({ length: required }, (_, index) => read(index, undefined)),
-      ...defaults.map((fallback, offset) => read(required + offset, fallback)),
-    ];
-    const error = values.find(isSpreadsheetErrorValue);
-    return error ?? rule(values.filter((value): value is number => typeof value === "number"));
+    const values = numbersWithDefaults(args, context, required, defaults);
+    return isSpreadsheetErrorValue(values) ? values : rule(values);
   };
 
 const MONTHS_PER_YEAR = 12;
