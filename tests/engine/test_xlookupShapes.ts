@@ -34,6 +34,11 @@ describe("xlookupShapeError", () => {
     assert.equal(xlookupShapeError({ rows: 2, cols: 2 }, { rows: 2, cols: 2 }), VALUE_ERROR);
   });
 
+  it("is #VALUE! for an array with no one shape", () => {
+    assert.equal(xlookupShapeError(null, { rows: 2, cols: 1 }), VALUE_ERROR);
+    assert.equal(xlookupShapeError({ rows: 2, cols: 1 }, null), VALUE_ERROR);
+  });
+
   it("lets any return array through for a single-cell lookup array", () => {
     [
       { rows: 1, cols: 1 },
@@ -59,6 +64,11 @@ describe("XLOOKUP over arrays that do not fit", () => {
     assert.equal(valueBelow(COLUMN, "=XLOOKUP(3,{1,3,5},{10,30})"), "#VALUE!");
     assert.equal(valueBelow(COLUMN, "=XLOOKUP(5,A1:A5,SEQUENCE(4))"), "#VALUE!");
     assert.equal(valueBelow(COLUMN, "=XLOOKUP(5,A1:A5,7)"), "#VALUE!");
+  });
+
+  it("is #VALUE! for a union of references in either place", () => {
+    assert.equal(valueBelow(COLUMN, "=XLOOKUP(3,(A1:A2,A3),B1:B2)"), "#VALUE!");
+    assert.equal(valueBelow(COLUMN, "=XLOOKUP(3,A1:A2,(B1,B2))"), "#VALUE!");
   });
 
   it("is #VALUE! for a lookup range of several rows and columns", () => {

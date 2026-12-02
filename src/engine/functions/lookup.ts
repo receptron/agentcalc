@@ -228,8 +228,10 @@ function xlookupMatchIndex(lookupValue: CellValue, lookupArray: CellValue[], mat
   return matchIdx;
 }
 
-/** An array argument's rows and columns: a range's, or the table a formula answers; one value is 1 by 1. */
-function arrayShape(arg: string, context: FunctionContext): ArrayShape {
+/** An array argument's rows and columns: a range's, or the table a formula answers; one value is 1 by 1.
+ *  A union of references has no one shape (null). */
+function arrayShape(arg: string, context: FunctionContext): ArrayShape | null {
+  if (isUnion(arg)) return null;
   const table = lookupTable(arg, context);
   if (!table) return { rows: 1, cols: 1 };
   const { startRow, endRow, startCol, endCol } = table.bounds;
