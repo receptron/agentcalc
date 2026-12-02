@@ -4,8 +4,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { withoutExtraSpaces } from "../../src/engine/functions/text-characters-math.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
+
+const NBSP = "\u00a0";
 
 describe("TRIM", () => {
   it("drops spaces at the ends and keeps one of each run inside", () => {
@@ -23,6 +25,21 @@ describe("TRIM", () => {
   it("keeps line breaks as they are, two in a row included", () => {
     assert.equal(formulaValue('=LEN(TRIM("a"&CHAR(10)&CHAR(10)&"b"))'), 4);
     assert.equal(formulaValue('=CODE(MID(TRIM("a"&CHAR(10)&"b"),2,1))'), 10);
+  });
+
+  it("reads a number, a logical value, an empty cell and an error as before", () => {
+    assert.equal(formulaValue("=TRIM(-1.5)"), "-1.5");
+    assert.equal(formulaValue("=TRIM(TRUE)"), "TRUE");
+    assert.equal(formulaValue('=TRIM(B1)&"|"'), "|");
+    assert.equal(formulaValue("=TRIM(1/0)"), "#DIV/0!");
+  });
+
+  it("keeps characters outside the basic plane whole", () => {
+    assert.equal(formulaValue('=TRIM(" \u{1F600}  \u{1F600} ")'), "\u{1F600} \u{1F600}");
+  });
+
+  it("answers each element of a range", () => {
+    assert.deepEqual(spilledBeside("=TRIM(A1:A2)", [[" a  b "], [`${NBSP}c `]]), [["a b"], [`${NBSP}c`]]);
   });
 
   it("drops spaces beside other whitespace, and keeps the whitespace", () => {
