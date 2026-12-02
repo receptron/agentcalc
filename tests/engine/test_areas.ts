@@ -51,7 +51,7 @@ describe("AREAS", () => {
 
   it("is the argument's error, or #VALUE! for one that is no reference", () => {
     assert.equal(formulaValue("=AREAS(1/0)"), "#DIV/0!");
-    ["=AREAS(1)", '=AREAS("A1")', "=AREAS((A1,1))", "=AREAS(SUM(A1))"].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
+    ["=AREAS(1)", '=AREAS("A1")', "=AREAS((B2,1))", "=AREAS(SUM(B2))"].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
   });
 });
 
