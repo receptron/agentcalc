@@ -48,6 +48,8 @@ export interface FunctionContext {
   currentSheet?: string | undefined;
   /** The formula a referenced cell holds, as written (with its `=`), or null for a value or a blank. */
   cellFormula?: ((ref: string) => string | null) | undefined;
+  /** The number format a referenced cell is written with, or null for none (CELL). */
+  cellFormat?: ((ref: string) => string | null) | undefined;
   /** The workbook's sheets, in order (SHEET, SHEETS). */
   sheetNames?: readonly string[] | undefined;
 }

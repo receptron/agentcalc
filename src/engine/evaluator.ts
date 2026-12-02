@@ -397,6 +397,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           currentCell: context.currentCell,
           currentSheet: context.currentSheet,
           cellFormula: context.cellFormula,
+          cellFormat: context.cellFormat,
           sheetNames: context.sheetNames,
         }),
       );
