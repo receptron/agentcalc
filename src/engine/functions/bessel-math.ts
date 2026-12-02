@@ -329,7 +329,8 @@ function scaledK(n: number, x: number, start: { k0: number; k1: number }): Scale
 /** BESSELK: K_n(x) for x > 0 and n ≥ 0: e^x K_n(x) climbed upward, then times e^(−x). */
 export function besselK(x: number, n: number): BesselValue {
   if (n > MAX_STEPS) return null;
-  const scaled = scaledK(n, x, x <= K_SERIES_UP_TO ? seriesK01(x) : fractionK01(x));
   const decay = scaledExpOfNegative(x);
+  if (decay.mantissa === 0) return 0;
+  const scaled = scaledK(n, x, x <= K_SERIES_UP_TO ? seriesK01(x) : fractionK01(x));
   return plainValue({ mantissa: scaled.mantissa * decay.mantissa, exponent: scaled.exponent + decay.exponent });
 }

@@ -45,11 +45,15 @@ export function normalised(scaled: ScaledNumber): ScaledNumber {
 /** The scaled number as a plain one. */
 export const plainValue = (scaled: ScaledNumber): number => timesPowerOfTwo(scaled.mantissa, scaled.exponent);
 
+// q·LN2_HIGH is exact while q is below 2^21. Past that e^(−x) is below 2^(−2^21), which no
+// mantissa a caller carries brings back into the number range, so it is 0.
+const EXACT_STEPS_BELOW = 2 ** 21;
+
 /** e^(−x) for x ≥ 0 as a scaled number: x = q·ln 2 + r with ln 2 split in two (as fdlibm does), so
- *  q·ln 2 is formed exactly (for q below 2^21; past that e^(−x) underflows whatever multiplies it
- *  here) and e^(−x) = 2^(−q)·e^(−r) never underflows on the way. */
+ *  q·ln 2 is formed exactly and e^(−x) = 2^(−q)·e^(−r) never underflows on the way. */
 export function scaledExpOfNegative(x: number): ScaledNumber {
   const q = Math.round(x / Math.LN2);
+  if (!(q < EXACT_STEPS_BELOW)) return { mantissa: 0, exponent: 0 };
   const r = x - q * LN2_HIGH - q * LN2_LOW;
   return { mantissa: Math.exp(-r), exponent: -q };
 }

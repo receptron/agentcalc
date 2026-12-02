@@ -109,7 +109,23 @@ describe("Bessel functions", () => {
   });
 
   it("never answer #ERROR! however large or small x and n", () => {
-    const XS = ["1E-320", "-1E-320", "1E-308", "1E-300", "1", "-1", "700", "-745", "1E+15", "-1E+15", "1.7E+308", "-1.7E+308"];
+    const XS = [
+      "1E-320",
+      "-1E-320",
+      "1E-308",
+      "1E-300",
+      "1",
+      "-1",
+      "700",
+      "-745",
+      "1E+7",
+      "1E+15",
+      "-1E+15",
+      "1.7E+308",
+      "-1.7E+308",
+      "1.7976931348623157E+308",
+      "-1.7976931348623157E+308",
+    ];
     const NS = ["0", "1", "2", "50", "1E+5", "3E+5"];
     ["BESSELI", "BESSELJ", "BESSELK", "BESSELY"].forEach((name) =>
       XS.forEach((x) =>
@@ -119,6 +135,7 @@ describe("Bessel functions", () => {
         }),
       ),
     );
+    assert.equal(formulaValue("=BESSELK(1.7976931348623157E+308,0)"), 0);
     assert.equal(formulaValue("=BESSELI(1E-308,1)"), 5e-309);
     assert.equal(formulaValue("=BESSELK(1E-308,1)"), 1e308);
     closeRelative(Number(formulaValue("=BESSELY(1E-308,1)")), -6.366197723675814e307, REFERENCE_ULPS, "Y1(1e-308)");
