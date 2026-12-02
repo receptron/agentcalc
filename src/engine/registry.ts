@@ -394,7 +394,7 @@ const DECIDING_ARGUMENTS: Readonly<Record<string, (argCount: number) => readonly
 export const answersChosenArgument = (name: string): boolean => Object.hasOwn(DECIDING_ARGUMENTS, name.toUpperCase());
 
 /** The places of a choosing function's deciding arguments, for a call with `argCount` arguments. */
-export const decidingArgumentPlaces = (name: string, argCount: number): readonly number[] => DECIDING_ARGUMENTS[name.toUpperCase()]?.(argCount) ?? [];
+const decidingArgumentPlaces = (name: string, argCount: number): readonly number[] => DECIDING_ARGUMENTS[name.toUpperCase()]?.(argCount) ?? [];
 
 /** The places of the arguments that decide which argument a choosing function's `call` answers. */
 function decidingPlaces(name: string, call: string): readonly number[] {

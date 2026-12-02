@@ -73,6 +73,13 @@ describe("a deciding argument that is a call", () => {
     assert.equal(answer("=SUM(IF(CHOOSE(2,A1:A3,TRUE),TRUE,B1:B3))"), 1);
   });
 
+  it("is never evaluated where the call would not reach it: a later IFS condition or SWITCH case", () => {
+    // RAND draws from a sequence the engine restarts each calculation, so an extra draw shows.
+    const firstDraw = answer("=SUM(RAND())");
+    assert.equal(answer("=SUM(SWITCH(1,1,RAND(),IF(FALSE,B1:B3,RAND()),999))"), firstDraw);
+    assert.equal(answer("=SUM(IFS(TRUE,RAND(),IF(FALSE,B1:B3,RAND()),999))"), firstDraw);
+  });
+
   it("decides by an array when the call answers a table", () => {
     assert.equal(answer("=SUM(IFERROR(IF(TRUE,B1:B3,5),7))"), 10);
     assert.equal(answer("=SUM(IF(IF(TRUE,A1:A3,1)>0,5,1))"), 11);
@@ -98,7 +105,8 @@ describe("chosenReading", () => {
   const read = (text: string): ChosenReading | null =>
     chosenReading(text, {
       placed: (args) => ({ read: (at) => evaluate(args[at] ?? ""), answersTable: () => false }),
-      decidesByArray: (_, call) => call.includes(":") && call.startsWith("IF(A"),
+      decidingKind: (_, call) => (call.includes(":") && call.startsWith("IF(A") ? "array" : "values"),
+      mayAnswerTable: () => false,
       takesArgumentCount: (name, count) => count >= 2 && (name !== "IF" || count <= 3),
     });
 

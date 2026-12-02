@@ -5,9 +5,9 @@
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
-import { chosenReading, type ChosenReading, type PlacedArguments } from "../chosenReading";
+import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { takesArgumentCount as takesCount } from "../functionArity";
-import { answersTable, decidingArgumentPlaces, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
+import { answersTable, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
 import type { FormulaValue } from "../types";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
@@ -42,13 +42,12 @@ export function placedArguments(args: string[], evaluate: (text: string) => Form
   };
 }
 
-/** Whether an array decides the call: one written in a deciding argument (a range, an array constant),
- *  or a call there that may answer a table and does (`IF(FALSE,B1:B3,TRUE)` answers one value). */
-function decidesByArray(name: string, call: string, written: string[], placed: PlacedArguments): boolean {
+/** What a call's deciding arguments are written with: a range or an array constant, calls that may
+ *  answer a table (`IF(FALSE,B1:B3,TRUE)` answers one value), or neither. */
+function decidingKind(name: string, call: string): DecidingKind {
   const operands = decidingOperands(name, call);
-  if (operands.length === 0) return false;
-  if (operands.some(({ kind }) => kind !== "call")) return true;
-  return decidingArgumentPlaces(name, written.length).some((at) => answersTable(written[at] ?? "") && placed.answersTable(at));
+  if (operands.length === 0) return "values";
+  return operands.some(({ kind }) => kind !== "call") ? "array" : "calls";
 }
 
 const takesArgumentCount = (name: string, count: number): boolean => {
@@ -59,5 +58,5 @@ const takesArgumentCount = (name: string, count: number): boolean => {
 /** What `arg` is read as, when it is a choosing call one value decides (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
 export function chosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const evaluate = context.evaluateValue ?? context.evaluateFormula;
-  return chosenReading(arg, { placed: (args) => placedArguments(args, evaluate), decidesByArray, takesArgumentCount });
+  return chosenReading(arg, { placed: (args) => placedArguments(args, evaluate), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
 }

@@ -46,12 +46,12 @@ export function chooseOutcome(args: string[], read: ReadArgument): Outcome {
 
 /** SWITCH's result for the first case from `pairs` equal to `value`, an error met among the case
  *  values, or undefined when none matches. Case values after the matching one are not evaluated. */
-function matchedCase(args: string[], read: ReadArgument, value: CellValue, pairs: SwitchCases["pairs"]): Outcome | undefined {
+function matchedCase(read: ReadArgument, value: CellValue, pairs: SwitchCases["pairs"]): Outcome | undefined {
   const [first, ...rest] = pairs;
   if (!first) return undefined;
   const candidate = read(first.valueAt);
   if (isSpreadsheetErrorValue(candidate)) return { value: candidate };
-  return isSwitchMatch(value, candidate) ? { at: first.resultAt } : matchedCase(args, read, value, rest);
+  return isSwitchMatch(value, candidate) ? { at: first.resultAt } : matchedCase(read, value, rest);
 }
 
 /** SWITCH: the result of the first case equal to its expression, else its default, else #N/A. */
@@ -59,7 +59,7 @@ export function switchOutcome(args: string[], read: ReadArgument): Outcome {
   const value = read(0);
   if (isSpreadsheetErrorValue(value)) return { value };
   const { pairs, defaultAt } = switchCases(args.length);
-  return matchedCase(args, read, value, pairs) ?? (defaultAt === undefined ? { value: NA_ERROR } : { at: defaultAt });
+  return matchedCase(read, value, pairs) ?? (defaultAt === undefined ? { value: NA_ERROR } : { at: defaultAt });
 }
 
 const FALLBACK: Outcome = { at: 1 };

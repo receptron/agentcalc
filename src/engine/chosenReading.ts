@@ -6,7 +6,7 @@
  * evaluation and the test for an array deciding are injected.
  */
 
-import { CHOICE_OUTCOMES, type ReadArgument } from "./choiceOutcome";
+import { CHOICE_OUTCOMES, type Outcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import type { CellValue } from "./types";
 import { callParts } from "./unionCalls";
 
@@ -20,11 +20,16 @@ export interface PlacedArguments {
   answersTable: (at: number) => boolean;
 }
 
+/** What the deciding arguments of a call are written with: an array (a range, an array constant), so
+ *  it answers element by element; calls that may answer a table; or neither. */
+export type DecidingKind = "array" | "calls" | "values";
+
 export interface ChoosingSources {
   /** The call's arguments, read by place. */
   placed: (args: string[]) => PlacedArguments;
-  /** Whether an array decides the call (`IF(A1:A3>0,…)`), so it answers element by element. */
-  decidesByArray: (name: string, call: string, written: string[], placed: PlacedArguments) => boolean;
+  decidingKind: (name: string, call: string) => DecidingKind;
+  /** Whether an argument's text may answer a table (a call that can, an expression over one). */
+  mayAnswerTable: (text: string) => boolean;
   /** Whether the function takes `count` arguments; a call it refuses is left to answer its own error. */
   takesArgumentCount: (name: string, count: number) => boolean;
 }
@@ -36,13 +41,51 @@ const accepts = (name: string, args: string[], takesArgumentCount: ChoosingSourc
 /** An argument chosen as written; one written empty answers 0, as the call does (`IF(FALSE,1,)`). */
 const chosenText = (text: string): ChosenReading => (text.trim() === "" ? { kind: "value", value: 0 } : { kind: "argument", text: text.trim() });
 
+/** Thrown while deciding when a deciding argument answers a table: the call answers element by element. */
+class DecidedByArray extends Error {}
+
+/** The reader the decision uses. With deciding calls that may answer a table, each is tested as it is
+ *  read, so an argument the call never reaches (a later IFS condition) is never evaluated. */
+function decidingReader(kind: DecidingKind, written: string[], placed: PlacedArguments, mayAnswerTable: (text: string) => boolean): ReadArgument {
+  if (kind === "values") return placed.read;
+  return (at) => {
+    if (mayAnswerTable(written[at] ?? "") && placed.answersTable(at)) throw new DecidedByArray();
+    return placed.read(at);
+  };
+}
+
+/** Whether the first deciding argument, which every choosing function reads first, answers a table. It
+ *  is tested before deciding because IFERROR catches what it reads; a failure it throws is left for the
+ *  decision to meet. */
+function firstAnswersTable(read: ReadArgument): boolean {
+  try {
+    read(0);
+    return false;
+  } catch (thrown) {
+    return thrown instanceof DecidedByArray;
+  }
+}
+
+/** The outcome, or null when a deciding argument answers a table. */
+function decided(outcomeOf: OutcomeOf, written: string[], read: ReadArgument, kind: DecidingKind): Outcome | null {
+  if (kind === "calls" && firstAnswersTable(read)) return null;
+  try {
+    return outcomeOf(written, read);
+  } catch (thrown) {
+    if (thrown instanceof DecidedByArray) return null;
+    throw thrown;
+  }
+}
+
 /** What `text` is read as, when it is a choosing call that one value decides; null for anything else. */
-export function chosenReading(text: string, { placed, decidesByArray, takesArgumentCount }: ChoosingSources): ChosenReading | null {
+export function chosenReading(text: string, sources: ChoosingSources): ChosenReading | null {
   const call = callParts(text);
   const outcomeOf = call ? CHOICE_OUTCOMES[call.name] : undefined;
-  if (!call || !outcomeOf || !accepts(call.name, call.args, takesArgumentCount)) return null;
-  const args = placed(call.args);
-  if (decidesByArray(call.name, text, call.args, args)) return null;
-  const outcome = outcomeOf(call.args, args.read);
+  if (!call || !outcomeOf || !accepts(call.name, call.args, sources.takesArgumentCount)) return null;
+  const kind = sources.decidingKind(call.name, text);
+  if (kind === "array") return null;
+  const read = decidingReader(kind, call.args, sources.placed(call.args), sources.mayAnswerTable);
+  const outcome = decided(outcomeOf, call.args, read, kind);
+  if (outcome === null) return null;
   return "value" in outcome ? { kind: "value", value: outcome.value } : chosenText(call.args[outcome.at] ?? "");
 }
