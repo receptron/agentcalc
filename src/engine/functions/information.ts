@@ -28,7 +28,8 @@ import {
 
 const CATEGORY = "Information";
 
-const evaluated = (arg: string, context: FunctionContext): FormulaValue => {
+/** An argument's value, a table included, a failed calculation as its error value. */
+export const caughtValue = (arg: string, context: FunctionContext): FormulaValue => {
   try {
     return context.evaluateValue ? context.evaluateValue(arg) : context.evaluateFormula(arg);
   } catch (failure) {
@@ -41,7 +42,7 @@ const evaluated = (arg: string, context: FunctionContext): FormulaValue => {
 function inspectedArg(args: string[], context: FunctionContext): InspectedValue {
   const arg = requiredArg(context, args, 0).trim();
   if (context.isBlankReference?.(arg) === true) return { kind: "blank" };
-  const value = evaluated(arg, context);
+  const value = caughtValue(arg, context);
   if (!isCellArray(value)) return { kind: "value", value };
   const [only] = value.length === 1 && value[0]?.length === 1 ? value[0] : [];
   return only === undefined ? { kind: "table" } : { kind: "value", value: only };

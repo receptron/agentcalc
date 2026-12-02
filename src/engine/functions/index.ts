@@ -55,6 +55,8 @@ import "./engineering";
 import "./bessel";
 import "./complex";
 import "./database";
+import "./workbook-info";
+import "./value-text";
 import "./series-sum";
 import "./aliases";
 import "./compat-statistics";

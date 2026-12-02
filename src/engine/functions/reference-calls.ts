@@ -51,7 +51,7 @@ functionRegistry.register({
 const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT)\s*\((.*)\)\s*$/is;
 
 /** The reference an OFFSET or INDIRECT argument names, where it is one left unresolved (inside an IF). */
-function namedReference(arg: string, context: FunctionContext): string {
+export function namedReference(arg: string, context: FunctionContext): string {
   const [, name, argumentText] = REFERENCE_CALL.exec(arg) ?? [];
   return name !== undefined && argumentText !== undefined ? resolvedCall(name, argumentText, context) : arg;
 }

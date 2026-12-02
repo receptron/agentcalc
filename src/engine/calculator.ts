@@ -145,6 +145,12 @@ function calculatedWithLoops(
   return { ...calculated, circularLoops: loops };
 }
 
+/** The workbook's sheet names in order (SHEET, SHEETS); the sheet itself is one of them even when no others are given. */
+function orderedSheetNames(sheet: SheetData, allSheets: SheetData[] | undefined): string[] {
+  const names = (allSheets ?? []).map((each) => each.name);
+  return names.includes(sheet.name) ? names : [...names, sheet.name];
+}
+
 /** Open `sheet` in `opened`: everything a cell of it needs to be calculated, nothing calculated yet.
  *  `finish` walks every cell and formats it — what calculating the sheet itself means; a sheet opened
  *  only because another one reads it is never finished, just read. */
@@ -171,6 +177,7 @@ function openSheet(
 
   const data = processedData;
   const sheetName = sheet.name;
+  const sheetNames = orderedSheetNames(sheet, allSheets);
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
@@ -462,6 +469,7 @@ function openSheet(
       currentCell: cellsBeingCalculated.at(-1),
       currentSheet: sheetName,
       cellFormula,
+      sheetNames,
       boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     });
   const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
