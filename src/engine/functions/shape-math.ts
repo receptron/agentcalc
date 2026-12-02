@@ -5,13 +5,14 @@
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { overflowSafe } from "./overflowSafe";
+import { sampleMean } from "./sampleMean";
 
 type Result = number | SpreadsheetError;
 
 const MIN_FOR_SKEW = 3;
 const MIN_FOR_KURT = 4;
 
-const mean = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+const mean = sampleMean;
 
 /** Σ ((x − mean) / s)^power with s the sample standard deviation, or null when s is 0. An s that
  *  overflowed would make every z 0, so the sum is NaN then, and overflowSafe recalculates. */

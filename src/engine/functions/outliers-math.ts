@@ -7,6 +7,7 @@
 import { DIV_ZERO_ERROR, NUM_ERROR, finiteOrNum, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { percentileInclusive } from "./analysis-math";
+import { sampleMean } from "./sampleMean";
 
 const LOWER_QUARTILE = 0.25;
 const UPPER_QUARTILE = 0.75;
@@ -14,7 +15,7 @@ export const IQR_FENCE = 1.5;
 export const ZSCORE_LIMIT = 3;
 export type OutlierMethod = "iqr" | "zscore";
 
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+const mean = sampleMean;
 
 /** Each value's distance from the mean in sample standard deviations; #DIV/0! for every point when
  *  there are fewer than two values or they are all equal (pandas writes NaN), and #NUM! when the mean

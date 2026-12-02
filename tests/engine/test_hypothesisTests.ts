@@ -241,27 +241,51 @@ const sample = (random: Random, count: number, spread: number, shift = 0): numbe
   Array.from({ length: count }, () => Math.round((random() * spread + shift) * 100) / 100);
 const columnRange = (letter: string, length: number): string => `${letter}1:${letter}${length}`;
 
+// A share of the generated samples have every value equal, so the no-spread rule is exercised on every run.
+const FLAT_SAMPLE_SHARE = 0.15;
+const hasNoSpread = (values: number[]): boolean => values.every((value) => value === values[0]);
+const flattenedSometimes = (random: Random, values: number[]): number[] => (random() < FLAT_SAMPLE_SHARE ? values.map(() => values[0] ?? 0) : values);
+const sameAnswer = (actual: unknown, expected: unknown, tolerance: number): boolean =>
+  typeof expected === "number" ? isClose(actual, expected, tolerance) : actual === expected;
+
+const TWO_SAMPLE_FORMULAS = (a: string, b: string): string[] => [
+  `=ANOVA.TEST(${a},${b})`,
+  `=T.TEST(${a},${b},2,2)`,
+  ...["F.TEST", "MANNWHITNEY.TEST", "KS.TEST"].flatMap((name) => [`=${name}(${a},${b})`, `=${name}(${b},${a})`]),
+];
+
+/** Each answer of TWO_SAMPLE_FORMULAS that is #DIV/0! for samples without spread (F.TEST's page), or null for a probability. */
+function noSpreadErrors(a: number[], b: number[]): (string | null)[] {
+  const [flatA, flatB] = [hasNoSpread(a), hasNoSpread(b)];
+  const divide = (fails: boolean): string | null => (fails ? "#DIV/0!" : null);
+  const pooled = divide(flatA && flatB);
+  const either = divide(flatA || flatB);
+  const allEqual = divide(flatA && flatB && a[0] === b[0]);
+  return [pooled, pooled, either, either, allEqual, allEqual, null, null];
+}
+
+/** The two-sample answers agree as the property says: ANOVA is T.TEST, order does not matter, and each is its error or a probability. */
+function assertTwoSampleAnswers(columns: number[][], label: string): void {
+  const [first = [], second = []] = columns;
+  const answers = valuesOf(TWO_SAMPLE_FORMULAS(columnRange("A", first.length), columnRange("B", second.length)), columns);
+  assert.ok(sameAnswer(answers[0], answers[1], 1e-8), `${label}: ANOVA ${String(answers[0])} vs T.TEST ${String(answers[1])}`);
+  [2, 4, 6].forEach((index) =>
+    assert.ok(sameAnswer(answers[index], answers[index + 1], 1e-12), `${label}: ${String(answers[index])} vs ${String(answers[index + 1])}`),
+  );
+  noSpreadErrors(first, second).forEach((error, index) => {
+    const answer = answers[index];
+    if (error !== null) assert.equal(answer, error, `${label}: answer ${index}`);
+    else assert.ok(typeof answer === "number" && answer >= 0 && answer <= 1, `${label}: ${String(answer)}`);
+  });
+}
+
 describe(`properties over generated samples (seed ${baseSeed})`, () => {
   it("a two-group ANOVA is the equal-variance t-test, and the two-sample tests do not care which sample is first", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CASES }).forEach(() => {
       const [m, n] = [2 + Math.floor(random() * 25), 2 + Math.floor(random() * 25)];
-      const columns = [sample(random, m, 40), sample(random, n, 40, random() * 10)];
-      const [a, b] = [columnRange("A", m), columnRange("B", n)];
-      const answers = valuesOf(
-        [
-          `=ANOVA.TEST(${a},${b})`,
-          `=T.TEST(${a},${b},2,2)`,
-          ...["F.TEST", "MANNWHITNEY.TEST", "KS.TEST"].flatMap((name) => [`=${name}(${a},${b})`, `=${name}(${b},${a})`]),
-        ],
-        columns,
-      );
-      const label = `seed ${baseSeed}: ${JSON.stringify(columns)}`;
-      assert.ok(isClose(answers[0], Number(answers[1]), 1e-8), `${label}: ANOVA ${String(answers[0])} vs T.TEST ${String(answers[1])}`);
-      [2, 4, 6].forEach((index) =>
-        assert.ok(isClose(answers[index], Number(answers[index + 1]), 1e-12), `${label}: ${String(answers[index])} vs ${String(answers[index + 1])}`),
-      );
-      answers.forEach((answer) => assert.ok(typeof answer === "number" && answer >= 0 && answer <= 1, `${label}: ${String(answer)}`));
+      const columns = [flattenedSometimes(random, sample(random, m, 40)), flattenedSometimes(random, sample(random, n, 40, random() * 10))];
+      assertTwoSampleAnswers(columns, `seed ${baseSeed}: ${JSON.stringify(columns)}`);
     });
   });
 
@@ -297,5 +321,44 @@ describe(`properties over generated samples (seed ${baseSeed})`, () => {
       const [above, mirrored] = valuesOf([`=Z.TEST(A1:A${n},${x})`, `=Z.TEST(B1:B${n},${-x})`], [values, values.map((value) => -value)]);
       if (typeof above === "number") assert.ok(isClose(above + Number(mirrored), 1, 1e-12), `seed ${baseSeed}: ${String(above)} + ${String(mirrored)}`);
     });
+  });
+});
+
+describe("two samples without spread", () => {
+  const SEED_778418 = [
+    [32.93, 17.35, 8.42, 5.82, 26.57, 11.51, 1.76, 31.96, 20.91, 29.32, 6.33, 23.92, 34.64, 32.75, 10.83, 27.4, 21.82, 30.77, 2.48, 39.88],
+    [32.5, 32.5],
+  ];
+
+  it("one flat sample: F.TEST is #DIV/0! both ways round, the others are probabilities (seed 778418)", () => {
+    assert.deepEqual(noSpreadErrors(SEED_778418[0] ?? [], SEED_778418[1] ?? []), [null, null, "#DIV/0!", "#DIV/0!", null, null, null, null]);
+    assertTwoSampleAnswers(SEED_778418, "seed 778418");
+  });
+
+  it("a flat sample whose sum does not divide back exactly (five 28.67s) has no spread either", () => {
+    const flat = [28.67, 28.67, 28.67, 28.67, 28.67];
+    assertTwoSampleAnswers([flat, [1, 2, 3, 4, 9]], "five 28.67s");
+    assertTwoSampleAnswers([flat, [...flat]], "five 28.67s twice");
+  });
+
+  it("two flat samples apart: ANOVA, T.TEST and F.TEST are #DIV/0!, rank tests are probabilities", () => {
+    assertTwoSampleAnswers(
+      [
+        [2, 2, 2],
+        [7, 7],
+      ],
+      "flat, apart",
+    );
+  });
+
+  it("two flat samples of one value: only KS.TEST answers", () => {
+    assert.deepEqual(noSpreadErrors([3, 3], [3, 3, 3]).slice(4), ["#DIV/0!", "#DIV/0!", null, null]);
+    assertTwoSampleAnswers(
+      [
+        [3, 3],
+        [3, 3, 3],
+      ],
+      "flat, same",
+    );
   });
 });

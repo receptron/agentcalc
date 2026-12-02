@@ -6,10 +6,11 @@
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { sampleMean } from "./sampleMean";
 
 const MIN_PERIOD = 2;
 
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+const mean = sampleMean;
 
 /** The autocorrelation at `lag`: Σ(xₜ − x̄)(xₜ₊ₖ − x̄) over Σ(xₜ − x̄)². A lag that is not a whole
  *  number from 0 up to the number of values is #NUM!; values that never vary have none (#DIV/0!). */

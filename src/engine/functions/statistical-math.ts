@@ -5,8 +5,9 @@
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { overflowSafe } from "./overflowSafe";
+import { sampleMean } from "./sampleMean";
 
-const arithmeticMean = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+const arithmeticMean = sampleMean;
 
 /**
  * The arithmetic mean, or `#DIV/0!` when there is nothing to average.

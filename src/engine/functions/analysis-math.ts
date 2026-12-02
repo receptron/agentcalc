@@ -10,6 +10,7 @@ import { toNumber } from "../registry";
 import type { CellValue } from "../types";
 import { overflowSafe } from "./overflowSafe";
 import { pairScaled } from "./pairScale";
+import { sampleMean } from "./sampleMean";
 
 /** The numeric pairs two ranges share by position: `ys[i]` and `xs[i]` came from the same row. */
 export interface NumericPairs {
@@ -21,7 +22,7 @@ const MIN_PAIRS = 2;
 const PERCENT_MAX = 1;
 const QUARTILES_IN_WHOLE = 4;
 
-export const mean = overflowSafe((values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length, 1);
+export const mean = overflowSafe((values: number[]): number => sampleMean(values), 1);
 
 export const sumOfSquaredDeviations = (values: number[]): number => {
   const center = mean(values);
