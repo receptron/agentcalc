@@ -200,6 +200,33 @@ const STATISTICAL_ELEMENTWISE = [
   "PERMUTATIONA",
 ];
 
+// The engineering functions take one value in every argument too.
+const ENGINEERING_ELEMENTWISE = [
+  "BIN2DEC",
+  "BIN2HEX",
+  "BIN2OCT",
+  "DEC2BIN",
+  "DEC2HEX",
+  "DEC2OCT",
+  "HEX2BIN",
+  "HEX2DEC",
+  "HEX2OCT",
+  "OCT2BIN",
+  "OCT2DEC",
+  "OCT2HEX",
+  "BITAND",
+  "BITOR",
+  "BITXOR",
+  "BITLSHIFT",
+  "BITRSHIFT",
+  "DELTA",
+  "GESTEP",
+  "ERF",
+  "ERFC",
+  "ERF.PRECISE",
+  "ERFC.PRECISE",
+];
+
 // Functions that take one value in every argument: given an array there (`ABS(A1:A3)`,
 // `IF(A1:A3>0,"Y","N")`), Excel evaluates them element by element and they answer a table.
 const ELEMENTWISE_FUNCTIONS = new Set([
@@ -342,6 +369,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "DOLLARDE",
   "DOLLARFR",
   ...STATISTICAL_ELEMENTWISE,
+  ...ENGINEERING_ELEMENTWISE,
 ]);
 
 /** Whether the function named `name` is evaluated element by element over an array argument. */
