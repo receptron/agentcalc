@@ -43,6 +43,17 @@ describe("FORMULATEXT and ISFORMULA", () => {
     assert.equal(Data[0]?.[1], 1);
   });
 
+  it("read a range written from its far corner at its upper-left cell", () => {
+    const rows: Cell[][] = [
+      ["", "", ""],
+      ["", "=7+8", ""],
+      ["", "", "=9+10"],
+    ];
+    assert.equal(valueBelow(rows, "=FORMULATEXT(C3:B2)"), "=7+8");
+    assert.equal(valueBelow(rows, "=FORMULATEXT(B3:C2)"), "=7+8");
+    assert.equal(valueBelow(rows, "=ISFORMULA(C3:A1)"), false);
+  });
+
   it("follow OFFSET, INDIRECT and LET to the reference they name", () => {
     const rows: Cell[][] = [["=2*3", 4]];
     assert.equal(valueBelow(rows, '=FORMULATEXT(INDIRECT("A1"))'), "=2*3");
@@ -192,6 +203,11 @@ describe("topLeftCell", () => {
     assert.equal(topLeftCell("'My Sheet'!c3"), "'My Sheet'!C3");
     assert.equal(topLeftCell("D:D"), "D1");
     assert.equal(topLeftCell("4:6"), "A4");
+    assert.equal(topLeftCell("Data!C9:B2"), "Data!B2");
+    assert.equal(topLeftCell("B9:C2"), "B2");
+    assert.equal(topLeftCell("D:B"), "B1");
+    assert.equal(topLeftCell("6:4"), "A4");
+    assert.equal(topLeftCell("AA10"), "AA10");
   });
 });
 
