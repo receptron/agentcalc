@@ -44,6 +44,7 @@ import { inlineLambdaCalls } from "./nameBinding";
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
+import { blankChosen } from "./blankChoice";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -182,6 +183,22 @@ function groupOutcome(expr: string, open: number, close: number, context: Evalua
   }
 }
 
+/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
+function blankChosenBy(text: string, context: EvaluatorContext): string | null {
+  const isCellEmpty = context.isCellEmpty;
+  return isCellEmpty ? blankChosen(text, (part) => formulaCaught(part, context), isCellEmpty) : null;
+}
+
+// These evaluate an argument only when they need it, so one is never evaluated ahead for them.
+const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA"]);
+
+/** A function's arguments, a choosing call that answers an empty cell handed over as that cell's
+ *  reference, as Excel hands the reference (`LEN(IF(TRUE,D1))` reads D1 as written). */
+function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
+  if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
+  return args.map((arg) => blankChosenBy(arg, context) ?? arg);
+}
+
 /** The value of the call `fullMatch` written at `at` in `expr`; a call that throws is rethrown as
  *  the error Excel answers there. */
 function callValue(expr: string, fullMatch: string, at: number, context: EvaluatorContext): FormulaValue {
@@ -283,7 +300,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       const liftedValue = lifted.length > 0 ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName)) : null;
       if (liftedValue !== null) return liftedValue;
 
-      const args = handedArguments(parseFunctionArgs(argsStr), func);
+      const args = argumentsAsReferences(normalizedFuncName, handedArguments(parseFunctionArgs(argsStr), func), context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {
@@ -389,6 +406,13 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
 
     if (depth === 0) {
       const fullMatch = expr.substring(funcStartIndex, argsEndIndex);
+      // A call answering an empty cell is written as its reference, read below as the cell is.
+      const blankCell = blankChosenBy(fullMatch, context);
+      if (blankCell !== null) {
+        expr = expr.substring(0, funcStartIndex) + blankCell + expr.substring(argsEndIndex);
+        searchIndex = funcStartIndex + blankCell.length;
+        continue;
+      }
       const result = callValue(expr, fullMatch, funcStartIndex, context);
       // A nested call that errored poisons the expression the same way an
       // errored reference does — substituting it produced `"#NUM!"+1` text.
