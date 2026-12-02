@@ -60,6 +60,7 @@ import "./bessel";
 import "./complex";
 import "./database";
 import "./workbook-info";
+import "./cell-info";
 import "./value-text";
 import "./series-sum";
 import "./aliases";
