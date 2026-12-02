@@ -48,6 +48,19 @@ describe("element by element", () => {
     assert.deepEqual(spilledBeside('=IF({TRUE,FALSE},"Y","N")', [[""]]), [["Y", "N"]]);
   });
 
+  it("IFS over an array condition in any pair (#444)", () => {
+    assert.deepEqual(spilledBeside("=IFS(FALSE,1,A1:A3>0,2)", ROWS), [[2], ["#N/A"], [2]]);
+    assert.deepEqual(spilledBeside('=IFS(A1:A3>1,"big",A1:A3>0,"pos")', ROWS), [["pos"], ["#N/A"], ["big"]]);
+    assert.deepEqual(spilledBeside("=IFS(TRUE,1,A1:A3>0,2)", ROWS), [[1], [1], [1]]);
+    assert.deepEqual(spilledBeside("=IFS(FALSE,1,{TRUE,FALSE},2)", [[""]]), [[2, "#N/A"]]);
+    assert.equal(valueBelow(ROWS, "=SUM(IFS(A1:A3=0,0,TRUE,B1:B3))"), 40);
+  });
+
+  it("IFS reads an error element only where a pair reaches it", () => {
+    assert.deepEqual(spilledBeside("=IFS(A1:A3>0,1,TRUE,{1;#N/A;3})", ROWS), [[1], ["#N/A"], [1]]);
+    assert.deepEqual(spilledBeside("=IFS(FALSE,1,{TRUE;#N/A;FALSE},2)", [[""]]), [[2], ["#N/A"], ["#N/A"]]);
+  });
+
   it("math, text and date functions", () => {
     assert.deepEqual(spilledBeside("=ABS(A1:A3-1)", ROWS), [[0], [1], [1]]);
     assert.deepEqual(spilledBeside("=ROUND(A1:A3/3,1)", ROWS), [[0.3], [0], [0.7]]);
@@ -147,6 +160,8 @@ const CALLS = [
   'IFERROR(1/#,"z")',
   "MOD(#,3)",
   "NOT(#)",
+  'IFS(#>5,"a",#>0,"b",TRUE,"c")',
+  "IFS(FALSE,1,#>0,#)",
 ];
 const VALUES = [-3, -1.5, 0, 0.25, 2, 7, "ab", "", "=1/0", "=NA()", true];
 

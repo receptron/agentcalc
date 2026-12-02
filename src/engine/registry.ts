@@ -374,21 +374,25 @@ const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
   MINIFS: criteriaPlaces(2),
 };
 
-// IF, IFERROR and IFNA choose one of their arguments by the first. An array there makes them answer
-// element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value there makes
-// them answer the chosen argument whole, and the other is never evaluated (`IF(FALSE,SORT(A1:A9),1)`
-// is 1), as in Excel.
-const CHOOSING_FUNCTIONS = new Set(["IF", "IFS", "IFERROR", "IFNA"]);
-const DECIDING_ARGUMENT = [0];
+// IF, IFERROR and IFNA choose one of their arguments by the first, IFS by its conditions. An array in
+// a deciding argument makes them answer element by element over every argument, paired up
+// (`IF(A1:A3>0,B1:B3,0)`). One value in each makes them answer the chosen argument whole, and the
+// others are never evaluated (`IF(FALSE,SORT(A1:A9),1)` is 1), as in Excel.
+const DECIDING_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
+  IF: [0],
+  IFERROR: [0],
+  IFNA: [0],
+  IFS: criteriaPlaces(0),
+};
 
 /** Whether the function named `name` answers one of its arguments whole, a table included. */
-export const answersChosenArgument = (name: string): boolean => CHOOSING_FUNCTIONS.has(name.toUpperCase());
+export const answersChosenArgument = (name: string): boolean => Object.hasOwn(DECIDING_ARGUMENTS, name.toUpperCase());
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
   if (answersChosenArgument(name)) {
-    const decides = argumentArrayOperands(call, CALL_NAMES, DECIDING_ARGUMENT).length > 0;
+    const decides = argumentArrayOperands(call, CALL_NAMES, DECIDING_ARGUMENTS[name.toUpperCase()]).length > 0;
     return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
@@ -399,6 +403,7 @@ export function liftedOperands(name: string, call: string): ArrayOperand[] {
 // them; any other function's element that is an error is that error.
 const ERROR_READING_FUNCTIONS = new Set([
   "IF",
+  "IFS",
   "IFERROR",
   "IFNA",
   "ISNUMBER",
