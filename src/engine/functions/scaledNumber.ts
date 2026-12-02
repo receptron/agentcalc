@@ -39,7 +39,7 @@ export function normalised(scaled: ScaledNumber): ScaledNumber {
   if (mantissa === 0 || !Number.isFinite(mantissa)) return scaled;
   const shift = Math.floor(Math.log2(Math.abs(mantissa)));
   if (Math.abs(shift) <= KEEP_WITHIN) return scaled;
-  return { mantissa: mantissa * 2 ** -shift, exponent: exponent + shift };
+  return { mantissa: timesPowerOfTwo(mantissa, -shift), exponent: exponent + shift };
 }
 
 /** The scaled number as a plain one. */

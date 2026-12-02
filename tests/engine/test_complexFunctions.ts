@@ -118,15 +118,71 @@ describe("complex-number functions", () => {
     ]);
   });
 
-  it("answer 0 for a reciprocal whose denominator is past the largest number", () => {
-    // sech(1000+i) is about 5.5E-435 − 8.5E-435i, below the smallest number; sech(700+i) is mpmath's.
+  it("answer a reciprocal whose denominator is past the largest number: subnormal, or 0 below that", () => {
+    // sech(1000+i) is about 5.5E-435 − 8.5E-435i, below the smallest number; the others are mpmath's.
     expectAll([
       ['=IMSECH("1000+i")', "0"],
       ['=IMCSCH("-1000+i")', "0"],
       ['=IMSEC("1+1000i")', "0"],
       ['=IMCSC("1-1000i")', "0"],
       ['=IMSECH("700+i")', "1.06544119434148E-304-1.65932634623297E-304i"],
+      ['=IMSECH("710.5+i")', "2.93384674831184E-309-4.56919558877452E-309i"],
+      ['=IMCSCH("-710.5+i")', "-2.93384674831184E-309-4.56919558877452E-309i"],
+      ['=IMSEC("1+710.5i")', "2.93384674831184E-309+4.56919558877452E-309i"],
+      ['=IMCSC("1-710.5i")', "4.56919558877452E-309+2.93384674831184E-309i"],
     ]);
+  });
+
+  it("answer the number where a step on the way passes the largest or smallest number (50-digit mpmath, to 15 digits)", () => {
+    expectAll([
+      ['=IMDIV(1,"1E-308")', "1E+308"],
+      ["=IMDIV(1,COMPLEX(1E-308,1E-308))", "5E+307-5E+307i"],
+      ["=IMCSC(1E-308)", "1E+308"],
+      ["=IMCSCH(1E-308)", "1E+308"],
+      ["=IMCOT(1E-308)", "1E+308"],
+      ["=IMCOT(COMPLEX(1E-308,1E-308))", "5E+307-5E+307i"],
+      ['=IMCOS("1+710.5i")', "9.95030097923166E+307-1.54966756076966E+308i"],
+      ['=IMSIN("1+710.5i")', "1.54966756076966E+308+9.95030097923166E+307i"],
+      ['=IMCOSH("710.5+i")', "9.95030097923166E+307+1.54966756076966E+308i"],
+      ['=IMSINH("710.5+i")', "9.95030097923166E+307+1.54966756076966E+308i"],
+      ["=IMEXP(COMPLEX(710,0.7853981633974483))", "1.5796728482882E+308+1.5796728482882E+308i"],
+      ["=IMTAN(1.7E+308)", "-0.740795736984425"],
+      ["=IMCOT(1.7E+308)", "-1.34989977678695"],
+      ["=IMTAN(COMPLEX(1.7E+308,1))", "-0.235996284525574+0.894739885892661i"],
+      ["=IMLN(COMPLEX(1.7E+308,1.7E+308))", "710.073410483508+0.785398163397448i"],
+      ["=IMLOG10(COMPLEX(1.7E+308,-1.7E+308))", "308.38096391921-0.34109408846046i"],
+      ["=IMSQRT(COMPLEX(-1.7E+308,1.7E+308))", "5.93364582712122E+153+1.43250882301546E+154i"],
+      ["=IMPOWER(COMPLEX(1.7E+308,1.7E+308),0.5)", "1.43250882301546E+154+5.93364582712122E+153i"],
+    ]);
+  });
+
+  it("never answer #ERROR! however large or small the parts", () => {
+    const PARTS = ["0", "1E-320", "1E-308", "1", "710.5", "1000", "1.7E+308", "-1.7E+308"];
+    const ONE_ARGUMENT_FUNCTIONS = [
+      "IMABS",
+      "IMARGUMENT",
+      "IMCOS",
+      "IMCOSH",
+      "IMCOT",
+      "IMCSC",
+      "IMCSCH",
+      "IMEXP",
+      "IMLN",
+      "IMLOG10",
+      "IMLOG2",
+      "IMSEC",
+      "IMSECH",
+      "IMSIN",
+      "IMSINH",
+      "IMSQRT",
+      "IMTAN",
+    ];
+    const complexes = PARTS.flatMap((re) => PARTS.map((im) => `COMPLEX(${re},${im})`));
+    const formulas = [
+      ...ONE_ARGUMENT_FUNCTIONS.flatMap((name) => complexes.map((z) => `=${name}(${z})`)),
+      ...complexes.flatMap((z) => [`=IMPOWER(${z},0.5)`, `=IMPOWER(${z},-2)`, `=IMDIV(1,${z})`, `=IMDIV(${z},COMPLEX(1E-308,1))`]),
+    ];
+    formulas.forEach((formula) => assert.ok(!["#ERROR!", "#VALUE!", "#N/A"].includes(String(formulaValue(formula))), formula));
   });
 
   it("keep the inputs' suffix, and read empty text and a blank cell as 0", () => {
