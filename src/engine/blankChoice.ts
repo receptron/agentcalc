@@ -1,6 +1,7 @@
 /**
  * IF, IFS, IFERROR, IFNA, CHOOSE and SWITCH answer the reference they choose, as in Excel, so an empty
  * cell chosen reads as empty where emptiness is read (`IF(TRUE,D1)&"!"` is "!"), not as its value 0.
+ * LET answers its calculation, read with its names written in (`LET(x,D1,x)&"!"` is "!").
  * Pure: evaluation and emptiness are injected.
  */
 
@@ -8,7 +9,7 @@ import { stripOuterParens } from "./condition";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
-import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
+import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
 import { isCellArray } from "./cellArray";
 import type { CellArray, CellValue } from "./types";
 
@@ -16,13 +17,19 @@ const FALLBACK_ARGUMENTS = 2;
 
 type IsCellEmpty = (ref: string) => boolean;
 
+/** What the reading needs: which cells are empty, and how a LET's names are written in place. */
+interface Cells extends InPlaceWriting {
+  isCellEmpty: IsCellEmpty;
+}
+
 type CallParts = NonNullable<ReturnType<typeof callParts>>;
 
-/** The choosing call `text` is, whole (LET aside, whose names stand for values): its name and its arguments; or null. */
-function choosingCall(text: string): CallParts | null {
-  const call = callParts(text);
-  return call === null || call.name === "LET" ? null : call;
-}
+/** The choosing call or LET call `text` is, whole: its name and its arguments; or null. */
+const choosingCall = (text: string): CallParts | null => callParts(text);
+
+// What a value a LET binds is written as while only the references its calculation reaches are looked
+// for: any number serves, as a value written in is never a cell.
+const STAND_IN: Evaluate = () => 0;
 
 /** The one cell `text` references, perhaps in brackets, or null for anything else. */
 export function soleCell(text: string): string | null {
@@ -30,15 +37,16 @@ export function soleCell(text: string): string | null {
   return isSoleReference(inner) && !isSoleRangeReference(inner) ? inner : null;
 }
 
-/** Whether an argument of the call, or of a choosing call inside it, is an empty cell's reference: only
- *  then can the call answer one, so no other call is evaluated here. */
-function mayAnswerBlank(call: CallParts, isCellEmpty: IsCellEmpty): boolean {
-  return call.args.some((arg) => {
-    const cell = soleCell(arg);
-    if (cell !== null) return isCellEmpty(cell);
-    const inner = choosingCall(arg);
-    return inner !== null && mayAnswerBlank(inner, isCellEmpty);
-  });
+/** Whether `text` is an empty cell's reference, or a choosing call with one among its arguments, or a
+ *  LET whose calculation is: only then can the call answer one, so no other call is evaluated here. */
+function mayAnswerBlank(text: string, cells: Cells): boolean {
+  const cell = soleCell(text);
+  if (cell !== null) return cells.isCellEmpty(cell);
+  const call = choosingCall(text);
+  if (call === null) return false;
+  if (call.args.some((arg) => mayAnswerBlank(arg, cells))) return true;
+  const sketch = call.name === "LET" ? letWrittenInPlace(text, STAND_IN, cells) : null;
+  return sketch !== null && mayAnswerBlank(sketch, cells);
 }
 
 // A first value this reading takes as deciding nothing: a table answers one per element, and an empty
@@ -49,9 +57,9 @@ const decidesNothing = (value: CellValue | undefined): boolean =>
 /** IFERROR's or IFNA's argument as written: the first, unless its value is the error caught. An empty
  *  cell the first answers is never an error, so it is found without evaluating the first whole, whose
  *  branches not taken are then never read. */
-function fallbackAnswer({ name, args }: CallParts, evaluate: Evaluate, isCellEmpty: IsCellEmpty): string | null {
+function fallbackAnswer({ name, args }: CallParts, evaluate: Evaluate, cells: Cells): string | null {
   if (args.length !== FALLBACK_ARGUMENTS) return null;
-  const blank = answeredBlank(args[0] ?? "", evaluate, isCellEmpty);
+  const blank = answeredBlank(args[0] ?? "", evaluate, cells);
   if (blank !== null) return blank;
   const value = evaluate(args[0] ?? "");
   if (isCellArray(value) || decidesNothing(value)) return null;
@@ -59,19 +67,20 @@ function fallbackAnswer({ name, args }: CallParts, evaluate: Evaluate, isCellEmp
   return "at" in outcome ? (args[outcome.at] ?? null) : null;
 }
 
-/** The argument the call answers with, as written, or null when nothing decides. */
-function answeredText(call: CallParts, text: string, evaluate: Evaluate, isCellEmpty: IsCellEmpty): string | null {
-  const answer = call.name === "IFERROR" || call.name === "IFNA" ? fallbackAnswer(call, evaluate, isCellEmpty) : chosenAnswer(text, evaluate);
+/** The argument the call answers with, as written (a LET's calculation with its names written in), or null when nothing decides. */
+function answeredText(call: CallParts, text: string, evaluate: Evaluate, cells: Cells): string | null {
+  if (call.name === "LET") return letWrittenInPlace(text, evaluate, cells);
+  const answer = call.name === "IFERROR" || call.name === "IFNA" ? fallbackAnswer(call, evaluate, cells) : chosenAnswer(text, evaluate);
   return answer === null || answer.trim() === "" ? null : answer;
 }
 
 /** The empty cell `text` answers, through choosing calls, as its reference; null for anything else. */
-function answeredBlank(text: string, evaluate: Evaluate, isCellEmpty: IsCellEmpty): string | null {
+function answeredBlank(text: string, evaluate: Evaluate, cells: Cells): string | null {
   const cell = soleCell(text);
-  if (cell !== null) return isCellEmpty(cell) ? cell : null;
+  if (cell !== null) return cells.isCellEmpty(cell) ? cell : null;
   const call = choosingCall(text);
-  const answer = call === null ? null : answeredText(call, text, evaluate, isCellEmpty);
-  return answer === null ? null : answeredBlank(answer, evaluate, isCellEmpty);
+  const answer = call === null ? null : answeredText(call, text, evaluate, cells);
+  return answer === null ? null : answeredBlank(answer, evaluate, cells);
 }
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
@@ -81,17 +90,23 @@ const CALL_NAME = /([A-Za-z_][\w.]*)\s*\(/g;
 
 /** What reading a choosing call ahead of time needs: evaluation, which cells are empty, and which
  *  function names are built in (a workbook function may answer differently each time). */
-export interface BlankChoiceReader {
+export interface BlankChoiceReader extends Cells {
   evaluate: Evaluate;
-  isCellEmpty: IsCellEmpty;
   isBuiltIn: (name: string) => boolean;
 }
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
  *  not answer anew. */
-function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
+export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const names = Array.from(blankedLiterals(text).matchAll(CALL_NAME), (match) => (match[1] ?? "").toUpperCase());
   return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
+}
+
+/** Whether the LET call `call` answers alike each time it is evaluated: a name it binds, called
+ *  (`f(1)` with f a LAMBDA), is no workbook function. */
+export function letEvaluatesAlike(text: string, args: string[], isBuiltIn: (name: string) => boolean): boolean {
+  const bound = new Set(args.filter((_, at) => at % 2 === 0).map((name) => name.trim().toUpperCase()));
+  return evaluatesAlike(text, (name) => isBuiltIn(name) || bound.has(name));
 }
 
 // A deciding argument not read ahead stands as a table: every chooser reads a table there as deciding
@@ -108,8 +123,7 @@ const readAhead =
 /** The empty cell the choosing call `text` answers, as its reference (`IF(TRUE,D1)` → `D1` when D1 is
  *  empty), or null: for any other call, for a filled cell chosen, and when nothing decides, a deciding
  *  argument that may answer differently when evaluated again included. */
-export function blankChosen(text: string, { evaluate, isCellEmpty, isBuiltIn }: BlankChoiceReader): string | null {
-  const call = choosingCall(text);
-  if (call === null || !mayAnswerBlank(call, isCellEmpty)) return null;
-  return answeredBlank(text, readAhead(evaluate, isBuiltIn), isCellEmpty);
+export function blankChosen(text: string, { evaluate, isBuiltIn, ...cells }: BlankChoiceReader): string | null {
+  if (choosingCall(text) === null || !mayAnswerBlank(text, cells)) return null;
+  return answeredBlank(text, readAhead(evaluate, isBuiltIn), cells);
 }
