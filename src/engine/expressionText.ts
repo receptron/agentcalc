@@ -9,6 +9,7 @@ import { isEscapedAt } from "./escapes";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { withoutExponentMarkers } from "./translateFormula";
 import { withoutPowerCalls } from "./powerOperator";
+import { withoutJoinCalls } from "./joinOperator";
 
 const LINE_BREAK = /[\n\r\u2028\u2029]/g;
 const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = { "\n": "\\n", "\r": "\\r", "\u2028": "\\u2028", "\u2029": "\\u2029" };
@@ -68,7 +69,7 @@ export function isSafeConcatExpression(expr: string): boolean {
   // evaluates, while any other identifier keeps the structure from matching and
   // never reaches `new Function`.
   const structure = maskStringLiterals(expr).replace(/\b(?:true|false)\b/g, "");
-  return /^[\d+\-*/(). "']*$/.test(withoutExponentMarkers(withoutPowerCalls(structure)));
+  return /^[\d+\-*/(). "']*$/.test(withoutExponentMarkers(withoutPowerCalls(withoutJoinCalls(structure))));
 }
 
 /** Index just past the string literal that opens at `start` (a quote char),

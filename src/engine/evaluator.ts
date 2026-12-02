@@ -36,6 +36,7 @@ import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
+import { JOIN_CALL, joinOperator } from "./joinOperator";
 import { arithmeticError } from "./arithmeticOrder";
 import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -79,7 +80,7 @@ function evalValidatedExpression(jsExpr: string): CellValue {
   let result: unknown;
   try {
     // eslint-disable -- sonarjs/code-eval
-    result = new Function(POWER_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator);
+    result = new Function(POWER_CALL, JOIN_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator, joinOperator);
   } catch (error) {
     if (isFormulaError(error)) throw orderedFailure(jsExpr, error) ?? error;
     throw unknownError();

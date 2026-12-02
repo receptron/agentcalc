@@ -16,6 +16,7 @@ import { isSoleReference } from "./spillCandidate";
 import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
 import type { ErrorElements } from "./arrayEvaluation";
 import { parseFunctionArgs } from "./expressionText";
+import { generalNumberText } from "./generalNumberText";
 import { switchCases } from "./functions/choose-math";
 export type { CellValue };
 export type CellGetter = (ref: string) => CellValue;
@@ -559,10 +560,10 @@ export function numberArgument(arg: string, context: FunctionContext): number {
 export const flagArgument = (arg: string, context: FunctionContext): boolean | SpreadsheetError =>
   flagOf(arg.trim() === "" || context.isBlankReference?.(arg) === true ? null : context.evaluateFormula(arg));
 
-/** A value as text, as Excel writes it: a logical value is TRUE or FALSE. */
+/** A value as text, as Excel writes it: a logical value is TRUE or FALSE, a number as General writes it. */
 export function toString(value: CellValue): string {
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  return String(value);
+  return typeof value === "number" ? generalNumberText(value) : String(value);
 }
 
 const REGEXP_METACHARACTERS = /[.*+?^${}()|[\]\\]/;
