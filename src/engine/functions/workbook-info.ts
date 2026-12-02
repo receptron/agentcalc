@@ -26,7 +26,7 @@ const onKnownSheets = (areas: readonly string[], context: FunctionContext): bool
 
 /** The argument read as a reference: an OFFSET or INDIRECT call is the reference it names; a reference
  *  to a sheet that does not exist is #REF!; anything else is evaluated. */
-function referenced(arg: string, context: FunctionContext): Referenced {
+export function referenced(arg: string, context: FunctionContext): Referenced {
   const reference = namedReference(arg.trim(), context);
   if (isSpreadsheetError(reference)) return { kind: "error", error: spreadsheetError(reference) };
   const areas = unionPieces(reference);
