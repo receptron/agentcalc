@@ -13,6 +13,16 @@ const ULPS = 4;
 const closeRelative = (actual: number, expected: number, label: string): void =>
   assert.ok(Math.abs(actual - expected) <= ULPS * Number.EPSILON * Math.abs(expected), `${label}: ${actual} vs ${expected}`);
 
+// erf and erfc are each within this many units in the last place of the true value (measured
+// against mpmath over the whole range); the alternating series they replaced lost up to 9.
+const ERF_ULPS = 4;
+const MANTISSA_BITS = 52;
+/** The gap between |value| and the next larger double. */
+const ulpOf = (value: number): number =>
+  value === 0 ? Number.MIN_VALUE : Math.max(2 ** (Math.floor(Math.log2(Math.abs(value))) - MANTISSA_BITS), Number.MIN_VALUE);
+const withinUlps = (actual: number, expected: number, label: string): void =>
+  assert.ok(Math.abs(actual - expected) <= ERF_ULPS * ulpOf(expected), `${label}: ${actual} vs ${expected}`);
+
 const EXAMPLE_TOLERANCE = 1e-8;
 const closeToExample = (formula: string, expected: number): void => assert.ok(Math.abs(Number(formulaValue(formula)) - expected) < EXAMPLE_TOLERANCE, formula);
 
@@ -178,6 +188,17 @@ const ERF_REFERENCE: readonly (readonly [number, number, number])[] = [
   [-2, -0.9953222650189527, 1.9953222650189528],
 ];
 
+// Where the alternating Taylor series lost the most digits (mpmath, 50-digit working precision).
+const SERIES_LOSS_REFERENCE: readonly (readonly [number, number, number])[] = [
+  [-1.0273575084283948, -0.8537492903902201, 1.8537492903902202],
+  [-1.1445051445533265, -0.8944611971826426, 1.8944611971826426],
+  [1.2059216273020847, 0.911885877079172, 0.08811412292082801],
+  [0.6603639438595406, 0.6496422747380677, 0.3503577252619323],
+  [0.7265713366948949, 0.695827639632429, 0.30417236036757095],
+];
+// The x where seed 579474's erf + erfc missed 1 by more than 2 EPSILON (#489).
+const SEED_579474_X = -1.0273575084283948;
+
 describe("ERF and ERFC", () => {
   it("answer Microsoft's examples", () => {
     closeToExample("=ERF(0.745)", 0.70792892);
@@ -193,6 +214,14 @@ describe("ERF and ERFC", () => {
       closeRelative(erf(x), erfValue, `erf(${x})`);
       closeRelative(erfc(x), erfcValue, `erfc(${x})`);
     });
+  });
+
+  it("stay within a few units in the last place where a series of alternating terms would cancel", () => {
+    SERIES_LOSS_REFERENCE.forEach(([x, erfValue, erfcValue]) => {
+      withinUlps(erf(x), erfValue, `erf(${x})`);
+      withinUlps(erfc(x), erfcValue, `erfc(${x})`);
+    });
+    assert.ok(Math.abs(erf(SEED_579474_X) + erfc(SEED_579474_X) - 1) <= 2 * Number.EPSILON, "erf + erfc at seed 579474's x");
   });
 
   it("take the difference of two bounds on one side from the tails, so it keeps its digits", () => {
@@ -265,7 +294,10 @@ describe(`generated (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed + 3);
     Array.from({ length: 200 }, () => (random() - 0.5) * 12).forEach((x) => {
       assert.equal(erf(-x), -erf(x), `seed ${baseSeed}: erf(${x})`);
-      assert.ok(Math.abs(erf(x) + erfc(x) - 1) <= 2 * Number.EPSILON, `seed ${baseSeed}: erf + erfc at ${x}`);
+      // Each term within ERF_ULPS of its own size, plus the rounding of their sum.
+      const sum = erf(x) + erfc(x);
+      const tolerance = ERF_ULPS * (ulpOf(erf(x)) + ulpOf(erfc(x))) + ulpOf(sum);
+      assert.ok(Math.abs(sum - 1) <= tolerance, `seed ${baseSeed}: erf + erfc at ${x}`);
     });
   });
 });
