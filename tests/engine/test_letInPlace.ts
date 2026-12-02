@@ -1,6 +1,7 @@
 // A LET call reads as its calculation written in its place (#460): an empty cell it answers is empty
 // where emptiness is read, and an aggregate reads a value it answers as one written there.
-// Rerun the generated check with LET_IN_PLACE_SEED=<seed>.
+// The generated check: a LET over e answers as its calculation with e written in. Rerun with
+// LET_IN_PLACE_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -96,10 +97,18 @@ const EXPRESSIONS = [
   "{TRUE}",
   '{"3",4}',
 ];
-const LETS = ["LET(x,#,x)", "LET(x,#,y,x,y)", "LET(u,5,x,#,x)", "LET(f,LAMBDA(y,y),f(#))", "LET(x,#,LET(z,x,z))", "LET(x,#,IF(TRUE,x))"];
+// Each LET form, and its calculation written in place.
+const LETS = [
+  { form: "LET(x,#,x)", inPlace: "#" },
+  { form: "LET(x,#,y,x,y)", inPlace: "#" },
+  { form: "LET(u,5,x,#,x)", inPlace: "#" },
+  { form: "LET(f,LAMBDA(y,y),f(#))", inPlace: "#" },
+  { form: "LET(x,#,LET(z,x,z))", inPlace: "#" },
+  { form: "LET(x,#,IF(TRUE,x))", inPlace: "IF(TRUE,#)" },
+];
 const READERS = ["SUM(#)", "COUNT(#)", "AVERAGE(#,1)", "MAX(#,-9)", "PRODUCT(#,2)", "AND(#,TRUE)", "OR(#,FALSE)", '#&"!"', "LEN(#)", "ISBLANK(#)", '#=""'];
 
-describe(`LET(x,e,x) answers as e written in its place (seed ${baseSeed})`, () => {
+describe(`a LET answers as its calculation written in its place (seed ${baseSeed})`, () => {
   it("for generated cells, expressions and readers", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: 300 }).forEach(() => {
@@ -107,9 +116,9 @@ describe(`LET(x,e,x) answers as e written in its place (seed ${baseSeed})`, () =
         [pick(random, CELL_VALUES), pick(random, CELL_VALUES), pick(random, CELL_VALUES)],
         [10, 20, 30],
       ];
-      const [expression, form, reader] = [pick(random, EXPRESSIONS), pick(random, LETS), pick(random, READERS)];
+      const [expression, { form, inPlace }, reader] = [pick(random, EXPRESSIONS), pick(random, LETS), pick(random, READERS)];
       const throughLet = `=${reader.replace("#", form.replace("#", expression))}`;
-      const written = `=${reader.replace("#", expression)}`;
+      const written = `=${reader.replace("#", inPlace.replace("#", expression))}`;
       assert.deepEqual(valueBelow(rows, throughLet), valueBelow(rows, written), `seed ${baseSeed}: ${throughLet} over ${JSON.stringify(rows)}`);
     });
   });
