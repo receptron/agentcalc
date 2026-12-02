@@ -21,13 +21,13 @@ describe("a text cell read by a formula (#140)", () => {
     assert.deepEqual(read("2023-01", ["=VALUE(RIGHT(A1,2))", "=VALUE(LEFT(A1,4))"]), [1, 2023]);
   });
 
-  it("is counted by COUNT exactly when SUM adds it, whatever a formula returns", () => {
+  it("is left out of SUM and COUNT when a formula returns it, numeric text included (#259)", () => {
     const returned = ['"12"', '"1,200"', '"25%"', '"0x1F"', '"Infinity"', '"12abc"', '""'];
     const sheet: SheetData = {
       name: "S",
       data: [...returned.map((text) => [{ v: `=${text}` }]), [{ v: `=SUM(A1:A${returned.length})` }, { v: `=COUNT(A1:A${returned.length})` }]],
     };
-    assert.deepEqual(calculateSheet(sheet, [sheet], { skipFormatting: true }).data[returned.length], [12 + 1200 + 0.25, 3]);
+    assert.deepEqual(calculateSheet(sheet, [sheet], { skipFormatting: true }).data[returned.length], [0, 0]);
   });
 
   it("is #VALUE! in arithmetic and left out of a sum, as text is", () => {

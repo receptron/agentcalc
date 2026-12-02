@@ -17,7 +17,7 @@ import {
 import { computeAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { holdsNumber, isRangeNumber, toScalarNumber } from "../numericCoercion";
+import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 
@@ -206,7 +206,7 @@ interface MatchedTotals {
 
 /** Sum the values whose row in `criteriaRange` matches, and count the matched values that are
  *  numbers. The two ranges stay row-aligned, so a matched row with no number adds 0 to the sum
- *  and nothing to the count: AVERAGEIF skips a blank or text value as Excel does. An error in an
+ *  and nothing to the count: SUMIF and AVERAGEIF skip a blank or text value, numeric text included, as Excel does. An error in an
  *  unmatched row, or in the criteria range, is not read. */
 const aggregateMatchedRows = (criteriaRange: CellValue[], valueRange: CellValue[], matches: (value: CellValue) => boolean): MatchedTotals => {
   const none: MatchedTotals = { sum: 0, count: 0 };
@@ -214,7 +214,7 @@ const aggregateMatchedRows = (criteriaRange: CellValue[], valueRange: CellValue[
     if (!matches(criteriaValue)) return totals;
     const value = valueRange[index] ?? "";
     if (isSpreadsheetErrorValue(value)) return { ...totals, error: totals.error ?? value };
-    return { ...totals, sum: totals.sum + toNumber(value), count: totals.count + (holdsNumber(value) ? 1 : 0) };
+    return isRangeNumber(value) ? { ...totals, sum: totals.sum + toNumber(value), count: totals.count + 1 } : totals;
   }, none);
 };
 

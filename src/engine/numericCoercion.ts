@@ -76,11 +76,10 @@ export function toScalarNumber(value: CellValue): number | SpreadsheetError {
 }
 
 /**
- * Whether a calculated cell value counts as a number in a range read by SUM, AVERAGE or COUNT:
- * a number, or text that is entirely a number. A logical value and an empty string — what a
- * formula like `=IF(…,"",…)` leaves — are not, as in Excel.
+ * Whether a value read from a range or an array counts as a number for SUM, AVERAGE or COUNT: a
+ * number only. Text is skipped even when it reads as a number, as in Excel; a number typed into a
+ * cell is already a number here, since the cell reader parses it.
  */
 export function isRangeNumber(value: CellValue): boolean {
-  if (typeof value === "number") return !isNaN(value);
-  return typeof value === "string" && parseNumericString(value) !== null;
+  return typeof value === "number" && !isNaN(value);
 }
