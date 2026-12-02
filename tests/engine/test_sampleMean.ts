@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { sampleMean } from "../../src/engine/functions/sampleMean.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const summedMean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -24,9 +24,10 @@ describe("sampleMean", () => {
     assert.ok(Number.isNaN(sampleMean([Number.NaN, Number.NaN])));
   });
 
-  it("reaches the cell functions: VAR.S and AVERAGE of five 28.67s", () => {
+  it("reaches the cell functions: VAR.S, AVERAGE and AVERAGEIF of five 28.67s", () => {
     assert.equal(formulaValue("=VAR.S(28.67,28.67,28.67,28.67,28.67)"), 0);
     assert.equal(formulaValue("=AVERAGE(28.67,28.67,28.67,28.67,28.67)-28.67"), 0);
+    assert.equal(valueBelow([[28.67], [28.67], [28.67], [28.67], [28.67]], '=AVERAGEIF(A1:A5,">0")'), 28.67);
   });
 });
 

@@ -21,6 +21,7 @@ import { holdsNumber, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 import { chosenOf } from "./chosenArgument";
+import { sampleMean } from "./sampleMean";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -240,14 +241,12 @@ const matchedAddends = (criteriaRange: CellValue[], valueRange: CellValue[], mat
 const averageifHandler: FunctionHandler = (args, context) => {
   const { criteriaRange, valueRange, matches } = readConditionalRanges(args, context);
   if (typeof matches !== "function") return matches;
-  const { sum, count, error } = aggregateMatchedRows(criteriaRange, valueRange, matches);
+  const { count, error } = aggregateMatchedRows(criteriaRange, valueRange, matches);
   if (error) return error;
   // Excel returns #DIV/0! when no cell matches (the average of nothing is
   // undefined), rather than a silent 0.
   if (count === 0) return DIV_ZERO_ERROR;
-  if (Number.isFinite(sum)) return sum / count;
-  const total = (addends: number[]): number => addends.reduce((runningSum, addend) => runningSum + addend, 0);
-  return overflowSafe((addends: number[]) => total(addends) / count, 1)(matchedAddends(criteriaRange, valueRange, matches));
+  return overflowSafe(sampleMean, 1)(matchedAddends(criteriaRange, valueRange, matches));
 };
 
 // Register all statistical functions
