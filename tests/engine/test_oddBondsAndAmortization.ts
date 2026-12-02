@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { serialOf, shiftMonths } from "../../src/engine/bondDayCount.ts";
 import { dayOf } from "../../src/engine/dayCount.ts";
-import { linearDepreciation } from "../../src/engine/frenchDepreciation.ts";
+import { closedDeclining, linearDepreciation, steppedDeclining } from "../../src/engine/frenchDepreciation.ts";
 import { oddFirstPrice, oddFirstYield, oddLastPrice, oddLastYield, type OddFirstBond, type OddLastBond } from "../../src/engine/oddCouponMath.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -113,6 +113,11 @@ describe("errors", () => {
     assert.equal(typeof formulaValue(`=AMORDEGRC(${asset},1,28%,1)`), "number", "life 3.6");
   });
 
+  it("a tiny rate answers at once", () => {
+    near(formulaValue("=AMORLINC(1000,DATE(2008,8,19),DATE(2008,12,31),100,1E+14,1E-15,1)"), 1e-12, 20, "the rate on cost");
+    assert.equal(typeof formulaValue("=AMORDEGRC(1000,DATE(2008,8,19),DATE(2008,12,31),0,1E+14,1E-15,1)"), "number");
+  });
+
   it("a period past the life is 0", () => {
     assert.equal(formulaValue(`=AMORLINC(${asset},8,15%,1)`), 0);
     assert.equal(formulaValue(`=AMORDEGRC(${asset},8,15%,1)`), 0);
@@ -187,6 +192,18 @@ describe(`generated bonds and assets (seed ${baseSeed})`, () => {
         label,
       );
       assert.ok(periods.reduce((sum, amount) => sum + amount, 0) <= cost - asset.salvage + 1e-9, label);
+    });
+  });
+
+  it("AMORDEGRC's closed form answers as its steps do", () => {
+    const random = seededRandom(baseSeed + 3);
+    Array.from({ length: 2000 }).forEach(() => {
+      const life = 4 + Math.floor(random() * 3000);
+      const schedule = { rate: random() * 0.5, life, remaining: 1 + random() * 1e6, salvage: random() < 0.3 ? 0 : random() * 1e5 };
+      const steps = 1 + Math.floor(random() * life);
+      const [stepped, closed] = [steppedDeclining(schedule, steps), closedDeclining(schedule, steps)];
+      const label = `seed ${baseSeed}: ${JSON.stringify({ schedule, steps })}`;
+      assert.ok(Math.abs(stepped - closed) <= 1e-12 * Math.max(1, stepped), `${label}: ${stepped} and ${closed}`);
     });
   });
 });

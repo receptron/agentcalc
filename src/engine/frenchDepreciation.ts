@@ -56,19 +56,20 @@ const wholeAmount = (value: number): number => roundTo(roundTo(value, EXCEL_ROUN
 /** Whether `asset` depreciates nothing in its period: cost is salvage, the rate is 0, or the period is past the life. */
 const nothingLeft = (asset: Asset, life: number): boolean => asset.cost === asset.salvage || asset.rate === 0 || asset.period > life;
 
-/** AMORLINC: the depreciation for `asset.period`. */
+/** AMORLINC: the depreciation for `asset.period`. Each whole period after the first takes the rate
+ *  on cost until what is left falls short, then what is left, then nothing; a period below 1
+ *  takes the rate on cost. */
 export function linearDepreciation(asset: Asset): number {
   const life = Math.ceil(1 / asset.rate);
   if (nothingLeft(asset, life)) return 0;
   const first = firstPeriod(asset, asset.rate, life).amount;
   if (asset.period === 0) return first;
-  const state = { counted: 1, amount: asset.rate * asset.cost, available: asset.cost - asset.salvage - first };
-  while (state.counted <= asset.period && state.amount > 0) {
-    state.amount = Math.min(state.amount, state.available);
-    state.available = Math.max(0, state.available - state.amount);
-    state.counted += 1;
-  }
-  return state.amount;
+  const perPeriod = asset.rate * asset.cost;
+  const available = asset.cost - asset.salvage - first;
+  const steps = Math.floor(asset.period);
+  const fullPeriods = Math.floor(available / perPeriod);
+  if (steps <= fullPeriods) return perPeriod;
+  return steps === fullPeriods + 1 ? Math.max(0, available - fullPeriods * perPeriod) : 0;
 }
 
 /** AMORDEGRC's coefficients by asset life in whole years, from Microsoft's table; 1 below it. */
@@ -80,6 +81,44 @@ const LIFE_COEFFICIENTS = [
 
 const lifeCoefficient = (life: number): number => LIFE_COEFFICIENTS.find(({ shortest, longest }) => life >= shortest && life <= longest)?.coefficient ?? 1;
 
+/** AMORDEGRC's schedule after the first period: the rate on what is left, half of it two periods
+ *  before the life ends, the rest in the next, then nothing. */
+export interface DecliningSchedule {
+  rate: number;
+  life: number;
+  remaining: number;
+  salvage: number;
+}
+
+/** The whole periods past which the schedule is taken in closed form rather than step by step,
+ *  so a tiny rate cannot make the steps run for ever. */
+const STEP_LIMIT = 100000;
+
+/** The schedule's depreciation at whole period `steps`, step by step as Excel does. */
+export function steppedDeclining(schedule: DecliningSchedule, steps: number): number {
+  const state = { counted: 1, amount: 0, rate: schedule.rate, remaining: schedule.remaining };
+  while (state.counted <= steps) {
+    if (state.remaining < schedule.salvage) return 0;
+    state.counted += 1;
+    const halving = schedule.life - state.counted === HALVING_PERIODS_LEFT;
+    state.amount = halving ? state.remaining * HALF : state.rate * state.remaining;
+    state.rate = halving ? 1 : state.rate;
+    state.remaining -= state.amount;
+  }
+  return state.amount;
+}
+
+/** The same depreciation in closed form, the step halving what is left being period life − 3. */
+export function closedDeclining(schedule: DecliningSchedule, steps: number): number {
+  const halvingStep = schedule.life - HALVING_PERIODS_LEFT - 1;
+  const declined = Math.min(steps, halvingStep) - 1;
+  const before = schedule.remaining * (1 - schedule.rate) ** Math.max(0, declined);
+  if (before < schedule.salvage) return 0;
+  if (steps < halvingStep) return schedule.rate * before;
+  if (steps === halvingStep) return before * HALF;
+  return steps === halvingStep + 1 && before * HALF >= schedule.salvage ? before * HALF : 0;
+}
+
 /** AMORDEGRC: the depreciation for `asset.period`, a whole number. */
 export function decliningDepreciation(asset: Asset): number {
   const wholeLife = Math.ceil(1 / asset.rate);
@@ -88,15 +127,7 @@ export function decliningDepreciation(asset: Asset): number {
   const first = firstPeriod(asset, rate, wholeLife);
   const firstAmount = wholeAmount(first.amount);
   if (asset.period === 0) return firstAmount;
-  const state = { counted: 1, amount: 0, rate, remaining: asset.cost - firstAmount };
-  while (state.counted <= asset.period) {
-    if (state.remaining < asset.salvage) return 0;
-    state.counted += 1;
-    const halving = first.life - state.counted === HALVING_PERIODS_LEFT;
-    const declined = halving ? state.remaining * HALF : state.rate * state.remaining;
-    state.rate = halving ? 1 : state.rate;
-    state.amount = declined;
-    state.remaining -= state.amount;
-  }
-  return wholeAmount(state.amount);
+  const schedule = { rate, life: first.life, remaining: asset.cost - firstAmount, salvage: asset.salvage };
+  const steps = Math.floor(asset.period);
+  return wholeAmount(steps > STEP_LIMIT ? closedDeclining(schedule, steps) : steppedDeclining(schedule, steps));
 }
