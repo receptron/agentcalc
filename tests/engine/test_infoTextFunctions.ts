@@ -9,7 +9,7 @@ import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { encodedUrl } from "../../src/engine/functions/value-text-math.ts";
 import { topLeftCell } from "../../src/engine/functions/workbook-info-math.ts";
-import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 type Cell = string | number | boolean;
@@ -20,9 +20,6 @@ function workbook(sheets: Record<string, Cell[][]>): Record<string, CellValue[][
   const calculated = new SpreadsheetEngine().calculateWorkbook(data);
   return Object.fromEntries(calculated.map((sheet) => [sheet.name, sheet.data]));
 }
-
-const expectAll = (cases: readonly (readonly [string, unknown])[]): void =>
-  cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
 
 describe("FORMULATEXT and ISFORMULA", () => {
   it("answer Microsoft's examples", () => {

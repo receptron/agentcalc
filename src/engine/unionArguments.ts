@@ -50,6 +50,8 @@ const UNION_READERS = new Set([
   "AND",
   "OR",
   "XOR",
+  "IMSUM",
+  "IMPRODUCT",
 ]);
 
 // Functions whose arguments from this one on are lists of values (NPV's values after its rate, SUBTOTAL's

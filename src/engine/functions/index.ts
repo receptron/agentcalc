@@ -52,6 +52,8 @@ import "./information";
 // After every function it renames.
 import "./gamma-range";
 import "./engineering";
+import "./bessel";
+import "./complex";
 import "./database";
 import "./workbook-info";
 import "./value-text";
