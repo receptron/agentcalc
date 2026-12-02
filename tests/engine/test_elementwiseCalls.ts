@@ -54,6 +54,7 @@ describe("element by element", () => {
     assert.deepEqual(spilledBeside("=IFS(TRUE,1,A1:A3>0,2)", ROWS), [[1], [1], [1]]);
     assert.deepEqual(spilledBeside("=IFS(FALSE,1,{TRUE,FALSE},2)", [[""]]), [[2, "#N/A"]]);
     assert.equal(valueBelow(ROWS, "=SUM(IFS(A1:A3=0,0,TRUE,B1:B3))"), 40);
+    assert.deepEqual(spilledBeside("=IFS(FALSE,1,IFS(A1:A3>0,TRUE,TRUE,FALSE),2)", ROWS), [[2], ["#N/A"], [2]]);
   });
 
   it("IFS answers an error element only where a pair reaches it", () => {
