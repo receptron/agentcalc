@@ -21,24 +21,24 @@ const LEAP_DAY = 29;
 /** Whether a serial is one of Excel's dates, 1900 through 9999-12-31 (its time aside). */
 export const isExcelDate = (serial: number): boolean => Number.isFinite(serial) && serial >= 0 && Math.floor(serial) <= LAST_SERIAL;
 
-interface Day {
+export interface Day {
   year: number;
   month: number;
   day: number;
 }
 
-const dayOf = (serial: number): Day => {
+export const dayOf = (serial: number): Day => {
   const date = serialToDate(Math.floor(serial));
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
 };
 
-const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate();
-const isLastOfMonth = ({ year, month, day }: Day): boolean => day === daysInMonth(year, month);
-const isLastOfFebruary = (date: Day): boolean => date.month === FEBRUARY && isLastOfMonth(date);
-const isLeapYear = (year: number): boolean => daysInMonth(year, FEBRUARY) === LEAP_DAY;
+export const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate();
+export const isLastOfMonth = ({ year, month, day }: Day): boolean => day === daysInMonth(year, month);
+export const isLastOfFebruary = (date: Day): boolean => date.month === FEBRUARY && isLastOfMonth(date);
+export const isLeapYear = (year: number): boolean => daysInMonth(year, FEBRUARY) === LEAP_DAY;
 
 /** Days from `start` to `end` with every month 30 days long, the days already moved by a method. */
-const thirtyDayCount = (start: Day, startDay: number, end: Day, endDay: number): number =>
+export const thirtyDayCount = (start: Day, startDay: number, end: Day, endDay: number): number =>
   (end.year - start.year) * DAYS_PER_YEAR_360 + (end.month - start.month) * DAYS_PER_MONTH_30 + (endDay - startDay);
 
 /** DAYS360. US (method FALSE): a start on a month's last day is the 30th; an end on the 31st is
