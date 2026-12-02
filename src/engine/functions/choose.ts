@@ -3,7 +3,7 @@
  * one does not reach the answer. The choices live in choose-math.ts.
  */
 
-import { answerArgument, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { answerArgumentWhole, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { NA_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { chosenPosition, isSwitchMatch, switchCases, type SwitchCases } from "./choose-math";
@@ -15,8 +15,8 @@ const MAX_SWITCH_ARGS = 254;
 
 const valueAt = (args: string[], context: FunctionContext, index: number): CellValue => context.evaluateFormula(requiredArg(context, args, index));
 
-/** The argument at `index` handed back as the answer: one written empty is 0. */
-const answerAt = (args: string[], context: FunctionContext, index: number): FormulaValue => answerArgument(context, requiredArg(context, args, index));
+/** The argument at `index` handed back as the answer, a table included: one written empty is 0. */
+const answerAt = (args: string[], context: FunctionContext, index: number): FormulaValue => answerArgumentWhole(context, requiredArg(context, args, index));
 
 /** CHOOSE(index_num, value1, [value2], …). */
 const chooseHandler: FunctionHandler = (args, context) => {

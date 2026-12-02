@@ -15,6 +15,8 @@ import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
 import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
 import type { ErrorElements } from "./arrayEvaluation";
+import { parseFunctionArgs } from "./expressionText";
+import { switchCases } from "./functions/choose-math";
 export type { CellValue };
 export type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -374,25 +376,34 @@ const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
   MINIFS: criteriaPlaces(2),
 };
 
-// IF, IFERROR and IFNA choose one of their arguments by the first, IFS by its conditions. An array in
-// a deciding argument makes them answer element by element over every argument, paired up
-// (`IF(A1:A3>0,B1:B3,0)`). One value in each makes them answer the chosen argument whole, and the
-// others are never evaluated (`IF(FALSE,SORT(A1:A9),1)` is 1), as in Excel.
-const DECIDING_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
-  IF: [0],
-  IFERROR: [0],
-  IFNA: [0],
-  IFS: criteriaPlaces(0),
+// IF, IFERROR and IFNA choose one of their arguments by the first, IFS by its conditions, CHOOSE by its
+// index and SWITCH by its expression and case values. An array in a deciding argument makes them answer
+// element by element over every argument, paired up (`IF(A1:A3>0,B1:B3,0)`). One value in each makes
+// them answer the chosen argument whole, and the others are never evaluated (`IF(FALSE,SORT(A1:A9),1)`
+// is 1), as in Excel. The places are given the call's argument count: SWITCH's default does not decide.
+const DECIDING_ARGUMENTS: Readonly<Record<string, (argCount: number) => readonly number[]>> = {
+  IF: () => [0],
+  IFERROR: () => [0],
+  IFNA: () => [0],
+  IFS: () => criteriaPlaces(0),
+  CHOOSE: () => [0],
+  SWITCH: (argCount) => [0, ...switchCases(argCount).pairs.map(({ valueAt }) => valueAt)],
 };
 
 /** Whether the function named `name` answers one of its arguments whole, a table included. */
 export const answersChosenArgument = (name: string): boolean => Object.hasOwn(DECIDING_ARGUMENTS, name.toUpperCase());
 
+/** The places of the arguments that decide which argument a choosing function's `call` answers. */
+function decidingPlaces(name: string, call: string): readonly number[] {
+  const inner = call.slice(call.indexOf("(") + 1, call.lastIndexOf(")"));
+  return DECIDING_ARGUMENTS[name.toUpperCase()]?.(parseFunctionArgs(inner).length) ?? [];
+}
+
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
   if (answersChosenArgument(name)) {
-    const decides = argumentArrayOperands(call, CALL_NAMES, DECIDING_ARGUMENTS[name.toUpperCase()]).length > 0;
+    const decides = argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).length > 0;
     return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
