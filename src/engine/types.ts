@@ -32,6 +32,15 @@ export interface CalculatedSheet {
   data: CellValue[][]; // Calculated values
   formulas: FormulaInfo[]; // Formula metadata
   errors: CalculationError[]; // Any errors encountered
+  /** The circular references the calculation met, each loop's cells; only when there is one. */
+  circularLoops?: CircularCell[][];
+}
+
+/** A cell of a circular reference, on the sheet named. */
+export interface CircularCell {
+  sheet: string;
+  row: number;
+  col: number;
 }
 
 export interface CellRef {

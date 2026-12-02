@@ -70,14 +70,14 @@ describe("cross-sheet range aggregation stays numeric", () => {
 // reference must terminate with an error, not hang. If it hung, these tests would
 // never return and the whole suite would time out.
 // A cell that depends on itself through other sheets is a circular reference like one within a sheet:
-// it reads 0 and is reported as circular. (Before #130 it read "#ERROR!", because the other sheet was
-// read mid-calculation, its formula still text.)
-/** The first sheet of `sheets`, calculated with the others, is 0 with one circular-reference error. */
+// it is #REF! and is reported as circular (#467). (Before #130 it read "#ERROR!", because the other
+// sheet was read mid-calculation, its formula still text.)
+/** The first sheet of `sheets`, calculated with the others, is #REF! with one circular-reference error. */
 function assertCircular(sheets: SheetData[]): void {
   const [first] = sheets;
   assert.ok(first);
   const result = calculateSheet(first, sheets);
-  assert.equal(result.data[0]?.[0], 0);
+  assert.equal(String(result.data[0]?.[0]), "#REF!");
   assert.deepEqual(
     result.errors.map((error) => error.type),
     ["circular"],
