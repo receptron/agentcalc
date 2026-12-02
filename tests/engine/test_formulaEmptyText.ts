@@ -35,7 +35,7 @@ function answers(placement: "above" | "below"): CellValue[] {
 
 describe("a formula's empty text and text", () => {
   it("reads as Excel reads it", () => {
-    assert.deepEqual(answers("above"), [false, false, true, "#VALUE!", "x", 0, 1, "empty", " x", "1,200", 2400, 0, 1, 1]);
+    assert.deepEqual(answers("above"), [false, false, true, "#VALUE!", "x", 0, 1, "empty", " x", "1,200", 2400, 0, 1, 0]);
   });
 
   it("reads the same whether the formula was calculated before or after its reader", () => {

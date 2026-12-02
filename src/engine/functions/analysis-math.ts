@@ -5,7 +5,7 @@
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { holdsNumber } from "../numericCoercion";
+import { isRangeNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import type { CellValue } from "../types";
 import { overflowSafe } from "./overflowSafe";
@@ -38,7 +38,7 @@ export function numericPairs(yValues: CellValue[], xValues: CellValue[]): Numeri
   if (yValues.length !== xValues.length) return NA_ERROR;
   const kept = yValues.flatMap((y, index): { y: number; x: number }[] => {
     const x = xValues[index];
-    return holdsNumber(y) && x !== undefined && holdsNumber(x) ? [{ y: toNumber(y), x: toNumber(x) }] : [];
+    return isRangeNumber(y) && x !== undefined && isRangeNumber(x) ? [{ y: toNumber(y), x: toNumber(x) }] : [];
   });
   return { ys: kept.map((pair) => pair.y), xs: kept.map((pair) => pair.x) };
 }
