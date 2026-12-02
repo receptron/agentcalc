@@ -51,7 +51,11 @@ export function cellKey(trace: ReadTrace, cell: CircularCell): string {
 /** The formula cell being calculated read the formula cell `key`. */
 export function noteRead(trace: ReadTrace, key: string): void {
   const reader = trace.stack.at(-1);
-  if (reader === undefined) return;
+  if (reader !== undefined) noteReadBy(trace, reader, key);
+}
+
+/** The formula cell `reader` read the formula cell `key`. */
+export function noteReadBy(trace: ReadTrace, reader: string, key: string): void {
   const read = trace.reads.get(reader) ?? new Set<string>();
   read.add(key);
   trace.reads.set(reader, read);

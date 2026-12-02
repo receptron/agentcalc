@@ -1,0 +1,75 @@
+/**
+ * A formula that may spill is calculated early when a read needs the cells its table could reach.
+ * If that early calculation reads a cell still being calculated, it has no answer yet: what it
+ * changed is undone, and it is calculated again in its turn.
+ */
+import type { CellCoordinates } from "./registry";
+
+/** The cells a read covers, by their first and last row and column. */
+export interface ReadArea {
+  top: number;
+  left: number;
+  bottom: number;
+  right: number;
+}
+
+/** A read that went ahead without a table not yet calculated: who read, and what. */
+export interface ReadWithoutTable {
+  /** The reading cell's trace key, or null when reads are not recorded. */
+  reader: string | null;
+  area: ReadArea;
+}
+
+/** A formula whose early calculation was undone: the cells it waits for, and the reads made without it. */
+export interface DeferredTable {
+  blockedBy: string[];
+  reads: ReadWithoutTable[];
+}
+
+/** The cells a probe read while they were being calculated before the probe began. */
+export const blockingCells = (loopReads: readonly string[], calculatingBefore: ReadonlySet<string>): string[] =>
+  loopReads.filter((key) => calculatingBefore.has(key));
+
+/** Whether a table's cells land in the area a read covered. */
+export const tableReachesArea = (tableCells: readonly CellCoordinates[], area: ReadArea): boolean =>
+  tableCells.some(({ row, col }) => row >= area.top && row <= area.bottom && col >= area.left && col <= area.right);
+
+/** The undo steps of what a probe changes, kept only while a probe runs. */
+export interface ProbeJournal {
+  isOpen: () => boolean;
+  /** A step that puts back one change; ignored when no probe runs. */
+  note: (undo: () => void) => void;
+  /** Starts a probe; the mark it answers ends it. */
+  open: () => number;
+  /** Ends the latest probe, keeping its changes. */
+  keep: () => void;
+  /** Ends the probe started at `mark`, putting back every change it made, the last first. */
+  undo: (mark: number) => void;
+}
+
+export function newProbeJournal(): ProbeJournal {
+  const steps: (() => void)[] = [];
+  const depth = { probes: 0 };
+  return {
+    isOpen: () => depth.probes > 0,
+    note: (undo) => {
+      if (depth.probes > 0) steps.push(undo);
+    },
+    open: () => {
+      depth.probes += 1;
+      return steps.length;
+    },
+    // A probe inside another keeps its steps, so the outer one can still undo them.
+    keep: () => {
+      depth.probes -= 1;
+      if (depth.probes === 0) steps.length = 0;
+    },
+    undo: (mark) => {
+      steps
+        .splice(mark)
+        .reverse()
+        .forEach((step) => step());
+      depth.probes -= 1;
+    },
+  };
+}
