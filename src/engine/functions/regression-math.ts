@@ -8,6 +8,7 @@ import { holdsNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import type { CellValue } from "../types";
 import { mean, slope, sumOfCrossDeviations, sumOfSquaredDeviations, type NumericPairs } from "./analysis-math";
+import { pairScaled, pairScaledLine, valueOnLine, type Line } from "./pairScale";
 
 const MIN_STEYX_PAIRS = 3;
 const MIN_SAMPLE_PAIRS = 2;
@@ -15,13 +16,20 @@ const MIN_SAMPLE_PAIRS = 2;
 /** FORECAST.LINEAR: the least-squares line's value at `x`. Ranges with no pair of numbers are
  *  #N/A, as Excel answers for empty ranges; an x that never varies has no line: #DIV/0!. */
 export function forecastLinear(pairs: NumericPairs, x: number): number | SpreadsheetError {
-  if (pairs.ys.length === 0) return NA_ERROR;
-  const fitted = slope(pairs);
-  return typeof fitted === "number" ? mean(pairs.ys) + fitted * (x - mean(pairs.xs)) : fitted;
+  const line = forecastLine(pairs);
+  return isSpreadsheetErrorValue(line) ? line : valueOnLine(line, x);
 }
 
+const forecastLine = pairScaledLine((pairs: NumericPairs): Line | SpreadsheetError => {
+  if (pairs.ys.length === 0) return NA_ERROR;
+  const fitted = slope(pairs);
+  return typeof fitted === "number" ? { yCenter: mean(pairs.ys), slope: fitted, xCenter: mean(pairs.xs) } : fitted;
+});
+
 /** STEYX: the standard error of the y predicted by the least-squares line. */
-export function standardErrorOfEstimate(pairs: NumericPairs): number | SpreadsheetError {
+export const standardErrorOfEstimate = pairScaled(standardErrorOf, { yDegree: 1, xDegree: 0 });
+
+function standardErrorOf(pairs: NumericPairs): number | SpreadsheetError {
   const count = pairs.ys.length;
   if (count === 0) return NA_ERROR;
   const xSpread = sumOfSquaredDeviations(pairs.xs);
@@ -34,14 +42,17 @@ export function standardErrorOfEstimate(pairs: NumericPairs): number | Spreadshe
 }
 
 /** COVARIANCE.P: the mean product of the deviations, divided by n. */
-export function populationCovariance(pairs: NumericPairs): number | SpreadsheetError {
-  return pairs.ys.length === 0 ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / pairs.ys.length;
-}
+export const populationCovariance = pairScaled(
+  (pairs: NumericPairs): number | SpreadsheetError => (pairs.ys.length === 0 ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / pairs.ys.length),
+  { yDegree: 1, xDegree: 1 },
+);
 
 /** COVARIANCE.S: divided by n - 1, so it needs two pairs. */
-export function sampleCovariance(pairs: NumericPairs): number | SpreadsheetError {
-  return pairs.ys.length < MIN_SAMPLE_PAIRS ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / (pairs.ys.length - 1);
-}
+export const sampleCovariance = pairScaled(
+  (pairs: NumericPairs): number | SpreadsheetError =>
+    pairs.ys.length < MIN_SAMPLE_PAIRS ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / (pairs.ys.length - 1),
+  { yDegree: 1, xDegree: 1 },
+);
 
 /** The positions 1..n, TREND's known_x when it is omitted. */
 export const defaultKnownXs = (count: number): number[] => Array.from({ length: count }, (_, index) => index + 1);
@@ -59,17 +70,19 @@ export function trendAt(knownYs: CellValue[], knownXs: CellValue[], newX: number
   if (firstError) return firstError;
   if (knownYs.length === 0 || !cells.every(holdsNumber)) return VALUE_ERROR;
   const pairs = { ys: knownYs.map(toNumber), xs: knownXs.map(toNumber) };
-  return withConstant ? trendWithConstant(pairs, newX) : trendThroughOrigin(pairs, newX);
+  const line = withConstant ? lineWithConstant(pairs) : lineThroughOrigin(pairs);
+  return isSpreadsheetErrorValue(line) ? line : valueOnLine(line, newX);
 }
 
-function trendWithConstant(pairs: NumericPairs, newX: number): number {
+/** TREND's line with a constant; an x that never varies is dropped, leaving the mean of y. */
+const lineWithConstant = pairScaledLine((pairs: NumericPairs): Line => {
   const xSpread = sumOfSquaredDeviations(pairs.xs);
-  const yCenter = mean(pairs.ys);
-  return xSpread === 0 ? yCenter : yCenter + (sumOfCrossDeviations(pairs) / xSpread) * (newX - mean(pairs.xs));
-}
+  return { yCenter: mean(pairs.ys), slope: xSpread === 0 ? 0 : sumOfCrossDeviations(pairs) / xSpread, xCenter: mean(pairs.xs) };
+});
 
-function trendThroughOrigin({ ys, xs }: NumericPairs, newX: number): number {
+/** TREND's line through the origin; only an all-zero x has none, leaving 0. */
+const lineThroughOrigin = pairScaledLine(({ ys, xs }: NumericPairs): Line => {
   const xSquares = xs.reduce((sum, x) => sum + x * x, 0);
   const products = ys.reduce((sum, y, index) => sum + y * (xs[index] ?? 0), 0);
-  return xSquares === 0 ? 0 : (products / xSquares) * newX;
-}
+  return { yCenter: 0, slope: xSquares === 0 ? 0 : products / xSquares, xCenter: 0 };
+});
