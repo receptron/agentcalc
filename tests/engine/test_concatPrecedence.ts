@@ -91,8 +91,8 @@ describe("concatOperands", () => {
 });
 
 describe("concatToSum", () => {
-  it("parenthesises each operand and starts the join from a string", () => {
-    assert.equal(concatToSum('"a"&1+2'), '(""+("a")+(1+2))');
+  it("passes each operand through the join call and starts the join from a string", () => {
+    assert.equal(concatToSum('"a"&1+2'), '(""+__text("a")+__text(1+2))');
   });
 
   it("returns an expression without & unchanged", () => {
