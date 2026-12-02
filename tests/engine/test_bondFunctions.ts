@@ -61,6 +61,26 @@ describe("Microsoft's examples", () => {
   });
 });
 
+// Answers Excel gave, recorded in the ExcelFinancialFunctions test data (fsprojects, Apache-2.0,
+// tests/ExcelFinancialFunctions.Tests/testdata), to the 1e-6 that suite compares to.
+describe("answers Excel recorded", () => {
+  const cases: readonly (readonly [string, number])[] = [
+    ["=TBILLEQ(DATE(1980,2,15),DATE(1980,8,23),0.01)", 0.01019063395621],
+    ["=TBILLEQ(DATE(1980,2,15),DATE(1980,8,23),0.25)", 0.2903362798279],
+    ["=PRICE(DATE(2003,2,14),DATE(2008,2,29),0.1,0.03,100,1,3)", 132.2805432762],
+    ["=PRICE(DATE(1984,3,4),DATE(1990,3,4),0.07,0.1,110,4,1)", 92.11501416742],
+    ["=YIELD(DATE(1981,3,31),DATE(2003,5,14),0.1,499.741321962536,100,1,4)", -0.0280030397807502],
+    ["=ACCRINT(DATE(1993,2,28),DATE(2010,7,5),DATE(2000,7,2),0.07,10000,1,3)", 5133.97260274],
+    ["=ACCRINT(DATE(2018,8,15),DATE(2019,2,15),DATE(2019,2,15),0.02125,100,2,1)", 1.0625],
+    ["=COUPDAYSNC(DATE(2003,2,14),DATE(2008,2,29),2,4)", 14],
+    ["=COUPDAYSNC(DATE(1984,3,4),DATE(1990,4,5),4,0)", 31],
+    ["=DURATION(DATE(2003,2,14),DATE(2008,2,29),23,0.1,1,3)", 2.277471215048],
+    ["=DURATION(DATE(2008,2,13),DATE(2011,5,13),100,0.07,4,0)", 1.693637802318],
+  ];
+
+  it("to within 1e-6", () => cases.forEach(([formula, excel]) => near(formulaValue(formula), excel, 6, formula)));
+});
+
 describe("the errors Microsoft's pages give", () => {
   it("settlement on or after maturity, a frequency other than 1, 2 or 4, a basis outside 0 to 4", () => {
     assert.equal(String(formulaValue("=COUPNUM(DATE(2011,11,15),DATE(2011,11,15),2)")), "#NUM!");
