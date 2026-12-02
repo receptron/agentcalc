@@ -65,6 +65,13 @@ describe("a circular reference", () => {
     assert.deepEqual(firstRow([["=LET(f,LAMBDA(x,x+1),f(B1))", "=A1"]]), ["#REF!", "#REF!"]);
   });
 
+  it("is found through a cell a table spills into", () => {
+    // A1 reads C1, which B1's table spills into, and B1 reads A1.
+    const [result] = calculated([sheetOf([["=C1", "=HSTACK(A1,1)", ""]])]);
+    assert.deepEqual(result?.data[0]?.slice(0, 2), ["#REF!", "#REF!"]);
+    assert.equal(result?.circularLoops?.[0]?.length, 2);
+  });
+
   it("is caught by IFERROR as any error is", () => {
     assert.deepEqual(firstRow([["=B1", "=A1", "=IFERROR(A1,9)"]]), ["#REF!", "#REF!", 9]);
   });

@@ -316,11 +316,18 @@ function openSheet(
     return REF_ERROR;
   };
 
+  /** A read of a cell, for finding loops: of the formula there, or of the formula whose table spilled there. */
+  const noteReadAt = (row: number, col: number): void => {
+    if (isFormulaSource(data[row]?.[col])) noteRead(trace, traceKeyOf(row, col));
+    const spilledFrom = spilledCells.get(`${row},${col}`)?.anchor;
+    if (spilledFrom) noteRead(trace, traceKeyOf(spilledFrom.row, spilledFrom.col));
+  };
+
   const isCalculatedFormula = ({ row, col }: CellPosition): boolean => evaluated.has(`${row},${col}`) && isFormulaSource(data[row]?.[col]);
 
   // Helper to extract raw value from cell with recursive formula evaluation
   const getRawValue = (cell: any, position?: CellPosition): CellValue => {
-    if (trace.recording && position && isFormulaSource(data[position.row]?.[position.col])) noteRead(trace, traceKeyOf(position.row, position.col));
+    if (trace.recording && position) noteReadAt(position.row, position.col);
     // A formula already calculated holds its answer, which reads as it was answered: its "" stays
     // "" and its text "1,200" stays text, as they read before it was calculated.
     if (position && isCalculatedFormula(position)) return cell;
