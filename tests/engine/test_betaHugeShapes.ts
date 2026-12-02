@@ -42,6 +42,8 @@ describe("the beta distribution with huge shapes", () => {
       ["=BETA.DIST(0.3,1E308,1E308,TRUE)", 0],
       ["=BETA.DIST(0.7,1E308,1E308,TRUE)", 1],
       ["=BETA.DIST(0.7,1.7E308,1E308,TRUE)", 1],
+      ["=BETA.DIST(0.4,1.7E308,1.7E308,TRUE)", 0],
+      ["=BETA.DIST(0.6,1.7E308,1.7E308,TRUE)", 1],
       ["=BINOM.DIST(4E307,1E308,0.5,TRUE)", 0],
       ["=BINOM.DIST(6E307,1E308,0.5,TRUE)", 1],
       ["=BINOM.DIST(0,1E308,0.5,TRUE)", 0],
@@ -70,7 +72,8 @@ describe("the beta distribution with huge shapes", () => {
 const baseSeed = Number(process.env.BETA_SEED ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 120;
 const LEAST_HUGE_EXPONENT = 20;
-const MOST_HUGE_EXPONENT = 308;
+// Up to the largest double, 1.79E308, where ln B itself is past the largest number.
+const MOST_HUGE_EXPONENT = Math.log10(Number.MAX_VALUE);
 // A distance from the mean this many spreads out leaves a tail far below the smallest double.
 const FAR_SPREADS = 1e3;
 const LEAST_INTEGER_SHAPE = 120;

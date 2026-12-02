@@ -7,6 +7,7 @@
  */
 
 import { exactLambda } from "./exactLambda";
+import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
 import { isNearMean, poissonAsymptotic } from "./largeShapeGamma";
 import { tinyShapeTail } from "./tinyShapeBeta";
@@ -99,6 +100,19 @@ function frontVanishes(logFront: number, xTerm: number, complementTerm: number, 
   return logFront + rounding < LOG_SMALLEST;
 }
 
+/** Whether the front vanishes by Stirling's form, ½·ln(ab / 2π(a+b)) − f − δ, when the direct one is
+ *  NaN: for both shapes near the largest number ln B is itself below −the largest number (−Infinity),
+ *  and a·ln x + b·ln(1−x) − ln B is then −Infinity + Infinity. f, the distance from the mean through λ
+ *  and log1pmx, has no such cancellation; this is only reached away from the mean, where it is vast. */
+function stirlingFrontVanishes(logFront: number, x: number, complement: number, a: number, b: number): boolean {
+  if (!Number.isNaN(logFront)) return false;
+  const lambda = exactLambda(a, b, x, complement);
+  const f = -a * log1pmx(-lambda / a) - b * log1pmx(lambda / b);
+  const logRoot = HALF * Math.log(b / (1 + b / a) / (2 * Math.PI));
+  const remainders = stirlingCorrection(a) + stirlingCorrection(b) - stirlingCorrection(a + b);
+  return logRoot - f - remainders + LOG_FRONT_ROUNDING * Math.abs(f) < LOG_SMALLEST;
+}
+
 /** Lentz's evaluation of the incomplete beta continued fraction. */
 function betaContinuedFraction(x: number, a: number, b: number): number {
   const state = { c: 1, d: 1 / clamp(1 - ((a + b) * x) / (a + 1)), result: 0 };
@@ -151,7 +165,7 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (nearMean !== null) return nearMean;
   if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
   const logFront = a * logX + b * logComplement - logBeta(a, b);
-  if (frontVanishes(logFront, a * logX, b * logComplement, a, b)) return belowTurn ? 0 : 1;
+  if (frontVanishes(logFront, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : 1;
   const front = Math.exp(logFront);
   if (belowTurn) return (front * betaContinuedFraction(x, a, b)) / a;
   return 1 - (front * betaContinuedFraction(complement, b, a)) / b;
