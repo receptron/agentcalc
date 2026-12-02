@@ -6,23 +6,18 @@
 
 import { stripOuterParens } from "./condition";
 import { parseFunctionArgs } from "./expressionText";
-import { logicalOf } from "./logicalValues";
 import { isValidName, parseLambda, substituteNames, type Binding } from "./nameBinding";
-import { isSwitchMatch, switchCases, type SwitchCases } from "./functions/choose-math";
+import { chooseOutcome, ifOutcome, ifsOutcome, switchOutcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
 import { writesUnion } from "./unionArguments";
-import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
 import { isCellArray } from "./cellArray";
 
 /** What a condition or an index evaluates to, a failure as an error value. */
 export type Evaluate = (text: string) => FormulaValue;
-
-/** A value that decides one argument: an array (`IF(A1:A3>0,…)`) decides one per element, so none here. */
-const oneValue = (value: FormulaValue): CellValue | null => (isCellArray(value) ? null : value);
 
 const CHOOSING_CALL = /^(LET|IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA)\s*\(/i;
 
@@ -66,54 +61,45 @@ function letCalculation(args: string[], evaluate: Evaluate): string | null {
   return bindings === null ? null : substituteNames(args.at(-1) ?? "", bindings);
 }
 
-/** IF's branch its condition chooses (null when that branch is left out, or the condition fails). */
-function ifBranch(args: string[], evaluate: Evaluate): string | null {
-  const value = oneValue(evaluate(args[0] ?? ""));
-  const condition = value === null ? null : logicalOf(value);
-  if (condition === null || isSpreadsheetErrorValue(condition)) return null;
-  return (condition ? args[1] : args[2]) ?? null;
-}
+/** Thrown while a call is read when a deciding value decides nothing here. */
+class DecidesNothing extends Error {}
 
-/** CHOOSE's value its index picks, or null. */
-function chooseValue(args: string[], evaluate: Evaluate): string | null {
-  const index = oneValue(evaluate(args[0] ?? ""));
-  return typeof index === "number" && index >= 1 ? (args[Math.trunc(index)] ?? null) : null;
-}
+/** Each deciding argument evaluated once, as the call would; one that decides nothing ends the reading. */
+const oneValueReader =
+  (args: string[], evaluate: Evaluate, accepts: (at: number, value: CellValue) => boolean): ReadArgument =>
+  (at) => {
+    const value = evaluate(args[at] ?? "");
+    // A table decides one per element; an empty value has always been read as no choice here.
+    if (isCellArray(value) || value === null || !accepts(at, value)) throw new DecidesNothing();
+    return value;
+  };
 
-/** IFS's value for its first condition that holds, from the pair at `at`; null when none holds or a
- *  condition fails first. Conditions after the one that holds are not evaluated. */
-function ifsValue(args: string[], evaluate: Evaluate, at = 0): string | null {
-  if (at + 1 >= args.length) return null;
-  const value = oneValue(evaluate(args[at] ?? ""));
-  const holds = value === null ? null : logicalOf(value);
-  if (holds === null || isSpreadsheetErrorValue(holds)) return null;
-  return holds ? (args[at + 1] ?? null) : ifsValue(args, evaluate, at + 2);
-}
+const anyValue = (): boolean => true;
 
-/** SWITCH's result for the first case from `pairs` equal to `value`, or its default; null on an error.
- *  Case values after the matching one are not evaluated. */
-function switchCase(args: string[], evaluate: Evaluate, value: CellValue, pairs: SwitchCases["pairs"], defaultAt: number | undefined): string | null {
-  const [first, ...rest] = pairs;
-  if (!first) return defaultAt === undefined ? null : (args[defaultAt] ?? null);
-  const candidate = oneValue(evaluate(args[first.valueAt] ?? ""));
-  if (candidate === null || isSpreadsheetErrorValue(candidate)) return null;
-  return isSwitchMatch(value, candidate) ? (args[first.resultAt] ?? null) : switchCase(args, evaluate, value, rest, defaultAt);
-}
+// This reading has only ever taken a number index; CHOOSE itself also takes "2" or TRUE.
+const numberIndex = (at: number, value: CellValue): boolean => at !== 0 || typeof value === "number";
 
-/** SWITCH's chosen result: its expression evaluated, then its cases in order. */
-function switchResult(args: string[], evaluate: Evaluate): string | null {
-  const value = oneValue(evaluate(args[0] ?? ""));
-  if (value === null || isSpreadsheetErrorValue(value)) return null;
-  const { pairs, defaultAt } = switchCases(args.length);
-  return switchCase(args, evaluate, value, pairs, defaultAt);
-}
+/** The argument `outcomeOf` chooses, as written, or null when it answers a value instead. */
+const chosenBy =
+  (outcomeOf: OutcomeOf, accepts: (at: number, value: CellValue) => boolean = anyValue) =>
+  (args: string[], evaluate: Evaluate): string | null => {
+    try {
+      const outcome = outcomeOf(args, oneValueReader(args, evaluate, accepts));
+      return "at" in outcome ? (args[outcome.at] ?? null) : null;
+    } catch (thrown) {
+      if (thrown instanceof DecidesNothing) return null;
+      throw thrown;
+    }
+  };
+
+const chooseByNumber = chosenBy(chooseOutcome, numberIndex);
 
 const CHOOSERS: Record<string, (args: string[], evaluate: Evaluate) => string | null> = {
   LET: letCalculation,
-  IF: ifBranch,
-  IFS: ifsValue,
-  CHOOSE: (args, evaluate) => (args.length > 1 ? chooseValue(args, evaluate) : null),
-  SWITCH: switchResult,
+  IF: chosenBy(ifOutcome),
+  IFS: chosenBy(ifsOutcome),
+  CHOOSE: (args, evaluate) => (args.length > 1 ? chooseByNumber(args, evaluate) : null),
+  SWITCH: chosenBy(switchOutcome),
 };
 
 /** The argument a choosing call answers with, as written; null when there is none to read. */
