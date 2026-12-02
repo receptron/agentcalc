@@ -34,24 +34,32 @@ describe("FORMULATEXT and ISFORMULA", () => {
     );
   });
 
-  it("read a range's top-left cell, a whole column, another sheet, and the cell they are in", () => {
+  it("read a cell on another sheet, an anchored cell, and the cell they are in", () => {
     const { Main = [], Data = [] } = workbook({
-      Main: [["=1+1", "=FORMULATEXT(A1:B2)", "=FORMULATEXT(A:A)", "=FORMULATEXT(Data!B1)", "=FORMULATEXT(E1)", "=FORMULATEXT($A$1)"]],
+      Main: [["=1+1", "=FORMULATEXT(Data!B1)", "=FORMULATEXT(C1)", "=FORMULATEXT($A$1)", "=ISFORMULA(Data!A1)"]],
       Data: [[1, "=SUM(A1)"]],
     });
-    assert.deepEqual(Main[0], [2, "=1+1", "=1+1", "=SUM(A1)", "=FORMULATEXT(E1)", "=1+1"]);
+    assert.deepEqual(Main[0], [2, "=SUM(A1)", "=FORMULATEXT(C1)", "=1+1", false]);
     assert.equal(Data[0]?.[1], 1);
   });
 
-  it("read a range written from its far corner at its upper-left cell", () => {
-    const rows: Cell[][] = [
-      ["", "", ""],
-      ["", "=7+8", ""],
-      ["", "", "=9+10"],
+  it("answer each cell of a range, spilling, whichever corner the range is written from", () => {
+    const rows: CellValue[][] = [
+      ["=1+1", 5],
+      ["", "=2*3"],
     ];
-    assert.equal(valueBelow(rows, "=FORMULATEXT(C3:B2)"), "=7+8");
-    assert.equal(valueBelow(rows, "=FORMULATEXT(B3:C2)"), "=7+8");
-    assert.equal(valueBelow(rows, "=ISFORMULA(C3:A1)"), false);
+    const formulas = [
+      ["=1+1", "#N/A"],
+      ["#N/A", "=2*3"],
+    ];
+    assert.deepEqual(spilledBeside("=FORMULATEXT(A1:B2)", rows), formulas);
+    assert.deepEqual(spilledBeside("=FORMULATEXT(B2:A1)", rows), formulas);
+    assert.deepEqual(spilledBeside("=ISFORMULA(A1:B2)", rows), [
+      [true, false],
+      [false, true],
+    ]);
+    assert.deepEqual(spilledBeside("=ISFORMULA(A:A)", rows), [[true], [false]]);
+    assert.equal(valueBelow([["=1+1", 5]], "=SUM(--ISFORMULA(A1:B1))"), 1);
   });
 
   it("follow OFFSET, INDIRECT and LET to the reference they name", () => {
