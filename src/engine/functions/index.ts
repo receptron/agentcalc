@@ -50,6 +50,7 @@ import "./aggregate";
 import "./information";
 // After every function it renames.
 import "./gamma-range";
+import "./engineering";
 import "./series-sum";
 import "./aliases";
 import "./compat-statistics";
