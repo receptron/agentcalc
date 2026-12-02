@@ -183,11 +183,24 @@ function groupOutcome(expr: string, open: number, close: number, context: Evalua
   }
 }
 
+/** What `text` evaluates to with any failure as an error value: a lookahead must never fail where the
+ *  call itself would be caught (`ISBLANK(IFS(TRUE,B1,TRUE))`). */
+function outcomeOf(text: string, context: EvaluatorContext): FormulaValue {
+  try {
+    return context.evaluateFormula(text);
+  } catch (failure) {
+    return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
+  }
+}
+
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
   const isCellEmpty = context.isCellEmpty;
   if (!isCellEmpty) return null;
-  return blankChosen(text, { evaluate: (part) => formulaCaught(part, context), isCellEmpty, isBuiltIn: (name) => functionRegistry.isBuiltIn(name) });
+  const cell = blankChosen(text, { evaluate: (part) => outcomeOf(part, context), isCellEmpty, isBuiltIn: (name) => functionRegistry.isBuiltIn(name) });
+  // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
+  // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
+  return cell !== null && !isSpreadsheetErrorValue(outcomeOf(text, context)) ? cell : null;
 }
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.

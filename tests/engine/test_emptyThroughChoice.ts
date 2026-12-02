@@ -52,6 +52,13 @@ describe("what does not change", () => {
     assert.equal(below('=IF(NA(),B1)&"!"'), "#N/A");
     assert.equal(below("=1/0&IF(TRUE,B1)"), "#DIV/0!");
   });
+
+  it("a call its own checks refuse, as its argument count", () => {
+    assert.equal(below('=IF(TRUE,B1,1,2)&"!"'), "#ERROR!");
+    assert.equal(below('=IFS(TRUE,B1,TRUE)&"!"'), "#ERROR!");
+    assert.equal(below('=IFERROR(B1)&"!"'), "#ERROR!");
+    assert.equal(below("=ISBLANK(IFS(TRUE,B1,TRUE))"), false);
+  });
 });
 
 describe("blankChosen", () => {
