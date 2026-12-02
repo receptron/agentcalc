@@ -17,7 +17,7 @@ import {
 import { computeAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { isRangeNumber, toScalarNumber } from "../numericCoercion";
+import { holdsNumber, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 
@@ -77,20 +77,25 @@ export const collectArgumentValues = (args: string[], context: FunctionContext, 
  *  order — an error cell in a range, or an argument that evaluated to one — read in one pass, so
  *  no argument is read or evaluated twice. A range keeps only the cells that hold a number, as the
  *  numeric read does. */
-export const collectNumbersOrError = (args: string[], context: FunctionContext): number[] | SpreadsheetError => {
+/** Which values of a range or an array an aggregate keeps as numbers. */
+export type RangeValueTest = (value: CellValue) => boolean;
+
+export const collectNumbersOrError = (args: string[], context: FunctionContext, keeps: RangeValueTest = isRangeNumber): number[] | SpreadsheetError => {
   if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(args, context);
-  const read = collectArgumentValues(args, context, context.getRangeValuesKeepingBlanks).flatMap(aggregateNumber);
+  const read = collectArgumentValues(args, context, context.getRangeValuesKeepingBlanks).flatMap(aggregateNumber(keeps));
   return read.find(isSpreadsheetErrorValue) ?? read.filter((value): value is number => typeof value === "number");
 };
 
 /** One collected value as an aggregate counts it. A value written as an argument is read the way
  *  Excel reads it there — a logical value as 1 or 0, numeric text as its number, other text as
  *  #VALUE! — while a range's text, logical values and blanks are skipped. */
-const aggregateNumber = ({ value, isScalar }: ArgumentValue): (number | SpreadsheetError)[] => {
-  if (isSpreadsheetErrorValue(value)) return [value];
-  if (isScalar) return [toScalarNumber(value)];
-  return isRangeNumber(value) ? [toNumber(value)] : [];
-};
+const aggregateNumber =
+  (keeps: RangeValueTest) =>
+  ({ value, isScalar }: ArgumentValue): (number | SpreadsheetError)[] => {
+    if (isSpreadsheetErrorValue(value)) return [value];
+    if (isScalar) return [toScalarNumber(value)];
+    return keeps(value) ? [toNumber(value)] : [];
+  };
 
 /** A host without the blank-aware read cannot tell a blank from a 0 in one read, so its errors
  *  come from the raw read and its numbers from the numeric read — two reads, for that host only. */
@@ -111,10 +116,13 @@ function numbersOrErrorWithoutBlankRead(args: string[], context: FunctionContext
 export const rangeNumbers = (values: CellValue[]): number[] => values.filter(isRangeNumber).map(toNumber);
 
 /** The handler's rule over the numbers of its arguments, or the first error among them. */
+/** GCD, LCM and MULTINOMIAL keep the numeric text of an array: what Excel does with text there is unconfirmed. */
+export const numbersOrNumericText: RangeValueTest = holdsNumber;
+
 export const overNumbers =
-  (rule: (values: number[]) => CellValue): FunctionHandler =>
+  (rule: (values: number[]) => CellValue, keeps: RangeValueTest = isRangeNumber): FunctionHandler =>
   (args, context) => {
-    const values = collectNumbersOrError(args, context);
+    const values = collectNumbersOrError(args, context, keeps);
     return Array.isArray(values) ? rule(values) : values;
   };
 

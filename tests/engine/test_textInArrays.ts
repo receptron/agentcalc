@@ -29,6 +29,14 @@ describe("text inside an array", () => {
   });
 });
 
+describe("GCD, LCM and MULTINOMIAL", () => {
+  it("still read the numeric text of an array, as before: Excel's reading there is unconfirmed", () => {
+    assert.equal(formulaValue('=GCD({"4","6"})'), 2);
+    assert.equal(formulaValue('=LCM({"4","6"})'), 12);
+    assert.equal(formulaValue('=MULTINOMIAL({"2","3"})'), 10);
+  });
+});
+
 describe("text written as an argument", () => {
   it("is read as its number", () => {
     assert.equal(formulaValue('=SUM("100",1)'), 101);
