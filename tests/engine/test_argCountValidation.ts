@@ -115,14 +115,9 @@ describe("#2397 kept guards — shapes the registry cannot express", () => {
     assert.equal(cellResult(sheet, 0, 1).value, "yes");
   });
 
-  // IRR is minArgs:1/maxArgs:2 — its arg-count guard was removed — but the
-  // "at least one numeric value in the range" rule is not an arg count and is
-  // kept. D1:D3 is an empty range, so the kept guard fires.
-  it("IRR over an empty range is rejected by the kept empty-range guard", () => {
+  // IRR's "at least one number" rule is not an arg count: over an empty range it is Excel's #NUM!.
+  it("IRR over an empty range is #NUM!", () => {
     const sheet: SheetData = { name: "S", data: [[{ v: 1 }, { v: 2 }, { v: 3 }, { v: "=IRR(F1:F3)" }]] };
-    const { value, type, message } = cellResult(sheet, 0, 3);
-    assert.equal(value, "#ERROR!");
-    assert.equal(type, "unknown");
-    assert.equal(message, "IRR requires at least one value");
+    assert.equal(cellResult(sheet, 0, 3).value, "#NUM!");
   });
 });

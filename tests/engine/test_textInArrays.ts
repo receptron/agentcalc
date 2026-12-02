@@ -24,6 +24,7 @@ describe("text inside an array", () => {
 
   it("leaves no number, so the statistic has nothing to work on", () => {
     assert.equal(formulaValue('=AVERAGE({"1","2"})'), "#DIV/0!");
+    assert.equal(formulaValue('=IRR({"-100","110"})'), "#NUM!");
     assert.equal(formulaValue('=PRODUCT({"2","3"})'), 0);
   });
 });
