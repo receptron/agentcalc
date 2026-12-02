@@ -10,6 +10,7 @@
 
 import { isEscapedAt } from "./escapes";
 import { replaceConcatOperator } from "./translateFormula";
+import { joinCall } from "./joinOperator";
 
 export interface Place {
   char: string;
@@ -93,7 +94,7 @@ const asConcatOperand = (operand: string): string => BOOLEAN_TEXT[unwrapped(oper
 function translate(expr: string): string {
   const operands = topLevelOperands(expr).map(translateGroups);
   if (operands.length === 1) return operands[0] ?? "";
-  return `(""+${operands.map((operand) => `(${asConcatOperand(operand)})`).join("+")})`;
+  return `(""+${operands.map((operand) => joinCall(asConcatOperand(operand))).join("+")})`;
 }
 
 /**

@@ -40,7 +40,7 @@ function excelCodeDisplay(value: number, format: string): string | null {
   if (!EXCEL_CODE_CHARS.test(format) && !FRACTION_CODE.test(format)) return null;
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
-  return isRenderableSerial(date.serial) ? renderDatePattern(date.serial, date.tokens) : NOT_A_DATE;
+  return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens) : NOT_A_DATE;
 }
 
 /**
@@ -111,7 +111,7 @@ function formatDate(serial: number, format: string): string {
 function formatExcelDate(serial: number, format: string): string {
   const tokens = parseDatePattern(format);
   if (!tokens) return formatDate(serial, format);
-  return isRenderableSerial(serial) ? renderDatePattern(serial, tokens) : NOT_A_DATE;
+  return isRenderableSerial(serial, tokens) ? renderDatePattern(serial, tokens) : NOT_A_DATE;
 }
 
 /** Group the integer part of a formatted number ("1234567.89" → "1,234,567.89"),

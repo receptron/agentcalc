@@ -15,6 +15,7 @@ export type DateToken =
   | { kind: PartKind; width: number }
   | { kind: "elapsed"; unit: ElapsedUnit; width: number }
   | { kind: "meridiem"; lowercase: boolean; letterOnly: boolean }
+  | { kind: "fraction"; digits: number }
   | { kind: "literal"; text: string };
 
 const PART_LETTERS: Record<string, PartKind> = { y: "year", m: "month", d: "day", h: "hour", s: "second" };
@@ -23,6 +24,8 @@ const HOURS_PER_HALF_DAY = 12;
 const SHORT_YEAR_DIVISOR = 100;
 const FULL_NAME_WIDTH = 4;
 const INITIAL_WIDTH = 5;
+// Excel shows a fraction of a second to at most the millisecond (`ss.000`).
+const MAX_FRACTION_DIGITS = 3;
 
 interface Scan {
   tokens: DateToken[];
@@ -48,6 +51,7 @@ const runLength = (pattern: string, start: number, letter: string): number => {
 
 /** Read the token starting at `scan.index` and move past it. */
 const readToken = (pattern: string, scan: Scan): void => {
+  if (readFraction(pattern, scan)) return;
   const char = pattern[scan.index] ?? "";
   const letter = char.toLowerCase();
   const part = PART_LETTERS[letter];
@@ -76,6 +80,18 @@ const readElapsed = (pattern: string, scan: Scan): number => {
   }
   scan.tokens.push({ kind: "elapsed", unit, width: run.length });
   return scan.index + run.length + 2;
+};
+
+/** A fraction of a second (`ss.00`): a `.` right after a second part, then its `0`s. Moves past it
+ *  and answers true, or answers false and leaves the `.` to be read as text. */
+const readFraction = (pattern: string, scan: Scan): boolean => {
+  if (pattern[scan.index] !== "." || !isUnit(scan.tokens.at(-1), "second")) return false;
+  const digits = runLength(pattern, scan.index + 1, "0");
+  if (digits === 0) return false;
+  if (digits > MAX_FRACTION_DIGITS) scan.declined = true;
+  scan.tokens.push({ kind: "fraction", digits });
+  scan.index += digits + 1;
+  return true;
 };
 
 const isUnit = (token: DateToken | undefined, unit: "hour" | "second"): boolean => token?.kind === unit || (token?.kind === "elapsed" && token.unit === unit);
@@ -180,30 +196,55 @@ const renderMeridiem = (date: Date, lowercase: boolean, letterOnly: boolean): st
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const SECONDS_PER_UNIT: Record<ElapsedUnit, number> = { hour: 60 * 60, minute: 60, second: 1 };
 
-/** The whole time in `unit`, its seconds rounded as `serialToDate` rounds them, at least `width` digits. */
-const renderElapsed = (serial: number, unit: ElapsedUnit, width: number): string => {
-  const seconds = Math.round(serial * SECONDS_PER_DAY);
-  return String(Math.floor(seconds / SECONDS_PER_UNIT[unit])).padStart(width, "0");
-};
+/** The serial rounded once to the precision a code shows, every part read from that one rounding. */
+interface ShownTime {
+  date: Date;
+  /** The whole serial in whole seconds, for the elapsed units. */
+  elapsedSeconds: number;
+  /** The fraction of a second, as the code's digits write it. */
+  fraction: string;
+}
 
-const renderToken = (token: DateToken, serial: number, date: Date, twelveHour: boolean): string => {
-  if (token.kind === "literal") return token.text;
-  if (token.kind === "meridiem") return renderMeridiem(date, token.lowercase, token.letterOnly);
-  if (token.kind === "elapsed") return renderElapsed(serial, token.unit, token.width);
-  return PART_RENDERERS[token.kind](date, token.width, twelveHour);
-};
+/** How many digits of a second the code shows: 0 without a fraction of a second. */
+const fractionDigits = (tokens: readonly DateToken[]): number => tokens.reduce((digits, token) => (token.kind === "fraction" ? token.digits : digits), 0);
 
-/** Whether `serial` falls on a date Excel has, once its time is rounded to the
- *  second as `serialToDate` does (9999-12-31 23:59:59.9 is the next day). */
-export const isRenderableSerial = (serial: number): boolean => {
+/** `serial`'s time of day rounded to `digits` decimals of a second, as `serialToDate` rounds to the
+ *  second. The elapsed units count the whole days and that same rounded time, so an elapsed hour
+ *  never disagrees with the minutes and seconds beside it. */
+const shownTime = (serial: number, digits: number): ShownTime => {
+  const scale = 10 ** digits;
   const days = Math.floor(serial);
-  const roundedSeconds = Math.round((serial - days) * SECONDS_PER_DAY);
+  const timeUnits = Math.round((serial - days) * SECONDS_PER_DAY * scale);
+  const timeSeconds = Math.floor(timeUnits / scale);
+  return {
+    date: serialToDate(days + timeSeconds / SECONDS_PER_DAY),
+    elapsedSeconds: days * SECONDS_PER_DAY + timeSeconds,
+    fraction: String(timeUnits % scale).padStart(digits, "0"),
+  };
+};
+
+const renderElapsed = (seconds: number, unit: ElapsedUnit, width: number): string => String(Math.floor(seconds / SECONDS_PER_UNIT[unit])).padStart(width, "0");
+
+const renderToken = (token: DateToken, shown: ShownTime, twelveHour: boolean): string => {
+  if (token.kind === "literal") return token.text;
+  if (token.kind === "fraction") return `.${shown.fraction}`;
+  if (token.kind === "meridiem") return renderMeridiem(shown.date, token.lowercase, token.letterOnly);
+  if (token.kind === "elapsed") return renderElapsed(shown.elapsedSeconds, token.unit, token.width);
+  return PART_RENDERERS[token.kind](shown.date, token.width, twelveHour);
+};
+
+/** Whether `serial` falls on a date Excel has, once its time is rounded to the precision `tokens`
+ *  show (the second without a fraction): 9999-12-31 23:59:59.9 is the next day under `ss`. */
+export const isRenderableSerial = (serial: number, tokens: readonly DateToken[] = []): boolean => {
+  const scale = 10 ** fractionDigits(tokens);
+  const days = Math.floor(serial);
+  const roundedSeconds = Math.round((serial - days) * SECONDS_PER_DAY * scale) / scale;
   return days >= 0 && days + roundedSeconds / SECONDS_PER_DAY < LAST_SERIAL + 1;
 };
 
 /** Render a date serial with the tokens `parseDatePattern` read. */
 export const renderDatePattern = (serial: number, tokens: DateToken[]): string => {
-  const date = serialToDate(serial);
+  const shown = shownTime(serial, fractionDigits(tokens));
   const twelveHour = tokens.some((token) => token.kind === "meridiem");
-  return tokens.map((token) => renderToken(token, serial, date, twelveHour)).join("");
+  return tokens.map((token) => renderToken(token, shown, twelveHour)).join("");
 };
