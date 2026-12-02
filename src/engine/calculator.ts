@@ -22,10 +22,11 @@ import { internalLiterals } from "./stringLiterals";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
 import { classifyThrownError, invalidRefError } from "./formulaError";
-import { isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, REF_ERROR, SPILL_ERROR, spreadsheetError } from "./spreadsheet-errors";
 import type { CellPosition, CellReader, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
 import { preprocessDates, sheetsDateSource } from "./sheetPreparation";
 import { isFormulaSource, rangeReaders } from "./rangeReading";
+import { cellKey, newReadTrace, noteRead, tracedLoops, type ReadTrace } from "./readTrace";
 
 /**
  * Normalize malformed data structures
@@ -98,7 +99,17 @@ const formatCodeAt = (cell: unknown): string => (isRecord(cell) && typeof cell["
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
-  return openSheet(sheet, allSheets, options, new Map()).finish();
+  const trace = newReadTrace();
+  const calculated = openSheet(sheet, allSheets, options, new Map(), trace).finish();
+  const loops = tracedLoops(
+    trace,
+    (allSheets ?? [sheet]).map((each) => each.name),
+  );
+  if (loops.length === 0) return calculated;
+  // Calculated again with every loop cell #REF!, as Google Sheets shows a circular reference: the
+  // first calculation read 0 where each loop closed, so its numbers depend on where it started.
+  const loopCells = new Set(loops.flatMap((cells) => cells.map((cell) => cellKey(trace, cell))));
+  return { ...openSheet(sheet, allSheets, options, new Map(), newReadTrace(loopCells)).finish(), circularLoops: loops };
 }
 
 /** Open `sheet` in `opened`: everything a cell of it needs to be calculated, nothing calculated yet.
@@ -109,6 +120,7 @@ function openSheet(
   allSheets: SheetData[] | undefined,
   options: SheetCalculateOptions,
   opened: OpenSheets,
+  trace: ReadTrace,
 ): { finish: () => CalculatedSheet } {
   const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
   const skipFormatting = options.skipFormatting ?? false;
@@ -226,6 +238,8 @@ function openSheet(
   // error value in the cell — never a swallowed bare string/number (#2359).
   const resolveFormulaCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
     const cellKey = `${row},${col}`;
+    const tracedKey = traceKeyOf(row, col);
+    if (trace.loopCells.has(tracedKey)) return answerLoopCell(formulaText, { cells, row, col });
     if (calculating.has(cellKey)) {
       errors.push({ cell: { row, col }, formula: formulaText, error: "Circular reference detected", type: "circular" });
       return 0;
@@ -233,6 +247,7 @@ function openSheet(
     if (evaluated.has(cellKey)) return cells[col];
     calculating.add(cellKey);
     cellsBeingCalculated.push({ row, col });
+    trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
       const body = withUppercaseReferences(formulaText.substring(1));
@@ -249,16 +264,30 @@ function openSheet(
       cells[col] = errorValue;
       return errorValue;
     } finally {
+      trace.stack.pop();
       cellsBeingCalculated.pop();
       calculating.delete(cellKey);
       evaluated.add(cellKey);
     }
   };
 
+  const traceKeyOf = (row: number, col: number): string => cellKey(trace, { sheet: sheetName, row, col });
+
+  /** A cell on a circular reference: #REF!, reported once, never calculated. */
+  const answerLoopCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
+    if (!evaluated.has(`${row},${col}`)) {
+      errors.push({ cell: { row, col }, formula: formulaText, error: "Circular reference: the cell is part of a loop", type: "circular" });
+      evaluated.add(`${row},${col}`);
+      cells[col] = REF_ERROR;
+    }
+    return REF_ERROR;
+  };
+
   const isCalculatedFormula = ({ row, col }: CellPosition): boolean => evaluated.has(`${row},${col}`) && isFormulaSource(data[row]?.[col]);
 
   // Helper to extract raw value from cell with recursive formula evaluation
   const getRawValue = (cell: any, position?: CellPosition): CellValue => {
+    if (position && isFormulaSource(data[position.row]?.[position.col])) noteRead(trace, traceKeyOf(position.row, position.col));
     // A formula already calculated holds its answer, which reads as it was answered: its "" stays
     // "" and its text "1,200" stays text, as they read before it was calculated.
     if (position && isCalculatedFormula(position)) return cell;
@@ -311,7 +340,7 @@ function openSheet(
   const openOther = (name: string): OpenSheet | null => {
     const targetSheet = processedAllSheets?.find((s) => s.name === name);
     if (!targetSheet || !targetSheet.data) return null;
-    openSheet(targetSheet, processedAllSheets, { preferDDMMYYYY, skipFormatting: true }, opened);
+    openSheet(targetSheet, processedAllSheets, { preferDDMMYYYY, skipFormatting: true }, opened, trace);
     return opened.get(name) ?? null;
   };
 
