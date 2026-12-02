@@ -38,7 +38,8 @@ import { isSpreadsheetErrorValue, REF_ERROR, SPILL_ERROR, spreadsheetError } fro
 import type { CellPosition, CellReader, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
 import { preprocessDates, sheetsDateSource } from "./sheetPreparation";
 import { isFormulaSource, rangeReaders } from "./rangeReading";
-import { cellKey, newReadTrace, noteRead, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
+import { cellKey, newReadTrace, noteRead, noteReadBy, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
+import { blockingCells, newProbeJournal, tableReachesArea, type DeferredTable, type ReadArea } from "./spillProbe";
 
 /**
  * Normalize malformed data structures
@@ -199,6 +200,12 @@ function openSheet(
   // The formula cells being calculated, innermost last: a formula reading another cell calculates
   // it in between, so `ROW()` answers for whichever is on top.
   const cellsBeingCalculated: CellCoordinates[] = [];
+  // What an early calculation of a table changes, so it can be undone (spillProbe.ts).
+  const journal = newProbeJournal();
+  // The cells read while being calculated, in order: each is a loop, or a probe that read too soon.
+  const loopReads: string[] = [];
+  // The tables whose early calculation was undone, by their cell's key.
+  const deferredTables = new Map<string, DeferredTable>();
 
   // How far a sheet reaches, for bounding `A:A` and `1:1`; null for a sheet that does not exist.
   const extentOf = (name: string | null, reach?: ExtentReach): SheetExtent | null => {
@@ -224,6 +231,7 @@ function openSheet(
 
   // A cell of the calculated grid, the grid grown to hold it when a table spills past the data.
   const writeCalculated = (row: number, col: number, value: CellValue): void => {
+    noteCellUndo(row, col);
     while (calculated.length <= row) calculated.push([]);
     const cells = calculated[row];
     if (!cells) return;
@@ -237,7 +245,7 @@ function openSheet(
 
   /** A candidate's answer placed in the grid: a table spills and its top-left cell is the anchor's
    *  value, or the anchor is #SPILL! when a cell it needs is taken. */
-  const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string): CellValue => {
+  const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean): CellValue => {
     if (!isCellArray(value)) return value;
     const width = value.reduce((widest, row) => Math.max(widest, row.length), 0);
     if (anchor.row + value.length > MAX_TABLE_ROWS || anchor.col + width > MAX_TABLE_COLUMNS) {
@@ -252,7 +260,10 @@ function openSheet(
     targets.forEach(({ row, col, value: cellValue }) => {
       writeCalculated(row, col, cellValue);
       spilledCells.set(`${row},${col}`, { row, col, anchor });
+      journal.note(() => spilledCells.delete(`${row},${col}`));
     });
+    // A table built from a loop's read is that loop's answer, which never spills (#REF!).
+    if (!readALoop) noteLoopsThroughTable(anchor, targets);
     return value[0]?.[0] ?? SPILL_ERROR;
   };
 
@@ -261,16 +272,67 @@ function openSheet(
   // The candidates not calculated yet, which shrinks to nothing, so a read stops scanning once
   // every table has spilled.
   const pending = { candidates: spillCandidates };
-  const ensureSpillsReaching = (row: number, col: number): void => {
+  const ensureSpillsReaching = (row: number, col: number, from: CellCoordinates = { row, col }): void => {
     if (pending.candidates.length === 0) return;
+    const area: ReadArea = { top: from.row, left: from.col, bottom: row, right: col };
     pending.candidates.forEach((candidate) => {
       const key = `${candidate.row},${candidate.col}`;
       if (candidate.row > row || candidate.col > col || evaluated.has(key) || calculating.has(key)) return;
-      const cells = calculated[candidate.row];
-      const formula = formulaAt(candidate.row, candidate.col);
-      if (cells && formula) resolveFormulaCell(formula, { cells, row: candidate.row, col: candidate.col });
+      if (isStillDeferred(key)) noteReadWithout(key, area);
+      else probeTable(candidate, key, area);
     });
     pending.candidates = pending.candidates.filter(({ row: candidateRow, col: candidateCol }) => !evaluated.has(`${candidateRow},${candidateCol}`));
+  };
+
+  /** A table calculated early. If it read a cell still being calculated before it began, it has no
+   *  answer yet: what it changed is undone, and the read goes ahead without it. */
+  const probeTable = (candidate: CellCoordinates, key: string, area: ReadArea): void => {
+    const cells = calculated[candidate.row];
+    const formula = formulaAt(candidate.row, candidate.col);
+    if (!cells || !formula) return;
+    const before = { calculating: new Set(calculating), loopReads: loopReads.length, errors: errors.length, closedLoop: trace.closedLoop };
+    const mark = journal.open();
+    resolveFormulaCell(formula, { cells, row: candidate.row, col: candidate.col });
+    const blockedBy = blockingCells(loopReads.slice(before.loopReads), before.calculating);
+    if (blockedBy.length === 0) return journal.keep();
+    journal.undo(mark);
+    loopReads.length = before.loopReads;
+    errors.length = before.errors;
+    trace.closedLoop = before.closedLoop;
+    deferredTables.set(key, { blockedBy, reads: deferredTables.get(key)?.reads ?? [] });
+    noteReadWithout(key, area);
+  };
+
+  const isStillDeferred = (key: string): boolean => deferredTables.get(key)?.blockedBy.some((cell) => calculating.has(cell)) ?? false;
+
+  const noteReadWithout = (key: string, area: ReadArea): void => {
+    deferredTables.get(key)?.reads.push({ reader: trace.recording ? (trace.stack.at(-1) ?? null) : null, area });
+  };
+
+  /** A table spilling where a read went ahead without it: the reader read the table, which read the
+   *  reader, so the two are on a loop. */
+  const noteLoopsThroughTable = (anchor: CellCoordinates, tableCells: readonly CellCoordinates[]): void => {
+    const reads = deferredTables.get(`${anchor.row},${anchor.col}`)?.reads ?? [];
+    reads.forEach(({ reader, area }) => {
+      if (!tableReachesArea(tableCells, area)) return;
+      trace.closedLoop = true;
+      if (reader !== null) noteReadBy(trace, reader, traceKeyOf(anchor.row, anchor.col));
+    });
+  };
+
+  /** While a probe runs, a step that puts one cell of the grid back as it is now. */
+  const noteCellUndo = (row: number, col: number): void => {
+    if (!journal.isOpen()) return;
+    const gridLength = calculated.length;
+    const rowLength = calculated[row]?.length ?? 0;
+    const previous: unknown = calculated[row]?.[col];
+    journal.note(() => {
+      calculated.length = Math.min(calculated.length, gridLength);
+      const cells = calculated[row];
+      if (!cells) return;
+      cells[col] = previous;
+      cells.length = rowLength;
+    });
   };
 
   const sheetExtent = (reach: ExtentReach = {}): SheetExtent => {
@@ -286,19 +348,23 @@ function openSheet(
     const tracedKey = trace.recording ? traceKeyOf(row, col) : null;
     if (tracedKey !== null && trace.loopCells.has(tracedKey)) return answerLoopCell(formulaText, { cells, row, col });
     if (calculating.has(cellKey)) {
+      loopReads.push(cellKey);
       trace.closedLoop = true;
       errors.push({ cell: { row, col }, formula: formulaText, error: "Circular reference detected", type: "circular" });
       return 0;
     }
     if (evaluated.has(cellKey)) return cells[col];
     calculating.add(cellKey);
+    const loopReadsAtStart = loopReads.length;
+    noteCellUndo(row, col);
+    journal.note(() => evaluated.delete(cellKey));
     cellsBeingCalculated.push({ row, col });
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
       const body = withSheetNamedOnceAtEnds(withUppercaseReferences(formulaText.substring(1)));
       const value = evaluateValue(internalLiterals(boundWholeReferences(body, extentOf)));
-      const result = placeResult(value, { row, col }, formulaText);
+      const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart);
       cells[col] = result;
       return result;
     } catch (error) {
@@ -323,6 +389,8 @@ function openSheet(
   const answerLoopCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
     if (!evaluated.has(`${row},${col}`)) {
       errors.push({ cell: { row, col }, formula: formulaText, error: "Circular reference: the cell is part of a loop", type: "circular" });
+      noteCellUndo(row, col);
+      journal.note(() => evaluated.delete(`${row},${col}`));
       evaluated.add(`${row},${col}`);
       cells[col] = REF_ERROR;
     }

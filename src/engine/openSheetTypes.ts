@@ -3,6 +3,7 @@
  * for reading, and where a reference reads from.
  */
 import type { CellValue, SpreadsheetCell } from "./types";
+import type { CellCoordinates } from "./registry";
 import { type ExtentReach, type SheetExtent } from "./wholeReferences";
 
 // Where a cell sits in the grid of the sheet it belongs to, carrying the row so a formula's result is
@@ -22,8 +23,9 @@ export type CellReader = (cell: unknown, position?: CellPosition) => CellValue;
 export interface OpenSheet {
   calculated: (SpreadsheetCell | CellValue)[][];
   read: CellReader;
-  /** Calculates first every formula that could spill into the cell, so a read finds what spilled there. */
-  ensureSpillsReaching: (row: number, col: number) => void;
+  /** Calculates first every formula that could spill into the cell, so a read finds what spilled there.
+   *  `from` is the top-left of the area read, when more than the cell is read. */
+  ensureSpillsReaching: (row: number, col: number, from?: CellCoordinates) => void;
   /** Whether the cell holds part of a table spilled from another cell. */
   isSpilled: (row: number, col: number) => boolean;
   /** How far the sheet reaches, spilled tables included that could reach `reach`. */
