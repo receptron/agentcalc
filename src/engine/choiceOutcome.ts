@@ -28,9 +28,10 @@ export function ifOutcome(args: string[], read: ReadArgument): Outcome {
   return args[at] === undefined ? { value: false } : { at };
 }
 
-/** IFS: the value of its first condition that holds, from the pair at `at`; #N/A when none holds. */
+/** IFS: the value of its first condition that holds, from the pair at `at`; #N/A when none holds. A
+ *  last condition without its value is never read. */
 export function ifsOutcome(args: string[], read: ReadArgument, at = 0): Outcome {
-  if (at >= args.length) return { value: NA_ERROR };
+  if (at + 1 >= args.length) return { value: NA_ERROR };
   const holds = logicalOf(read(at));
   if (isSpreadsheetErrorValue(holds)) return { value: holds };
   return holds ? { at: at + 1 } : ifsOutcome(args, read, at + 2);

@@ -1,0 +1,112 @@
+// The union reading (unionCalls.ts) and the empty-cell reading (blankChoice.ts) pick the argument the
+// choosing function itself picks (choiceOutcome.ts), each deciding argument evaluated once, in order.
+// Where they have always read a deciding value as no choice, they still do. Rerun with CHOICE_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { CHOICE_OUTCOMES, type ReadArgument } from "../../src/engine/choiceOutcome.ts";
+import { chosenAnswer } from "../../src/engine/unionCalls.ts";
+import { blankChosen } from "../../src/engine/blankChoice.ts";
+import { isCellArray } from "../../src/engine/cellArray.ts";
+import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import { seededRandom } from "./seededRandom.ts";
+
+type Values = Record<string, FormulaValue>;
+
+/** An evaluation reading `values` by text, recording each text it is asked for. */
+function recordingEvaluate(values: Values): { evaluate: (text: string) => FormulaValue; asked: string[] } {
+  const asked: string[] = [];
+  return { asked, evaluate: (text) => (asked.push(text), Object.hasOwn(values, text) ? (values[text] ?? null) : 0) };
+}
+
+describe("the union reading", () => {
+  const values: Values = { T: true, F: false, N1: 1, N2: 2, S2: "2", E: spreadsheetError("#N/A"), EMPTY: null, ARR: [[true]] };
+
+  it("picks what the function picks, and evaluates the deciding arguments in its order", () => {
+    const { evaluate, asked } = recordingEvaluate(values);
+    assert.equal(chosenAnswer("IFS(F,(A1,B1),T,(C1,D1),T,E1)", evaluate), "(C1,D1)");
+    assert.deepEqual(asked, ["F", "T"]);
+    assert.equal(chosenAnswer("SWITCH(N2,N1,X1,N2,(A1,B1),Y1)", evaluate), "(A1,B1)");
+    assert.equal(chosenAnswer("CHOOSE(N2,A1,(A1,B1))", evaluate), "(A1,B1)");
+  });
+
+  it("reads a value the function answers instead as no choice", () => {
+    const { evaluate } = recordingEvaluate(values);
+    ["IF(E,(A1,B1),C1)", "IF(F,(A1,B1))", "IFS(F,(A1,B1))", "SWITCH(E,1,(A1,B1))", "CHOOSE(3,A1,B1)"].forEach((call) =>
+      assert.equal(chosenAnswer(call, evaluate), null, call),
+    );
+  });
+
+  it("reads a table, an empty value and an index that is no number as no choice, as it always has", () => {
+    const { evaluate } = recordingEvaluate(values);
+    ["IF(ARR,(A1,B1),C1)", "IF(EMPTY,C1,(A1,B1))", "SWITCH(N2,EMPTY,X1,2,(A1,B1))", "CHOOSE(S2,A1,(A1,B1))", "CHOOSE(T,(A1,B1))"].forEach((call) =>
+      assert.equal(chosenAnswer(call, evaluate), null, call),
+    );
+  });
+
+  it("never evaluates IFS's last condition without its value", () => {
+    const { evaluate, asked } = recordingEvaluate(values);
+    assert.equal(chosenAnswer("IFS(F,(A1,B1),T)", evaluate), null);
+    assert.deepEqual(asked, ["F"]);
+  });
+});
+
+describe("the empty-cell reading of IFERROR and IFNA", () => {
+  const reader = (values: Values) => ({ ...recordingEvaluate(values), isCellEmpty: (ref: string) => ref === "D1", isBuiltIn: () => true });
+
+  it("falls back to the empty cell exactly where the function does", () => {
+    const values: Values = { DIV: spreadsheetError("#DIV/0!"), NA: spreadsheetError("#N/A"), ONE: 1 };
+    assert.equal(blankChosen("IFERROR(DIV,D1)", reader(values)), "D1");
+    assert.equal(blankChosen("IFNA(DIV,D1)", reader(values)), null);
+    assert.equal(blankChosen("IFNA(NA,D1)", reader(values)), "D1");
+    assert.equal(blankChosen("IFERROR(ONE,D1)", reader(values)), null);
+  });
+
+  it("reads an empty, non-finite or table first value as nothing to catch, as it always has", () => {
+    const values: Values = { EMPTY: null, BIG: Infinity, ARR: [[spreadsheetError("#N/A")]] };
+    ["IFERROR(EMPTY,D1)", "IFNA(EMPTY,D1)", "IFERROR(BIG,D1)", "IFNA(ARR,D1)"].forEach((call) => assert.equal(blankChosen(call, reader(values)), null, call));
+  });
+});
+
+const baseSeed = Number(process.env.CHOICE_SEED ?? Date.now() % 1_000_000);
+const DECIDING: CellValue[] = [true, false, 0, 1, 2, 2.5, 3, -1, "a", "", spreadsheetError("#N/A"), spreadsheetError("#DIV/0!")];
+const CHOSEN = ["(A1,B1)", "(C1,(D1,E1))", "A1", "B2", ""];
+const COUNTS: Record<string, number[]> = { IF: [2, 3], IFS: [2, 4, 6], CHOOSE: [2, 3, 4], SWITCH: [3, 4, 5] };
+
+/** Whether the argument at `at` of a call to `name` with `count` arguments decides (a condition, an
+ *  index, a SWITCH expression or case value), so is written as its own name here. */
+function decides(name: string, at: number, count: number): boolean {
+  if (at === 0) return true;
+  if (name === "IFS") return at % 2 === 0;
+  return name === "SWITCH" && at % 2 === 1 && at < count - 1;
+}
+
+/** What the function itself answers with, as written, from the same deciding values; null for a value. */
+function functionChoice(name: string, args: string[], read: ReadArgument): string | null {
+  const outcome = (CHOICE_OUTCOMES[name] ?? (() => ({ value: 0 })))(args, read);
+  const chosen = "at" in outcome ? (args[outcome.at] ?? "") : "";
+  return chosen.trim() === "" ? null : chosen;
+}
+
+describe(`generated calls (seed ${baseSeed})`, () => {
+  it("the union reading answers the argument the function chooses, a number index and one value deciding", () => {
+    const random = seededRandom(baseSeed);
+    const pick = <T>(items: T[]): T => items[Math.floor(random() * items.length)] as T;
+    Array.from({ length: 2000 }).forEach((_, trial) => {
+      const name = pick(Object.keys(COUNTS));
+      const count = pick(COUNTS[name] ?? [2]);
+      const args = Array.from({ length: count }, (__, at) => `V${trial}_${at}`);
+      const values: Values = Object.fromEntries(args.map((arg, at) => [arg, name === "CHOOSE" && at === 0 ? pick([1, 2, 3, 4, 2.7, 0, -1]) : pick(DECIDING)]));
+      const written = args.map((arg, at) => (!decides(name, at, count) && random() < 0.5 ? pick(CHOSEN) : arg));
+      const decidingValues: Values = Object.fromEntries(written.map((text, at) => [text, values[args[at] ?? ""] ?? 0]));
+      const ownRead: ReadArgument = (at) => {
+        const value = decidingValues[written[at] ?? ""] ?? 0;
+        return isCellArray(value) ? 0 : value;
+      };
+      const expected = functionChoice(name, written, ownRead);
+      const reading = chosenAnswer(`${name}(${written.join(",")})`, recordingEvaluate(decidingValues).evaluate);
+      assert.equal(reading, expected, `seed ${baseSeed}: ${name}(${written.join(",")}) over ${JSON.stringify(decidingValues)}`);
+    });
+  });
+});

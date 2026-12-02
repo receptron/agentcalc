@@ -5,32 +5,23 @@
  */
 
 import { stripOuterParens } from "./condition";
-import { parseFunctionArgs } from "./expressionText";
+import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
-import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
-import { chosenAnswer, type Evaluate } from "./unionCalls";
+import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { isCellArray } from "./cellArray";
-import type { CellArray } from "./types";
-import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import type { CellArray, CellValue } from "./types";
 
-const CHOOSING_CALL = /^(IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)\s*\(/i;
 const FALLBACK_ARGUMENTS = 2;
 
 type IsCellEmpty = (ref: string) => boolean;
 
-interface CallParts {
-  name: string;
-  args: string[];
-}
+type CallParts = NonNullable<ReturnType<typeof callParts>>;
 
-/** The choosing call `text` is, whole: its name and its arguments; or null. */
+/** The choosing call `text` is, whole (LET aside, whose names stand for values): its name and its arguments; or null. */
 function choosingCall(text: string): CallParts | null {
-  const call = stripOuterParens(text.trim());
-  const match = CHOOSING_CALL.exec(call);
-  const open = match ? match[0].length - 1 : -1;
-  if (!match || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
-  return { name: (match[1] ?? "").toUpperCase(), args: parseFunctionArgs(call.slice(open + 1, -1)) };
+  const call = callParts(text);
+  return call === null || call.name === "LET" ? null : call;
 }
 
 /** The one cell `text` references, perhaps in brackets, or null for anything else. */
@@ -50,6 +41,11 @@ function mayAnswerBlank(call: CallParts, isCellEmpty: IsCellEmpty): boolean {
   });
 }
 
+// A first value this reading takes as deciding nothing: a table answers one per element, and an empty
+// or non-finite value has always been read here as no error to catch.
+const decidesNothing = (value: CellValue | undefined): boolean =>
+  value === null || value === undefined || (typeof value === "number" && !Number.isFinite(value));
+
 /** IFERROR's or IFNA's argument as written: the first, unless its value is the error caught. An empty
  *  cell the first answers is never an error, so it is found without evaluating the first whole, whose
  *  branches not taken are then never read. */
@@ -58,9 +54,9 @@ function fallbackAnswer({ name, args }: CallParts, evaluate: Evaluate, isCellEmp
   const blank = answeredBlank(args[0] ?? "", evaluate, isCellEmpty);
   if (blank !== null) return blank;
   const value = evaluate(args[0] ?? "");
-  if (isCellArray(value)) return null;
-  const caught = isSpreadsheetErrorValue(value) && (name === "IFERROR" || value.code === "#N/A");
-  return caught ? (args[1] ?? null) : null;
+  if (isCellArray(value) || decidesNothing(value)) return null;
+  const outcome = (name === "IFERROR" ? iferrorOutcome : ifnaOutcome)(args, () => value);
+  return "at" in outcome ? (args[outcome.at] ?? null) : null;
 }
 
 /** The argument the call answers with, as written, or null when nothing decides. */
