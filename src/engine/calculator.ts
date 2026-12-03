@@ -28,6 +28,7 @@ import { parseNumericString } from "./numericCoercion";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
+import { withSheetSpansWritten } from "./threeDReferences";
 import { CALL_NAMES, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
@@ -396,7 +397,7 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const body = withSheetNamedOnceAtEnds(withUppercaseReferences(formulaText.substring(1)));
+      const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(formulaText.substring(1))), sheetNames);
       const value = evaluateValue(internalLiterals(boundWholeReferences(body, extentOf)));
       const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart);
       cells[col] = result;
