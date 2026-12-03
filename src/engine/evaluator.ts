@@ -65,6 +65,7 @@ import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 
 /** The error an arithmetic expression fails with operator by operator (`=1/0+(-1)^0.5` is
  *  #DIV/0!, `=1E300*1E300` #NUM!), or `fallback` when it is not one arithmeticError reads. */
@@ -314,7 +315,8 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
  */
 export function evaluateFormula(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
-  const inlined = /lambda/i.test(writtenFormula) ? inlineLambdaCalls(writtenFormula) : writtenFormula;
+  const sheetOnce = withSheetNamedOnceAtEnds(writtenFormula);
+  const inlined = /lambda/i.test(sheetOnce) ? inlineLambdaCalls(sheetOnce) : sheetOnce;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   const referenced = spreadUnionArguments(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), (call) =>
     chosenAnswer(call, (text) => formulaCaught(text, context)),
