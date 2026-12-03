@@ -41,6 +41,7 @@ import { preprocessDates, sheetsDateSource } from "./sheetPreparation";
 import { isFormulaSource, rangeReaders } from "./rangeReading";
 import { cellKey, newReadTrace, noteRead, noteReadBy, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
 import { blockingCells, newCalculationInProgress, tableReachesArea, type CalculationInProgress, type DeferredTable, type ReadArea } from "./spillProbe";
+import { knownNotToReach, reachOfAnswer, sameReach, type TableReach } from "./tableReach";
 
 /**
  * Normalize malformed data structures
@@ -113,17 +114,49 @@ const formatCodeAt = (cell: unknown): string => (isRecord(cell) && typeof cell["
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
-  const calculateTraced = (trace: ReadTrace): CalculatedSheet =>
-    openSheet(sheet, allSheets, options, { opened: new Map(), trace, inProgress: newCalculationInProgress() }).finish();
+  const calculateKnowing = (trace: ReadTrace, knownReach: TableReach): ReachedSheet => {
+    const reach = new Map<string, ReadArea>();
+    const calculated = openSheet(sheet, allSheets, options, { opened: new Map(), trace, inProgress: newCalculationInProgress(), knownReach, reach }).finish();
+    return { calculated, reach };
+  };
   const sheetNames = (allSheets ?? [sheet]).map((each) => each.name);
   // Calculated first recording nothing, so a sheet without a loop costs what it did.
   const untraced = untracedCalculation();
-  const calculated = calculateTraced(untraced);
-  if (!untraced.closedLoop) return calculated;
+  const first = calculateKnowing(untraced, new Map());
+  if (!untraced.closedLoop) return first.calculated;
+  const settled = settledReach(calculateKnowing, first.reach, MAX_REACH_CALCULATIONS);
+  // Loops are found as the first calculation met them, knowing nothing, so a sheet lists every loop
+  // its calculation passes through, another sheet's included; the answers are the settled ones.
   const trace = newReadTrace();
-  calculateTraced(trace);
-  if (tracedLoops(trace, sheetNames).length === 0) return calculated;
+  calculateKnowing(trace, new Map());
+  if (tracedLoops(trace, sheetNames).length === 0) return settled.calculated;
+  const calculateTraced = (laterTrace: ReadTrace): CalculatedSheet => calculateKnowing(laterTrace, settled.reach).calculated;
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
+}
+
+/** A calculated sheet, and how far each formula it calculated reached. */
+interface ReachedSheet {
+  calculated: CalculatedSheet;
+  reach: TableReach;
+}
+
+/** How many times a sheet whose calculation read a cell a table later spilled into is calculated
+ *  again, at most, knowing how far each table reached. */
+const MAX_REACH_CALCULATIONS = 4;
+
+/** The sheet calculated again knowing how far each formula reached the last time, until that stays
+ *  the same: an early calculation that read where a table spilled only later had answered without
+ *  it, and one that cannot reach the cells read now waits for its turn. */
+function settledReach(
+  calculateKnowing: (trace: ReadTrace, knownReach: TableReach) => ReachedSheet,
+  knownReach: TableReach,
+  calculationsLeft: number,
+): ReachedSheet {
+  const next = calculateKnowing(untracedCalculation(), knownReach);
+  // A formula the calculation did not need is not calculated: what is known of it stays.
+  const learned = new Map([...knownReach, ...next.reach]);
+  if (sameReach(learned, knownReach) || calculationsLeft <= 1) return { ...next, reach: learned };
+  return settledReach(calculateKnowing, learned, calculationsLeft - 1);
 }
 
 /** How many times a sheet with circular references is calculated again, at most, to find them all. */
@@ -154,6 +187,10 @@ interface SharedCalculation {
   opened: OpenSheets;
   trace: ReadTrace;
   inProgress: CalculationInProgress;
+  /** How far each formula reached in an earlier calculation of the same sheet; empty the first time. */
+  knownReach: TableReach;
+  /** How far each formula reaches in this one. */
+  reach: Map<string, ReadArea>;
 }
 
 /** The workbook's sheet names in order (SHEET, SHEETS); the sheet itself is one of them even when no others are given. */
@@ -171,7 +208,7 @@ function openSheet(
   options: SheetCalculateOptions,
   calculation: SharedCalculation,
 ): { finish: () => CalculatedSheet } {
-  const { opened, trace, inProgress } = calculation;
+  const { opened, trace, inProgress, knownReach, reach } = calculation;
   const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
   const skipFormatting = options.skipFormatting ?? false;
   // Normalize malformed data structures first
@@ -263,6 +300,7 @@ function openSheet(
   /** A candidate's answer placed in the grid: a table spills and its top-left cell is the anchor's
    *  value, or the anchor is #SPILL! when a cell it needs is taken. */
   const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean): CellValue => {
+    reach.set(workbookKey(anchor.row, anchor.col), reachOfAnswer(anchor, []));
     if (!isCellArray(value)) return value;
     const width = value.reduce((widest, row) => Math.max(widest, row.length), 0);
     if (anchor.row + value.length > MAX_TABLE_ROWS || anchor.col + width > MAX_TABLE_COLUMNS) {
@@ -279,6 +317,7 @@ function openSheet(
       spilledCells.set(`${row},${col}`, { row, col, anchor });
       journal.note(() => spilledCells.delete(`${row},${col}`));
     });
+    reach.set(workbookKey(anchor.row, anchor.col), reachOfAnswer(anchor, targets));
     // A table built from a loop's read is that loop's answer, which never spills (#REF!).
     if (!readALoop) noteLoopsThroughTable(anchor, targets);
     return value[0]?.[0] ?? SPILL_ERROR;
@@ -297,8 +336,10 @@ function openSheet(
       if (candidate.row > row || candidate.col > col || evaluated.has(key)) return;
       // A table being calculated has not spilled yet: what reads where it may spill reads it.
       if (calculating.has(key) || isStillDeferred(key)) noteReadWithout(candidate, area);
-      else probeTable(candidate, key, area);
+      else if (!knownNotToReach(knownReach, workbookKey(candidate.row, candidate.col), area)) probeTable(candidate, key, area);
     });
+    // A table calculated while a probe runs is undone with it if the probe is, so it stays a candidate.
+    if (journal.isOpen()) return;
     pending.candidates = pending.candidates.filter(({ row: candidateRow, col: candidateCol }) => !evaluated.has(`${candidateRow},${candidateCol}`));
   };
 
@@ -403,6 +444,7 @@ function openSheet(
       cells[col] = result;
       return result;
     } catch (error) {
+      reach.set(workbookKey(row, col), reachOfAnswer({ row, col }, []));
       const { type, display } = classifyThrownError(error);
       reportError({ cell: { row, col }, formula: formulaText, error: errorMessage(error), type });
       // The error VALUE, not its text: a cell that reads this one must see a
