@@ -1,13 +1,18 @@
 /**
- * The arguments a function reads as a range, and the error written in one of them.
+ * The arguments a function reads as a range, and the error one of them is.
  *
  * `=COUNTIF(#VALUE!,1)` answers `#VALUE!` in Excel: an error where a range is read is the call's
- * answer. The engine also writes errors there itself, `#REF!` for a range whose ends name
- * different sheets and `#VALUE!` for a reference across sheets a function does not take.
+ * answer, written there or given by a calculation (`COUNTIF(NA(),1)`). The engine also writes errors
+ * there itself, `#REF!` for a range whose ends name different sheets and `#VALUE!` for a reference
+ * across sheets a function does not take.
  */
 
+import { stripOuterParens } from "./condition";
 import { loneWrittenError } from "./errorLiterals";
-import type { SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { isUnion } from "./referenceAreas";
+import { isSoleReference } from "./spillCandidate";
+import { isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import type { FormulaValue } from "./types";
 
 /** Places from `first` on, every `step`, up to `argCount`. */
 const everyFrom = (first: number, step: number, argCount: number): number[] =>
@@ -64,20 +69,75 @@ function earlierValueArguments(name: string, args: readonly string[], places: re
   return args.slice(0, place).filter((_, at) => !places.includes(at));
 }
 
+const NAMES_REFERENCE_CALL = /^(?:IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH|LET|INDEX|OFFSET|INDIRECT)\s*\(/i;
+
+/** Whether an argument, as written, may name a reference: a reference, or a call that may answer one.
+ *  Only then is the call's deciding argument evaluated ahead of the call. */
+export const mayNameReference = (arg: string): boolean => {
+  const inner = stripOuterParens(arg.trim()).trim();
+  return isSoleReference(inner) || NAMES_REFERENCE_CALL.test(inner);
+};
+
+/** How the argument at a range place is read, for the error it is. */
+export interface RangeReading {
+  /** The reference, union or error code the argument names, or null when it names none. */
+  readonly referenceOf: (arg: string) => string | null;
+  /** Whether the argument may be evaluated ahead of the call (a draw is not). */
+  readonly decidedAhead: (arg: string) => boolean;
+  /** The argument's value. */
+  readonly evaluate: (arg: string) => FormulaValue;
+}
+
+/** The error code `text` is, when it is one. */
+const errorCodeOf = (text: string): SpreadsheetErrorCode | undefined => loneWrittenError(text);
+
 /**
- * The error a call answers for an error written at one of its range places: the first error of
- * the arguments read as one value before it (`errorOf` tells), else the error written there.
+ * The error the argument at a range place is: written there, or given by a calculation that names no
+ * reference (`NA()`, `IF(TRUE,#N/A)`, `INDEX(A1:A3,9)`). An argument naming a reference is read by the
+ * function as that reference, an error cell in it too. An error named ahead counts only when the
+ * argument's value is that error: a reference call read ahead may not follow what it holds
+ * (`OFFSET(IF(TRUE,A1),0,0)` is A1, though OFFSET read ahead sees no reference in `IF(TRUE,A1)`).
+ */
+export function computedRangeError(arg: string, reading: RangeReading): SpreadsheetErrorCode | undefined {
+  const inner = stripOuterParens(arg.trim()).trim();
+  const written = errorCodeOf(inner);
+  if (written !== undefined || inner === "") return written;
+  if (isSoleReference(inner) || isUnion(inner)) return undefined;
+  const named = reading.referenceOf(inner);
+  const namedError = named === null ? undefined : errorCodeOf(named);
+  if ((named !== null && namedError === undefined) || !reading.decidedAhead(inner)) return undefined;
+  const value = reading.evaluate(inner);
+  if (!isSpreadsheetErrorValue(value)) return undefined;
+  return namedError === undefined || namedError === value.code ? value.code : undefined;
+}
+
+/** The first place whose argument is an error, and that error; later places are not read. */
+function firstRangeError(
+  places: readonly number[],
+  errorAt: (place: number) => SpreadsheetErrorCode | undefined,
+): { place: number; code: SpreadsheetErrorCode } | undefined {
+  const [place, ...rest] = places;
+  if (place === undefined) return undefined;
+  const code = errorAt(place);
+  return code === undefined ? firstRangeError(rest, errorAt) : { place, code };
+}
+
+/**
+ * The error a call answers for an error at one of its range places (`rangeErrorOf` tells, the error
+ * written there by default): the first error of the arguments read as one value before it (`errorOf`
+ * tells), else the error at that place.
  */
 export function errorAtRangeArgument(
   name: string,
   args: readonly string[],
   errorOf: (arg: string) => SpreadsheetErrorCode | undefined,
+  rangeErrorOf: (arg: string) => SpreadsheetErrorCode | undefined = loneWrittenError,
 ): SpreadsheetErrorCode | undefined {
   const places = rangeArgumentPlaces(name, args.length);
-  const first = places.find((place) => loneWrittenError(args[place] ?? "") !== undefined);
-  if (first === undefined) return undefined;
-  const earlier = earlierValueArguments(name, args, places, first)
+  const found = firstRangeError(places, (place) => rangeErrorOf(args[place] ?? ""));
+  if (found === undefined) return undefined;
+  const earlier = earlierValueArguments(name, args, places, found.place)
     .map(errorOf)
     .find((code) => code !== undefined);
-  return earlier ?? loneWrittenError(args[first] ?? "");
+  return earlier ?? found.code;
 }

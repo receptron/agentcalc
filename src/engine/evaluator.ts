@@ -48,8 +48,9 @@ import { isUnion } from "./referenceAreas";
 import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
 import { alikeReferenceOf } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
-import { resolveReferenceCalls } from "./referenceCalls";
-import { errorAtRangeArgument } from "./rangeArguments";
+import { evaluatesAlike } from "./answersAlike";
+import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
+import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -200,6 +201,17 @@ function outcomeOf(text: string, context: EvaluatorContext): FormulaValue {
   }
 }
 
+/** What `text` evaluates to, a table kept whole (`A1:A3*1` is its three values, not one of them), with
+ *  any failure as an error value. */
+function tableOutcomeOf(text: string, context: EvaluatorContext): FormulaValue {
+  if (!context.evaluateValue) return outcomeOf(text, context);
+  try {
+    return context.evaluateValue(text);
+  } catch (failure) {
+    return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
+  }
+}
+
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
   const isCellEmpty = context.isCellEmpty;
@@ -239,15 +251,6 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   const referenceOf = boundReferenceOf(context);
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
-
-const NAMES_REFERENCE_CALL = /^(?:IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH|LET|INDEX|OFFSET|INDIRECT)\s*\(/i;
-
-/** Whether an argument, as written, may name a reference: a reference, or a call that may answer one.
- *  Only then is the call's deciding argument evaluated ahead of the call. */
-const mayNameReference = (arg: string): boolean => {
-  const inner = stripOuterParens(arg.trim()).trim();
-  return isSoleReference(inner) || NAMES_REFERENCE_CALL.test(inner);
-};
 
 /** The cell or range a choosing call or LET answers (`COUNTA(IF(TRUE,A1:A3))` reads A1:A3),
  *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
@@ -295,6 +298,15 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
     throw failure;
   }
 }
+
+/** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
+ *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
+ *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
+const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
+  referenceOf: boundReferenceOf(context),
+  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
+  evaluate: (arg) => tableOutcomeOf(arg, context),
+});
 
 /** The value of the call `fullMatch` written at `at` in `expr`; a call that throws is rethrown as
  *  the error Excel answers there. */
@@ -411,7 +423,13 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       if (func.maxArgs !== undefined && args.length > func.maxArgs) {
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
-      const rangeError = errorAtRangeArgument(normalizedFuncName, args, (arg) => errorOfArgument(arg, context));
+      const reading = rangeReadingOf(context);
+      const rangeError = errorAtRangeArgument(
+        normalizedFuncName,
+        args,
+        (arg) => errorOfArgument(arg, context),
+        (arg) => computedRangeError(arg, reading),
+      );
       if (rangeError !== undefined) throw propagatedError(rangeError);
 
       // Execute function with context. Only a function that says it may answer a table answers one.
