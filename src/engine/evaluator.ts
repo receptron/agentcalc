@@ -24,7 +24,7 @@ import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { finiteAnswer } from "./finiteAnswer";
 import { arrayOperands, type ArrayOperand } from "./arrayExpression";
-import { isSoleRangeReference } from "./spillCandidate";
+import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { parseDate } from "./date-parser";
 import { parseNumericString } from "./numericCoercion";
 import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
@@ -239,9 +239,29 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
 
+const NAMES_REFERENCE_CALL = /^(?:IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH|LET|INDEX|OFFSET|INDIRECT)\s*\(/i;
+
+/** Whether an argument, as written, may name a reference: a reference, or a call that may answer one.
+ *  Only then is the call's deciding argument evaluated ahead of the call. */
+const mayNameReference = (arg: string): boolean => {
+  const inner = stripOuterParens(arg.trim()).trim();
+  return isSoleReference(inner) || NAMES_REFERENCE_CALL.test(inner);
+};
+
+/** The cell or range a choosing call or LET answers (`COUNTA(IF(TRUE,A1:A3))` reads A1:A3),
+ *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
+function chosenReferenceBy(text: string, context: EvaluatorContext): string | null {
+  const call = callParts(text);
+  if (call === null || !call.args.some(mayNameReference)) return null;
+  const reference = boundReferenceOf(context)(text);
+  return reference !== null && isSoleReference(reference) ? reference : null;
+}
+
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
- *  call or a LET answers, or a range a LET answers; null for anything else. */
-const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | null => blankChosenBy(text, context) ?? letRangeBy(text, context);
+ *  call, a LET or an INDEX call answers, or a cell or range a choosing call or LET answers; null for
+ *  anything else. */
+const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | null =>
+  blankChosenBy(text, context) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context);
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
  *  written as the reference, read as it is; a call that is the whole formula stays, as a cell showing
@@ -257,8 +277,8 @@ function referencedOperands(formula: string, operands: ArrayOperand[], context: 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA"]);
 
-/** A function's arguments, a choosing call that answers an empty cell handed over as that cell's
- *  reference, as Excel hands the reference (`LEN(IF(TRUE,D1))` reads D1 as written). */
+/** A function's arguments, a choosing call that answers a reference handed over as that reference, as
+ *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
   return args.map(withoutReferenceBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
