@@ -7,6 +7,7 @@ import { parseSingleCellRef } from "./formulaRefs";
 import { parseDate, getDefaultDateFormat } from "./date-parser";
 import type { SheetData, SpreadsheetCell } from "./types";
 import { isObj } from "./guards";
+import { bareCellAsObject } from "./bareCells";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 
@@ -33,7 +34,8 @@ export function sheetsDateSource(sheets: SheetData[]): DateSource {
  */
 export function preprocessDates(data: SpreadsheetCell[][], preferDDMMYYYY: boolean): SpreadsheetCell[][] {
   return data.map((row) =>
-    row.map((cell) => {
+    row.map((stored) => {
+      const cell = bareCellAsObject(stored);
       // Skip if not a cell object or if it has a formula
       if (!isObj(cell) || !("v" in cell)) {
         return cell;
