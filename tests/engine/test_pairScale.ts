@@ -9,6 +9,7 @@ import { pairScaled, scaleExponent, timesPowerOfTwo } from "../../src/engine/fun
 import type { NumericPairs } from "../../src/engine/functions/analysis-math.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { rootOfProduct } from "../../src/engine/functions/analysis-math.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 describe("scaleExponent", () => {
@@ -25,6 +26,24 @@ describe("scaleExponent", () => {
       const largest = Math.max(...values.map(Math.abs));
       assert.ok(Math.abs(timesPowerOfTwo(largest, -exponent)) >= 0.25 && Math.abs(timesPowerOfTwo(largest, -exponent)) < 4, String(values));
     });
+  });
+});
+
+describe("rootOfProduct", () => {
+  it("is the root of the product while that product is a normal number", () => {
+    [
+      [4, 9],
+      [2, 3],
+      [1e-300, 1e300],
+      [0.1, 0.7],
+    ].forEach(([a = 0, b = 0]) => assert.equal(rootOfProduct(a, b), Math.sqrt(a * b), `${a} ${b}`));
+  });
+
+  it("is the product of the roots where the product leaves the normal numbers, and 0 for a zero sum", () => {
+    assert.equal(rootOfProduct(2 ** -600, 2 ** -600), 2 ** -600);
+    assert.equal(rootOfProduct(2 ** 600, 2 ** 600), 2 ** 600);
+    assert.equal(rootOfProduct(0, 5), 0);
+    assert.equal(rootOfProduct(5, 0), 0);
   });
 });
 
@@ -93,6 +112,15 @@ describe("a regression over data far from 1", () => {
     assert.equal(formulaValue(`=CORREL(${scaled([1, 2, 4], -230)},${scaled([3, 1, 7], -370)})`), formulaValue("=CORREL({1,2,4},{3,1,7})"));
   });
 
+  it("keeps a correlation of nearly constant data, whose sums no scaling by magnitude lifts (#532)", () => {
+    const nearlyConstant = "{5.659799424266695e-73,5.659799424266696e-73,5.659799424266698e-73}";
+    // Two square roots and their product, each rounded once: within that many units in the last place.
+    const roundings = 3;
+    [`=CORREL(${nearlyConstant},${nearlyConstant})`, `=RSQ(${nearlyConstant},${nearlyConstant})`].forEach((formula) =>
+      assert.ok(Math.abs(Number(formulaValue(formula)) - 1) <= roundings * Number.EPSILON, formula),
+    );
+  });
+
   it("is still #NUM! where a sum of squares itself is past the largest number", () => {
     const [, , , , squares = []] = spilledBeside("=LINEST({1,3,2,5}*1E300,{1,2,3,4},TRUE,TRUE)", [[""]]);
     assert.deepEqual(squares, ["#NUM!", "#NUM!"]);
@@ -103,8 +131,8 @@ const baseSeed = Number(process.env.PAIR_SCALE_SEED ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const SMALL_VALUES = [-7, -3, -1.5, -1, 0, 0.5, 1, 2, 2.25, 3, 5, 8, 13];
 // From below the scaling bound, so data left unscaled near it is drawn as well as data scaled past
-// it: the band between was where a correlation's two sums of squares multiplied past the normal
-// numbers (#532: CORREL and RSQ of data near 2^-450 were #DIV/0!).
+// it: near the bound a correlation's two sums of squares multiplied past the normal numbers (#532:
+// CORREL and RSQ of data near 2^-450 were #DIV/0!).
 const LEAST_FAR_EXPONENT = 100;
 const MOST_FAR_EXPONENT = 900;
 const LEAST_COUNT = 3;

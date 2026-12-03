@@ -50,12 +50,26 @@ export const sumOfCrossDeviations = ({ ys, xs }: NumericPairs): number => {
   return ys.reduce((sum, y, index) => sum + (y - yCenter) * ((xs[index] ?? xCenter) - xCenter), 0);
 };
 
+// The smallest positive double with full precision; below it a product has lost digits or is 0.
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/**
+ * √(a·b) for two sums of squares: the root of their product while that product is a normal number, as
+ * it always was, else the product of their roots. Scaling the data (pairScale.ts) keeps ordinary data on
+ * the first path; nearly constant data has sums far below its magnitude, which no scaling by magnitude
+ * reaches, and their product fell below the normal numbers: the correlation was `#DIV/0!`.
+ */
+export function rootOfProduct(a: number, b: number): number {
+  const product = a * b;
+  return product >= SMALLEST_NORMAL && Number.isFinite(product) ? Math.sqrt(product) : Math.sqrt(a) * Math.sqrt(b);
+}
+
 /** Pearson correlation (CORREL). Fewer than two pairs, or a side that never
  *  varies, leaves a zero denominator: `#DIV/0!`. */
 export const correlation = pairScaled(
   (pairs: NumericPairs): number | SpreadsheetError => {
     if (pairs.ys.length < MIN_PAIRS) return DIV_ZERO_ERROR;
-    const denominator = Math.sqrt(sumOfSquaredDeviations(pairs.ys) * sumOfSquaredDeviations(pairs.xs));
+    const denominator = rootOfProduct(sumOfSquaredDeviations(pairs.ys), sumOfSquaredDeviations(pairs.xs));
     return denominator === 0 ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / denominator;
   },
   { yDegree: 0, xDegree: 0 },
