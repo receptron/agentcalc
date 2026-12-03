@@ -72,6 +72,13 @@ const VALUE_ERROR = "#VALUE!";
 const unquoted = (written: string): string => (written.startsWith("'") ? written.slice(1, -1).replaceAll("''", "'") : written);
 const quoted = (name: string): string => `'${name.replaceAll("'", "''")}'`;
 
+/** Whether `text`, whole, is a reference across sheets (`Jan:Mar!A1`, `'Jan:Mar'!A1:B2`), the form the rewrite reads. */
+export function isSheetSpanReference(text: string): boolean {
+  const trimmed = text.trim();
+  const [match] = trimmed.matchAll(SPAN);
+  return match !== undefined && match.index === 0 && match[0].length === trimmed.length && spanOf(match) !== null;
+}
+
 /** One 3-D reference found in a formula. */
 interface Span {
   at: number;
