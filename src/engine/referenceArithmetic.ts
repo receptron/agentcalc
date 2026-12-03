@@ -7,6 +7,7 @@
 import { parseRangeBounds, type RangeBounds } from "./formulaRefs";
 import { columnToIndex, indexToColumn } from "./parser";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "./cellArray";
+import { isWrittenSheetPrefix } from "./sheetReference";
 
 const SINGLE_CELL_BODY = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const R1C1_ENDPOINT = /^R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?$/i;
@@ -101,6 +102,7 @@ export function indirectBounds(text: string, isA1: boolean, current?: { row: num
   const trimmed = text.trim();
   if (trimmed !== text) return null;
   const prefixEnd = sheetPrefixEnd(trimmed);
+  if (!isWrittenSheetPrefix(trimmed.slice(0, prefixEnd))) return null;
   const bounds = isA1 ? referenceBounds(trimmed) : r1c1Bounds(trimmed.slice(0, prefixEnd), trimmed.slice(prefixEnd), current);
   return bounds && onSheet(bounds) ? bounds : null;
 }
@@ -138,6 +140,7 @@ function r1c1Whole(body: string, current: { row: number; col: number } | undefin
 export function indirectWholeText(text: string, isA1: boolean, current?: { row: number; col: number }): string | null | undefined {
   if (text.trim() !== text) return undefined;
   const prefixEnd = sheetPrefixEnd(text);
+  if (!isWrittenSheetPrefix(text.slice(0, prefixEnd))) return undefined;
   const body = text.slice(prefixEnd);
   const whole = isA1 ? a1Whole(body) : r1c1Whole(body, current);
   return typeof whole === "string" ? `${text.slice(0, prefixEnd)}${whole}` : whole;
