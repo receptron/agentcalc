@@ -15,8 +15,8 @@ import type { NumericPairs } from "./analysis-math";
 
 type Result = number | SpreadsheetError;
 
-// A correlation multiplies two sums of squares: data within this bound keeps that product a normal
-// number, a million values on each side included.
+// A correlation multiplies two sums of squares: data that varies on its own scale, within this bound,
+// keeps that product a normal number. Nearly constant data does not; rootOfProduct handles it.
 const SAFE_EXPONENT = 240;
 // 2^1000 is the largest power of two multiplied in one step, well inside the range of a double.
 const STEP_EXPONENT = 1000;
