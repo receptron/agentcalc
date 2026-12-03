@@ -14,6 +14,11 @@ const everyFrom = (first: number, step: number, argCount: number): number[] =>
   Array.from({ length: Math.max(0, Math.ceil((argCount - first) / step)) }, (_, index) => first + step * index);
 
 const PAIR_STEP = 2;
+
+/** The criteria ranges of a call whose pairs start at `first`; none when a pair is incomplete, so the
+ *  function reports the argument count itself. */
+const pairedRanges = (first: number, argCount: number): number[] => ((argCount - first) % PAIR_STEP === 0 ? everyFrom(first, PAIR_STEP, argCount) : []);
+const summedAndPaired = (argCount: number): number[] => (pairedRanges(1, argCount).length > 0 ? [0, ...pairedRanges(1, argCount)] : []);
 const fixed =
   (...places: number[]) =>
   (): readonly number[] =>
@@ -25,11 +30,11 @@ const RANGE_PLACES: Readonly<Record<string, (argCount: number) => readonly numbe
   COUNTIF: fixed(0),
   SUMIF: fixed(0, 2),
   AVERAGEIF: fixed(0, 2),
-  COUNTIFS: (argCount) => everyFrom(0, PAIR_STEP, argCount),
-  SUMIFS: (argCount) => [0, ...everyFrom(1, PAIR_STEP, argCount)],
-  AVERAGEIFS: (argCount) => [0, ...everyFrom(1, PAIR_STEP, argCount)],
-  MAXIFS: (argCount) => [0, ...everyFrom(1, PAIR_STEP, argCount)],
-  MINIFS: (argCount) => [0, ...everyFrom(1, PAIR_STEP, argCount)],
+  COUNTIFS: (argCount) => pairedRanges(0, argCount),
+  SUMIFS: summedAndPaired,
+  AVERAGEIFS: summedAndPaired,
+  MAXIFS: summedAndPaired,
+  MINIFS: summedAndPaired,
   VLOOKUP: fixed(1),
   HLOOKUP: fixed(1),
   MATCH: fixed(1),

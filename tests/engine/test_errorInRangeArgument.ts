@@ -27,6 +27,12 @@ describe("rangeArgumentPlaces", () => {
     assert.deepEqual(rangeArgumentPlaces("ROWS", 1), [0]);
   });
 
+  it("names none for a criteria call whose last pair is incomplete", () => {
+    assert.deepEqual(rangeArgumentPlaces("COUNTIFS", 3), []);
+    assert.deepEqual(rangeArgumentPlaces("SUMIFS", 4), []);
+    assert.deepEqual(rangeArgumentPlaces("MAXIFS", 2), []);
+  });
+
   it("names none for a function that reads no range, or a call with no arguments", () => {
     assert.deepEqual(rangeArgumentPlaces("SUM", 2), []);
     assert.deepEqual(rangeArgumentPlaces("COUNT", 1), []);
@@ -106,6 +112,8 @@ describe("what does not change", () => {
     assert.equal(answer("=COUNTA(#VALUE!)"), 1);
     assert.equal(answer("=ISERROR(#VALUE!)"), true);
     assert.equal(answer("=OFFSET(#N/A,0)"), "#VALUE!");
+    assert.equal(answer("=COUNTIFS(A1:A3,1,#N/A)"), "#ERROR!");
+    assert.equal(answer("=SUMIFS(A1:A3,A1:A3,1,#N/A)"), "#ERROR!");
   });
 });
 
