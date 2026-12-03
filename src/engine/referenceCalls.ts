@@ -24,7 +24,7 @@ import type { CellValue, FormulaValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { positionOutsideError, resolveIndexArea, type IndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
+import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
@@ -129,8 +129,21 @@ function indirectReference(args: string[], context: EvaluatorContext): string | 
   const isA1 = args[1] === undefined || args[1].trim() === "" ? true : logicalOf(valueOf(args[1], context));
   if (isSpreadsheetErrorValue(isA1)) return isA1;
   if (typeof text !== "string") return REF_ERROR;
+  return namedByText(isA1 ? withSheetNamedOnceAtEnds(text) : withSheetNamedOnceInR1C1(text), isA1, context);
+}
+
+/** Whole columns or rows bounded to their sheet's data; #REF! when that sheet does not exist, which
+ *  bounding leaves as written. */
+function boundedWhole(whole: string, context: EvaluatorContext): string | SpreadsheetError {
+  if (!context.boundWholeReferences) return whole;
+  const bounded = context.boundWholeReferences(whole);
+  return bounded === whole ? REF_ERROR : bounded;
+}
+
+/** The reference INDIRECT's text names (a sheet at both ends of a range named once), or #REF!. */
+function namedByText(text: string, isA1: boolean, context: EvaluatorContext): string | SpreadsheetError {
   const whole = indirectWholeText(text, isA1, context.currentCell);
-  if (whole !== undefined) return whole === null ? REF_ERROR : (context.boundWholeReferences?.(whole) ?? whole);
+  if (whole !== undefined) return whole === null ? REF_ERROR : boundedWhole(whole, context);
   const bounds = indirectBounds(text, isA1, context.currentCell);
   if (bounds) return referenceText(bounds);
   return isA1 && text === text.trim() && isSoleReference(text) ? text : REF_ERROR;

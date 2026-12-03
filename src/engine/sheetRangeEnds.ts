@@ -47,3 +47,14 @@ export function withSheetNamedOnceAtEnds(formula: string): string {
   pieces.push(formula.slice(cursor.at));
   return pieces.join("");
 }
+
+const R1C1_END = String.raw`R(?:\[-?\d+\]|\d+)?C(?:\[-?\d+\]|\d+)?|R(?:\[-?\d+\]|\d+)?|C(?:\[-?\d+\]|\d+)?`;
+const R1C1_SHEET_AT_BOTH_ENDS = new RegExp(String.raw`^(${SHEET})!(${R1C1_END}):(${SHEET})!(${R1C1_END})$`, "iu");
+
+/** R1C1 text that is one range naming a sheet at both ends (`Data!R1C1:Data!R2C1`), the sheet named once;
+ *  `#REF!` for two sheets; any other text as written. INDIRECT's text in R1C1 style is read through it. */
+export function withSheetNamedOnceInR1C1(text: string): string {
+  const [, firstSheet = "", start = "", secondSheet = "", end = ""] = R1C1_SHEET_AT_BOTH_ENDS.exec(text) ?? [];
+  if (firstSheet === "") return text;
+  return sameSheetName(unquoted(firstSheet), unquoted(secondSheet)) ? `${firstSheet}!${start}:${end}` : REF_ERROR;
+}

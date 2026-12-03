@@ -26,6 +26,11 @@ export function splitSheetReference(fullRef: string): SheetQualifiedReference | 
   return sheetName === undefined || ref === undefined ? null : { sheetName, ref };
 }
 
+const WRITTEN_SHEET_PREFIX = new RegExp(String.raw`^(?:'(?:[^']|'')+'|${UNQUOTED_SHEET_NAME})!$`, "u");
+
+/** Whether `prefix` (up to and with its `!`) is a sheet as a reference can write it, or no sheet. */
+export const isWrittenSheetPrefix = (prefix: string): boolean => prefix === "" || WRITTEN_SHEET_PREFIX.test(prefix);
+
 /** The index just past the closing quote of the sheet name that opens at `start` (a `'`), a
  *  doubled `''` inside it read as part of the name; -1 when the name never closes. */
 export function endOfQuotedSheetName(text: string, start: number): number {
