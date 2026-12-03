@@ -46,6 +46,13 @@ describe("what stays as it was", () => {
     assert.equal(first("=COUNTA(IF(FALSE,A1:A3,5))"), 1);
     assert.equal(first('=COUNTIF(IF(RAND()<2,A1:A2,0),">0")'), 1);
   });
+
+  it("a choosing call that fails its own checks answers its error, never the reference", () => {
+    assert.equal(first("=COUNTA(IF(TRUE,A1:A3,2,3))"), "#ERROR!");
+    assert.equal(first('=COUNTIF(IF(TRUE,A1:A2,2,3),">0")'), "#ERROR!");
+    assert.equal(first('=IF(TRUE,A1:A3,2,3)&"!"'), "#ERROR!");
+    assert.equal(first('=COUNTIF(LET(x,A1),">0")'), "#ERROR!");
+  });
 });
 
 const SKIP = /^(?:RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY|INDIRECT|OFFSET|LAMBDA|LET|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)$/;
