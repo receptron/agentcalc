@@ -112,10 +112,16 @@ function calledReference(text: string, context: FunctionContext): string | null 
   return indexCallReference(text, context, "area");
 }
 
-/** The argument a choosing call or LET `text` answers with, as written, when one value decides it. */
+/** The argument a choosing call or LET `text` answers with, as written, when one value decides it; the
+ *  error code when deciding it fails, so the call is the error it was decided to, not decided again. */
 function chosenText(text: string, context: FunctionContext): string | null {
-  const chosen = chosenOf(text, context);
-  return chosen?.kind === "argument" ? chosen.text : null;
+  try {
+    const chosen = chosenOf(text, context);
+    return chosen?.kind === "argument" ? chosen.text : null;
+  } catch (failure) {
+    if (isFormulaError(failure)) return failure.display;
+    throw failure;
+  }
 }
 
 /** The reference, union or error code an argument names: through an OFFSET, INDIRECT or INDEX call
