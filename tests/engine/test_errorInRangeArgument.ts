@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { errorAtRangeArgument, rangeArgumentPlaces } from "../../src/engine/rangeArguments.ts";
-import { valueBelow } from "./formulaAnswers.ts";
+import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 const ROWS: (string | number)[][] = [
@@ -93,6 +93,12 @@ describe("an error written where a range is read", () => {
 
   it("is the answer where the engine writes the error for a reference it cannot read", () => {
     assert.equal(answer("=COUNTIF(Data!A1:Other!A2,1)"), "#REF!");
+  });
+
+  it("is the answer when a LAMBDA hands the error there, alone in a sheet or beside data", () => {
+    const formula = "=COUNTIF(LAMBDA(x,x)(#N/A),1)";
+    assert.equal(formulaValue(formula), "#N/A");
+    assert.equal(answer(formula), "#N/A");
   });
 
   it("leaves IFERROR to catch it", () => {
