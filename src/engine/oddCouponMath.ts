@@ -167,10 +167,12 @@ export function oddLastPrice(bond: OddLastBond, rate: number, yld: number, redem
   return (shares.counted * coupon + redemption) / ((shares.remaining * yld) / bond.frequency + 1) - shares.accrued * coupon;
 }
 
-/** ODDLYIELD: the yield, in Microsoft's closed form. */
-export function oddLastYield(bond: OddLastBond, rate: number, price: number, redemption: number): number {
+/** ODDLYIELD: the yield, in Microsoft's closed form; #NUM! when the basis counts no day left
+ *  before maturity, where ODDLPRICE is the same at every yield. */
+export function oddLastYield(bond: OddLastBond, rate: number, price: number, redemption: number): number | SpreadsheetError {
   const coupon = (PAR * rate) / bond.frequency;
   const shares = lastPeriodShares(bond);
+  if (shares.remaining === 0) return NUM_ERROR;
   const paid = shares.accrued * coupon + price;
   return ((shares.counted * coupon + redemption - paid) / paid) * (bond.frequency / shares.remaining);
 }
