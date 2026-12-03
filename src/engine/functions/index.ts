@@ -56,6 +56,7 @@ import "./information";
 // After every function it renames.
 import "./gamma-range";
 import "./engineering";
+import "./unit-convert";
 import "./bessel";
 import "./complex";
 import "./database";
