@@ -309,6 +309,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "UNICODE",
   "FIXED",
   "DOLLAR",
+  "BAHTTEXT",
   "NUMBERVALUE",
   "T",
   "YEAR",
