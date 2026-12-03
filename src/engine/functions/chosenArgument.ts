@@ -108,7 +108,7 @@ const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT)\s*\((.*)\)\s*$/is;
 function calledReference(text: string, context: FunctionContext): string | null {
   const [, name, argumentText] = REFERENCE_CALL.exec(text) ?? [];
   if (name !== undefined && argumentText !== undefined) return resolvedCall(name, argumentText, context);
-  return indexCallReference(text, context);
+  return indexCallReference(text, context, "area");
 }
 
 /** The argument a choosing call or LET `text` answers with, as written, when one value decides it. */

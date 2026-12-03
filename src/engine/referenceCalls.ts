@@ -20,7 +20,7 @@ const INDEX_AREA_ARGUMENT = 3;
 const INDEX_MOST_ARGUMENTS = 4;
 import type { CellValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
-import { positionOutsideError, resolveIndexArea } from "./formulaRefs";
+import { positionOutsideError, resolveIndexArea, type IndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 
@@ -107,9 +107,13 @@ function indexedReference(args: string[], context: EvaluatorContext): string | S
   return areas[area - 1] ?? REF_ERROR;
 }
 
+/** Which picks INDEX is followed to a reference for: only one cell (where it ends a range), or any
+ *  rectangle (where a function reads the reference itself, `ROW(INDEX(A1:B3,0,2))`). */
+export type IndexPick = "cell" | "area";
+
 /** INDEX(reference, row, [column]) as the reference of the cells it picks, when it picks a rectangle
  *  of a written reference; null when it does not (a table, an array), so the call is left as written. */
-function indexReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
+function indexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
   const reference = indexedReference(args, context);
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
@@ -121,19 +125,25 @@ function indexReference(args: string[], context: EvaluatorContext): string | Spr
   const [row, column] = second === undefined && oneRow ? [1, first] : [first, second ?? 1];
   const area = resolveIndexArea(bounds, Number(row), Number(column));
   if (!area) return positionOutsideError(Math.min(Number(row), Number(column)), "index");
-  const [startRow, startCol] = [area.rows[0], area.colIndexes[0]];
-  if (area.rows.length !== 1 || area.colIndexes.length !== 1 || startRow === undefined || startCol === undefined) return null;
-  return referenceText({ sheetPrefix: bounds.sheetPrefix, startRow, endRow: startRow, startCol, endCol: startCol });
+  return pickedReference(bounds.sheetPrefix, area, pick);
+}
+
+/** The reference of the rectangle INDEX picked, or null when it is more than one cell and only one is followed. */
+function pickedReference(sheetPrefix: string, area: IndexArea, pick: IndexPick): string | null {
+  const [startRow, endRow, startCol, endCol] = [area.rows[0], area.rows.at(-1), area.colIndexes[0], area.colIndexes.at(-1)];
+  if (startRow === undefined || endRow === undefined || startCol === undefined || endCol === undefined) return null;
+  if (pick === "cell" && (startRow !== endRow || startCol !== endCol)) return null;
+  return referenceText({ sheetPrefix, startRow, endRow, startCol, endCol });
 }
 
 const WHOLE_INDEX_CALL = /^INDEX\s*\(/i;
 
 /** The reference of the cell an INDEX call `text`, whole, picks from a written reference, or the error
  *  code it answers; null for any other text and for an INDEX that picks a table or reads an array. */
-export function indexCallReference(text: string, context: EvaluatorContext): string | null {
+export function indexCallReference(text: string, context: EvaluatorContext, pick: IndexPick = "cell"): string | null {
   const open = text.indexOf("(");
   if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
-  const reference = indexReference(parseFunctionArgs(text.slice(open + 1, -1)), context);
+  const reference = indexReference(parseFunctionArgs(text.slice(open + 1, -1)), context, pick);
   return reference === null || typeof reference === "string" ? reference : reference.code;
 }
 
@@ -161,7 +171,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
     const close = closingBracket(blankedLiterals(text), open);
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
-    const reference = indexReference(args, context);
+    const reference = indexReference(args, context, "cell");
     if (reference === null) return text;
     return joinedAtRangeOperator(text.slice(0, match.index), typeof reference === "string" ? reference : reference.code, text.slice(close + 1));
   }, formula);
