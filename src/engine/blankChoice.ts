@@ -9,6 +9,7 @@
 import { stripOuterParens } from "./condition";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
+import { evaluatesAlike } from "./answersAlike";
 import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
@@ -104,23 +105,11 @@ function answeredBlank(text: string, evaluate: Evaluate, cells: Cells): string |
   return answer === null ? null : answeredBlank(answer, evaluate, cells);
 }
 
-// Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
-// evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
-const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY"]);
-const CALL_NAME = /([A-Za-z_][\w.]*)\s*\(/g;
-
 /** What reading a choosing call ahead of time needs: evaluation, which cells are empty, and which
  *  function names are built in (a workbook function may answer differently each time). */
 export interface BlankChoiceReader extends Cells {
   evaluate: Evaluate;
   isBuiltIn: (name: string) => boolean;
-}
-
-/** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
- *  not answer anew. */
-export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
-  const names = Array.from(blankedLiterals(text).matchAll(CALL_NAME), (match) => (match[1] ?? "").toUpperCase());
-  return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
 }
 
 /** Whether the LET call `call` answers alike each time it is evaluated: a name it binds, called

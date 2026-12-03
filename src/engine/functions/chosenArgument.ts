@@ -5,7 +5,8 @@
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
-import { evaluatesAlike, letEvaluatesAlike } from "../blankChoice";
+import { letEvaluatesAlike } from "../blankChoice";
+import { evaluatesAlike } from "../answersAlike";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../condition";
 import { isFormulaError } from "../formulaError";

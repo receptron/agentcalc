@@ -47,7 +47,8 @@ import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
 import { alikeReferenceOf } from "./functions/chosenArgument";
-import { blankChosen, evaluatesAlike, letEvaluatesAlike } from "./blankChoice";
+import { blankChosen, letEvaluatesAlike } from "./blankChoice";
+import { evaluatesAlike } from "./answersAlike";
 import { resolveReferenceCalls } from "./referenceCalls";
 import { computedRangeError, errorAtRangeArgument, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -307,11 +308,11 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
   }
 }
 
-/** How a range place's argument is read for the error it is: a call that may name a reference is
- *  evaluated ahead only when it answers alike again, as a LET's binding is. */
+/** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
+ *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws). */
 const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
   referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) => !mayNameReference(arg) || evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)),
+  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)),
   evaluate: (arg) => tableOutcomeOf(arg, context),
 });
 

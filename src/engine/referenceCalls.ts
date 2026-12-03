@@ -9,7 +9,8 @@ import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./condition";
 import { isSoleReference } from "./spillCandidate";
-import { numberOrError } from "./registry";
+import { functionRegistry, numberOrError } from "./registry";
+import { evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
@@ -64,10 +65,10 @@ function numberAt(args: string[], index: number, context: EvaluatorContext, fall
 const OFFSET_ARGS = { min: 3, max: 5 };
 
 /** How OFFSET's reference is read for the error it is: here no choosing call or LET is in the formula,
- *  so an INDEX call is the one call that may name a reference. */
+ *  so an INDEX call is the one call that may name a reference; a draw is not evaluated ahead. */
 const offsetReading = (context: EvaluatorContext): RangeReading => ({
   referenceOf: (arg) => indexCallReference(arg, context, "area"),
-  decidedAhead: () => true,
+  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)),
   evaluate: (arg) => tableValueOf(arg, context),
 });
 
