@@ -39,7 +39,7 @@ import type { CellPosition, CellReader, OpenSheet, OpenSheets, ResolvedSheetRef 
 import { preprocessDates, sheetsDateSource } from "./sheetPreparation";
 import { isFormulaSource, rangeReaders } from "./rangeReading";
 import { cellKey, newReadTrace, noteRead, noteReadBy, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
-import { blockingCells, newProbeJournal, tableReachesArea, type DeferredTable, type ReadArea } from "./spillProbe";
+import { blockingCells, newCalculationInProgress, tableReachesArea, type CalculationInProgress, type DeferredTable, type ReadArea } from "./spillProbe";
 
 /**
  * Normalize malformed data structures
@@ -112,7 +112,8 @@ const formatCodeAt = (cell: unknown): string => (isRecord(cell) && typeof cell["
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
-  const calculateTraced = (trace: ReadTrace): CalculatedSheet => openSheet(sheet, allSheets, options, new Map(), trace).finish();
+  const calculateTraced = (trace: ReadTrace): CalculatedSheet =>
+    openSheet(sheet, allSheets, options, { opened: new Map(), trace, inProgress: newCalculationInProgress() }).finish();
   const sheetNames = (allSheets ?? [sheet]).map((each) => each.name);
   // Calculated first recording nothing, so a sheet without a loop costs what it did.
   const untraced = untracedCalculation();
@@ -147,6 +148,13 @@ function calculatedWithLoops(
   return { ...calculated, circularLoops: loops };
 }
 
+/** What every sheet one calculation opens shares: the sheets opened, the reads traced, and the formulas being calculated. */
+interface SharedCalculation {
+  opened: OpenSheets;
+  trace: ReadTrace;
+  inProgress: CalculationInProgress;
+}
+
 /** The workbook's sheet names in order (SHEET, SHEETS); the sheet itself is one of them even when no others are given. */
 function orderedSheetNames(sheet: SheetData, allSheets: SheetData[] | undefined): string[] {
   const names = (allSheets ?? []).map((each) => each.name);
@@ -160,9 +168,9 @@ function openSheet(
   sheet: SheetData,
   allSheets: SheetData[] | undefined,
   options: SheetCalculateOptions,
-  opened: OpenSheets,
-  trace: ReadTrace,
+  calculation: SharedCalculation,
 ): { finish: () => CalculatedSheet } {
+  const { opened, trace, inProgress } = calculation;
   const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
   const skipFormatting = options.skipFormatting ?? false;
   // Normalize malformed data structures first
@@ -200,10 +208,18 @@ function openSheet(
   // The formula cells being calculated, innermost last: a formula reading another cell calculates
   // it in between, so `ROW()` answers for whichever is on top.
   const cellsBeingCalculated: CellCoordinates[] = [];
-  // What an early calculation of a table changes, so it can be undone (spillProbe.ts).
-  const journal = newProbeJournal();
-  // The cells read while being calculated, in order: each is a loop, or a probe that read too soon.
-  const loopReads: string[] = [];
+  // What an early calculation of a table changes, on any sheet, so it can be undone (spillProbe.ts).
+  const { journal, loopReads } = inProgress;
+  // A cell's key across every sheet of the calculation.
+  const workbookKey = (row: number, col: number): string => JSON.stringify([sheetName, row, col]);
+  /** An error reported, taken back if an early calculation that reported it is undone. */
+  const reportError = (error: CalculationError): void => {
+    const reportedBefore = errors.length;
+    errors.push(error);
+    journal.note(() => {
+      errors.length = Math.min(errors.length, reportedBefore);
+    });
+  };
   // The tables whose early calculation was undone, by their cell's key.
   const deferredTables = new Map<string, DeferredTable>();
 
@@ -249,12 +265,12 @@ function openSheet(
     if (!isCellArray(value)) return value;
     const width = value.reduce((widest, row) => Math.max(widest, row.length), 0);
     if (anchor.row + value.length > MAX_TABLE_ROWS || anchor.col + width > MAX_TABLE_COLUMNS) {
-      errors.push({ cell: anchor, formula: formulaText, error: "Spill range goes past the edge of the sheet", type: "unknown" });
+      reportError({ cell: anchor, formula: formulaText, error: "Spill range goes past the edge of the sheet", type: "unknown" });
       return SPILL_ERROR;
     }
     const targets = spillTargets(anchor, value);
     if (targets.some(({ row, col }) => isSpillTargetTaken(row, col))) {
-      errors.push({ cell: anchor, formula: formulaText, error: "Spill range is not blank", type: "unknown" });
+      reportError({ cell: anchor, formula: formulaText, error: "Spill range is not blank", type: "unknown" });
       return SPILL_ERROR;
     }
     targets.forEach(({ row, col, value: cellValue }) => {
@@ -277,8 +293,9 @@ function openSheet(
     const area: ReadArea = { top: from.row, left: from.col, bottom: row, right: col };
     pending.candidates.forEach((candidate) => {
       const key = `${candidate.row},${candidate.col}`;
-      if (candidate.row > row || candidate.col > col || evaluated.has(key) || calculating.has(key)) return;
-      if (isStillDeferred(key)) noteReadWithout(key, area);
+      if (candidate.row > row || candidate.col > col || evaluated.has(key)) return;
+      // A table being calculated has not spilled yet: what reads where it may spill reads it.
+      if (calculating.has(key) || isStillDeferred(key)) noteReadWithout(candidate, area);
       else probeTable(candidate, key, area);
     });
     pending.candidates = pending.candidates.filter(({ row: candidateRow, col: candidateCol }) => !evaluated.has(`${candidateRow},${candidateCol}`));
@@ -290,23 +307,27 @@ function openSheet(
     const cells = calculated[candidate.row];
     const formula = formulaAt(candidate.row, candidate.col);
     if (!cells || !formula) return;
-    const before = { calculating: new Set(calculating), loopReads: loopReads.length, errors: errors.length, closedLoop: trace.closedLoop };
+    const before = { calculating: new Set(inProgress.calculating), loopReads: loopReads.length, closedLoop: trace.closedLoop };
     const mark = journal.open();
     resolveFormulaCell(formula, { cells, row: candidate.row, col: candidate.col });
     const blockedBy = blockingCells(loopReads.slice(before.loopReads), before.calculating);
     if (blockedBy.length === 0) return journal.keep();
     journal.undo(mark);
     loopReads.length = before.loopReads;
-    errors.length = before.errors;
     trace.closedLoop = before.closedLoop;
     deferredTables.set(key, { blockedBy, reads: deferredTables.get(key)?.reads ?? [] });
-    noteReadWithout(key, area);
+    noteReadWithout(candidate, area);
   };
 
-  const isStillDeferred = (key: string): boolean => deferredTables.get(key)?.blockedBy.some((cell) => calculating.has(cell)) ?? false;
+  const isStillDeferred = (key: string): boolean => deferredTables.get(key)?.blockedBy.some((cell) => inProgress.calculating.has(cell)) ?? false;
 
-  const noteReadWithout = (key: string, area: ReadArea): void => {
-    deferredTables.get(key)?.reads.push({ reader: trace.recording ? (trace.stack.at(-1) ?? null) : null, area });
+  /** A read that went ahead without the table at `candidate`, which is being calculated or waits for cells that are. */
+  const noteReadWithout = (candidate: CellCoordinates, area: ReadArea): void => {
+    const key = `${candidate.row},${candidate.col}`;
+    const table = deferredTables.get(key) ?? { blockedBy: [], reads: [] };
+    deferredTables.set(key, table);
+    table.reads.push({ reader: trace.recording ? (trace.stack.at(-1) ?? null) : null, area });
+    journal.note(() => table.reads.pop());
   };
 
   /** A table spilling where a read went ahead without it: the reader read the table, which read the
@@ -335,6 +356,18 @@ function openSheet(
     });
   };
 
+  /** Calculates the tables whose early calculation was undone and that nothing calculated since; a
+   *  sheet opened only to be read is never walked, and its table may close a loop. */
+  const settleDeferredTables = (): boolean => {
+    const unsettled = spillCandidates.filter(({ row, col }) => deferredTables.has(`${row},${col}`) && !evaluated.has(`${row},${col}`));
+    unsettled.forEach(({ row, col }) => {
+      const cells = calculated[row];
+      const formula = formulaAt(row, col);
+      if (cells && formula) resolveFormulaCell(formula, { cells, row, col });
+    });
+    return unsettled.length > 0;
+  };
+
   const sheetExtent = (reach: ExtentReach = {}): SheetExtent => {
     ensureSpillsReaching(reach.lastRow ?? Infinity, reach.lastColumn ?? Infinity);
     return { rows: calculated.length, columns: calculated.reduce((longest, row) => Math.max(longest, row.length), 0) };
@@ -348,13 +381,14 @@ function openSheet(
     const tracedKey = trace.recording ? traceKeyOf(row, col) : null;
     if (tracedKey !== null && trace.loopCells.has(tracedKey)) return answerLoopCell(formulaText, { cells, row, col });
     if (calculating.has(cellKey)) {
-      loopReads.push(cellKey);
+      loopReads.push(workbookKey(row, col));
       trace.closedLoop = true;
-      errors.push({ cell: { row, col }, formula: formulaText, error: "Circular reference detected", type: "circular" });
+      reportError({ cell: { row, col }, formula: formulaText, error: "Circular reference detected", type: "circular" });
       return 0;
     }
     if (evaluated.has(cellKey)) return cells[col];
     calculating.add(cellKey);
+    inProgress.calculating.add(workbookKey(row, col));
     const loopReadsAtStart = loopReads.length;
     noteCellUndo(row, col);
     journal.note(() => evaluated.delete(cellKey));
@@ -369,7 +403,7 @@ function openSheet(
       return result;
     } catch (error) {
       const { type, display } = classifyThrownError(error);
-      errors.push({ cell: { row, col }, formula: formulaText, error: errorMessage(error), type });
+      reportError({ cell: { row, col }, formula: formulaText, error: errorMessage(error), type });
       // The error VALUE, not its text: a cell that reads this one must see a
       // real error, and the display pass renders it back to `#DIV/0!`.
       const errorValue = spreadsheetError(display);
@@ -379,6 +413,7 @@ function openSheet(
       if (tracedKey !== null) trace.stack.pop();
       cellsBeingCalculated.pop();
       calculating.delete(cellKey);
+      inProgress.calculating.delete(workbookKey(row, col));
       evaluated.add(cellKey);
     }
   };
@@ -388,7 +423,7 @@ function openSheet(
   /** A cell on a circular reference: #REF!, reported once, never calculated. */
   const answerLoopCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
     if (!evaluated.has(`${row},${col}`)) {
-      errors.push({ cell: { row, col }, formula: formulaText, error: "Circular reference: the cell is part of a loop", type: "circular" });
+      reportError({ cell: { row, col }, formula: formulaText, error: "Circular reference: the cell is part of a loop", type: "circular" });
       noteCellUndo(row, col);
       journal.note(() => evaluated.delete(`${row},${col}`));
       evaluated.add(`${row},${col}`);
@@ -462,7 +497,7 @@ function openSheet(
   const openOther = (name: string): OpenSheet | null => {
     const targetSheet = processedAllSheets?.find((s) => s.name === name);
     if (!targetSheet || !targetSheet.data) return null;
-    openSheet(targetSheet, processedAllSheets, { preferDDMMYYYY, skipFormatting: true }, opened, trace);
+    openSheet(targetSheet, processedAllSheets, { preferDDMMYYYY, skipFormatting: true }, calculation);
     return opened.get(name) ?? null;
   };
 
@@ -609,15 +644,23 @@ function openSheet(
     ensureSpillsReaching,
     isSpilled: (row, col) => spilledCells.has(`${row},${col}`),
     extent: sheetExtent,
+    settleDeferredTables,
   };
   // Opened before anything is calculated, so a sheet that reads this one back finds it here.
   opened.set(sheetName, self);
+
+  /** The deferred tables of every other sheet opened, until settling one defers no more. */
+  const settleOtherSheets = (): void => {
+    const others = [...opened.values()].filter((other) => other !== self);
+    if (others.map((other) => other.settleDeferredTables()).some(Boolean)) settleOtherSheets();
+  };
 
   const finish = (): CalculatedSheet => {
     // Process all cells and calculate formulas; formatting comes at the end. A formula already
     // evaluated — through another formula, on this sheet or from another — is read back from its
     // cell by resolveFormulaCell, not run again, and is still listed in `formulas`.
     forEachCell(calculateCell);
+    settleOtherSheets();
 
     // Final display-formatting pass: turn raw serials into presentation strings.
     // Skipped when this sheet is computed only to resolve a cross-sheet reference,
