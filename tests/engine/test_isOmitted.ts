@@ -6,7 +6,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
-import { inlineLambdaCalls, OMITTED_ARGUMENT } from "../../src/engine/nameBinding.ts";
+import { inlineLambdaCalls } from "../../src/engine/nameBinding.ts";
+import { OMITTED_ARGUMENT } from "../../src/engine/boundNames.ts";
 
 describe("ISOMITTED", () => {
   it("is TRUE for a parameter whose argument is written empty, inline or through a name", () => {

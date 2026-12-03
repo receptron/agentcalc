@@ -74,8 +74,9 @@ describe("a function's name as the function argument", () => {
   });
 });
 
-// Functions whose answer changes from call to call, or that only the engine itself writes.
-const LEFT_OUT = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY", "LET.VALUE"]);
+// Functions whose answer changes from call to call, or that only the engine itself writes. LAMBDA by name
+// is given values as its parameters, which are not names (#531), so it is checked on its own below.
+const LEFT_OUT = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY", "LET.VALUE", "LAMBDA"]);
 
 describe("every registered function", () => {
   new SpreadsheetEngine();
@@ -92,6 +93,15 @@ describe("every registered function", () => {
       const two = takesArgumentCount(definition, 2) ? spilled(`=MAKEARRAY(2,2,LAMBDA(x,y,${name}(x,y)))`) : VALUE;
       assert.deepEqual(spilled(`=MAKEARRAY(2,2,${name})`), two, `${name} with two arguments`);
     });
+  });
+});
+
+describe("LAMBDA by name", () => {
+  it("is #NAME?: the values it is given are not parameter names", () => {
+    assert.deepEqual(spilled("=MAKEARRAY(2,2,LAMBDA)"), [
+      ["#NAME?", "#NAME?"],
+      ["#NAME?", "#NAME?"],
+    ]);
   });
 });
 

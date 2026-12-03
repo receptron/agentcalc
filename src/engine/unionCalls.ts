@@ -6,7 +6,8 @@
 
 import { stripOuterParens } from "./condition";
 import { parseFunctionArgs, renderOperand } from "./expressionText";
-import { isValidName, parseLambda, substituteNames, type Binding } from "./nameBinding";
+import { parseLambda, substituteNames, type Binding } from "./nameBinding";
+import { isValidName } from "./boundNames";
 import { chooseOutcome, ifOutcome, ifsOutcome, switchOutcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";

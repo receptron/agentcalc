@@ -65,8 +65,9 @@ const groupByHandler: FunctionHandler = (args, context) => {
   const valuesTable = tableOfHeight(args, context, 1, keysTable.length);
   if (isSpreadsheetErrorValue(valuesTable)) return valuesTable;
   const aggregate = aggregatorFor(requiredArg(context, args, 2), context);
+  if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const mode = headerMode(args, context, 3, valuesTable);
-  if (isSpreadsheetErrorValue(aggregate) || isSpreadsheetErrorValue(mode)) return VALUE_ERROR;
+  if (isSpreadsheetErrorValue(mode)) return VALUE_ERROR;
   if (!isLeftOut(args, 7)) return VALUE_ERROR;
   const keys = split(keysTable, mode === 1 || mode === 3);
   const values = split(valuesTable, mode === 1 || mode === 3);
@@ -92,8 +93,9 @@ const pivotByHandler: FunctionHandler = (args, context) => {
   const valuesTable = tableOfHeight(args, context, 2, height);
   if (isSpreadsheetErrorValue(columnKeysTable) || isSpreadsheetErrorValue(valuesTable)) return VALUE_ERROR;
   const aggregate = aggregatorFor(requiredArg(context, args, 3), context);
+  if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const mode = headerMode(args, context, 4, valuesTable);
-  if (isSpreadsheetErrorValue(aggregate) || isSpreadsheetErrorValue(mode) || (valuesTable[0]?.length ?? 0) !== 1 || !isLeftOut(args, 10)) return VALUE_ERROR;
+  if (isSpreadsheetErrorValue(mode) || (valuesTable[0]?.length ?? 0) !== 1 || !isLeftOut(args, 10)) return VALUE_ERROR;
   const hasHeaders = mode === 1 || mode === 3;
   const [rowKeys, columnKeys, values] = [rowKeysTable, columnKeysTable, valuesTable].map((table) => split(table, hasHeaders).data);
   const rowWidth = rowKeys?.[0]?.length ?? 0;
