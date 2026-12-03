@@ -7,11 +7,13 @@
 
 import { stripOuterParens } from "./condition";
 import { unionPieces } from "./referenceAreas";
+import { isSpreadsheetError } from "./spreadsheet-errors";
 
 export interface ReferenceSteps {
   /** The reference a call naming one resolves to, or the error code it resolves to; null for no such call. */
   resolved: (text: string) => string | null;
-  /** The argument a choosing call answers with, as written; null when it is no such call or answers a value. */
+  /** The argument a choosing call answers with, as written, or the error code deciding it failed with; null
+   *  when it is no such call or answers a value. */
   chosen: (text: string) => string | null;
 }
 
@@ -24,5 +26,6 @@ export function referenceThrough(arg: string, steps: ReferenceSteps): string | n
   const resolved = steps.resolved(text);
   if (resolved !== null) return resolved;
   const chosen = steps.chosen(text);
-  return chosen === null ? null : referenceThrough(chosen, steps);
+  if (chosen === null || isSpreadsheetError(chosen)) return chosen;
+  return referenceThrough(chosen, steps);
 }
