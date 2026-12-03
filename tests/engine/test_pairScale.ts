@@ -102,7 +102,8 @@ describe("a regression over data far from 1", () => {
 const baseSeed = Number(process.env.PAIR_SCALE_SEED ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const SMALL_VALUES = [-7, -3, -1.5, -1, 0, 0.5, 1, 2, 2.25, 3, 5, 8, 13];
-// From well inside the band where a correlation's product of two sums of squares left the normal
+// From below the scaling bound, so data left unscaled near it is drawn as well as data scaled past
+// it: the band between was where a correlation's two sums of squares multiplied past the normal
 // numbers (#532: CORREL and RSQ of data near 2^-450 were #DIV/0!).
 const LEAST_FAR_EXPONENT = 100;
 const MOST_FAR_EXPONENT = 900;
@@ -127,7 +128,7 @@ const farExponent = (random: () => number): number =>
 const written = (values: number[], exponent: number): string => `{${values.map((value) => String(timesPowerOfTwo(value, exponent))).join(",")}}`;
 
 describe(`a statistic of data scaled by powers of two is that of the data, scaled back (seed ${baseSeed})`, () => {
-  it("for generated data and exponents past the safe range", () => {
+  it("for generated data and exponents on both sides of the scaling bound", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CASES }).forEach(() => {
       const count = LEAST_COUNT + Math.floor(random() * MOST_EXTRA);
