@@ -65,6 +65,7 @@ import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { withoutReferenceBrackets } from "./bracketedReference";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 
 /** The error an arithmetic expression fails with operator by operator (`=1/0+(-1)^0.5` is
@@ -260,7 +261,7 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA"]);
  *  reference, as Excel hands the reference (`LEN(IF(TRUE,D1))` reads D1 as written). */
 function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return args.map((arg) => referenceAnsweredBy(arg, context) ?? arg);
+  return args.map(withoutReferenceBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
 }
 
 /** The value of the call `fullMatch` written at `at` in `expr`; a call that throws is rethrown as
