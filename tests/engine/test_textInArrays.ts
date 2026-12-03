@@ -30,7 +30,7 @@ describe("text inside an array", () => {
 });
 
 describe("GCD, LCM and MULTINOMIAL", () => {
-  it("still read the numeric text of an array, as before: Excel's reading there is unconfirmed", () => {
+  it("read the numeric text of an array as its number, unlike SUM (see test_wholeNumberReading.ts)", () => {
     assert.equal(formulaValue('=GCD({"4","6"})'), 2);
     assert.equal(formulaValue('=LCM({"4","6"})'), 12);
     assert.equal(formulaValue('=MULTINOMIAL({"2","3"})'), 10);

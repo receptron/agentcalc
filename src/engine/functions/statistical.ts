@@ -10,6 +10,7 @@ import {
   toNumber,
   criteriaArg,
   answersTable,
+  rawRangeReader,
   type FunctionContext,
   type FunctionHandler,
   type RangeGetter,
@@ -17,12 +18,13 @@ import {
 import { computeAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { holdsNumber, isRangeNumber, toScalarNumber } from "../numericCoercion";
+import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 import { chosenOf } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
+import { wholeNumbersOrError } from "./wholeNumberReading";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -121,9 +123,18 @@ function numbersOrErrorWithoutBlankRead(args: string[], context: FunctionContext
 /** The cells of a range read blank-aware that hold a number, as numbers — what the numeric read keeps. */
 export const rangeNumbers = (values: CellValue[]): number[] => values.filter(isRangeNumber).map(toNumber);
 
+/** GCD, LCM and MULTINOMIAL: a reference to one blank cell is left out, while a blank inside a
+ *  larger range is read as the raw read gives it, 0, as Excel's recorded answers show. */
+export const overWholeNumbers =
+  (rule: (values: number[]) => CellValue): FunctionHandler =>
+  (args, context) => {
+    const areas = args.flatMap(unionAreas).filter((arg) => arg.trim() !== "" && context.isBlankReference?.(arg.trim()) !== true);
+    const values = collectArgumentValues(areas, context, rawRangeReader(context)).map(({ value }) => value);
+    const numbers = wholeNumbersOrError(values);
+    return Array.isArray(numbers) ? rule(numbers) : numbers;
+  };
+
 /** The handler's rule over the numbers of its arguments, or the first error among them. */
-/** GCD, LCM and MULTINOMIAL keep the numeric text of an array: what Excel does with text there is unconfirmed. */
-export const numbersOrNumericText: RangeValueTest = holdsNumber;
 
 export const overNumbers =
   (rule: (values: number[]) => CellValue, keeps: RangeValueTest = isRangeNumber): FunctionHandler =>

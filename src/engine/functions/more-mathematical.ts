@@ -6,7 +6,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import type { CellValue } from "../types";
 import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { numbersOrNumericText, overNumbers, type RangeValueTest } from "./statistical";
+import { overNumbers, overWholeNumbers } from "./statistical";
 import { numericPairs, type NumericPairs } from "./analysis-math";
 import { allRead, numberArg } from "./table-args";
 import { sumOfSquaredDifferences, sumOfSquareDifferences, sumOfSquareSums } from "./pair-sums-math";
@@ -74,9 +74,9 @@ const fixed = (name: string, arity: number, rule: NumberRule, description: strin
 
 type NumbersRule = (values: number[]) => number | SpreadsheetError;
 
-const aggregate = (name: string, rule: NumbersRule, description: string, example: string, keeps?: RangeValueTest): FunctionDefinition => ({
+const aggregate = (name: string, rule: NumbersRule, description: string, example: string, readsWholeNumbers = false): FunctionDefinition => ({
   name,
-  handler: overNumbers((values) => finiteAnswer(rule(values)), keeps),
+  handler: (readsWholeNumbers ? overWholeNumbers : overNumbers)((values) => finiteAnswer(rule(values))),
   minArgs: 1,
   maxArgs: MAX_AGGREGATE_ARGS,
   description,
@@ -121,8 +121,8 @@ const sumOfSquares = (values: number[]): number => values.reduce((so, value) => 
   overPairs("SUMX2MY2", sumOfSquareDifferences, "Returns the sum of the differences of the squares of paired values"),
   overPairs("SUMX2PY2", sumOfSquareSums, "Returns the sum of the sums of the squares of paired values"),
   overPairs("SUMXMY2", sumOfSquaredDifferences, "Returns the sum of the squares of the differences of paired values"),
-  aggregate("GCD", greatestCommonDivisor, "Returns the greatest common divisor of whole numbers", "GCD(24, 36)", numbersOrNumericText),
-  aggregate("LCM", leastCommonMultiple, "Returns the least common multiple of whole numbers", "LCM(4, 6)", numbersOrNumericText),
+  aggregate("GCD", greatestCommonDivisor, "Returns the greatest common divisor of whole numbers", "GCD(24, 36)", true),
+  aggregate("LCM", leastCommonMultiple, "Returns the least common multiple of whole numbers", "LCM(4, 6)", true),
   fixed("QUOTIENT", 2, quotient, "Returns the integer part of a division", "QUOTIENT(7, 2)"),
   fixed("MROUND", 2, roundToMultiple, "Rounds a number to the nearest multiple", "MROUND(17, 5)"),
   fixed("EVEN", 1, roundToEven, "Rounds a number away from zero to the nearest even integer", "EVEN(3.2)"),
@@ -136,7 +136,7 @@ const sumOfSquares = (values: number[]): number => values.reduce((so, value) => 
     multinomial,
     "Returns the factorial of the sum of the numbers divided by the product of their factorials",
     "MULTINOMIAL(2, 3, 4)",
-    numbersOrNumericText,
+    true,
   ),
   fixed("PERMUT", 2, permutations, "Returns the number of ordered arrangements of k items out of n", "PERMUT(10, 3)"),
   fixed("SIN", 1, Math.sin, "Returns the sine of an angle in radians", "SIN(PI()/6)"),
