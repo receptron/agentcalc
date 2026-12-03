@@ -1,7 +1,8 @@
 /**
  * Regression and correlation over data far from 1, by powers of two.
  *
- * Their sums square the data: values near 1E300 overflow, and values near 1E-200 underflow to 0.
+ * Their sums square the data, and a correlation multiplies two such sums: values near 1E300 overflow,
+ * and values near 1E-140 underflow to 0.
  * Data whose largest magnitude is past 2^±SAFE_EXPONENT is multiplied by a power of two that brings
  * it near 1, and each answer is multiplied back by that power as often as it scales with the data
  * (a slope with y over x, a correlation not at all). Multiplying by a power of two is exact, and the
@@ -14,8 +15,9 @@ import type { NumericPairs } from "./analysis-math";
 
 type Result = number | SpreadsheetError;
 
-// Squares of data within 2^±450 stay normal numbers, and a million of them still sum below the largest.
-const SAFE_EXPONENT = 450;
+// A correlation multiplies two sums of squares: for data within 2^±240 that product stays within
+// 2^±960, a normal number, and with a million values on each side it still stays below the largest.
+const SAFE_EXPONENT = 240;
 // 2^1000 is the largest power of two multiplied in one step, well inside the range of a double.
 const STEP_EXPONENT = 1000;
 

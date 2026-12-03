@@ -12,14 +12,14 @@ import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 describe("scaleExponent", () => {
-  it("is 0 within 2^±450, for all zeros and for a value that is not finite", () => {
-    [[1, 2, 3], [1e100, -1e-100], [2 ** 450, 2 ** -450], [0, 0], [], [Number.POSITIVE_INFINITY], [Number.NaN]].forEach((values) =>
+  it("is 0 within 2^±240, for all zeros and for a value that is not finite", () => {
+    [[1, 2, 3], [1e70, -1e-70], [2 ** 240, 2 ** -240], [0, 0], [], [Number.POSITIVE_INFINITY], [Number.NaN]].forEach((values) =>
       assert.equal(scaleExponent(values), 0, String(values)),
     );
   });
 
   it("is an even exponent near the largest magnitude past it", () => {
-    [[1e300], [1e-300], [-1.7e308], [5e-324], [2 ** 451], [2 ** -452, 0]].forEach((values) => {
+    [[1e300], [1e-300], [-1.7e308], [5e-324], [2 ** 241], [2 ** -242, 0], [1e100], [8 * 2 ** -453]].forEach((values) => {
       const exponent = scaleExponent(values);
       assert.equal(Math.abs(exponent % 2), 0, String(values));
       const largest = Math.max(...values.map(Math.abs));
@@ -85,6 +85,14 @@ describe("a regression over data far from 1", () => {
     assert.ok(Math.abs(Number(formulaValue("=TREND({1,2},{1.6E308,1.7E308},-1.6E308)")) + 31) < 1e-9);
   });
 
+  it("keeps a correlation whose two sums of squares multiply past the smallest normal number (#532)", () => {
+    const scaled = (values: number[], exponent: number) => `{${values.map((value) => String(timesPowerOfTwo(value, exponent))).join(",")}}`;
+    const [ys, xs] = [scaled([0.5, 0, 8], -453), scaled([-1, 0, 13], -453)];
+    assert.equal(formulaValue(`=RSQ(${ys},${xs})`), formulaValue("=RSQ({0.5,0,8},{-1,0,13})"));
+    assert.equal(formulaValue(`=CORREL(${ys},${xs})`), formulaValue("=CORREL({0.5,0,8},{-1,0,13})"));
+    assert.equal(formulaValue(`=CORREL(${scaled([1, 2, 4], -230)},${scaled([3, 1, 7], -370)})`), formulaValue("=CORREL({1,2,4},{3,1,7})"));
+  });
+
   it("is still #NUM! where a sum of squares itself is past the largest number", () => {
     const [, , , , squares = []] = spilledBeside("=LINEST({1,3,2,5}*1E300,{1,2,3,4},TRUE,TRUE)", [[""]]);
     assert.deepEqual(squares, ["#NUM!", "#NUM!"]);
@@ -94,7 +102,9 @@ describe("a regression over data far from 1", () => {
 const baseSeed = Number(process.env.PAIR_SCALE_SEED ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const SMALL_VALUES = [-7, -3, -1.5, -1, 0, 0.5, 1, 2, 2.25, 3, 5, 8, 13];
-const LEAST_FAR_EXPONENT = 452;
+// From well inside the band where a correlation's product of two sums of squares left the normal
+// numbers (#532: CORREL and RSQ of data near 2^-450 were #DIV/0!).
+const LEAST_FAR_EXPONENT = 100;
 const MOST_FAR_EXPONENT = 900;
 const LEAST_COUNT = 3;
 const MOST_EXTRA = 4;
