@@ -306,6 +306,7 @@ const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
   evaluate: (arg) => tableOutcomeOf(arg, context),
+  sheetNames: context.sheetNames,
 });
 
 /** The value of the call `fullMatch` written at `at` in `expr`; a call that throws is rethrown as

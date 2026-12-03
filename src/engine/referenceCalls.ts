@@ -87,6 +87,7 @@ const offsetReading = (context: EvaluatorContext): RangeReading => ({
   decidedAhead: (arg) =>
     evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null),
   evaluate: (arg) => tableValueOf(arg, context),
+  sheetNames: context.sheetNames,
 });
 
 /** The value of `arg`, a table kept whole, or the error it fails with. */
