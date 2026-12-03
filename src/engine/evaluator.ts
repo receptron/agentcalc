@@ -49,6 +49,7 @@ import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./
 import { alikeReferenceOf } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
 import { resolveReferenceCalls } from "./referenceCalls";
+import { errorAtRangeArgument } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -284,6 +285,17 @@ function argumentsAsReferences(name: string, args: string[], context: EvaluatorC
   return args.map(withoutReferenceBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
 }
 
+/** The error the argument `arg` is, read as one value, if any. */
+function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErrorCode | undefined {
+  try {
+    const value = context.evaluateFormula(arg);
+    return isSpreadsheetErrorValue(value) ? value.code : undefined;
+  } catch (failure) {
+    if (isFormulaError(failure)) return failure.display;
+    throw failure;
+  }
+}
+
 /** The value of the call `fullMatch` written at `at` in `expr`; a call that throws is rethrown as
  *  the error Excel answers there. */
 function callValue(expr: string, fullMatch: string, at: number, context: EvaluatorContext): FormulaValue {
@@ -399,6 +411,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       if (func.maxArgs !== undefined && args.length > func.maxArgs) {
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
+      const rangeError = errorAtRangeArgument(normalizedFuncName, args, (arg) => errorOfArgument(arg, context));
+      if (rangeError !== undefined) throw propagatedError(rangeError);
 
       // Execute function with context. Only a function that says it may answer a table answers one.
       const result = finiteAnswer(
