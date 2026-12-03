@@ -124,11 +124,12 @@ export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], option
   const first = calculateKnowing(untraced, new Map());
   if (!untraced.closedLoop) return first.calculated;
   const settled = settledReach(calculateKnowing, first.reach, MAX_REACH_CALCULATIONS);
-  if (!settled.closedLoop) return settled.calculated;
-  const calculateTraced = (trace: ReadTrace): CalculatedSheet => calculateKnowing(trace, settled.reach).calculated;
+  // Loops are found as the first calculation met them, knowing nothing, so a sheet lists every loop
+  // its calculation passes through, another sheet's included; the answers are the settled ones.
   const trace = newReadTrace();
-  calculateTraced(trace);
+  calculateKnowing(trace, new Map());
   if (tracedLoops(trace, sheetNames).length === 0) return settled.calculated;
+  const calculateTraced = (laterTrace: ReadTrace): CalculatedSheet => calculateKnowing(laterTrace, settled.reach).calculated;
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
 }
 
@@ -149,12 +150,11 @@ function settledReach(
   calculateKnowing: (trace: ReadTrace, knownReach: TableReach) => ReachedSheet,
   knownReach: TableReach,
   calculationsLeft: number,
-): ReachedSheet & { closedLoop: boolean } {
-  const untraced = untracedCalculation();
-  const next = calculateKnowing(untraced, knownReach);
+): ReachedSheet {
+  const next = calculateKnowing(untracedCalculation(), knownReach);
   // A formula the calculation did not need is not calculated: what is known of it stays.
   const learned = new Map([...knownReach, ...next.reach]);
-  if (sameReach(learned, knownReach) || calculationsLeft <= 1) return { ...next, reach: learned, closedLoop: untraced.closedLoop };
+  if (sameReach(learned, knownReach) || calculationsLeft <= 1) return { ...next, reach: learned };
   return settledReach(calculateKnowing, learned, calculationsLeft - 1);
 }
 
