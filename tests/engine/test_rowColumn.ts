@@ -44,7 +44,11 @@ describe("ROW and COLUMN", () => {
       name: "S",
       data: [["=ROW(C10)", "=COLUMN(D3)", "=ROW(Data!$B$7)", "=COLUMN('My Sheet'!AA1)"].map((v) => ({ v }))],
     };
-    assert.deepEqual(valuesOf(sheet)[0], [10, 4, 7, 27]);
+    const others: SheetData[] = [
+      { name: "Data", data: [] },
+      { name: "My Sheet", data: [] },
+    ];
+    assert.deepEqual(valuesOf(sheet, [sheet, ...others])[0], [10, 4, 7, 27]);
   });
 
   // Excel answers every row or column a range spans; this engine answered the first only (#378).
@@ -67,7 +71,7 @@ describe("ROW and COLUMN", () => {
 describe("ROWS and COLUMNS", () => {
   it("count a range's rows and columns", () => {
     const sheet: SheetData = { name: "S", data: [["=ROWS(A2:C10)", "=COLUMNS(A2:C10)", "=ROWS(B3)", "=COLUMNS(Data!A1:E1)"].map((v) => ({ v }))] };
-    assert.deepEqual(valuesOf(sheet)[0], [9, 3, 1, 5]);
+    assert.deepEqual(valuesOf(sheet, [sheet, { name: "Data", data: [] }])[0], [9, 3, 1, 5]);
   });
 
   it("are #VALUE! for an argument that is not a reference", () => {

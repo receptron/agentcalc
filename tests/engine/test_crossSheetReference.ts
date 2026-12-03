@@ -107,16 +107,16 @@ describe("cyclic cross-sheet references terminate instead of hanging", () => {
   });
 });
 
-// A reference to a sheet that does not exist keeps each caller's terminal action
-// after the fold: #REF! for a single cell, an empty range for an aggregate.
-describe("missing-sheet reference keeps its per-caller terminal behaviour", () => {
+// A reference to a sheet that does not exist is #REF! after the fold, a single cell and a range
+// alike (#527: a range read as empty, so a typo in a sheet name answered 0).
+describe("missing-sheet reference is #REF!", () => {
   it("a single cross-sheet cell to a missing sheet is #REF!", () => {
     const main: SheetData = { name: "S", data: [[{ v: "=Ghost!A1" }]] };
     assert.equal(String(calcRow(main, [main])[0]), "#REF!");
   });
 
-  it("SUM over a range on a missing sheet contributes nothing (empty range)", () => {
+  it("SUM over a range on a missing sheet is #REF!", () => {
     const main: SheetData = { name: "S", data: [[{ v: "=SUM(Ghost!A1:B1)" }]] };
-    assert.equal(calcRow(main, [main])[0], 0);
+    assert.equal(String(calcRow(main, [main])[0]), "#REF!");
   });
 });
