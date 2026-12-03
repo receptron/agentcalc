@@ -23,6 +23,7 @@ import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, refer
 import { positionOutsideError, resolveIndexArea, type IndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
+import { errorAtRangeArgument } from "./rangeArguments";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT)\s*\(/i;
@@ -60,11 +61,16 @@ function numberAt(args: string[], index: number, context: EvaluatorContext, fall
   return numberOrError(valueOf(arg, context));
 }
 
+const OFFSET_ARGS = { min: 3, max: 5 };
+
 /** OFFSET(reference, rows, cols, [height], [width]) as the reference it names, or its error. */
 function offsetReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
+  if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
+  const written = errorAtRangeArgument("OFFSET", args, () => undefined);
+  if (written !== undefined) return spreadsheetError(written);
   const reference = stripOuterParens(args[0] ?? "");
   const base = isSoleReference(reference) ? referenceBounds(reference) : null;
-  if (!base || args.length < 3 || args.length > 5) return VALUE_ERROR;
+  if (!base) return VALUE_ERROR;
   const [rows, cols, height, width] = [numberAt(args, 1, context, 0), numberAt(args, 2, context, 0), numberAt(args, 3, context), numberAt(args, 4, context)];
   const error = [rows, cols, height, width].find(isSpreadsheetErrorValue);
   if (error) return error;
