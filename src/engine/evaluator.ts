@@ -47,9 +47,9 @@ import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
 import { alikeReferenceOf } from "./functions/chosenArgument";
-import { blankChosen, letEvaluatesAlike } from "./blankChoice";
+import { blankChosen, evaluatesAlike, letEvaluatesAlike } from "./blankChoice";
 import { resolveReferenceCalls } from "./referenceCalls";
-import { errorAtRangeArgument } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -200,6 +200,17 @@ function outcomeOf(text: string, context: EvaluatorContext): FormulaValue {
   }
 }
 
+/** What `text` evaluates to, a table kept whole (`A1:A3*1` is its three values, not one of them), with
+ *  any failure as an error value. */
+function tableOutcomeOf(text: string, context: EvaluatorContext): FormulaValue {
+  if (!context.evaluateValue) return outcomeOf(text, context);
+  try {
+    return context.evaluateValue(text);
+  } catch (failure) {
+    return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
+  }
+}
+
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
   const isCellEmpty = context.isCellEmpty;
@@ -295,6 +306,14 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
     throw failure;
   }
 }
+
+/** How a range place's argument is read for the error it is: a call that may name a reference is
+ *  evaluated ahead only when it answers alike again, as a LET's binding is. */
+const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
+  referenceOf: boundReferenceOf(context),
+  decidedAhead: (arg) => !mayNameReference(arg) || evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)),
+  evaluate: (arg) => tableOutcomeOf(arg, context),
+});
 
 /** The value of the call `fullMatch` written at `at` in `expr`; a call that throws is rethrown as
  *  the error Excel answers there. */
@@ -411,7 +430,13 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       if (func.maxArgs !== undefined && args.length > func.maxArgs) {
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
-      const rangeError = errorAtRangeArgument(normalizedFuncName, args, (arg) => errorOfArgument(arg, context));
+      const reading = rangeReadingOf(context);
+      const rangeError = errorAtRangeArgument(
+        normalizedFuncName,
+        args,
+        (arg) => errorOfArgument(arg, context),
+        (arg) => computedRangeError(arg, reading),
+      );
       if (rangeError !== undefined) throw propagatedError(rangeError);
 
       // Execute function with context. Only a function that says it may answer a table answers one.

@@ -18,12 +18,12 @@ import { unionPieces } from "./referenceAreas";
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
 const INDEX_AREA_ARGUMENT = 3;
 const INDEX_MOST_ARGUMENTS = 4;
-import type { CellValue } from "./types";
+import type { CellValue, FormulaValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { positionOutsideError, resolveIndexArea, type IndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
-import { errorAtRangeArgument } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, type RangeReading } from "./rangeArguments";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT)\s*\(/i;
@@ -63,11 +63,35 @@ function numberAt(args: string[], index: number, context: EvaluatorContext, fall
 
 const OFFSET_ARGS = { min: 3, max: 5 };
 
+/** How OFFSET's reference is read for the error it is: here no choosing call or LET is in the formula,
+ *  so an INDEX call is the one call that may name a reference. */
+const offsetReading = (context: EvaluatorContext): RangeReading => ({
+  referenceOf: (arg) => indexCallReference(arg, context, "area"),
+  decidedAhead: () => true,
+  evaluate: (arg) => tableValueOf(arg, context),
+});
+
+/** The value of `arg`, a table kept whole, or the error it fails with. */
+function tableValueOf(arg: string, context: EvaluatorContext): FormulaValue {
+  if (!context.evaluateValue) return valueOf(arg, context);
+  try {
+    return context.evaluateValue(arg);
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
+}
+
 /** OFFSET(reference, rows, cols, [height], [width]) as the reference it names, or its error. */
 function offsetReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
   if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
-  const written = errorAtRangeArgument("OFFSET", args, () => undefined);
-  if (written !== undefined) return spreadsheetError(written);
+  const failed = errorAtRangeArgument(
+    "OFFSET",
+    args,
+    () => undefined,
+    (arg) => computedRangeError(arg, offsetReading(context)),
+  );
+  if (failed !== undefined) return spreadsheetError(failed);
   const reference = stripOuterParens(args[0] ?? "");
   const base = isSoleReference(reference) ? referenceBounds(reference) : null;
   if (!base) return VALUE_ERROR;
