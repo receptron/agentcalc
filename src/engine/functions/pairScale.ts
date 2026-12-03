@@ -15,8 +15,9 @@ import type { NumericPairs } from "./analysis-math";
 
 type Result = number | SpreadsheetError;
 
-// A correlation multiplies two sums of squares: for data within 2^±240 that product stays within
-// 2^±960, a normal number, and with a million values on each side it still stays below the largest.
+// A correlation multiplies two sums of squares. For data within 2^±240 a product of one square from
+// each side is within 2^±960; a million values on each side add at most 2^40, so the product of the
+// two sums stays a normal number, below the largest (2^1024).
 const SAFE_EXPONENT = 240;
 // 2^1000 is the largest power of two multiplied in one step, well inside the range of a double.
 const STEP_EXPONENT = 1000;
