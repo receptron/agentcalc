@@ -1,6 +1,7 @@
 /**
  * Reading a range for a formula: its numbers, every cell, every cell with blanks kept, how many
- * cells are filled, and its cells row by row.
+ * cells are filled, and its cells row by row. A range on a sheet that does not exist is #REF!, as a
+ * single cell there is.
  */
 import { expandRangeOrCell } from "./formulaRefs";
 import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
@@ -61,7 +62,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }:
   const collectRangeValues = (range: string, rangeOptions: RangeReadOptions): CellValue[] => {
     if (answersTable(range)) return calledRangeValues(range, rangeOptions);
     const resolved = resolveSheetData(range);
-    if (!resolved) return []; // Sheet not found → empty range
+    if (!resolved) throw invalidRefError(range);
     const { sheetData, ref: rangeRef, read, sheet: owner } = resolved;
 
     const coords = expandRangeOrCell(rangeRef);
@@ -115,8 +116,9 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }:
   // A spilled cell holds a value, so it is filled too.
   const countFilledCells = (range: string): number => {
     const resolved = resolveSheetData(range);
-    const coords = resolved ? expandRangeOrCell(resolved.ref) : null;
-    if (!resolved || !coords) return 0;
+    if (!resolved) throw invalidRefError(range);
+    const coords = expandRangeOrCell(resolved.ref);
+    if (!coords) return 0;
     const source = sourceSheetOf(range);
     if (!source) return 0;
     ensureSpillsCovering(resolved.sheet, coords);

@@ -9,7 +9,9 @@
 
 import { stripOuterParens } from "./condition";
 import { loneWrittenError } from "./errorLiterals";
-import { isUnion } from "./referenceAreas";
+import { isUnion, unionPieces } from "./referenceAreas";
+import { sheetNameMatching } from "./sheetNames";
+import { splitSheetReference } from "./sheetReference";
 import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
@@ -86,6 +88,18 @@ export interface RangeReading {
   readonly decidedAhead: (arg: string) => boolean;
   /** The argument's value. */
   readonly evaluate: (arg: string) => FormulaValue;
+  /** The workbook's sheets, when known: a reference to any other sheet is #REF!. */
+  readonly sheetNames?: readonly string[] | undefined;
+}
+
+/** #REF! when a piece of the reference or union `reference` names a sheet the workbook does not have. */
+function missingSheetError(reference: string, sheetNames: readonly string[] | undefined): SpreadsheetErrorCode | undefined {
+  if (sheetNames === undefined) return undefined;
+  const missing = (unionPieces(reference) ?? []).some((piece) => {
+    const sheet = splitSheetReference(piece)?.sheetName;
+    return sheet !== undefined && sheetNameMatching(sheetNames, sheet) === null;
+  });
+  return missing ? "#REF!" : undefined;
 }
 
 /** The error code `text` is, when it is one. */
@@ -94,7 +108,7 @@ const errorCodeOf = (text: string): SpreadsheetErrorCode | undefined => loneWrit
 /**
  * The error the argument at a range place is: written there, or given by a calculation that names no
  * reference (`NA()`, `IF(TRUE,#N/A)`, `INDEX(A1:A3,9)`). An argument naming a reference is read by the
- * function as that reference, an error cell in it too. An error named ahead counts only when the
+ * function as that reference, an error cell in it too; one on a sheet the workbook does not have is #REF!. An error named ahead counts only when the
  * argument's value is that error: a reference call read ahead may not follow what it holds
  * (`OFFSET(IF(TRUE,A1),0,0)` is A1, though OFFSET read ahead sees no reference in `IF(TRUE,A1)`).
  */
@@ -102,10 +116,12 @@ export function computedRangeError(arg: string, reading: RangeReading): Spreadsh
   const inner = stripOuterParens(arg.trim()).trim();
   const written = errorCodeOf(inner);
   if (written !== undefined || inner === "") return written;
-  if (isSoleReference(inner) || isUnion(inner)) return undefined;
+  if (isSoleReference(inner)) return missingSheetError(inner, reading.sheetNames);
+  if (isUnion(arg.trim())) return missingSheetError(arg.trim(), reading.sheetNames);
   const named = reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
-  if ((named !== null && namedError === undefined) || !reading.decidedAhead(inner)) return undefined;
+  if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
+  if (!reading.decidedAhead(inner)) return undefined;
   const value = reading.evaluate(inner);
   if (!isSpreadsheetErrorValue(value)) return undefined;
   return namedError === undefined || namedError === value.code ? value.code : undefined;
