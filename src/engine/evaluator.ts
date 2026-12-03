@@ -49,8 +49,8 @@ import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./
 import { alikeReferenceOf } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
 import { evaluatesAlike } from "./answersAlike";
-import { resolveReferenceCalls } from "./referenceCalls";
-import { computedRangeError, errorAtRangeArgument, type RangeReading } from "./rangeArguments";
+import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
+import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -252,15 +252,6 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
 
-const NAMES_REFERENCE_CALL = /^(?:IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH|LET|INDEX|OFFSET|INDIRECT)\s*\(/i;
-
-/** Whether an argument, as written, may name a reference: a reference, or a call that may answer one.
- *  Only then is the call's deciding argument evaluated ahead of the call. */
-const mayNameReference = (arg: string): boolean => {
-  const inner = stripOuterParens(arg.trim()).trim();
-  return isSoleReference(inner) || NAMES_REFERENCE_CALL.test(inner);
-};
-
 /** The cell or range a choosing call or LET answers (`COUNTA(IF(TRUE,A1:A3))` reads A1:A3),
  *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
 function chosenReferenceBy(text: string, context: EvaluatorContext): string | null {
@@ -309,10 +300,11 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
 }
 
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
- *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws). */
+ *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
+ *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
 const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
   referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)),
+  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
   evaluate: (arg) => tableOutcomeOf(arg, context),
 });
 

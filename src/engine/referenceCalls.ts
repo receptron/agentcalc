@@ -15,6 +15,7 @@ import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
+import { loneWrittenError } from "./errorLiterals";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
 const INDEX_AREA_ARGUMENT = 3;
@@ -24,7 +25,7 @@ import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, refer
 import { positionOutsideError, resolveIndexArea, type IndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
-import { computedRangeError, errorAtRangeArgument, type RangeReading } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT)\s*\(/i;
@@ -64,11 +65,27 @@ function numberAt(args: string[], index: number, context: EvaluatorContext, fall
 
 const OFFSET_ARGS = { min: 3, max: 5 };
 
-/** How OFFSET's reference is read for the error it is: here no choosing call or LET is in the formula,
- *  so an INDEX call is the one call that may name a reference; a draw is not evaluated ahead. */
+const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
+
+/** Whether `text` holds an OFFSET call whose reference is a calculation (`OFFSET(IF(TRUE,A1),0,0)`):
+ *  read ahead of its evaluation, such a call names no reference (#VALUE!), though evaluated it does. */
+export function holdsOffsetOfCalculation(text: string): boolean {
+  const blanked = blankedLiterals(text);
+  return [...blanked.matchAll(OFFSET_CALL)].some((match) => {
+    const open = (match.index ?? 0) + match[0].length - 1;
+    const close = closingBracket(blanked, open);
+    const base = (parseFunctionArgs(text.slice(open + 1, close === -1 ? text.length : close))[0] ?? "").trim();
+    return unionPieces(base) === null && loneWrittenError(base) === undefined;
+  });
+}
+
+/** How OFFSET's reference is read for the error it is. Read ahead, OFFSET follows only an INDEX call to
+ *  its reference, so any other call that may name one (`IF(TRUE,C1)`) is left to OFFSET's own reading
+ *  rather than evaluated to the value of the cell it names; a draw is not evaluated ahead either. */
 const offsetReading = (context: EvaluatorContext): RangeReading => ({
   referenceOf: (arg) => indexCallReference(arg, context, "area"),
-  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)),
+  decidedAhead: (arg) =>
+    evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null),
   evaluate: (arg) => tableValueOf(arg, context),
 });
 

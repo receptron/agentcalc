@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { computedRangeError, errorAtRangeArgument, rangeArgumentPlaces, type RangeReading } from "../../src/engine/rangeArguments.ts";
 import { spreadsheetError, type SpreadsheetErrorCode } from "../../src/engine/spreadsheet-errors.ts";
+import { holdsOffsetOfCalculation } from "../../src/engine/referenceCalls.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -183,9 +184,29 @@ const readingOf = (named: Record<string, string>, values: Record<string, Spreads
   },
 });
 
+describe("holdsOffsetOfCalculation", () => {
+  it("finds an OFFSET whose reference is a calculation, anywhere in the text", () => {
+    ["OFFSET(IF(TRUE,A1),0,0)", "IF(TRUE,OFFSET(LET(x,A1,x),1,0))", "OFFSET(INDEX(A1:A3,2),0,0)"].forEach((text) =>
+      assert.equal(holdsOffsetOfCalculation(text), true, text),
+    );
+  });
+
+  it("finds none for a written reference, union or error, other calls, and text in a string", () => {
+    ["OFFSET(A1,0,0)", "OFFSET((A1,B1),0,0)", "OFFSET((#N/A),0,0)", "NA()", '"OFFSET(IF(1,A1),0,0)"', "SUM(OFFSET(A1:A3,0,0))"].forEach((text) =>
+      assert.equal(holdsOffsetOfCalculation(text), false, text),
+    );
+  });
+});
+
 describe("computedRangeError", () => {
+  it("counts an error named ahead only when the argument's value is that error", () => {
+    const reading = readingOf({ "OFFSET(IF(TRUE,A1),0,0)": "#VALUE!", "OFFSET(IF(TRUE,A2),0,0)": "#VALUE!" }, { "OFFSET(IF(TRUE,A2),0,0)": "#N/A" });
+    assert.equal(computedRangeError("OFFSET(IF(TRUE,A1),0,0)", reading), undefined);
+    assert.equal(computedRangeError("OFFSET(IF(TRUE,A2),0,0)", reading), undefined);
+  });
+
   it("answers the error written, the error a reference call names, and the error a calculation gives", () => {
-    const reading = readingOf({ "INDEX(A1:A3,9)": "#REF!" }, { "NA()": "#N/A", "IF(TRUE,#DIV/0!)": "#DIV/0!" });
+    const reading = readingOf({ "INDEX(A1:A3,9)": "#REF!" }, { "INDEX(A1:A3,9)": "#REF!", "NA()": "#N/A", "IF(TRUE,#DIV/0!)": "#DIV/0!" });
     assert.equal(computedRangeError(" (#n/a) ", reading), "#N/A");
     assert.equal(computedRangeError("INDEX(A1:A3,9)", reading), "#REF!");
     assert.equal(computedRangeError("NA()", reading), "#N/A");
@@ -237,6 +258,14 @@ describe("an error a calculation gives where a range is read (#523)", () => {
       assert.equal(answer(`=COUNTIF(${reference},1)`), 0, reference);
       assert.equal(answer(`=ROWS(${reference})`), 1, reference);
     });
+  });
+
+  it("leaves a reference OFFSET makes of a choosing call's reference", () => {
+    ["IF(TRUE,A1)", "CHOOSE(1,A1)", "LET(x,A1,x)"].forEach((reference) => {
+      assert.equal(answer(`=COUNTIF(OFFSET(${reference},0,0),1)`), 1, reference);
+    });
+    assert.equal(answer("=COUNTIF(OFFSET(IF(TRUE,C1),0,0),1)"), 0);
+    assert.equal(answer("=COUNTIF(OFFSET(LET(x,C1,x),0,0),1)"), 0);
   });
 
   it("leaves a table a calculation gives, an error inside it included", () => {

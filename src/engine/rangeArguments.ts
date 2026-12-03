@@ -69,6 +69,15 @@ function earlierValueArguments(name: string, args: readonly string[], places: re
   return args.slice(0, place).filter((_, at) => !places.includes(at));
 }
 
+const NAMES_REFERENCE_CALL = /^(?:IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH|LET|INDEX|OFFSET|INDIRECT)\s*\(/i;
+
+/** Whether an argument, as written, may name a reference: a reference, or a call that may answer one.
+ *  Only then is the call's deciding argument evaluated ahead of the call. */
+export const mayNameReference = (arg: string): boolean => {
+  const inner = stripOuterParens(arg.trim()).trim();
+  return isSoleReference(inner) || NAMES_REFERENCE_CALL.test(inner);
+};
+
 /** How the argument at a range place is read, for the error it is. */
 export interface RangeReading {
   /** The reference, union or error code the argument names, or null when it names none. */
@@ -83,9 +92,11 @@ export interface RangeReading {
 const errorCodeOf = (text: string): SpreadsheetErrorCode | undefined => loneWrittenError(text);
 
 /**
- * The error the argument at a range place is: written there, named by a reference call that fails
- * (`INDEX(A1:A3,9)`), or given by a calculation that names no reference (`NA()`, `IF(TRUE,#N/A)`).
- * An argument naming a reference is read by the function as that reference, an error cell in it too.
+ * The error the argument at a range place is: written there, or given by a calculation that names no
+ * reference (`NA()`, `IF(TRUE,#N/A)`, `INDEX(A1:A3,9)`). An argument naming a reference is read by the
+ * function as that reference, an error cell in it too. An error named ahead counts only when the
+ * argument's value is that error: a reference call read ahead may not follow what it holds
+ * (`OFFSET(IF(TRUE,A1),0,0)` is A1, though OFFSET read ahead sees no reference in `IF(TRUE,A1)`).
  */
 export function computedRangeError(arg: string, reading: RangeReading): SpreadsheetErrorCode | undefined {
   const inner = stripOuterParens(arg.trim()).trim();
@@ -93,10 +104,11 @@ export function computedRangeError(arg: string, reading: RangeReading): Spreadsh
   if (written !== undefined || inner === "") return written;
   if (isSoleReference(inner) || isUnion(inner)) return undefined;
   const named = reading.referenceOf(inner);
-  if (named !== null) return errorCodeOf(named);
-  if (!reading.decidedAhead(inner)) return undefined;
+  const namedError = named === null ? undefined : errorCodeOf(named);
+  if ((named !== null && namedError === undefined) || !reading.decidedAhead(inner)) return undefined;
   const value = reading.evaluate(inner);
-  return isSpreadsheetErrorValue(value) ? value.code : undefined;
+  if (!isSpreadsheetErrorValue(value)) return undefined;
+  return namedError === undefined || namedError === value.code ? value.code : undefined;
 }
 
 /** The first place whose argument is an error, and that error; later places are not read. */
