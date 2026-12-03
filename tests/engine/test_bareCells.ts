@@ -4,26 +4,25 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { ToolContext } from "gui-chat-protocol";
-import { bareCellsAsObjects } from "../../src/engine/bareCells.ts";
+import { bareCellAsObject } from "../../src/engine/bareCells.ts";
 import { calculateWorkbook, normalizeData } from "../../src/engine/calculator.ts";
 import type { SheetData } from "../../src/engine/types.ts";
 import { executeSpreadsheet } from "../../src/core/plugin.ts";
 import type { StorableCell } from "../../src/core/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-describe("bareCellsAsObjects", () => {
+describe("bareCellAsObject", () => {
   it("writes each bare value as { v }", () => {
-    assert.deepEqual(bareCellsAsObjects(normalizeData([[1, "=A1+1", "", true, false, 0]])), [
-      [{ v: 1 }, { v: "=A1+1" }, { v: "" }, { v: true }, { v: false }, { v: 0 }],
-    ]);
+    const row = normalizeData([[1, "=A1+1", "", true, false, 0]])[0] ?? [];
+    assert.deepEqual(row.map(bareCellAsObject), [{ v: 1 }, { v: "=A1+1" }, { v: "" }, { v: true }, { v: false }, { v: 0 }]);
   });
 
-  it("keeps cell objects, null gaps and empty rows as they are", () => {
+  it("keeps cell objects and null gaps as they are", () => {
     const cell = { v: 2, f: "0.0" };
-    const rows = normalizeData([[cell, null, {}, { v: null }], []]);
-    const result = bareCellsAsObjects(rows);
-    assert.deepEqual(result, [[cell, null, {}, { v: null }], []]);
-    assert.equal(result[0]?.[0], cell, "the same cell object");
+    const row = normalizeData([[cell, null, {}, { v: null }]])[0] ?? [];
+    const result = row.map(bareCellAsObject);
+    assert.deepEqual(result, [cell, null, {}, { v: null }]);
+    assert.equal(result[0], cell, "the same cell object");
   });
 });
 

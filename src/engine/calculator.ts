@@ -38,7 +38,6 @@ import { classifyThrownError, invalidRefError } from "./formulaError";
 import { isSpreadsheetErrorValue, REF_ERROR, SPILL_ERROR, spreadsheetError } from "./spreadsheet-errors";
 import type { CellPosition, CellReader, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
 import { preprocessDates, sheetsDateSource } from "./sheetPreparation";
-import { bareCellsAsObjects } from "./bareCells";
 import { isFormulaSource, rangeReaders } from "./rangeReading";
 import { cellKey, newReadTrace, noteRead, noteReadBy, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
 import { blockingCells, newCalculationInProgress, tableReachesArea, type CalculationInProgress, type DeferredTable, type ReadArea } from "./spillProbe";
@@ -216,12 +215,12 @@ function openSheet(
   const normalizedData = normalizeData(sheet.data);
 
   // Pre-process dates before calculation
-  const processedData = preprocessDates(bareCellsAsObjects(normalizedData), preferDDMMYYYY);
+  const processedData = preprocessDates(normalizedData, preferDDMMYYYY);
 
   // Also preprocess all sheets if provided
   const processedAllSheets = allSheets?.map((s) => ({
     ...s,
-    data: preprocessDates(bareCellsAsObjects(normalizeData(s.data)), preferDDMMYYYY),
+    data: preprocessDates(normalizeData(s.data), preferDDMMYYYY),
   }));
 
   const data = processedData;

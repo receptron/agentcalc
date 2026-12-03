@@ -7,7 +7,5 @@ import type { SpreadsheetCell, StoredCellValue } from "./types";
 
 const isBareValue = (cell: unknown): cell is StoredCellValue => typeof cell === "string" || typeof cell === "number" || typeof cell === "boolean";
 
-/** The rows with every bare value written as `{ v }`; other cells, `null` gaps included, as they are. */
-export function bareCellsAsObjects(data: SpreadsheetCell[][]): SpreadsheetCell[][] {
-  return data.map((row) => row.map((cell) => (isBareValue(cell) ? { v: cell } : cell)));
-}
+/** A bare value written as `{ v }`; any other cell, a `null` gap included, as it is. */
+export const bareCellAsObject = (cell: SpreadsheetCell): SpreadsheetCell => (isBareValue(cell) ? { v: cell } : cell);
