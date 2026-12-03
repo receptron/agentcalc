@@ -9,6 +9,7 @@ import { serialOf, shiftMonths } from "../../src/engine/bondDayCount.ts";
 import { dayOf } from "../../src/engine/dayCount.ts";
 import { closedDeclining, linearDepreciation, steppedDeclining } from "../../src/engine/frenchDepreciation.ts";
 import { oddFirstPrice, oddFirstYield, oddLastPrice, oddLastYield, type OddFirstBond, type OddLastBond } from "../../src/engine/oddCouponMath.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -107,6 +108,19 @@ describe("errors", () => {
     assert.equal(formulaValue(`=ODDLYIELD(${last},3.75%,99,-1,2)`), "#NUM!", "redemption below 0");
   });
 
+  it("ODDLYIELD where the basis counts no day left before maturity, so ODDLPRICE is the same at every yield", () => {
+    const european = "47786,47787,47693,0.5%";
+    assert.equal(formulaValue(`=ODDLPRICE(${european},2%,100,4,4)`), formulaValue(`=ODDLPRICE(${european},9%,100,4,4)`), "30E/360, 30th to 31st");
+    assert.equal(formulaValue(`=ODDLYIELD(${european},99,100,4,4)`), "#NUM!");
+    const stepped = "19872,19873,19328,7%";
+    assert.equal(
+      formulaValue(`=ODDLPRICE(${stepped},2%,100,4,0)`),
+      formulaValue(`=ODDLPRICE(${stepped},9%,100,4,0)`),
+      "US 30/360, stepped dates on settlement",
+    );
+    assert.equal(formulaValue(`=ODDLYIELD(${stepped},99,100,4,0)`), "#NUM!");
+  });
+
   it("AMORLINC and AMORDEGRC", () => {
     assert.equal(formulaValue(`=AMORLINC(${asset},1,15%,2)`), "#NUM!", "actual/360");
     assert.equal(formulaValue("=AMORLINC(2400,DATE(2008,12,31),DATE(2008,12,31),300,1,15%,1)"), "#NUM!", "purchase at the first period's end");
@@ -134,6 +148,7 @@ const FIRST_SERIAL = 3000;
 const SPAN_DAYS = 50000;
 const MOST_PERIODS = 40;
 const MOST_DAYS_BEFORE = 900;
+const OTHER_YIELD_STEP = 0.05;
 
 const randomDay = (random: Random): number => FIRST_SERIAL + Math.floor(random() * SPAN_DAYS);
 const periodsBack = (serial: number, frequency: number, periods: number): number => serialOf(shiftMonths(dayOf(serial), (-12 / frequency) * periods, false));
@@ -166,13 +181,15 @@ describe(`generated bonds and assets (seed ${baseSeed})`, () => {
     });
   });
 
-  it("ODDLYIELD answers the yield ODDLPRICE was taken at", () => {
+  it("ODDLYIELD answers the yield ODDLPRICE was taken at, or #NUM! where the price does not depend on it", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: 300 }).forEach(() => {
       const bond = randomOddLast(random);
       const [rate, yld] = [random() * 0.15, random() * 0.2];
       const price = oddLastPrice(bond, rate, yld, 100);
-      near(oddLastYield(bond, rate, price, 100), yld, 9, `seed ${baseSeed}: ${JSON.stringify({ bond, rate, yld })}`);
+      const label = `seed ${baseSeed}: ${JSON.stringify({ bond, rate, yld })}`;
+      if (price === oddLastPrice(bond, rate, yld + OTHER_YIELD_STEP, 100)) assert.equal(oddLastYield(bond, rate, price, 100), NUM_ERROR, label);
+      else near(oddLastYield(bond, rate, price, 100), yld, 9, label);
     });
   });
 
