@@ -1,13 +1,15 @@
 /**
  * IF, IFS, IFERROR, IFNA, CHOOSE and SWITCH answer the reference they choose, as in Excel, so an empty
  * cell chosen reads as empty where emptiness is read (`IF(TRUE,D1)&"!"` is "!"), not as its value 0.
- * LET answers its calculation, read with its names written in (`LET(x,D1,x)&"!"` is "!").
- * Pure: evaluation and emptiness are injected.
+ * LET answers its calculation, read with its names written in (`LET(x,D1,x)&"!"` is "!"), and INDEX,
+ * OFFSET and INDIRECT answer the cell they pick (`INDEX(D1:D3,3)&"!"` is "!" when D3 is empty).
+ * Pure: evaluation, emptiness and the reference a call picks are injected.
  */
 
 import { stripOuterParens } from "./condition";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
+import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
 import { isCellArray } from "./cellArray";
@@ -37,9 +39,28 @@ export function soleCell(text: string): string | null {
   return isSoleReference(inner) && !isSoleRangeReference(inner) ? inner : null;
 }
 
-/** Whether `text` is an empty cell's reference, or a choosing call with one among its arguments, or a
- *  LET whose calculation is: only then can the call answer one, so no other call is evaluated here. */
+const REFERENCE_CALL = /^(?:INDEX|OFFSET|INDIRECT)\s*\(/i;
+
+/** Whether `text`, whole, is an INDEX, OFFSET or INDIRECT call: a call that answers a reference. */
+const isReferenceCall = (text: string): boolean => {
+  const inner = stripOuterParens(text.trim()).trim();
+  const match = REFERENCE_CALL.exec(inner);
+  return match !== null && closingBracket(blankedLiterals(inner), match[0].length - 1) === inner.length - 1;
+};
+
+/** The one cell `text` references, written or picked by an INDEX, OFFSET or INDIRECT call; or null. */
+function cellOf(text: string, cells: Cells): string | null {
+  const written = soleCell(text);
+  if (written !== null || !isReferenceCall(text)) return written;
+  const picked = cells.referenceOf?.(stripOuterParens(text.trim()).trim()) ?? null;
+  return picked === null ? null : soleCell(picked);
+}
+
+/** Whether `text` is an empty cell's reference, a call that picks a cell, or a choosing call with one
+ *  among its arguments, or a LET whose calculation is: only then can the call answer one, so no other
+ *  call is evaluated here. */
 function mayAnswerBlank(text: string, cells: Cells): boolean {
+  if (isReferenceCall(text)) return cells.referenceOf !== undefined;
   const cell = soleCell(text);
   if (cell !== null) return cells.isCellEmpty(cell);
   const call = choosingCall(text);
@@ -76,7 +97,7 @@ function answeredText(call: CallParts, text: string, evaluate: Evaluate, cells: 
 
 /** The empty cell `text` answers, through choosing calls, as its reference; null for anything else. */
 function answeredBlank(text: string, evaluate: Evaluate, cells: Cells): string | null {
-  const cell = soleCell(text);
+  const cell = cellOf(text, cells);
   if (cell !== null) return cells.isCellEmpty(cell) ? cell : null;
   const call = choosingCall(text);
   const answer = call === null ? null : answeredText(call, text, evaluate, cells);
@@ -120,10 +141,11 @@ const readAhead =
   (text) =>
     evaluatesAlike(text, isBuiltIn) ? evaluate(text) : NOT_READ_AHEAD;
 
-/** The empty cell the choosing call `text` answers, as its reference (`IF(TRUE,D1)` → `D1` when D1 is
- *  empty), or null: for any other call, for a filled cell chosen, and when nothing decides, a deciding
- *  argument that may answer differently when evaluated again included. */
+/** The empty cell the choosing call or the INDEX, OFFSET or INDIRECT call `text` answers, as its
+ *  reference (`IF(TRUE,D1)` → `D1` when D1 is empty), or null: for any other call, for a filled cell
+ *  chosen, and when nothing decides, a deciding argument that may answer differently when evaluated
+ *  again included. */
 export function blankChosen(text: string, { evaluate, isBuiltIn, ...cells }: BlankChoiceReader): string | null {
-  if (choosingCall(text) === null || !mayAnswerBlank(text, cells)) return null;
+  if ((choosingCall(text) === null && !isReferenceCall(text)) || !mayAnswerBlank(text, cells)) return null;
   return answeredBlank(text, readAhead(evaluate, isBuiltIn), cells);
 }
