@@ -22,7 +22,7 @@ import type { CellValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { positionOutsideError, resolveIndexArea, type IndexArea } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
+import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { errorAtRangeArgument } from "./rangeArguments";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
@@ -87,7 +87,7 @@ function indirectReference(args: string[], context: EvaluatorContext): string | 
   const isA1 = args[1] === undefined || args[1].trim() === "" ? true : logicalOf(valueOf(args[1], context));
   if (isSpreadsheetErrorValue(isA1)) return isA1;
   if (typeof text !== "string") return REF_ERROR;
-  return namedByText(isA1 ? withSheetNamedOnceAtEnds(text) : text, isA1, context);
+  return namedByText(isA1 ? withSheetNamedOnceAtEnds(text) : withSheetNamedOnceInR1C1(text), isA1, context);
 }
 
 /** Whole columns or rows bounded to their sheet's data; #REF! when that sheet does not exist, which

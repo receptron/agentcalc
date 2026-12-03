@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isWrittenSheetPrefix } from "../../src/engine/sheetReference.ts";
+import { withSheetNamedOnceInR1C1 } from "../../src/engine/sheetRangeEnds.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
@@ -57,6 +58,27 @@ describe("INDIRECT of text whose sheet part is no sheet name", () => {
   it("still reads a range naming its sheet at both ends, as the range written does", () => {
     assert.deepEqual(answers(['=SUM(INDIRECT("Jan!A1:Jan!A2"))', '=SUM(INDIRECT("Jan!A1:jan!A2"))', "=SUM(INDIRECT(\"'My S'!A1:'My S'!A2\"))"]), [3, 3, 300]);
     assert.deepEqual(answers(['=SUM(INDIRECT("Jan!A:Jan!A"))', '=SUM(INDIRECT("Jan!A1:Feb!A2"))']), [3, "#REF!"]);
+  });
+});
+
+describe("R1C1 text naming its sheet at both ends", () => {
+  it("is written with the sheet once, #REF! for two sheets, other text as written", () => {
+    assert.equal(withSheetNamedOnceInR1C1("Jan!R1C1:Jan!R2C1"), "Jan!R1C1:R2C1");
+    assert.equal(withSheetNamedOnceInR1C1("'My S'!R1:'my s'!R[2]"), "'My S'!R1:R[2]");
+    assert.equal(withSheetNamedOnceInR1C1("Jan!C1:Feb!C2"), "#REF!");
+    ["Jan!R1C1:R2C1", "R1C1", "Jan!A1:Jan!A2", "Jan!R1C1:Jan!R2C1:Jan!R3C1"].forEach((text) => assert.equal(withSheetNamedOnceInR1C1(text), text, text));
+  });
+
+  it("reads through INDIRECT as the range written with the sheet once", () => {
+    assert.deepEqual(
+      answers([
+        '=SUM(INDIRECT("Jan!R1C1:Jan!R2C1",FALSE))',
+        '=SUM(INDIRECT("Jan!R1:jan!R2",FALSE))',
+        '=SUM(INDIRECT("Jan!R1C1:Feb!R2C1",FALSE))',
+        '=SUM(INDIRECT("Jan:Feb!R1C1",FALSE))',
+      ]),
+      [3, 3, "#REF!", "#REF!"],
+    );
   });
 });
 
