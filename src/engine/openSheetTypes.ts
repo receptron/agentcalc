@@ -30,6 +30,8 @@ export interface OpenSheet {
   isSpilled: (row: number, col: number) => boolean;
   /** How far the sheet reaches, spilled tables included that could reach `reach`. */
   extent: (reach?: ExtentReach) => SheetExtent;
+  /** Calculates the tables whose early calculation was undone and are still not calculated; whether there were any. */
+  settleDeferredTables: () => boolean;
 }
 
 /** The sheets opened so far in one calculation, by name. */

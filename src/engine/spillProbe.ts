@@ -73,3 +73,16 @@ export function newProbeJournal(): ProbeJournal {
     },
   };
 }
+
+/** What every sheet one calculation opens shares about the formulas being calculated, so an early
+ *  calculation on one sheet sees a read of a cell still being calculated on another, and undoing it
+ *  puts back what it changed on every sheet. Cells are named by keys that include their sheet. */
+export interface CalculationInProgress {
+  journal: ProbeJournal;
+  /** The formula cells being calculated, on any sheet. */
+  calculating: Set<string>;
+  /** The cells read while they were being calculated, in order: each is a loop, or a probe that read too soon. */
+  loopReads: string[];
+}
+
+export const newCalculationInProgress = (): CalculationInProgress => ({ journal: newProbeJournal(), calculating: new Set(), loopReads: [] });
