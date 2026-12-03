@@ -3,14 +3,15 @@
  */
 
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { convertUnits } from "../unitConversion";
 import { argumentValue, strictNumber } from "./engineeringArguments";
 
 /** A unit's name as written: the value's text, or the error it holds. */
 function unitName(arg: string, context: FunctionContext): string | SpreadsheetError {
   const value = argumentValue(arg, context);
-  return isSpreadsheetErrorValue(value) ? value : toString(value);
+  if (isSpreadsheetErrorValue(value)) return value;
+  return Array.isArray(value) ? VALUE_ERROR : toString(value);
 }
 
 const convertHandler: FunctionHandler = (args, context) => {
