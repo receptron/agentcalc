@@ -5,7 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
-import { inlineLambdaCalls, isValidName, parseLambda, splitArguments, substituteName, substituteNames } from "../../src/engine/nameBinding.ts";
+import { inlineLambdaCalls, parseLambda, splitArguments, substituteName, substituteNames } from "../../src/engine/nameBinding.ts";
+import { isValidName } from "../../src/engine/boundNames.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 /** What `formula`, written in D1 beside A1:B3 below, spills. */

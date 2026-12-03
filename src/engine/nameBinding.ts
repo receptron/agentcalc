@@ -7,23 +7,10 @@
  */
 
 import { isEscapedAt } from "./escapes";
+import { isValidName, OMITTED_ARGUMENT } from "./boundNames";
 
-const NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
-const CELL_LIKE = /^[A-Za-z]{1,3}\d+$/;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_.]*/;
 const IDENTIFIER_BEFORE = /[A-Za-z0-9_.$!'"]/;
-
-/** The calls the engine writes for a bound name: a value held for it, and a LAMBDA parameter left out. */
-export const HELD_VALUE = "LET.VALUE";
-/** What a LAMBDA parameter stands for when its argument is written empty (`f(1,)`), which ISOMITTED tells apart. */
-export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
-const ENGINE_NAMES = new Set([HELD_VALUE, OMITTED_ARGUMENT.replace("()", "")]);
-
-/** Whether `name` may be bound: letters, digits, `_` and `.`, starting with a letter or `_`, and not
- *  a cell reference (`A1`), a logical value, R or C (which Excel keeps for R1C1 references), or a
- *  call the engine writes (binding it would change what the engine's call means). */
-export const isValidName = (name: string): boolean =>
-  NAME.test(name) && !CELL_LIKE.test(name) && !/^(?:true|false|r|c)$/i.test(name) && !ENGINE_NAMES.has(name.toUpperCase());
 
 /** A LAMBDA written as text: its parameter names and its body. */
 export interface Lambda {
@@ -84,8 +71,8 @@ export function splitArguments(inner: string): string[] {
   return starts.map((start, index) => inner.slice(start, commas[index] ?? inner.length).trim());
 }
 
-/** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names. */
-export function parseLambda(text: string): Lambda | null {
+/** The LAMBDA `text` is and nothing more, whatever its parameters are named, or null. */
+export function writtenLambda(text: string): Lambda | null {
   const trimmed = text.trim();
   const match = /^LAMBDA\s*\(/i.exec(trimmed);
   if (!match) return null;
@@ -93,8 +80,16 @@ export function parseLambda(text: string): Lambda | null {
   if (endOfBracket(trimmed, open) !== trimmed.length) return null;
   const parts = splitArguments(trimmed.slice(open + 1, -1));
   const body = parts.at(-1);
-  const params = parts.slice(0, -1);
-  return body !== undefined && body !== "" && params.every(isValidName) ? { params, body } : null;
+  return body !== undefined && body !== "" ? { params: parts.slice(0, -1), body } : null;
+}
+
+/** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(r, r)`). */
+export const hasInvalidParameter = (text: string): boolean => !(writtenLambda(text)?.params.every(isValidName) ?? true);
+
+/** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names. */
+export function parseLambda(text: string): Lambda | null {
+  const lambda = writtenLambda(text);
+  return lambda !== null && lambda.params.every(isValidName) ? lambda : null;
 }
 
 const sameName = (left: string, right: string): boolean => left.toUpperCase() === right.toUpperCase();

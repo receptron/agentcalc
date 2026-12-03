@@ -9,7 +9,8 @@ import { stripOuterParens } from "../condition";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { bareName, HELD_VALUE, OMITTED_ARGUMENT, parseLambda, substituteNames, type Binding, type Lambda, isValidName } from "../nameBinding";
+import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
+import { HELD_VALUE, isValidName, OMITTED_ARGUMENT } from "../boundNames";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -18,7 +19,16 @@ import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
 import { alikeReferenceOf } from "./chosenArgument";
-import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
+import {
+  CALC_ERROR,
+  isSpreadsheetErrorValue,
+  NA_ERROR,
+  NAME_ERROR,
+  REF_ERROR,
+  spreadsheetError,
+  VALUE_ERROR,
+  type SpreadsheetError,
+} from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
 
@@ -93,7 +103,7 @@ function boundReference(written: string, context: FunctionContext): string | nul
 const letHandler: FunctionHandler = (args, context) => {
   if (args.length < 3 || args.length % 2 === 0) return VALUE_ERROR;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index]?.trim() ?? "", written: args[2 * index + 1] ?? "" }));
-  if (!pairs.every(({ name }) => isValidName(name))) return NAME_ERROR;
+  if (!pairs.every(({ name, written }) => isValidName(name) && !hasInvalidParameter(written))) return NAME_ERROR;
   return withHoldings((holdings) => {
     const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => {
       bound.push(bindingFor(name, substituteNames(written, bound), context, holdings));
@@ -103,8 +113,8 @@ const letHandler: FunctionHandler = (args, context) => {
   });
 };
 
-// A LAMBDA that is not called has no value to show (Excel's #CALC!).
-const lambdaHandler: FunctionHandler = () => CALC_ERROR;
+// A LAMBDA that is not called has no value to show (Excel's #CALC!). A parameter that is not a valid name is #NAME?.
+const lambdaHandler: FunctionHandler = (args) => (args.slice(0, -1).every((param) => isValidName(param.trim())) ? CALC_ERROR : NAME_ERROR);
 
 /** An array argument whose elements a LAMBDA is given: each element's text, by row and column. */
 interface ElementSource {
@@ -165,8 +175,10 @@ function functionName(text: string): string | null {
 }
 
 /** What a function argument is, given `parameterCount` values: a LAMBDA of that many parameters, or the name
- *  of a function that takes that many (Excel's eta-reduced LAMBDA, `SUM`). #VALUE! when it is neither. */
-function functionArgument(arg: string, parameterCount: number, context: FunctionContext): Callee | typeof VALUE_ERROR {
+ *  of a function that takes that many (Excel's eta-reduced LAMBDA, `SUM`). #NAME? for a LAMBDA with a
+ *  parameter that is not a valid name, #VALUE! when it is neither. */
+function functionArgument(arg: string, parameterCount: number, context: FunctionContext): Callee | SpreadsheetError {
+  if (hasInvalidParameter(arg)) return NAME_ERROR;
   const lambda = parseLambda(arg);
   if (lambda) return lambda.params.length === parameterCount ? (texts) => callFor(lambda, texts, context) : VALUE_ERROR;
   const name = functionName(arg);
@@ -185,7 +197,7 @@ function callFor(lambda: Lambda, argumentTexts: string[], context: FunctionConte
 const singleCell = (value: FormulaValue): CellValue => (isCellArray(value) ? CALC_ERROR : value);
 
 /** What a function argument of one parameter answers for a table, or #VALUE! when it is none. A table answer is #CALC!. */
-export function aggregatorFor(arg: string, context: FunctionContext): ((table: CellArray) => CellValue) | typeof VALUE_ERROR {
+export function aggregatorFor(arg: string, context: FunctionContext): ((table: CellArray) => CellValue) | SpreadsheetError {
   const callee = functionArgument(arg, 1, context);
   if (isSpreadsheetErrorValue(callee)) return callee;
   return (table) => singleCell(withHoldings((holdings) => callee([hold(table, holdings)])));
