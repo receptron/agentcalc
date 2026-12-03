@@ -28,6 +28,7 @@ import "./choose";
 import "./let-lambda";
 import "./text";
 import "./number-text";
+import "./baht-text";
 import "./text-characters";
 import "./byte-text";
 import "./regex";
