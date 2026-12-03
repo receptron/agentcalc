@@ -22,6 +22,7 @@ import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 import { chosenOf } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
+import { isUnion, unionPieces } from "../referenceAreas";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -82,10 +83,14 @@ export const collectArgumentValues = (args: string[], context: FunctionContext, 
 export type RangeValueTest = (value: CellValue) => boolean;
 
 export const collectNumbersOrError = (args: string[], context: FunctionContext, keeps: RangeValueTest = isRangeNumber): number[] | SpreadsheetError => {
-  if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(args, context);
-  const read = collectArgumentValues(args, context, context.getRangeValuesKeepingBlanks).flatMap(aggregateNumber(keeps));
+  const areas = args.flatMap(unionAreas);
+  if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(areas, context);
+  const read = collectArgumentValues(areas, context, context.getRangeValuesKeepingBlanks).flatMap(aggregateNumber(keeps));
   return read.find(isSpreadsheetErrorValue) ?? read.filter((value): value is number => typeof value === "number");
 };
+
+/** An argument that is a union (`(A1:A3,C1)`) as its areas, as Excel reads a union given for numbers; any other as itself. */
+const unionAreas = (arg: string): string[] => (isUnion(arg.trim()) ? (unionPieces(arg.trim()) ?? [arg]) : [arg]);
 
 /** One collected value as an aggregate counts it. A value written as an argument is read the way
  *  Excel reads it there — a logical value as 1 or 0, numeric text as its number, other text as
