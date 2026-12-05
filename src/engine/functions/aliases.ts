@@ -42,6 +42,8 @@ const ALIASES: Readonly<Record<string, string>> = {
   TINV: "T.INV.2T",
   CONFIDENCE: "CONFIDENCE.NORM",
   COVAR: "COVARIANCE.P",
+  USDOLLAR: "DOLLAR",
+  "ECMA.CEILING": "CEILING",
 };
 
 Object.entries(ALIASES).forEach(([alias, name]) => {
