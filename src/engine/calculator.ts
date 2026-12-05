@@ -5,7 +5,7 @@
  */
 
 import { formatCellForDisplay } from "./cellFormatting";
-import { formulaShowsDate, type DateSource } from "./dateDisplay";
+import { dateDecision, type DateDecision } from "./dateDisplay";
 import { evaluateFormula as evaluateFormulaFn } from "./evaluator";
 import { parseSingleCellRef } from "./formulaRefs";
 import type {
@@ -672,12 +672,12 @@ function openSheet(
 
   /** A spilled cell is shown as its anchor's formula would show it there: in the cell's own format
    *  where the sheet gives it one, else the anchor's, and as a date when the anchor's formula is one. */
-  const formatSpilledCell = ({ row, col, anchor }: SpilledCell, dateSource: DateSource): void => {
+  const formatSpilledCell = ({ row, col, anchor }: SpilledCell, showsDateFor: DateDecision): void => {
     const cells = calculated[row];
     if (!cells) return;
     const formula = formulaAt(anchor.row, anchor.col) ?? "";
     const format = formatCodeAt(data[row]?.[col]) || formatCodeAt(data[anchor.row]?.[anchor.col]);
-    const showsDate = formulaShowsDate(formula, sheetName, dateSource);
+    const showsDate = showsDateFor(formula, sheetName);
     cells[col] = formatCellForDisplay({ v: formula, f: format }, cells[col], preferDDMMYYYY, showsDate);
   };
 
@@ -709,13 +709,15 @@ function openSheet(
     // Skipped when this sheet is computed only to resolve a cross-sheet reference,
     // so the referencing cell reads the underlying value, not a display string.
     if (!skipFormatting) {
-      const dateSource = sheetsDateSource([{ name: sheetName, data }, ...(processedAllSheets ?? []).filter((other) => other.name !== sheetName)]);
+      const showsDateFor = dateDecision(
+        sheetsDateSource([{ name: sheetName, data }, ...(processedAllSheets ?? []).filter((other) => other.name !== sheetName)]),
+      );
       forEachCell((originalCell, { cells, col }) => {
         const source = isObj(originalCell) && typeof originalCell.v === "string" ? originalCell.v : "";
-        const showsDate = source.startsWith("=") && formulaShowsDate(source, sheetName, dateSource);
+        const showsDate = source.startsWith("=") && showsDateFor(source, sheetName);
         cells[col] = formatCellForDisplay(originalCell, cells[col], preferDDMMYYYY, showsDate);
       });
-      spilledCells.forEach((spilled) => formatSpilledCell(spilled, dateSource));
+      spilledCells.forEach((spilled) => formatSpilledCell(spilled, showsDateFor));
     }
 
     return {
