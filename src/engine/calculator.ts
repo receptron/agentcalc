@@ -344,6 +344,9 @@ function openSheet(
     pending.candidates = pending.candidates.filter(({ row: candidateRow, col: candidateCol }) => !evaluated.has(`${candidateRow},${candidateCol}`));
   };
 
+  const spillsPendingReaching = (row: number, col: number): boolean =>
+    pending.candidates.some((candidate) => candidate.row <= row && candidate.col <= col && !evaluated.has(`${candidate.row},${candidate.col}`));
+
   /** A table calculated early. If it read a cell still being calculated before it began, it has no
    *  answer yet: what it changed is undone, and the read goes ahead without it. */
   const probeTable = (candidate: CellCoordinates, key: string, area: ReadArea): void => {
@@ -602,7 +605,7 @@ function openSheet(
     return isRecord(source) && typeof source["f"] === "string" ? source["f"] : null;
   };
 
-  const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid } = rangeReaders({
+  const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange } = rangeReaders({
     resolveSheetData,
     sourceSheetOf,
     evaluateValue: (formula) => evaluateValue(formula),
@@ -620,6 +623,7 @@ function openSheet(
       evaluateFormula,
       evaluateValue,
       getRangeGrid,
+      valueOnlyRange,
       preferDDMMYYYY,
       isCellEmpty,
       currentCell: cellsBeingCalculated.at(-1),
@@ -686,6 +690,7 @@ function openSheet(
     calculated,
     read: getRawValue,
     ensureSpillsReaching,
+    spillsPendingReaching,
     isSpilled: (row, col) => spilledCells.has(`${row},${col}`),
     extent: sheetExtent,
     settleDeferredTables,

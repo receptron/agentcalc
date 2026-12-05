@@ -14,7 +14,7 @@ import {
 } from "../registry";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
-import { approximateMatchIndex, isApproximateMatch, isNearerOnSide } from "./lookup-math";
+import { approximateMatchIndex, isApproximateMatch, isNearerOnSide, isSameLookupValue } from "./lookup-math";
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
@@ -23,7 +23,6 @@ import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
 import { isLeftOut, numberArg } from "./table-args";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
-import { compareText } from "../textCollation";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
 
 const inclusiveRange = (start: number, end: number): number[] => Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
@@ -62,18 +61,13 @@ const rowValues = (table: LookupTable, row: number, startCol: number, endCol: nu
 
 /** The index of the LAST value that satisfies `matches`, or -1. Array.findIndex
  *  only walks forward, and XLOOKUP's `searchMode: -1` searches from the end. */
-const findLastMatchIndex = (values: CellValue[], matches: (value: CellValue) => boolean): number =>
+const findLastMatchIndex = (values: readonly CellValue[], matches: (value: CellValue) => boolean): number =>
   values.reduce<number>((found, value, index) => (matches(value) ? index : found), -1);
-
-/** An exact match as the lookups find one: two texts without regard to case (accents still count),
- *  as Excel compares them; anything else as loosely as before (`"10"` matches 10). */
-const isSameLookupValue = (item: CellValue, lookupValue: CellValue): boolean =>
-  typeof item === "string" && typeof lookupValue === "string" ? compareText(item, lookupValue) === 0 : item == lookupValue;
 
 // Helper to find match index
 const findMatchIndex = (
   lookupValue: CellValue,
-  lookupArray: CellValue[],
+  lookupArray: readonly CellValue[],
   matchType: number = 1, // 1 = less than (sorted asc), 0 = exact, -1 = greater than (sorted desc)
   searchMode: number = 1, // 1 = first to last, -1 = last to first (for XLOOKUP)
 ): number => {
@@ -98,9 +92,35 @@ const findMatchIndex = (
   return -1;
 };
 
+/** A range's cells as the raw reader gives them, made once when the range holds stored values only. */
+const rangeCells = (context: FunctionContext, range: string): readonly CellValue[] => context.valueOnlyRange?.(range)?.values ?? rawRangeReader(context)(range);
+
+/** The position an exact scan of `range` finds, from its index when the range holds stored values
+ *  only; undefined to scan (another range, a wildcard text, a logical value, an error). */
+const indexedPosition = (context: FunctionContext, range: string, lookupValue: CellValue, direction: 1 | -1): number | undefined =>
+  context.valueOnlyRange?.(range)?.index().position(lookupValue, direction);
+
+/** One column (`alongRow` false) or one row of a table's reference, as a range text; null for a table a call answers. */
+function lineRange(tableArg: string, { sheetPrefix, startRow, endRow, startCol, endCol }: RangeBounds, alongRow: boolean): string | null {
+  if (answersTable(tableArg) || startRow > endRow || startCol > endCol) return null;
+  const first = `${indexToColumn(startCol)}${startRow}`;
+  return `${sheetPrefix}${first}:${alongRow ? indexToColumn(endCol) : indexToColumn(startCol)}${alongRow ? startRow : endRow}`;
+}
+
+/** VLOOKUP's and HLOOKUP's position in the table's first column or row: from the index for an exact match where it can answer, else by scanning. */
+function tableMatchIndex(context: FunctionContext, tableArg: string, table: LookupTable, lookupValue: CellValue, matchType: number, alongRow: boolean): number {
+  const line = matchType === 0 ? lineRange(tableArg, table.bounds, alongRow) : null;
+  const indexed = line === null ? undefined : indexedPosition(context, line, lookupValue, 1);
+  if (indexed !== undefined) return indexed;
+  const { startRow, endRow, startCol, endCol } = table.bounds;
+  const values = alongRow ? rowValues(table, startRow, startCol, endCol) : columnValues(table, startCol, startRow, endRow);
+  return findMatchIndex(lookupValue, values, matchType);
+}
+
 const vlookupHandler: FunctionHandler = (args, context) => {
   const lookupValue = context.evaluateFormula(requiredArg(context, args, 0));
-  const table = lookupTable(requiredArg(context, args, 1), context);
+  const tableArg = requiredArg(context, args, 1);
+  const table = lookupTable(tableArg, context);
   if (!table) throw new Error("Invalid table array range");
   const { bounds } = table;
   const colIndexNum = numberArgument(requiredArg(context, args, 2), context);
@@ -114,8 +134,7 @@ const vlookupHandler: FunctionHandler = (args, context) => {
   const colOffset = resolveTableOffset(colIndexNum, bounds.endCol - bounds.startCol + 1);
   if (colOffset === null) return positionOutsideError(colIndexNum, "lookup");
 
-  const lookupArray = columnValues(table, bounds.startCol, bounds.startRow, bounds.endRow);
-  const matchIdx = findMatchIndex(lookupValue, lookupArray, matchType);
+  const matchIdx = tableMatchIndex(context, tableArg, table, lookupValue, matchType, false);
   if (matchIdx === -1) return NA_ERROR;
 
   return table.cellAt(bounds.startRow + matchIdx, bounds.startCol + colOffset);
@@ -123,7 +142,8 @@ const vlookupHandler: FunctionHandler = (args, context) => {
 
 const hlookupHandler: FunctionHandler = (args, context) => {
   const lookupValue = context.evaluateFormula(requiredArg(context, args, 0));
-  const table = lookupTable(requiredArg(context, args, 1), context);
+  const tableArg = requiredArg(context, args, 1);
+  const table = lookupTable(tableArg, context);
   if (!table) throw new Error("Invalid range format");
   const { bounds } = table;
   const rowIndexNum = numberArgument(requiredArg(context, args, 2), context);
@@ -133,8 +153,7 @@ const hlookupHandler: FunctionHandler = (args, context) => {
   const rowOffset = resolveTableOffset(rowIndexNum, bounds.endRow - bounds.startRow + 1);
   if (rowOffset === null) return positionOutsideError(rowIndexNum, "lookup");
 
-  const lookupArray = rowValues(table, bounds.startRow, bounds.startCol, bounds.endCol);
-  const matchIdx = findMatchIndex(lookupValue, lookupArray, matchType);
+  const matchIdx = tableMatchIndex(context, tableArg, table, lookupValue, matchType, true);
   if (matchIdx === -1) return NA_ERROR;
 
   return table.cellAt(bounds.startRow + rowOffset, bounds.startCol + matchIdx);
@@ -147,9 +166,8 @@ const matchHandler: FunctionHandler = (args, context) => {
 
   // Raw, not numeric-only: MATCH answers with a POSITION, so a dropped text
   // cell renumbers everything after it and returns a different row (#2765).
-  const lookupArray = rawRangeReader(context)(lookupArrayRange);
-
-  const index = findMatchIndex(lookupValue, lookupArray, matchType);
+  const indexed = matchType === 0 ? indexedPosition(context, lookupArrayRange, lookupValue, 1) : undefined;
+  const index = indexed ?? findMatchIndex(lookupValue, rangeCells(context, lookupArrayRange), matchType);
 
   return index === -1 ? NA_ERROR : index + 1; // 1-based index
 };
@@ -199,12 +217,17 @@ const indexHandler: FunctionHandler = (args, context) => {
 const XMATCH_MODES = new Set([-1, 0, 1, 2]);
 const XMATCH_SEARCHES = new Set([-2, -1, 1, 2]);
 
+/** XLOOKUP's and XMATCH's position from the index, for an exact match (mode 0, or 2 with no
+ *  wildcard) in either search direction; undefined to scan. */
+const indexedXlookup = (context: FunctionContext, range: string, lookupValue: CellValue, matchMode: number, searchMode: number): number | undefined =>
+  matchMode === 0 || matchMode === 2 ? indexedPosition(context, range, lookupValue, searchMode === -1 ? -1 : 1) : undefined;
+
 /** The position XLOOKUP and XMATCH find: match mode 0 exact, 2 with wildcards, -1 exact or the
  *  next smaller, 1 exact or the next larger, the last two over an unsorted list; search mode -1 from
  *  the last, any other from the first. Search modes 2 and -2 (a binary search over a list sorted
  *  ascending or descending) search from the first, which finds what a binary search finds on a
  *  sorted list. -1 when nothing matches. */
-function xlookupMatchIndex(lookupValue: CellValue, lookupArray: CellValue[], matchMode: number, searchMode: number): number {
+function xlookupMatchIndex(lookupValue: CellValue, lookupArray: readonly CellValue[], matchMode: number, searchMode: number): number {
   const direction = searchMode === -1 ? -1 : 1;
   let matchIdx = -1;
 
@@ -253,9 +276,8 @@ const xlookupHandler: FunctionHandler = (args, context) => {
   // filters these two INDEPENDENTLY, so a text cell in one range shifts it
   // against the other and the match index reads a different row's value — a
   // wrong number with no error, which is the worst outcome a formula can have.
-  const readRange = rawRangeReader(context);
-  const lookupArray = readRange(lookupArrayRange);
-  const returnArray = readRange(returnArrayRange);
+  const lookupArray = rangeCells(context, lookupArrayRange);
+  const returnArray = rangeCells(context, returnArrayRange);
 
   // XLOOKUP match modes:
   // 0 = Exact match (default)
@@ -271,7 +293,8 @@ const xlookupHandler: FunctionHandler = (args, context) => {
 
   // A mode Excel does not have is #VALUE!, as for XMATCH.
   if (!XMATCH_MODES.has(Math.trunc(matchMode)) || !XMATCH_SEARCHES.has(Math.trunc(searchMode))) return VALUE_ERROR;
-  const matchIdx = xlookupMatchIndex(lookupValue, lookupArray, Math.trunc(matchMode), Math.trunc(searchMode));
+  const [mode, search] = [Math.trunc(matchMode), Math.trunc(searchMode)];
+  const matchIdx = indexedXlookup(context, lookupArrayRange, lookupValue, mode, search) ?? xlookupMatchIndex(lookupValue, lookupArray, mode, search);
 
   if (matchIdx === -1) return ifNotFound;
 
@@ -303,11 +326,13 @@ function matchedLine(table: LookupTable, alongRow: boolean, matchIdx: number): F
  *  take its answer from; a mode it does not have is #VALUE!. */
 const xmatchHandler: FunctionHandler = (args, context) => {
   const lookupValue = context.evaluateFormula(requiredArg(context, args, 0));
-  const lookupArray = rawRangeReader(context)(requiredArg(context, args, 1));
+  const lookupArrayRange = requiredArg(context, args, 1);
+  const lookupArray = rangeCells(context, lookupArrayRange);
   const matchMode = args.length >= 3 ? Math.trunc(numberArgument(requiredArg(context, args, 2), context)) : 0;
   const searchMode = args.length >= 4 ? Math.trunc(numberArgument(requiredArg(context, args, 3), context)) : 1;
   if (!XMATCH_MODES.has(matchMode) || !XMATCH_SEARCHES.has(searchMode)) return VALUE_ERROR;
-  const index = xlookupMatchIndex(lookupValue, lookupArray, matchMode, searchMode);
+  const index =
+    indexedXlookup(context, lookupArrayRange, lookupValue, matchMode, searchMode) ?? xlookupMatchIndex(lookupValue, lookupArray, matchMode, searchMode);
   return index === -1 ? NA_ERROR : index + 1;
 };
 

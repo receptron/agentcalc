@@ -445,6 +445,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           evaluateFormula: context.evaluateFormula,
           evaluateValue: context.evaluateValue,
           getRangeGrid: context.getRangeGrid,
+          valueOnlyRange: context.valueOnlyRange,
           isCellEmpty: context.isCellEmpty,
           isBlankReference: (arg) => {
             const ref = loneReference(arg);

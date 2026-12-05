@@ -26,6 +26,9 @@ export interface OpenSheet {
   /** Calculates first every formula that could spill into the cell, so a read finds what spilled there.
    *  `from` is the top-left of the area read, when more than the cell is read. */
   ensureSpillsReaching: (row: number, col: number, from?: CellCoordinates) => void;
+  /** Whether a table not calculated yet could still spill into a cell up to (row, col), so that
+   *  `ensureSpillsReaching` there would calculate something. */
+  spillsPendingReaching: (row: number, col: number) => boolean;
   /** Whether the cell holds part of a table spilled from another cell. */
   isSpilled: (row: number, col: number) => boolean;
   /** How far the sheet reaches, spilled tables included that could reach `reach`. */

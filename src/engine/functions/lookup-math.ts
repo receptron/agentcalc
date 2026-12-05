@@ -30,7 +30,7 @@ interface ApproximateScan {
  *  before the first one past it, -1 for none. Only values of the target's kind (number, text,
  *  logical) count; one of another kind or an error is passed over, as Excel's search passes it
  *  over (`MATCH(9.99E+307,A:A)` finds the last number among text). */
-export function approximateMatchIndex(values: CellValue[], target: CellValue, order: 1 | -1): number {
+export function approximateMatchIndex(values: readonly CellValue[], target: CellValue, order: 1 | -1): number {
   const start: ApproximateScan = { found: -1, passed: false };
   return values.reduce<ApproximateScan>((scan, value, index) => {
     if (scan.passed || !isSameKind(value, target)) return scan;
@@ -67,3 +67,8 @@ export function isApproximateMatch(rangeLookup: CellValue): boolean {
   const normalized = rangeLookup.trim().toUpperCase();
   return normalized === "TRUE" || normalized === "1";
 }
+
+/** An exact match as the lookups find one: two texts without regard to case (accents still count),
+ *  as Excel compares them; anything else as loosely as before (`"10"` matches 10). */
+export const isSameLookupValue = (item: CellValue, lookupValue: CellValue): boolean =>
+  typeof item === "string" && typeof lookupValue === "string" ? compareText(item, lookupValue) === 0 : item == lookupValue;
