@@ -72,8 +72,16 @@ function uniqueCells(args: string[], context: FunctionContext, index: number): C
 // COUNTUNIQUE(value1, [value2, …])
 const countUniqueHandler: FunctionHandler = (args, context) => countUnique(args.flatMap((_arg, index) => uniqueCells(args, context, index)));
 
+/** Google requires the count range and every criteria range to share rows and columns, not just their cell count. */
+function rangesShareShape(args: string[], context: FunctionContext): boolean {
+  const rangeIndexes = args.flatMap((_arg, index) => (index === 0 || index % 2 === 1 ? [index] : []));
+  const shapes = rangeIndexes.map((index) => tableArg(args, context, index)).map((table) => `${String(table.length)}x${String(widthOf(table))}`);
+  return shapes.every((shape) => shape === shapes[0]);
+}
+
 // COUNTUNIQUEIFS(range, criteria_range1, criterion1, …)
 const countUniqueIfsHandler: FunctionHandler = (args, context) => {
+  if (!rangesShareShape(args, context)) return VALUE_ERROR;
   const values = matchedValues(args, context);
   return isSpreadsheetErrorValue(values) ? values : countUnique(values);
 };

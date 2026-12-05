@@ -144,6 +144,11 @@ describe("COUNTUNIQUEIFS", () => {
     assert.equal(valueBelow(STUDENTS, '=COUNTUNIQUEIFS(A1:A5,B1:B5,">100")'), 0);
   });
 
+  it("is #VALUE! when a criteria range has the count range's cell count but not its rows and columns", () => {
+    assert.equal(valueBelow(STUDENTS, '=COUNTUNIQUEIFS(B1:C2,A1:A4,"<>x")'), "#VALUE!");
+    assert.equal(valueBelow(STUDENTS, '=COUNTUNIQUEIFS(B1:C2,B1:C2,">0")'), 4);
+  });
+
   it("is a criterion's error, and fails without a criterion as SUMIFS does", () => {
     assert.equal(valueBelow(STUDENTS, "=COUNTUNIQUEIFS(C1:C5,B1:B5,NA())"), "#N/A");
     assert.equal(valueBelow(STUDENTS, "=COUNTUNIQUEIFS(C1:C5,B1:B5)"), valueBelow(STUDENTS, "=SUMIFS(C1:C5,B1:B5)"));
