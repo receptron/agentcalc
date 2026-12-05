@@ -42,6 +42,7 @@ import { isFormulaSource, rangeReaders } from "./rangeReading";
 import { cellKey, newReadTrace, noteRead, noteReadBy, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
 import { blockingCells, newCalculationInProgress, tableReachesArea, type CalculationInProgress, type DeferredTable, type ReadArea } from "./spillProbe";
 import { knownNotToReach, reachOfAnswer, sameReach, type TableReach } from "./tableReach";
+import { errorPositionsOf } from "./errorPositions";
 
 /**
  * Normalize malformed data structures
@@ -708,6 +709,7 @@ function openSheet(
     // Final display-formatting pass: turn raw serials into presentation strings.
     // Skipped when this sheet is computed only to resolve a cross-sheet reference,
     // so the referencing cell reads the underlying value, not a display string.
+    const errorPositions = skipFormatting ? undefined : errorPositionsOf(calculated);
     if (!skipFormatting) {
       const showsDateFor = dateDecision(
         sheetsDateSource([{ name: sheetName, data }, ...(processedAllSheets ?? []).filter((other) => other.name !== sheetName)]),
@@ -725,6 +727,7 @@ function openSheet(
       data: calculated,
       formulas,
       errors,
+      ...(errorPositions ? { errorPositions } : {}),
     };
   };
   return { finish };

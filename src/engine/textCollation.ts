@@ -84,9 +84,9 @@ const MARK_RANK = new Map<string, number>(
 
 interface CollationKey {
   /** One weight per character: its base letter's place, accents and case removed. */
-  primary: number[];
+  readonly primary: readonly number[];
   /** The ranks of each character's accents, compared only when every primary weight ties. */
-  accents: number[][];
+  readonly accents: readonly (readonly number[])[];
 }
 
 function characterWeight(base: string): number {
@@ -96,24 +96,39 @@ function characterWeight(base: string): number {
   return AFTER_ASCII + (base.codePointAt(0) ?? 0);
 }
 
+// Lookups and sorts compare the same texts over and over; a key depends on its text alone, so it
+// is made once. The cache is emptied when full, which bounds its memory.
+const MAX_REMEMBERED_KEYS = 50_000;
+const rememberedKeys = new Map<string, CollationKey>();
+
 function collationKey(text: string): CollationKey {
+  const remembered = rememberedKeys.get(text);
+  if (remembered !== undefined) return remembered;
+  if (rememberedKeys.size >= MAX_REMEMBERED_KEYS) rememberedKeys.clear();
+  const made = madeCollationKey(text);
+  rememberedKeys.set(text, made);
+  return made;
+}
+
+function madeCollationKey(text: string): CollationKey {
   // The whole text is decomposed first, so a composed é and an e followed by U+0301 are the same
   // base letter and accent. Each base character then takes the combining marks after it.
-  const key: CollationKey = { primary: [], accents: [] };
+  const primary: number[] = [];
+  const accents: number[][] = [];
   Array.from(text.normalize("NFD"))
     .filter((character) => !isIgnorable(character))
     .map(asLetter)
     .forEach((character) => {
-      const accentsSoFar = key.accents.at(-1);
+      const accentsSoFar = accents.at(-1);
       if (COMBINING_MARK.test(character) && accentsSoFar !== undefined) {
         const rank = MARK_RANK.get(character) ?? IGNORABLE_MARK_RANK;
         if (rank !== IGNORABLE_MARK_RANK) accentsSoFar.push(rank);
         return;
       }
-      key.primary.push(characterWeight(character.toLowerCase()));
-      key.accents.push([]);
+      primary.push(characterWeight(character.toLowerCase()));
+      accents.push([]);
     });
-  return key;
+  return { primary, accents };
 }
 
 function compareSequences<T extends number | string>(left: readonly T[], right: readonly T[]): number {
@@ -126,7 +141,7 @@ function compareSequences<T extends number | string>(left: readonly T[], right: 
 }
 
 /** Character by character, the first that differs in its accents decides. Called once the primary weights tie, so both hold one entry per character. */
-function compareAccents(left: readonly number[][], right: readonly number[][]): number {
+function compareAccents(left: readonly (readonly number[])[], right: readonly (readonly number[])[]): number {
   return left.reduce((decided, accents, index) => decided || compareSequences(accents, right[index] ?? []), 0);
 }
 
