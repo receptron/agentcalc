@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { indexToColumn } from "../../src/engine/parser.ts";
-import { seededRandom } from "./seededRandom.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -85,6 +85,17 @@ describe("against the exact references", () => {
 });
 
 const column = (values: CellValue[]): CellValue[][] => values.map((value) => [value]);
+
+describe("on x far from 0 against its spread", () => {
+  // Exact least squares over the cells' doubles: python3 with fractions.Fraction(float(v)) for each
+  // cell, slope = Sxy/Sxx, intercept = ȳ - slope·x̄, r² = Sxy²/(Sxx·Syy), each rounded once.
+  it("LINEST's slope, constant and r² for x 1000.0001 … 1000.0005 are the exact values", () => {
+    const x = column([1000.0001, 1000.0002, 1000.0003, 1000.0004, 1000.0005]);
+    const y = column([2001, 2003, 2002, 2005, 2004]);
+    const table = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs},TRUE,TRUE)`);
+    assertTableClose([table[0] ?? [], [table[2]?.[0] ?? ""]], [[7999.999998824933, -7997999.398824932], [0.6399999999272404]], "x 1000.0001 … 1000.0005");
+  });
+});
 
 describe("with array expressions", () => {
   it("Microsoft's Example 2: the line's value in month 9 as SUM(LINEST(…)*{9,1})", () => {
@@ -263,6 +274,33 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
       const table = spilledBeside([y, x, newX], ([ys, xs, news]) => `=TREND(${ys},${xs},${news},${constant})`).map((row) => row[0]);
       const one = newX.map((_, index) => spilledBeside([y, x, newX], ([ys, xs]) => `=TREND(${ys},${xs},${indexToColumn(4)}${index + 1},${constant})`)[0]?.[0]);
       assert.deepEqual(table, one, `seed ${baseSeed}: ${JSON.stringify([y, x, newX, constant])}`);
+    });
+  });
+
+  it("LINEST over one x far from 0 answers SLOPE's, INTERCEPT's and RSQ's values for the same data", () => {
+    const random = seededRandom(baseSeed + 3);
+    Array.from({ length: 24 }).forEach(() => {
+      const count = 3 + Math.floor(random() * 10);
+      const spread = 10 ** Math.floor(random() * 7 - 4);
+      const xCenter = pick(random, [0, 1, 1e3, 1e6]) * spread * pick(random, [1, -1]);
+      const yCenter = pick(random, [0, 10, 2000, 1e6]);
+      const x = column(Array.from({ length: count }, () => xCenter + spread * (random() - 0.5)));
+      const y = column(Array.from({ length: count }, () => yCenter + random() * 10));
+      const label = `seed ${baseSeed}: ${JSON.stringify([y, x])}`;
+      const [[slope, intercept] = [], , [rSquared] = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs},TRUE,TRUE)`);
+      const [[bySlope], [byIntercept], [byRsq]] = ["SLOPE", "INTERCEPT", "RSQ"].map(
+        (fn) => spilledBeside([y, x], ([ys, xs]) => `=${fn}(${ys},${xs})`)[0] ?? [],
+      );
+      assert.ok(
+        Math.abs(Number(slope) - Number(bySlope)) <= RELATIVE_TOLERANCE * Math.abs(Number(bySlope)),
+        `${label}: slope ${String(slope)} against ${String(bySlope)}`,
+      );
+      const interceptScale = Math.max(Math.abs(Number(byIntercept)), Math.abs(Number(bySlope) * xCenter));
+      assert.ok(
+        Math.abs(Number(intercept) - Number(byIntercept)) <= RELATIVE_TOLERANCE * interceptScale,
+        `${label}: intercept ${String(intercept)} against ${String(byIntercept)}`,
+      );
+      assert.ok(Math.abs(Number(rSquared) - Number(byRsq)) <= RELATIVE_TOLERANCE, `${label}: r² ${String(rSquared)} against ${String(byRsq)}`);
     });
   });
 
