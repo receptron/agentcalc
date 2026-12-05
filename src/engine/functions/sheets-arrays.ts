@@ -17,14 +17,15 @@ const MAX_ARGS = 255;
 // SORTN's sort_column / is_ascending pairs start after range, n and display_ties_mode.
 const FIRST_SORT_COLUMN = 3;
 
-const isTableArgument = (arg: string): boolean => answersTable(arg) || isSoleRangeReference(arg);
+// Any reference is a sort range, a single cell too: only a plain number names a column.
+const isSortRange = (arg: string): boolean => answersTable(arg) || isSoleReference(arg);
 const widthOf = (table: CellArray): number => table.reduce((widest, row) => Math.max(widest, row.length), 0);
 
 /** One SORTN key: a column index in the range, or a column as tall as it; anything else is #VALUE!. */
 function sortnKey(args: string[], context: FunctionContext, index: number, rows: CellArray): Read<SortnKey> {
   const ascending = booleanArg(args, context, index + 1, true);
   if (isSpreadsheetErrorValue(ascending)) return ascending;
-  if (isTableArgument(requiredArg(context, args, index).trim())) {
+  if (isSortRange(requiredArg(context, args, index).trim())) {
     const column = tableArg(args, context, index);
     return widthOf(column) === 1 && column.length === rows.length ? { values: column.map((row) => row[0] ?? ""), ascending } : VALUE_ERROR;
   }

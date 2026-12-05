@@ -54,9 +54,14 @@ describe("SORTN", () => {
       ["=SORTN(A1:C5, 1, 0, 0, TRUE)", "#VALUE!"],
       ["=SORTN(A1:C5, 1, 0, B1:B3, TRUE)", "#VALUE!"],
       ["=SORTN(A1:C5, 1, 0, B1:C5, TRUE)", "#VALUE!"],
+      ["=SORTN(A1:C5, 1, 0, B1, TRUE)", "#VALUE!"],
       ["=SORTN(A1:C5, NA())", "#N/A"],
       ['=SORTN(A1:C5, 1, 0, 2, "x")', "#VALUE!"],
     ].forEach(([formula, expected]) => assert.equal(valueBelow(STUDENTS, formula ?? ""), expected, formula));
+  });
+
+  it("reads a single cell as a sort range, not as the column number it holds", () => {
+    assert.deepEqual(spilledBeside("=SORTN(A1:C1, 1, 0, B1, TRUE)", [["x", 2, 3]]), [["x", 2, 3]]);
   });
 
   it("sorts ascending when is_ascending is left out, and errors after every value", () => {
