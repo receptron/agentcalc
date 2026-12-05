@@ -38,11 +38,13 @@ function decimalParts(value: number, places: number): [string, string | undefine
 }
 
 /** DOLLAR: FIXED with commas and a dollar sign, a negative amount in parentheses. The currency
- *  format picks its negative section by the sign before rounding, so -0.001 is ($0.00). */
+ *  format picks its negative section by the sign before rounding, so -0.001 is ($0.00); negative
+ *  decimals round the number before it is formatted, so there the rounded sign counts (-4 to -1 is $0). */
 export function dollarText(number: number, decimals: number): string | SpreadsheetError {
   const amount = fixedText(Math.abs(number), decimals, false);
   if (typeof amount !== "string") return amount;
-  return number < 0 ? `($${amount})` : `$${amount}`;
+  const formatted = Math.trunc(decimals) < 0 ? roundTo(number, Math.trunc(decimals)) : number;
+  return formatted < 0 ? `($${amount})` : `$${amount}`;
 }
 
 // What may stand between the separators: digits, a sign and an exponent, never another separator.
