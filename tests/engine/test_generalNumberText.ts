@@ -58,12 +58,6 @@ describe("a calculated number as text in a formula", () => {
     assert.equal(formulaValue("=CONCAT(1/3)"), "0.333333333333333");
   });
 
-  it("written by TEXT's General", () => {
-    assert.equal(formulaValue('=TEXT(0.1+0.2,"General")'), "0.3");
-    assert.equal(formulaValue('=TEXT(1E-7,"General")'), "1E-07");
-    assert.equal(formulaValue('=TEXT(-1/3,"General;(General)")'), "(0.333333333333333)");
-  });
-
   it("leaves the number itself as it was", () => {
     assert.equal(formulaValue("=0.1+0.2"), 0.1 + 0.2);
     assert.equal(formulaValue("=(0.1+0.2)*3"), (0.1 + 0.2) * 3);

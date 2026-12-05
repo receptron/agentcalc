@@ -4,7 +4,7 @@
 
 import { numberArgument, functionRegistry, answersTable, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { annuityAnswer, paymentTiming, periodInRange } from "../annuityChecks";
-import { toScalarNumber } from "../numericCoercion";
+import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isFormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { computeFv, computePmt, computeIpmt, computePpmt, computePv, computeNper, computeRate, computeNpv, computeIrr } from "../financial-math";
@@ -16,7 +16,9 @@ import { computeFv, computePmt, computeIpmt, computePpmt, computePv, computeNper
 const readNumericArgs = (args: string[], context: FunctionContext, requiredCount: number, optionalDefaults: number[]): number[] | SpreadsheetError => {
   // A required argument missing altogether still fails (requiredArg); one written empty is 0.
   const readAt = (index: number, fallback: number) =>
-    index < args.length && (args[index]?.trim() ?? "") === "" ? fallback : toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
+    index < args.length && (args[index]?.trim() ?? "") === ""
+      ? fallback
+      : toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
   const required = Array.from({ length: requiredCount }, (_, index) => readAt(index, 0));
   const optional = optionalDefaults.map((fallback, offset) => (args.length > requiredCount + offset ? readAt(requiredCount + offset, fallback) : fallback));
   const values = [...required, ...optional];
@@ -163,7 +165,7 @@ function directCashFlow(arg: string, context: FunctionContext): number[] {
 }
 
 const npvHandler: FunctionHandler = (args, context) => {
-  const rate = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)));
+  const rate = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
   if (isSpreadsheetErrorValue(rate)) return rate;
   return annuityAnswer(computeNpv(rate, collectCashFlows(args.slice(1), context)), rate);
 };

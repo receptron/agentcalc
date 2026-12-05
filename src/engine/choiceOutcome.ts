@@ -39,7 +39,9 @@ export function ifsOutcome(args: string[], read: ReadArgument, at = 0): Outcome 
 
 /** CHOOSE: the value its index picks; outside the list #VALUE!. */
 export function chooseOutcome(args: string[], read: ReadArgument): Outcome {
-  const index = toScalarNumber(read(0));
+  // The sheet's day/month order is not threaded here: a date text's serial is past any list whichever
+  // way it is read, apart from dates in the first days of 1900.
+  const index = toScalarNumber(read(0), false);
   if (isSpreadsheetErrorValue(index)) return { value: index };
   const position = chosenPosition(index, args.length - 1);
   return isSpreadsheetErrorValue(position) ? { value: position } : { at: position + 1 };

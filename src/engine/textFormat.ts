@@ -20,7 +20,7 @@ import {
   splitTextSection,
 } from "./formatSections";
 import { readNumberLayout, writeNumberLayout } from "./numberLayout";
-import { generalNumberText } from "./generalNumberText";
+import { generalDisplayText } from "./generalDisplayText";
 import { readFractionLayout, writeFraction } from "./fractionLayout";
 
 const GENERAL_WORD = new RegExp(GENERAL, "i");
@@ -35,10 +35,10 @@ const writtenNumber = (masked: string, magnitude: number): string | null => {
   return fraction ? writeFraction(fraction, magnitude) : null;
 };
 
-/** A section holding `General`: the number as General writes it, in the section's text. */
+/** A section holding `General`: the number as the General display writes it, in the section's text. */
 const generalSection = (masked: string, section: ChosenSection): string => {
   const sign = section.showsSign && section.value < 0 ? "-" : "";
-  return masked.replace(GENERAL_WORD, `${sign}${generalNumberText(Math.abs(section.value))}`);
+  return masked.replace(GENERAL_WORD, `${sign}${generalDisplayText(Math.abs(section.value))}`);
 };
 
 /**
