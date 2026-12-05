@@ -4,14 +4,14 @@
  */
 
 import { flagArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { toScalarNumber } from "../numericCoercion";
+import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { type SpreadsheetError } from "../spreadsheet-errors";
 
 type Result = number | SpreadsheetError;
 
 /** The argument at `index` as a number, or the error it evaluated to. */
 export const numberArg = (args: string[], context: FunctionContext, index: number): Result =>
-  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
+  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
 
 /** The argument at `index` read as Excel's truthiness, or the error it evaluated to: coerced
  *  first, an error cell would read as TRUE and the formula answer as if it were fine. */
