@@ -10,6 +10,7 @@ import type { CellValue, FormulaValue } from "./types";
 import { dayFirst, holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
+import type { ExactMatchIndex } from "./exactMatchIndex";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
@@ -22,6 +23,12 @@ export type { CellValue };
 export type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
 export type RawRangeGetter = (range: string) => CellValue[];
+
+/** A range of stored values only: its cells in reading order, and their exact-match index. */
+export interface ValueOnlyRange {
+  values: readonly CellValue[];
+  index: () => ExactMatchIndex;
+}
 
 export interface FunctionContext {
   /** The registry name the formula invoked, so a handler can report a failure
@@ -38,6 +45,10 @@ export interface FunctionContext {
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
   /** A reference's cells row by row, a blank one as "", or the table a call answers. */
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
+  /** A reference whose every cell holds a stored text or number (no formula, no blank), read as
+   *  `getRangeValuesRaw` reads it, with an index for exact matches; null for any other argument.
+   *  Nothing in a calculation changes such cells, so the reading is made once. */
+  valueOnlyRange?: ((range: string) => ValueOnlyRange | null) | undefined;
   /** Whether a referenced cell holds nothing; a formula cell never does (TRIMRANGE). */
   isCellEmpty?: ((ref: string) => boolean) | undefined;
   /** Whether an argument is nothing but a reference to a blank cell, which evaluating reads as 0. */

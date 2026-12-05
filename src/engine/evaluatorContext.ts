@@ -1,7 +1,7 @@
 // What a formula is evaluated against: reading cells and ranges, evaluating a nested formula, and
 // where the formula is.
 
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates, ValueOnlyRange } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
 
 /**
@@ -17,6 +17,8 @@ export interface EvaluatorContext {
   /** A formula's value, a table included; see FunctionContext. */
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
+  /** A range of stored values only, with its index; see FunctionContext. */
+  valueOnlyRange?: ((range: string) => ValueOnlyRange | null) | undefined;
   /** Reading order for an ambiguous slash date; see engine/date-locale.ts. */
   preferDDMMYYYY?: boolean | undefined;
   /** Whether the referenced cell holds nothing. `getCellValue` reads such a cell as 0, which

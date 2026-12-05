@@ -14,6 +14,8 @@ import { answersTable, type CellCoordinates } from "./registry";
 import { invalidRefError } from "./formulaError";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { OpenSheet, ResolvedSheetRef } from "./openSheetTypes";
+import type { ValueOnlyRange } from "./registry";
+import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
 
 /** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`). */
 export interface RangeReadOptions {
@@ -41,6 +43,19 @@ function rowsOfCells(coords: readonly CellCoordinates[], values: readonly CellVa
 }
 
 export const isFormulaSource = (cell: unknown): boolean => isRecord(cell) && typeof cell["v"] === "string" && cell["v"].startsWith("=");
+
+/** A cell as written that no calculation can change: something other than a formula, and not
+ *  blank, so no table can spill into it either. */
+export const isStoredValueSource = (cell: unknown): boolean =>
+  cell !== undefined && !isEmptyCell(cell) && !isFormulaSource(cell) && !(typeof cell === "string" && cell.startsWith("="));
+
+/** A range read once for `valueOnlyRange`: the far corner a spill would have to reach, and its
+ *  cells (undefined until first read, null when they are not all stored texts and numbers). */
+interface ValueOnlyEntry {
+  corner: CellCoordinates;
+  cells: (string | number)[] | null | undefined;
+  index?: ExactMatchIndex;
+}
 
 /** What reading a range needs from the sheet being calculated. */
 export interface RangeReadingSources {
@@ -141,5 +156,41 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }:
     return rowsOfCells(coords, collectRangeValues(range, { numericOnly: false, keepBlanks: true }));
   };
 
-  return { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid };
+  // A range's cells as written are fixed for the calculation, so whether they are all stored values
+  // is decided once per reference text. Their values are read once no table could still spill into
+  // the range, which is when the scan's own spill check would calculate nothing.
+  const valueOnlyEntries = new Map<string, ValueOnlyEntry | null>();
+
+  const valueOnlyEntryOf = (range: string, resolved: ResolvedSheetRef): ValueOnlyEntry | null => {
+    const coords = expandRangeOrCell(resolved.ref);
+    const sourceRows = sourceSheetOf(range);
+    if (!coords || !sourceRows) return null;
+    const inGrid = ({ row, col }: CellCoordinates): boolean => col < (resolved.sheetData[row]?.length ?? 0);
+    if (!coords.every((coord) => inGrid(coord) && isStoredValueSource(sourceRows[coord.row]?.[coord.col]))) return null;
+    const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
+    return { corner, cells: undefined };
+  };
+
+  const readStoredCells = (resolved: ResolvedSheetRef): (string | number)[] | null => {
+    const values = (expandRangeOrCell(resolved.ref) ?? []).map(({ row, col }) => {
+      const gridRow = resolved.sheetData[row];
+      return resolved.read(gridRow?.[col], gridRow ? { cells: gridRow, row, col } : undefined);
+    });
+    return values.every(isIndexableCell) ? values : null;
+  };
+
+  const valueOnlyRange = (range: string): ValueOnlyRange | null => {
+    if (!isSoleReference(range) || answersTable(range)) return null;
+    const resolved = resolveSheetData(range);
+    if (!resolved) return null;
+    if (!valueOnlyEntries.has(range)) valueOnlyEntries.set(range, valueOnlyEntryOf(range, resolved));
+    const entry = valueOnlyEntries.get(range);
+    if (!entry || resolved.sheet.spillsPendingReaching(entry.corner.row, entry.corner.col)) return null;
+    if (entry.cells === undefined) entry.cells = readStoredCells(resolved);
+    const cells = entry.cells;
+    if (cells === null) return null;
+    return { values: cells, index: () => (entry.index ??= exactMatchIndex(cells)) };
+  };
+
+  return { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange };
 }
