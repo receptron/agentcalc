@@ -25,7 +25,7 @@ import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { finiteAnswer } from "./finiteAnswer";
 import { arrayOperands, type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
-import { numberFromText } from "./numericCoercion";
+import { dayFirst, numberFromText } from "./numericCoercion";
 import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
 import { isEscapedAt } from "./escapes";
 import { withBlankSides } from "./blankOperands";
@@ -174,7 +174,7 @@ function valueCaught(text: string, context: EvaluatorContext): CellValue {
 function failureAt(expr: string, at: number, failure: FormulaError, context: EvaluatorContext): FormulaError {
   const answered = errorAnsweredAt(expr, at, failure.display, {
     evaluate: (operand) => valueCaught(operand, context),
-    isNumberText: (text) => numberFromText(text, context.preferDDMMYYYY) !== null,
+    isNumberText: (text) => numberFromText(text, dayFirst(context)) !== null,
   });
   return answered === failure.display ? failure : propagatedError(answered);
 }
@@ -589,7 +589,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   if (firstErroredRef) throw failureAt(expressionWithRefs, firstErroredRef.start, propagatedError(firstErroredRef.code), context);
 
   // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!.
-  const readNumber = (text: string): number | null => numberFromText(text, context.preferDDMMYYYY);
+  const readNumber = (text: string): number | null => numberFromText(text, dayFirst(context));
   const numericText = textOperandsAsNumbers(expr, readNumber);
   if (isSpreadsheetErrorValue(numericText)) throw failureAt(expr, nonNumericTextAt(expr, readNumber), propagatedError(numericText.code), context);
   expr = numericText;

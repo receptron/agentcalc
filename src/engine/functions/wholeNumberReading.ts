@@ -9,16 +9,16 @@ import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../
 import { numberFromText } from "../numericCoercion";
 
 /** A number as itself, numeric or date text as its number, an error as itself; a logical value or other text is #VALUE!. */
-export const wholeNumberReading = (value: CellValue): number | SpreadsheetError => {
+export const wholeNumberReading = (value: CellValue, preferDDMMYYYY: boolean): number | SpreadsheetError => {
   if (isSpreadsheetErrorValue(value)) return value;
   if (typeof value === "number") return value;
-  if (typeof value === "string") return numberFromText(value) ?? VALUE_ERROR;
+  if (typeof value === "string") return numberFromText(value, preferDDMMYYYY) ?? VALUE_ERROR;
   return VALUE_ERROR;
 };
 
 /** The numbers read in argument order, or the first error; nothing read at all is #VALUE!. */
-export const wholeNumbersOrError = (values: readonly CellValue[]): number[] | SpreadsheetError => {
+export const wholeNumbersOrError = (values: readonly CellValue[], preferDDMMYYYY: boolean): number[] | SpreadsheetError => {
   if (values.length === 0) return VALUE_ERROR;
-  const read = values.map(wholeNumberReading);
+  const read = values.map((value) => wholeNumberReading(value, preferDDMMYYYY));
   return read.find(isSpreadsheetErrorValue) ?? read.filter((value): value is number => typeof value === "number");
 };

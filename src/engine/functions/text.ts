@@ -8,7 +8,7 @@ import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
 import { renderTextSection, splitFormatSections, splitTextSection } from "../formatSections";
 import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
-import { numberFromText, parseNumericString } from "../numericCoercion";
+import { dayFirst, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "./text-characters-math";
 import { dateSerialFromText } from "../dateText";
 import { dateTimeValueOf, readingNow } from "../timeText";
@@ -282,7 +282,7 @@ const valueHandler: FunctionHandler = (args, context) => {
   const number = parseValueText(text);
   // Then a date (`2024-01-10`), and last a time, perhaps after a date (`16:48:00`, `2020-01-02 12:00`).
   if (!isSpreadsheetErrorValue(number)) return number;
-  return numberFromText(text, context.preferDDMMYYYY) ?? dateTimeValueOf(text, readingNow(context.preferDDMMYYYY)) ?? number;
+  return numberFromText(text, dayFirst(context)) ?? dateTimeValueOf(text, readingNow(context.preferDDMMYYYY)) ?? number;
 };
 
 const exactHandler: FunctionHandler = (args, context) => {

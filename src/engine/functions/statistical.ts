@@ -18,7 +18,7 @@ import {
 import { computeAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { isRangeNumber, toScalarNumber } from "../numericCoercion";
+import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 import { chosenOf } from "./chosenArgument";
@@ -87,7 +87,7 @@ export type RangeValueTest = (value: CellValue) => boolean;
 export const collectNumbersOrError = (args: string[], context: FunctionContext, keeps: RangeValueTest = isRangeNumber): number[] | SpreadsheetError => {
   const areas = args.flatMap(unionAreas);
   if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(areas, context);
-  const read = collectArgumentValues(areas, context, context.getRangeValuesKeepingBlanks).flatMap(aggregateNumber(keeps));
+  const read = collectArgumentValues(areas, context, context.getRangeValuesKeepingBlanks).flatMap(aggregateNumber(keeps, dayFirst(context)));
   return read.find(isSpreadsheetErrorValue) ?? read.filter((value): value is number => typeof value === "number");
 };
 
@@ -98,10 +98,10 @@ const unionAreas = (arg: string): string[] => (isUnion(arg.trim()) ? (unionPiece
  *  Excel reads it there — a logical value as 1 or 0, numeric text as its number, other text as
  *  #VALUE! — while a range's text, logical values and blanks are skipped. */
 const aggregateNumber =
-  (keeps: RangeValueTest) =>
+  (keeps: RangeValueTest, preferDDMMYYYY: boolean) =>
   ({ value, isScalar }: ArgumentValue): (number | SpreadsheetError)[] => {
     if (isSpreadsheetErrorValue(value)) return [value];
-    if (isScalar) return [toScalarNumber(value)];
+    if (isScalar) return [toScalarNumber(value, preferDDMMYYYY)];
     return keeps(value) ? [toNumber(value)] : [];
   };
 
@@ -114,7 +114,7 @@ function numbersOrErrorWithoutBlankRead(args: string[], context: FunctionContext
     .map((arg): { error?: SpreadsheetError; numbers: number[] } => {
       if (isReference(arg))
         return { error: context.getRangeValuesRaw?.(arg).find(isSpreadsheetErrorValue), numbers: context.getRangeValues(arg).map(toNumber) };
-      const number = toScalarNumber(context.evaluateFormula(arg));
+      const number = toScalarNumber(context.evaluateFormula(arg), dayFirst(context));
       return typeof number === "number" ? { numbers: [number] } : { error: number, numbers: [] };
     });
   return perArgument.find(({ error }) => error)?.error ?? perArgument.flatMap(({ numbers }) => numbers);
@@ -130,7 +130,7 @@ export const overWholeNumbers =
   (args, context) => {
     const areas = args.flatMap(unionAreas).filter((arg) => arg.trim() !== "" && context.isBlankReference?.(arg.trim()) !== true);
     const values = collectArgumentValues(areas, context, rawRangeReader(context)).map(({ value }) => value);
-    const numbers = wholeNumbersOrError(values);
+    const numbers = wholeNumbersOrError(values, dayFirst(context));
     return Array.isArray(numbers) ? rule(numbers) : numbers;
   };
 
@@ -162,9 +162,13 @@ const minHandler = overNumbers((values) => (values.length > 0 ? values.reduce((l
 // the other aggregates share: `toNumber("text")` is 0, which made COUNT("text")
 // answer 1 where Excel answers 0 (Codex review). A range cell reached the list
 // only by being numeric already; a scalar has to be asked.
-const countsAsNumber = ({ value, isScalar }: ArgumentValue): boolean => !isScalar || typeof toScalarNumber(value) === "number";
+const countsAsNumber =
+  (preferDDMMYYYY: boolean) =>
+  ({ value, isScalar }: ArgumentValue): boolean =>
+    !isScalar || typeof toScalarNumber(value, preferDDMMYYYY) === "number";
 
-const countHandler: FunctionHandler = (args, context) => collectArgumentValues(args, context, context.getRangeValues).filter(countsAsNumber).length;
+const countHandler: FunctionHandler = (args, context) =>
+  collectArgumentValues(args, context, context.getRangeValues).filter(countsAsNumber(dayFirst(context))).length;
 
 const medianHandler = overNumbers(computeMedian);
 

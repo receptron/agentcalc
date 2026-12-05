@@ -69,19 +69,22 @@ export function holdsNumber(value: CellValue): boolean {
  * Excel's scalar rules: a boolean is 1 / 0 and genuinely non-numeric text is
  * `#VALUE!` rather than a silent 0 — including text that only starts with a number.
  */
-export function toScalarNumber(value: CellValue): number | SpreadsheetError {
+export function toScalarNumber(value: CellValue, preferDDMMYYYY: boolean): number | SpreadsheetError {
   if (typeof value === "number") return value;
   if (typeof value === "boolean") return value ? 1 : 0;
   if (typeof value !== "string") return value;
-  return numberFromText(value) ?? VALUE_ERROR;
+  return numberFromText(value, preferDDMMYYYY) ?? VALUE_ERROR;
 }
+
+/** Whether dates are read day first, from a context that may leave it unsaid. */
+export const dayFirst = (reading: { preferDDMMYYYY?: boolean }): boolean => reading.preferDDMMYYYY === true;
 
 /**
  * The number text stands for where a number is needed, as Excel reads it: a number, spaces around
  * it allowed, or a date with nothing around it (`--"2020-01-01"` is 43831, `SIGN(" 2024-01-10 ")`
  * #VALUE!); null for any other text.
  */
-export function numberFromText(text: string, preferDDMMYYYY = false): number | null {
+export function numberFromText(text: string, preferDDMMYYYY: boolean): number | null {
   return parseNumericString(text) ?? (text === text.trim() ? parseDate(text, preferDDMMYYYY) : null);
 }
 

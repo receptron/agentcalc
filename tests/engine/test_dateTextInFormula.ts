@@ -56,6 +56,21 @@ describe("a date written as text in a formula answers as Excel recorded", () => 
     ]));
 });
 
+describe("a sheet that reads dates day first", () => {
+  const dayFirstAnswer = (formula: string): CellValue =>
+    cellAt(new SpreadsheetEngine({ preferDDMMYYYY: true }).calculate({ name: "S", data: [[{ v: formula }]] }).data, 0, 0);
+  const SERIAL_2024_05_01 = 45413;
+  const SERIAL_2024_03_01 = 45352;
+
+  it("reads date text in that order wherever a number is needed", () => {
+    assert.equal(dayFirstAnswer('=ABS("1/5/2024")'), SERIAL_2024_05_01);
+    assert.equal(dayFirstAnswer('="1/5/2024"+0'), SERIAL_2024_05_01);
+    assert.equal(dayFirstAnswer('=ISEVEN("1/5/2024")'), false);
+    assert.equal(dayFirstAnswer(`=GCD("1/3/2024",${SERIAL_2024_03_01})`), SERIAL_2024_03_01);
+    assert.equal(dayFirstAnswer('=SUM("1/5/2024",0)'), SERIAL_2024_05_01);
+  });
+});
+
 describe("a date in quotes looked up among date cells", () => {
   it("is text, so it finds no date, as in Excel; DATEVALUE finds it (shown in the date's format)", () => {
     assert.equal(beside("6/1/2024", '=HLOOKUP("6/1/2024",A1:A1,1,FALSE)')[1], "#N/A");
@@ -65,17 +80,17 @@ describe("a date in quotes looked up among date cells", () => {
 
 describe("numberFromText", () => {
   it("reads a number, spaces around it allowed, and a date with nothing around it", () => {
-    assert.equal(numberFromText("12"), 12);
-    assert.equal(numberFromText(" 10 "), 10);
-    assert.equal(numberFromText("25%"), 0.25);
-    assert.equal(numberFromText("2024-01-10"), SERIAL_2024_01_10);
-    assert.equal(numberFromText("1/2/2024"), numberFromText("2024-01-02"));
-    assert.equal(numberFromText("1/2/2024", true), numberFromText("2024-02-01"));
+    assert.equal(numberFromText("12", false), 12);
+    assert.equal(numberFromText(" 10 ", false), 10);
+    assert.equal(numberFromText("25%", false), 0.25);
+    assert.equal(numberFromText("2024-01-10", false), SERIAL_2024_01_10);
+    assert.equal(numberFromText("1/2/2024", false), numberFromText("2024-01-02", false));
+    assert.equal(numberFromText("1/2/2024", true), numberFromText("2024-02-01", false));
   });
 
   it("is null for other text, a date with spaces around it, and empty text", () => {
     ["", " ", "abc", " 2024-01-10 ", "2024-01-10 ", "2024-13-40", "12abc", "Tokyo, Japan"].forEach((text) =>
-      assert.equal(numberFromText(text), null, JSON.stringify(text)),
+      assert.equal(numberFromText(text, false), null, JSON.stringify(text)),
     );
   });
 });

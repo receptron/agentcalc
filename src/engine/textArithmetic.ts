@@ -5,7 +5,6 @@
  * #DIV/0!. Text beside `&` or a comparison is left alone: joining and comparing take text.
  */
 
-import { numberFromText } from "./numericCoercion";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const ARITHMETIC_OPERATORS = "+-*/^";
@@ -65,14 +64,14 @@ function arithmeticLiterals(expr: string, readNumber: TextNumberReader): Arithme
 }
 
 /** Where the first literal beside an arithmetic operator that is not a number starts, or -1. */
-export const nonNumericTextAt = (expr: string, readNumber: TextNumberReader = numberFromText): number =>
+export const nonNumericTextAt = (expr: string, readNumber: TextNumberReader): number =>
   arithmeticLiterals(expr, readNumber).find(({ number }) => number === null)?.start ?? -1;
 
 /**
  * `expr` with each literal that stands beside an arithmetic operator replaced by its number, or
  * #VALUE! when one of them is not a number. Every other literal is kept as written.
  */
-export function textOperandsAsNumbers(expr: string, readNumber: TextNumberReader = numberFromText): string | SpreadsheetError {
+export function textOperandsAsNumbers(expr: string, readNumber: TextNumberReader): string | SpreadsheetError {
   const literals = arithmeticLiterals(expr, readNumber);
   if (literals.some(({ number }) => number === null)) return VALUE_ERROR;
   const pieces = literals.reduce<{ text: string[]; at: number }>(
