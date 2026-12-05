@@ -49,6 +49,7 @@ import "./lookup";
 import "./reference-calls";
 import "./address";
 import "./array-functions";
+import "./sheets-arrays";
 import "./group-by";
 import "./query";
 import "./matrix";
