@@ -92,36 +92,36 @@ describe("GCD, LCM and MULTINOMIAL read an array as Excel does", () => {
 
 describe("wholeNumberReading", () => {
   it("keeps a number and reads numeric text as its number", () => {
-    assert.equal(wholeNumberReading(12), 12);
-    assert.equal(wholeNumberReading(0), 0);
-    assert.equal(wholeNumberReading(-3.5), -3.5);
-    assert.equal(wholeNumberReading("8"), 8);
-    assert.equal(wholeNumberReading(" 10 "), 10);
-    assert.equal(wholeNumberReading("1,200"), 1200);
-    assert.equal(wholeNumberReading("25%"), 0.25);
+    assert.equal(wholeNumberReading(12, false), 12);
+    assert.equal(wholeNumberReading(0, false), 0);
+    assert.equal(wholeNumberReading(-3.5, false), -3.5);
+    assert.equal(wholeNumberReading("8", false), 8);
+    assert.equal(wholeNumberReading(" 10 ", false), 10);
+    assert.equal(wholeNumberReading("1,200", false), 1200);
+    assert.equal(wholeNumberReading("25%", false), 0.25);
   });
 
   it("answers an error as itself", () => {
-    assert.equal(wholeNumberReading(NA_ERROR), NA_ERROR);
-    assert.equal(wholeNumberReading(DIV_ZERO_ERROR), DIV_ZERO_ERROR);
+    assert.equal(wholeNumberReading(NA_ERROR, false), NA_ERROR);
+    assert.equal(wholeNumberReading(DIV_ZERO_ERROR, false), DIV_ZERO_ERROR);
   });
 
   it("answers #VALUE! for a logical value, empty text and other text", () => {
-    [true, false, "", " ", "eight", "@", "12abc"].forEach((value) => assert.equal(wholeNumberReading(value), VALUE_ERROR, JSON.stringify(value)));
+    [true, false, "", " ", "eight", "@", "12abc"].forEach((value) => assert.equal(wholeNumberReading(value, false), VALUE_ERROR, JSON.stringify(value)));
   });
 });
 
 describe("wholeNumbersOrError", () => {
   it("answers the numbers in order", () => {
-    assert.deepEqual(wholeNumbersOrError([4, "8", 12]), [4, 8, 12]);
+    assert.deepEqual(wholeNumbersOrError([4, "8", 12], false), [4, 8, 12]);
   });
 
   it("answers the first error or #VALUE! in order", () => {
-    assert.equal(wholeNumbersOrError([4, NA_ERROR, "x"]), NA_ERROR);
-    assert.equal(wholeNumbersOrError([4, true, NA_ERROR]), VALUE_ERROR);
+    assert.equal(wholeNumbersOrError([4, NA_ERROR, "x"], false), NA_ERROR);
+    assert.equal(wholeNumbersOrError([4, true, NA_ERROR], false), VALUE_ERROR);
   });
 
   it("answers #VALUE! for nothing at all", () => {
-    assert.equal(wholeNumbersOrError([]), VALUE_ERROR);
+    assert.equal(wholeNumbersOrError([], false), VALUE_ERROR);
   });
 });

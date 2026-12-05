@@ -17,7 +17,7 @@ import {
   safeSqrt,
   logWithBase,
 } from "../math-ops";
-import { toScalarNumber } from "../numericCoercion";
+import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 
 /** A handler over every argument read as a number. */
@@ -37,7 +37,7 @@ const floorHandler = overNumbers(([number = 0, significance = 0]) => floorToSign
 const ceilingHandler = overNumbers(([number = 0, significance = 0]) => ceilingToSignificance(number, significance));
 
 const absHandler: FunctionHandler = (args, context) => {
-  const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)));
+  const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
   return isSpreadsheetErrorValue(number) ? number : Math.abs(number);
 };
 
@@ -52,7 +52,7 @@ const intHandler = overNumbers(([number = 0]) => Math.floor(number));
 const truncHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(number, digits));
 
 const signHandler: FunctionHandler = (args, context) => {
-  const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)));
+  const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
   return isSpreadsheetErrorValue(number) ? number : Math.sign(number);
 };
 

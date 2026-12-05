@@ -5,11 +5,15 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { textOperandsAsNumbers } from "../../src/engine/textArithmetic.ts";
+import { textOperandsAsNumbers as readingOperands } from "../../src/engine/textArithmetic.ts";
+import { numberFromText } from "../../src/engine/numericCoercion.ts";
 import { VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { SpreadsheetCell } from "../../src/engine/types.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import { valuesBesideCells } from "./formulaColumns.ts";
+
+const monthFirst = (text: string): number | null => numberFromText(text, false);
+const textOperandsAsNumbers = (expr: string): string | typeof VALUE_ERROR => readingOperands(expr, monthFirst);
 
 describe("textOperandsAsNumbers", () => {
   it("reads text beside an arithmetic operator as its number", () => {

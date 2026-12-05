@@ -32,17 +32,48 @@ export function leadingCall(body: string): string | null {
   return name === undefined ? null : name.toUpperCase();
 }
 
-/** Whether the formula (with its leading `=`), written on `sheet`, shows a date: it starts with a
- *  date function, or its first reference is a date — by its format, or by its own formula. */
-export function formulaShowsDate(formula: string, sheet: string, source: DateSource, seen: ReadonlySet<string> = new Set()): boolean {
-  const body = withUppercaseReferences(formula.replace(/^=/, ""));
-  const called = leadingCall(body);
-  if (called !== null && DATE_FUNCTIONS.has(called)) return true;
+/** Decides whether a formula (with its leading `=`), written on a sheet, shows a date. */
+export type DateDecision = (formula: string, sheet: string) => boolean;
+
+/** The cell a formula's first reference names, with the key it is remembered by, or null. */
+function firstReferenced(body: string, sheet: string, source: DateSource): { cell: DateCell; key: string } | null {
   const first = findCellRefs(body)[0]?.ref;
   const cell = first === undefined ? null : source(first, sheet);
-  if (cell === null || first === undefined) return false;
-  if (isDateFormat(cell.format)) return true;
-  const key = `${cell.sheet}!${first.replace(/^.*!/, "").replace(/\$/g, "").toUpperCase()}`;
-  if (cell.formula === null || seen.has(key)) return false;
-  return formulaShowsDate(cell.formula, cell.sheet, source, new Set([...seen, key]));
+  if (cell === null || first === undefined) return null;
+  return { cell, key: `${cell.sheet}!${first.replace(/^.*!/, "").replace(/\$/g, "").toUpperCase()}` };
+}
+
+/**
+ * Decides, over one unchanging `source`, whether a formula shows a date: it starts with a date
+ * function, or its first reference is a date — by its format, or by its own formula, followed
+ * until a cell repeats. Whether a referenced cell leads to a date depends on that cell alone, so
+ * each is decided once: a running total down a column would otherwise walk the column per row.
+ */
+export function dateDecision(source: DateSource): DateDecision {
+  const decided = new Map<string, boolean>();
+  const following = new Set<string>();
+  const cellShowsDate = (cell: DateCell, key: string): boolean => {
+    if (isDateFormat(cell.format)) return true;
+    if (cell.formula === null || following.has(key)) return false;
+    const known = decided.get(key);
+    if (known !== undefined) return known;
+    following.add(key);
+    const answer = decide(cell.formula, cell.sheet);
+    following.delete(key);
+    decided.set(key, answer);
+    return answer;
+  };
+  const decide: DateDecision = (formula, sheet) => {
+    const body = withUppercaseReferences(formula.replace(/^=/, ""));
+    const called = leadingCall(body);
+    if (called !== null && DATE_FUNCTIONS.has(called)) return true;
+    const referenced = firstReferenced(body, sheet, source);
+    return referenced !== null && cellShowsDate(referenced.cell, referenced.key);
+  };
+  return decide;
+}
+
+/** Whether the formula (with its leading `=`), written on `sheet`, shows a date; see `dateDecision`. */
+export function formulaShowsDate(formula: string, sheet: string, source: DateSource): boolean {
+  return dateDecision(source)(formula, sheet);
 }

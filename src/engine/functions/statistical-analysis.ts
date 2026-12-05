@@ -24,7 +24,7 @@ import {
   type RangeCondition,
 } from "./analysis-math";
 import { computeAverage } from "./statistical-math";
-import { isRangeNumber, toScalarNumber } from "../numericCoercion";
+import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
@@ -32,7 +32,7 @@ const MAX_AGGREGATE_ARGS = 255;
 
 /** A scalar argument as a number, or the error it evaluated to (`#VALUE!` for text). */
 export const scalarArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
-  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
+  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
 
 /** `(known_y, known_x)` from argument `first` on, read raw so the two ranges stay paired by position. */
 export const pairsFrom = (args: string[], context: FunctionContext, first = 0): NumericPairs | SpreadsheetError => {
