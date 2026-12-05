@@ -55,7 +55,7 @@ describe("what stays as it was", () => {
   });
 });
 
-const SKIP = /^(?:RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY|INDIRECT|OFFSET|LAMBDA|LET|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)$/;
+const SKIP = /^(?:RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY|INDIRECT|LAMBDA|LET|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)$/;
 const NAMES = functionRegistry
   .getAllFunctions()
   .filter(({ name }) => !SKIP.test(name))
