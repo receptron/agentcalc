@@ -94,32 +94,32 @@ describe("toNumber — PINNED lenient behaviour (#2391 does not change this)", (
 
 describe("toScalarNumber — strict scalar read for ABS / SIGN (#2391)", () => {
   it("returns a number unchanged", () => {
-    assert.equal(toScalarNumber(42), 42);
-    assert.equal(toScalarNumber(-7.5), -7.5);
-    assert.equal(toScalarNumber(0), 0);
+    assert.equal(toScalarNumber(42, false), 42);
+    assert.equal(toScalarNumber(-7.5, false), -7.5);
+    assert.equal(toScalarNumber(0, false), 0);
   });
 
   // The boolean fix: TRUE=1, FALSE=0 (Excel), where toNumber gives 0 for both.
   it("reads booleans as Excel's 1 and 0", () => {
-    assert.equal(toScalarNumber(true), 1);
-    assert.equal(toScalarNumber(false), 0);
+    assert.equal(toScalarNumber(true, false), 1);
+    assert.equal(toScalarNumber(false, false), 0);
   });
 
   it("parses numeric and formatted text", () => {
-    assert.equal(toScalarNumber("5"), 5);
-    assert.equal(toScalarNumber("$1,000"), 1000);
-    assert.equal(toScalarNumber("50%"), 0.5);
+    assert.equal(toScalarNumber("5", false), 5);
+    assert.equal(toScalarNumber("$1,000", false), 1000);
+    assert.equal(toScalarNumber("50%", false), 0.5);
   });
 
   // The text fix: genuinely non-numeric text is an error, not a silent 0.
   it("returns #VALUE! for non-numeric text and empty strings", () => {
-    assert.equal(toScalarNumber("abc"), VALUE_ERROR);
-    assert.equal(toScalarNumber(""), VALUE_ERROR);
-    assert.equal(toScalarNumber("   "), VALUE_ERROR);
+    assert.equal(toScalarNumber("abc", false), VALUE_ERROR);
+    assert.equal(toScalarNumber("", false), VALUE_ERROR);
+    assert.equal(toScalarNumber("   ", false), VALUE_ERROR);
   });
 
   it("is #VALUE! for text that only starts with a number, as in Excel (#140)", () => {
-    assert.equal(toScalarNumber("12abc"), VALUE_ERROR);
+    assert.equal(toScalarNumber("12abc", false), VALUE_ERROR);
   });
 });
 

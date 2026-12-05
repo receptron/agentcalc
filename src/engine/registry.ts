@@ -7,7 +7,7 @@
 
 import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
-import { holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
+import { dayFirst, holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
@@ -660,14 +660,14 @@ export function toNumber(value: CellValue): number {
 /** A value read as a number by a function that takes one, as Excel reads it: an error is that error
  *  (`=SQRT(#N/A)` is #N/A), a logical value 1 or 0, text that is a number that number, and any other
  *  text #VALUE! (`=ROUND("a",1)`), where `toNumber`, for range reads, makes both of the last 0. */
-export const numberOrError = (value: CellValue): number | SpreadsheetError => toScalarNumber(value);
+export const numberOrError = (value: CellValue, preferDDMMYYYY: boolean): number | SpreadsheetError => toScalarNumber(value, preferDDMMYYYY);
 
 /** An argument read as a number (`numberOrError`); one written empty (`ROUND(1.5,)`) and a blank cell
  *  are 0. An error is raised, so the first one, left to right, is the function's answer and later
  *  arguments are not read (`=POWER(#N/A,1/0)` is #N/A). */
 export function numberArgument(arg: string, context: FunctionContext): number {
   if (arg.trim() === "" || context.isBlankReference?.(arg) === true) return 0;
-  const value = numberOrError(context.evaluateFormula(arg));
+  const value = numberOrError(context.evaluateFormula(arg), dayFirst(context));
   if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
   return value;
 }

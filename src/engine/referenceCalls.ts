@@ -10,6 +10,7 @@ import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./condition";
 import { isSoleReference } from "./spillCandidate";
 import { functionRegistry, numberOrError } from "./registry";
+import { dayFirst } from "./numericCoercion";
 import { evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
@@ -61,7 +62,7 @@ function valueOf(arg: string, context: EvaluatorContext): CellValue {
 function numberAt(args: string[], index: number, context: EvaluatorContext, fallback?: number): number | SpreadsheetError | undefined {
   const arg = args[index];
   if (arg === undefined || arg.trim() === "") return fallback;
-  return numberOrError(valueOf(arg, context));
+  return numberOrError(valueOf(arg, context), dayFirst(context));
 }
 
 const OFFSET_ARGS = { min: 3, max: 5 };

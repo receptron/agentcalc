@@ -5,7 +5,7 @@
  */
 
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { toScalarNumber } from "../numericCoercion";
+import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { computeAverage, sampleVariance } from "./statistical-math";
@@ -59,20 +59,22 @@ const countBlankHandler: FunctionHandler = (args, context) =>
 /** One collected value as AVERAGEA, MAXA and MINA count it: in a range, text counts as 0 and a
  *  logical value as 1 or 0, and a blank is skipped; written as an argument, it is read as SUM
  *  reads one, except that empty text is 0. */
-const countingText = ({ value, isScalar }: { value: CellValue; isScalar: boolean }): (number | SpreadsheetError)[] => {
-  if (isSpreadsheetErrorValue(value)) return [value];
-  if (isScalar) return [value === "" ? 0 : toScalarNumber(value)];
-  if (value === "") return [];
-  if (typeof value === "boolean") return [value ? 1 : 0];
-  return [typeof value === "number" ? value : 0];
-};
+const countingText =
+  (preferDDMMYYYY: boolean) =>
+  ({ value, isScalar }: { value: CellValue; isScalar: boolean }): (number | SpreadsheetError)[] => {
+    if (isSpreadsheetErrorValue(value)) return [value];
+    if (isScalar) return [value === "" ? 0 : toScalarNumber(value, preferDDMMYYYY)];
+    if (value === "") return [];
+    if (typeof value === "boolean") return [value ? 1 : 0];
+    return [typeof value === "number" ? value : 0];
+  };
 
 /** One argument's values as AVERAGEA, MAXA and MINA count them. A range reads a formula that
  *  answered "" as blank, so its filled cells are counted from the sheet, and each one that read
  *  as blank is that formula's empty text: a 0. */
 function argumentCountingText(arg: string, context: FunctionContext): (number | SpreadsheetError)[] {
   const collected = collectArgumentValues([arg], context, blankAwareRangeReader(context));
-  const counted = collected.flatMap(countingText);
+  const counted = collected.flatMap(countingText(dayFirst(context)));
   const isRange = collected.length > 0 && collected.every(({ isScalar }) => !isScalar);
   if (!isRange || !context.countFilledCells) return counted;
   const filled = collected.filter(({ value }) => value !== "").length;
