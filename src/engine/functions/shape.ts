@@ -4,7 +4,7 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { toScalarNumber } from "../numericCoercion";
+import { dayFirst, toScalarNumber } from "../numericCoercion";
 import type { SpreadsheetError } from "../spreadsheet-errors";
 import { collectNumbersOrError } from "./statistical";
 import { geometricMean, harmonicMean, kurtosis, percentRank, skewness, standardize } from "./shape-math";
@@ -13,7 +13,7 @@ const MAX_AGGREGATE_ARGS = 255;
 const DEFAULT_SIGNIFICANCE = 3;
 
 const numberArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
-  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
+  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
 
 const sampleHandler =
   (rule: (values: number[]) => number | SpreadsheetError): FunctionHandler =>

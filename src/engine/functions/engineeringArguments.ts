@@ -4,7 +4,7 @@
  */
 
 import type { FunctionContext } from "../registry";
-import { toScalarNumber } from "../numericCoercion";
+import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 
@@ -24,5 +24,5 @@ export function strictNumber(arg: string, context: FunctionContext): Read<number
   const value = argumentValue(arg, context);
   if (typeof value === "boolean" || Array.isArray(value)) return VALUE_ERROR;
   if (value === "") return 0;
-  return toScalarNumber(value);
+  return toScalarNumber(value, dayFirst(context));
 }

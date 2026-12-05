@@ -5,7 +5,7 @@
 
 import { flagArgument, answersTable, requiredArg, type FunctionContext } from "../registry";
 import { rowsOfRange } from "../cellArray";
-import { toScalarNumber } from "../numericCoercion";
+import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
 import { isFormulaError } from "../formulaError";
 import { isSoleRangeReference } from "../spillCandidate";
@@ -43,7 +43,7 @@ function valueOrError(arg: string, context: FunctionContext): CellValue {
 }
 
 export const numberArg = (args: string[], context: FunctionContext, index: number): Read<number> =>
-  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
+  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
 
 /** A number that may be left out: `fallback` then. */
 export const optionalNumberArg = (args: string[], context: FunctionContext, index: number, fallback: number): Read<number> =>
@@ -53,7 +53,12 @@ export const optionalNumberArg = (args: string[], context: FunctionContext, inde
 export function optionalNumbersArg(args: string[], context: FunctionContext, index: number, fallback: number): Read<number[]> {
   if (isLeftOut(args, index)) return [fallback];
   const arg = requiredArg(context, args, index);
-  if (answersTable(arg) || isSoleRangeReference(arg)) return allRead(tableArg(args, context, index).flat().map(toScalarNumber));
+  if (answersTable(arg) || isSoleRangeReference(arg))
+    return allRead(
+      tableArg(args, context, index)
+        .flat()
+        .map((value) => toScalarNumber(value, dayFirst(context))),
+    );
   const one = numberArg(args, context, index);
   return isSpreadsheetErrorValue(one) ? one : [one];
 }

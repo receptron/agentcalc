@@ -187,8 +187,14 @@ function initialRun(values: readonly number[], period: number): { run: Run; star
   return { run: { level: firstMean, trend: (secondMean - firstMean) / period, season, squaredErrors: 0, count: 0 }, start: 0 };
 }
 
-/** The model after smoothing every value from the initial state. */
-function smoothed(values: readonly number[], period: number, { alpha, beta, gamma }: Smoothing): Run {
+/** A value and the forecast made for it one step before. */
+export interface OneStep {
+  actual: number;
+  predicted: number;
+}
+
+/** The model after smoothing every value from the initial state, each one-step forecast told to `observe`. */
+function smoothed(values: readonly number[], period: number, { alpha, beta, gamma }: Smoothing, observe?: (step: OneStep) => void): Run {
   const { run, start } = initialRun(values, period);
   values.slice(start).forEach((value, offset) => {
     const phase = period === 0 ? 0 : (start + offset) % period;
@@ -198,6 +204,7 @@ function smoothed(values: readonly number[], period: number, { alpha, beta, gamm
     if (period !== 0) run.season[phase] = gamma * (value - run.level - run.trend) + (1 - gamma) * seasonal;
     run.trend = beta * (level - run.level) + (1 - beta) * run.trend;
     run.level = level;
+    observe?.({ actual: value, predicted });
     run.squaredErrors += (value - predicted) ** 2;
     run.count += 1;
   });
@@ -266,6 +273,13 @@ export function fitHoltWinters(values: readonly number[], period: number): EtsFi
 export function modelWith(values: readonly number[], period: number, smoothing: Smoothing): EtsFit {
   const run = smoothed(values, period, smoothing);
   return { smoothing, level: run.level, trend: run.trend, season: run.season, period, length: values.length, variance: run.squaredErrors / run.count };
+}
+
+/** The one-step forecasts the fitted model made for the values it smoothed. */
+export function oneStepForecasts(values: readonly number[], fit: EtsFit): OneStep[] {
+  const steps: OneStep[] = [];
+  smoothed(values, fit.period, fit.smoothing, (step) => steps.push(step));
+  return steps;
 }
 
 /** The forecast `steps` whole steps past the last value (0 is the last value smoothed). */

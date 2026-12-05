@@ -6,12 +6,15 @@
  */
 
 import "./statistical";
+import "./percent-of";
 import "./statistical-analysis";
 import "./regression";
 import "./linest";
 import "./time-series";
 import "./series-transforms";
+import "./series-fill";
 import "./outliers";
+import "./table-profile";
 import "./forecast-ets";
 import "./distributions";
 import "./distribution-families";
@@ -27,11 +30,13 @@ import "./logical";
 import "./choose";
 import "./let-lambda";
 import "./text";
+import "./hyperlink";
 import "./number-text";
 import "./baht-text";
 import "./text-characters";
 import "./byte-text";
 import "./regex";
+import "./sheets-text";
 import "./financial";
 import "./depreciation";
 import "./cash-flows";

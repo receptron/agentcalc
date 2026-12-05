@@ -49,18 +49,18 @@ describe("information-math: the kind of a value", () => {
 
 describe("information-math: ISEVEN / ISODD", () => {
   it("truncates the number, the sign aside", () => {
-    assert.equal(hasParity(value(4), 0), true);
-    assert.equal(hasParity(value(-3.5), 1), true);
-    assert.equal(hasParity(value(2.9), 0), true);
-    assert.equal(hasParity(value("6"), 0), true);
-    assert.equal(hasParity(BLANK, 0), true);
+    assert.equal(hasParity(value(4), 0, false), true);
+    assert.equal(hasParity(value(-3.5), 1, false), true);
+    assert.equal(hasParity(value(2.9), 0, false), true);
+    assert.equal(hasParity(value("6"), 0, false), true);
+    assert.equal(hasParity(BLANK, 0, false), true);
   });
 
   it("is #VALUE! for text, a logical value or a table, and keeps an error", () => {
-    assert.equal(hasParity(value("x"), 0), VALUE_ERROR);
-    assert.equal(hasParity(value(true), 1), VALUE_ERROR);
-    assert.equal(hasParity(TABLE, 0), VALUE_ERROR);
-    assert.equal(hasParity(value(NA_ERROR), 0), NA_ERROR);
+    assert.equal(hasParity(value("x"), 0, false), VALUE_ERROR);
+    assert.equal(hasParity(value(true), 1, false), VALUE_ERROR);
+    assert.equal(hasParity(TABLE, 0, false), VALUE_ERROR);
+    assert.equal(hasParity(value(NA_ERROR), 0, false), NA_ERROR);
   });
 });
 

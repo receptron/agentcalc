@@ -21,7 +21,7 @@ import {
   type Weekend,
 } from "../date-calendar";
 import { weekendOf } from "../weekendArgument";
-import { holdsNumber, toScalarNumber } from "../numericCoercion";
+import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
 import { dateTimeArgument, readingNow } from "../timeText";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 
@@ -30,7 +30,7 @@ type ArgumentReader = (args: string[], context: FunctionContext, index: number) 
 // A date (`2025-01` as text is that date) and a count or a code (`2025-01` there is #VALUE!).
 const dateArg: ArgumentReader = (args, context, index) =>
   dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
-const numberArg: ArgumentReader = (args, context, index) => toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)));
+const numberArg: ArgumentReader = (args, context, index) => toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
 
 /** The numbers, or the first error among them. */
 const numbersOrError = (values: (number | SpreadsheetError)[]): number[] | SpreadsheetError =>

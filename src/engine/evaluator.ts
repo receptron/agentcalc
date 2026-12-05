@@ -25,8 +25,7 @@ import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { finiteAnswer } from "./finiteAnswer";
 import { arrayOperands, type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
-import { parseDate } from "./date-parser";
-import { parseNumericString } from "./numericCoercion";
+import { dayFirst, numberFromText } from "./numericCoercion";
 import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
 import { isEscapedAt } from "./escapes";
 import { withBlankSides } from "./blankOperands";
@@ -175,7 +174,7 @@ function valueCaught(text: string, context: EvaluatorContext): CellValue {
 function failureAt(expr: string, at: number, failure: FormulaError, context: EvaluatorContext): FormulaError {
   const answered = errorAnsweredAt(expr, at, failure.display, {
     evaluate: (operand) => valueCaught(operand, context),
-    isNumberText: (text) => parseNumericString(text) !== null || parseDate(text, context.preferDDMMYYYY) !== null,
+    isNumberText: (text) => numberFromText(text, dayFirst(context)) !== null,
   });
   return answered === failure.display ? failure : propagatedError(answered);
 }
@@ -374,18 +373,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const trimmed = formula.trim();
   // A union of references (`(A1,B1)`) has no value of its own: only a function that reads its areas can use it.
   if (isUnion(trimmed)) return VALUE_ERROR;
-  if (isLoneLiteral(trimmed)) {
-    const stringValue = literalText(trimmed);
-
-    // Auto-parse date strings to serial numbers for compatibility with date arithmetic
-    // This allows formulas like =HLOOKUP("6/1/2024", ...) to work with parsed date cells
-    const dateSerial = parseDate(stringValue, context.preferDDMMYYYY);
-    if (dateSerial !== null) {
-      return dateSerial;
-    }
-
-    return stringValue;
-  }
+  if (isLoneLiteral(trimmed)) return literalText(trimmed);
 
   const loneError = loneWrittenError(trimmed);
   if (loneError !== undefined) return spreadsheetError(loneError);
@@ -445,6 +433,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           evaluateFormula: context.evaluateFormula,
           evaluateValue: context.evaluateValue,
           getRangeGrid: context.getRangeGrid,
+          isCellEmpty: context.isCellEmpty,
           isBlankReference: (arg) => {
             const ref = loneReference(arg);
             return ref !== null && context.isCellEmpty?.(ref) === true;
@@ -600,19 +589,10 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const [firstErroredRef] = erroredRefs;
   if (firstErroredRef) throw failureAt(expressionWithRefs, firstErroredRef.start, propagatedError(firstErroredRef.code), context);
 
-  // Parse date strings in arithmetic expressions (e.g., "06/01/2025" → serial number)
-  // This allows formulas like =B3-"06/01/2025" to work correctly
-  expr = expr.replace(/"([^"]+)"/g, (match, dateStr) => {
-    const dateSerial = parseDate(dateStr, context.preferDDMMYYYY);
-    if (dateSerial !== null) {
-      return dateSerial.toString();
-    }
-    return match; // Keep original if not a date
-  });
-
-  // Text beside an arithmetic operator is its number, or the expression is #VALUE!.
-  const numericText = textOperandsAsNumbers(expr);
-  if (isSpreadsheetErrorValue(numericText)) throw failureAt(expr, nonNumericTextAt(expr), propagatedError(numericText.code), context);
+  // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!.
+  const readNumber = (text: string): number | null => numberFromText(text, dayFirst(context));
+  const numericText = textOperandsAsNumbers(expr, readNumber);
+  if (isSpreadsheetErrorValue(numericText)) throw failureAt(expr, nonNumericTextAt(expr, readNumber), propagatedError(numericText.code), context);
   expr = numericText;
 
   // Replace ^ with ** for exponentiation

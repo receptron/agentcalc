@@ -46,5 +46,5 @@ export function dateSerialFromText(text: string, preferDDMMYYYY = false): number
  *  number, with text that is neither a date nor a number #VALUE!. */
 export function dateArgument(value: CellValue, preferDDMMYYYY = false): number | SpreadsheetError {
   const serial = typeof value === "string" ? dateSerialFromText(value, preferDDMMYYYY) : null;
-  return serial ?? toScalarNumber(value);
+  return serial ?? toScalarNumber(value, preferDDMMYYYY);
 }

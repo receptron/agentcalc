@@ -1,0 +1,108 @@
+/**
+ * CUMSUM, CUMPROD, FILLNA and INTERPOLATE: not Excel functions; they compute what pandas' `cumsum`,
+ * `cumprod`, `fillna` (`ffill`, `bfill`) and `interpolate` do, a value per point along a row or a
+ * column. The rules live in series-fill-math.ts.
+ */
+
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSoleReference } from "../spillCandidate";
+import type { CellValue } from "../types";
+import { cumulativeProduct, cumulativeSum, filledFrom, filledWith, interpolated, isMissing, type FillMethod } from "./series-fill-math";
+import { alongSeries, seriesArg, type Series } from "./time-series";
+
+const METHODS: readonly FillMethod[] = ["ffill", "bfill"];
+
+/** A row or column of cells, a reference's blank cells read as empty text. */
+interface CellLine {
+  cells: CellValue[];
+  isRow: boolean;
+}
+
+function cellLineArg(args: string[], context: FunctionContext, index: number): CellLine | SpreadsheetError {
+  const arg = requiredArg(context, args, index);
+  const grid: CellValue[][] = context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
+  const isRow = grid.length === 1;
+  return isRow || grid.every((row) => row.length === 1) ? { cells: grid.flat(), isRow } : VALUE_ERROR;
+}
+
+const asSeries = (line: CellLine): Series => ({ values: [], isRow: line.isRow });
+
+const cumulativeHandler =
+  (rule: (values: readonly number[]) => CellValue[]): FunctionHandler =>
+  (args, context) => {
+    const series = seriesArg(args, context, 0);
+    return isSpreadsheetErrorValue(series) ? series : alongSeries(series, rule(series.values));
+  };
+
+/** The fill argument as one value: a reference's blank cell is missing (#N/A, pandas' NaN), unlike a typed ""; a range of more than one cell is #VALUE!. */
+function fillValue(arg: string, context: FunctionContext): CellValue {
+  if (!isSoleReference(arg) || !context.getRangeGrid) return context.evaluateFormula(arg);
+  const grid = context.getRangeGrid(arg);
+  if (grid.length !== 1 || grid[0]?.length !== 1) return VALUE_ERROR;
+  const cell = grid[0][0] ?? "";
+  return cell === "" ? NA_ERROR : cell;
+}
+
+/** FILLNA's second argument: "ffill" or "bfill" in any case, else the value to fill with. */
+function fillChoice(args: string[], context: FunctionContext): { method: FillMethod } | { value: CellValue } | SpreadsheetError {
+  const value = fillValue(requiredArg(context, args, 1).trim(), context);
+  if (isSpreadsheetErrorValue(value) && !isMissing(value)) return value;
+  const method = typeof value === "string" ? METHODS.find((name) => name === value.toLowerCase()) : undefined;
+  return method ? { method } : { value };
+}
+
+// FILLNA(values, value_or_method)
+const fillnaHandler: FunctionHandler = (args, context) => {
+  const line = cellLineArg(args, context, 0);
+  if (isSpreadsheetErrorValue(line)) return line;
+  const choice = fillChoice(args, context);
+  if (isSpreadsheetErrorValue(choice)) return choice;
+  const filled = "method" in choice ? filledFrom(line.cells, choice.method) : filledWith(line.cells, choice.value);
+  return alongSeries(asSeries(line), filled);
+};
+
+// INTERPOLATE(values)
+const interpolateHandler: FunctionHandler = (args, context) => {
+  const line = cellLineArg(args, context, 0);
+  if (isSpreadsheetErrorValue(line)) return line;
+  const points = interpolated(line.cells);
+  return isSpreadsheetErrorValue(points) ? points : alongSeries(asSeries(line), points);
+};
+
+[
+  {
+    name: "CUMSUM",
+    handler: cumulativeHandler(cumulativeSum),
+    minArgs: 1,
+    maxArgs: 1,
+    description: "The running total along a series, as pandas' cumsum; spills (not an Excel function)",
+    examples: ["CUMSUM(B2:B100)"],
+  },
+  {
+    name: "CUMPROD",
+    handler: cumulativeHandler(cumulativeProduct),
+    minArgs: 1,
+    maxArgs: 1,
+    description: "The running product along a series, as pandas' cumprod (growth factors to an index); spills (not an Excel function)",
+    examples: ["CUMPROD(1 + C2:C100)"],
+  },
+  {
+    name: "FILLNA",
+    handler: fillnaHandler,
+    minArgs: 2,
+    maxArgs: 2,
+    description:
+      'Fills each missing point (a blank cell or #N/A) of a row or column with a value, or with "ffill" / "bfill" from the point before or after, as pandas\' fillna; spills (not an Excel function)',
+    examples: ['FILLNA(B2:B100, "ffill")', "FILLNA(B2:B100, 0)"],
+  },
+  {
+    name: "INTERPOLATE",
+    handler: interpolateHandler,
+    minArgs: 1,
+    maxArgs: 1,
+    description:
+      "Fills each missing point (a blank cell or #N/A) of a row or column on the line between its known neighbours, as pandas' interpolate; #N/A before the first known point, the last value after the last; spills (not an Excel function)",
+    examples: ["INTERPOLATE(B2:B100)"],
+  },
+].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
