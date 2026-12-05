@@ -42,9 +42,10 @@ export function unscaledTable(table: CellValue[][], scaled: ScaledRegression): C
 }
 
 /** A fit over scaled data given back at the data's own scale: each coefficient multiplied by y over
- *  its x, the constant by y. A prediction then takes new x as written, which scaling could overflow. */
+ *  its x, the constant and the residuals by y. A prediction then takes new x as written, which scaling could overflow. */
 export function unscaledFit(fit: Regression, scaled: ScaledRegression): Regression {
   if (isUnscaled(scaled)) return fit;
   const coefficients = fit.coefficients.map((coefficient, index) => timesPowerOfTwo(coefficient, scaled.yExponent - (scaled.xExponents[index] ?? 0)));
-  return { ...fit, coefficients, intercept: timesPowerOfTwo(fit.intercept, scaled.yExponent) };
+  const residuals = fit.residuals.map((residual) => timesPowerOfTwo(residual, scaled.yExponent));
+  return { ...fit, coefficients, intercept: timesPowerOfTwo(fit.intercept, scaled.yExponent), residuals };
 }

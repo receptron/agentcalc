@@ -218,6 +218,17 @@ def main():
             cases.append(curve_case(fn, y, x, new_x, rng.random() < 0.7))
         cases.append(curve_case(fn, column([3, 5, 9, 11]), column([1, 2, 4, 5]), [[6, 7], [8, 9]], True))
         cases.append(curve_case(fn, [[3, 5, 9, 11, 16]], [[1, 2, 4, 5, 7], [0, 1, 1, 3, 2]], [[8, 9], [1, 2]], True))
+    # x far from 0 against its spread: x = 1000 plus multiples of 2**-13, exact as doubles and as decimals.
+    offset_x = [1000 + i / 8192 for i in range(1, 6)]
+    cases.append(regression_case("LINEST", column([2001, 2003, 2002, 2005, 2004]), column(offset_x), True, True)[0])
+    cases.append(regression_case("LOGEST", column([2001, 2003, 2002, 2005, 2004]), column(offset_x), True, True)[0])
+    offset_rng = random.Random(561)
+    for _ in range(6):
+        k = offset_rng.randint(1, 3)
+        n = offset_rng.randint(k + 3, 12)
+        x = [[1000 * (c + 1) + offset_rng.randint(-64, 64) / 8192 for c in range(k)] for _ in range(n)]
+        y = column([2000 + decimal(offset_rng, -5, 5) for _ in range(n)])
+        cases.append(regression_case("LINEST", y, x, offset_rng.random() < 0.7, True)[0])
     path = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "linest-reference.json"
     path.write_text(json.dumps(cases, indent=1) + "\n")
     print(f"wrote {len(cases)} cases to {path}")
