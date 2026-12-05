@@ -95,6 +95,21 @@ describe("on x far from 0 against its spread", () => {
     const table = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs},TRUE,TRUE)`);
     assertTableClose([table[0] ?? [], [table[2]?.[0] ?? ""]], [[7999.999998824933, -7997999.398824932], [0.6399999999272404]], "x 1000.0001 … 1000.0005");
   });
+
+  it("keeps x 1E12 + 1 … 5, which only its spread tells apart from the constant", () => {
+    // python3: Fraction least squares over the cells; slope 4/5, intercept 10011/5 - (4/5)(1E12 + 3).
+    const x = column(["=1E12+1", "=1E12+2", "=1E12+3", "=1E12+4", "=1E12+5"]);
+    const y = column([2001, 2003, 2002, 2005, 2004]);
+    const [coefficients = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs})`);
+    assertTableClose([coefficients], [[0.8, -799999997999.4]], "x 1E12 + 1 … 5");
+  });
+});
+
+describe("against Excel's recorded answer for collinear columns", () => {
+  it("leaves out two columns of one value each (formulon's oracle, linest_singular_collinear_num)", () => {
+    const [coefficients = []] = spilledBeside([], () => "=LINEST({1;2;3;4},{1,2;1,2;1,2;1,2})");
+    assert.deepEqual(coefficients, [0, 0, 2.5]);
+  });
 });
 
 describe("with array expressions", () => {
@@ -302,6 +317,40 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
         `${label}: intercept ${String(intercept)} against ${String(byIntercept)}`,
       );
       assert.ok(Math.abs(Number(rSquared) - Number(byRsq)) <= RELATIVE_TOLERANCE, `${label}: r² ${String(rSquared)} against ${String(byRsq)}`);
+    });
+  });
+
+  it("LINEST over whole-number x near 1.7E12, as millisecond timestamps are, answers SLOPE's and INTERCEPT's values", () => {
+    const random = seededRandom(baseSeed + 4);
+    Array.from({ length: 12 }).forEach(() => {
+      const count = 3 + Math.floor(random() * 10);
+      const start = pick(random, [1e9, 1e12, 1.7e12, 1e14]);
+      const x = column(Array.from({ length: count }, () => start + Math.floor(random() * 1000)));
+      const y = column(Array.from({ length: count }, () => Math.floor(random() * 1000)));
+      const label = `seed ${baseSeed}: ${JSON.stringify([y, x])}`;
+      const [[slope, intercept] = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs})`);
+      const [[bySlope], [byIntercept]] = ["SLOPE", "INTERCEPT"].map((fn) => spilledBeside([y, x], ([ys, xs]) => `=${fn}(${ys},${xs})`)[0] ?? []);
+      if (typeof bySlope !== "number") return assert.equal(slope, 0, `${label}: x of one value is left out`);
+      assert.ok(Math.abs(Number(slope) - bySlope) <= RELATIVE_TOLERANCE * Math.abs(bySlope), `${label}: slope ${String(slope)} against ${bySlope}`);
+      const interceptScale = Math.max(Math.abs(Number(byIntercept)), Math.abs(bySlope * start));
+      assert.ok(Math.abs(Number(intercept) - Number(byIntercept)) <= RELATIVE_TOLERANCE * interceptScale, `${label}: intercept ${String(intercept)}`);
+    });
+  });
+
+  it("leaves out a column twice another, or of one value, however far from 0 the data is", () => {
+    const random = seededRandom(baseSeed + 5);
+    Array.from({ length: 12 }).forEach(() => {
+      const count = 4 + Math.floor(random() * 8);
+      const start = pick(random, [0, 1e3, 1e9, 1e12, 1.7e12]);
+      const first = Array.from({ length: count }, () => start + Math.floor(random() * 1000) / pick(random, [1, 8, 10]));
+      const second = first.map((value) => 2 * value);
+      const flatValue = start + pick(random, [0, 0.1, 7]);
+      const flat = first.map(() => flatValue);
+      const x = first.map((value, row) => [value, second[row] ?? 0, flat[row] ?? 0]);
+      const y = column(Array.from({ length: count }, () => Math.floor(random() * 1000)));
+      const [coefficients = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs})`);
+      // Coefficients run from the last x to the first: the column of one value, then twice the first.
+      assert.deepEqual(coefficients.slice(0, 2), [0, 0], `seed ${baseSeed}: ${JSON.stringify([y, x])}`);
     });
   });
 
