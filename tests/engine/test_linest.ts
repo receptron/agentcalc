@@ -287,7 +287,8 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
       const x = column(Array.from({ length: count }, () => xCenter + spread * (random() - 0.5)));
       const y = column(Array.from({ length: count }, () => yCenter + random() * 10));
       const label = `seed ${baseSeed}: ${JSON.stringify([y, x])}`;
-      const [[slope, intercept] = [], , [rSquared] = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs},TRUE,TRUE)`);
+      const table = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs},TRUE,TRUE)`);
+      const [slope, intercept, rSquared] = [table[0]?.[0], table[0]?.[1], table[2]?.[0]];
       const [[bySlope], [byIntercept], [byRsq]] = ["SLOPE", "INTERCEPT", "RSQ"].map(
         (fn) => spilledBeside([y, x], ([ys, xs]) => `=${fn}(${ys},${xs})`)[0] ?? [],
       );
