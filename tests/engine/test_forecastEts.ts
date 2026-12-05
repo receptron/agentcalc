@@ -1,55 +1,47 @@
-// FORECAST.ETS, FORECAST.ETS.CONFINT and FORECAST.ETS.SEASONALITY: the model against statsmodels
-// (tests/tools/generate_forecast_ets_reference.py), the interval's closed form against its sum, and
-// the argument rules through the engine.
+// FORECAST.ETS, FORECAST.ETS.CONFINT and FORECAST.ETS.SEASONALITY: the answers Mac Excel 365 recorded in formulon's
+// oracle (tests/engine/fixtures/forecast-ets-excel.json), the fit's candidate tables and state, where a target falls
+// on the grid, and the argument rules through the engine.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
-import {
-  detectedSeasonality,
-  fitHoltWinters,
-  forecastAt,
-  intervalAt,
-  modelWith,
-  type EtsFit,
-  type Smoothing,
-} from "../../src/engine/functions/forecast-ets-math.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { detectedSeasonality } from "../../src/engine/functions/forecast-ets-math.ts";
+import { fitHoltWintersExcel, forecastSteps, varianceAtStep, type HoltWintersFit } from "../../src/engine/functions/etsHoltWinters.ts";
+import { forecastAtTarget, intervalAtTarget, MAX_HORIZON_STEPS, seasonLength, targetPosition } from "../../src/engine/functions/forecast-ets-target.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { lagProducts } from "../../src/engine/functions/fft-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
-const OPTIMUM_SLACK = 1.0005;
 
-interface ReferenceCase {
-  values: number[];
-  period: number;
-  smoothing: Smoothing;
-  forecasts: number[];
-  variance: number;
-  optimumVariance: number;
+interface RecordedCase {
+  id: string;
+  formula: string;
+  expected: number | string;
 }
 
-const isReferenceCase = (value: unknown): value is ReferenceCase => typeof value === "object" && value !== null && "values" in value && "forecasts" in value;
-const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/forecast-ets-reference.json", import.meta.url), "utf8"));
-const REFERENCE: ReferenceCase[] = Array.isArray(parsed) ? parsed.filter(isReferenceCase) : [];
+const isRecordedCase = (value: unknown): value is RecordedCase => typeof value === "object" && value !== null && "formula" in value && "expected" in value;
+const recorded: unknown = JSON.parse(readFileSync(new URL("./fixtures/forecast-ets-excel.json", import.meta.url), "utf8"));
+const RECORDED: RecordedCase[] =
+  typeof recorded === "object" && recorded !== null && "cases" in recorded && Array.isArray(recorded.cases) ? recorded.cases.filter(isRecordedCase) : [];
 
 const close = (actual: number, expected: number, label: string): void => {
   const error = Math.abs(actual - expected) / Math.max(Math.abs(expected), 1);
   assert.ok(error <= RELATIVE_TOLERANCE, `${label}: ${actual} vs ${expected}`);
 };
 
-describe("against statsmodels' ExponentialSmoothing", () => {
-  REFERENCE.forEach((reference, index) => {
-    it(`case ${index} (period ${reference.period})`, () => {
-      const fit = modelWith(reference.values, reference.period, reference.smoothing);
-      reference.forecasts.forEach((expected, step) => close(forecastAt(fit, step + 1), expected, `step ${step + 1}`));
-      close(fit.variance, reference.variance, "variance");
-      const chosen = fitHoltWinters(reference.values, reference.period);
-      assert.ok(
-        !isSpreadsheetErrorValue(chosen) && chosen.variance <= reference.optimumVariance * OPTIMUM_SLACK,
-        `${JSON.stringify(chosen)} vs ${reference.optimumVariance}`,
-      );
+const answerOf = (formula: string): CellValue => {
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: formula }]] }]);
+  return sheet?.data[0]?.[0] ?? "";
+};
+
+describe("against the answers Excel recorded (formulon's oracle)", () => {
+  it("has the recorded cases", () => assert.ok(RECORDED.length > 0));
+  RECORDED.forEach(({ id, formula, expected }) => {
+    it(id, () => {
+      const answer = answerOf(formula);
+      if (typeof expected === "string") assert.equal(answer, expected, formula);
+      else close(Number(answer), expected, formula);
     });
   });
 });
@@ -63,48 +55,150 @@ function stream(seed: number): () => number {
   };
 }
 
-describe("the chosen smoothing", () => {
-  it("keeps 0 ≤ α, β ≤ 1 and 0 ≤ γ ≤ 1 − α", () => {
-    const next = stream(7);
-    Array.from({ length: 60 }).forEach((_, index) => {
-      const period = [0, 2, 4, 12][index % 4] ?? 0;
-      const length = 2 * Math.max(period, 3) + Math.floor(next() * 30);
-      const jump = next() * 40;
-      const values = Array.from(
-        { length },
-        (_value, t) => (t > length / 2 ? jump : 0) + (period ? 15 * Math.sin((2 * Math.PI * t) / period) * (1 + t / 10) : 0) + next() * 3,
-      );
-      const fit = fitHoltWinters(values, period);
-      assert.ok(!isSpreadsheetErrorValue(fit));
-      const { alpha, beta, gamma } = fit.smoothing;
-      assert.ok(alpha >= 0 && alpha <= 1 && beta >= 0 && beta <= 1 && gamma >= 0 && gamma <= 1 - alpha + 1e-12, JSON.stringify(fit.smoothing));
+// Every α, β and γ Excel's candidate tables hold.
+const ALPHAS = new Set([0.751, 0.501, 0.251, 0.126, 0.998, 0.5, 0.833333, 0.166667, 0.9, 0.002, 0.666667, 0.333333, 0.75, 0.25, 0.1]);
+const BETAS = new Set([0.001, 0.099, 0.125, 0.249, 0.25, 0.499, 0.5, 0.749, 0.75, 0.899, 0.0833333, 0.166667]);
+const GAMMAS = new Set([0.001, 0.0833333, 0.099, 0.125, 0.166667, 0.249, 0.25, 0.499, 0.5, 0.749, 0.75, 0.899, Number.EPSILON]);
+
+/** Random series: a level, a trend, a jump, a season of `season` points and noise. */
+function generatedSeries(next: () => number, count: number): { values: number[]; season: number }[] {
+  return Array.from({ length: count }, (_, index) => {
+    const season = [1, 2, 3, 4, 7, 12][index % 6] ?? 1;
+    const length = 2 + Math.floor(next() * 40);
+    const [level, slope, jump, amplitude] = [next() * 100 - 50, next() * 4 - 2, next() * 30, next() * 20];
+    const values = Array.from(
+      { length },
+      (_value, t) => level + slope * t + (t > length / 2 ? jump : 0) + (season > 1 ? amplitude * Math.sin((2 * Math.PI * t) / season) : 0) + next() * 3,
+    );
+    return { values, season };
+  });
+}
+
+const fitOf = (values: readonly number[], season: number): HoltWintersFit => {
+  const fit = fitHoltWintersExcel(values, season);
+  assert.ok(fit !== null, JSON.stringify({ values, season }));
+  return fit;
+};
+
+describe("the fit", () => {
+  const cases = generatedSeries(stream(7), 300);
+
+  it("takes α, β and γ from Excel's candidate tables (β 0.001 when the late trend is unsteady)", () => {
+    cases.forEach(({ values, season }) => {
+      const { alpha, beta, gamma } = fitOf(values, season);
+      assert.ok(ALPHAS.has(alpha) && BETAS.has(beta) && GAMMAS.has(gamma), JSON.stringify({ alpha, beta, gamma, season }));
+      assert.equal(season > 1, gamma !== Number.EPSILON);
     });
+  });
+
+  it("ends with season slots summing to zero, one per phase (at least two)", () => {
+    cases.forEach(({ values, season }) => {
+      const fit = fitOf(values, season);
+      const slots = fit.state.slice(2);
+      assert.equal(slots.length, Math.max(season, 2));
+      assert.ok(Math.abs(slots.reduce((total, slot) => total + slot, 0)) <= 1e-9 * Math.max(1, ...values.map(Math.abs)), JSON.stringify(slots));
+    });
+  });
+
+  it("has a variance of σ² one step ahead, growing with each step after", () => {
+    cases.forEach(({ values, season }) => {
+      const fit = fitOf(values, season);
+      assert.equal(varianceAtStep(fit, 1), fit.sigma2);
+      [1, 2, 3, 5, 8, 13, 30].forEach((steps) => assert.ok(varianceAtStep(fit, steps + 1) >= varianceAtStep(fit, steps)));
+    });
+  });
+
+  it("forecasts a straight line exactly, with no error", () => {
+    const fit = fitOf([3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25], 1);
+    assert.deepEqual([forecastSteps(fit, 1), forecastSteps(fit, 10), fit.rmse, fit.sigma2], [27, 45, 0, 0]);
+  });
+
+  it("is none with fewer than two values", () => {
+    assert.equal(fitHoltWintersExcel([], 1), null);
+    assert.equal(fitHoltWintersExcel([4], 1), null);
   });
 });
 
-describe("the interval", () => {
-  it("equals z·σ·√(1 + Σⱼ₌₁ᵏ⁻¹ cⱼ²) summed term by term", () => {
-    const next = stream(149);
-    Array.from({ length: 200 }).forEach(() => {
-      const alpha = next();
-      const fit: EtsFit = {
-        smoothing: { alpha, beta: next(), gamma: next() * (1 - alpha) },
-        level: 0,
-        trend: 0,
-        season: [],
-        period: [0, 2, 3, 7, 12][Math.floor(next() * 5)] ?? 0,
-        length: 30,
-        variance: 1 + next() * 10,
-      };
-      const steps = 1 + Math.floor(next() * 40);
-      const { alpha: a, beta: b, gamma: g } = fit.smoothing;
-      const weights = Array.from({ length: steps - 1 }, (_, index) => {
-        const j = index + 1;
-        return (a + a * b * j + (fit.period !== 0 && j % fit.period === 0 ? g : 0)) ** 2;
-      });
-      const expected = 1.96 * Math.sqrt(fit.variance * (1 + weights.reduce((total, weight) => total + weight, 0)));
-      close(intervalAt(fit, steps, 1.96), expected, JSON.stringify({ fit, steps }));
-    });
+describe("the season's length the fit runs with", () => {
+  it("is the detected one for 1 (none when none is found), and none for 0", () => {
+    assert.equal(
+      seasonLength(1, 20, () => 4),
+      4,
+    );
+    assert.equal(
+      seasonLength(1, 20, () => 0),
+      1,
+    );
+    assert.equal(
+      seasonLength(0, 20, () => 4),
+      1,
+    );
+  });
+
+  it("is none when the argument covers at least 70% of the values", () => {
+    assert.deepEqual(
+      [6, 7, 8].map((seasonality) => seasonLength(seasonality, 10, () => 0)),
+      [6, 1, 1],
+    );
+    assert.equal(
+      seasonLength(4, 7, () => 0),
+      1,
+    );
+    assert.equal(
+      seasonLength(4, 6, () => 0),
+      1,
+    );
+    assert.equal(
+      seasonLength(4, 8, () => 0),
+      4,
+    );
+  });
+});
+
+describe("where a target falls on the grid", () => {
+  it("is a whole step on a step, or within a thousandth of one", () => {
+    assert.deepEqual(targetPosition(15, 12, 1), { position: 3, steps: 3, interpolated: false });
+    assert.deepEqual(targetPosition(15.0004, 12, 1), { position: 3, steps: 3, interpolated: false });
+    assert.deepEqual(targetPosition(5, 12, 1), { position: -7, steps: -7, interpolated: false });
+  });
+
+  it("is between two steps otherwise, its whole part toward zero", () => {
+    assert.deepEqual(targetPosition(13.5, 12, 1), { position: 1.5, steps: 1, interpolated: true });
+    assert.deepEqual(targetPosition(11.25, 12, 1), { position: -0.75, steps: -0, interpolated: true });
+    assert.deepEqual(targetPosition(45014, 45000, 7), { position: 2, steps: 2, interpolated: false });
+  });
+
+  it("is #NUM! past the furthest step Excel forecasts", () => {
+    assert.equal(typeof targetPosition(MAX_HORIZON_STEPS + 12, 12, 1), "object");
+    assert.deepEqual(targetPosition(MAX_HORIZON_STEPS + 13, 12, 1), NUM_ERROR);
+    assert.deepEqual(targetPosition(2 ** 60, 12, 1), NUM_ERROR);
+    assert.deepEqual(targetPosition(-(2 ** 60), 12, 1), NUM_ERROR);
+  });
+});
+
+describe("the forecast and interval at a target", () => {
+  const fit = fitOf([10, 12.5, 11, 14, 13.5, 16, 15, 18.5, 17, 20, 19.5, 22], 1);
+  const at = (position: number, interpolated: boolean) => ({ position, steps: Math.trunc(position), interpolated });
+
+  it("joins two steps' forecasts on a line between them", () => {
+    close(Number(forecastAtTarget(fit, 12, at(1.25, true))), forecastSteps(fit, 1) * 0.75 + forecastSteps(fit, 2) * 0.25, "between");
+  });
+
+  it("reaches back into the series as far as the first value, and is #NUM! a step before it", () => {
+    assert.equal(typeof forecastAtTarget(fit, 12, at(-11, false)), "number");
+    assert.deepEqual(forecastAtTarget(fit, 12, at(-12, false)), NUM_ERROR);
+  });
+
+  it("has an interval only past the last value, growing from zero there", () => {
+    assert.deepEqual(intervalAtTarget(fit, at(0, false), 1.96), NUM_ERROR);
+    assert.deepEqual(intervalAtTarget(fit, at(-1, false), 1.96), NUM_ERROR);
+    close(Number(intervalAtTarget(fit, at(0.5, true), 2)), 2 * Math.sqrt(fit.sigma2 / 2), "half a step");
+    close(Number(intervalAtTarget(fit, at(3, false), 0)), 0, "zero confidence");
+  });
+
+  it("is #NUM! for a non-finite answer", () => {
+    assert.deepEqual(intervalAtTarget({ ...fit, sigma2: Infinity }, at(1, false), 1.96), NUM_ERROR);
+    assert.equal(isSpreadsheetErrorValue(forecastAtTarget({ ...fit, state: [Infinity, 0, 0, 0] }, 12, at(1, false))), true);
   });
 });
 
@@ -206,12 +300,14 @@ describe("FORECAST.ETS", () => {
     assert.ok((widths[4] ?? 0) < (widths[0] ?? 0));
   });
 
-  it("takes the interval between two steps from the later one, and its z from the two-sided confidence", () => {
+  it("takes the interval between two steps from the variance between them, and its z from the two-sided confidence", () => {
     const times = sequence(24);
-    const formulas = [25.5, 26].map((target) => `=FORECAST.ETS.CONFINT(${target},${range(24)},0.95,4)`);
-    const [between, later, half] = answers(times, seasonal(24), [...formulas, `=FORECAST.ETS.CONFINT(26,${range(24)},0.5,4)`]).map(Number);
-    assert.equal(between, later);
-    close((later ?? 0) / (half ?? 1), 1.959963984540054 / 0.6744897501960817, "z ratio");
+    const formulas = [25, 25.5, 26].map((target) => `=FORECAST.ETS.CONFINT(${target},${range(24)},0.95,4)`);
+    const [earlier = 0, between = 0, later = 0, half = 1] = answers(times, seasonal(24), [...formulas, `=FORECAST.ETS.CONFINT(26,${range(24)},0.5,4)`]).map(
+      Number,
+    );
+    close(between, Math.sqrt((earlier ** 2 + later ** 2) / 2), "between");
+    close(later / half, 1.959963984540054 / 0.6744897501960817, "z ratio");
   });
 
   it("reads the timeline in any order and on any constant step", () => {
@@ -261,10 +357,14 @@ describe("FORECAST.ETS", () => {
     assert.deepEqual(answers(sequence(4), [10, "", "", 25], [fourPointForecast("")]), ["#NUM!"]);
   });
 
-  it("answers #NUM! for a step that is not constant, too many missing points, or a target before the end", () => {
+  it("answers #NUM! for a step that is not constant or too many missing points, and reaches back for a target before the end", () => {
     assert.deepEqual(answers([1, 2, 3.5, 4, 5], [1, 2, 3, 4, 5], [`=FORECAST.ETS(7,${range(5)})`]), ["#NUM!"]);
     assert.deepEqual(answers([1, 2, 5, 6], [1, 2, 3, 4], [`=FORECAST.ETS(7,${range(4)})`]), ["#NUM!"]);
-    assert.deepEqual(answers(sequence(5), sequence(5), [`=FORECAST.ETS(4,${range(5)})`]), ["#NUM!"]);
+    assert.deepEqual(answers(sequence(5), sequence(5), [`=FORECAST.ETS(4,${range(5)})`, `=FORECAST.ETS(1,${range(5)})`, `=FORECAST.ETS(0,${range(5)})`]), [
+      4,
+      1,
+      "#NUM!",
+    ]);
     assert.deepEqual(answers([1, 2, 3, 4, 5.5, 6.5, 7.5, 8.5], sequence(8), [`=FORECAST.ETS(10,${range(8)},0)`]), ["#NUM!"]);
     assert.deepEqual(answers([5, 5, 5], [1, 2, 3], [`=FORECAST.ETS(6,${range(3)},0)`]), ["#NUM!"]);
     assert.deepEqual(answers([5, 5, 5], [1, 2, 3], [`=FORECAST.ETS.SEASONALITY(${range(3)})`]), ["#NUM!"]);
@@ -274,12 +374,12 @@ describe("FORECAST.ETS", () => {
     const formulas = [
       `=FORECAST.ETS(9,${range(8)},1.5)`,
       `=FORECAST.ETS(9,${range(8)},-1)`,
-      `=FORECAST.ETS(9,${range(8)},8761)`,
+      `=FORECAST.ETS(9,${range(8)},8785)`,
       `=FORECAST.ETS(9,${range(8)},4.5)`,
       `=FORECAST.ETS(9,${range(8)},0,2)`,
       `=FORECAST.ETS(9,${range(8)},0,0.5)`,
       `=FORECAST.ETS(9,${range(8)},0,1,8)`,
-      `=FORECAST.ETS.CONFINT(9,${range(8)},0)`,
+      `=FORECAST.ETS.CONFINT(9,${range(8)},-0.1)`,
       `=FORECAST.ETS.CONFINT(9,${range(8)},1)`,
       `=FORECAST.ETS.SEASONALITY(${range(8)},3)`,
     ];
@@ -289,9 +389,16 @@ describe("FORECAST.ETS", () => {
     );
   });
 
-  it("answers #NUM! for fewer than two seasons of values, or fewer than three points without a season", () => {
-    assert.deepEqual(answers(sequence(7), seasonal(7), [`=FORECAST.ETS(9,${range(7)},4)`]), ["#NUM!"]);
-    assert.deepEqual(answers([1, 2], [3, 4], [`=FORECAST.ETS(3,${range(2)},0)`]), ["#NUM!"]);
+  it("fits a short series, a season covering 70% of it or more read as none", () => {
+    const [covering, none, shorter] = answers(sequence(8), seasonal(8), [
+      `=FORECAST.ETS(10,${range(8)},5)`,
+      `=FORECAST.ETS(10,${range(8)},0)`,
+      `=FORECAST.ETS(10,${range(8)},4)`,
+    ]);
+    assert.equal(covering, none);
+    assert.equal(typeof shorter, "number");
+    assert.notEqual(shorter, none);
+    assert.deepEqual(answers([1, 2], [3, 4], [`=FORECAST.ETS(3,${range(2)},0)`]), [5]);
   });
 
   it("answers #N/A for different sizes, #VALUE! for text or a blank time, and an error cell's error", () => {
