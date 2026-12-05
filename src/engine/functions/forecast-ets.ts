@@ -64,7 +64,11 @@ function optionArg(args: string[], context: FunctionContext, index: number, fall
 /** The series the values and timeline at `at` make, by data_completion and aggregation at `optionsAt`. */
 function seriesArg(args: string[], context: FunctionContext, at: number, optionsAt: number): RegularSeries | SpreadsheetError {
   const pairs = pairsArg(args, context, at);
-  if (isSpreadsheetErrorValue(pairs)) return pairs;
+  return isSpreadsheetErrorValue(pairs) ? pairs : seriesOf(pairs, args, context, optionsAt);
+}
+
+/** The series `pairs` make, by data_completion and aggregation at `optionsAt`. */
+function seriesOf(pairs: TimedValue[], args: string[], context: FunctionContext, optionsAt: number): RegularSeries | SpreadsheetError {
   const completion = optionArg(args, context, optionsAt, 1, 1);
   if (isSpreadsheetErrorValue(completion)) return completion;
   const aggregation = optionArg(args, context, optionsAt + 1, 0, LAST_AGGREGATION);
@@ -87,10 +91,17 @@ function cachedFit(values: readonly number[], period: number): EtsFit | Spreadsh
 
 /** The fit of `series`, its seasonality read at `seasonalityAt`. */
 function fitOf(series: RegularSeries, args: string[], context: FunctionContext, seasonalityAt: number): EtsFit | SpreadsheetError {
-  const seasonality = optionArg(args, context, seasonalityAt, AUTO_SEASONALITY, MAX_SEASONALITY);
-  if (isSpreadsheetErrorValue(seasonality)) return seasonality;
-  return cachedFit(series.values, seasonality === AUTO_SEASONALITY ? detectedSeasonality(series.values) : seasonality);
+  const seasonality = seasonalityArg(args, context, seasonalityAt);
+  return isSpreadsheetErrorValue(seasonality) ? seasonality : fitWith(series, seasonality);
 }
+
+/** The seasonality argument: 1 (detect) when left out, a whole number up to 8760; #NUM! otherwise. */
+const seasonalityArg = (args: string[], context: FunctionContext, at: number): number | SpreadsheetError =>
+  optionArg(args, context, at, AUTO_SEASONALITY, MAX_SEASONALITY);
+
+/** The fit of `series` with `seasonality` (1 detects the season's length). */
+const fitWith = (series: RegularSeries, seasonality: number): EtsFit | SpreadsheetError =>
+  cachedFit(series.values, seasonality === AUTO_SEASONALITY ? detectedSeasonality(series.values) : seasonality);
 
 /** The series the values and timeline at `seriesAt` make and its fit, for a call whose seasonality is
  *  at `seasonalityAt` and its other options after it. */
@@ -137,13 +148,17 @@ const seasonalityHandler: FunctionHandler = (args, context) => {
 
 const STAT_SEASONALITY_AT = 3;
 
-/** FORECAST.ETS.STAT: the values and timeline are read before statistic_type, the fit after it. */
+/** FORECAST.ETS.STAT: each argument read left to right, its first error the answer; then the fit. */
 const statHandler: FunctionHandler = (args, context) => {
-  const series = seriesArg(args, context, 0, STAT_SEASONALITY_AT + 1);
-  if (isSpreadsheetErrorValue(series)) return series;
+  const pairs = pairsArg(args, context, 0);
+  if (isSpreadsheetErrorValue(pairs)) return pairs;
   const type = numberArg(args, context, 2);
   if (isSpreadsheetErrorValue(type)) return type;
-  const fit = fitOf(series, args, context, STAT_SEASONALITY_AT);
+  const seasonality = seasonalityArg(args, context, STAT_SEASONALITY_AT);
+  if (isSpreadsheetErrorValue(seasonality)) return seasonality;
+  const series = seriesOf(pairs, args, context, STAT_SEASONALITY_AT + 1);
+  if (isSpreadsheetErrorValue(series)) return series;
+  const fit = fitWith(series, seasonality);
   if (isSpreadsheetErrorValue(fit)) return fit;
   return etsStatistic(type, { fit, forecasts: oneStepForecasts(series.values, fit), values: series.values, step: series.step });
 };

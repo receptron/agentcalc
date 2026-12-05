@@ -73,5 +73,13 @@ describe("through the engine", () => {
     assert.equal(formulaValue("=FORECAST.ETS.STAT({1;2},{1;2;3},1/0)"), "#N/A");
   });
   it("then statistic_type's error, before a fit that fails", () => assert.equal(formulaValue("=FORECAST.ETS.STAT({1;2},{1;2},1/0)"), "#DIV/0!"));
+  it("every argument left to right: statistic_type, seasonality, data_completion, aggregation", () =>
+    expectAll([
+      ["=FORECAST.ETS.STAT({1;2;3},{1;2;3},1/0,0,2)", "#DIV/0!"],
+      ["=FORECAST.ETS.STAT({1;2;3},{1;2;3},1,-1,2)", "#NUM!"],
+      ["=FORECAST.ETS.STAT({1;2;3},{1;2;3},1,NA(),2)", "#N/A"],
+      ["=FORECAST.ETS.STAT({1;2;3},{1;2;3},1,0,NA(),9)", "#N/A"],
+      ["=FORECAST.ETS.STAT({1;2;3},{1;2;3},1,0,1,NA())", "#N/A"],
+    ]));
   it("the step of a timeline of twos", () => assert.equal(formulaValue("=FORECAST.ETS.STAT({1;3;2;4;5},{2;4;6;8;10},8,0)"), 2));
 });
