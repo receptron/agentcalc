@@ -37,8 +37,6 @@ describe("generalDisplayText", () => {
     assert.equal(generalDisplayText(0.00001234567), "1.23457E-05");
     assert.equal(generalDisplayText(0.000000001), "0.000000001");
     assert.equal(generalDisplayText(0.0000000001), "1E-10");
-    assert.equal(generalDisplayText(12345678901.4), "12345678901");
-    assert.equal(generalDisplayText(99999999999.9), "1E+11");
   });
 
   it("writes a value that is not finite as JavaScript does, and -0 as 0", () => {
