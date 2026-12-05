@@ -8,6 +8,7 @@ import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
 import { renderTextSection, splitFormatSections, splitTextSection } from "../formatSections";
 import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
+import { chosenSectionMixes } from "../mixedFormatCode";
 import { dayFirst, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "./text-characters-math";
 import { dateSerialFromText } from "../dateText";
@@ -237,6 +238,7 @@ const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
+  if (chosenSectionMixes(value, format)) return VALUE_ERROR;
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
   return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens) : VALUE_ERROR;

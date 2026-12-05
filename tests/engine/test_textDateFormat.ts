@@ -79,9 +79,9 @@ describe("TEXT date codes — what is not a date code", () => {
     );
   });
 
-  it("leaves a number code with letters in its text to the number formats", () => {
-    const formulas = ['=TEXT(1234.5,"$#,##0.00 USD")', '=TEXT(2,"0.00 d")'];
-    assert.deepEqual(readBeside("", formulas), ["$1,234.50 USD", "2.00 d"]);
+  it("leaves a number code with quoted text, or letters that are no date part, to the number formats", () => {
+    const formulas = ['=TEXT(1234.5,"$#,##0.00 ""USD""")', '=TEXT(2,"0.00 \\d")', '=TEXT(1234.5,"#,##0.0 kg")'];
+    assert.deepEqual(readBeside("", formulas), ["$1,234.50 USD", "2.00 d", "1,234.5 kg"]);
   });
 
   it("declines a condition, and a locale code not yet quoted by plainCode, rather than guessing", () => {
