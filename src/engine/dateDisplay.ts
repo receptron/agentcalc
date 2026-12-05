@@ -6,6 +6,7 @@
  */
 
 import { findCellRefs } from "./expressionText";
+import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { isDateFormat } from "./formatter";
 import { withUppercaseReferences } from "./referenceCase";
 
@@ -13,7 +14,7 @@ import { withUppercaseReferences } from "./referenceCase";
 const DATE_FUNCTIONS: ReadonlySet<string> = new Set(["DATE", "TODAY", "EDATE", "EOMONTH", "WORKDAY", "WORKDAY.INTL"]);
 
 // A call at the start of the formula, past any opening brackets, signs and spaces.
-const LEADING_CALL = /^[\s(+-]*([A-Z][A-Z0-9]*(?:\.[A-Z0-9]+)*)\s*\(/i;
+const LEADING_CALL = new RegExp(`^[\\s(+-]*(${FUNCTION_NAME_SOURCE})\\s*\\(`, "i");
 
 /** What the date decision reads of a referenced cell: its own format, its formula if it has one,
  *  and the sheet that formula's references are read on. */

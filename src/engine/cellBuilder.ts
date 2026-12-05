@@ -11,7 +11,8 @@
  */
 
 import type { SpreadsheetCell } from "./types.js";
-import { FUNCTION_NAME_SOURCE, functionRegistry } from "./registry.js";
+import { FUNCTION_NAME_SOURCE } from "./functionName.js";
+import { functionRegistry } from "./registry.js";
 import { dateSerialFromText } from "./dateText.js";
 // Registers the functions, so typed text knows LOG10 before any sheet is calculated.
 import "./functions/index.js";

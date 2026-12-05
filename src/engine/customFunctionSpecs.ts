@@ -3,7 +3,7 @@
  * any of it runs. Pure: no QuickJS here, so every rule is testable on its own.
  */
 
-import { FUNCTION_NAME_SOURCE } from "./registry";
+import { DEFINABLE_FUNCTION_NAME_SOURCE } from "./functionName";
 
 /** One function a workbook defines: `=MOVING.AVG(B2:B100, 7)` calls `body` with `values` and `n`. */
 export interface CustomFunctionSpec {
@@ -19,7 +19,7 @@ export interface CustomFunctionProblem {
   reason: string;
 }
 
-const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
+const FUNCTION_NAME = new RegExp(`^${DEFINABLE_FUNCTION_NAME_SOURCE}$`, "i");
 // A JavaScript parameter name: what the body refers to the argument by.
 const PARAM_NAME = /^[A-Za-z_$][\w$]*$/;
 // More than this many parameters is a definition written wrong, not a function anyone calls.

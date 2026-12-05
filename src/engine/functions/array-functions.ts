@@ -20,6 +20,7 @@ import {
   stackHorizontally,
   stackVertically,
   takeFrom,
+  constrainTo,
   transpose,
   uniqueTable,
   type ByArray,
@@ -220,6 +221,15 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
     maxArgs: 3,
     description: "Returns the first (or, negative, the last) rows and columns of a range; spills",
     examples: ["TAKE(A2:C20, 5)", "TAKE(A2:C20, -3, 2)"],
+    category: LOOKUP,
+  },
+  {
+    name: "ARRAY_CONSTRAIN",
+    handler: sliceHandler(constrainTo),
+    minArgs: 3,
+    maxArgs: 3,
+    description: "Returns the first num_rows rows and num_cols columns of a range (Google Sheets); spills",
+    examples: ["ARRAY_CONSTRAIN(A1:C10, 2, 3)", "ARRAY_CONSTRAIN(SORT(A1:F100, 1, TRUE), 10, 6)"],
     category: LOOKUP,
   },
   {

@@ -17,6 +17,7 @@ describe("leadingCall", () => {
     assert.equal(leadingCall("((EDATE(A1,1)))"), "EDATE");
     assert.equal(leadingCall(" -TODAY()"), "TODAY");
     assert.equal(leadingCall("T.DIST.2T(1,2)"), "T.DIST.2T");
+    assert.equal(leadingCall("ARRAY_CONSTRAIN(A1:B2,1,1)"), "ARRAY_CONSTRAIN");
   });
 
   it("is null when the formula starts with anything else", () => {

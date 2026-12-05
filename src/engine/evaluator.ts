@@ -6,7 +6,6 @@
 
 import {
   CALL_NAMES,
-  FUNCTION_NAME_SOURCE,
   functionRegistry,
   errorElementsFor,
   handedArguments,
@@ -16,6 +15,7 @@ import {
   answersTable,
   tooFewArgumentsError,
 } from "./registry";
+import { FUNCTION_NAME_SOURCE } from "./functionName";
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");

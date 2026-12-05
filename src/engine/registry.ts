@@ -5,6 +5,7 @@
  * allowing modular organization and easy extension of formula capabilities.
  */
 
+import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
 import { dayFirst, holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
@@ -645,12 +646,6 @@ export const CALL_NAMES: CallNames = {
 export function answersTable(text: string): boolean {
   return !isSoleReference(text) && arrayOperands(text, CALL_NAMES).length > 0;
 }
-
-/** A function name as a formula spells it: letters and digits, with `.`-joined
- *  parts for the names current Excel uses (`PERCENTILE.INC`, `STDEV.S`). A part may
- *  start with a digit (`T.DIST.2T`). Used as a regex SOURCE by every place that
- *  looks for a call. */
-export const FUNCTION_NAME_SOURCE = "[A-Z][A-Z0-9]*(?:\\.[A-Z0-9]+)*";
 
 const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
 

@@ -4,7 +4,7 @@
  * cells; an answer with no cells is #CALC!, an argument out of range #VALUE!, as in Excel.
  */
 
-import { CALC_ERROR, NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { CALC_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { compareCellValues } from "../textComparison";
 import { collationIdentity } from "../textCollation";
 import type { CellArray, CellValue } from "../types";
@@ -157,6 +157,15 @@ function sliced(table: CellArray, rowSpan: [number, number], colSpan: [number, n
 export function takeFrom(table: CellArray, rows: number | undefined, columns: number | undefined): TableResult {
   const width = widthOf(table);
   return sliced(table, rows === undefined ? [0, table.length] : takenSpan(rows, table.length), columns === undefined ? [0, width] : takenSpan(columns, width));
+}
+
+const isPositiveCount = (count: number | undefined): count is number => count !== undefined && Math.trunc(count) >= 1;
+
+/** ARRAY_CONSTRAIN (Google Sheets): the first rows and columns, as TAKE takes them; a count is
+ *  truncated and must be at least 1, else #NUM!. */
+export function constrainTo(table: CellArray, rows: number | undefined, columns: number | undefined): TableResult {
+  if (!isPositiveCount(rows) || !isPositiveCount(columns)) return NUM_ERROR;
+  return takeFrom(table, rows, columns);
 }
 
 /** DROP: all but the first (or last, when negative) rows and columns; dropping everything is #CALC!. */

@@ -6,6 +6,7 @@
  */
 
 import { isEscapedAt } from "./escapes";
+import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { isSoleRangeReference } from "./spillCandidate";
 import { endOfQuotedSheetName, UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
@@ -30,7 +31,7 @@ export interface CallNames {
   answersTable: (name: string, call: string) => boolean;
 }
 
-const CALL_START = /^([A-Z][A-Z0-9]*(?:\.[A-Z0-9]+)*)\(/i;
+const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const RANGE_START = new RegExp(String.raw`^(?:${UNQUOTED_SHEET_NAME}!)?[$A-Z0-9]+:[$A-Z0-9]+`, "iu");
 const RANGE_BODY = /^[$A-Z0-9]+:[$A-Z0-9]+/i;
 const WORD = /^[\p{L}\p{N}_.$]+/u;
