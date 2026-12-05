@@ -167,7 +167,11 @@ const generatedWorkbook = (random: Random): SheetData[] =>
 
 /** Every formula of a workbook, with the sheet it is written on. */
 const formulasOf = (sheets: SheetData[]): Array<[string, string]> =>
-  sheets.flatMap((sheet) => sheet.data.flat().flatMap((cell) => (cell !== null && typeof cell === "object" && typeof cell.v === "string" ? [[cell.v, sheet.name] as [string, string]] : [])));
+  sheets.flatMap((sheet) =>
+    sheet.data
+      .flat()
+      .flatMap((cell) => (cell !== null && typeof cell === "object" && typeof cell.v === "string" ? [[cell.v, sheet.name] as [string, string]] : [])),
+  );
 
 describe(`dateDecision decides each formula as a fresh decision would, in any order (seed ${decisionSeed})`, () => {
   it("over generated workbooks with chains and loops of first references", () => {
@@ -179,7 +183,10 @@ describe(`dateDecision decides each formula as a fresh decision would, in any or
       const shared = dateDecision(source);
       const reversed = dateDecision(source);
       const forward = queries.map(([formula, sheet]) => shared(formula, sheet));
-      const backward = [...queries].reverse().map(([formula, sheet]) => reversed(formula, sheet)).reverse();
+      const backward = [...queries]
+        .reverse()
+        .map(([formula, sheet]) => reversed(formula, sheet))
+        .reverse();
       const fresh = queries.map(([formula, sheet]) => dateDecision(source)(formula, sheet));
       assert.deepEqual(forward, fresh, `seed ${decisionSeed}: ${JSON.stringify(sheets)}`);
       assert.deepEqual(backward, fresh, `seed ${decisionSeed}: ${JSON.stringify(sheets)}`);
