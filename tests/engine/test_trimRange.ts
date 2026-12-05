@@ -120,15 +120,29 @@ describe("a reference, wherever one is read", () => {
       assert.deepEqual(answered(placed, formula, 3, 1), [[1], [SHOWN_BLANK], [2]], formula),
     );
   });
-  it("a missing sheet is #REF!, and an array is no range", () => {
-    assert.equal(single({}, "=TRIMRANGE(Nope!A1:A3)"), "#REF!");
-    assert.equal(single({}, "=TRIMRANGE({1,2})"), "#VALUE!");
-  });
+  it("a missing sheet is #REF!", () => assert.equal(single({}, "=TRIMRANGE(Nope!A1:A3)"), "#REF!"));
+  it("followed through LET, IF and INDEX where ROWS reads it", () =>
+    ["=ROWS(TRIMRANGE(LET(x,B1:B6,x)))", "=ROWS(TRIMRANGE(IF(TRUE,B1:B6)))", "=ROWS(TRIMRANGE(INDEX(B1:B6,0,1)))"].forEach((formula) =>
+      assert.equal(single(column, formula), 3, formula),
+    ));
   it("a mode is read by its whole part, and text is #VALUE!", () => {
     assert.equal(single(column, "=ROWS(TRIMRANGE(B1:B6,1.9))"), 5);
     assert.equal(single(column, "=TRIMRANGE(B1:B6,-1)"), "#VALUE!");
     assert.equal(single(column, '=TRIMRANGE(B1:B6,"x")'), "#VALUE!");
   });
+});
+
+// Microsoft's page: "The range (or array) to be trimmed"; IronCalc reads the argument as an array too.
+describe("an array", () => {
+  it("is answered as it is, holding no blank", () => {
+    assert.deepEqual(answered({}, "=TRIMRANGE({1,2;3,4})", 2, 2), [
+      [1, 2],
+      [3, 4],
+    ]);
+    assert.equal(single({}, "=ROWS(TRIMRANGE(SEQUENCE(3)))"), 3);
+    assert.equal(single({}, "=TRIMRANGE(5)"), 5);
+  });
+  it("its trim modes are read all the same", () => assert.equal(single({}, "=TRIMRANGE({1,2},4)"), "#VALUE!"));
 });
 
 describe("trimModeOf", () => {

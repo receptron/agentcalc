@@ -167,9 +167,17 @@ const filledOn =
   (row: number, col: number): boolean =>
     !(context.isCellEmpty?.(referenceText({ ...bounds, startRow: row, endRow: row, startCol: col, endCol: col })) ?? false);
 
+/** TRIMRANGE's trim modes, rows then columns, or the first error of them. */
+export function trimRangeModes(args: string[], context: EvaluatorContext): [TrimMode, TrimMode] | SpreadsheetError {
+  const [rowMode, colMode] = [trimModeAt(args, 1, context), trimModeAt(args, 2, context)];
+  if (isSpreadsheetErrorValue(rowMode)) return rowMode;
+  return isSpreadsheetErrorValue(colMode) ? colMode : [rowMode, colMode];
+}
+
 /** TRIMRANGE(range, [trim_rows], [trim_cols]) as the reference it trims to, or its error: #REF! when
- *  no cell of the range holds anything. */
-function trimRangeReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
+ *  no cell of the range holds anything. Null when the range names no reference: an array is
+ *  trimmed by the function itself. */
+function trimRangeReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
   if (args.length < TRIMRANGE_ARGS.min || args.length > TRIMRANGE_ARGS.max) return VALUE_ERROR;
   const failed = errorAtRangeArgument(
     "TRIMRANGE",
@@ -180,24 +188,32 @@ function trimRangeReference(args: string[], context: EvaluatorContext): string |
   if (failed !== undefined) return spreadsheetError(failed);
   const reference = stripOuterParens(args[0] ?? "");
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
-  if (!bounds) return VALUE_ERROR;
-  const [rowMode, colMode] = [trimModeAt(args, 1, context), trimModeAt(args, 2, context)];
-  if (isSpreadsheetErrorValue(rowMode)) return rowMode;
-  if (isSpreadsheetErrorValue(colMode)) return colMode;
-  const trimmed = trimmedBounds(bounds, filledOn(bounds, context), rowMode, colMode);
+  if (!bounds) return null;
+  const modes = trimRangeModes(args, context);
+  if (isSpreadsheetErrorValue(modes)) return modes;
+  const trimmed = trimmedBounds(bounds, filledOn(bounds, context), ...modes);
   return trimmed ? referenceText(trimmed) : REF_ERROR;
 }
 
-const REFERENCE_OF_CALL: Readonly<Record<string, (args: string[], context: EvaluatorContext) => string | SpreadsheetError>> = {
+/** The reference a TRIMRANGE call with `args` trims to, or the error code it answers; null when its
+ *  range names no reference. */
+export function trimmedReference(args: string[], context: EvaluatorContext): string | null {
+  const reference = trimRangeReference(args, context);
+  return reference === null || typeof reference === "string" ? reference : reference.code;
+}
+
+const REFERENCE_OF_CALL: Readonly<Record<string, (args: string[], context: EvaluatorContext) => string | SpreadsheetError | null>> = {
   OFFSET: offsetReference,
   INDIRECT: indirectReference,
   TRIMRANGE: trimRangeReference,
 };
 
-/** The text a reference call is replaced by: its reference, or its error written out. */
+/** The text a reference call is replaced by: its reference, or its error written out; the call as
+ *  written when it names no reference (TRIMRANGE of an array). */
 export function resolvedCall(name: string, argumentText: string, context: EvaluatorContext): string {
   const args = argumentText.trim() === "" ? [] : parseFunctionArgs(argumentText);
   const reference = (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context);
+  if (reference === null) return `${name}(${argumentText})`;
   return typeof reference === "string" ? reference : reference.code;
 }
 
