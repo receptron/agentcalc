@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { binned, equalWidthEdges, evenFractions, intervalText, quantileEdges, type BinLabels, type BinSides } from "../../src/engine/functions/binning-math.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const X = [1, 7, 5, 4, 6, 3];
@@ -91,6 +92,38 @@ describe("QCUT's edges", () => {
     assert.equal(quantileEdges(X, [0, 1.5]), NUM_ERROR);
     assert.equal(quantileEdges(X, [-0.5, 1]), NUM_ERROR);
     assert.equal(quantileEdges([], [0, 1]), NUM_ERROR);
+  });
+});
+
+const COLUMN = X.map((value) => [value]);
+const flat = (rows: CellValue[][]): CellValue[] => rows.map((row) => row[0] ?? "");
+
+describe("CUT and QCUT as formulas", () => {
+  it("answer pandas' bins along the column, with every labels form", () => {
+    assert.deepEqual(flat(spilledBeside("=CUT(A1:A6, 3)", COLUMN)), ["(0.994, 3]", "(5, 7]", "(3, 5]", "(3, 5]", "(5, 7]", "(0.994, 3]"]);
+    assert.deepEqual(flat(spilledBeside("=CUT(A1:A6, {0,3,6,9}, , FALSE)", COLUMN)), ["[0, 3)", "[6, 9)", "[3, 6)", "[3, 6)", "[6, 9)", "[3, 6)"]);
+    assert.deepEqual(flat(spilledBeside('=CUT(A1:A6, {0,3,6,9}, {"lo","mid","hi"})', COLUMN)), ["lo", "hi", "mid", "mid", "mid", "lo"]);
+    assert.deepEqual(flat(spilledBeside("=CUT(A1:A6, 3, FALSE)", COLUMN)), [0, 2, 1, 1, 2, 0]);
+    assert.deepEqual(flat(spilledBeside("=QCUT(A1:A6, 4, FALSE)", COLUMN)), [0, 3, 2, 1, 3, 0]);
+    assert.deepEqual(spilledBeside("=QCUT(A1:A6, {0,0.5,1})", COLUMN), spilledBeside("=QCUT(A1:A6, 2)", COLUMN));
+  });
+
+  it("are #NUM! for q below 1, #VALUE! for labels TRUE, a fraction list holding text, or a table of more than one row and column", () => {
+    assert.equal(valueBelow(COLUMN, "=QCUT(A1:A6, 0)"), "#NUM!");
+    assert.equal(valueBelow(COLUMN, "=QCUT(A1:A6, 2.5)"), "#NUM!");
+    assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, 2, TRUE)"), "#VALUE!");
+    assert.equal(valueBelow(COLUMN, '=CUT(A1:A6, {0,"x",9})'), "#VALUE!");
+    assert.equal(
+      valueBelow(
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        "=CUT(A1:B2, 2)",
+      ),
+      "#VALUE!",
+    );
+    assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, NA())"), "#N/A");
   });
 });
 

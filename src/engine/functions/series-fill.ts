@@ -14,19 +14,19 @@ import { alongSeries, seriesArg, type Series } from "./time-series";
 const METHODS: readonly FillMethod[] = ["ffill", "bfill"];
 
 /** A row or column of cells, a reference's blank cells read as empty text. */
-interface CellLine {
+export interface CellLine {
   cells: CellValue[];
   isRow: boolean;
 }
 
-function cellLineArg(args: string[], context: FunctionContext, index: number): CellLine | SpreadsheetError {
+export function cellLineArg(args: string[], context: FunctionContext, index: number): CellLine | SpreadsheetError {
   const arg = requiredArg(context, args, index);
   const grid: CellValue[][] = context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
   const isRow = grid.length === 1;
   return isRow || grid.every((row) => row.length === 1) ? { cells: grid.flat(), isRow } : VALUE_ERROR;
 }
 
-const asSeries = (line: CellLine): Series => ({ values: [], isRow: line.isRow });
+export const asSeries = (line: CellLine): Series => ({ values: [], isRow: line.isRow });
 
 const cumulativeHandler =
   (rule: (values: readonly number[]) => CellValue[]): FunctionHandler =>
