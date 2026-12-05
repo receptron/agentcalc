@@ -6,13 +6,13 @@
 
 import type { CellValue } from "../types";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { parseNumericString } from "../numericCoercion";
+import { numberFromText } from "../numericCoercion";
 
-/** A number as itself, numeric text as its number, an error as itself; a logical value or other text is #VALUE!. */
+/** A number as itself, numeric or date text as its number, an error as itself; a logical value or other text is #VALUE!. */
 export const wholeNumberReading = (value: CellValue): number | SpreadsheetError => {
   if (isSpreadsheetErrorValue(value)) return value;
   if (typeof value === "number") return value;
-  if (typeof value === "string") return parseNumericString(value) ?? VALUE_ERROR;
+  if (typeof value === "string") return numberFromText(value) ?? VALUE_ERROR;
   return VALUE_ERROR;
 };
 

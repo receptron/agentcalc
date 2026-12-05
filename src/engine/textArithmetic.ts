@@ -5,7 +5,7 @@
  * #DIV/0!. Text beside `&` or a comparison is left alone: joining and comparing take text.
  */
 
-import { parseNumericString } from "./numericCoercion";
+import { numberFromText } from "./numericCoercion";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const ARITHMETIC_OPERATORS = "+-*/^";
@@ -53,23 +53,27 @@ interface ArithmeticLiteral {
   number: number | null;
 }
 
+/** How a literal's text is read as a number: null for text that is not one. */
+export type TextNumberReader = (text: string) => number | null;
+
 /** The literals of `expr` that stand beside an arithmetic operator, each with its number (null for
  *  text that is not one). */
-function arithmeticLiterals(expr: string): ArithmeticLiteral[] {
+function arithmeticLiterals(expr: string, readNumber: TextNumberReader): ArithmeticLiteral[] {
   return literalSpans(expr)
     .filter(({ start, end }) => isArithmetic(expr.slice(0, start).trimEnd().at(-1)) || isArithmetic(expr.slice(end).trimStart()[0]))
-    .map(({ start, end }) => ({ start, end, number: parseNumericString(expr.slice(start + 1, end - 1).replace(/\\(.)/g, "$1")) }));
+    .map(({ start, end }) => ({ start, end, number: readNumber(expr.slice(start + 1, end - 1).replace(/\\(.)/g, "$1")) }));
 }
 
 /** Where the first literal beside an arithmetic operator that is not a number starts, or -1. */
-export const nonNumericTextAt = (expr: string): number => arithmeticLiterals(expr).find(({ number }) => number === null)?.start ?? -1;
+export const nonNumericTextAt = (expr: string, readNumber: TextNumberReader = numberFromText): number =>
+  arithmeticLiterals(expr, readNumber).find(({ number }) => number === null)?.start ?? -1;
 
 /**
  * `expr` with each literal that stands beside an arithmetic operator replaced by its number, or
  * #VALUE! when one of them is not a number. Every other literal is kept as written.
  */
-export function textOperandsAsNumbers(expr: string): string | SpreadsheetError {
-  const literals = arithmeticLiterals(expr);
+export function textOperandsAsNumbers(expr: string, readNumber: TextNumberReader = numberFromText): string | SpreadsheetError {
+  const literals = arithmeticLiterals(expr, readNumber);
   if (literals.some(({ number }) => number === null)) return VALUE_ERROR;
   const pieces = literals.reduce<{ text: string[]; at: number }>(
     ({ text, at }, { start, end, number }) => ({ text: [...text, expr.slice(at, start), `(${number})`], at: end }),

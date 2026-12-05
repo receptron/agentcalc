@@ -13,6 +13,7 @@
 
 import type { CellValue } from "./types";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
+import { parseDate } from "./date-parser";
 
 // A number written plainly (`-1.5`, `.5`, `2e3`), or with thousands separators in threes (`1,200`).
 const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
@@ -72,7 +73,16 @@ export function toScalarNumber(value: CellValue): number | SpreadsheetError {
   if (typeof value === "number") return value;
   if (typeof value === "boolean") return value ? 1 : 0;
   if (typeof value !== "string") return value;
-  return parseNumericString(value) ?? VALUE_ERROR;
+  return numberFromText(value) ?? VALUE_ERROR;
+}
+
+/**
+ * The number text stands for where a number is needed, as Excel reads it: a number, spaces around
+ * it allowed, or a date with nothing around it (`--"2020-01-01"` is 43831, `SIGN(" 2024-01-10 ")`
+ * #VALUE!); null for any other text.
+ */
+export function numberFromText(text: string, preferDDMMYYYY = false): number | null {
+  return parseNumericString(text) ?? (text === text.trim() ? parseDate(text, preferDDMMYYYY) : null);
 }
 
 /**

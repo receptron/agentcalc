@@ -4,7 +4,7 @@
  * ISTEXT say FALSE for it and ISBLANK TRUE.
  */
 
-import { parseNumericString } from "../numericCoercion";
+import { numberFromText } from "../numericCoercion";
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError, type SpreadsheetErrorCode } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
@@ -36,7 +36,7 @@ export function hasParity(inspected: InspectedValue, remainder: 0 | 1): boolean 
   if (inspected.kind === "table") return VALUE_ERROR;
   const { value } = inspected;
   if (isSpreadsheetErrorValue(value)) return value;
-  const number = typeof value === "number" ? value : typeof value === "string" ? parseNumericString(value) : null;
+  const number = typeof value === "number" ? value : typeof value === "string" ? numberFromText(value) : null;
   if (number === null) return VALUE_ERROR;
   return Math.abs(Math.trunc(number)) % 2 === remainder;
 }

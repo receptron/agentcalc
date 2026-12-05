@@ -113,7 +113,7 @@
         "f": ""
       },
       {
-        "v": "=HLOOKUP(\"6/1/2024\",B2:F2,1,FALSE)",
+        "v": "=HLOOKUP(DATEVALUE(\"6/1/2024\"),B2:F2,1,FALSE)",
         "f": ""
       }
     ],
