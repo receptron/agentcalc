@@ -18,9 +18,16 @@ const RIGHT_AT = 3;
 
 const isListArgument = (arg: string): boolean => answersTable(arg) || isSoleRangeReference(arg);
 
+/** A list argument's cells: one row or one column, else #VALUE!. */
+function lineCells(args: string[], context: FunctionContext, index: number): Read<CellValue[]> {
+  const table = tableArg(args, context, index);
+  return table.length === 1 || table.every((row) => row.length === 1) ? table.flat() : VALUE_ERROR;
+}
+
 /** A row or column of numbers given as edges or fractions; anything else in it is #VALUE!. */
 function numberList(args: string[], context: FunctionContext, index: number): Read<number[]> {
-  const cells = tableArg(args, context, index).flat();
+  const cells = lineCells(args, context, index);
+  if (isSpreadsheetErrorValue(cells)) return cells;
   const failed = cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
   if (failed) return failed;
   return cells.every((cell) => typeof cell === "number") ? cells.filter((cell): cell is number => typeof cell === "number") : VALUE_ERROR;
@@ -30,7 +37,10 @@ function numberList(args: string[], context: FunctionContext, index: number): Re
 function labelsArg(args: string[], context: FunctionContext): Read<BinLabels> {
   if (isLeftOut(args, LABELS_AT)) return { kind: "intervals" };
   const arg = requiredArg(context, args, LABELS_AT).trim();
-  if (isListArgument(arg)) return { kind: "given", labels: tableArg(args, context, LABELS_AT).flat() };
+  if (isListArgument(arg)) {
+    const labels = lineCells(args, context, LABELS_AT);
+    return isSpreadsheetErrorValue(labels) ? labels : { kind: "given", labels };
+  }
   const value = context.evaluateFormula(arg);
   if (isSpreadsheetErrorValue(value)) return value;
   if (value === false) return { kind: "codes" };

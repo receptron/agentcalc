@@ -108,7 +108,7 @@ describe("CUT and QCUT as formulas", () => {
     assert.deepEqual(spilledBeside("=QCUT(A1:A6, {0,0.5,1})", COLUMN), spilledBeside("=QCUT(A1:A6, 2)", COLUMN));
   });
 
-  it("are #NUM! for q below 1, #VALUE! for labels TRUE, a fraction list holding text, or a table of more than one row and column", () => {
+  it("are #NUM! for q below 1, #VALUE! for labels TRUE, a fraction list holding text, or edges, labels or values in a table of more than one row and column", () => {
     assert.equal(valueBelow(COLUMN, "=QCUT(A1:A6, 0)"), "#NUM!");
     assert.equal(valueBelow(COLUMN, "=QCUT(A1:A6, 2.5)"), "#NUM!");
     assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, 2, TRUE)"), "#VALUE!");
@@ -124,6 +124,8 @@ describe("CUT and QCUT as formulas", () => {
       "#VALUE!",
     );
     assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, NA())"), "#N/A");
+    assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, {1,3;5,7})"), "#VALUE!");
+    assert.equal(valueBelow(COLUMN, '=CUT(A1:A6, {0,5,9}, {"a","b";"c","d"})'), "#VALUE!");
   });
 });
 
