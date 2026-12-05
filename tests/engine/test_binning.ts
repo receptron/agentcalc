@@ -125,6 +125,8 @@ describe("CUT and QCUT as formulas", () => {
     );
     assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, NA())"), "#N/A");
     assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, {1,3;5,7})"), "#VALUE!");
+    assert.equal(valueBelow(COLUMN, '=CUT(A1:A6, 1, "x")'), "#VALUE!");
+    assert.equal(valueBelow(COLUMN, "=QCUT(A1:A6, 1, 5)"), "#VALUE!");
     assert.equal(valueBelow(COLUMN, '=CUT(A1:A6, {0,5,9}, {"a","b";"c","d"})'), "#VALUE!");
   });
 });

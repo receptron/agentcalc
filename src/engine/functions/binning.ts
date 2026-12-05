@@ -33,7 +33,7 @@ function numberList(args: string[], context: FunctionContext, index: number): Re
   return cells.every((cell) => typeof cell === "number") ? cells.filter((cell): cell is number => typeof cell === "number") : VALUE_ERROR;
 }
 
-/** The labels argument: left out, the intervals; FALSE, the 0-based codes; else one label per bin. */
+/** The labels argument: left out, the intervals; FALSE, the 0-based codes; a row or column, one label per bin; anything else #VALUE!, as pandas refuses a single label. */
 function labelsArg(args: string[], context: FunctionContext): Read<BinLabels> {
   if (isLeftOut(args, LABELS_AT)) return { kind: "intervals" };
   const arg = requiredArg(context, args, LABELS_AT).trim();
@@ -43,8 +43,7 @@ function labelsArg(args: string[], context: FunctionContext): Read<BinLabels> {
   }
   const value = context.evaluateFormula(arg);
   if (isSpreadsheetErrorValue(value)) return value;
-  if (value === false) return { kind: "codes" };
-  return value === true ? VALUE_ERROR : { kind: "given", labels: [value] };
+  return value === false ? { kind: "codes" } : VALUE_ERROR;
 }
 
 const numbersOf = (cells: readonly CellValue[]): number[] => cells.filter((cell): cell is number => typeof cell === "number");
