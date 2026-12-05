@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isOneDimensional, joinedTexts, pieceValue, splitPieces } from "../../src/engine/functions/sheets-text-math.ts";
+import { isOneDimensional, joinedTexts, pieceValue, splitPieces, usesNonRe2Syntax } from "../../src/engine/functions/sheets-text-math.ts";
 import { CALC_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
@@ -110,6 +110,20 @@ describe("REGEXMATCH", () => {
       ['=REGEXMATCH(TEXT(123,"0"),"1")', true],
     ]);
     assert.equal(valueBelow([[""]], '=REGEXMATCH(A1,"^$")'), true);
+  });
+
+  it("refuses lookaround and backreferences, which RE2 (and so Sheets) does not have", () => {
+    ["(?=a)a", "a(?!b)", "(?<=a)b", "(?<!a)b", "(a)\\1", "(?<n>a)\\k<n>", "[a](?=b)", "[^]](?=b)", "[]](?=)", "[\\]](?=b)"].forEach((pattern) =>
+      assert.equal(usesNonRe2Syntax(pattern), true, pattern),
+    );
+    ["\\(?=a", "[(?=]", "[]a(?=]", "[^](?!]", "(?<n>a)", "(?:a)", "a\\d", "\\\\1"].forEach((pattern) =>
+      assert.equal(usesNonRe2Syntax(pattern), false, pattern),
+    );
+    expectAll([
+      ['=REGEXMATCH("ab","(?=a)a")', "#VALUE!"],
+      ['=REGEXMATCH("aa","(a)\\1")', "#VALUE!"],
+      ['=REGEXMATCH("ab","(?<n>a)b")', true],
+    ]);
   });
 
   it("is #VALUE! for a pattern that is not one, and an argument's error", () => {
