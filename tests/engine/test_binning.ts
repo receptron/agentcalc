@@ -71,8 +71,9 @@ describe("binning", () => {
     assert.equal(binned([1, DIV_ZERO_ERROR, NA_ERROR], [0, 3], RIGHT, INTERVALS), DIV_ZERO_ERROR);
   });
 
-  it("writes an edge without the noise of binary arithmetic", () => {
-    assert.equal(intervalText([0.1 + 0.2, 1], 0, RIGHT), "(0.3, 1]");
+  it("writes an edge in full, as pandas' retbins holds it", () => {
+    assert.equal(intervalText([0.1 + 0.2, 1], 0, RIGHT), "(0.30000000000000004, 1]");
+    assert.equal(intervalText([0.12335678901234559, 0.2234567890123456], 0, RIGHT), "(0.12335678901234559, 0.2234567890123456]");
   });
 });
 
@@ -106,6 +107,8 @@ describe("CUT and QCUT as formulas", () => {
     assert.deepEqual(flat(spilledBeside("=CUT(A1:A6, 3, FALSE)", COLUMN)), [0, 2, 1, 1, 2, 0]);
     assert.deepEqual(flat(spilledBeside("=QCUT(A1:A6, 4, FALSE)", COLUMN)), [0, 3, 2, 1, 3, 0]);
     assert.deepEqual(spilledBeside("=QCUT(A1:A6, {0,0.5,1})", COLUMN), spilledBeside("=QCUT(A1:A6, 2)", COLUMN));
+    const close = [[0.1234567890123456], [0.2234567890123456]];
+    assert.deepEqual(flat(spilledBeside("=CUT(A1:A2, 1)", close)), Array(2).fill("(0.12335678901234559, 0.2234567890123456]"));
   });
 
   it("are #NUM! for q below 1, #VALUE! for labels TRUE, a fraction list holding text, or edges, labels or values in a table of more than one row and column", () => {

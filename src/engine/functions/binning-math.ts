@@ -10,7 +10,6 @@ import { percentileInclusive } from "./analysis-math";
 // pandas widens the outer edge of equal-width bins by this share of the range, so the extreme value falls inside.
 const WIDENING = 0.001;
 // Edges are written with this many significant digits, enough to drop the noise of binary arithmetic.
-const EDGE_DIGITS = 15;
 const NO_BIN = -1;
 
 /** Which side of a bin is closed, and whether the lowest edge itself belongs to the first bin. */
@@ -57,7 +56,7 @@ function binOf(value: number, edges: readonly number[], sides: BinSides): number
   });
 }
 
-const edgeText = (edge: number): string => String(Number(edge.toPrecision(EDGE_DIGITS)));
+const edgeText = (edge: number): string => String(edge);
 
 /** A bin's interval as text: `(a, b]` when right-closed, `[a, b)` when left-closed, `[a, b]` for a first bin holding its lowest edge. */
 export function intervalText(edges: readonly number[], bin: number, sides: BinSides): string {
