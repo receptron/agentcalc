@@ -38,6 +38,8 @@ export interface FunctionContext {
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
   /** A reference's cells row by row, a blank one as "", or the table a call answers. */
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
+  /** Whether a referenced cell holds nothing; a formula cell never does (TRIMRANGE). */
+  isCellEmpty?: ((ref: string) => boolean) | undefined;
   /** Whether an argument is nothing but a reference to a blank cell, which evaluating reads as 0. */
   isBlankReference?: ((arg: string) => boolean) | undefined;
   /** Read an ambiguous `01/02/2020` as day-first, as the sheet's own dates are. */
