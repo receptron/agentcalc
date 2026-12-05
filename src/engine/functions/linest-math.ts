@@ -10,6 +10,7 @@ import { toNumber } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { addsToFit } from "./collinearity";
+import { dot, projectedOut } from "./projection";
 import { sampleMean } from "./sampleMean";
 
 /** The data of a fit: y, and each x variable as a column of the same length. `byRows` says the
@@ -34,7 +35,6 @@ export interface Regression {
   residuals: number[];
 }
 
-const dot = (left: number[], right: number[]): number => left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
 const norm = (vector: number[]): number => Math.sqrt(dot(vector, vector));
 
 /** The first error cell, or #VALUE! for a cell that is not a number, or the cells' numbers. */
@@ -72,19 +72,6 @@ interface Orthogonalised {
   squaredLengths: number[];
   r: number[][];
   kept: boolean[];
-}
-
-/** A vector's share along each basis direction, each taken from what the directions before it left of the
- *  vector, and what is left at the end. Taken from the vector itself, a share is a difference of terms as
- *  large as the vector's mean, and data far from 0 loses digits. */
-function projectedOut(basis: number[][], squaredLengths: number[], vector: number[]): { shares: number[]; residual: number[] } {
-  const residual = [...vector];
-  const shares = basis.map((direction, index) => {
-    const share = dot(direction, residual) / (squaredLengths[index] ?? 1);
-    direction.forEach((value, place) => (residual[place] = (residual[place] ?? 0) - share * value));
-    return share;
-  });
-  return { shares, residual };
 }
 
 /** A column's size about its mean: what is left after the constant, the first column of a design
