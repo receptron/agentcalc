@@ -13,6 +13,7 @@ import "./linest";
 import "./time-series";
 import "./series-transforms";
 import "./series-fill";
+import "./binning";
 import "./outliers";
 import "./table-profile";
 import "./forecast-ets";
