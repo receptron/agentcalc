@@ -21,12 +21,18 @@ const FIRST_SORT_COLUMN = 3;
 const isSortRange = (arg: string): boolean => answersTable(arg) || isSoleReference(arg);
 const widthOf = (table: CellArray): number => table.reduce((widest, row) => Math.max(widest, row.length), 0);
 
+/** A table argument's cells; a reference's blank cells stay blank rather than reading as 0. */
+function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
+  const arg = requiredArg(context, args, index).trim();
+  return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
+}
+
 /** One SORTN key: a column index in the range, or a column as tall as it; anything else is #VALUE!. */
 function sortnKey(args: string[], context: FunctionContext, index: number, rows: CellArray): Read<SortnKey> {
   const ascending = booleanArg(args, context, index + 1, true);
   if (isSpreadsheetErrorValue(ascending)) return ascending;
   if (isSortRange(requiredArg(context, args, index).trim())) {
-    const column = tableArg(args, context, index);
+    const column = cellGrid(args, context, index);
     return widthOf(column) === 1 && column.length === rows.length ? { values: column.map((row) => row[0] ?? ""), ascending } : VALUE_ERROR;
   }
   const position = numberArg(args, context, index);
@@ -43,7 +49,7 @@ function sortnKeys(args: string[], context: FunctionContext, rows: CellArray): R
 
 // SORTN(range, [n], [display_ties_mode], [sort_column1, is_ascending1], …)
 const sortnHandler: FunctionHandler = (args, context) => {
-  const rows = tableArg(args, context, 0);
+  const rows = cellGrid(args, context, 0);
   const numbers = allRead([optionalNumberArg(args, context, 1, 1), optionalNumberArg(args, context, 2, TIES.FIRST_N)]);
   if (isSpreadsheetErrorValue(numbers)) return numbers;
   const keys = sortnKeys(args, context, rows);
@@ -52,14 +58,8 @@ const sortnHandler: FunctionHandler = (args, context) => {
   return sortN(rows, n, ties, keys);
 };
 
-/** A FLATTEN argument's cells; a reference's blank cells stay blank rather than reading as 0. */
-function flattenTable(args: string[], context: FunctionContext, index: number): CellArray {
-  const arg = requiredArg(context, args, index).trim();
-  return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
-}
-
 // FLATTEN(range1, [range2, …])
-const flattenHandler: FunctionHandler = (args, context) => flattened(args.map((_arg, index) => flattenTable(args, context, index)));
+const flattenHandler: FunctionHandler = (args, context) => flattened(args.map((_arg, index) => cellGrid(args, context, index)));
 
 /** The cells one COUNTUNIQUE argument stands for, a blank one as empty text. */
 function uniqueCells(args: string[], context: FunctionContext, index: number): CellValue[] {

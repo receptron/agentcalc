@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { countUnique, everyColumnAscending, flattened, sortN, TIES } from "../../src/engine/functions/sheets-arrays-math.ts";
+import { compareSortnCells, countUnique, everyColumnAscending, flattened, sortN, TIES } from "../../src/engine/functions/sheets-arrays-math.ts";
 import { NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellArray } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
@@ -62,6 +62,21 @@ describe("SORTN", () => {
 
   it("reads a single cell as a sort range, not as the column number it holds", () => {
     assert.deepEqual(spilledBeside("=SORTN(A1:C1, 1, 0, B1, TRUE)", [["x", 2, 3]]), [["x", 2, 3]]);
+  });
+
+  it("keeps a blank cell blank in the rows it answers, and sorts blanks after every value either way", () => {
+    const rows = [
+      ["b", 2],
+      ["", 1],
+      ["a", ""],
+    ];
+    assert.deepEqual(spilledBeside("=SORTN(A1:B3, 3, 0, 1, TRUE)", rows), [
+      ["a", ""],
+      ["b", 2],
+      ["", 1],
+    ]);
+    assert.deepEqual(named(spilledBeside("=SORTN(A1:B3, 3, 0, 2, FALSE)", rows)), ["b", "", "a"]);
+    assert.ok(compareSortnCells("", 1, true) > 0 && compareSortnCells("", 1, false) > 0 && compareSortnCells("", NA_ERROR, true) < 0);
   });
 
   it("sorts ascending when is_ascending is left out, and errors after every value", () => {

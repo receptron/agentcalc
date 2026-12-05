@@ -23,10 +23,23 @@ export interface SortnKey {
   ascending: boolean;
 }
 
+// Sheets puts empty cells after every value whichever way it sorts; errors stay last of all.
+const VALUE_PLACE = 0;
+const BLANK_PLACE = 1;
+const ERROR_PLACE = 2;
+const placeOf = (cell: CellValue): number => (isSpreadsheetErrorValue(cell) ? ERROR_PLACE : cell === "" ? BLANK_PLACE : VALUE_PLACE);
+
+/** Two key cells in SORTN's order: values by Excel's sort order in the given direction, then blanks, then errors. */
+export function compareSortnCells(left: CellValue, right: CellValue, ascending: boolean): number {
+  const [leftPlace, rightPlace] = [placeOf(left), placeOf(right)];
+  if (leftPlace !== rightPlace) return leftPlace - rightPlace;
+  return leftPlace === VALUE_PLACE ? compareForSort(left, right, ascending ? 1 : -1) : 0;
+}
+
 /** The row positions in key order, ties kept in their original order. */
 function sortedPositions(height: number, keys: SortnKey[]): number[] {
   const byKeys = (left: number, right: number): number =>
-    keys.reduce((decided, { values, ascending }) => decided || compareForSort(values[left] ?? "", values[right] ?? "", ascending ? 1 : -1), 0);
+    keys.reduce((decided, { values, ascending }) => decided || compareSortnCells(values[left] ?? "", values[right] ?? "", ascending), 0);
   return Array.from({ length: height }, (_, index) => index).toSorted(byKeys);
 }
 
