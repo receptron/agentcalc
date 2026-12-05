@@ -9,11 +9,9 @@ import { holdsNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { addsToFit } from "./collinearity";
+import { dot, projectedOut } from "./projection";
 import { sampleMean } from "./sampleMean";
-
-/** A column whose part not explained by the columns before it is this small, relative to its own
- *  size, is collinear with them; floating-point noise on an exactly collinear column is far below. */
-const COLLINEAR_TOLERANCE = 1e-10;
 
 /** The data of a fit: y, and each x variable as a column of the same length. `byRows` says the
  *  variables were read as rows (known_y a row), so a prediction for several x answers a row. */
@@ -37,7 +35,6 @@ export interface Regression {
   residuals: number[];
 }
 
-const dot = (left: number[], right: number[]): number => left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
 const norm = (vector: number[]): number => Math.sqrt(dot(vector, vector));
 
 /** The first error cell, or #VALUE! for a cell that is not a number, or the cells' numbers. */
@@ -77,25 +74,20 @@ interface Orthogonalised {
   kept: boolean[];
 }
 
-/** A vector's share along each basis direction, each taken from what the directions before it left of the
- *  vector, and what is left at the end. Taken from the vector itself, a share is a difference of terms as
- *  large as the vector's mean, and data far from 0 loses digits. */
-function projectedOut(basis: number[][], squaredLengths: number[], vector: number[]): { shares: number[]; residual: number[] } {
-  const residual = [...vector];
-  const shares = basis.map((direction, index) => {
-    const share = dot(direction, residual) / (squaredLengths[index] ?? 1);
-    direction.forEach((value, place) => (residual[place] = (residual[place] ?? 0) - share * value));
-    return share;
-  });
-  return { shares, residual };
+/** A column's size about its mean: what is left after the constant, the first column of a design
+ *  with one. The constant itself, and every column of a design without one, has its own size. */
+function spreadOf(column: number[], place: number, withConstant: boolean, result: Orthogonalised): number {
+  if (!withConstant || place === 0) return norm(column);
+  return norm(projectedOut(result.basis.slice(0, 1), result.squaredLengths.slice(0, 1), column).residual);
 }
 
 /** Modified Gram–Schmidt over the design's columns, leaving out each column collinear with those kept before it. */
-function orthogonalise(design: number[][]): Orthogonalised {
+function orthogonalise(design: number[][], withConstant: boolean): Orthogonalised {
   const result: Orthogonalised = { basis: [], squaredLengths: [], r: [], kept: [] };
-  design.forEach((column) => {
+  design.forEach((column, place) => {
     const { shares, residual } = projectedOut(result.basis, result.squaredLengths, column);
-    const keep = norm(residual) > COLLINEAR_TOLERANCE * norm(column);
+    const sizes = { left: norm(residual), spread: spreadOf(column, place, withConstant, result), whole: norm(column) };
+    const keep = addsToFit(sizes, column.length, result.basis.length);
     result.kept.push(keep);
     if (!keep) return;
     result.r.forEach((row, index) => row.push(shares[index] ?? 0));
@@ -123,7 +115,7 @@ function unitUpperInverse(r: number[][]): number[][] {
 /** The least-squares fit of y on the columns, with a constant or through the origin. */
 export function fitRegression({ ys, columns }: RegressionData, withConstant: boolean): Regression {
   const design = withConstant ? [ys.map(() => 1), ...columns] : columns;
-  const { basis, squaredLengths, r, kept } = orthogonalise(design);
+  const { basis, squaredLengths, r, kept } = orthogonalise(design, withConstant);
   const { shares, residual } = projectedOut(basis, squaredLengths, ys);
   const inverse = unitUpperInverse(r);
   const solution = inverse.map((row) => dot(row, shares));

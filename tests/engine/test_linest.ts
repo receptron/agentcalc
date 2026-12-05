@@ -95,6 +95,29 @@ describe("on x far from 0 against its spread", () => {
     const table = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs},TRUE,TRUE)`);
     assertTableClose([table[0] ?? [], [table[2]?.[0] ?? ""]], [[7999.999998824933, -7997999.398824932], [0.6399999999272404]], "x 1000.0001 … 1000.0005");
   });
+
+  it("keeps x 1E12 + 1 … 5, which only its spread tells apart from the constant", () => {
+    // python3: Fraction least squares over the cells; slope 4/5, intercept 10011/5 - (4/5)(1E12 + 3).
+    const x = column(["=1E12+1", "=1E12+2", "=1E12+3", "=1E12+4", "=1E12+5"]);
+    const y = column([2001, 2003, 2002, 2005, 2004]);
+    const [coefficients = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs})`);
+    assertTableClose([coefficients], [[0.8, -799999997999.4]], "x 1E12 + 1 … 5");
+  });
+
+  it("fits x near 1E15, whose sum passes 2^52, to every digit", () => {
+    // python3: Fraction least squares over the cells; slope -1030/727, intercept 1029999999999987544/727.
+    const x = column([999999999999990, 999999999999990, 1000000000000007, 1000000000000006, 1000000000000003]);
+    const y = column([-27, 21, -33, -18, -23]);
+    const [coefficients = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs})`);
+    assert.deepEqual(coefficients, [-1030 / 727, 1029999999999987544 / 727]);
+  });
+});
+
+describe("against Excel's recorded answer for collinear columns", () => {
+  it("leaves out two columns of one value each (formulon's oracle, linest_singular_collinear_num)", () => {
+    const [coefficients = []] = spilledBeside([], () => "=LINEST({1;2;3;4},{1,2;1,2;1,2;1,2})");
+    assert.deepEqual(coefficients, [0, 0, 2.5]);
+  });
 });
 
 describe("with array expressions", () => {
@@ -242,6 +265,20 @@ describe("the argument rules", () => {
   });
 });
 
+/** The least-squares line through whole numbers, from exact integer arithmetic, rounded once at the
+ *  end; null when every x is the same. */
+function exactLine(xs: readonly number[], ys: readonly number[]): { slope: number; intercept: number } | null {
+  const count = BigInt(xs.length);
+  const [sumX, sumY] = [xs, ys].map((values) => values.reduce((sum, value) => sum + BigInt(value), 0n));
+  const centred = (values: readonly number[], total: bigint): bigint[] => values.map((value) => BigInt(value) * count - total);
+  const [dx, dy] = [centred(xs, sumX ?? 0n), centred(ys, sumY ?? 0n)];
+  const across = dx.reduce((sum, value, index) => sum + value * (dy[index] ?? 0n), 0n);
+  const spread = dx.reduce((sum, value) => sum + value * value, 0n);
+  if (spread === 0n) return null;
+  const interceptNumerator = (sumY ?? 0n) * spread - across * (sumX ?? 0n);
+  return { slope: Number(across) / Number(spread), intercept: Number(interceptNumerator) / Number(count * spread) };
+}
+
 const baseSeed = Number(process.env.LINEST_SEED ?? Date.now() % 1_000_000);
 
 describe(`properties over generated data (seed ${baseSeed})`, () => {
@@ -302,6 +339,43 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
         `${label}: intercept ${String(intercept)} against ${String(byIntercept)}`,
       );
       assert.ok(Math.abs(Number(rSquared) - Number(byRsq)) <= RELATIVE_TOLERANCE, `${label}: r² ${String(rSquared)} against ${String(byRsq)}`);
+    });
+  });
+
+  it("LINEST over whole-number x near 1.7E12, as millisecond timestamps are, answers the exact least-squares line", () => {
+    const random = seededRandom(baseSeed + 4);
+    Array.from({ length: 12 }).forEach(() => {
+      const count = 3 + Math.floor(random() * 10);
+      const start = pick(random, [1e9, 1e12, 1.7e12, 1e14]);
+      const xs = Array.from({ length: count }, () => start + Math.floor(random() * 1000));
+      const ys = Array.from({ length: count }, () => Math.floor(random() * 1000));
+      const label = `seed ${baseSeed}: ${JSON.stringify([ys, xs])}`;
+      const [[slope, intercept] = []] = spilledBeside([column(ys), column(xs)], ([y, x]) => `=LINEST(${y},${x})`);
+      const exact = exactLine(xs, ys);
+      if (exact === null) return assert.equal(slope, 0, `${label}: x of one value is left out`);
+      assert.ok(Math.abs(Number(slope) - exact.slope) <= RELATIVE_TOLERANCE * Math.abs(exact.slope), `${label}: slope ${String(slope)} against ${exact.slope}`);
+      const interceptScale = Math.max(Math.abs(exact.intercept), Math.abs(exact.slope * start));
+      assert.ok(
+        Math.abs(Number(intercept) - exact.intercept) <= RELATIVE_TOLERANCE * interceptScale,
+        `${label}: intercept ${String(intercept)} against ${exact.intercept}`,
+      );
+    });
+  });
+
+  it("leaves out a column twice another, or of one value, however far from 0 the data is", () => {
+    const random = seededRandom(baseSeed + 5);
+    Array.from({ length: 12 }).forEach(() => {
+      const count = 4 + Math.floor(random() * 8);
+      const start = pick(random, [0, 1e3, 1e9, 1e12, 1.7e12]);
+      const first = Array.from({ length: count }, () => start + Math.floor(random() * 1000) / pick(random, [1, 8, 10]));
+      const second = first.map((value) => 2 * value);
+      const flatValue = start + pick(random, [0, 0.1, 7]);
+      const flat = first.map(() => flatValue);
+      const x = first.map((value, row) => [value, second[row] ?? 0, flat[row] ?? 0]);
+      const y = column(Array.from({ length: count }, () => Math.floor(random() * 1000)));
+      const [coefficients = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs})`);
+      // Coefficients run from the last x to the first: the column of one value, then twice the first.
+      assert.deepEqual(coefficients.slice(0, 2), [0, 0], `seed ${baseSeed}: ${JSON.stringify([y, x])}`);
     });
   });
 
