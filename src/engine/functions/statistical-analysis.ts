@@ -87,7 +87,7 @@ const conditionsFrom = (args: string[], context: FunctionContext, first: number)
 };
 
 /** The rows of the value range (argument 0) that meet every condition after it. */
-const matchedValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => {
+export const matchedValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => {
   const values = blankAwareRangeReader(context)(requiredArg(context, args, 0));
   const conditions = conditionsFrom(args, context, 1);
   if (!Array.isArray(conditions)) return conditions;
