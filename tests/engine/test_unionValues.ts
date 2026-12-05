@@ -62,13 +62,14 @@ describe("a union given to a function that reads lists of values", () => {
 // ANOVA.TEST read each argument as one array (Excel answers #VALUE! for SUMPRODUCT over a union); the
 // *IFS functions pair ranges with criteria; LET, MAP, IFS, CHOOSE and SWITCH evaluate their pieces
 // themselves; AGGREGATE's array form takes a k after the array, which splicing areas in would move;
-// CONCAT and TEXTJOIN are not confirmed in Excel; SORTN, FLATTEN, COUNTUNIQUE and COUNTUNIQUEIFS come
+// CONCAT and TEXTJOIN are not confirmed in Excel; JOIN, SORTN, FLATTEN, COUNTUNIQUE and COUNTUNIQUEIFS come
 // from Google Sheets, which has no union.
 const NOT_UNION_READERS = new Set([
   "LAMBDA",
   "CONCATENATE",
   "CONCAT",
   "TEXTJOIN",
+  "JOIN",
   "SORTN",
   "FLATTEN",
   "COUNTUNIQUE",
