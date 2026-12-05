@@ -4,10 +4,10 @@
  */
 
 import { answersTable, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { NA_ERROR, NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { isSoleRangeReference } from "../spillCandidate";
 import type { CellValue } from "../types";
-import { binned, equalWidthEdges, evenFractions, quantileEdges, type BinLabels, type BinSides } from "./binning-math";
+import { binned, equalWidthEdges, evenFractions, quantileEdges, valuesProblem, type BinLabels, type BinSides } from "./binning-math";
 import { asSeries, cellLineArg } from "./series-fill";
 import { booleanArg, isLeftOut, numberArg, tableArg, type Read } from "./table-args";
 import { alongSeries } from "./time-series";
@@ -69,6 +69,13 @@ const binningHandler =
   (args, context) => {
     const line = cellLineArg(args, context, 0);
     if (isSpreadsheetErrorValue(line)) return line;
+    const problem = valuesProblem(line.cells);
+    if (problem) return problem;
+    if (line.cells.every((cell) => cell === ""))
+      return alongSeries(
+        asSeries(line),
+        line.cells.map(() => NA_ERROR),
+      );
     const right = quantile ? true : booleanArg(args, context, RIGHT_AT, true);
     const labels = labelsArg(args, context);
     if (isSpreadsheetErrorValue(right)) return right;

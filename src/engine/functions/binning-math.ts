@@ -74,13 +74,18 @@ function binName(edges: readonly number[], bin: number, sides: BinSides, labels:
   return labels.kind === "given" ? (labels.labels[bin] ?? NA_ERROR) : intervalText(edges, bin, sides);
 }
 
+/** What makes the values unbinnable: the first error among them, or #VALUE! for text; undefined when they are numbers and blanks. */
+export function valuesProblem(cells: readonly CellValue[]): SpreadsheetError | undefined {
+  const failed = cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
+  return failed ?? (cells.some((cell) => cell !== "" && typeof cell !== "number") ? VALUE_ERROR : undefined);
+}
+
 /** Each cell's bin name. Edges that do not rise, or labels not one per bin, are #VALUE!; so is text among the values. */
 export function binned(cells: readonly CellValue[], edges: readonly number[], sides: BinSides, labels: BinLabels): CellValue[] | SpreadsheetError {
   const rising = edges.length > 1 && edges.every((edge, index) => index === 0 || edge > (edges[index - 1] ?? edge));
   if (!rising || (labels.kind === "given" && labels.labels.length !== edges.length - 1)) return VALUE_ERROR;
-  const failed = cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
-  if (failed) return failed;
-  if (cells.some((cell) => cell !== "" && typeof cell !== "number")) return VALUE_ERROR;
+  const problem = valuesProblem(cells);
+  if (problem) return problem;
   return cells.map((cell) => {
     const bin = typeof cell === "number" ? binOf(cell, edges, sides) : NO_BIN;
     return bin === NO_BIN ? NA_ERROR : binName(edges, bin, sides, labels);
