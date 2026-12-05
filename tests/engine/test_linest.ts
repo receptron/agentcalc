@@ -265,6 +265,20 @@ describe("the argument rules", () => {
   });
 });
 
+/** The least-squares line through whole numbers, from exact integer arithmetic, rounded once at the
+ *  end; null when every x is the same. */
+function exactLine(xs: readonly number[], ys: readonly number[]): { slope: number; intercept: number } | null {
+  const count = BigInt(xs.length);
+  const [sumX, sumY] = [xs, ys].map((values) => values.reduce((sum, value) => sum + BigInt(value), 0n));
+  const centred = (values: readonly number[], total: bigint): bigint[] => values.map((value) => BigInt(value) * count - total);
+  const [dx, dy] = [centred(xs, sumX ?? 0n), centred(ys, sumY ?? 0n)];
+  const across = dx.reduce((sum, value, index) => sum + value * (dy[index] ?? 0n), 0n);
+  const spread = dx.reduce((sum, value) => sum + value * value, 0n);
+  if (spread === 0n) return null;
+  const interceptNumerator = (sumY ?? 0n) * spread - across * (sumX ?? 0n);
+  return { slope: Number(across) / Number(spread), intercept: Number(interceptNumerator) / Number(count * spread) };
+}
+
 const baseSeed = Number(process.env.LINEST_SEED ?? Date.now() % 1_000_000);
 
 describe(`properties over generated data (seed ${baseSeed})`, () => {
@@ -328,20 +342,23 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
     });
   });
 
-  it("LINEST over whole-number x near 1.7E12, as millisecond timestamps are, answers SLOPE's and INTERCEPT's values", () => {
+  it("LINEST over whole-number x near 1.7E12, as millisecond timestamps are, answers the exact least-squares line", () => {
     const random = seededRandom(baseSeed + 4);
     Array.from({ length: 12 }).forEach(() => {
       const count = 3 + Math.floor(random() * 10);
       const start = pick(random, [1e9, 1e12, 1.7e12, 1e14]);
-      const x = column(Array.from({ length: count }, () => start + Math.floor(random() * 1000)));
-      const y = column(Array.from({ length: count }, () => Math.floor(random() * 1000)));
-      const label = `seed ${baseSeed}: ${JSON.stringify([y, x])}`;
-      const [[slope, intercept] = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs})`);
-      const [[bySlope], [byIntercept]] = ["SLOPE", "INTERCEPT"].map((fn) => spilledBeside([y, x], ([ys, xs]) => `=${fn}(${ys},${xs})`)[0] ?? []);
-      if (typeof bySlope !== "number") return assert.equal(slope, 0, `${label}: x of one value is left out`);
-      assert.ok(Math.abs(Number(slope) - bySlope) <= RELATIVE_TOLERANCE * Math.abs(bySlope), `${label}: slope ${String(slope)} against ${bySlope}`);
-      const interceptScale = Math.max(Math.abs(Number(byIntercept)), Math.abs(bySlope * start));
-      assert.ok(Math.abs(Number(intercept) - Number(byIntercept)) <= RELATIVE_TOLERANCE * interceptScale, `${label}: intercept ${String(intercept)}`);
+      const xs = Array.from({ length: count }, () => start + Math.floor(random() * 1000));
+      const ys = Array.from({ length: count }, () => Math.floor(random() * 1000));
+      const label = `seed ${baseSeed}: ${JSON.stringify([ys, xs])}`;
+      const [[slope, intercept] = []] = spilledBeside([column(ys), column(xs)], ([y, x]) => `=LINEST(${y},${x})`);
+      const exact = exactLine(xs, ys);
+      if (exact === null) return assert.equal(slope, 0, `${label}: x of one value is left out`);
+      assert.ok(Math.abs(Number(slope) - exact.slope) <= RELATIVE_TOLERANCE * Math.abs(exact.slope), `${label}: slope ${String(slope)} against ${exact.slope}`);
+      const interceptScale = Math.max(Math.abs(exact.intercept), Math.abs(exact.slope * start));
+      assert.ok(
+        Math.abs(Number(intercept) - exact.intercept) <= RELATIVE_TOLERANCE * interceptScale,
+        `${label}: intercept ${String(intercept)} against ${exact.intercept}`,
+      );
     });
   });
 
