@@ -29,6 +29,7 @@ import "./logical";
 import "./choose";
 import "./let-lambda";
 import "./text";
+import "./hyperlink";
 import "./number-text";
 import "./baht-text";
 import "./text-characters";
