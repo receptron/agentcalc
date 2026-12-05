@@ -68,6 +68,10 @@ describe("abnormal inputs", () => {
 });
 
 describe("through the engine", () => {
-  it("errors of the series come first", () => assert.equal(formulaValue("=FORECAST.ETS.STAT({1;2},{1;2;3},1)"), "#N/A"));
+  it("errors of the series come first", () => {
+    assert.equal(formulaValue("=FORECAST.ETS.STAT({1;2},{1;2;3},1)"), "#N/A");
+    assert.equal(formulaValue("=FORECAST.ETS.STAT({1;2},{1;2;3},1/0)"), "#N/A");
+  });
+  it("then statistic_type's error, before a fit that fails", () => assert.equal(formulaValue("=FORECAST.ETS.STAT({1;2},{1;2},1/0)"), "#DIV/0!"));
   it("the step of a timeline of twos", () => assert.equal(formulaValue("=FORECAST.ETS.STAT({1;3;2;4;5},{2;4;6;8;10},8,0)"), 2));
 });

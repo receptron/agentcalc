@@ -85,6 +85,13 @@ function cachedFit(values: readonly number[], period: number): EtsFit | Spreadsh
   return fit;
 }
 
+/** The fit of `series`, its seasonality read at `seasonalityAt`. */
+function fitOf(series: RegularSeries, args: string[], context: FunctionContext, seasonalityAt: number): EtsFit | SpreadsheetError {
+  const seasonality = optionArg(args, context, seasonalityAt, AUTO_SEASONALITY, MAX_SEASONALITY);
+  if (isSpreadsheetErrorValue(seasonality)) return seasonality;
+  return cachedFit(series.values, seasonality === AUTO_SEASONALITY ? detectedSeasonality(series.values) : seasonality);
+}
+
 /** The series the values and timeline at `seriesAt` make and its fit, for a call whose seasonality is
  *  at `seasonalityAt` and its other options after it. */
 function fittedSeries(
@@ -95,9 +102,7 @@ function fittedSeries(
 ): { fit: EtsFit; series: RegularSeries } | SpreadsheetError {
   const series = seriesArg(args, context, seriesAt, seasonalityAt + 1);
   if (isSpreadsheetErrorValue(series)) return series;
-  const seasonality = optionArg(args, context, seasonalityAt, AUTO_SEASONALITY, MAX_SEASONALITY);
-  if (isSpreadsheetErrorValue(seasonality)) return seasonality;
-  const fit = cachedFit(series.values, seasonality === AUTO_SEASONALITY ? detectedSeasonality(series.values) : seasonality);
+  const fit = fitOf(series, args, context, seasonalityAt);
   return isSpreadsheetErrorValue(fit) ? fit : { fit, series };
 }
 
@@ -132,12 +137,14 @@ const seasonalityHandler: FunctionHandler = (args, context) => {
 
 const STAT_SEASONALITY_AT = 3;
 
+/** FORECAST.ETS.STAT: the values and timeline are read before statistic_type, the fit after it. */
 const statHandler: FunctionHandler = (args, context) => {
+  const series = seriesArg(args, context, 0, STAT_SEASONALITY_AT + 1);
+  if (isSpreadsheetErrorValue(series)) return series;
   const type = numberArg(args, context, 2);
   if (isSpreadsheetErrorValue(type)) return type;
-  const fitted = fittedSeries(args, context, 0, STAT_SEASONALITY_AT);
-  if (isSpreadsheetErrorValue(fitted)) return fitted;
-  const { fit, series } = fitted;
+  const fit = fitOf(series, args, context, STAT_SEASONALITY_AT);
+  if (isSpreadsheetErrorValue(fit)) return fit;
   return etsStatistic(type, { fit, forecasts: oneStepForecasts(series.values, fit), values: series.values, step: series.step });
 };
 
