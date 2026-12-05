@@ -23,8 +23,10 @@ function running(values: readonly number[], combine: (sofar: number, value: numb
 export const cumulativeSum = (values: readonly number[]): CellValue[] => running(values, (sofar, value) => sofar + value);
 export const cumulativeProduct = (values: readonly number[]): CellValue[] => running(values, (sofar, value) => sofar * value);
 
+const isNotAvailable = (cell: CellValue): boolean => isSpreadsheetErrorValue(cell) && cell.code === NA_ERROR.code;
+
 /** A missing point: a blank cell (read as empty text) or #N/A. */
-export const isMissing = (cell: CellValue): boolean => cell === "" || (isSpreadsheetErrorValue(cell) && cell.code === NA_ERROR.code);
+export const isMissing = (cell: CellValue): boolean => cell === "" || isNotAvailable(cell);
 
 /** For each point, the index of the nearest known point at or before it, or NONE. */
 function knownAtOrBefore(cells: readonly CellValue[]): number[] {
@@ -49,9 +51,9 @@ export function filledFrom(cells: readonly CellValue[], method: FillMethod): Cel
   return nearest.map((index) => (index === NONE ? NA_ERROR : (cells[index] ?? NA_ERROR)));
 }
 
-/** Each missing point replaced by `value`; a missing value fills nothing, as pandas' fillna(NaN). */
+/** Each missing point replaced by `value`; #N/A as the value fills nothing, as pandas' fillna(NaN), while "" fills empty text. */
 export const filledWith = (cells: readonly CellValue[], value: CellValue): CellValue[] =>
-  cells.map((cell) => (isMissing(cell) && !isMissing(value) ? value : cell));
+  isNotAvailable(value) ? [...cells] : cells.map((cell) => (isMissing(cell) ? value : cell));
 
 /** A missing point between known numbers at `before` and `after`: on the line through them; past the last, the last. */
 function between(numbers: readonly number[], index: number, before: number, after: number): CellValue {

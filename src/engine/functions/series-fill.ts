@@ -5,7 +5,7 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { isSoleReference } from "../spillCandidate";
 import type { CellValue } from "../types";
 import { cumulativeProduct, cumulativeSum, filledFrom, filledWith, interpolated, isMissing, type FillMethod } from "./series-fill-math";
@@ -35,11 +35,13 @@ const cumulativeHandler =
     return isSpreadsheetErrorValue(series) ? series : alongSeries(series, rule(series.values));
   };
 
-/** The fill argument as one value: a reference's blank cell is empty text; a range of more than one cell is #VALUE!. */
+/** The fill argument as one value: a reference's blank cell is missing (#N/A, pandas' NaN), unlike a typed ""; a range of more than one cell is #VALUE!. */
 function fillValue(arg: string, context: FunctionContext): CellValue {
   if (!isSoleReference(arg) || !context.getRangeGrid) return context.evaluateFormula(arg);
   const grid = context.getRangeGrid(arg);
-  return grid.length === 1 && grid[0]?.length === 1 ? (grid[0][0] ?? "") : VALUE_ERROR;
+  if (grid.length !== 1 || grid[0]?.length !== 1) return VALUE_ERROR;
+  const cell = grid[0][0] ?? "";
+  return cell === "" ? NA_ERROR : cell;
 }
 
 /** FILLNA's second argument: "ffill" or "bfill" in any case, else the value to fill with. */
