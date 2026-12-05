@@ -39,7 +39,7 @@ describe("GROUPBY", () => {
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,5)"), [["#VALUE!"]]);
   });
 
-  it("takes a LAMBDA of one parameter, given each group's values, and refuses anything else as the function", () => {
+  it("takes a LAMBDA of one parameter, given each group's values, and refuses names and LAMBDAs it cannot call", () => {
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,LAMBDA(v,MAX(v)-MIN(v)))"), [
       ["East", 5],
       ["North", 0],
@@ -47,7 +47,7 @@ describe("GROUPBY", () => {
       ["Total", 19],
     ]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,NOPE)"), [["#VALUE!"]]);
-    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,LAMBDA(a,b,a))"), [["#VALUE!"]]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,LAMBDA(x,y,z,x))"), [["#VALUE!"]]);
   });
 
   it("totals as asked: none, a grand total, subtotals for two key columns, at the top when negative", () => {

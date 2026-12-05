@@ -1,13 +1,15 @@
 /**
  * GROUPBY and PIVOTBY over rows of cells: grouping by key columns (text compared as UNIQUE compares
  * it), aggregating each group's values with a function the caller supplies, sorting, and laying
- * out the answer with its header row and totals.
+ * out the answer with its header row and totals. The function is also given the values the group's
+ * are a share of, for PERCENTOF: in GROUPBY all included values of the column, in PIVOTBY those of
+ * the cell's column, as Excel's default relative_to (column totals) takes them.
  */
 
 import type { CellArray, CellValue } from "../types";
 import { cellIdentity, compareForSort } from "./array-functions-math";
 
-export type Aggregate = (values: CellArray) => CellValue;
+export type Aggregate = (values: CellArray, whole: CellArray) => CellValue;
 
 const TOTAL = "Total";
 
@@ -34,10 +36,10 @@ export function groupsOf(keys: CellArray, included: readonly boolean[]): Group[]
 /** Column `col` of `values` at `rows`, as a column. */
 const columnAt = (values: CellArray, col: number, rows: readonly number[]): CellArray => rows.map((row) => [values[row]?.[col] ?? ""]);
 
-/** One output row: the key cells, then each value column aggregated over `rows`. */
-const aggregatedRow = (key: CellValue[], values: CellArray, rows: readonly number[], aggregate: Aggregate): CellValue[] => [
+/** One output row: the key cells, then each value column aggregated over `rows`, a share of `wholeRows`. */
+const aggregatedRow = (key: CellValue[], values: CellArray, rows: readonly number[], wholeRows: readonly number[], aggregate: Aggregate): CellValue[] => [
   ...key,
-  ...Array.from({ length: values[0]?.length ?? 0 }, (_, col) => aggregate(columnAt(values, col, rows))),
+  ...Array.from({ length: values[0]?.length ?? 0 }, (_, col) => aggregate(columnAt(values, col, rows), columnAt(values, col, wholeRows))),
 ];
 
 /** Rows ordered by sort indexes into the row (1-based; negative is descending), each in turn, as SORT
@@ -72,7 +74,11 @@ interface Leaf {
 /** GROUPBY's answer: a row per group (keys, then aggregates), sorted, with totals as asked. */
 export function groupByTable(keys: CellArray, values: CellArray, included: readonly boolean[], aggregate: Aggregate, options: GroupByOptions): CellArray {
   const keyWidth = keys[0]?.length ?? 0;
-  const leaves = groupsOf(keys, included).map((group): Leaf => ({ row: aggregatedRow(group.key, values, group.rows, aggregate), dataRows: group.rows }));
+  const allRows = included.flatMap((isIncluded, row) => (isIncluded ? [row] : []));
+  const leaves = groupsOf(keys, included).map((group): Leaf => ({
+    row: aggregatedRow(group.key, values, group.rows, allRows, aggregate),
+    dataRows: group.rows,
+  }));
   const sorted = sortedRows(
     leaves.map((leaf, index) => [...leaf.row, index]),
     options.sortOrder,
@@ -80,9 +86,8 @@ export function groupByTable(keys: CellArray, values: CellArray, included: reado
   const atTop = options.totalDepth < 0;
   const depth = Math.abs(options.totalDepth);
   const subtotalLevels = Math.min(depth, keyWidth) - 1;
-  const layout: SubtotalLayout = { keyWidth, levels: subtotalLevels, values, aggregate, atTop };
-  const allRows = included.flatMap((isIncluded, row) => (isIncluded ? [row] : []));
-  const grandTotal = depth >= 1 ? [aggregatedRow(keyPrefix([TOTAL], keyWidth), values, allRows, aggregate)] : [];
+  const layout: SubtotalLayout = { keyWidth, levels: subtotalLevels, values, allRows, aggregate, atTop };
+  const grandTotal = depth >= 1 ? [aggregatedRow(keyPrefix([TOTAL], keyWidth), values, allRows, allRows, aggregate)] : [];
   const groupRows = withSubtotals(sorted, 1, layout);
   const body = atTop ? [...grandTotal, ...groupRows] : [...groupRows, ...grandTotal];
   return options.headers ? [options.headers, ...body] : body;
@@ -95,6 +100,7 @@ interface SubtotalLayout {
   keyWidth: number;
   levels: number;
   values: CellArray;
+  allRows: number[];
   aggregate: Aggregate;
   atTop: boolean;
 }
@@ -113,6 +119,7 @@ function withSubtotals(leaves: Leaf[], prefix: number, layout: SubtotalLayout): 
       key,
       layout.values,
       block.flatMap((leaf) => leaf.dataRows),
+      layout.allRows,
       layout.aggregate,
     );
     return layout.atTop ? [subtotal].concat(inner) : inner.concat([subtotal]);
@@ -137,11 +144,13 @@ export function pivotTable(
   aggregate: Aggregate,
   options: PivotOptions,
 ): CellArray {
-  const cell = (rows: readonly number[]): CellValue => (rows.length === 0 ? "" : aggregate(columnAt(values, 0, rows)));
-  const rowGroups = sortedGroups(groupsOf(rowKeys, included), options.rowSortOrder, cell);
-  const columnGroups = sortedGroups(groupsOf(columnKeys, included), options.columnSortOrder, cell);
-  const [rowWidth, columnDepth] = [rowKeys[0]?.length ?? 0, columnKeys[0]?.length ?? 0];
+  const cell = (rows: readonly number[], wholeRows: readonly number[]): CellValue =>
+    rows.length === 0 ? "" : aggregate(columnAt(values, 0, rows), columnAt(values, 0, wholeRows));
   const allRows = included.flatMap((isIncluded, row) => (isIncluded ? [row] : []));
+  // A row group's total is its Total column cell, a column group's its Total row cell.
+  const rowGroups = sortedGroups(groupsOf(rowKeys, included), options.rowSortOrder, (rows) => cell(rows, allRows));
+  const columnGroups = sortedGroups(groupsOf(columnKeys, included), options.columnSortOrder, (rows) => cell(rows, rows));
+  const [rowWidth, columnDepth] = [rowKeys[0]?.length ?? 0, columnKeys[0]?.length ?? 0];
   const columnSets = new Map(columnGroups.map((group) => [group, new Set(group.rows)]));
   // The rows with both keys: the row group's rows that are also in the column group, a total taking all.
   const both = (rowGroup: Group | null, columnGroup: Group | null): number[] => {
@@ -155,7 +164,9 @@ export function pivotTable(
     blankRowKey.concat(columns.map((group) => (group === null ? (level === 0 ? TOTAL : "") : (group.key[level] ?? "")))),
   );
   const bodyRows = rows.map((rowGroup) =>
-    (rowGroup === null ? [TOTAL, ...blankRowKey.slice(1)] : rowGroup.key).concat(columns.map((columnGroup) => cell(both(rowGroup, columnGroup)))),
+    (rowGroup === null ? [TOTAL, ...blankRowKey.slice(1)] : rowGroup.key).concat(
+      columns.map((columnGroup) => cell(both(rowGroup, columnGroup), columnGroup?.rows ?? allRows)),
+    ),
   );
   return [...headerRows, ...bodyRows];
 }
