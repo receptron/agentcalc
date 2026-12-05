@@ -62,7 +62,7 @@ describe("a function's name as the function argument", () => {
 
   it("is #VALUE! when the function cannot take that many arguments, or is no function", () => {
     [
-      "=GROUPBY({1;2},{3;4},IF)",
+      "=GROUPBY({1;2},{3;4},VLOOKUP)",
       "=ROLLING({1,2,3},2,IF)",
       "=MAP({1,2},IF)",
       "=REDUCE(0,{1,2},ABS)",

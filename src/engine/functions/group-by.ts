@@ -1,6 +1,7 @@
 /**
  * GROUPBY and PIVOTBY. The function argument is a function's name (SUM, AVERAGE, COUNT, …) or a
- * LAMBDA of one parameter, given each group's values as a column (let-lambda.ts). The layout rules
+ * LAMBDA of one parameter, given each group's values as a column; or one of two (PERCENTOF), also
+ * given the values the group's are a share of (let-lambda.ts). The layout rules
  * live in group-by-math.ts.
  */
 
@@ -8,7 +9,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { groupByTable, pivotTable } from "./group-by-math";
-import { aggregatorFor } from "./let-lambda";
+import { groupAggregatorFor } from "./let-lambda";
 import { optionalNumberArg, tableArg } from "./table-args";
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
@@ -64,7 +65,7 @@ const groupByHandler: FunctionHandler = (args, context) => {
   const keysTable = tableArg(args, context, 0);
   const valuesTable = tableOfHeight(args, context, 1, keysTable.length);
   if (isSpreadsheetErrorValue(valuesTable)) return valuesTable;
-  const aggregate = aggregatorFor(requiredArg(context, args, 2), context);
+  const aggregate = groupAggregatorFor(requiredArg(context, args, 2), context);
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const mode = headerMode(args, context, 3, valuesTable);
   if (isSpreadsheetErrorValue(mode)) return VALUE_ERROR;
@@ -92,7 +93,7 @@ const pivotByHandler: FunctionHandler = (args, context) => {
   const columnKeysTable = tableOfHeight(args, context, 1, height);
   const valuesTable = tableOfHeight(args, context, 2, height);
   if (isSpreadsheetErrorValue(columnKeysTable) || isSpreadsheetErrorValue(valuesTable)) return VALUE_ERROR;
-  const aggregate = aggregatorFor(requiredArg(context, args, 3), context);
+  const aggregate = groupAggregatorFor(requiredArg(context, args, 3), context);
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const mode = headerMode(args, context, 4, valuesTable);
   if (isSpreadsheetErrorValue(mode) || (valuesTable[0]?.length ?? 0) !== 1 || !isLeftOut(args, 10)) return VALUE_ERROR;

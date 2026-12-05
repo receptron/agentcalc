@@ -203,6 +203,16 @@ export function aggregatorFor(arg: string, context: FunctionContext): ((table: C
   return (table) => singleCell(withHoldings((holdings) => callee([hold(table, holdings)])));
 }
 
+/** GROUPBY's and PIVOTBY's function argument: one of one parameter is given a group's values; failing that,
+ *  one of two (PERCENTOF, LAMBDA(x,y,…)) is given them and the values they are a share of. */
+export function groupAggregatorFor(arg: string, context: FunctionContext): ((values: CellArray, whole: CellArray) => CellValue) | SpreadsheetError {
+  const ofOne = aggregatorFor(arg, context);
+  if (!isSpreadsheetErrorValue(ofOne)) return ofOne;
+  const ofTwo = functionArgument(arg, 2, context);
+  if (isSpreadsheetErrorValue(ofTwo)) return ofOne;
+  return (values, whole) => singleCell(withHoldings((holdings) => ofTwo([hold(values, holdings), hold(whole, holdings)])));
+}
+
 // MAP(array1, [array2, …], lambda): the LAMBDA at each element, the arrays lined up as in A1:A3+B1:B3.
 const mapHandler: FunctionHandler = (args, context) => {
   const callee = functionArgument(args.at(-1) ?? "", args.length - 1, context);
