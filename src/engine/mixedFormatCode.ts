@@ -6,8 +6,8 @@
 import { chooseSection, maskLiterals, splitFormatSections, splitTextSection } from "./formatSections";
 
 // The letters Excel reads as date and time parts outside quotes: year, month or minute, day,
-// hour, second (AM/PM holds an `m`). An elapsed `[h]`, `[mm]` or `[ss]` keeps its letter.
-const DATE_PART = /[ymdhs]/i;
+// hour, second, and the meridiem A/P (AM/PM holds an `m`). An elapsed `[h]`, `[mm]` or `[ss]` keeps its letter.
+const DATE_PART = /[ymdhs]|a\/p/i;
 // A fraction of a second (`ss.000`, `[ss].00`) is the one place a date code holds `0`s.
 const SECOND_FRACTION = /(s\]?)\.0+/gi;
 const DIGIT_PLACEHOLDER = /[0#?]/;

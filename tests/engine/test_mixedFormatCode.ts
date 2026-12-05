@@ -13,7 +13,7 @@ const isValueError = (result: unknown): boolean => isSpreadsheetErrorValue(resul
 
 describe("mixesDateAndDigits", () => {
   it("finds a date or time part beside a digit placeholder", () => {
-    ["mm###", "yyyy 0", "0.00 d", "#,##0 USD", "h:mm 0", "[h] 0", "? ss", "0 AM/PM", "dd#"].forEach((code) =>
+    ["mm###", "yyyy 0", "0.00 d", "#,##0 USD", "h:mm 0", "[h] 0", "? ss", "0 AM/PM", "0 a/p", "0 A/P", "dd#"].forEach((code) =>
       assert.equal(mixesDateAndDigits(code), true, code),
     );
   });
@@ -34,6 +34,8 @@ describe("mixesDateAndDigits", () => {
       "[DBNum1]0",
       "General",
       "t0.0",
+      "0 a",
+      "0 p",
       "#,##0;-#,##0;Zero",
     ].forEach((code) => assert.equal(mixesDateAndDigits(code), false, code));
   });
