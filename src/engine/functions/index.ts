@@ -6,6 +6,7 @@
  */
 
 import "./statistical";
+import "./percent-of";
 import "./statistical-analysis";
 import "./regression";
 import "./linest";
