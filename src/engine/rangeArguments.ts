@@ -50,6 +50,7 @@ const RANGE_PLACES: Readonly<Record<string, (argCount: number) => readonly numbe
   LOOKUP: fixed(1, 2),
   INDEX: fixed(0),
   OFFSET: fixed(0),
+  TRIMRANGE: fixed(0),
   ROWS: fixed(0),
   COLUMNS: fixed(0),
   ROW: fixed(0),
@@ -71,7 +72,7 @@ function earlierValueArguments(name: string, args: readonly string[], places: re
   return args.slice(0, place).filter((_, at) => !places.includes(at));
 }
 
-const NAMES_REFERENCE_CALL = /^(?:IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH|LET|INDEX|OFFSET|INDIRECT)\s*\(/i;
+const NAMES_REFERENCE_CALL = /^(?:IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH|LET|INDEX|OFFSET|INDIRECT|TRIMRANGE)\s*\(/i;
 
 /** Whether an argument, as written, may name a reference: a reference, or a call that may answer one.
  *  Only then is the call's deciding argument evaluated ahead of the call. */
