@@ -33,6 +33,8 @@ export interface Regression {
   inverseDiagonal: number[];
   interceptInverseDiagonal: number | null;
   withConstant: boolean;
+  /** Each y less its fitted value, as the projection leaves it. */
+  residuals: number[];
 }
 
 const dot = (left: number[], right: number[]): number => left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
@@ -75,16 +77,24 @@ interface Orthogonalised {
   kept: boolean[];
 }
 
+/** A vector's share along each basis direction, each taken from what the directions before it left of the
+ *  vector, and what is left at the end. Taken from the vector itself, a share is a difference of terms as
+ *  large as the vector's mean, and data far from 0 loses digits. */
+function projectedOut(basis: number[][], squaredLengths: number[], vector: number[]): { shares: number[]; residual: number[] } {
+  const residual = [...vector];
+  const shares = basis.map((direction, index) => {
+    const share = dot(direction, residual) / (squaredLengths[index] ?? 1);
+    direction.forEach((value, place) => (residual[place] = (residual[place] ?? 0) - share * value));
+    return share;
+  });
+  return { shares, residual };
+}
+
 /** Modified Gram–Schmidt over the design's columns, leaving out each column collinear with those kept before it. */
 function orthogonalise(design: number[][]): Orthogonalised {
   const result: Orthogonalised = { basis: [], squaredLengths: [], r: [], kept: [] };
   design.forEach((column) => {
-    const residual = [...column];
-    const shares = result.basis.map((direction, index) => {
-      const share = dot(direction, residual) / (result.squaredLengths[index] ?? 1);
-      direction.forEach((value, place) => (residual[place] = (residual[place] ?? 0) - share * value));
-      return share;
-    });
+    const { shares, residual } = projectedOut(result.basis, result.squaredLengths, column);
     const keep = norm(residual) > COLLINEAR_TOLERANCE * norm(column);
     result.kept.push(keep);
     if (!keep) return;
@@ -114,7 +124,7 @@ function unitUpperInverse(r: number[][]): number[][] {
 export function fitRegression({ ys, columns }: RegressionData, withConstant: boolean): Regression {
   const design = withConstant ? [ys.map(() => 1), ...columns] : columns;
   const { basis, squaredLengths, r, kept } = orthogonalise(design);
-  const shares = basis.map((direction, index) => dot(direction, ys) / (squaredLengths[index] ?? 1));
+  const { shares, residual } = projectedOut(basis, squaredLengths, ys);
   const inverse = unitUpperInverse(r);
   const solution = inverse.map((row) => dot(row, shares));
   // (XᵀX)⁻¹ = R⁻¹·D⁻¹·R⁻ᵀ, D the basis' squared lengths.
@@ -131,20 +141,16 @@ export function fitRegression({ ys, columns }: RegressionData, withConstant: boo
     inverseDiagonal: diagonalByPlace.slice(offset),
     interceptInverseDiagonal: withConstant ? (diagonalByPlace[0] ?? 0) : null,
     withConstant,
+    residuals: residual,
   };
 }
 
 /** The fitted value at one set of x values, one per variable. */
 export const predict = (fit: Regression, xs: number[]): number => fit.intercept + dot(fit.coefficients, xs);
 
-/** Each y the fit predicts at the data's own x. */
-const fittedValues = (fit: Regression, { ys, columns }: RegressionData): number[] =>
-  ys.map((_, row) =>
-    predict(
-      fit,
-      columns.map((column) => column[row] ?? 0),
-    ),
-  );
+/** Each y the fit predicts at the data's own x: y less its residual. Summing the constant and each
+ *  coefficient times x would cancel terms far larger than y when x is far from 0. */
+const fittedValues = (fit: Regression, { ys }: RegressionData): number[] => ys.map((y, row) => y - (fit.residuals[row] ?? 0));
 
 const sumOfSquares = (values: number[]): number => dot(values, values);
 
@@ -160,7 +166,7 @@ export function linestTable(fit: Regression, data: RegressionData, stats: boolea
   if (!stats) return [coefficients];
   const fitted = fittedValues(fit, data);
   const mean = sampleMean(data.ys);
-  const ssresid = sumOfSquares(data.ys.map((y, index) => y - (fitted[index] ?? 0)));
+  const ssresid = sumOfSquares(fit.residuals);
   const ssreg = sumOfSquares(fit.withConstant ? fitted.map((value) => value - mean) : fitted);
   const sstotal = sumOfSquares(fit.withConstant ? data.ys.map((y) => y - mean) : data.ys);
   const keptCount = fit.kept.filter(Boolean).length;
