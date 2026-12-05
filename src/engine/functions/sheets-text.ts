@@ -8,7 +8,7 @@ import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../
 import { isSoleRangeReference } from "../spillCandidate";
 import type { CellValue } from "../types";
 import { compiledPattern, regexTest } from "./regex-math";
-import { isOneDimensional, joinedTexts, splitPieces, usesNonRe2Syntax } from "./sheets-text-math";
+import { isOneDimensional, joinedTexts, splitPieces } from "./sheets-text-math";
 import { allRead, booleanArg, isLeftOut, tableArg, type Read } from "./table-args";
 import { textArg } from "./text-characters";
 
@@ -64,7 +64,7 @@ const regexMatchHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(text)) return text;
   const source = textArg(args, context, 1);
   if (isSpreadsheetErrorValue(source)) return source;
-  const pattern = usesNonRe2Syntax(source) ? null : compiledPattern(source, false);
+  const pattern = compiledPattern(source, false);
   return pattern ? regexTest(text, pattern) : VALUE_ERROR;
 };
 
