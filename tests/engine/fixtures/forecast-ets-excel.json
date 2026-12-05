@@ -1,0 +1,260 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden/forecast_ets.golden.json (Apache-2.0, https://github.com/libraz/formulon): answers recorded from Mac Excel 365",
+  "cases": [
+    {
+      "id": "forecast_ets_linear_no_seasonality",
+      "formula": "=FORECAST.ETS(11, {10;12;14;16;18;20;22;24;26;28}, {1;2;3;4;5;6;7;8;9;10}, 0)",
+      "expected": 30.0
+    },
+    {
+      "id": "forecast_ets_manual_seasonality_4",
+      "formula": "=FORECAST.ETS(17, {10;12;14;11;12;14;16;13;14;16;18;15;16;18;20;17}, {1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16}, 4)",
+      "expected": 18.0
+    },
+    {
+      "id": "forecast_ets_auto_detect_seasonality",
+      "formula": "=FORECAST.ETS(17, {10;12;14;11;12;14;16;13;14;16;18;15;16;18;20;17}, {1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16})",
+      "expected": 18.0
+    },
+    {
+      "id": "forecast_ets_target_before_timeline",
+      "formula": "=FORECAST.ETS(0, {1;2;3;4;5}, {1;2;3;4;5}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_length_mismatch",
+      "formula": "=FORECAST.ETS(6, {1;2;3;4;5}, {1;2;3;4}, 0)",
+      "expected": "#N/A"
+    },
+    {
+      "id": "forecast_ets_out_of_range_seasonality",
+      "formula": "=FORECAST.ETS(11, {10;12;14;16;18;20;22;24;26;28}, {1;2;3;4;5;6;7;8;9;10}, 9000)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_confint_default_confidence",
+      "formula": "=FORECAST.ETS.CONFINT(11, {10;12;14;16;18;20;22;24;26;28}, {1;2;3;4;5;6;7;8;9;10}, 0.95)",
+      "expected": 0.0
+    },
+    {
+      "id": "forecast_ets_confint_higher_confidence",
+      "formula": "=FORECAST.ETS.CONFINT(11, {10;12;14;16;18;20;22;24;26;28}, {1;2;3;4;5;6;7;8;9;10}, 0.99)",
+      "expected": 0.0
+    },
+    {
+      "id": "forecast_ets_confint_target_inside_window",
+      "formula": "=FORECAST.ETS.CONFINT(5, {10;12;14;16;18;20;22;24;26;28}, {1;2;3;4;5;6;7;8;9;10})",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_confint_confidence_zero",
+      "formula": "=FORECAST.ETS.CONFINT(11, {1;2;3;4;5}, {1;2;3;4;5}, 0)",
+      "expected": 0.0
+    },
+    {
+      "id": "forecast_ets_confint_confidence_one",
+      "formula": "=FORECAST.ETS.CONFINT(11, {1;2;3;4;5}, {1;2;3;4;5}, 1)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_seasonality_period_4",
+      "formula": "=FORECAST.ETS.SEASONALITY({10;12;14;11;12;14;16;13;14;16;18;15;16;18;20;17}, {1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16})",
+      "expected": 4.0
+    },
+    {
+      "id": "forecast_ets_seasonality_period_3",
+      "formula": "=FORECAST.ETS.SEASONALITY({10;15;20;12;17;22;14;19;24;16;21;26}, {1;2;3;4;5;6;7;8;9;10;11;12})",
+      "expected": 3.0
+    },
+    {
+      "id": "forecast_ets_seasonality_linear_no_period",
+      "formula": "=FORECAST.ETS.SEASONALITY({10;12;14;16;18;20;22;24;26;28}, {1;2;3;4;5;6;7;8;9;10})",
+      "expected": 0.0
+    },
+    {
+      "id": "forecast_ets_seasonality_too_short",
+      "formula": "=FORECAST.ETS.SEASONALITY({1;2;3}, {1;2;3})",
+      "expected": 0.0
+    },
+    {
+      "id": "forecast_ets_seasonality_length_mismatch",
+      "formula": "=FORECAST.ETS.SEASONALITY({1;2;3;4;5}, {1;2;3;4})",
+      "expected": "#N/A"
+    },
+    {
+      "id": "forecast_ets_stat_alpha",
+      "formula": "=FORECAST.ETS.STAT({10;12;14;11;12;14;16;13;14;16;18;15;16;18;20;17}, {1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16}, 1)",
+      "expected": 0.751
+    },
+    {
+      "id": "forecast_ets_stat_rmse",
+      "formula": "=FORECAST.ETS.STAT({10;12;14;11;12;14;16;13;14;16;18;15;16;18;20;17}, {1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16}, 7)",
+      "expected": 0.0
+    },
+    {
+      "id": "forecast_ets_stat_step_size",
+      "formula": "=FORECAST.ETS.STAT({10;12;14;11;12;14;16;13;14;16;18;15;16;18;20;17}, {1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16}, 8)",
+      "expected": 1.0
+    },
+    {
+      "id": "forecast_ets_stat_mase",
+      "formula": "=FORECAST.ETS.STAT({10;12;14;11;12;14;16;13;14;16;18;15;16;18;20;17}, {1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16}, 4)",
+      "expected": 0.0
+    },
+    {
+      "id": "forecast_ets_stat_zero",
+      "formula": "=FORECAST.ETS.STAT({1;2;3;4;5}, {1;2;3;4;5}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_stat_nine",
+      "formula": "=FORECAST.ETS.STAT({1;2;3;4;5}, {1;2;3;4;5}, 9)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_gap_interpolated",
+      "formula": "=FORECAST.ETS(13, {10;12;14;13;17;19;18;21;23;22}, {1;2;3;4;7;8;9;10;11;12}, 0, 1)",
+      "expected": 23.797998489528826
+    },
+    {
+      "id": "forecast_ets_gap_zero_filled",
+      "formula": "=FORECAST.ETS(13, {10;12;14;13;17;19;18;21;23;22}, {1;2;3;4;7;8;9;10;11;12}, 0, 0)",
+      "expected": 23.546862593009674
+    },
+    {
+      "id": "forecast_ets_duplicates_average",
+      "formula": "=FORECAST.ETS(11, {14.5;12.25;10.5;11;13.75;12.5;11.5;16;18;15.5;19;21.5}, {5;3;1;2;3;4;3;6;7;8;9;10}, 0, 1, 1)",
+      "expected": 21.54142795852091
+    },
+    {
+      "id": "forecast_ets_duplicates_median",
+      "formula": "=FORECAST.ETS(11, {14.5;12.25;10.5;11;13.75;12.5;11.5;16;18;15.5;19;21.5}, {5;3;1;2;3;4;3;6;7;8;9;10}, 0, 1, 5)",
+      "expected": 21.57703172041051
+    },
+    {
+      "id": "forecast_ets_duplicates_sum",
+      "formula": "=FORECAST.ETS(11, {14.5;12.25;10.5;11;13.75;12.5;11.5;16;18;15.5;19;21.5}, {5;3;1;2;3;4;3;6;7;8;9;10}, 0, 1, 7)",
+      "expected": 18.434583549355068
+    },
+    {
+      "id": "forecast_ets_duplicates_max",
+      "formula": "=FORECAST.ETS(11, {14.5;12.25;10.5;11;13.75;12.5;11.5;16;18;15.5;19;21.5}, {5;3;1;2;3;4;3;6;7;8;9;10}, 0, 1, 4)",
+      "expected": 21.497995309190685
+    },
+    {
+      "id": "forecast_ets_duplicates_min",
+      "formula": "=FORECAST.ETS(11, {14.5;12.25;10.5;11;13.75;12.5;11.5;16;18;15.5;19;21.5}, {5;3;1;2;3;4;3;6;7;8;9;10}, 0, 1, 6)",
+      "expected": 21.626440799021236
+    },
+    {
+      "id": "forecast_ets_duplicates_count",
+      "formula": "=FORECAST.ETS(11, {14.5;12.25;10.5;11;13.75;12.5;11.5;16;18;15.5;19;21.5}, {5;3;1;2;3;4;3;6;7;8;9;10}, 0, 1, 2)",
+      "expected": 0.7544725192564488
+    },
+    {
+      "id": "forecast_ets_fractional_target",
+      "formula": "=FORECAST.ETS(13.5, {10;12.5;11;14;13.5;16;15;18.5;17;20;19.5;22}, {1;2;3;4;5;6;7;8;9;10;11;12}, 0)",
+      "expected": 22.56794634344145
+    },
+    {
+      "id": "forecast_ets_fractional_target_confint",
+      "formula": "=FORECAST.ETS.CONFINT(13.5, {10;12.5;11;14;13.5;16;15;18.5;17;20;19.5;22}, {1;2;3;4;5;6;7;8;9;10;11;12}, 0.95, 0)",
+      "expected": 1.9490820308059253
+    },
+    {
+      "id": "forecast_ets_target_inside_window",
+      "formula": "=FORECAST.ETS(3, {10;12.5;11;14;13.5;16;15;18.5;17;20;19.5;22}, {1;2;3;4;5;6;7;8;9;10;11;12}, 0)",
+      "expected": 12.003240904940714
+    },
+    {
+      "id": "forecast_ets_aggregation_out_of_range",
+      "formula": "=FORECAST.ETS(13, {10;12.5;11;14;13.5;16;15;18.5;17;20;19.5;22}, {1;2;3;4;5;6;7;8;9;10;11;12}, 0, 1, 8)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_data_completion_out_of_range",
+      "formula": "=FORECAST.ETS(13, {10;12.5;11;14;13.5;16;15;18.5;17;20;19.5;22}, {1;2;3;4;5;6;7;8;9;10;11;12}, 0, 2)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_identical_timeline",
+      "formula": "=FORECAST.ETS(13, {10;12.5;11;14;13.5;16;15;18.5;17;20;19.5;22}, {5;5;5;5;5;5;5;5;5;5;5;5}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_far_target_daily_1e15",
+      "formula": "=FORECAST.ETS(1E+15, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_far_target_daily_1e18",
+      "formula": "=FORECAST.ETS(1E+18, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_far_target_daily_1e300",
+      "formula": "=FORECAST.ETS(1E+300, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_far_target_daily_2958465",
+      "formula": "=FORECAST.ETS(2958465, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": 2976705.2966692615
+    },
+    {
+      "id": "forecast_ets_far_target_daily_2958466",
+      "formula": "=FORECAST.ETS(2958466, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": 2976706.3028316842
+    },
+    {
+      "id": "forecast_ets_far_target_daily_max_horizon",
+      "formula": "=FORECAST.ETS(2147483659, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": 2160717370.063682
+    },
+    {
+      "id": "forecast_ets_far_target_daily_past_max_horizon",
+      "formula": "=FORECAST.ETS(2147483660, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_far_target_daily_1e9",
+      "formula": "=FORECAST.ETS(1E+9, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": 1006162431.699109
+    },
+    {
+      "id": "forecast_ets_far_target_daily_3e9",
+      "formula": "=FORECAST.ETS(3E+9, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_far_target_negative_timeline_1e9",
+      "formula": "=FORECAST.ETS(1E+9, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {-12.0;-11.0;-10.0;-9.0;-8.0;-7.0;-6.0;-5.0;-4.0;-3.0;-2.0;-1.0}, 0)",
+      "expected": 1006162444.7792205
+    },
+    {
+      "id": "forecast_ets_far_target_negative_timeline_3e9",
+      "formula": "=FORECAST.ETS(3E+9, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {-12.0;-11.0;-10.0;-9.0;-8.0;-7.0;-6.0;-5.0;-4.0;-3.0;-2.0;-1.0}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_far_target_negative_timeline_max_horizon",
+      "formula": "=FORECAST.ETS(2147483646, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {-12.0;-11.0;-10.0;-9.0;-8.0;-7.0;-6.0;-5.0;-4.0;-3.0;-2.0;-1.0}, 0)",
+      "expected": 2160717370.063682
+    },
+    {
+      "id": "forecast_ets_far_target_negative_timeline_past_max_horizon",
+      "formula": "=FORECAST.ETS(2147483647, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {-12.0;-11.0;-10.0;-9.0;-8.0;-7.0;-6.0;-5.0;-4.0;-3.0;-2.0;-1.0}, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_confint_far_target_daily_5e18",
+      "formula": "=FORECAST.ETS.CONFINT(5E+18, {10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 0.95, 0)",
+      "expected": "#NUM!"
+    },
+    {
+      "id": "forecast_ets_stat_type_1e300",
+      "formula": "=FORECAST.ETS.STAT({10.0;12.5;11.0;14.0;13.5;16.0;15.0;18.5;17.0;20.0;19.5;22.0}, {1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0;12.0}, 1E+300, 0)",
+      "expected": "#NUM!"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 /**
  * FORECAST.ETS, FORECAST.ETS.CONFINT, FORECAST.ETS.SEASONALITY and FORECAST.ETS.STAT: values over a timeline, read as
  * pairs (a blank value is a missing point), made a series one step apart and fitted with additive
- * Holt-Winters. The rules live in forecast-ets-math.ts.
+ * Holt-Winters as Excel fits it. The rules live in forecast-ets-math.ts, etsHoltWinters.ts and forecast-ets-target.ts.
  */
 
 import { holdsNumber } from "../numericCoercion";
@@ -9,24 +9,14 @@ import { functionRegistry, requiredArg, toNumber, type FunctionContext, type Fun
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { normalQuantile } from "./distribution-math";
-import {
-  aggregationOf,
-  LAST_AGGREGATION,
-  MAX_SEASONALITY,
-  detectedSeasonality,
-  fitHoltWinters,
-  forecastAt,
-  intervalAt,
-  oneStepForecasts,
-  regularSeries,
-  type EtsFit,
-  type RegularSeries,
-  type TimedValue,
-} from "./forecast-ets-math";
+import { fitHoltWintersExcel, type HoltWintersFit } from "./etsHoltWinters";
+import { aggregationOf, LAST_AGGREGATION, detectedSeasonality, regularSeries, type RegularSeries, type TimedValue } from "./forecast-ets-math";
 import { etsStatistic } from "./forecast-ets-stat-math";
+import { forecastAtTarget, intervalAtTarget, seasonLength, targetPosition, type TargetPosition } from "./forecast-ets-target";
 import { numberArg, optionalNumberArg } from "./table-args";
 
 const AUTO_SEASONALITY = 1;
+const MAX_SEASONALITY_ARG = 8784;
 const DEFAULT_CONFIDENCE = 0.95;
 const FIT_CACHE_SIZE = 32;
 
@@ -77,31 +67,34 @@ function seriesOf(pairs: TimedValue[], args: string[], context: FunctionContext,
 }
 
 // A column of forecasts over one series would fit the same model in every cell; fitting is the slow part.
-const fitCache = new Map<string, EtsFit | SpreadsheetError>();
+const fitCache = new Map<string, HoltWintersFit | SpreadsheetError>();
 
-function cachedFit(values: readonly number[], period: number): EtsFit | SpreadsheetError {
-  const key = `${period}|${values.join(",")}`;
+function cachedFit(values: readonly number[], season: number): HoltWintersFit | SpreadsheetError {
+  const key = `${season}|${values.join(",")}`;
   const known = fitCache.get(key);
   if (known) return known;
-  const fit = fitHoltWinters(values, period);
+  const fit = fitHoltWintersExcel(values, season) ?? NA_ERROR;
   if (fitCache.size >= FIT_CACHE_SIZE) fitCache.delete(fitCache.keys().next().value ?? "");
   fitCache.set(key, fit);
   return fit;
 }
 
 /** The fit of `series`, its seasonality read at `seasonalityAt`. */
-function fitOf(series: RegularSeries, args: string[], context: FunctionContext, seasonalityAt: number): EtsFit | SpreadsheetError {
+function fitOf(series: RegularSeries, args: string[], context: FunctionContext, seasonalityAt: number): HoltWintersFit | SpreadsheetError {
   const seasonality = seasonalityArg(args, context, seasonalityAt);
   return isSpreadsheetErrorValue(seasonality) ? seasonality : fitWith(series, seasonality);
 }
 
-/** The seasonality argument: 1 (detect) when left out, a whole number up to 8760; #NUM! otherwise. */
+/** The seasonality argument: 1 (detect) when left out, a whole number up to 8784; #NUM! otherwise. */
 const seasonalityArg = (args: string[], context: FunctionContext, at: number): number | SpreadsheetError =>
-  optionArg(args, context, at, AUTO_SEASONALITY, MAX_SEASONALITY);
+  optionArg(args, context, at, AUTO_SEASONALITY, MAX_SEASONALITY_ARG);
 
-/** The fit of `series` with `seasonality` (1 detects the season's length). */
-const fitWith = (series: RegularSeries, seasonality: number): EtsFit | SpreadsheetError =>
-  cachedFit(series.values, seasonality === AUTO_SEASONALITY ? detectedSeasonality(series.values) : seasonality);
+/** The fit of `series` with the seasonality argument `seasonality` (1 detects the season's length). */
+const fitWith = (series: RegularSeries, seasonality: number): HoltWintersFit | SpreadsheetError =>
+  cachedFit(
+    series.values,
+    seasonLength(seasonality, series.values.length, () => detectedSeasonality(series.values)),
+  );
 
 /** The series the values and timeline at `seriesAt` make and its fit, for a call whose seasonality is
  *  at `seasonalityAt` and its other options after it. */
@@ -110,35 +103,40 @@ function fittedSeries(
   context: FunctionContext,
   seriesAt: number,
   seasonalityAt: number,
-): { fit: EtsFit; series: RegularSeries } | SpreadsheetError {
+): { fit: HoltWintersFit; series: RegularSeries } | SpreadsheetError {
   const series = seriesArg(args, context, seriesAt, seasonalityAt + 1);
   if (isSpreadsheetErrorValue(series)) return series;
   const fit = fitOf(series, args, context, seasonalityAt);
   return isSpreadsheetErrorValue(fit) ? fit : { fit, series };
 }
 
-/** The fit and how many steps past the last time the target is, for a call whose seasonality is at
- *  `seasonalityAt` and its other options after it. #NUM! for a target before the last time. */
-function forecastArgs(args: string[], context: FunctionContext, seasonalityAt: number): { fit: EtsFit; steps: number } | SpreadsheetError {
+/** The fit, the series' length, and where the target falls on its grid, for a call whose seasonality is at
+ *  `seasonalityAt` and its other options after it. */
+function forecastArgs(
+  args: string[],
+  context: FunctionContext,
+  seasonalityAt: number,
+): { fit: HoltWintersFit; length: number; target: TargetPosition } | SpreadsheetError {
   const target = numberArg(args, context, 0);
   if (isSpreadsheetErrorValue(target)) return target;
   const fitted = fittedSeries(args, context, 1, seasonalityAt);
   if (isSpreadsheetErrorValue(fitted)) return fitted;
-  if (target < fitted.series.lastTime) return NUM_ERROR;
-  return { fit: fitted.fit, steps: (target - fitted.series.lastTime) / fitted.series.step };
+  const position = targetPosition(target, fitted.series.lastTime, fitted.series.step);
+  return isSpreadsheetErrorValue(position) ? position : { fit: fitted.fit, length: fitted.series.values.length, target: position };
 }
 
 const forecastEtsHandler: FunctionHandler = (args, context) => {
   const forecast = forecastArgs(args, context, 3);
-  return isSpreadsheetErrorValue(forecast) ? forecast : forecastAt(forecast.fit, forecast.steps);
+  return isSpreadsheetErrorValue(forecast) ? forecast : forecastAtTarget(forecast.fit, forecast.length, forecast.target);
 };
 
+/** FORECAST.ETS.CONFINT: confidence from 0 (a zero-width interval) up to but not including 1. */
 const confintHandler: FunctionHandler = (args, context) => {
   const confidence = optionalNumberArg(args, context, 3, DEFAULT_CONFIDENCE);
   if (isSpreadsheetErrorValue(confidence)) return confidence;
-  if (!(confidence > 0 && confidence < 1)) return NUM_ERROR;
+  if (!(confidence >= 0 && confidence < 1)) return NUM_ERROR;
   const forecast = forecastArgs(args, context, 4);
-  return isSpreadsheetErrorValue(forecast) ? forecast : intervalAt(forecast.fit, forecast.steps, normalQuantile((1 + confidence) / 2));
+  return isSpreadsheetErrorValue(forecast) ? forecast : intervalAtTarget(forecast.fit, forecast.target, normalQuantile((1 + confidence) / 2));
 };
 
 const seasonalityHandler: FunctionHandler = (args, context) => {
@@ -160,7 +158,7 @@ const statHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(series)) return series;
   const fit = fitWith(series, seasonality);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  return etsStatistic(type, { fit, forecasts: oneStepForecasts(series.values, fit), values: series.values, step: series.step });
+  return etsStatistic(type, fit, series.step);
 };
 
 const SERIES_ARGS = "values over a timeline with a constant step";
@@ -171,7 +169,7 @@ const FORECAST_ETS_FUNCTIONS = [
     handler: forecastEtsHandler,
     minArgs: 3,
     maxArgs: 6,
-    description: `Returns the forecast at target_date of ${SERIES_ARGS}, by additive Holt-Winters (seasonality 1 detects it, 0 has none; values can differ from Excel's)`,
+    description: `Returns the forecast at target_date of ${SERIES_ARGS}, by additive Holt-Winters fitted as Excel fits it (seasonality 1 detects it, 0 has none)`,
     examples: ["FORECAST.ETS(A50, B2:B49, A2:A49)", "FORECAST.ETS(A50, B2:B49, A2:A49, 12)"],
   },
   {
