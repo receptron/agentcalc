@@ -84,6 +84,8 @@ const ACCENTED = ["é", "É", "è", "ä", "Ö", "ñ", "ç"];
 const COMBINING_MARKS = Array.from({ length: 0x70 }, (_, index) => String.fromCodePoint(0x300 + index));
 const baseSeed = Number(process.env.COLLATION_SEED ?? Date.now() % 1_000_000);
 const GENERATED_PAIRS = 3000;
+const REPEATED_POOL = 40;
+const SHARED_STEM_LENGTH = 6;
 
 function generatedText(random: () => number, alphabet: readonly string[]): string {
   return Array.from({ length: Math.floor(random() * 5) }, () => pick(random, alphabet)).join("");
@@ -115,6 +117,17 @@ describe(`compareText over generated text (seed ${baseSeed})`, () => {
         sign(icu.compare(left ?? "", right ?? "")),
         `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`,
       );
+    });
+  });
+
+  it("answers a text compared again and again as on its first comparison, as a lookup compares it", () => {
+    const icu = new Intl.Collator("en", { sensitivity: "accent" });
+    const random = seededRandom(baseSeed + 4);
+    const stem = Array.from({ length: SHARED_STEM_LENGTH }, () => pick(random, ASCII_PRINTABLE)).join("");
+    const pool = Array.from({ length: REPEATED_POOL }, () => `${stem}${generatedText(random, [...ASCII_PRINTABLE, ...ACCENTED])}`);
+    Array.from({ length: GENERATED_PAIRS }).forEach(() => {
+      const [left, right] = [pick(random, pool), pick(random, pool)];
+      assert.equal(sign(compareText(left, right)), sign(icu.compare(left, right)), `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`);
     });
   });
 
