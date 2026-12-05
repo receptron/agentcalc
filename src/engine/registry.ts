@@ -339,6 +339,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ISEVEN",
   "ISODD",
   "ADDRESS",
+  "HYPERLINK",
   "SIN",
   "COS",
   "TAN",
