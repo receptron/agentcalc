@@ -1,5 +1,5 @@
 /**
- * OFFSET and INDIRECT answer a reference, so each call is replaced by the reference it names before
+ * OFFSET, INDIRECT and TRIMRANGE answer a reference, so each call is replaced by the reference it names before
  * the formula is evaluated (`SUM(OFFSET(A1,1,0,2,1))` → `SUM(A2:A3)`): every function then reads a
  * real reference, ROW and blanks included. The calculator evaluates on demand and keeps no
  * dependency graph, so a reference worked out here is read fresh, its circular reads guarded as any.
@@ -22,13 +22,14 @@ const INDEX_AREA_ARGUMENT = 3;
 const INDEX_MOST_ARGUMENTS = 4;
 import type { CellValue, FormulaValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
-import { positionOutsideError, resolveIndexArea, type IndexArea } from "./formulaRefs";
+import { trimModeOf, trimmedBounds, type TrimMode } from "./trimRange";
+import { positionOutsideError, resolveIndexArea, type IndexArea, type RangeBounds } from "./formulaRefs";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 
-const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT)\s*\(/gi;
-const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT)\s*\(/i;
+const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE)\s*\(/gi;
+const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE)\s*\(/i;
 // A LET or LAMBDA binds names a reference call may use (`LET(x,A1:A3,OFFSET(x,1,0))`), and an IF,
 // IFS, IFERROR, IFNA, CHOOSE or SWITCH evaluates only some of its arguments: resolving a call there
 // up front would read what a branch not taken reads. Their pieces are evaluated on their own when
@@ -150,10 +151,53 @@ function namedByText(text: string, isA1: boolean, context: EvaluatorContext): st
   return isA1 && text === text.trim() && isSoleReference(text) ? text : REF_ERROR;
 }
 
+const TRIMRANGE_ARGS = { min: 1, max: 3 };
+const TRIM_BOTH: TrimMode = 3;
+
+/** A TRIMRANGE trim argument as a mode, 3 (both edges) when left out; #VALUE! outside 0 to 3. */
+function trimModeAt(args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError {
+  const value = numberAt(args, index, context, TRIM_BOTH);
+  if (value === undefined || isSpreadsheetErrorValue(value)) return value ?? TRIM_BOTH;
+  return trimModeOf(value) ?? VALUE_ERROR;
+}
+
+/** Whether the cell at (row, col) of `bounds`' sheet holds something, as the calculator tells it. */
+const filledOn =
+  (bounds: RangeBounds, context: EvaluatorContext) =>
+  (row: number, col: number): boolean =>
+    !(context.isCellEmpty?.(referenceText({ ...bounds, startRow: row, endRow: row, startCol: col, endCol: col })) ?? false);
+
+/** TRIMRANGE(range, [trim_rows], [trim_cols]) as the reference it trims to, or its error: #REF! when
+ *  no cell of the range holds anything. */
+function trimRangeReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
+  if (args.length < TRIMRANGE_ARGS.min || args.length > TRIMRANGE_ARGS.max) return VALUE_ERROR;
+  const failed = errorAtRangeArgument(
+    "TRIMRANGE",
+    args,
+    () => undefined,
+    (arg) => computedRangeError(arg, offsetReading(context)),
+  );
+  if (failed !== undefined) return spreadsheetError(failed);
+  const reference = stripOuterParens(args[0] ?? "");
+  const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
+  if (!bounds) return VALUE_ERROR;
+  const [rowMode, colMode] = [trimModeAt(args, 1, context), trimModeAt(args, 2, context)];
+  if (isSpreadsheetErrorValue(rowMode)) return rowMode;
+  if (isSpreadsheetErrorValue(colMode)) return colMode;
+  const trimmed = trimmedBounds(bounds, filledOn(bounds, context), rowMode, colMode);
+  return trimmed ? referenceText(trimmed) : REF_ERROR;
+}
+
+const REFERENCE_OF_CALL: Readonly<Record<string, (args: string[], context: EvaluatorContext) => string | SpreadsheetError>> = {
+  OFFSET: offsetReference,
+  INDIRECT: indirectReference,
+  TRIMRANGE: trimRangeReference,
+};
+
 /** The text a reference call is replaced by: its reference, or its error written out. */
 export function resolvedCall(name: string, argumentText: string, context: EvaluatorContext): string {
   const args = argumentText.trim() === "" ? [] : parseFunctionArgs(argumentText);
-  const reference = name.toUpperCase() === "OFFSET" ? offsetReference(args, context) : indirectReference(args, context);
+  const reference = (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context);
   return typeof reference === "string" ? reference : reference.code;
 }
 
@@ -240,7 +284,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
   return resolved === formula ? formula : withSheetNamedOnceAtEnds(resolved);
 }
 
-/** `formula` with every OFFSET and INDIRECT call replaced by the reference it names, innermost first
+/** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, innermost first
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
  *  string literals is left alone. */
 export function resolveReferenceCalls(formula: string, context: EvaluatorContext): string {
@@ -250,7 +294,7 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceAtEnds(resolved);
 }
 
-/** `formula` with every OFFSET and INDIRECT call replaced by the reference it names. */
+/** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
   const starts = [...blankedLiterals(formula).matchAll(REFERENCE_CALL)];
