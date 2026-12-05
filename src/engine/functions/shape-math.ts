@@ -4,6 +4,7 @@
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { deviationsFromMean } from "./centredDeviations";
 import { overflowSafe } from "./overflowSafe";
 import { sampleMean } from "./sampleMean";
 
@@ -17,8 +18,7 @@ const mean = sampleMean;
 /** Σ ((x − mean) / s)^power with s the sample standard deviation, or null when s is 0. An s that
  *  overflowed would make every z 0, so the sum is NaN then, and overflowSafe recalculates. */
 function standardizedPowerSum(values: number[], power: number): number | null {
-  const center = mean(values);
-  const deviations = values.map((value) => value - center);
+  const deviations = deviationsFromMean(values);
   const sd = Math.sqrt(deviations.reduce((sum, deviation) => sum + deviation * deviation, 0) / (values.length - 1));
   if (sd === 0) return null;
   return Number.isFinite(sd) ? deviations.reduce((sum, deviation) => sum + (deviation / sd) ** power, 0) : Number.NaN;

@@ -6,6 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { populationSkewness } from "../../src/engine/functions/descriptive-math.ts";
 import { geometricMean, harmonicMean, kurtosis, percentRank, skewness } from "../../src/engine/functions/shape-math.ts";
 import { valuesOf as valuesOfColumns } from "./formulaColumns.ts";
 import { seededRandom } from "./seededRandom.ts";
@@ -109,7 +110,36 @@ function generatedSample(random: () => number): number[] {
   return Array.from({ length }, () => Math.round((random() * 200 - 50) * 100) / 100);
 }
 
+describe("on values far from 0 against their spread", () => {
+  // Exact references over the cells' doubles: python3 with fractions.Fraction for the moments and
+  // decimal at 60 digits for the roots, each rounded once.
+  const offsetSample = (offset: number): number[] => [1, 2, 4, 8, 3, 5, 9, 2, 7, 11, 6].map((value) => offset + value * 0.37);
+
+  it("SKEW, SKEW.P and KURT of 1E9 + 0.37·k are the exact values", () => {
+    const sample = offsetSample(1e9);
+    close(skewness(sample), 0.37632117095554946, "SKEW");
+    close(populationSkewness(sample), 0.32292734224249026, "SKEW.P");
+    close(kurtosis(sample), -0.9142963308145183, "KURT");
+  });
+});
+
 describe(`properties over generated samples (seed ${baseSeed})`, () => {
+  it("skewness and kurtosis of whole numbers do not change when they are moved far from 0", () => {
+    const random = seededRandom(baseSeed + 3);
+    Array.from({ length: GENERATED_CASES }).forEach((_, index) => {
+      const sample = Array.from({ length: 4 + Math.floor(random() * 30) }, () => Math.floor(random() * 1000));
+      const offset = [1e6, 1e9, 1e12][index % 3] ?? 0;
+      const moved = sample.map((value) => value + offset);
+      const label = `seed ${baseSeed} case ${index} offset ${offset}`;
+      const skew = skewness(sample);
+      if (typeof skew === "number") close(skewness(moved), skew, `${label} skew`);
+      const skewP = populationSkewness(sample);
+      if (typeof skewP === "number") close(populationSkewness(moved), skewP, `${label} skew.p`);
+      const kurt = kurtosis(sample);
+      if (typeof kurt === "number") close(kurtosis(moved), kurt, `${label} kurt`);
+    });
+  });
+
   it("skewness and kurtosis do not change when the data is shifted or scaled up", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CASES }).forEach((_, index) => {
