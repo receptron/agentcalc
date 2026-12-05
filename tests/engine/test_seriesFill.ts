@@ -60,6 +60,13 @@ describe("FILLNA", () => {
     assert.deepEqual(spilledBeside("=FILLNA({1,#N/A},TRUE)", [[""]]), [[1, true]]);
   });
 
+  it("fills nothing with a missing value, a blank cell or #N/A, as pandas' fillna(NaN)", () => {
+    assert.deepEqual(spilledBeside("=FILLNA({1,#N/A,3},A1:A1)", [[""]]), [[1, "#N/A", 3]]);
+    assert.deepEqual(spilledBeside("=FILLNA({1,#N/A,3},A1)", [[""]]), [[1, "#N/A", 3]]);
+    assert.deepEqual(filledWith([1, "", NA_ERROR], NA_ERROR), [1, "", NA_ERROR]);
+    assert.deepEqual(spilledBeside("=FILLNA({1,#N/A,3},A1:B1)", [[5, 6]]), [["#VALUE!"]]);
+  });
+
   it("is the fill argument's error, and #VALUE! for a table of more than one row and column", () => {
     assert.deepEqual(spilledBeside("=FILLNA({1,#N/A},1/0)", [[""]]), [["#DIV/0!"]]);
     assert.deepEqual(

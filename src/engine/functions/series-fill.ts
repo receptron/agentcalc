@@ -6,6 +6,7 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSoleReference } from "../spillCandidate";
 import type { CellValue } from "../types";
 import { cumulativeProduct, cumulativeSum, filledFrom, filledWith, interpolated, type FillMethod } from "./series-fill-math";
 import { alongSeries, seriesArg, type Series } from "./time-series";
@@ -34,10 +35,16 @@ const cumulativeHandler =
     return isSpreadsheetErrorValue(series) ? series : alongSeries(series, rule(series.values));
   };
 
+/** The fill argument as one value: a reference's blank cell is empty text; a range of more than one cell is #VALUE!. */
+function fillValue(arg: string, context: FunctionContext): CellValue {
+  if (!isSoleReference(arg) || !context.getRangeGrid) return context.evaluateFormula(arg);
+  const grid = context.getRangeGrid(arg);
+  return grid.length === 1 && grid[0]?.length === 1 ? (grid[0][0] ?? "") : VALUE_ERROR;
+}
+
 /** FILLNA's second argument: "ffill" or "bfill" in any case, else the value to fill with. */
 function fillChoice(args: string[], context: FunctionContext): { method: FillMethod } | { value: CellValue } | SpreadsheetError {
-  const arg = requiredArg(context, args, 1).trim();
-  const value = context.isBlankReference?.(arg) ? "" : context.evaluateFormula(arg);
+  const value = fillValue(requiredArg(context, args, 1).trim(), context);
   if (isSpreadsheetErrorValue(value)) return value;
   const method = typeof value === "string" ? METHODS.find((name) => name === value.toLowerCase()) : undefined;
   return method ? { method } : { value };

@@ -49,8 +49,9 @@ export function filledFrom(cells: readonly CellValue[], method: FillMethod): Cel
   return nearest.map((index) => (index === NONE ? NA_ERROR : (cells[index] ?? NA_ERROR)));
 }
 
-/** Each missing point replaced by `value`. */
-export const filledWith = (cells: readonly CellValue[], value: CellValue): CellValue[] => cells.map((cell) => (isMissing(cell) ? value : cell));
+/** Each missing point replaced by `value`; a missing value fills nothing, as pandas' fillna(NaN). */
+export const filledWith = (cells: readonly CellValue[], value: CellValue): CellValue[] =>
+  cells.map((cell) => (isMissing(cell) && !isMissing(value) ? value : cell));
 
 /** A missing point between known numbers at `before` and `after`: on the line through them; past the last, the last. */
 function between(numbers: readonly number[], index: number, before: number, after: number): CellValue {
