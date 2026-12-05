@@ -12,6 +12,7 @@ import "./regression";
 import "./linest";
 import "./time-series";
 import "./series-transforms";
+import "./series-fill";
 import "./outliers";
 import "./table-profile";
 import "./forecast-ets";
