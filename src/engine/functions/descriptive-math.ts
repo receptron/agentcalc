@@ -6,6 +6,7 @@
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { correlation, mean, sumOfSquaredDeviations, type NumericPairs } from "./analysis-math";
+import { deviationsFromMean } from "./centredDeviations";
 import { overflowSafe } from "./overflowSafe";
 
 type Result = number | SpreadsheetError;
@@ -40,8 +41,8 @@ export const squaredDeviations = overflowSafe((values: number[]): Result => (val
  *  than three values, or values that never vary: #DIV/0!, as for SKEW. */
 export const populationSkewness = overflowSafe((values: number[]): Result => {
   if (values.length < MIN_SKEWNESS_VALUES) return DIV_ZERO_ERROR;
-  const center = mean(values);
-  const moment = (power: number): number => values.reduce((sum, value) => sum + (value - center) ** power, 0) / values.length;
+  const deviations = deviationsFromMean(values);
+  const moment = (power: number): number => deviations.reduce((sum, deviation) => sum + deviation ** power, 0) / values.length;
   const variance = moment(2);
   return variance === 0 ? DIV_ZERO_ERROR : moment(3) / variance ** 1.5;
 }, 0);
