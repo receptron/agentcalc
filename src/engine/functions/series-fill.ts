@@ -8,7 +8,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { isSoleReference } from "../spillCandidate";
 import type { CellValue } from "../types";
-import { cumulativeProduct, cumulativeSum, filledFrom, filledWith, interpolated, type FillMethod } from "./series-fill-math";
+import { cumulativeProduct, cumulativeSum, filledFrom, filledWith, interpolated, isMissing, type FillMethod } from "./series-fill-math";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 
 const METHODS: readonly FillMethod[] = ["ffill", "bfill"];
@@ -45,7 +45,7 @@ function fillValue(arg: string, context: FunctionContext): CellValue {
 /** FILLNA's second argument: "ffill" or "bfill" in any case, else the value to fill with. */
 function fillChoice(args: string[], context: FunctionContext): { method: FillMethod } | { value: CellValue } | SpreadsheetError {
   const value = fillValue(requiredArg(context, args, 1).trim(), context);
-  if (isSpreadsheetErrorValue(value)) return value;
+  if (isSpreadsheetErrorValue(value) && !isMissing(value)) return value;
   const method = typeof value === "string" ? METHODS.find((name) => name === value.toLowerCase()) : undefined;
   return method ? { method } : { value };
 }
