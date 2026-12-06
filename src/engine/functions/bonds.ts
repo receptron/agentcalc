@@ -2,12 +2,14 @@
  * The bond and security functions. The rules live in bondDayCount.ts, bondMath.ts and
  * accruedInterest.ts; this file reads the arguments and answers the errors Microsoft's pages give:
  * a date that is no date #VALUE!, settlement on or after maturity, a frequency other than 1, 2 or 4
- * or a basis outside 0–4 #NUM!, and each function's own range checks #NUM!. Dates, frequency and
- * basis are truncated.
+ * or a basis outside 0–4 #NUM!, and each function's own range checks #NUM!; COUPNUM and the bonds
+ * on a schedule whose previous coupon date is before 1900-01-01 #NUM!, as Excel answers. Dates,
+ * frequency and basis are truncated.
  */
 
 import { accruedInterest } from "../accruedInterest";
-import { couponDays, couponPeriod, daysBeforeSettlement, daysToNextCoupon, yearAfter } from "../bondDayCount";
+import { couponDaysAnswer, couponPeriod, daysBeforeSettlement, daysToNextCoupon, yearAfter } from "../bondDayCount";
+import { isBeforeCalendar, reportedCouponDate } from "../couponCalendar";
 import {
   bondDuration,
   bondPrice,
@@ -36,13 +38,16 @@ const CALC_METHOD_INDEX = 7;
 const checked = (bond: Bond, holds: boolean, rule: () => Answer): Answer => (bond.settlement < bond.maturity && holds ? rule() : NUM_ERROR);
 
 /** A coupon-date function: settlement, maturity, frequency, [basis]. */
-const couponHandler = (rule: (bond: Bond) => number): FunctionHandler =>
+const couponHandler = (rule: (bond: Bond) => Answer): FunctionHandler =>
   valuesHandler(["date", "date", "frequency", "basis"], ([settlement = 0, maturity = 0, frequency = 1, basis = 0]) => {
     const bond = { settlement, maturity, frequency, basis };
     return checked(bond, true, () => rule(bond));
   });
 
 const periodOf = (bond: Bond) => couponPeriod(bond.settlement, bond.maturity, bond.frequency);
+
+/** `rule` when the previous coupon date is a day of Excel's calendar, else #NUM!: there is no schedule to count. */
+const scheduled = (bond: Bond, rule: () => Answer): Answer => (isBeforeCalendar(periodOf(bond).previous) ? NUM_ERROR : rule());
 
 /** settlement, maturity, two numbers both above 0, [basis]: the discount functions. */
 const discountHandler = (rule: (bond: Bond, first: number, second: number) => Answer): FunctionHandler =>
@@ -56,7 +61,7 @@ const priceHandler = valuesHandler(
   ["date", "date", "number", "number", "number", "frequency", "basis"],
   ([settlement = 0, maturity = 0, rate = 0, yld = 0, redemption = 0, frequency = 1, basis = 0]) => {
     const bond = { settlement, maturity, frequency, basis };
-    return checked(bond, rate >= 0 && yld >= 0 && redemption > 0, () => bondPrice(bond, rate, yld, redemption));
+    return checked(bond, rate >= 0 && yld >= 0 && redemption > 0, () => scheduled(bond, () => bondPrice(bond, rate, yld, redemption)));
   },
 );
 
@@ -65,7 +70,7 @@ const yieldHandler = valuesHandler(
   ["date", "date", "number", "number", "number", "frequency", "basis"],
   ([settlement = 0, maturity = 0, rate = 0, price = 0, redemption = 0, frequency = 1, basis = 0]) => {
     const bond = { settlement, maturity, frequency, basis };
-    return checked(bond, rate >= 0 && price > 0 && redemption > 0, () => bondYield(bond, rate, price, redemption));
+    return checked(bond, rate >= 0 && price > 0 && redemption > 0, () => scheduled(bond, () => bondYield(bond, rate, price, redemption)));
   },
 );
 
@@ -73,7 +78,7 @@ const yieldHandler = valuesHandler(
 const durationHandler = (modified: boolean): FunctionHandler =>
   valuesHandler(["date", "date", "number", "number", "frequency", "basis"], ([settlement = 0, maturity = 0, coupon = 0, yld = 0, frequency = 1, basis = 0]) => {
     const bond = { settlement, maturity, frequency, basis };
-    return checked(bond, coupon >= 0 && yld >= 0, () => bondDuration(bond, coupon, yld, modified));
+    return checked(bond, coupon >= 0 && yld >= 0, () => scheduled(bond, () => bondDuration(bond, coupon, yld, modified)));
   });
 
 /** PRICEMAT and YIELDMAT: settlement, maturity, issue, rate, yld or pr, [basis]. */
@@ -126,7 +131,7 @@ const DEFINITIONS: FunctionDefinition[] = [
   },
   {
     name: "COUPDAYS",
-    handler: couponHandler((bond) => couponDays(periodOf(bond), bond.frequency, bond.basis)),
+    handler: couponHandler((bond) => couponDaysAnswer(periodOf(bond), bond.frequency, bond.basis)),
     minArgs: 3,
     maxArgs: 4,
     description: "Returns the days in the coupon period that holds the settlement date",
@@ -150,7 +155,7 @@ const DEFINITIONS: FunctionDefinition[] = [
   },
   {
     name: "COUPNUM",
-    handler: couponHandler((bond) => periodOf(bond).count),
+    handler: couponHandler((bond) => scheduled(bond, () => periodOf(bond).count)),
     minArgs: 3,
     maxArgs: 4,
     description: "Returns the number of coupons payable between the settlement date and maturity",
@@ -158,7 +163,7 @@ const DEFINITIONS: FunctionDefinition[] = [
   },
   {
     name: "COUPPCD",
-    handler: couponHandler((bond) => periodOf(bond).previous),
+    handler: couponHandler((bond) => reportedCouponDate(periodOf(bond).previous)),
     minArgs: 3,
     maxArgs: 4,
     description: "Returns the coupon date on or before the settlement date",
