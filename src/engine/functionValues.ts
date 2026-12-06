@@ -313,17 +313,25 @@ function choicesCalled(text: string, called: Bracket, callText: string, isFuncti
 const holdsBoundName = (scanned: Scanned, span: Span): boolean =>
   scanned.names.some((written) => span.start <= written.start && written.end <= span.end && isBoundAt(scanned, written.start, written.name));
 
-/** Whether `text` is nothing but a call of IF or CHOOSE whose choices a call can be handed to (`IF(c, ABS, SUM)`). */
-export function choosesCallables(text: string, isFunctionName: IsFunctionName): boolean {
+/** IF's or CHOOSE's choices when `text` is nothing but a call of one whose choices a call can be handed to; else null. */
+function handedChoices(text: string, isFunctionName: IsFunctionName): string[] | null {
   const call = text.trim();
   const scanned = scan(call);
   const outer = scanned.brackets.find((bracket) => bracket.close === call.length - 1 && bracket.callee !== null);
   const callee = outer ? scanned.names.find((written) => written.callOpen === outer.open) : undefined;
-  return outer !== undefined && callee?.start === 0 && calledChoices(outer.callee ?? "", argumentTexts(call, outer), "()", isFunctionName) !== null;
+  if (outer === undefined || callee?.start !== 0) return null;
+  const args = argumentTexts(call, outer);
+  return calledChoices(outer.callee ?? "", args, "()", isFunctionName) === null ? null : choicesOf(calleeKey(outer.callee ?? ""), args);
+}
+
+/** Whether `text` is nothing but a call of IF or CHOOSE with a function among its choices, the rest ones a call can
+ *  be handed to (`IF(c, ABS, SUM)`, `IF(c, ABS, 5)`); a cell among plain values is no function. */
+export function choosesCallables(text: string, isFunctionName: IsFunctionName): boolean {
+  return handedChoices(text, isFunctionName)?.some((choice) => isFunctionValueText(choice, isFunctionName)) ?? false;
 }
 
 /** Whether a bracketed text that is called loses its brackets: a name, a LAMBDA, or IF/CHOOSE of functions. */
-const isUnbracketable = (inner: string, isFunctionName: IsFunctionName): boolean => isCallableChoice(inner) || choosesCallables(inner, isFunctionName);
+const isUnbracketable = (inner: string, isFunctionName: IsFunctionName): boolean => isCallableChoice(inner) || handedChoices(inner, isFunctionName) !== null;
 
 /** The next call site from `from` on that is rewritten, with its rewrite, or null when there is none. */
 function nextRewrite(text: string, from: number, isFunctionName: IsFunctionName): { site: CallSite; replacement: string } | null {

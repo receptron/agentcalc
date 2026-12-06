@@ -130,15 +130,24 @@ describe("isBareFunctionName and isFunctionValueText", () => {
 
 describe("choosesCallables and calledValuesWritten", () => {
   it("know IF and CHOOSE with a function among choices that are functions, cells or plain values", () => {
-    ["IF(TRUE,ABS,SUM)", "IF(TRUE,ABS)", "CHOOSE(1,SUM,LAMBDA(x,x))", "if(A1>0,f,g)", "IF(TRUE,ABS,5)", 'CHOOSE(2,A1,"x",MAX)'].forEach((text) =>
+    ["IF(TRUE,ABS,SUM)", "IF(TRUE,ABS)", "CHOOSE(1,SUM,LAMBDA(x,x))", "if(A1>0,sum,abs)", "IF(TRUE,ABS,5)", 'CHOOSE(2,A1,"x",MAX)'].forEach((text) =>
       assert.ok(choosesCallables(text, isFunctionName), text),
     );
   });
 
   it("reject IF with no branch, choices with no function, a choice that may answer one some other way, and other text", () => {
-    ["IF(TRUE)", "IF(TRUE,ABS,SUM,MAX)", "IF(TRUE,5,6)", "CHOOSE(1)", "CHOOSE(1,SUM,f(1))", "SUM(ABS,SUM)", "IF(TRUE,ABS,SUM)+1", ""].forEach((text) =>
-      assert.ok(!choosesCallables(text, isFunctionName), text),
-    );
+    [
+      "IF(TRUE)",
+      "IF(TRUE,ABS,SUM,MAX)",
+      "IF(TRUE,5,6)",
+      "IF(TRUE,A1,5)",
+      "IF(TRUE,f,g)",
+      "CHOOSE(1)",
+      "CHOOSE(1,SUM,f(1))",
+      "SUM(ABS,SUM)",
+      "IF(TRUE,ABS,SUM)+1",
+      "",
+    ].forEach((text) => assert.ok(!choosesCallables(text, isFunctionName), text));
   });
 
   it("hands a call to each choice, and writes a reference called as #REF! and a value called as LAMBDA.CALLED", () => {
