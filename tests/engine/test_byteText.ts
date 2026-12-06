@@ -43,11 +43,12 @@ describe("a cut through a double-byte character", () => {
       ['=REPLACEB("熊本",2,2,"x")', " x "],
     ]));
 
-  it("never falls inside a character that is not double-byte: an emoji is cut where LEFT cuts it", () =>
+  it("keeps no space inside a character that is not double-byte: an emoji is two bytes, one per UTF-16 unit", () =>
     expectAll([
-      ['=LEFTB("😀a",1)=LEFT("😀a",1)', true],
-      ['=MIDB("😀a",2,2)=MID("😀a",2,2)', true],
-      ['=REPLACEB("😀a",1,1,"x")=REPLACE("😀a",1,1,"x")', true],
+      ['=LEFTB("😀a",1)', "\uD83D"],
+      ['=LEFTB("😀a",2)', "😀"],
+      ['=MIDB("😀a",2,2)', "\uDE00a"],
+      ['=REPLACEB("😀a",1,1,"x")', "x\uDE00a"],
       ['=LEFTB("𠮷",1)', " "],
     ]));
 });

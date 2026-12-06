@@ -1,0 +1,463 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US, mac-365-ja_JP and win-365-ja_JP/golden (Mac and Windows Excel 365). Every recorded case where a character outside the BMP counted as one character, or the wildcard ? matching one UTF-16 unit, now matches, the engine answering otherwise before; a case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "countif_question_mid",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNTIF(A1:A6,\"a?b\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 1
+    },
+    {
+      "id": "countif_question_mid2",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNTIF(A1:A6,\"a??b\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 1
+    },
+    {
+      "id": "countif_question_one",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNTIF(A1:A6,\"?\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 0
+    },
+    {
+      "id": "countif_question_question_prefix",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNTIF(A1:A6,\"??b\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 1
+    },
+    {
+      "id": "countif_question_two",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNTIF(A1:A6,\"??\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 2
+    },
+    {
+      "id": "match_question_three",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IFERROR(MATCH(\"???\",A1:A6,0),0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 5
+    },
+    {
+      "id": "match_question_two",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IFERROR(MATCH(\"??\",A1:A6,0),0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 2
+    },
+    {
+      "id": "sumif_question_two",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUMIF(A1:A6,\"??\",B1:B6)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 6
+    },
+    {
+      "id": "vlookup_question_three",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IFERROR(VLOOKUP(\"???\",A1:B6,2,FALSE),0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 16
+    },
+    {
+      "id": "xlookup_question_three",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IFERROR(XLOOKUP(\"???\",A1:A6,B1:B6,0,2),0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 16
+    },
+    {
+      "id": "xmatch_question_two",
+      "file": "countif_edges.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IFERROR(XMATCH(\"??\",A1:A6,2),0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a😀b",
+        "A2": "😀",
+        "A3": "ab",
+        "A4": "😀😀",
+        "A5": "x😀",
+        "A6": "a?b",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "B4": 8,
+        "B5": 16,
+        "B6": 32
+      },
+      "expect": 2
+    },
+    {
+      "id": "case_map_lower_supplementary",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LOWER(\"𐐀\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "𐐀"
+    },
+    {
+      "id": "case_map_upper_supplementary",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=UPPER(\"𐐨\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "𐐨"
+    },
+    {
+      "id": "supp_concat_at_cap",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(CONCAT(REPT(\"😀\",16383),\"a\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 16384
+    },
+    {
+      "id": "supp_find_after_astral",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FIND(\"b\",\"a😀b𐐨c𠀀d\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "supp_find_astral",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FIND(\"𐐨\",\"a😀b𐐨c𠀀d\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "supp_find_start_past_end",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IFERROR(FIND(\"😀\",\"😀😀😀\",4),\"err\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "err"
+    },
+    {
+      "id": "supp_left_mixed",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEFT(\"a😀b𐐨c𠀀d\",4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a😀b𐐨"
+    },
+    {
+      "id": "supp_len_cjk_ext_b",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(\"𠀀\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "supp_len_deseret",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(\"𐐨\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "supp_len_emoji",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(\"😀\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "supp_len_mixed",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(\"a😀b𐐨c𠀀d\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 7
+    },
+    {
+      "id": "supp_len_two_emoji",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(\"😀😀\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "supp_mid_mixed",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MID(\"a😀b𐐨c𠀀d\",2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "😀b𐐨"
+    },
+    {
+      "id": "supp_mid_past_end",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MID(\"a😀b𐐨c𠀀d\",8,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": ""
+    },
+    {
+      "id": "supp_mid_single_astral",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MID(\"a😀b𐐨c𠀀d\",4,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "𐐨"
+    },
+    {
+      "id": "supp_replace_astral",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=REPLACE(\"a😀b𐐨c𠀀d\",2,2,\"X\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aX𐐨c𠀀d"
+    },
+    {
+      "id": "supp_replace_with_astral",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(REPLACE(\"a😀b\",2,1,\"😀😀\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "supp_rept_at_cap",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(REPT(\"😀\",16383))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 16383
+    },
+    {
+      "id": "supp_right_mixed",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=RIGHT(\"a😀b𐐨c𠀀d\",3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "c𠀀d"
+    },
+    {
+      "id": "supp_right_mixed_pair",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=RIGHT(\"a😀b𐐨c𠀀d\",2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "𠀀d"
+    },
+    {
+      "id": "supp_search_after_astral",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SEARCH(\"c\",\"a😀b𐐨c𠀀d\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "supp_search_start_num",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SEARCH(\"c\",\"a😀b𐐨c𠀀d\",5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "supp_textbefore_len",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(TEXTBEFORE(\"a😀b𐐨c𠀀d\",\"c\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "supp_unicode_of_mid",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=UNICODE(MID(\"a😀b𐐨c𠀀d\",4,1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 66600
+    }
+  ]
+}

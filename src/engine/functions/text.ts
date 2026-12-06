@@ -19,6 +19,16 @@ import { textsOf } from "./text-characters";
 import { allRead } from "./table-args";
 import { MAX_TEXT_LENGTH } from "./text-characters-math";
 import { snappedWhole } from "../digitCount";
+import {
+  caseMappedInsideBmp,
+  characterIndexOfUnit,
+  characterLength,
+  leftCharacters,
+  midCharacters,
+  replaceCharacters,
+  rightCharacters,
+  unitOffsetOfCharacter,
+} from "./code-point-text-math";
 
 // A letter or a combining mark. A decomposed accented letter (e + U+0301) is two
 // code points; counting the mark as part of the word stops PROPER from treating
@@ -57,12 +67,12 @@ export const snappedCharCount = (count: number): number | SpreadsheetError => {
 
 export const takeLeft = (text: string, count: number): string | SpreadsheetError => {
   const chars = snappedCharCount(count);
-  return isSpreadsheetErrorValue(chars) ? chars : text.substring(0, chars);
+  return isSpreadsheetErrorValue(chars) ? chars : leftCharacters(text, chars);
 };
 
 export const takeRight = (text: string, count: number): string | SpreadsheetError => {
   const chars = snappedCharCount(count);
-  return isSpreadsheetErrorValue(chars) ? chars : text.substring(text.length - chars);
+  return isSpreadsheetErrorValue(chars) ? chars : rightCharacters(text, chars);
 };
 
 // Replace the nth (1-based) occurrence; split/join keeps matches non-overlapping,
@@ -140,8 +150,7 @@ export const takeMid = (text: string, start: number, count: number): string | Sp
   const chars = normalizeCharCount(count);
   if (isSpreadsheetErrorValue(chars)) return chars;
   if (!Number.isFinite(start) || start < 1) return VALUE_ERROR;
-  const from = Math.trunc(start) - 1;
-  return text.substring(from, from + chars);
+  return midCharacters(text, Math.trunc(start) - 1, chars);
 };
 
 const midHandler: FunctionHandler = (args, context) => {
@@ -154,17 +163,17 @@ const midHandler: FunctionHandler = (args, context) => {
 
 const lenHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  return text.length;
+  return characterLength(text);
 };
 
 const upperHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  return text.toUpperCase();
+  return caseMappedInsideBmp(text, (run) => run.toUpperCase());
 };
 
 const lowerHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  return text.toLowerCase();
+  return caseMappedInsideBmp(text, (run) => run.toLowerCase());
 };
 
 const properHandler: FunctionHandler = (args, context) => {
@@ -192,8 +201,7 @@ const replaceHandler: FunctionHandler = (args, context) => {
   const newText = textArg(context, args, 3);
   // Excel refuses a start before the first character and a negative count.
   if (Math.trunc(startNum) < 1 || numChars < 0) return VALUE_ERROR;
-  const startPos = Math.trunc(startNum) - 1;
-  return oldText.substring(0, startPos) + newText + oldText.substring(startPos + Math.trunc(numChars));
+  return replaceCharacters(oldText, Math.trunc(startNum) - 1, Math.trunc(numChars), newText);
 };
 
 /** Where `find` first stands in `within` at or after the 0-based `start`, 1-based. FIND compares
@@ -216,13 +224,20 @@ const SEARCH_ESCAPE = /~([?*~])|~/g;
 const searchEscapes = (find: string): string => find.replace(SEARCH_ESCAPE, (token, escaped: string | undefined) => (escaped === undefined ? "~~" : token));
 
 /** The first index at or after `start` where the wildcard pattern `find` matches, ignoring case, or -1.
- *  Positions count UTF-16 units, as LEN does, so the pattern is not a Unicode one: that would step back
- *  to the start of a surrogate pair and answer before `start`. */
+ *  Positions count UTF-16 units and the pattern is not a Unicode one, so `?` matches one unit as Excel's
+ *  does (`SEARCH("a?b","a😀b")` misses, `SEARCH("a??b","a😀b")` is 1). */
 function wildcardIndex(find: string, within: string, start: number): number {
   const pattern = new RegExp(criteriaRegexSource(searchEscapes(find)), "gis");
   pattern.lastIndex = start;
   return pattern.exec(within)?.index ?? -1;
 }
+
+/** `locateSubstring` with the start and the answer counted in characters, as FIND and SEARCH count
+ *  them, where FINDB and SEARCHB pass UTF-16 offsets. A match starting inside a pair is in that character. */
+export const locateCharacters = (find: string, within: string, start: number, options: { caseInsensitive: boolean }): number | SpreadsheetError => {
+  const position = locateSubstring(find, within, unitOffsetOfCharacter(within, start), options);
+  return isSpreadsheetErrorValue(position) ? position : characterIndexOfUnit(within, position - 1) + 1;
+};
 
 // FIND and SEARCH differ only in whether case is ignored.
 const makeLocateHandler =
@@ -231,8 +246,7 @@ const makeLocateHandler =
     const findText = textArg(context, args, 0);
     const withinText = textArg(context, args, 1);
     const startPos = args.length === 3 ? Math.trunc(numberOf(context, args, 2)) - 1 : 0;
-
-    return locateSubstring(findText, withinText, startPos, { caseInsensitive });
+    return locateCharacters(findText, withinText, startPos, { caseInsensitive });
   };
 
 const findHandler: FunctionHandler = makeLocateHandler(false);

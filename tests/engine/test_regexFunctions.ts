@@ -38,9 +38,9 @@ describe("REGEXTEST", () => {
 });
 
 describe("REGEXEXTRACT", () => {
-  it("answers the first match, every match as a column, or the first match's groups as a row", () => {
+  it("answers the first match, every match as a row, or the first match's groups as a row", () => {
     assert.equal(valueBelow(ROWS, '=REGEXEXTRACT(A1,"[0-9]+")'), "123");
-    assert.deepEqual(spilledBeside('=REGEXEXTRACT(A2,"[A-Z][a-z]+",1)', ROWS), [["Sonia"], ["Rees"], ["Tom"], ["Lee"]]);
+    assert.deepEqual(spilledBeside('=REGEXEXTRACT(A2,"[A-Z][a-z]+",1)', ROWS), [["Sonia", "Rees", "Tom", "Lee"]]);
     assert.deepEqual(spilledBeside('=REGEXEXTRACT(A2,"([A-Z][a-z]+) ([A-Z][a-z]+)",2)', ROWS), [["Sonia", "Rees"]]);
     assert.equal(valueBelow(ROWS, '=REGEXEXTRACT(A1,"(?P<digits>\\d+)")'), "123");
   });
@@ -88,6 +88,15 @@ describe("REGEXREPLACE", () => {
   it("reads groups, names, the whole match and $$ in the replacement", () => {
     assert.equal(formulaValue('=REGEXREPLACE("abc-123","([a-z]+)-(\\d+)","$2:$1 $$ $0")'), "123:abc $ abc-123");
     assert.equal(formulaValue('=REGEXREPLACE("abc-123","(?<w>[a-z]+)","${w}!")'), "abc!-123");
+    assert.equal(formulaValue('=REGEXREPLACE("abc-123","(\\d)","[\\1|$`|$\'|$&]",1)'), "abc-[1|abc-|23|1]23");
+    assert.equal(formulaValue('=REGEXREPLACE("ab","(?P<x>a)","\\U$x\\E")'), "Ab");
+  });
+
+  it("gives #VALUE! for a token it does not read or a group the pattern lacks, once a match is replaced", () => {
+    assert.equal(formulaValue('=REGEXREPLACE("abc","(b)","$2")'), "#VALUE!");
+    assert.equal(formulaValue('=REGEXREPLACE("abc","b","\\q")'), "#VALUE!");
+    assert.equal(formulaValue('=REGEXREPLACE("abc","z","$2")'), "abc");
+    assert.equal(formulaValue('=REGEXREPLACE("abc","b","$2",2)'), "abc");
   });
 
   it("deletes the matches given an empty replacement, written last or in the middle", () => {
