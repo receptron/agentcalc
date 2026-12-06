@@ -45,7 +45,14 @@ function drivenPairs(driver: MergeSide, other: MergeSide, keepAlone: boolean, dr
   });
 }
 
-const byCodePoint = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1);
+/** Python's string order: by code point, where JavaScript's `<` compares UTF-16 units and puts 𝄞 before \uE000. */
+function byCodePoint(a: string, b: string): number {
+  const [left, right] = [Array.from(a), Array.from(b)];
+  const at = left.findIndex((character, index) => character !== right[index]);
+  if (at < 0) return left.length - right.length;
+  if (at >= right.length) return 1;
+  return (left[at]?.codePointAt(0) ?? 0) - (right[at]?.codePointAt(0) ?? 0);
+}
 
 const [NUMBER_GROUP, TEXT_GROUP, OTHER_GROUP, BLANK_GROUP] = [0, 1, 2, 3];
 

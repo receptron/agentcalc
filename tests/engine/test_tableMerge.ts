@@ -17,7 +17,7 @@
 //   python3 -c "import pandas as pd, numpy as np;
 //     side=lambda keys, name: pd.DataFrame({'id': keys, name: range(len(keys))});
 //     [print(pd.merge(side(l,'x'), side(r,'y'), on='id', how='outer').values.tolist())
-//      for l, r in [(['b',2],[1]), ([3,'a',1],['b',2]), (['b',2,np.nan],[1]), ([True,2],['a'])]]"
+//      for l, r in [(['b',2],[1]), ([3,'a',1],['b',2]), (['b',2,np.nan],[1]), ([True,2],['a']), (['\ue000','\U0001d11e','ab'],['none','a'])]]"
 // Repeated headers: pandas raises MergeError for each "refused" pair in the test below, and keeps the rest:
 //   python3 -c "import pandas as pd;
 //     m=lambda lc, rc: pd.merge(pd.DataFrame([['a',*range(1,len(lc))]],columns=lc), pd.DataFrame([['a',*range(1,len(rc))]],columns=rc), on='id');
@@ -149,6 +149,13 @@ describe("MERGE", () => {
     assert.deepEqual(merged(side([3, "a", 1], "x"), side(["b", 2], "y"), "outer"), [HEADER, [1, 2, ""], [2, "", 1], [3, 0, ""], ["a", 1, ""], ["b", "", 0]]);
     assert.deepEqual(merged(side(["b", 2, ""], "x"), side([1], "y"), "outer"), [HEADER, [1, "", 0], [2, 1, ""], ["b", 0, ""], ["", 2, ""]]);
     assert.deepEqual(merged(side([true, 2], "x"), side(["a"], "y"), "outer"), [HEADER, [true, 0, ""], [2, 1, ""], ["a", "", 0]]);
+    const astral = merged(side(["\uE000", "\u{1D11E}", "ab"], "x"), side(["none", "a"], "y"), "outer");
+    assert.ok(Array.isArray(astral));
+    assert.deepEqual(
+      astral.map(([key]) => key),
+      ["id", "a", "ab", "none", "\uE000", "\u{1D11E}"],
+      "by code point, as Python orders text",
+    );
   });
 
   it("matches blank keys with each other and puts them last in an outer join, as pandas does NaN", () => {
