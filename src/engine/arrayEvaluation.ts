@@ -6,6 +6,7 @@
 import type { CellValue, FormulaValue } from "./types";
 import { isCellArray, normalizedValue } from "./cellArray";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
+import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
 import { isFormulaError, unknownError } from "./formulaError";
@@ -24,7 +25,7 @@ interface OperandTable {
  *  an error cell answer as a reference to that one cell does. */
 function rangeTable(range: string): OperandTable {
   const bounds = parseRangeBounds(range);
-  if (!bounds) throw unknownError(`Invalid range: ${range}`);
+  if (!bounds || !isAreaOnExcelGrid(bounds)) throw unknownError(`Invalid range: ${range}`);
   const [top, left] = [Math.min(bounds.startRow, bounds.endRow), Math.min(bounds.startCol, bounds.endCol)];
   const shape = { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
   return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}` };

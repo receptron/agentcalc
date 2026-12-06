@@ -4,14 +4,15 @@
  * stands for its only cell or is #VALUE!.
  */
 
+import { EXCEL_COLUMNS, EXCEL_ROWS, isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { NA_ERROR, VALUE_ERROR } from "./spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "./types";
 
 /** Excel's grid: 1,048,576 rows by 16,384 columns. A table that would spill past it is #SPILL!, and
  *  a function building one from numbers it is given (SEQUENCE, MUNIT) refuses a size past it. */
-export const MAX_TABLE_ROWS = 1_048_576;
-export const MAX_TABLE_COLUMNS = 16_384;
+export const MAX_TABLE_ROWS = EXCEL_ROWS;
+export const MAX_TABLE_COLUMNS = EXCEL_COLUMNS;
 const MAX_TABLE_CELLS = 1_048_576;
 
 export const fitsInSheet = (rows: number, columns: number): boolean =>
@@ -45,7 +46,7 @@ export const cellsOf = (value: FormulaValue): CellValue[] => (isCellArray(value)
  *  `readRaw` finds nothing in (a sheet that does not exist). */
 export function rowsOfRange(range: string, readRaw: (range: string) => CellValue[]): CellValue[][] | null {
   const bounds = parseRangeBounds(range);
-  if (!bounds) return null;
+  if (!bounds || !isAreaOnExcelGrid(bounds)) return null;
   const width = Math.abs(bounds.endCol - bounds.startCol) + 1;
   const cells = readRaw(range);
   if (cells.length === 0) return null;

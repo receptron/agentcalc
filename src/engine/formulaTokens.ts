@@ -1,0 +1,61 @@
+/**
+ * A formula's text cut into the tokens Excel's grammar reads: quoted text and sheet names, error
+ * literals, words, numbers, and single characters for everything else. Pure.
+ */
+
+export type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
+
+export interface FormulaToken {
+  kind: FormulaTokenKind;
+  text: string;
+}
+
+// The error literals every Excel reads in a formula; the engine also reads its own (`#SPILL!`, `#CALC!`).
+const EXCEL_ERROR_LITERALS: readonly string[] = ["#DIV/0!", "#VALUE!", "#NULL!", "#NAME?", "#NUM!", "#REF!", "#N/A"];
+
+const WORD_START = /[A-Za-z_$\\]/;
+const WORD_REST = /[A-Za-z0-9_.$\\]+/y;
+const NUMBER = /\d+(?:\.\d*)?(?:[Ee][+-]?\d+)?|\.\d+(?:[Ee][+-]?\d+)?/y;
+const QUOTED: Readonly<Record<string, RegExp>> = { '"': /"(?:[^"]|"")*(?:"|$)/y, "'": /'(?:[^']|'')*(?:'|$)/y };
+
+/** What `pattern` (sticky) matches at `start`, or undefined. */
+function matchAt(pattern: RegExp, text: string, start: number): string | undefined {
+  pattern.lastIndex = start;
+  return pattern.exec(text)?.[0];
+}
+
+/** The length of a quoted run starting at `start`, a doubled quote inside it read as one. */
+function quotedLength(text: string, start: number): number {
+  const pattern = QUOTED[text[start] ?? ""];
+  return (pattern === undefined ? undefined : matchAt(pattern, text, start)?.length) ?? text.length - start;
+}
+
+/** The token starting at `start`. */
+function tokenAt(text: string, start: number, errorLiterals: readonly string[]): FormulaToken {
+  const char = text[start] ?? "";
+  if (char === '"') return { kind: "text", text: text.slice(start, start + quotedLength(text, start)) };
+  if (char === "'") return { kind: "sheet", text: text.slice(start, start + quotedLength(text, start)) };
+  const error = char === "#" ? errorLiterals.find((literal) => text.slice(start, start + literal.length).toUpperCase() === literal) : undefined;
+  if (error !== undefined) return { kind: "error", text: text.slice(start, start + error.length) };
+  if (WORD_START.test(char)) return { kind: "word", text: matchAt(WORD_REST, text, start) ?? char };
+  const number = matchAt(NUMBER, text, start);
+  return number === undefined ? { kind: "other", text: char } : { kind: "number", text: number };
+}
+
+/** A formula's text as tokens; joined, they are the text again. Iterative, so a long formula cannot overflow the stack. */
+export function formulaTokens(text: string, errorLiterals: readonly string[] = EXCEL_ERROR_LITERALS): FormulaToken[] {
+  const tokens: FormulaToken[] = [];
+  let start = 0;
+  while (start < text.length) {
+    const token = tokenAt(text, start, errorLiterals);
+    tokens.push(token);
+    start += token.text.length;
+  }
+  return tokens;
+}
+
+export const isOther = (token: { kind: string; text: string } | undefined, char: string): boolean => token?.kind === "other" && token.text === char;
+
+export const otherText = (token: { kind: string; text: string } | undefined): string | null => (token?.kind === "other" ? token.text : null);
+
+export const isWhitespace = (token: { text: string }): boolean => token.text.trim() === "";
