@@ -250,11 +250,13 @@ describe("PIVOTBY", () => {
     ]);
   });
 
-  it("is #VALUE! for a depth past the key columns, and for relative_to other than 0; an error field_headers is that error", () => {
+  it("is #VALUE! for a depth past the key columns, and for relative_to past 0–4; an error field_headers is that error", () => {
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,2)"), [["#VALUE!"]]);
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,1,-2)"), [["#VALUE!"]]);
-    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,1,1,1,,1)"), [["#VALUE!"]]);
-    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,1,1,1,,0)"), answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0)"));
+    ["5", "-1", '"x"'].forEach((relativeTo) => assert.deepEqual(answer(`=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,1,1,1,,${relativeTo})`), [["#VALUE!"]], relativeTo));
+    ["0", "1", "4", "TRUE"].forEach((relativeTo) =>
+      assert.deepEqual(answer(`=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,1,1,1,,${relativeTo})`), answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0)"), relativeTo),
+    );
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,NA())"), [["#N/A"]]);
   });
 });

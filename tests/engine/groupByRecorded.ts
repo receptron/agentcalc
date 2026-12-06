@@ -1,4 +1,5 @@
-// The GROUPBY and PIVOTBY answers Mac Excel 365 recorded (tests/engine/fixtures/groupby-pivotby-excel.json),
+// The GROUPBY and PIVOTBY answers Mac Excel 365 recorded (tests/engine/fixtures/groupby-pivotby-excel.json and
+// pivotby-relative-to-excel.json),
 // and what the engine answers for each: the formula sits in F1 beside its setup cells.
 
 import { readFileSync } from "node:fs";
@@ -24,10 +25,12 @@ export interface RecordedCase {
 const isRecordedCase = (value: unknown): value is RecordedCase =>
   typeof value === "object" && value !== null && "id" in value && "formula" in value && "setup" in value && "expect" in value;
 
-const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/groupby-pivotby-excel.json", import.meta.url), "utf8"));
+function fixtureCases(name: string): RecordedCase[] {
+  const parsed: unknown = JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
+  return typeof parsed === "object" && parsed !== null && "cases" in parsed && Array.isArray(parsed.cases) ? parsed.cases.filter(isRecordedCase) : [];
+}
 
-export const RECORDED_CASES: RecordedCase[] =
-  typeof parsed === "object" && parsed !== null && "cases" in parsed && Array.isArray(parsed.cases) ? parsed.cases.filter(isRecordedCase) : [];
+export const RECORDED_CASES: RecordedCase[] = ["groupby-pivotby-excel.json", "pivotby-relative-to-excel.json"].flatMap(fixtureCases);
 
 const FORMULA_COLUMN = 5;
 const SHAPE_COLUMN = 4;

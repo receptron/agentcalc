@@ -111,8 +111,13 @@ describe("what still answers an error", () => {
     ]);
   });
 
-  it("keeps PIVOTBY's relative_to and ROLLING's function of two unsupported", () => {
-    assert.deepEqual(alone('=PIVOTBY({"a";"b"},{"p";"q"},{1;2},PERCENTOF,0,1,,1,,,1)'), [["#VALUE!"]]);
+  it("gives PIVOTBY's cells their row's share for relative_to 1, and keeps ROLLING's function of two unsupported", () => {
+    assert.deepEqual(alone('=PIVOTBY({"a";"b";"a"},{"p";"q";"q"},{1;2;3},PERCENTOF,0,1,,1,,,1)'), [
+      ["", "p", "q", "Total"],
+      ["a", 0.25, 0.75, 1],
+      ["b", "", 1, 1],
+      ["Total", 1 / 6, 5 / 6, 1],
+    ]);
     assert.deepEqual(alone("=ROLLING({1,2,3},2,PERCENTOF)"), [["#VALUE!"]]);
   });
 });
@@ -141,7 +146,7 @@ describe("the rule — which values are the whole", () => {
     const columns = [["p"], ["p"], ["q"], ["q"]];
     const ascending = { keyOrders: [1], valueColumn: null, valueOrder: 1 };
     const data = { rowKeys: keys, columnKeys: columns, values, included: [true, true, true, true], aggregate: partOfWhole };
-    const table = pivotTable(data, { rowDepth: 1, columnDepth: 1, rowPlan: ascending, columnPlan: ascending, labels: null });
+    const table = pivotTable(data, { rowDepth: 1, columnDepth: 1, rowPlan: ascending, columnPlan: ascending, labels: null, relativeTo: 0 });
     assert.deepEqual(table, [
       ["", "p", "q", "Total"],
       ["a", "1/3", "4/12", "5/15"],
