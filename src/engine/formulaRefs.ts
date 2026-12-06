@@ -16,6 +16,7 @@
 
 import { columnToIndex } from "./parser.js";
 import { isAreaOnExcelGrid } from "./excelGrid";
+import { areaCells, type CellArea } from "./cellArea";
 import { REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 export interface CellCoord {
@@ -73,17 +74,17 @@ function topLeftFirst(first: { col: number; rowNumber: number }, second: { col: 
 // is "we silently ignored a weird-looking substring," which matches
 // the original inline behaviour.
 export function expandRange(rangeStr: string): CellCoord[] {
+  const area = rangeArea(rangeStr);
+  return area ? areaCells(area) : [];
+}
+
+/** The rectangle an `A1:B3` range covers, or null for anything else and for a corner past Excel's grid. */
+function rangeArea(rangeStr: string): CellArea | null {
   const endpoints = parseRangeEndpoints(rangeStr.replace(/\$/g, ""));
-  if (!endpoints) return [];
+  if (!endpoints) return null;
   const { start, end } = endpoints;
-  if (!isAreaOnExcelGrid({ startRow: start.rowNumber, endRow: end.rowNumber, startCol: start.col, endCol: end.col })) return [];
-  const cells: CellCoord[] = [];
-  for (let row = start.rowNumber - 1; row <= end.rowNumber - 1; row++) {
-    for (let col = start.col; col <= end.col; col++) {
-      cells.push({ row, col });
-    }
-  }
-  return cells;
+  if (!isAreaOnExcelGrid({ startRow: start.rowNumber, endRow: end.rowNumber, startCol: start.col, endCol: end.col })) return null;
+  return { firstRow: start.rowNumber - 1, lastRow: end.rowNumber - 1, firstCol: start.col, lastCol: end.col };
 }
 
 // Expand a range OR a single cell into coordinates, upcasing first so
@@ -93,13 +94,16 @@ export function expandRange(rangeStr: string): CellCoord[] {
 // `$A$1:$A$10` and `a1:a10` all silently produced no values (#2356). Ordering
 // matches `expandRange`: top-to-bottom, left-to-right.
 export function expandRangeOrCell(ref: string): CellCoord[] | null {
+  const area = rangeOrCellArea(ref);
+  return area ? areaCells(area) : null;
+}
+
+/** The rectangle `expandRangeOrCell` would list, without listing it; null where it lists nothing. */
+export function rangeOrCellArea(ref: string): CellArea | null {
   const upper = ref.trim().toUpperCase();
-  if (upper.includes(":")) {
-    const cells = expandRange(upper);
-    return cells.length > 0 ? cells : null;
-  }
+  if (upper.includes(":")) return rangeArea(upper);
   const single = parseSingleCellRef(upper);
-  return single ? [single] : null;
+  return single ? { firstRow: single.row, lastRow: single.row, firstCol: single.col, lastCol: single.col } : null;
 }
 
 // Parse a single cell ref (`A1`, `$A$1`, `AA100`) into a coord.

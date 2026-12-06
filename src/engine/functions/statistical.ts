@@ -95,7 +95,9 @@ export type RangeValueTest = (value: CellValue) => boolean;
 export const collectNumbersOrError = (args: string[], context: FunctionContext, keeps: RangeValueTest = isRangeNumber): number[] | SpreadsheetError => {
   const areas = args.flatMap(unionAreas);
   if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(areas, context);
-  const read = collectArgumentValues(areas, context, context.getRangeValuesKeepingBlanks).flatMap(aggregateNumber(keeps, dayFirst(context)));
+  const read = collectArgumentValues(areas, context, context.getFilledRangeValues ?? context.getRangeValuesKeepingBlanks).flatMap(
+    aggregateNumber(keeps, dayFirst(context)),
+  );
   return read.find(isSpreadsheetErrorValue) ?? read.filter((value): value is number => typeof value === "number");
 };
 

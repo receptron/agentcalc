@@ -14,6 +14,7 @@ export interface EvaluatorContext {
   getRangeValues: (range: string) => CellValue[];
   getRangeValuesRaw?: ((range: string) => CellValue[]) | undefined;
   getRangeValuesKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
+  getFilledRangeValues?: ((range: string) => CellValue[]) | undefined;
   countFilledCells?: ((range: string) => number) | undefined;
   evaluateFormula: (formula: string) => CellValue;
   /** A formula's value, a table included; see FunctionContext. */
