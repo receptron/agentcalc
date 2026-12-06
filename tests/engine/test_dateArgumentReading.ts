@@ -58,6 +58,8 @@ describe("recorded answers (formulon's Mac 365 goldens, IronCalc's workbooks)", 
 const seed = Number(process.env.DATE_ARGS_SEED ?? Date.now() % 1_000_000);
 const CASES = 400;
 const DECEMBER = 12;
+// Serial 0 is day 0 of January 1900, so its MD to 31 January is the whole 31.
+const LONGEST_MONTH = 31;
 const LAST_SERIAL = 2958465;
 const EARLY_DAYS = 120;
 const WORKDAY_SPAN = 40;
@@ -89,7 +91,7 @@ describe(`generated arguments (seed ${seed})`, () => {
       const monthBefore = to.month === 1 ? excelDaysInMonth(to.year - 1, DECEMBER) : excelDaysInMonth(to.year, to.month - 1);
       const md = computeDatedif(start, end, "MD");
       assert.ok(
-        typeof md === "number" && (md - (to.day - from.day)) % monthBefore === 0 && md < monthBefore && md > -monthBefore,
+        typeof md === "number" && (md - (to.day - from.day)) % monthBefore === 0 && md <= LONGEST_MONTH && md > -monthBefore,
         `seed ${seed}: ${start} ${end}`,
       );
     });
