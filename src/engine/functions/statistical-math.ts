@@ -5,10 +5,12 @@
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { correctedSumOfSquares } from "./centredDeviations";
+import { snappedSum } from "../cancellationSnap";
 import { overflowSafe } from "./overflowSafe";
-import { sampleMean } from "./sampleMean";
+import { meanSummedBy, sampleMean } from "./sampleMean";
 
 const arithmeticMean = sampleMean;
+const snappedMean = meanSummedBy(snappedSum);
 
 /**
  * The arithmetic mean, or `#DIV/0!` when there is nothing to average.
@@ -18,6 +20,12 @@ const arithmeticMean = sampleMean;
  * genuine average of zeros.
  */
 export const computeAverage = overflowSafe((values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : arithmeticMean(values)), 1);
+
+/** AVERAGE and AVERAGEA: `computeAverage` over SUM's sum, its final addition snapped (cancellationSnap.ts). */
+export const computeSnappedAverage = overflowSafe(
+  (values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : snappedMean(values)),
+  1,
+);
 
 /**
  * The middle value (the mean of the middle two when the count is even), or
