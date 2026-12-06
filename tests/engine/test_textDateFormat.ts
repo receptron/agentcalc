@@ -74,7 +74,7 @@ describe("TEXT date codes — each part", () => {
 
 describe("TEXT date codes — what is not a date code", () => {
   it("leaves a code with no date part to the number formats", () => {
-    ["0.00", "#,##0", "$#,##0.00", "0%", "General", '"yyyy"', "Standard", "ge.m.d"].forEach((pattern) =>
+    ["0.00", "#,##0", "$#,##0.00", "0%", "General", '"yyyy"', "Standard", "G/標準"].forEach((pattern) =>
       assert.equal(parseDatePattern(pattern), null, pattern),
     );
   });

@@ -7,9 +7,11 @@ import { flagArgument, blankAwareRangeReader, functionRegistry, requiredArg, toN
 import { collectArgumentValues } from "./statistical";
 import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
-import { trendOverTable } from "./linest";
+import { fitDataError, trendOverTable } from "./linest";
 import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { blankReferenceAnswer } from "../blankReferenceArgument";
+import type { NumericPairs } from "./analysis-math";
 
 const forecastHandler: FunctionHandler = (args, context) => {
   const x = scalarArg(args, context, 0);
@@ -35,12 +37,14 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 
 /** TREND at one new x. */
 const trendAtOneX: FunctionHandler = (args, context) => {
+  const newX = singleNewX(requiredArg(context, args, 2), context);
+  if (typeof newX !== "number") return newX;
+  const dataError = fitDataError(args, context);
+  if (dataError) return dataError;
   const readRaw = blankAwareRangeReader(context);
   const knownYs = readRaw(requiredArg(context, args, 0));
   const knownXArg = args[1]?.trim();
   const knownXs = knownXArg ? readRaw(knownXArg) : defaultKnownXs(knownYs.length);
-  const newX = singleNewX(requiredArg(context, args, 2), context);
-  if (typeof newX !== "number") return newX;
   const withConstant = withConstantArg(args, context);
   return typeof withConstant === "boolean" ? trendAt(knownYs, knownXs, newX, withConstant) : withConstant;
 };
@@ -51,6 +55,18 @@ const trendHandler: FunctionHandler = (args, context) => {
   const grid = newXArg && context.getRangeGrid ? context.getRangeGrid(newXArg) : null;
   const isOneValue = newXArg !== undefined && newXArg !== "" && (grid === null || (grid.length === 1 && grid[0]?.length === 1));
   return isOneValue ? trendAtOneX(args, context) : trendOverTable(args, context);
+};
+
+/** A covariance: an argument naming one blank cell is #VALUE!, after an error in the range before it. */
+const covarianceHandler = (rule: (pairs: NumericPairs) => number | SpreadsheetError): FunctionHandler => {
+  const paired = pairedHandler(rule);
+  return (args, context) => {
+    const errorAmong = (before: string[]): SpreadsheetError | undefined =>
+      collectArgumentValues(before, context, blankAwareRangeReader(context))
+        .map(({ value }) => value)
+        .find(isSpreadsheetErrorValue);
+    return blankReferenceAnswer(args, context.isBlankReference, errorAmong) ?? paired(args, context);
+  };
 };
 
 const REGRESSION_FUNCTIONS = [
@@ -82,7 +98,7 @@ const REGRESSION_FUNCTIONS = [
   },
   {
     name: "COVARIANCE.P",
-    handler: pairedHandler(populationCovariance),
+    handler: covarianceHandler(populationCovariance),
     minArgs: 2,
     maxArgs: 2,
     description: "Returns the population covariance of two ranges",
@@ -90,7 +106,7 @@ const REGRESSION_FUNCTIONS = [
   },
   {
     name: "COVARIANCE.S",
-    handler: pairedHandler(sampleCovariance),
+    handler: covarianceHandler(sampleCovariance),
     minArgs: 2,
     maxArgs: 2,
     description: "Returns the sample covariance of two ranges",

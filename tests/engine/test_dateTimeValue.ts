@@ -30,10 +30,21 @@ describe("timeValueOf", () => {
     assert.equal(timeValueOf("22-June-2000 6:45 AM", US), 0.28125);
   });
 
-  it("is null for a part out of range, a bare number, or what is no date before the time", () => {
-    assert.equal(timeValueOf("24:00", US), null);
-    assert.equal(timeValueOf("12:60", US), null);
-    assert.equal(timeValueOf("0:00:60", US), null);
+  it("keeps the fraction of a time with one field past its range", () => {
+    assert.equal(timeValueOf("24:00", US), 0);
+    assert.equal(timeValueOf("12:60", US), 0.5416666666666666);
+    assert.equal(timeValueOf("0:00:60", US), 60 / 86400);
+    assert.equal(timeValueOf("25:00", US), 25 / 24 - 1);
+  });
+
+  it("is 0 for a date alone", () => {
+    assert.equal(timeValueOf("2026/1/1", US), 0);
+    assert.equal(timeValueOf("Jul 5, 2000", US), 0);
+  });
+
+  it("is null for two fields past their range, a bare number, or what is no date before the time", () => {
+    assert.equal(timeValueOf("99:99", US), null);
+    assert.equal(timeValueOf("12:60 PM", US), null);
     assert.equal(timeValueOf("13:00 PM", US), null);
     assert.equal(timeValueOf("1:30PM", US), null);
     assert.equal(timeValueOf("6", US), null);
@@ -77,9 +88,16 @@ describe("dateValueOf", () => {
     assert.equal(dateValueOf("5 Foo 2020", US), null);
   });
 
+  it("adds the whole days of a time: 0 for a time alone, a day for a time past 24 hours", () => {
+    assert.equal(dateValueOf("12:30", US), 0);
+    assert.equal(dateValueOf("9999:59", US), 416);
+    assert.equal(dateValueOf("2026-01-01 25:00:00", US), 46024);
+    assert.equal(dateValueOf("2026/1/1 23:59:59.9999", US), 46024);
+  });
+
   it("is null for text that holds no date", () => {
     assert.equal(dateValueOf("x", US), null);
-    assert.equal(dateValueOf("12:30", US), null);
+    assert.equal(dateValueOf("x 12:30", US), null);
     assert.equal(dateValueOf("", US), null);
   });
 });

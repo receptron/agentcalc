@@ -50,8 +50,16 @@ describe("boundWholeReferences", () => {
     assert.equal(bound("SUM(Empty!1:1)"), "SUM(Empty!A1:A1)");
   });
 
-  it("bounds every whole reference in the formula", () => {
-    assert.equal(bound('SUMIF(A:A,"x",Data!B:B)+SUM(2:2)'), 'SUMIF(A1:A3,"x",Data!B1:B7)+SUM(A2:D2)');
+  it("bounds every whole column of the formula to its tallest sheet, every whole row to its widest", () => {
+    assert.equal(bound('SUMIF(A:A,"x",Data!B:B)+SUM(2:2)'), 'SUMIF(A1:A7,"x",Data!B1:B7)+SUM(A2:D2)');
+    assert.equal(bound("SUMPRODUCT(Data!A:A,'My Sheet'!B:B)"), "SUMPRODUCT(Data!A1:A7,'My Sheet'!B1:B7)");
+    assert.equal(bound("SUMPRODUCT(Data!1:1,'My Sheet'!2:2)"), "SUMPRODUCT(Data!A1:C1,'My Sheet'!A2:C2)");
+    assert.equal(bound("SUMPRODUCT(Empty!A:A,'It''s'!A:A)+SUM(Empty!3:3)"), "SUMPRODUCT(Empty!A1:A2,'It''s'!A1:A2)+SUM(Empty!A3:A3)");
+  });
+
+  it("does not let a missing sheet or a literal change the common size", () => {
+    assert.equal(bound("SUMPRODUCT(A:A,Nope!A:A)"), "SUMPRODUCT(A1:A3,Nope!A:A)");
+    assert.equal(bound('SUMPRODUCT(A:A,B:B)&"Data!A:A"'), 'SUMPRODUCT(A1:A3,B1:B3)&"Data!A:A"');
   });
 
   it("leaves a string literal, a bounded range, a cell and a missing sheet as written", () => {

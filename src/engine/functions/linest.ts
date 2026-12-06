@@ -32,6 +32,13 @@ function readData(args: string[], context: FunctionContext, transformY: (ys: num
 
 const untransformed = (ys: number[]): number[] => ys;
 
+/** The error reading known_y and known_x gives, in Excel's order (known_y's cells, known_x's shape,
+ *  known_x's cells), or undefined when they read as a fit's data. */
+export function fitDataError(args: string[], context: FunctionContext): SpreadsheetError | undefined {
+  const data = readData(args, context, untransformed);
+  return isSpreadsheetErrorValue(data) ? data : undefined;
+}
+
 /** ln y, for the exponential fits; a y that is not positive has none: #NUM!. */
 const logarithms = (ys: number[]): number[] | SpreadsheetError => (ys.every((y) => y > 0) ? ys.map(Math.log) : NUM_ERROR);
 

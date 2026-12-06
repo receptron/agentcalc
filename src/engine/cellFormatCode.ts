@@ -49,7 +49,7 @@ function timeCode(tokens: readonly DateToken[]): string {
 
 /** D1–D5 for a date: by whether it names the month and which of day and year it shows. */
 function dateCode(tokens: readonly DateToken[]): string {
-  const [day, year] = [has(tokens, "day"), has(tokens, "year")];
+  const [day, year] = [has(tokens, "day"), has(tokens, "year") || has(tokens, "eraYear")];
   if (tokens.some(isMonthName)) {
     if (day) return year ? "D1" : "D2";
     return year ? "D3" : "D4";
@@ -60,7 +60,7 @@ function dateCode(tokens: readonly DateToken[]): string {
 function sectionCode(section: string): string {
   const tokens = parseDatePattern(plainCode(section));
   if (tokens === null) return numberCode(section);
-  const isDate = ["year", "month", "day"].some((kind) => has(tokens, kind));
+  const isDate = ["year", "month", "day", "era", "eraYear", "japaneseWeekday"].some((kind) => has(tokens, kind));
   return isDate ? dateCode(tokens) : timeCode(tokens);
 }
 

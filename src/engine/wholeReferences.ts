@@ -1,8 +1,9 @@
 /**
- * Whole-column (`A:A`, `B:D`) and whole-row (`1:1`, `2:5`) references, rewritten as the bounded
- * range they cover in their sheet: `A:A` becomes `A1:A<last row>`, `1:1` becomes
- * `A1:<last column>1`. Everything past a sheet's data is blank, so the answers are Excel's, and
- * every reader downstream (ranges, lookups, argument checks) sees an ordinary `A1:B2` range.
+ * Whole-column (`A:A`, `B:D`) and whole-row (`1:1`, `2:5`) references, rewritten as a bounded
+ * range: `A:A` becomes `A1:A<last row>`, `1:1` becomes `A1:<last column>1`, where the last row is
+ * the tallest data among the sheets the formula's whole columns name (the last column likewise).
+ * Everything past a sheet's data is blank, so the cells read are Excel's, two whole references
+ * still pair cell for cell, and every reader downstream sees an ordinary `A1:B2` range.
  */
 
 import { columnToIndex, indexToColumn } from "./parser";
@@ -50,41 +51,64 @@ interface WholeReference {
   rows?: [string, string];
 }
 
-/** The bounded form of one whole reference, or null when its sheet does not exist. */
-function boundedReference({ whole, sheetName, columns, rows }: WholeReference, extentOf: ExtentOf): string | null {
-  const prefix = whole.slice(0, whole.lastIndexOf("!") + 1);
-  if (columns) {
-    const [firstColumn, lastColumn] = inOrder(columns, columnToIndex);
-    const extent = extentOf(sheetName, { lastColumn: columnToIndex(lastColumn) });
-    // An empty sheet still has its first row and column, so the range is never inverted.
-    return extent ? `${prefix}${firstColumn}1:${lastColumn}${Math.max(extent.rows, 1)}` : null;
-  }
-  const [firstRow, lastRow] = inOrder(rows ?? ["1", "1"], Number);
-  const extent = extentOf(sheetName, { lastRow: Number(lastRow) - 1 });
-  return extent ? `${prefix}A${firstRow}:${indexToColumn(Math.max(extent.columns, 1) - 1)}${lastRow}` : null;
+/** The size every whole reference of one formula is bounded to: its tallest sheet's rows for a
+ *  whole column, its widest sheet's columns for a whole row. Excel's whole references all span the
+ *  full axis, so two of them pair cell for cell whatever their sheets hold. */
+interface CommonSize {
+  rows: number;
+  columns: number;
 }
 
-/** Each whole reference outside a string literal, rewritten as its bounded range. */
-function boundOutsideLiterals(code: string, extentOf: ExtentOf): string {
-  return code.replace(
-    WHOLE_REFERENCE,
-    (whole: string, quotedSheet?: string, plainSheet?: string, firstColumn?: string, lastColumn?: string, firstRow?: string, lastRow?: string) => {
-      const sheetName = quotedSheet?.replace(/''/g, "'") ?? plainSheet ?? null;
-      const columns: [string, string] | undefined = firstColumn && lastColumn ? [firstColumn, lastColumn] : undefined;
-      const rows: [string, string] | undefined = firstRow && lastRow ? [firstRow, lastRow] : undefined;
-      return boundedReference({ whole, sheetName, columns, rows }, extentOf) ?? whole;
+const referenceOf = ([whole, quotedSheet, plainSheet, firstColumn, lastColumn, firstRow, lastRow]: RegExpMatchArray): WholeReference => ({
+  whole,
+  sheetName: quotedSheet?.replace(/''/g, "'") ?? plainSheet ?? null,
+  columns: firstColumn && lastColumn ? inOrder([firstColumn, lastColumn], columnToIndex) : undefined,
+  rows: firstRow && lastRow ? inOrder([firstRow, lastRow], Number) : undefined,
+});
+
+/** The extent of the sheet one whole reference names, read as far as the reference reaches. */
+const extentFor = ({ sheetName, columns, rows }: WholeReference, extentOf: ExtentOf): SheetExtent | null =>
+  columns ? extentOf(sheetName, { lastColumn: columnToIndex(columns[1]) }) : extentOf(sheetName, { lastRow: Number(rows?.[1] ?? 1) - 1 });
+
+// An empty sheet still has its first row and column, so a bounded range is never inverted.
+const SMALLEST_SIZE: CommonSize = { rows: 1, columns: 1 };
+
+/** The common size of the whole references whose sheets exist. */
+const commonSizeOf = (references: WholeReference[], extents: (SheetExtent | null)[]): CommonSize =>
+  references.reduce(
+    (size, { columns }, index) => {
+      const extent = extents[index];
+      if (!extent) return size;
+      return columns ? { ...size, rows: Math.max(size.rows, extent.rows) } : { ...size, columns: Math.max(size.columns, extent.columns) };
     },
+    { ...SMALLEST_SIZE },
   );
+
+/** The bounded form of one whole reference. */
+function boundedReference({ whole, columns, rows }: WholeReference, size: CommonSize): string {
+  const prefix = whole.slice(0, whole.lastIndexOf("!") + 1);
+  if (columns) return `${prefix}${columns[0]}1:${columns[1]}${size.rows}`;
+  const [firstRow, lastRow] = rows ?? ["1", "1"];
+  return `${prefix}A${firstRow}:${indexToColumn(size.columns - 1)}${lastRow}`;
 }
+
+const wholeReferencesIn = (code: string): WholeReference[] => [...code.matchAll(WHOLE_REFERENCE)].map(referenceOf);
 
 /**
- * The formula with every whole-column and whole-row reference bounded to its sheet's data. Text
- * inside a string literal (`"A:A"`) is left as written. A reference to a sheet that does not
- * exist is left as written too, so it fails as any reference to that sheet does.
+ * The formula with every whole-column and whole-row reference bounded to the data of the sheets
+ * they name, all whole columns to one height and all whole rows to one width. Text inside a string
+ * literal (`"A:A"`) is left as written. A reference to a sheet that does not exist is left as
+ * written too, so it fails as any reference to that sheet does.
  */
 export function boundWholeReferences(formula: string, extentOf: ExtentOf): string {
   // Splitting on the literal pattern keeps each literal at an odd index, with "" inside one. A
   // quote that never closes runs to the end, so text after it is never read as a reference.
   const parts = formula.split(/("(?:[^"]|"")*(?:"|$))/);
-  return parts.map((part, index) => (index % 2 === 1 ? part : boundOutsideLiterals(part, extentOf))).join("");
+  const outsideLiterals = (index: number): boolean => index % 2 === 0;
+  const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part) : []));
+  // Read in the order written, as reading an extent may settle a table spilled into the reference.
+  const extents = references.map((reference) => extentFor(reference, extentOf));
+  const size = commonSizeOf(references, extents);
+  const bounded = references.map((reference, index) => (extents[index] ? boundedReference(reference, size) : reference.whole)).values();
+  return parts.map((part, index) => (outsideLiterals(index) ? part.replace(WHOLE_REFERENCE, (whole) => bounded.next().value ?? whole) : part)).join("");
 }

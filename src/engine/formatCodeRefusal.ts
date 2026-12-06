@@ -5,7 +5,8 @@
  * a digit, a placeholder or a date part. Pure: the code in, a yes or no out.
  */
 
-import { maskLiterals, splitFormatSections, splitTextSection } from "./formatSections";
+import { maskLiterals, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
+import { parseDatePattern } from "./textDateFormat";
 import { readFractionLayout } from "./fractionLayout";
 
 const ENGLISH_COLOURS = new Set(["black", "blue", "cyan", "green", "magenta", "red", "white", "yellow"]);
@@ -23,10 +24,11 @@ const GENERAL_WORD = /general/gi;
 // A letter some locale reads as a date or era code, or the Chinese meridiem: a `/` beside one may be a date's.
 const DATE_LETTER = /[abdeghmnrsy]|上午\/下午/i;
 const TEXT_SECTION_CODE = /[0-9#?ymdhs]/i;
+// General written in another language: ja-JP reads its `G` as the era and the rest as text, so it is
+// refused only where that date reading fails (beside a `[DBNum]`, which the date reader does not read).
+const FOREIGN_GENERAL = /^\s*G\/(?!標準)/;
 // A `:` right before a digit placeholder, outside a time code (`0:0`, `:0`).
 const COLON_BEFORE_DIGIT = /:[0#?]/;
-// General written in another language: only en-US's `General` and ja-JP's `G/標準` are read (kept).
-const FOREIGN_GENERAL = /^\s*G\/(?!標準)/;
 
 const bracketContents = (section: string): string[] => Array.from(section.replace(NOT_CODE, "").matchAll(BRACKET), (match) => match[1] ?? "");
 
@@ -54,10 +56,12 @@ function refusesSeparator(code: string, masked: string): boolean {
   return COLON_BEFORE_DIGIT.test(code) || (code.includes("/") && readFractionLayout(masked) === null);
 }
 
-/** `n` anywhere outside `General`, General in another language, or a misplaced separator. */
+const isUnreadForeignGeneral = (code: string, section: string): boolean => FOREIGN_GENERAL.test(code) && parseDatePattern(plainCode(section)) === null;
+
+/** `n` anywhere outside `General`, a General in another language no date reading takes, or a misplaced separator. */
 function refusesNumberSection(section: string): boolean {
   const code = bareCode(section);
-  if (/n/i.test(code.replace(GENERAL_WORD, "")) || FOREIGN_GENERAL.test(code)) return true;
+  if (/n/i.test(code.replace(GENERAL_WORD, "")) || isUnreadForeignGeneral(code, section)) return true;
   return refusesSeparator(code, maskLiterals(section).masked);
 }
 

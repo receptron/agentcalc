@@ -1,0 +1,166 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365). Every recorded case that now matches because a reference to one blank cell given as a whole argument is read as Excel reads it (MODE, MODE.SNGL, MODE.MULT, COVAR, COVARIANCE.P/.S and ARRAYTOTEXT #VALUE!, VALUETOTEXT nothing to write), or because LINEST, LOGEST, TREND and GROWTH answer #REF! for known_x of the wrong shape before reading its cells. A case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "growth_arg2_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=GROWTH({2;4;8;16},B2,,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "growth_arg2_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=GROWTH({2;4;8;16},B1,,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "linest_arg2_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LINEST({1;2;3;4;5},B2,TRUE,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "linest_arg2_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LINEST({1;2;3;4;5},B1,TRUE,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "logest_arg2_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LOGEST({2;4;8;16},B2,TRUE,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "logest_arg2_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LOGEST({2;4;8;16},B1,TRUE,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "trend_arg2_blank_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TREND({2;4;6},B2,,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "trend_arg2_na_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TREND({2;4;6},B1,,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "arraytotext_arg1_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ARRAYTOTEXT(B2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "covar_arg1_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COVAR(B2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "covariance_p_arg1_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COVARIANCE.P(B2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "covariance_s_arg1_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COVARIANCE.S(B2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "valuetotext_arg1_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=VALUETOTEXT(B2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": ""
+    },
+    {
+      "id": "arraytotext_arg1_blank_cell_concise",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ARRAYTOTEXT(B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "mode_mult_arg1_blank_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MODE.MULT(B2,2,1,2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "mode_first_arg_blank_cell",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MODE(B2,2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "mode_sngl_first_arg_blank_cell",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MODE.SNGL(B2,2,2,3,3,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    }
+  ]
+}

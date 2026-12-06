@@ -1,0 +1,266 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/<locale>/golden (Mac and Windows Excel 365). Every recorded case the engine answered otherwise before #759 and answers as Excel now, with the locale(s) it was recorded under.",
+  "cases": [
+    {
+      "id": "months_aaa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"aaa\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "月|木|金|月|水|土|月|木|日|火|金|日"
+    },
+    {
+      "id": "months_aaaa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"aaaa\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "月曜日|木曜日|金曜日|月曜日|水曜日|土曜日|月曜日|木曜日|日曜日|火曜日|金曜日|日曜日"
+    },
+    {
+      "id": "months_e",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"e\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "6|6|6|6|6|6|6|6|6|6|6|6"
+    },
+    {
+      "id": "months_ee",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"ee\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "06|06|06|06|06|06|06|06|06|06|06|06"
+    },
+    {
+      "id": "months_uauauaua",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"AAAA\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "月曜日|木曜日|金曜日|月曜日|水曜日|土曜日|月曜日|木曜日|日曜日|火曜日|金曜日|日曜日"
+    },
+    {
+      "id": "text_general_geral",
+      "locale": "mac-365-en_US, mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXT(-1234.5,\"Geral\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_letter_r_date",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXT(DATE(2024,3,5),\"r\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "06"
+    },
+    {
+      "id": "text_letter_r_negative",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXT(-1234.5,\"r\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_letter_rr_date",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXT(DATE(2024,3,5),\"rr\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "令和06"
+    },
+    {
+      "id": "weekdays_aaa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,1,SEQUENCE(7)),\"aaa\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "月|火|水|木|金|土|日"
+    },
+    {
+      "id": "weekdays_aaaa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,1,SEQUENCE(7)),\"aaaa\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "月曜日|火曜日|水曜日|木曜日|金曜日|土曜日|日曜日"
+    },
+    {
+      "id": "weekdays_e",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,1,SEQUENCE(7)),\"e\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "6|6|6|6|6|6|6"
+    },
+    {
+      "id": "weekdays_ee",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,1,SEQUENCE(7)),\"ee\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "06|06|06|06|06|06|06"
+    },
+    {
+      "id": "weekdays_ggg",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,1,SEQUENCE(7)),\"ggg\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "令和|令和|令和|令和|令和|令和|令和"
+    },
+    {
+      "id": "weekdays_gggg",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,1,SEQUENCE(7)),\"gggg\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "令和|令和|令和|令和|令和|令和|令和"
+    },
+    {
+      "id": "weekdays_uauauaua",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,1,SEQUENCE(7)),\"AAAA\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "月曜日|火曜日|水曜日|木曜日|金曜日|土曜日|日曜日"
+    },
+    {
+      "id": "text_date_with_aaa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(45383, \"yyyy/m/d (aaa)\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "2024/4/1 (月)"
+    },
+    {
+      "id": "text_dow_aaa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(45383, \"aaa\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "月"
+    },
+    {
+      "id": "text_dow_aaaa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(45383, \"aaaa\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "月曜日"
+    },
+    {
+      "id": "text_era_e_only",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(45383, \"e年m月d日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "6年4月1日"
+    },
+    {
+      "id": "text_era_ge_reiwa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(45383, \"ge年m月d日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "R6年4月1日"
+    },
+    {
+      "id": "text_era_gge_reiwa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(45383, \"gge年m月d日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "令6年4月1日"
+    },
+    {
+      "id": "text_era_ggge_heisei_last_day",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(43585, \"ggge年m月d日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "平成31年4月30日"
+    },
+    {
+      "id": "text_era_ggge_reiwa",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(45383, \"ggge年m月d日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "令和6年4月1日"
+    },
+    {
+      "id": "text_era_ggge_reiwa_first_day",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(43586, \"ggge年m月d日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "令和1年5月1日"
+    },
+    {
+      "id": "text_era_ggge_showa_first_day",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(9856, \"ggge年m月d日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "昭和1年12月25日"
+    },
+    {
+      "id": "text_date_era_serial_0",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(0, \"ggge\"\"年\"\"m\"\"月\"\"d\"\"日\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "明治33年1月0日"
+    },
+    {
+      "id": "text_date_era_serial_half",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(0.5, \"ggge\"\"年\"\"m\"\"月\"\"d\"\"日\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "明治33年1月0日"
+    },
+    {
+      "id": "text_date_era_serial_tiny",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(0.00001, \"ggge\"\"年\"\"m\"\"月\"\"d\"\"日\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "明治33年1月0日"
+    }
+  ]
+}

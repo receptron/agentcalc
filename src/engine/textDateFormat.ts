@@ -8,8 +8,9 @@ import { serialMoment, type SerialMoment } from "./serialCalendar";
 import { LAST_SERIAL } from "./date-calendar";
 import { chooseSection, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 import { textLetterRun } from "./formatCodeLetters";
+import { eraName, eraYear, japaneseWeekday } from "./japaneseEra";
 
-type PartKind = "year" | "buddhistYear" | "month" | "day" | "hour" | "minute" | "second";
+type PartKind = "year" | "buddhistYear" | "era" | "eraYear" | "japaneseWeekday" | "month" | "day" | "hour" | "minute" | "second";
 
 type ElapsedUnit = "hour" | "minute" | "second";
 
@@ -20,7 +21,23 @@ export type DateToken =
   | { kind: "fraction"; digits: number }
   | { kind: "literal"; text: string };
 
-const PART_LETTERS: Record<string, PartKind> = { y: "year", b: "buddhistYear", m: "month", d: "day", h: "hour", s: "second" };
+// `a` reaches here only as a run of three or more (formatCodeLetters.ts reads `a` and `aa` as text).
+const PART_LETTERS: Record<string, PartKind> = {
+  y: "year",
+  b: "buddhistYear",
+  g: "era",
+  e: "eraYear",
+  a: "japaneseWeekday",
+  m: "month",
+  d: "day",
+  h: "hour",
+  s: "second",
+};
+// `r` is `ee`; `rr` and longer the full era name, then `ee`.
+const ERA_YEAR_PADDED = 2;
+const ERA_FULL_NAME = 3;
+// ja-JP's General: the date reader leaves it to the number path, as `General` is.
+const JAPANESE_GENERAL = /^g\/標準/i;
 // The meridiem codes and what each writes before and after noon; `AM/PM` and `A/P` keep the case of their `A`.
 const MERIDIEMS: Record<string, readonly [string, string]> = { "am/pm": ["AM", "PM"], "a/p": ["A", "P"], "上午/下午": ["上午", "下午"] };
 const BUDDHIST_ERA_OFFSET = 543;
@@ -43,8 +60,8 @@ const ELAPSED = /^\[(h+|m+|s+)\]/i;
 const ELAPSED_UNITS: Record<string, ElapsedUnit> = { h: "hour", m: "minute", s: "second" };
 // An unquoted `0` or `#` makes it a number code (`0.00 d`, `$#,##0 USD`), whose
 // letters are text; that also declines fractional seconds (`ss.0`). A Latin letter
-// some locale reads as a code (the era codes `e`, `g`, `r`, `aaa`, the refused `n`)
-// is not a code this reads either; any other letter is text (formatCodeLetters.ts).
+// some locale reads as a code that this does not read (the refused `n`, the exponent's `E`
+// after a number) declines it too; any other letter is text (formatCodeLetters.ts).
 const DECLINED_CHARACTER = /^[0#A-Za-z]$/;
 
 const runLength = (pattern: string, start: number, letter: string): number => {
@@ -84,12 +101,32 @@ const readPart = (pattern: string, scan: Scan): number | null => {
   return scan.index + width;
 };
 
+/** `r` (`ee`) or `rr` and longer (the full era name, then `ee`): the next index, or null. */
+const readEraYearCode = (pattern: string, scan: Scan): number | null => {
+  if ((pattern[scan.index] ?? "").toLowerCase() !== "r") return null;
+  const width = runLength(pattern, scan.index, "r");
+  if (width > 1) scan.tokens.push({ kind: "era", width: ERA_FULL_NAME });
+  scan.tokens.push({ kind: "eraYear", width: ERA_YEAR_PADDED });
+  return scan.index + width;
+};
+
+/** `G/標準` is ja-JP's General, no era code: decline the date reading. The next index, or null. */
+const declineGeneral = (pattern: string, scan: Scan): number | null => {
+  if (!JAPANESE_GENERAL.test(pattern.slice(scan.index))) return null;
+  scan.declined = true;
+  return pattern.length;
+};
+
 /** Read the token starting at `scan.index` and move past it. */
 const readToken = (pattern: string, scan: Scan): void => {
   if (readFraction(pattern, scan)) return;
   if (pattern[scan.index] === "[") scan.index = readElapsed(pattern, scan);
-  else scan.index = readMeridiem(pattern, scan) ?? readTextLetters(pattern, scan) ?? readPart(pattern, scan) ?? readLiteral(pattern, scan);
+  else scan.index = readMeridiem(pattern, scan) ?? readTextLetters(pattern, scan) ?? readWord(pattern, scan);
 };
+
+/** A General word, an era-year code, a date or time part, or a literal: the next index. */
+const readWord = (pattern: string, scan: Scan): number =>
+  declineGeneral(pattern, scan) ?? readEraYearCode(pattern, scan) ?? readPart(pattern, scan) ?? readLiteral(pattern, scan);
 
 /** An elapsed unit (`[h]`, `[mm]`, `[ss]`), or a decline for any other bracket. Returns the next index. */
 const readElapsed = (pattern: string, scan: Scan): number => {
@@ -202,6 +239,9 @@ const clockHour = (hours: number, twelveHour: boolean): number => (twelveHour ? 
 const PART_RENDERERS: Record<PartKind, (date: SerialMoment, width: number, twelveHour: boolean) => string> = {
   year: (date, width) => renderYear(date.year, width),
   buddhistYear: (date, width) => renderYear(date.year + BUDDHIST_ERA_OFFSET, width),
+  era: eraName,
+  eraYear,
+  japaneseWeekday: (date, width) => japaneseWeekday(date.weekday, width),
   month: (date, width) => renderMonth(date.month - 1, width),
   day: renderDay,
   hour: (date, width, twelveHour) => padded(clockHour(date.hour, twelveHour), width),
