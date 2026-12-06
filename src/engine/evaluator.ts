@@ -34,7 +34,7 @@ import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
-import { refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
@@ -416,7 +416,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
       if (refusedEmpty !== undefined) throw emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
-      const args = argumentsAsReferences(normalizedFuncName, handedArguments(writtenArgs, func), context);
+      const args = argumentsAsReferences(normalizedFuncName, handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func), context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {
