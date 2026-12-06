@@ -90,23 +90,46 @@ function leftCell(left: MergeSide, right: MergeSide, [l, r]: Pair, column: numbe
   return column === left.key && keysShared && r !== null ? keyOf(right, r) : "";
 }
 
-/** Whether a name `_x` / `_y` gave a column is another column's name too, which pandas refuses. */
-const suffixClashes = (header: readonly CellValue[], original: readonly CellValue[]): boolean =>
-  header.some((name, column) => name !== original[column] && header.filter((other) => other === name).length > 1);
+const repeatsEarlier = (names: readonly CellValue[], at: number): boolean => names.indexOf(names[at] ?? "") < at;
+
+/** pandas' check within one side: a renamed name repeated where the original name was not. */
+const repeatedBySuffix = (renamed: readonly CellValue[], original: readonly CellValue[]): boolean =>
+  renamed.some((_name, at) => repeatsEarlier(renamed, at) && !repeatsEarlier(original, at));
+
+/** pandas' check across sides: a renamed name that is a name the other side kept as it was. */
+const meetsOtherSide = (renamed: readonly CellValue[], original: readonly CellValue[], otherKept: readonly CellValue[]): boolean =>
+  renamed.some((name, at) => name !== original[at] && otherKept.includes(name));
+
+/** Whether `_x` / `_y` made a name pandas refuses ("suffixes which cause duplicate columns"). */
+function suffixClashes(
+  left: readonly CellValue[],
+  right: readonly CellValue[],
+  leftRenamed: readonly CellValue[],
+  rightRenamed: readonly CellValue[],
+): boolean {
+  const leftKept = left.filter((name, at) => name === leftRenamed[at]);
+  const rightKept = right.filter((name, at) => name === rightRenamed[at]);
+  return (
+    repeatedBySuffix(leftRenamed, left) ||
+    repeatedBySuffix(rightRenamed, right) ||
+    meetsOtherSide(leftRenamed, left, rightKept) ||
+    meetsOtherSide(rightRenamed, right, leftKept)
+  );
+}
 
 /** pandas `merge`: the joined header, then a row per pair. When both keys have one header they share
  *  one column, filled from whichever side the row has; otherwise both key columns are kept. A suffixed
- *  name that clashes with another column is #VALUE!, as pandas refuses it. */
+ *  name pandas refuses is #VALUE!. */
 export function merged(left: MergeSide, right: MergeSide, how: JoinHow): CellArray | SpreadsheetError {
   const leftKeyName = left.header[left.key] ?? "";
   const shared = leftKeyName === (right.header[right.key] ?? "") ? leftKeyName : null;
   const rightColumns = right.header.map((_name, column) => column).filter((column) => shared === null || column !== right.key);
   const rightNames = rightColumns.map((column) => right.header[column] ?? "");
-  const header = [...suffixed(left.header, rightNames, "_x", shared), ...suffixed(rightNames, left.header, "_y", shared)];
-  if (suffixClashes(header, [...left.header, ...rightNames])) return VALUE_ERROR;
+  const [leftRenamed, rightRenamed] = [suffixed(left.header, rightNames, "_x", shared), suffixed(rightNames, left.header, "_y", shared)];
+  if (suffixClashes(left.header, rightNames, leftRenamed, rightRenamed)) return VALUE_ERROR;
   const rowOf = ([l, r]: Pair): CellValue[] => [
     ...left.header.map((_name, column) => leftCell(left, right, [l, r], column, shared !== null)),
     ...rightColumns.map((column) => (r === null ? "" : (right.body[r]?.[column] ?? ""))),
   ];
-  return [header, ...joinedPairs(left, right, how).map(rowOf)];
+  return [[...leftRenamed, ...rightRenamed], ...joinedPairs(left, right, how).map(rowOf)];
 }

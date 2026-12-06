@@ -18,7 +18,11 @@
 //     side=lambda keys, name: pd.DataFrame({'id': keys, name: range(len(keys))});
 //     [print(pd.merge(side(l,'x'), side(r,'y'), on='id', how='outer').values.tolist())
 //      for l, r in [(['b',2],[1]), ([3,'a',1],['b',2]), (['b',2,np.nan],[1]), ([True,2],['a'])]]"
-// pandas raises for a key label two columns have, and for suffixes that repeat a column (v_x beside v).
+// Repeated headers: pandas raises MergeError for each "refused" pair in the test below, and keeps the rest:
+//   python3 -c "import pandas as pd;
+//     m=lambda lc, rc: pd.merge(pd.DataFrame([['a',*range(1,len(lc))]],columns=lc), pd.DataFrame([['a',*range(1,len(rc))]],columns=rc), on='id');
+//     r=m(['id','v','v'],['id','v']); print(list(r.columns), r.values.tolist()); m(['id','v_x','v'],['id','v'])"
+// pandas raises for a key label two columns have too.
 // NaN (None above) is a blank cell here.
 
 import { describe, it } from "node:test";
@@ -191,10 +195,47 @@ describe("MERGE", () => {
     assert.deepEqual(numbers, [HEADER, [1, 3, 6], [2, "", 5], [3, 1, ""], ["", 2, ""]]);
   });
 
-  it("is #VALUE! where a suffix would repeat another column's name, as pandas refuses it", () => {
-    const left: MergeSide = { header: ["id", "v_x", "v"], body: [["a", 1, 2]], key: 0 };
-    const right: MergeSide = { header: ["id", "v"], body: [["a", 3]], key: 0 };
-    assert.deepEqual(merged(left, right, "inner"), VALUE_ERROR);
+  it("is #VALUE! where a suffix makes a name pandas refuses, and keeps names a side already repeats", () => {
+    const row = (header: CellValue[]): MergeSide => ({ header, body: [header.map((_name, column) => (column === 0 ? "a" : column))], key: 0 });
+    const refused = [
+      [
+        ["id", "v_x", "v"],
+        ["id", "v"],
+      ],
+      [
+        ["id", "v"],
+        ["id", "v", "v_y"],
+      ],
+      [
+        ["id", "v", "v_x"],
+        ["id", "v", "v"],
+      ],
+      [
+        ["id", "v_x", "v", "v"],
+        ["id", "v"],
+      ],
+      [
+        ["id", "v", "v_y"],
+        ["id", "v"],
+      ],
+      [
+        ["id", "v"],
+        ["id", "v", "v_x"],
+      ],
+    ];
+    refused.forEach(([left = [], right = []]) => assert.deepEqual(merged(row(left), row(right), "inner"), VALUE_ERROR, JSON.stringify([left, right])));
+    assert.deepEqual(merged(row(["id", "v", "v"]), row(["id", "v"]), "inner"), [
+      ["id", "v_x", "v_x", "v_y"],
+      ["a", 1, 2, 1],
+    ]);
+    assert.deepEqual(merged(row(["id", "v", "v"]), row(["id", "v", "v"]), "inner"), [
+      ["id", "v_x", "v_x", "v_y", "v_y"],
+      ["a", 1, 2, 1, 2],
+    ]);
+    assert.deepEqual(merged(row(["id", "w", "w"]), row(["id", "v"]), "inner"), [
+      ["id", "w", "w", "v"],
+      ["a", 1, 2, 1],
+    ]);
   });
 
   it("knows its joins and no others", () => {
