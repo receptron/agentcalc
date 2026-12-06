@@ -8,6 +8,7 @@ import { dollarText, fixedText, numberValueOf } from "../numberText";
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, numberArg } from "./distribution-args";
+import { valueTextNumber } from "./text";
 
 const DEFAULT_DECIMALS = 2;
 const TEXT = "Text";
@@ -39,12 +40,19 @@ const dollarHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(decimals) ? decimals : dollarText(number, decimals);
 };
 
+/** NUMBERVALUE's group separator when it is left out: `.` beside a decimal `,`, else `,`. */
+const defaultGroup = (decimal: string): string => (decimal.charAt(0) === "," ? "." : ",");
+
 const numberValueHandler: FunctionHandler = (args, context) => {
-  const texts = [textArg(args, context, 0, ""), textArg(args, context, 1, "."), textArg(args, context, 2, ",")];
-  const error = texts.find(isSpreadsheetErrorValue);
-  if (error) return error;
-  const [text = "", decimal = ".", group = ","] = texts.filter((value): value is string => typeof value === "string");
-  return numberValueOf(text, decimal, group);
+  const [text, decimal] = [textArg(args, context, 0, ""), textArg(args, context, 1, ".")];
+  if (isSpreadsheetErrorValue(text)) return text;
+  if (isSpreadsheetErrorValue(decimal)) return decimal;
+  const group = textArg(args, context, 2, defaultGroup(decimal));
+  if (isSpreadsheetErrorValue(group)) return group;
+  return numberValueOf(text, decimal, group, (rest) => {
+    const value = valueTextNumber(rest, context);
+    return isSpreadsheetErrorValue(value) ? null : value;
+  });
 };
 
 functionRegistry.register({
