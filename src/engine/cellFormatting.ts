@@ -12,6 +12,7 @@ import { dateFormat, impliedFormatOf } from "./impliedFormat";
 import { isRecord } from "./guards";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, SpreadsheetCell, StoredCellValue } from "./types";
+import { isBlankElement } from "./blankElement";
 
 // Integer serials the engine is willing to auto-format as dates without an
 // explicit format code: ~Jul 1998 (36000) through ~Dec 2073 (63499). Narrow on
@@ -63,6 +64,7 @@ export const formatCellForDisplay = (originalCell: unknown, calculatedValue: Cel
   if (isSpreadsheetErrorValue(calculatedValue)) {
     return calculatedValue.code;
   }
+  if (isBlankElement(calculatedValue)) return 0;
   if (!isSpreadsheetCell(originalCell) || typeof calculatedValue !== "number") {
     return calculatedValue;
   }

@@ -61,9 +61,9 @@ function asRange(reference: string): string {
   return `${trimmed}:${trimmed.slice(trimmed.lastIndexOf("!") + 1)}`;
 }
 
-function lookupTable(arg: string, context: FunctionContext): LookupTable | null {
-  if (answersTable(arg) && context.getRangeGrid) {
-    const grid = context.getRangeGrid(arg);
+function lookupTable(arg: string, context: FunctionContext, readCall = context.getRangeGrid): LookupTable | null {
+  if (answersTable(arg) && readCall) {
+    const grid = readCall(arg);
     const bounds = { sheetPrefix: "", startRow: 1, startCol: 0, endRow: grid.length, endCol: (grid[0]?.length ?? 1) - 1 };
     return { bounds, cellAt: (row, col) => grid[row - 1]?.[col] ?? "" };
   }
@@ -279,7 +279,8 @@ function indexedArea(args: string[], context: FunctionContext): string | Spreads
 const indexHandler: FunctionHandler = (args, context) => {
   const area = indexedArea(args, context);
   if (isSpreadsheetErrorValue(area)) return area;
-  const table = lookupTable(area, context);
+  // A call's blank element is INDEX's answer as it is (`ISBLANK(INDEX(SORT(A1:A3),3,1))` with A2 blank is TRUE).
+  const table = lookupTable(area, context, context.getCalledTableKeepingBlanks ?? context.getRangeGrid);
   if (!table) throw new Error("Invalid range format");
   const positions = indexPositions(args, context, table.bounds);
   if (isSpreadsheetErrorValue(positions)) return positions;

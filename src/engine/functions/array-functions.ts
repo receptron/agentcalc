@@ -19,7 +19,9 @@ import {
   optionalNumberArg,
   optionalNumbersArg,
   placedTableArg,
+  placedTableArgKeepingBlanks,
   tableArg,
+  tableArgKeepingBlanks,
   type Read,
 } from "./table-args";
 import {
@@ -44,6 +46,7 @@ import { snappedToWhole } from "../digitCount";
 import { rowsOfRange } from "../cellArray";
 import { isSoleRangeReference } from "../spillCandidate";
 import { blankCellsOf } from "./sortBlanks";
+import { blankElementRows, blankElementsPlaced } from "../blankElement";
 import { referenceBounds, referenceText } from "../referenceArithmetic";
 import type { RangeBounds } from "../formulaRefs";
 
@@ -117,15 +120,24 @@ function isAnsweredPlace(bounds: RangeBounds, place: number, context: FunctionCo
   return (context.countFilledCells?.(cell) ?? 0) > 0;
 }
 
+/** SORT's table, a range's blank cells and a call's blank elements as blank elements, which it answers
+ *  as it found them (`COUNT(SORT(A1:A3))` with A2 blank is 2, as Excel records). */
+const sortedTableArg = (args: string[], context: FunctionContext): CellArray =>
+  blankElementsPlaced(tableArgKeepingBlanks(args, context, 0), blankRowsArg(args, context, 0));
+
 /** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
 const sortHandler: FunctionHandler = (args, context) => {
   const huge = hugeSortedRange(requiredArg(context, args, 0), context);
-  const table = huge === null ? tableArg(args, context, 0) : null;
+  const read = huge === null ? sortedTableArg(args, context) : null;
   const keys = sortKeysArg(args, context);
   if (isSpreadsheetErrorValue(keys)) return keys;
   const decided = huge === null ? null : hugeSortAnswer(huge, keys, context);
-  return decided ?? sortTable(table ?? tableArg(args, context, 0), keys.indexes, keys.orders, keys.byColumn, blankRowsArg(args, context, 0));
+  return decided ?? sortedWithBlanksLast(read ?? sortedTableArg(args, context), keys);
 };
+
+/** The table sorted by its keys, a blank element last. */
+const sortedWithBlanksLast = (table: CellArray, { indexes, orders, byColumn }: SortKeys): CellArray | SpreadsheetError =>
+  sortTable(table, indexes, orders, byColumn, blankElementRows(table));
 
 /** SORTBY(array, by_array1, [order1], by_array2, [order2], …). */
 const sortByHandler: FunctionHandler = (args, context) => {
@@ -183,16 +195,23 @@ const chooseHandler =
     return Array.isArray(picks) ? choose(table, picks.flat()) : picks;
   };
 
+/** How a table function reads its table arguments: HSTACK and TAKE pass a call's blank elements on, as
+ *  Excel records (`COUNT(TAKE(EXPAND({2;1},3,1,),3))` is 2); the others read them as 0. */
+type TableArgReading = (args: string[], context: FunctionContext, index: number) => CellArray;
+
 const stackHandler =
-  (stack: (tables: CellArray[]) => CellArray): FunctionHandler =>
+  (stack: (tables: CellArray[]) => CellArray, readTable: TableArgReading = placedTableArg): FunctionHandler =>
   (args, context) =>
-    stack(args.map((_, index) => placedTableArg(args, context, index)));
+    stack(args.map((_, index) => readTable(args, context, index)));
 
 /** TAKE / DROP(array, rows, [columns]). */
 const sliceHandler =
-  (slice: (table: CellArray, rows: number | undefined, columns: number | undefined) => Read<CellArray>): FunctionHandler =>
+  (
+    slice: (table: CellArray, rows: number | undefined, columns: number | undefined) => Read<CellArray>,
+    readTable: TableArgReading = tableArg,
+  ): FunctionHandler =>
   (args, context) => {
-    const table = tableArg(args, context, 0);
+    const table = readTable(args, context, 0);
     const [rows, columns] = [optionalCountArg(args, context, 1), optionalCountArg(args, context, 2)];
     if (isSpreadsheetErrorValue(rows)) return rows;
     if (isSpreadsheetErrorValue(columns)) return columns;
@@ -290,7 +309,7 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
   },
   {
     name: "HSTACK",
-    handler: stackHandler(stackHorizontally),
+    handler: stackHandler(stackHorizontally, placedTableArgKeepingBlanks),
     minArgs: 1,
     maxArgs: MAX_ARGS,
     description: "Puts ranges side by side, a shorter one filled with #N/A; spills",
@@ -308,7 +327,7 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
   },
   {
     name: "TAKE",
-    handler: sliceHandler(takeFrom),
+    handler: sliceHandler(takeFrom, tableArgKeepingBlanks),
     minArgs: 2,
     maxArgs: 3,
     description: "Returns the first (or, negative, the last) rows and columns of a range; spills",
