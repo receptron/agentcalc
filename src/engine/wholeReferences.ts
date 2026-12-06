@@ -3,11 +3,15 @@
  * range: `A:A` becomes `A1:A<last row>`, `1:1` becomes `A1:<last column>1`, where the last row is
  * the tallest data among the sheets the formula's whole columns name (the last column likewise).
  * Everything past a sheet's data is blank, so the cells read are Excel's, two whole references
- * still pair cell for cell, and every reader downstream sees an ordinary `A1:B2` range.
+ * still pair cell for cell, and every reader downstream sees an ordinary `A1:B2` range. A reference
+ * answered from the grid's size alone (gridSizedReading.ts: `ROWS(A:A)`, `INDEX(A:A,10)`) is written
+ * out to the whole grid instead, as Excel's is: nothing past the data is built from it.
  */
 
 import { columnToIndex, indexToColumn } from "./parser";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
+import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
+import { readsGridSize } from "./gridSizedReading";
 
 /** How far a sheet's data reaches: the number of rows, and the longest row's length. */
 export interface SheetExtent {
@@ -49,6 +53,8 @@ interface WholeReference {
   sheetName: string | null;
   columns?: [string, string];
   rows?: [string, string];
+  /** Answered from the grid's size alone, so written out to the whole grid; it pairs with nothing. */
+  readsGrid: boolean;
 }
 
 /** The size every whole reference of one formula is bounded to: its tallest sheet's rows for a
@@ -59,12 +65,20 @@ interface CommonSize {
   columns: number;
 }
 
-const referenceOf = ([whole, quotedSheet, plainSheet, firstColumn, lastColumn, firstRow, lastRow]: RegExpMatchArray): WholeReference => ({
-  whole,
-  sheetName: quotedSheet?.replace(/''/g, "'") ?? plainSheet ?? null,
-  columns: firstColumn && lastColumn ? inOrder([firstColumn, lastColumn], columnToIndex) : undefined,
-  rows: firstRow && lastRow ? inOrder([firstRow, lastRow], Number) : undefined,
-});
+const referenceOf = (match: RegExpMatchArray, text: string): WholeReference => {
+  const [whole, quotedSheet, plainSheet, firstColumn, lastColumn, firstRow, lastRow] = match;
+  const start = match.index ?? 0;
+  const columns = firstColumn && lastColumn ? inOrder([firstColumn, lastColumn], columnToIndex) : undefined;
+  const rows = firstRow && lastRow ? inOrder([firstRow, lastRow], Number) : undefined;
+  const axis = { byRows: rows !== undefined, oneLine: (columns ?? rows)?.[0] === (columns ?? rows)?.[1] };
+  return {
+    whole,
+    sheetName: quotedSheet?.replace(/''/g, "'") ?? plainSheet ?? null,
+    columns,
+    rows,
+    readsGrid: readsGridSize(text.slice(0, start), text.slice(start + whole.length), axis),
+  };
+};
 
 /** The extent of the sheet one whole reference names, read as far as the reference reaches. */
 const extentFor = ({ sheetName, columns, rows }: WholeReference, extentOf: ExtentOf): SheetExtent | null =>
@@ -73,12 +87,12 @@ const extentFor = ({ sheetName, columns, rows }: WholeReference, extentOf: Exten
 // An empty sheet still has its first row and column, so a bounded range is never inverted.
 const SMALLEST_SIZE: CommonSize = { rows: 1, columns: 1 };
 
-/** The common size of the whole references whose sheets exist. */
+/** The common size of the whole references whose sheets exist and whose cells are read. */
 const commonSizeOf = (references: WholeReference[], extents: (SheetExtent | null)[]): CommonSize =>
   references.reduce(
-    (size, { columns }, index) => {
+    (size, { columns, readsGrid }, index) => {
       const extent = extents[index];
-      if (!extent) return size;
+      if (!extent || readsGrid) return size;
       return columns ? { ...size, rows: Math.max(size.rows, extent.rows) } : { ...size, columns: Math.max(size.columns, extent.columns) };
     },
     { ...SMALLEST_SIZE },
@@ -92,7 +106,15 @@ function boundedReference({ whole, columns, rows }: WholeReference, size: Common
   return `${prefix}A${firstRow}:${indexToColumn(size.columns - 1)}${lastRow}`;
 }
 
-const wholeReferencesIn = (code: string): WholeReference[] => [...code.matchAll(WHOLE_REFERENCE)].map(referenceOf);
+const GRID_SIZE: CommonSize = { rows: EXCEL_ROWS, columns: EXCEL_COLUMNS };
+
+/** The bounded form of one whole reference, or the reference as written when its sheet is missing. */
+function boundedOrWritten(reference: WholeReference, extent: SheetExtent | null, size: CommonSize): string {
+  if (!extent) return reference.whole;
+  return boundedReference(reference, reference.readsGrid ? GRID_SIZE : size);
+}
+
+const wholeReferencesIn = (code: string): WholeReference[] => [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code));
 
 /**
  * The formula with every whole-column and whole-row reference bounded to the data of the sheets
@@ -109,6 +131,6 @@ export function boundWholeReferences(formula: string, extentOf: ExtentOf): strin
   // Read in the order written, as reading an extent may settle a table spilled into the reference.
   const extents = references.map((reference) => extentFor(reference, extentOf));
   const size = commonSizeOf(references, extents);
-  const bounded = references.map((reference, index) => (extents[index] ? boundedReference(reference, size) : reference.whole)).values();
+  const bounded = references.map((reference, index) => boundedOrWritten(reference, extents[index] ?? null, size)).values();
   return parts.map((part, index) => (outsideLiterals(index) ? part.replace(WHOLE_REFERENCE, (whole) => bounded.next().value ?? whole) : part)).join("");
 }

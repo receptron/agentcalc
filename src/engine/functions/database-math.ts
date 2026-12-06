@@ -8,6 +8,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../
 import type { CellValue } from "../types";
 import { snappedWhole } from "../digitCount";
 import { compareText } from "../textCollation";
+import { isBlankElement } from "../blankElement";
 
 /** One record of the database, its cells in column order. */
 export type DatabaseRecord = CellValue[];
@@ -51,6 +52,7 @@ export function criteriaColumn(labels: CellValue[], criteriaLabel: CellValue): n
 export function valueTest(criterion: CellValue, preferDDMMYYYY: boolean): ((value: CellValue) => boolean) | null | SpreadsheetError {
   if (criterion === "") return null;
   if (isSpreadsheetErrorValue(criterion)) return criterion;
+  if (isBlankElement(criterion)) return valueTest(0, preferDDMMYYYY);
   if (typeof criterion === "boolean") return (value) => value === criterion;
   if (typeof criterion === "number") return parseCriteria(String(criterion), preferDDMMYYYY);
   if (COMPARISON_START.test(criterion)) return parseCriteria(criterion, preferDDMMYYYY);

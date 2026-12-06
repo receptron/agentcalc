@@ -9,6 +9,7 @@ import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { hashKey, randomBetween, randomTable, uniformStream } from "./random-math";
 import { allRead, booleanArg, numberArg, optionalNumberArg } from "./table-args";
 import { snappedToWhole } from "../digitCount";
+import { secondFailureFirst } from "./engineeringArguments";
 
 // How many random calls each cell's formula has made in this calculation. A cell being calculated is
 // a fresh object each time, so the count starts again with every calculation.
@@ -32,10 +33,11 @@ function nextStream(context: FunctionContext): () => number {
 
 const randHandler: FunctionHandler = (_args, context) => nextStream(context)();
 
+/** RANDBETWEEN: top's failure ahead of bottom's, as Excel has it (`RANDBETWEEN(1/0,"x")` is #VALUE!). */
 const randBetweenHandler: FunctionHandler = (args, context) => {
-  const bounds = allRead([numberArg(args, context, 0), numberArg(args, context, 1)]);
-  if (!Array.isArray(bounds)) return bounds;
-  const [bottom = 0, top = 0] = bounds;
+  const bounds = secondFailureFirst(numberArg(args, context, 0), numberArg(args, context, 1));
+  if (isSpreadsheetErrorValue(bounds)) return bounds;
+  const [bottom, top] = bounds;
   return randomBetween(bottom, top, nextStream(context)());
 };
 

@@ -1,5 +1,6 @@
 import type { CellValue } from "./types";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { isBlankElement } from "./blankElement";
 
 /** Excel-style truthiness, shared by IF and AND/OR/NOT so the same value cannot
  *  read as true in one function and false in another. A number is false only
@@ -13,6 +14,7 @@ export function coerceToBoolean(value: CellValue | null | undefined): boolean {
   // Pinned: an error reads as non-empty text, i.e. true — the same answer the
   // error strings gave before they became values.
   if (isSpreadsheetErrorValue(value)) return true;
+  if (isBlankElement(value)) return false;
 
   const text = value.trim();
   if (text === "") return false;

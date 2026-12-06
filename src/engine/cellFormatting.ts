@@ -9,9 +9,11 @@
 
 import { formatNumber } from "./formatter";
 import { dateFormat, impliedFormatOf } from "./impliedFormat";
+import { isGeneralName } from "./formatSections";
 import { isRecord } from "./guards";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, SpreadsheetCell, StoredCellValue } from "./types";
+import { isBlankElement } from "./blankElement";
 
 // Integer serials the engine is willing to auto-format as dates without an
 // explicit format code: ~Jul 1998 (36000) through ~Dec 2073 (63499). Narrow on
@@ -47,10 +49,6 @@ export function displayFormatOf(cell: WrittenCell, value: number, showsDate: boo
   return showsDate && isLikelyDateSerial(value) ? dateFormat(preferDDMMYYYY) : null;
 }
 
-// General keeps the number itself rather than its digits as text, so how many show is the display's choice.
-const GENERAL_CODE = /^general$/i;
-const isGeneralCode = (format: string): boolean => GENERAL_CODE.test(format);
-
 /**
  * Resolve the display value of one cell from its original definition and its calculated value.
  * A formula error renders as its code, so the cell still reads `#NUM!`; a number shows in its
@@ -63,11 +61,13 @@ export const formatCellForDisplay = (originalCell: unknown, calculatedValue: Cel
   if (isSpreadsheetErrorValue(calculatedValue)) {
     return calculatedValue.code;
   }
+  if (isBlankElement(calculatedValue)) return 0;
   if (!isSpreadsheetCell(originalCell) || typeof calculatedValue !== "number") {
     return calculatedValue;
   }
   const format = typeof originalCell.f === "string" ? originalCell.f : "";
   const formula = typeof originalCell.v === "string" && originalCell.v.startsWith("=") ? originalCell.v : null;
   const shownFormat = displayFormatOf({ format, formula }, calculatedValue, showsDate, preferDDMMYYYY);
-  return shownFormat === null || isGeneralCode(shownFormat) ? calculatedValue : formatNumber(calculatedValue, shownFormat);
+  // General keeps the number itself rather than its digits as text, so how many show is the display's choice.
+  return shownFormat === null || isGeneralName(shownFormat) ? calculatedValue : formatNumber(calculatedValue, shownFormat);
 };

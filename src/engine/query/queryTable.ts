@@ -7,6 +7,7 @@
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import type { QueryValue } from "./queryParse";
+import { isBlankElement } from "../blankElement";
 
 export type ColumnType = "number" | "string" | "boolean";
 
@@ -26,7 +27,7 @@ const TYPE_PREFERENCE: readonly ColumnType[] = ["number", "string", "boolean"];
 
 function valueOf(cell: CellValue | undefined): QueryValue {
   if (cell === undefined || cell === "" || isSpreadsheetErrorValue(cell)) return null;
-  return cell;
+  return isBlankElement(cell) ? 0 : cell;
 }
 
 const typeOfValue = (value: QueryValue): ColumnType | null => (value === null ? null : (TYPE_PREFERENCE.find((type) => typeof value === type) ?? null));

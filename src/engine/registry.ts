@@ -67,6 +67,14 @@ export interface FunctionContext {
   evaluateOrFail?: ((formula: string) => CellValue) | undefined;
   /** An argument's value, a table included where `evaluateFormula` stands it for one value. */
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
+  /** An argument's value as `evaluateValue` reads it, an array's blank elements kept (blankElement.ts):
+   *  only for a reader that tells a blank element from a 0. */
+  evaluateKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
+  /** The table a call answers as `getRangeGrid` reads it, its blank elements kept (one value as a 1×1 table). */
+  getCalledTableKeepingBlanks?: ((call: string) => CellValue[][]) | undefined;
+  /** A range's numbers as `getRangeValues` reads them, or a call's table's numbers with its blank elements
+   *  left out rather than read as 0 (COUNT). */
+  getRangeNumbersKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
   /** An argument's value as `evaluateValue` reads it, except that a one-cell array stays a table
    *  (`TYPE(SEQUENCE(1))` is 64, as Excel answers). */
   evaluateTable?: ((formula: string) => FormulaValue) | undefined;

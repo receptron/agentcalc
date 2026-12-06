@@ -1,0 +1,272 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP/golden and mac-365-en_US/golden (Mac Excel 365; the engineering radix cases are recorded alike for win-365-ja_JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: the recorded cases where both arguments of a two-argument engineering function or RANDBETWEEN fail, with neighbours that pin the rest of the order. A setup error is written as a formula answering it.",
+  "cases": [
+    {
+      "id": "hex2bin_arg2_zero",
+      "file": "argument_shapes_batch2.golden.json",
+      "formula": "=HEX2BIN(\"F\",0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "dec2bin_places_too_small",
+      "file": "engineering.golden.json",
+      "formula": "=DEC2BIN(2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "radix_dec2bin_ff_0",
+      "file": "engineering.golden.json",
+      "formula": "=DEC2BIN(\"FF\",0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "radix_dec2oct_ff_0",
+      "file": "engineering.golden.json",
+      "formula": "=DEC2OCT(\"FF\",0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "radix_dec2hex_ff_0",
+      "file": "engineering.golden.json",
+      "formula": "=DEC2HEX(\"FF\",0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "atp_randbetween_boolcell",
+      "file": "math.golden.json",
+      "formula": "=RANDBETWEEN(A1,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_delta_text_err",
+      "file": "error_order.golden.json",
+      "formula": "=DELTA(A1,B1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "eo_delta_err_text",
+      "file": "error_order.golden.json",
+      "formula": "=DELTA(B1,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_delta_empty_err",
+      "file": "error_order.golden.json",
+      "formula": "=DELTA(C1,D1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "eo_delta_lit_text_err",
+      "file": "error_order.golden.json",
+      "formula": "=DELTA(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_gestep_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=GESTEP(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_hex2bin_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=HEX2BIN(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_hex2oct_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=HEX2OCT(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_oct2bin_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=OCT2BIN(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_oct2hex_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=OCT2HEX(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_randbetween_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=RANDBETWEEN(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_bin2hex_0_1",
+      "file": "error_pair_1.golden.json",
+      "formula": "=BIN2HEX(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_bin2oct_0_1",
+      "file": "error_pair_1.golden.json",
+      "formula": "=BIN2OCT(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_dec2bin_0_1",
+      "file": "error_pair_1.golden.json",
+      "formula": "=DEC2BIN(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_dec2hex_0_1",
+      "file": "error_pair_1.golden.json",
+      "formula": "=DEC2HEX(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_dec2oct_0_1",
+      "file": "error_pair_1.golden.json",
+      "formula": "=DEC2OCT(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D4",
+      "file": "calc_tests__ENGINEERING__NUMBER_SYSTEMS__Binary.golden.json",
+      "formula": "=BIN2HEX(A4,B4)",
+      "cell": "Z1",
+      "setup": {
+        "B4": 10,
+        "A4": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D20",
+      "file": "calc_tests__ENGINEERING__NUMBER_SYSTEMS__Binary.golden.json",
+      "formula": "=BIN2HEX(A20,B20)",
+      "cell": "Z1",
+      "setup": {
+        "B20": true,
+        "A20": 1100011011
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D5",
+      "file": "calc_tests__ENGINEERING__NUMBER_SYSTEMS__Decimal.golden.json",
+      "formula": "=DEC2BIN(A5,B5)",
+      "cell": "Z1",
+      "setup": {
+        "B5": 3,
+        "A5": 243
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "C7",
+      "file": "calc_tests__ENGINEERING__GESTEP_DELTA__Sheet1.golden.json",
+      "formula": "=GESTEP(A7,B7)",
+      "cell": "Z1",
+      "setup": {
+        "B7": 1,
+        "A7": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C6",
+      "file": "calc_tests__ENGINEERING__NUMBER_SYSTEMS__HEX.golden.json",
+      "formula": "=HEX2BIN(A6,B6)",
+      "cell": "Z1",
+      "setup": {
+        "B6": 4,
+        "A6": "QWERTY"
+      },
+      "expect": "#NUM!"
+    }
+  ]
+}
