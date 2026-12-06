@@ -62,11 +62,14 @@ export const pairScaled =
     return unscaled(statistic({ ys: scaledBy(pairs.ys, yExponent), xs: scaledBy(pairs.xs, xExponent) }), degrees, yExponent, xExponent);
   };
 
-/** A least-squares line: through (xCenter, yCenter) with this slope. */
+/** A least-squares line: through (xCenter + xCenterRemainder, yCenter) with this slope. */
 export interface Line {
   yCenter: number;
   slope: number;
   xCenter: number;
+  /** The mean of x less xCenter, which is that mean rounded to a double: for x far from 0 against its
+   *  spread the rounding is a part of every distance from the center. */
+  xCenterRemainder: number;
 }
 
 /** The line of pairs, fitted over pairs scaled near 1 when either side is far from it, and given back
@@ -82,15 +85,16 @@ export const pairScaledLine =
       yCenter: timesPowerOfTwo(line.yCenter, yExponent),
       slope: timesPowerOfTwo(line.slope, yExponent - xExponent),
       xCenter: timesPowerOfTwo(line.xCenter, xExponent),
+      xCenterRemainder: timesPowerOfTwo(line.xCenterRemainder, xExponent),
     };
   };
 
 /** The line's value at x; a flat line is its center everywhere. An x and a center far apart on
  *  either side of 0 differ by more than the largest number, so the difference is then taken in
  *  halves, which halving makes exact, and doubled after the slope has brought it back down. */
-export function valueOnLine({ yCenter, slope, xCenter }: Line, x: number): number {
+export function valueOnLine({ yCenter, slope, xCenter, xCenterRemainder }: Line, x: number): number {
   if (slope === 0) return yCenter;
   const distance = x - xCenter;
-  if (Number.isFinite(distance)) return yCenter + slope * distance;
+  if (Number.isFinite(distance)) return yCenter + slope * (distance - xCenterRemainder);
   return yCenter + slope * (x / 2 - xCenter / 2) * 2;
 }
