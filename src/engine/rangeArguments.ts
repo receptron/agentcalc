@@ -104,6 +104,12 @@ function missingSheetError(reference: string, sheetNames: readonly string[] | un
   return missing ? "#REF!" : undefined;
 }
 
+/** Whether `arg` is nothing but a reference on a sheet the workbook does not have. */
+export function namesMissingSheet(arg: string, sheetNames: readonly string[] | undefined): boolean {
+  const inner = stripOuterParens(arg.trim()).trim();
+  return isSoleReference(inner) && missingSheetError(inner, sheetNames) !== undefined;
+}
+
 /** The error code `text` is, when it is one. */
 const errorCodeOf = (text: string): SpreadsheetErrorCode | undefined => loneWrittenError(text);
 

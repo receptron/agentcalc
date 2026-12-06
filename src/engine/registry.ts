@@ -56,7 +56,10 @@ export interface FunctionContext {
   getSparseRangeValues?: ((range: string) => SparseCells | null) | undefined;
   /** How many cells of a range hold something, a formula's "" included (COUNTA). */
   countFilledCells?: ((range: string) => number) | undefined;
+  /** An argument's value, a calculation that fails answered as its error value. */
   evaluateFormula: (formula: string) => CellValue;
+  /** An argument's value, a calculation that fails thrown: for a reader whose function answers that failure itself. */
+  evaluateOrFail?: ((formula: string) => CellValue) | undefined;
   /** An argument's value, a table included where `evaluateFormula` stands it for one value. */
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
   /** An argument's value as `evaluateValue` reads it, except that a one-cell array stays a table

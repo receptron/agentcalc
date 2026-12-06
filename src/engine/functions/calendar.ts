@@ -71,6 +71,17 @@ const pairHandler =
     return rule(first, second);
   };
 
+/** DAYS: an error in either argument answers before either is read as a date (`DAYS("x",1/0)` is #DIV/0!). */
+const daysHandler: FunctionHandler = (args, context) => {
+  const values = [0, 1].map((index) => context.evaluateFormula(requiredArg(context, args, index)));
+  const error = values.find(isSpreadsheetErrorValue);
+  if (error !== undefined) return error;
+  const dates = numbersOrError(values.map((value) => dateTimeArgument(value, readingNow(context.preferDDMMYYYY))));
+  if (isSpreadsheetErrorValue(dates)) return dates;
+  const [end = 0, start = 0] = dates;
+  return daysBetween(end, start);
+};
+
 type WorkdayRule = (first: number, second: number, holidays: number[], weekend: Weekend) => number | SpreadsheetError;
 
 /** The optional weekend argument at `index`: Saturday and Sunday when it is left out. */
@@ -119,7 +130,7 @@ const CALENDAR_FUNCTIONS = [
   },
   {
     name: "DAYS",
-    handler: pairHandler(daysBetween, dateArg),
+    handler: daysHandler,
     minArgs: 2,
     maxArgs: 2,
     description: "Returns the number of days between two dates",

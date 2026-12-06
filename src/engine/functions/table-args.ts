@@ -6,8 +6,8 @@
 import { flagArgument, answersTable, requiredArg, type FunctionContext } from "../registry";
 import { rowsOfRange } from "../cellArray";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
-import { isSpreadsheetErrorValue, NA_ERROR, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
-import { isFormulaError } from "../formulaError";
+import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { failureAsValue } from "../argumentFailure";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 
@@ -25,7 +25,7 @@ function tableArgReading(args: string[], context: FunctionContext, index: number
 
 /** A table argument. */
 export const tableArg = (args: string[], context: FunctionContext, index: number): CellArray =>
-  tableArgReading(args, context, index, (arg) => context.evaluateFormula(arg));
+  tableArgReading(args, context, index, (arg) => (context.evaluateOrFail ?? context.evaluateFormula)(arg));
 
 /** A table argument's cells; a reference's blank cells stay blank rather than reading as 0. */
 export function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
@@ -39,14 +39,7 @@ export const placedTableArg = (args: string[], context: FunctionContext, index: 
   tableArgReading(args, context, index, (arg) => valueOrError(arg, context));
 
 /** The value of `arg`, a calculation that fails (`1/0` throws where `NA()` answers) as its error value. */
-export function valueOrError(arg: string, context: FunctionContext): CellValue {
-  try {
-    return context.evaluateFormula(arg);
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
-}
+export const valueOrError = (arg: string, context: FunctionContext): CellValue => failureAsValue(context.evaluateFormula)(arg);
 
 export const numberArg = (args: string[], context: FunctionContext, index: number): Read<number> =>
   toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));

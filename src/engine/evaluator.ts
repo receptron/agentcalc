@@ -45,6 +45,7 @@ import { isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, ty
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
+import { failureAsValue } from "./argumentFailure";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { spreadUnionArguments } from "./unionArguments";
@@ -54,7 +55,7 @@ import { alikeReferenceOf } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
-import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -155,12 +156,7 @@ function loneReference(operand: string): string | null {
 
 /** What `text` evaluates to, a table included, a failed calculation as its error value. */
 function formulaCaught(text: string, context: EvaluatorContext): FormulaValue {
-  try {
-    return context.evaluateFormula(text);
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
+  return failureAsValue(context.evaluateFormula)(text);
 }
 
 /** The value of `text`, a failed calculation as its error value. */
@@ -490,6 +486,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       );
       if (rangeError !== undefined) throw propagatedError(rangeError);
       const readAhead: ReadAhead = new Map();
+      const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
       if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) return VALUE_ERROR;
 
       // Execute function with context. Only a function that says it may answer a table answers one.
@@ -503,9 +500,10 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           getFilledRangeValues: context.getFilledRangeValues,
           getSparseRangeValues: context.getSparseRangeValues,
           countFilledCells: context.countFilledCells,
-          evaluateFormula: readAheadFirst(readAhead, context.evaluateFormula),
-          evaluateValue: context.evaluateValue,
-          evaluateTable: context.evaluateTable,
+          evaluateFormula: readAheadFirst(readAhead, failureAsValue(context.evaluateFormula, failsWhole)),
+          evaluateValue: context.evaluateValue && failureAsValue(context.evaluateValue, failsWhole),
+          evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
+          evaluateOrFail: readAheadFirst(readAhead, context.evaluateFormula),
           getRangeGrid: context.getRangeGrid,
           valueOnlyRange: context.valueOnlyRange,
           isCellEmpty: context.isCellEmpty,
