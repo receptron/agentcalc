@@ -20,7 +20,8 @@ const GRAND_TOTAL = "Grand Total";
 export const grandTotalLabel = (subtotalLevels: number): string => (subtotalLevels > 0 ? GRAND_TOTAL : TOTAL);
 
 /** Whether the first row of `values` reads as a header row, as Excel decides when field_headers is
- *  left out: some column's first cell is text and its second is not (a number, a logical or blank). */
+ *  left out: some column's first cell is text and its second is not (a number, a logical or blank).
+ *  A second cell of `=""` counts as blank: a table's cells hold "" for both, and blank is the usual one. */
 export const hasHeaderRow = (values: CellArray): boolean =>
   values.length >= 2 && (values[0] ?? []).some((cell, col) => typeof cell === "string" && cell !== "" && !isText(values[1]?.[col] ?? ""));
 
