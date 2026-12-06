@@ -53,6 +53,13 @@ describe("aFamilyNumbers", () => {
   });
 });
 
+describe("an array constant in parentheses", () => {
+  it("is read as the array constant", () => {
+    assert.equal(formulaValue('=MINA(({"x";1;2}))'), 1);
+    assert.equal(formulaValue("=AVERAGEA((({TRUE;1;2})))"), 1.5);
+  });
+});
+
 const baseSeed = Number(process.env.AFAMILY_SEED ?? Date.now() % 1_000_000);
 const MIXES = 150;
 const PLAIN: Readonly<Record<string, string>> = {

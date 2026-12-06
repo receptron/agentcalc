@@ -27,6 +27,7 @@ import { chosenOf } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
+import { stripOuterParens } from "../condition";
 import { wholeNumbersOrError } from "./wholeNumberReading";
 import { readCriteriaCells, rowsMatching, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";
@@ -75,7 +76,7 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
   if (chosen || isReference(arg) || answersTable(arg)) {
-    const fromArrayConstant = parseArrayConstant(arg) !== null;
+    const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
     return readRange(arg).map((value) => ({ value, isScalar: false, fromArrayConstant }));
   }
   return [{ value: context.evaluateFormula(arg), isScalar: true }];

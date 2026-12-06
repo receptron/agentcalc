@@ -1,5 +1,5 @@
 // Generated argument mixes for the A functions: a column of cells, and arguments that are references
-// into it, values written as arguments, and array constants (bare or chosen by IF), each with the
+// into it, values written as arguments, and array constants (bare, chosen by IF or in parentheses), each with the
 // numbers Excel's recorded answers say it counts as. See src/engine/aFamilyReading.ts.
 
 import { pick, type Random } from "./seededRandom.ts";
@@ -76,11 +76,14 @@ function referenceArgument(random: Random, column: readonly (readonly [Cell, Cou
   return { text, reading: both(column.slice(from, to + 1).flatMap(([, counted]) => counted)) };
 }
 
-function arrayArgument(random: Random, chosen: boolean): Argument {
+/** How an array constant is written: bare, chosen by IF, or in parentheses. */
+const ARRAY_WRITINGS: readonly ((constant: string) => string)[] = [(constant) => constant, (constant) => `IF(TRUE,${constant})`, (constant) => `(${constant})`];
+
+function arrayArgument(random: Random): Argument {
   const elements = Array.from({ length: lengthUpTo(random, MAX_ELEMENTS) }, () => pick(random, ELEMENTS));
   const constant = `{${elements.map(([text]) => text).join(";")}}`;
   return {
-    text: chosen ? `IF(TRUE,${constant})` : constant,
+    text: pick(random, ARRAY_WRITINGS)(constant),
     reading: { averageA: elements.flatMap(([, r]) => r.averageA), others: elements.flatMap(([, r]) => r.others) },
   };
 }
@@ -91,10 +94,9 @@ function writtenArgument(random: Random): Argument {
 }
 
 function anyArgument(random: Random, column: readonly (readonly [Cell, Counted[]])[]): Argument {
-  const shape = Math.floor(random() * 4);
+  const shape = Math.floor(random() * 3);
   if (shape === 0) return referenceArgument(random, column);
-  if (shape === 1) return writtenArgument(random);
-  return arrayArgument(random, shape === 3);
+  return shape === 1 ? writtenArgument(random) : arrayArgument(random);
 }
 
 /** A column of cells and one to a few arguments over it. */
