@@ -43,6 +43,8 @@ describe("characterOfCode / codeOfFirstCharacter (CHAR / CODE)", () => {
     assert.equal(codeOfFirstCharacter("한"), 95);
     assert.equal(codeOfFirstCharacter("\u0080"), 95);
     assert.equal(codeOfFirstCharacter("?"), 63);
+    // Excel records 0 for NUL on every target (formulon text_regex regexreplace_nul_code).
+    assert.equal(codeOfFirstCharacter("\u0000"), 0);
   });
 });
 
