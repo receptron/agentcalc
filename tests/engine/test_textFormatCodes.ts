@@ -127,6 +127,7 @@ describe("TEXT with these codes", () => {
   it("leaves a cell's display of a refused code to its own reading", () => {
     assert.equal(formatNumber(5, "[Rot]0"), "5");
     assert.equal(formatNumber(0.7, "# ##/##"), "7/10");
+    assert.equal(formatNumber(0.5, "0 1/8"), "0 1/8");
   });
 });
 
