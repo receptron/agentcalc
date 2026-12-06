@@ -7,13 +7,11 @@
 
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { compareBits, divZero, toUint32 } from "./etsBits";
+import { civilFromDays, daysFromCivil } from "../serialCalendar";
 
 const MAX_DATE_SERIAL = 2958465;
 const MAX_WHOLE_COUNT = 2 ** 53;
 const MONTHS_PER_YEAR = 12;
-const DAYS_PER_ERA = 146097;
-const YEARS_PER_ERA = 400;
-const CIVIL_EPOCH_SHIFT = 719468;
 
 /** A date as (year, month, day); a day past the month's end rolls into the next month. */
 export interface Ymd {
@@ -27,28 +25,7 @@ export const floorDiv = (numerator: number, denominator: number): number => Math
 /** v truncated toward zero, or null at or past 2^53 in size. */
 export const wholeCount = (value: number): number | null => (Math.abs(value) < MAX_WHOLE_COUNT ? Math.trunc(value) : null);
 
-/** Days since 1970-01-01 of a proleptic Gregorian date. */
-function daysFromCivil(civilYear: number, month: number, day: number): number {
-  const year = civilYear - (month <= 2 ? 1 : 0);
-  const era = floorDiv(year, YEARS_PER_ERA);
-  const yearOfEra = year - era * YEARS_PER_ERA;
-  const dayOfYear = Math.trunc((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
-  const dayOfEra = yearOfEra * 365 + Math.trunc(yearOfEra / 4) - Math.trunc(yearOfEra / 100) + dayOfYear;
-  return era * DAYS_PER_ERA + dayOfEra - CIVIL_EPOCH_SHIFT;
-}
-
-function civilFromDays(epochDays: number): Ymd {
-  const shifted = epochDays + CIVIL_EPOCH_SHIFT;
-  const era = floorDiv(shifted, DAYS_PER_ERA);
-  const dayOfEra = shifted - era * DAYS_PER_ERA;
-  const yearOfEra = Math.trunc((dayOfEra - Math.trunc(dayOfEra / 1460) + Math.trunc(dayOfEra / 36524) - Math.trunc(dayOfEra / 146096)) / 365);
-  const dayOfYear = dayOfEra - (365 * yearOfEra + Math.trunc(yearOfEra / 4) - Math.trunc(yearOfEra / 100));
-  const monthIndex = Math.trunc((5 * dayOfYear + 2) / 153);
-  const month = monthIndex + (monthIndex < 10 ? 3 : -9);
-  return { year: yearOfEra + era * YEARS_PER_ERA + (month <= 2 ? 1 : 0), month, day: dayOfYear - Math.trunc((153 * monthIndex + 2) / 5) + 1 };
-}
-
-// Serial 0 is 1899-12-30.
+// Serial 0 is 1899-12-30: formulon steps ETS timelines on the real calendar, without Excel's 1900-02-29.
 const SPREADSHEET_EPOCH_DAYS = daysFromCivil(1899, 12, 30);
 
 const serialOf = (date: Ymd): number => daysFromCivil(date.year, date.month, 1) - SPREADSHEET_EPOCH_DAYS + (date.day - 1);

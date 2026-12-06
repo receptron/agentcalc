@@ -3,19 +3,18 @@
  * Excel serial numbers. Pure, so each rule is tested without a sheet. A serial's
  * time of day is dropped first, as Excel does.
  *
- * Serials follow the engine's own conversion (date-utils.ts: day 0 is 1899-12-30),
- * which agrees with Excel from 1900-03-01 on. Excel's fictitious 1900-02-29 is
- * not reproduced here, as it is not by YEAR, MONTH or DAY.
+ * Serials are Excel's (serialCalendar.ts), its 1900-02-29 included. Weekdays are counted off the
+ * serial, as Excel counts them, so serial 1 is a Sunday; EDATE and EOMONTH step months of the
+ * Gregorian calendar, whose February 1900 ends on the 28th.
  */
 
-import { dateToSerial, serialToDate } from "./date-utils";
+import { civilFromSerial, daysInMonth, FIRST_YEAR, serialFromCivil, weekdayOfSerial } from "./serialCalendar";
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const DAYS_PER_WEEK = 7;
 const SUNDAY = 0;
 const SATURDAY = 6;
-/** The weekday of serial 0, 1899-12-30: a Saturday. */
-const WEEKDAY_OF_SERIAL_ZERO = SATURDAY;
+const MONTHS_PER_YEAR = 12;
 /** 9999-12-31, Excel's last date. A result or a span beyond it is #NUM!, which also
  *  keeps WORKDAY's walk and NETWORKDAYS' count bounded. */
 export const LAST_SERIAL = 2958465;
@@ -25,8 +24,7 @@ const wholeDay = (serial: number): number => Math.floor(serial);
 // The day counts, not the time: noon on 9999-12-31 is still Excel's last date.
 const inDateRange = (serial: number): boolean => Number.isFinite(serial) && serial >= 0 && wholeDay(serial) <= LAST_SERIAL;
 
-/** The JS weekday (0 = Sunday) of a serial, by arithmetic rather than a Date. */
-const jsWeekday = (serial: number): number => (((wholeDay(serial) + WEEKDAY_OF_SERIAL_ZERO) % DAYS_PER_WEEK) + DAYS_PER_WEEK) % DAYS_PER_WEEK;
+const jsWeekday = weekdayOfSerial;
 
 /** The JS weekday (0 = Sunday) that counts as 1, for each WEEKDAY return type. */
 const FIRST_DAY_BY_TYPE: Readonly<Record<number, number>> = { 1: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6, 17: 0 };
@@ -45,7 +43,7 @@ export function weekdayOf(serial: number, returnType = 1): number | SpreadsheetE
 }
 
 /** The serial of 1 January of `year`. */
-const firstOfYear = (year: number): number => dateToSerial(new Date(Date.UTC(year, 0, 1)));
+const firstOfYear = (year: number): number => serialFromCivil(year, 1, 1);
 
 const ISO_RETURN_TYPE = 21;
 const MONDAY = 1;
@@ -58,7 +56,7 @@ export function isoWeekNumberOf(serial: number): number | SpreadsheetError {
   if (!inDateRange(serial)) return NUM_ERROR;
   const daysSinceMonday = (jsWeekday(serial) - MONDAY + DAYS_PER_WEEK) % DAYS_PER_WEEK;
   const thursday = wholeDay(serial) - daysSinceMonday + MONDAY_TO_THURSDAY;
-  const firstOfThursdaysYear = firstOfYear(serialToDate(thursday).getUTCFullYear());
+  const firstOfThursdaysYear = firstOfYear(civilFromSerial(thursday).year);
   return Math.floor((thursday - firstOfThursdaysYear) / DAYS_PER_WEEK) + 1;
 }
 
@@ -69,7 +67,7 @@ export function weekNumberOf(serial: number, returnType = 1): number | Spreadshe
   if (returnType === ISO_RETURN_TYPE) return isoWeekNumberOf(serial);
   const weekStart = FIRST_DAY_BY_TYPE[returnType];
   if (weekStart === undefined || !inDateRange(serial)) return NUM_ERROR;
-  const january1 = firstOfYear(serialToDate(serial).getUTCFullYear());
+  const january1 = firstOfYear(civilFromSerial(wholeDay(serial)).year);
   const daysBeforeJanuary1InItsWeek = (jsWeekday(january1) - weekStart + DAYS_PER_WEEK) % DAYS_PER_WEEK;
   return Math.floor((wholeDay(serial) - january1 + daysBeforeJanuary1InItsWeek) / DAYS_PER_WEEK) + 1;
 }
@@ -80,26 +78,39 @@ export function daysBetween(end: number, start: number): number | SpreadsheetErr
   return wholeDay(end) - wholeDay(start);
 }
 
-const lastDayOfMonth = (year: number, monthIndex: number): number => new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+interface YearMonth {
+  year: number;
+  month: number;
+}
 
-const withinRange = (serial: number): number | SpreadsheetError => (inDateRange(serial) ? serial : NUM_ERROR);
+/** The month `months` whole months after the month `serial` falls in. */
+function monthsOn(serial: number, months: number): YearMonth {
+  const { year, month } = civilFromSerial(wholeDay(serial));
+  const monthCount = year * MONTHS_PER_YEAR + (month - 1) + Math.trunc(months);
+  const targetYear = Math.floor(monthCount / MONTHS_PER_YEAR);
+  return { year: targetYear, month: monthCount - targetYear * MONTHS_PER_YEAR + 1 };
+}
+
+/** The serial of `day` in `target`, #NUM! before 1900 or past Excel's last date. */
+function dayIn(target: YearMonth, day: number): number | SpreadsheetError {
+  if (target.year < FIRST_YEAR) return NUM_ERROR;
+  const serial = serialFromCivil(target.year, target.month, day);
+  return inDateRange(serial) ? serial : NUM_ERROR;
+}
 
 /** EDATE: the same day `months` months on, moved back to the month's last day
  *  when the month is shorter (31 January + 1 month is 28 or 29 February). */
 export function addMonths(serial: number, months: number): number | SpreadsheetError {
   if (!inDateRange(serial) || !Number.isFinite(months)) return NUM_ERROR;
-  const date = serialToDate(wholeDay(serial));
-  const year = date.getUTCFullYear();
-  const monthIndex = date.getUTCMonth() + Math.trunc(months);
-  const day = Math.min(date.getUTCDate(), lastDayOfMonth(year, monthIndex));
-  return withinRange(dateToSerial(new Date(Date.UTC(year, monthIndex, day))));
+  const target = monthsOn(serial, months);
+  return dayIn(target, Math.min(civilFromSerial(wholeDay(serial)).day, daysInMonth(target.year, target.month)));
 }
 
 /** EOMONTH: the last day of the month `months` months on. */
 export function endOfMonth(serial: number, months: number): number | SpreadsheetError {
   if (!inDateRange(serial) || !Number.isFinite(months)) return NUM_ERROR;
-  const date = serialToDate(wholeDay(serial));
-  return withinRange(dateToSerial(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + Math.trunc(months) + 1, 0))));
+  const target = monthsOn(serial, months);
+  return dayIn(target, daysInMonth(target.year, target.month));
 }
 
 /** The JS weekdays (0 = Sunday) that are not working days. */

@@ -1,46 +1,18 @@
 /**
- * Date Utility Functions
- *
- * Shared utilities for converting between JavaScript Date objects and Excel serial numbers.
- * Excel stores dates as sequential serial numbers so they can be used in calculations.
- *
- * Serial 0 is 1899-12-30 and the calendar is the real one, as in LibreOffice and Google
- * Sheets: Excel's serial 60 is a 1900-02-29 that never existed, so its serials 1–59 sit
- * one day later than these. From 1900-03-01 (serial 61) on, the two agree.
+ * Date Utility Functions: the month and day names, and a JS Date as a serial. Serials and calendar
+ * days convert in serialCalendar.ts, which follows Excel's 1900 date system.
  */
 
-// Constants
+import { serialFromCivil } from "./serialCalendar";
+
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const MS_PER_SECOND = 1000;
 const MS_PER_DAY = SECONDS_PER_DAY * MS_PER_SECOND;
-// Two days before 1900-01-01, so serials from 1900-03-01 on match Excel's without its phantom leap day.
-const EXCEL_BASE_DATE = new Date(Date.UTC(1899, 11, 30));
 
-/**
- * Convert JavaScript Date to Excel Serial Number
- *
- * @param date - JavaScript Date object
- * @returns Excel serial number (days since Dec 30, 1899)
- */
+/** The serial of a JS Date, read in UTC: its day as Excel numbers it, plus its time of day. */
 export const dateToSerial = (date: Date): number => {
-  const diff = date.getTime() - EXCEL_BASE_DATE.getTime();
-  return diff / MS_PER_DAY;
-};
-
-/**
- * Convert Excel Serial Number to JavaScript Date
- *
- * @param serial - Excel serial number
- * @returns JavaScript Date object
- */
-export const serialToDate = (serial: number): Date => {
-  const days = Math.floor(serial);
-  const timePart = serial - days;
-
-  // The time is added in UTC milliseconds: adding it to the local clock (setSeconds) moved it an
-  // hour on a day the local zone changes to or from summer time.
-  const totalSeconds = Math.round(timePart * SECONDS_PER_DAY);
-  return new Date(EXCEL_BASE_DATE.getTime() + days * MS_PER_DAY + totalSeconds * MS_PER_SECOND);
+  const timeOfDay = (((date.getTime() % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY) / MS_PER_DAY;
+  return serialFromCivil(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()) + timeOfDay;
 };
 
 /** A name list that always has a first entry, so a formatter can fall back to it

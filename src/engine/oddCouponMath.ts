@@ -7,7 +7,8 @@
 
 import { solveFalling } from "./bondMath";
 import { ACTUAL_360, ACTUAL_365, ACTUAL_ACTUAL, couponDays, couponPeriod, daysBetween, serialOf, shiftMonths, US_30_360, us360Days } from "./bondDayCount";
-import { dayOf, daysInMonth, isLastOfMonth } from "./dayCount";
+import { dayOf, isLastOfMonth } from "./dayCount";
+import { daysInMonth } from "./serialCalendar";
 import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const PAR = 100;

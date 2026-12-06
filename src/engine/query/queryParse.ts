@@ -3,7 +3,7 @@
  * select, where, group by, pivot, order by, limit, offset, label.
  */
 
-import { dateToSerial } from "../date-utils";
+import { serialFromCivil } from "../serialCalendar";
 import { failQuery, tokenize, type QueryToken } from "./queryTokens";
 
 export type QueryValue = number | string | boolean | null;
@@ -126,7 +126,7 @@ export function dateSerial(text: string): number {
   const [, year, month, day] = DATE_LITERAL.exec(text) ?? failQuery("a date is written yyyy-mm-dd");
   const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
   const exists = date.getUTCFullYear() === Number(year) && date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day);
-  return exists ? dateToSerial(date) : failQuery("no such date");
+  return exists ? serialFromCivil(Number(year), Number(month), Number(day)) : failQuery("no such date");
 }
 
 /** The value of a literal token: a number, quoted text, true or false. */
