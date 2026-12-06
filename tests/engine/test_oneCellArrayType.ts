@@ -27,7 +27,7 @@ describe("oneCellTables: when a one-cell answer stays a table", () => {
   it("keeps a one-cell table only when asked to", () => {
     assert.deepEqual(answerKeepingOneCell([[1]], true), [[1]]);
     assert.equal(answerKeepingOneCell([[1]], false), 1);
-    assert.deepEqual(answerKeepingOneCell([[NA_ERROR]], true), [[NA_ERROR]]);
+    assert.equal(answerKeepingOneCell([[NA_ERROR]], true), NA_ERROR);
   });
 
   it("holds every other value as the calculator does, whether asked or not", () => {
@@ -72,6 +72,8 @@ describe("TYPE of a one-element array", () => {
       ["=TYPE(FILTER({1},{0},1))", TYPE_NUMBER],
       ["=TYPE(FILTER({1},{0},NA()))", TYPE_ERROR],
       ["=TYPE(SEQUENCE(0))", TYPE_ERROR],
+      ["=TYPE(EXPAND(1/0,1))", TYPE_ERROR],
+      ["=TYPE(MAP({1},LAMBDA(v,1/0)))", TYPE_ERROR],
     ];
     cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
   });

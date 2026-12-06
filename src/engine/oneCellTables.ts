@@ -5,6 +5,7 @@
  */
 
 import { isCellArray, normalizedValue } from "./cellArray";
+import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
 // Excel functions whose answer is always an array, never a reference: a one-cell answer is a
@@ -48,9 +49,12 @@ const ARRAY_ANSWERING_FUNCTIONS = new Set([
 /** Whether a table `functionName` answers is an array even with one cell. */
 export const answersArray = (functionName: string): boolean => ARRAY_ANSWERING_FUNCTIONS.has(functionName.toUpperCase());
 
-const isOneCellTable = (value: FormulaValue): boolean => isCellArray(value) && value.length === 1 && value[0]?.length === 1;
+// A one-cell error is left as the error: a function handed an error answers it, not an array of it
+// (`TYPE(EXPAND(1/0,1))` is 16), and where Excel would keep it an array TYPE answers as before.
+const isOneCellTable = (value: FormulaValue): boolean =>
+  isCellArray(value) && value.length === 1 && value[0]?.length === 1 && !isSpreadsheetErrorValue(value[0][0]);
 
-/** `value` as the calculator holds it (`normalizedValue`), except that a one-cell table stays a
- *  table when `keepsOneCell`. */
+/** `value` as the calculator holds it (`normalizedValue`), except that a one-cell table not holding
+ *  an error stays a table when `keepsOneCell`. */
 export const answerKeepingOneCell = (value: FormulaValue, keepsOneCell: boolean): FormulaValue =>
   keepsOneCell && isOneCellTable(value) ? value : normalizedValue(value);
