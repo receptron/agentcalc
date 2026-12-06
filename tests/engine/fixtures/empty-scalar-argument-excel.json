@@ -1,0 +1,210 @@
+{
+  "source": "formulon tests/oracle/targets/*/golden (Mac and Windows Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every recorded case writing an argument empty to DAYS, DAYS360, DATEDIF, WEEKDAY, RANK, LARGE, QUARTILE, TRIMMEAN, BINOM.INV, T.DIST, TEXTJOIN or TEXTSPLIT",
+  "cases": [
+    {
+      "id": "rank_number_blank_arg",
+      "file": "comparison_rank_probes.golden.json",
+      "formula": "=RANK(, A1:A3, 1)",
+      "setup": {
+        "A1": 0,
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 1
+    },
+    {
+      "id": "large_k_blank",
+      "file": "comparison_rank_probes.golden.json",
+      "formula": "=LARGE({10;20;30},)",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "days_omitted_start",
+      "file": "datetime.golden.json",
+      "formula": "=DAYS(,5)",
+      "setup": {},
+      "expect": -5
+    },
+    {
+      "id": "weekday_omitted_serial",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKDAY(,1)",
+      "setup": {},
+      "expect": 7
+    },
+    {
+      "id": "datedif_omitted_end",
+      "file": "datetime.golden.json",
+      "formula": "=DATEDIF(1,,\"d\")",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "days360_omit",
+      "file": "datetime.golden.json",
+      "formula": "=DAYS360(,5)",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "datedif_omit",
+      "file": "datetime.golden.json",
+      "formula": "=DATEDIF(,5,\"d\")",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "weekday_omit_rt",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKDAY(10,)",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "days_omit2",
+      "file": "datetime.golden.json",
+      "formula": "=DAYS(5,)",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "atp_days360_omit",
+      "file": "datetime.golden.json",
+      "formula": "=DAYS360(,10)",
+      "setup": {},
+      "expect": 10
+    },
+    {
+      "id": "binominv_p_omit",
+      "file": "distributions.golden.json",
+      "formula": "=BINOM.INV(10,,0.8)",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binom_inv_probability_omitted_is_num",
+      "file": "distributions_ext.golden.json",
+      "formula": "=BINOM.INV(10,,0.5)",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "quartile_omit",
+      "file": "stat_legacy.golden.json",
+      "formula": "=QUARTILE({3,4,6,7},)",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "trimmean_omit",
+      "file": "stats.golden.json",
+      "formula": "=TRIMMEAN({3,4,6,7},)",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "t_dist_all_omitted_is_div0",
+      "file": "t_dist.golden.json",
+      "formula": "=T.DIST(,,)",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "textsplit_match_mode_invalid",
+      "file": "textsplit.golden.json",
+      "formula": "=TEXTSPLIT(\"a,b\", \",\", , , 2)",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "textjoin_omitted_ignore_empty",
+      "file": "text.golden.json",
+      "formula": "=TEXTJOIN(\",\",,\"a\",\"\",\"b\")",
+      "setup": {},
+      "expect": "a,b"
+    },
+    {
+      "id": "textjoin_omitted_text_argument",
+      "file": "text.golden.json",
+      "formula": "=TEXTJOIN(\",\",,\"a\",,\"b\")",
+      "setup": {},
+      "expect": "a,b"
+    },
+    {
+      "id": "textjoin_omitted_text_kept",
+      "file": "text.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,\"a\",,\"b\")",
+      "setup": {},
+      "expect": "a,,b"
+    },
+    {
+      "id": "textjoin_trailing_omitted",
+      "file": "text.golden.json",
+      "formula": "=TEXTJOIN(\",\",,\"a\",\"\",)",
+      "setup": {},
+      "expect": "a"
+    },
+    {
+      "id": "tse_both_omitted",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "formula": "=TEXTSPLIT(\"a,b\",)",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_col_empty_row_omitted",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "formula": "=TEXTSPLIT(\"a,b\",\"\",)",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_col_omitted_row_empty",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "formula": "=TEXTSPLIT(\"a,b\",,\"\")",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_col_empty_ignore_true",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "formula": "=TEXTSPLIT(\"a,b\",\"\",,TRUE)",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_col_empty_pad",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "formula": "=TEXTSPLIT(\"a,b\",\"\",,,,\"p\")",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_empty_text_empty_delim_ignore",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "formula": "=TEXTSPLIT(\"\",\"\",,TRUE)",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "textsplit_ignore_empty_all_empty",
+      "file": "value_fix_misc.golden.json",
+      "formula": "=TEXTSPLIT(\",\",\",\",,TRUE)",
+      "setup": {},
+      "expect": "#CALC!"
+    }
+  ]
+}
