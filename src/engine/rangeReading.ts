@@ -16,6 +16,7 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { OpenSheet, ResolvedSheetRef } from "./openSheetTypes";
 import type { ValueOnlyRange } from "./registry";
 import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
+import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
 
 /** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`). */
 export interface RangeReadOptions {
@@ -55,6 +56,7 @@ interface ValueOnlyEntry {
   corner: CellCoordinates;
   cells: (string | number)[] | null | undefined;
   index?: ExactMatchIndex;
+  criteria?: CriteriaIndex;
 }
 
 /** What reading a range needs from the sheet being calculated. */
@@ -189,7 +191,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }:
     if (entry.cells === undefined) entry.cells = readStoredCells(resolved);
     const cells = entry.cells;
     if (cells === null) return null;
-    return { values: cells, index: () => (entry.index ??= exactMatchIndex(cells)) };
+    return { values: cells, index: () => (entry.index ??= exactMatchIndex(cells)), criteria: () => (entry.criteria ??= criteriaIndex(cells)) };
   };
 
   return { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange };
