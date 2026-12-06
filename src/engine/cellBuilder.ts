@@ -72,6 +72,8 @@ export function looksLikeFormula(input: string): boolean {
 export function parseNonStringInput(raw: string): number | string {
   const input = raw.trim();
   if (input === "") return "";
+  // Typed with its `=`, as in Excel: already a formula, and a second `=` would make it a syntax error.
+  if (input.startsWith("=")) return input;
   // A date typed in (`2025-01-15`, `2025-01`) is a date, not a subtraction; the calculation reads it as one.
   if (dateSerialFromText(input) !== null) return input;
   if (looksLikeFormula(input)) return `=${input}`;
