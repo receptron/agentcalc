@@ -10,7 +10,7 @@ import { aggregateFunctionName, aggregateOptions, isNestedTotalFormula, takesArr
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
+import { answerOverNothing, namesCell, rangesWithout, writtenReferences } from "../subtotalRanges";
 import type { CellValue, FormulaValue } from "../types";
 import { numberArg } from "./distribution-args";
 
@@ -71,9 +71,9 @@ function withoutErrors(arg: string, context: FunctionContext, options: Aggregate
  *  with their errors gone. */
 function overReferences(name: string, args: string[], context: FunctionContext, options: AggregateOptions): FormulaValue {
   const isSkipped = skipper(options, context);
-  const refs = args
-    .slice(LEADING_ARGS)
-    .flatMap((arg) => (isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : withoutErrors(arg, context, options)));
+  const refs = writtenReferences(args.slice(LEADING_ARGS)).flatMap((arg) =>
+    isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : withoutErrors(arg, context, options),
+  );
   const func = functionRegistry.get(name);
   if (!func) return VALUE_ERROR;
   return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });
