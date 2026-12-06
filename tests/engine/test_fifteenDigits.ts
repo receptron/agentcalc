@@ -64,6 +64,11 @@ describe("atFifteenDigits", () => {
     assert.equal(atFifteenDigits(0.1 + 0.2), 0.3);
   });
 
+  it("returns a value whose 15 digits pass the largest double as it is", () => {
+    assert.equal(atFifteenDigits(Number.MAX_VALUE), Number.MAX_VALUE);
+    assert.equal(atFifteenDigits(-Number.MAX_VALUE), -Number.MAX_VALUE);
+  });
+
   it("returns 0 for either zero and a value that is not finite as it is", () => {
     assert.ok(Object.is(atFifteenDigits(-0), 0));
     assert.equal(atFifteenDigits(Infinity), Infinity);
@@ -93,6 +98,11 @@ describe("TEXT's scientific form of all-nines values", () => {
     assert.equal(formatWithPattern(999999999999999, SCIENTIFIC_15), "9.99999999999999E+14");
     assert.equal(formatWithPattern(9.99999999999999e-123, SCIENTIFIC_15), "9.99999999999999E-123");
     assert.equal(formatWithPattern(9.99999999999999e307, "0.00000000000000000E+00"), "9.99999999999999000E+307");
+  });
+
+  it("writes the largest double", () => {
+    assert.equal(formatWithPattern(Number.MAX_VALUE, "0.00E+00"), "1.80E+308");
+    assert.equal(formatWithPattern(Number.MAX_VALUE, "##0.0E+0"), "179.8E+306");
   });
 
   it("still carries to the next power when fewer digits are shown", () => {

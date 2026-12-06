@@ -53,12 +53,13 @@ export function fifteenDigitsOf(magnitude: number): FifteenDigits {
   return { digits: sixteen.digits.slice(0, SIGNIFICANT_DIGITS), exponent: sixteen.exponent };
 }
 
-/** `value` read back at the 15 digits Excel keeps, its sign kept; 0 (either sign) is 0, and a value
- *  that is not finite is returned as it is. */
+/** `value` read back at the 15 digits Excel keeps, its sign kept; 0 (either sign) is 0. A value that
+ *  is not finite, or whose 15 digits pass the largest double (1.79769313486232E+308), is returned as it is. */
 export function atFifteenDigits(value: number): number {
   if (value === 0) return 0;
   if (!Number.isFinite(value)) return value;
   const { digits, exponent } = fifteenDigitsOf(Math.abs(value));
   const sign = value < 0 ? "-" : "";
-  return Number(`${sign}${digits[0]}.${digits.slice(1)}e${exponent}`);
+  const kept = Number(`${sign}${digits[0]}.${digits.slice(1)}e${exponent}`);
+  return Number.isFinite(kept) ? kept : value;
 }
