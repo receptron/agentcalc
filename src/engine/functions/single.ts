@@ -1,0 +1,33 @@
+/**
+ * SINGLE, the function `@` stands for: the one value an argument gives where one is needed. Each `@`
+ * of a reference, and each SINGLE of one written out, is replaced by the cell it picks before the
+ * formula is evaluated (implicitIntersection.ts), so this handler meets a reference only when a call
+ * names it (`@INDEX(A1:B5,0,1)`, `@IF(TRUE,A1:A5)`), and otherwise a value: a table's first value.
+ */
+
+import { functionRegistry, requiredArg, type FunctionHandler } from "../registry";
+import { isCellArray } from "../cellArray";
+import { isSoleReference } from "../spillCandidate";
+import { isSpreadsheetError, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
+import { withIntersectionsResolved } from "../implicitIntersection";
+import { referenceNamedBy } from "./chosenArgument";
+
+const singleHandler: FunctionHandler = (args, context) => {
+  const arg = requiredArg(context, args, 0);
+  const named = referenceNamedBy(arg, context);
+  if (named !== null && isSpreadsheetError(named)) return spreadsheetError(named);
+  if (named !== null && isSoleReference(named)) return context.evaluateFormula(withIntersectionsResolved(`@${named}`, context.currentCell));
+  const value = (context.evaluateValue ?? context.evaluateFormula)(arg);
+  return isCellArray(value) ? (value[0]?.[0] ?? VALUE_ERROR) : value;
+};
+
+functionRegistry.register({
+  name: "SINGLE",
+  handler: singleHandler,
+  minArgs: 1,
+  maxArgs: 1,
+  description:
+    "Returns one value by implicit intersection: the cell of a range on the formula's row or column, or an array's first value; written @ before the value",
+  examples: ["@A1:A10", "SINGLE(A:A)"],
+  category: "Lookup & Reference",
+});
