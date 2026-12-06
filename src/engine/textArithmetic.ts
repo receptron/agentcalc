@@ -55,11 +55,26 @@ interface ArithmeticLiteral {
 /** How a literal's text is read as a number: null for text that is not one. */
 export type TextNumberReader = (text: string) => number | null;
 
+/** The span of the literal at `start`–`end` widened over brackets that hold nothing else, as `("a")`
+ *  does once a bracketed reference is replaced by its text: those brackets stand where the literal does. */
+function bracketedSpan(expr: string, start: number, end: number): { start: number; end: number } {
+  const before = expr.slice(0, start).trimEnd();
+  const after = expr.slice(end).trimStart();
+  if (!before.endsWith("(") || !after.startsWith(")")) return { start, end };
+  return bracketedSpan(expr, before.length - 1, expr.length - after.length + 1);
+}
+
+/** Whether the literal at `start`–`end`, or the brackets around only it, stand beside an arithmetic operator. */
+function besideArithmetic(expr: string, start: number, end: number): boolean {
+  const span = bracketedSpan(expr, start, end);
+  return isArithmetic(expr.slice(0, span.start).trimEnd().at(-1)) || isArithmetic(expr.slice(span.end).trimStart()[0]);
+}
+
 /** The literals of `expr` that stand beside an arithmetic operator, each with its number (null for
  *  text that is not one). */
 function arithmeticLiterals(expr: string, readNumber: TextNumberReader): ArithmeticLiteral[] {
   return literalSpans(expr)
-    .filter(({ start, end }) => isArithmetic(expr.slice(0, start).trimEnd().at(-1)) || isArithmetic(expr.slice(end).trimStart()[0]))
+    .filter(({ start, end }) => besideArithmetic(expr, start, end))
     .map(({ start, end }) => ({ start, end, number: readNumber(expr.slice(start + 1, end - 1).replace(/\\(.)/g, "$1")) }));
 }
 
