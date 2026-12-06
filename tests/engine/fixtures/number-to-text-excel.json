@@ -1,0 +1,439 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP}/golden and tests/oracle/external/ironcalc/golden. Every recorded case with a text or number answer that writing a number as Excel coerces it to text (#713) made match.",
+  "cases": [
+    {
+      "id": "D11",
+      "file": "calc_tests__TEXT__T_VALUE_VALUETOTEXT__Sheet1.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=VALUETOTEXT(A11)",
+      "cell": "D11",
+      "setup": {
+        "A11": 7.123456e-9
+      },
+      "expect": "0.000000007123456"
+    },
+    {
+      "id": "concat_exponent_200_keeps_14",
+      "file": "number_text_digits.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=1.23456789012345E+200&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.2345678901235E+200"
+    },
+    {
+      "id": "concat_exponent_99_keeps_14",
+      "file": "number_text_digits.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=1.23456789012345E+99&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.2345678901235E+99"
+    },
+    {
+      "id": "concat_exponent_minus_99_keeps_14",
+      "file": "number_text_digits.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=1.23456789012345E-99&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.2345678901235E-99"
+    },
+    {
+      "id": "concat_negative_near_dbl_min",
+      "file": "number_text_digits.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=(0-2^-1022*1.2)&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-2.6700886302086E-308"
+    },
+    {
+      "id": "concat_rounds_up_to_1e308",
+      "file": "number_text_digits.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=LEN(9.99999999999999E+307&\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6
+    },
+    {
+      "id": "concat_rounds_up_to_exponent_100",
+      "file": "number_text_digits.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=9.99999999999999E+99&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1E+100"
+    },
+    {
+      "id": "vtt_general_mant_2p71828_em10",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(2.71828E-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000000271828"
+    },
+    {
+      "id": "vtt_general_mant_7p123_em9",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(7.123456E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000007123456"
+    },
+    {
+      "id": "vtt_general_neg_1em10",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.0000000001"
+    },
+    {
+      "id": "vtt_general_neg_1em11",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-11)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00000000001"
+    },
+    {
+      "id": "vtt_general_neg_1em12",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-12)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000000001"
+    },
+    {
+      "id": "vtt_general_neg_1em13",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-13)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.0000000000001"
+    },
+    {
+      "id": "vtt_general_neg_1em14",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-14)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00000000000001"
+    },
+    {
+      "id": "vtt_general_neg_1em15",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-15)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000000000001"
+    },
+    {
+      "id": "vtt_general_neg_1em7",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(0.0000001)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.0000001"
+    },
+    {
+      "id": "vtt_general_neg_1em8",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(0.00000001)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00000001"
+    },
+    {
+      "id": "vtt_general_neg_1em9",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000001"
+    },
+    {
+      "id": "vtt_general_neg_tiny_em9",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(-7.123456E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0.000000007123456"
+    },
+    {
+      "id": "vtt_general_pos_1e15",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1000000000000000)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1000000000000000"
+    },
+    {
+      "id": "vtt_general_pos_1e16",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(10000000000000000)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "10000000000000000"
+    },
+    {
+      "id": "vtt_general_pos_1e17",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(100000000000000000)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000000000"
+    },
+    {
+      "id": "vtt2_mant_15d_e15",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.23456789012345E15)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1234567890123450"
+    },
+    {
+      "id": "vtt2_mant_15d_e16",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.23456789012345E16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "12345678901234500"
+    },
+    {
+      "id": "vtt2_mant_1d_e15",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E15)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1000000000000000"
+    },
+    {
+      "id": "vtt2_mant_1d_e16",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "10000000000000000"
+    },
+    {
+      "id": "vtt2_mant_1d_em12",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-12)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000000001"
+    },
+    {
+      "id": "vtt2_mant_1d_em9",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000001"
+    },
+    {
+      "id": "vtt2_mant_2d_e16",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.2E16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "12000000000000000"
+    },
+    {
+      "id": "vtt2_mant_2d_em9",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.2E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.0000000012"
+    },
+    {
+      "id": "vtt2_mant_3d_em12",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.23E-12)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00000000000123"
+    },
+    {
+      "id": "vtt2_mant_5d_e15",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.2345E15)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1234500000000000"
+    },
+    {
+      "id": "vtt2_mant_5d_em12",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.2345E-12)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.0000000000012345"
+    },
+    {
+      "id": "vtt2_mant_5d_em9",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.2345E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.0000000012345"
+    },
+    {
+      "id": "vtt2_mant_8d_em9",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.2345678E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.0000000012345678"
+    },
+    {
+      "id": "vtt2_neg_1em15",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-15)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000000000001"
+    },
+    {
+      "id": "vtt2_neg_1em16",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.0000000000000001"
+    },
+    {
+      "id": "vtt2_neg_1em17",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-17)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00000000000000001"
+    },
+    {
+      "id": "vtt2_neg_1em18",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E-18)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.000000000000000001"
+    },
+    {
+      "id": "vtt2_pos_1e17",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E17)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000000000"
+    },
+    {
+      "id": "vtt2_pos_1e18",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E18)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1000000000000000000"
+    },
+    {
+      "id": "vtt2_pos_1e19",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1E19)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "10000000000000000000"
+    },
+    {
+      "id": "vtt3_mant_9d_em9",
+      "file": "valuetotext_general_threshold_probes3.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(1.23456789E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00000000123456789"
+    },
+    {
+      "id": "vtt3_neg_1e18",
+      "file": "valuetotext_general_threshold_probes3.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(-1E18)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-1000000000000000000"
+    },
+    {
+      "id": "vtt3_neg_1e19",
+      "file": "valuetotext_general_threshold_probes3.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(-1E19)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-10000000000000000000"
+    },
+    {
+      "id": "vtt3_neg_1em17",
+      "file": "valuetotext_general_threshold_probes3.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(-1E-17)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0.00000000000000001"
+    },
+    {
+      "id": "vtt3_neg_1em18",
+      "file": "valuetotext_general_threshold_probes3.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(-1E-18)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0.000000000000000001"
+    },
+    {
+      "id": "vtt3_neg_7p123_em9",
+      "file": "valuetotext_general_threshold_probes3.golden.json",
+      "sets": ["mac-365-ja_JP", "mac-365-en_US"],
+      "formula": "=VALUETOTEXT(-7.123456E-9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0.000000007123456"
+    }
+  ]
+}

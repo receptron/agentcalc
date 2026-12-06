@@ -122,15 +122,17 @@ const isWorkingDay = (serial: number, weekend: Weekend): boolean => !weekend.has
 const holidaySet = (holidays: readonly number[]): ReadonlySet<number> => new Set(holidays.map(wholeDay));
 
 /** WORKDAY: the date `days` working days on (back, when negative), skipping
- *  `weekend` and `holidays`. Zero days is the start date itself. A walk that leaves
+ *  `weekend` and `holidays`. A fraction of a day is floored, so -0.5 is one day back. Zero days is
+ *  the start date itself. A walk that leaves
  *  Excel's dates is `#NUM!`, which bounds it, and so is a holiday outside them (Microsoft's
  *  WORKDAY and WORKDAY.INTL pages); a week with no working day is #VALUE!. */
 export function addWorkdays(serial: number, days: number, holidays: readonly number[] = [], weekend: Weekend = SATURDAY_AND_SUNDAY): number | SpreadsheetError {
   if (weekend.size >= DAYS_PER_WEEK) return VALUE_ERROR;
   if (!inDateRange(serial) || !Number.isFinite(days) || !holidays.every(inDateRange)) return NUM_ERROR;
   const skip = holidaySet(holidays);
-  const step = Math.sign(days);
-  const state = { date: wholeDay(serial), left: Math.abs(Math.trunc(days)) };
+  const wholeDays = Math.floor(days);
+  const step = Math.sign(wholeDays);
+  const state = { date: wholeDay(serial), left: Math.abs(wholeDays) };
   while (state.left > 0) {
     state.date += step;
     if (!inDateRange(state.date)) return NUM_ERROR;
@@ -149,10 +151,10 @@ function workingDaysBetween(from: number, to: number, weekend: Weekend): number 
 }
 
 /** NETWORKDAYS: the working days from `start` to `end`, both included, negative
- *  when `end` comes first. Times of day are dropped before the order is decided;
+ *  when `end` comes first; a holiday outside Excel's dates is #NUM!, as in WORKDAY. Times of day are dropped before the order is decided;
  *  a holiday counts once, and only when it falls on a working day in the span. */
 export function countWorkdays(start: number, end: number, holidays: readonly number[] = [], weekend: Weekend = SATURDAY_AND_SUNDAY): number | SpreadsheetError {
-  if (!inDateRange(start) || !inDateRange(end)) return NUM_ERROR;
+  if (!inDateRange(start) || !inDateRange(end) || !holidays.every(inDateRange)) return NUM_ERROR;
   const [startDay, endDay] = [wholeDay(start), wholeDay(end)];
   const [from, to] = startDay <= endDay ? [startDay, endDay] : [endDay, startDay];
   const holidaysInSpan = [...holidaySet(holidays)].filter((day) => day >= from && day <= to && isWorkingDay(day, weekend)).length;

@@ -41,8 +41,13 @@ describe("indirectWholeText", () => {
     assert.equal(indirectWholeText("0:1", true), null);
     assert.equal(indirectWholeText("1048577:1048577", true), null);
     assert.equal(indirectWholeText("R0", false), null);
-    assert.equal(indirectWholeText("C[-1]", false, { row: 0, col: 0 }), null);
+    assert.equal(indirectWholeText("C[-16384]", false, { row: 0, col: 0 }), null);
     assert.equal(indirectWholeText("R[1]", false), null);
+  });
+
+  it("wraps a relative R1C1 part round the sheet's edge, as Excel does", () => {
+    assert.equal(indirectWholeText("C[-1]", false, { row: 0, col: 0 }), "XFD:XFD");
+    assert.equal(indirectWholeText("R[1]", false, { row: 1048575, col: 0 }), "1:1");
   });
 
   it("is undefined for text that names no whole columns or rows", () => {

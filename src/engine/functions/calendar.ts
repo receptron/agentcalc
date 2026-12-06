@@ -7,7 +7,7 @@
  * the function's answer.
  */
 
-import { functionRegistry, rawRangeReader, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, rawRangeReader, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import {
   addMonths,
   addWorkdays,
@@ -20,8 +20,9 @@ import {
   weekNumberOf,
   type Weekend,
 } from "../date-calendar";
-import { weekendOf } from "../weekendArgument";
-import { dateTimeArgument, dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
+import { NETWORKDAYS_WEEKEND_ERROR, weekendOf, WORKDAY_WEEKEND_ERROR } from "../weekendArgument";
+import { dateTimeArgument, dayFirst, toScalarNumber } from "../numericCoercion";
+import { holidayDates } from "../holidayArgument";
 import { readingNow } from "../timeText";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { snappedWhole } from "../digitCount";
@@ -37,13 +38,13 @@ const numberArg: ArgumentReader = (args, context, index) => toScalarNumber(conte
 const numbersOrError = (values: (number | SpreadsheetError)[]): number[] | SpreadsheetError =>
   values.find(isSpreadsheetErrorValue) ?? values.filter((value): value is number => typeof value === "number");
 
-/** The holiday dates in the optional argument at `index`: the numbers of a range
- *  (blanks and text skipped, an error cell is the answer), or one date. */
+/** The holiday dates in the optional argument at `index`: those of a range or an array
+ *  (holidayArgument.ts), or one date. */
 function holidaysArg(args: string[], context: FunctionContext, index: number): number[] | SpreadsheetError {
   if (args.length <= index) return [];
   const cells = rawRangeReader(context)(requiredArg(context, args, index));
   if (cells.length === 0) return numbersOrError([dateArg(args, context, index)]);
-  return cells.find(isSpreadsheetErrorValue) ?? cells.filter(holdsNumber).map(toNumber);
+  return holidayDates(cells, (text) => dateTimeArgument(text, readingNow(context.preferDDMMYYYY)));
 }
 
 /** A date and an optional return type (1 when left out), read into `rule`. */
@@ -73,18 +74,19 @@ const pairHandler =
 type WorkdayRule = (first: number, second: number, holidays: number[], weekend: Weekend) => number | SpreadsheetError;
 
 /** The optional weekend argument at `index`: Saturday and Sunday when it is left out. */
-const weekendArg = (args: string[], context: FunctionContext, index: number): Weekend | SpreadsheetError =>
-  args.length > index ? weekendOf(context.evaluateFormula(requiredArg(context, args, index))) : SATURDAY_AND_SUNDAY;
+const weekendArg = (args: string[], context: FunctionContext, index: number, errorAnswer: SpreadsheetError): Weekend | SpreadsheetError =>
+  args.length > index ? weekendOf(context.evaluateFormula(requiredArg(context, args, index)), errorAnswer) : SATURDAY_AND_SUNDAY;
 
-/** A date, a second date or count, perhaps a weekend (the .INTL forms), then holidays. */
+/** A date, a second date or count, perhaps a weekend (the .INTL forms, given the error they answer
+ *  for an error as the weekend), then holidays. */
 const withHolidays =
-  (rule: WorkdayRule, readSecond: ArgumentReader, takesWeekend = false): FunctionHandler =>
+  (rule: WorkdayRule, readSecond: ArgumentReader, weekendError?: SpreadsheetError): FunctionHandler =>
   (args, context) => {
     const values = numbersOrError([dateArg(args, context, 0), readSecond(args, context, 1)]);
     if (isSpreadsheetErrorValue(values)) return values;
-    const weekend = takesWeekend ? weekendArg(args, context, 2) : SATURDAY_AND_SUNDAY;
+    const weekend = weekendError === undefined ? SATURDAY_AND_SUNDAY : weekendArg(args, context, 2, weekendError);
     if (isSpreadsheetErrorValue(weekend)) return weekend;
-    const holidays = holidaysArg(args, context, takesWeekend ? 3 : 2);
+    const holidays = holidaysArg(args, context, weekendError === undefined ? 2 : 3);
     if (isSpreadsheetErrorValue(holidays)) return holidays;
     const [first = 0, second = 0] = values;
     return rule(first, second, holidays, weekend);
@@ -157,7 +159,7 @@ const CALENDAR_FUNCTIONS = [
   },
   {
     name: "WORKDAY.INTL",
-    handler: withHolidays(addWorkdays, numberArg, true),
+    handler: withHolidays(addWorkdays, numberArg, WORKDAY_WEEKEND_ERROR),
     minArgs: 2,
     maxArgs: 4,
     description: 'Returns the date a number of working days away, with the weekend days chosen (a number, or 7 flags from Monday such as "0000011")',
@@ -165,7 +167,7 @@ const CALENDAR_FUNCTIONS = [
   },
   {
     name: "NETWORKDAYS.INTL",
-    handler: withHolidays(countWorkdays, dateArg, true),
+    handler: withHolidays(countWorkdays, dateArg, NETWORKDAYS_WEEKEND_ERROR),
     minArgs: 2,
     maxArgs: 4,
     description: "Returns the number of working days between two dates, with the weekend days chosen",
