@@ -20,7 +20,7 @@ const NAMED_MONTH_PAIR = /^([a-z]{3,9})\s*-?\s*(\d{1,4})$/i;
 const DAY_NAMED_MONTH_PAIR = /^(\d{1,2})(?:\s+|\s*-\s*)([a-z]{3,9})$/i;
 
 /** The month a name stands for: three or more letters a full month name starts with. */
-function monthOfPrefix(name: string): number | null {
+export function monthOfPrefix(name: string): number | null {
   const lower = name.toLowerCase();
   const index = MONTH_NAMES_FULL.findIndex((month) => month.toLowerCase().startsWith(lower));
   return index === -1 ? null : index + 1;

@@ -10,11 +10,11 @@ import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
 import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
-import { HELD_VALUE, isValidName, OMITTED_ARGUMENT } from "../boundNames";
+import { CALLED_VALUE, HELD_VALUE, isValidName, OMITTED_ARGUMENT } from "../boundNames";
 import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
-import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, isFunctionValueName, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
@@ -32,6 +32,7 @@ import {
 } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
+import { choosesCallables } from "../functionValues";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -90,6 +91,8 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (union !== null) return { name, text: union.trim() };
   const reference = boundReference(written, context);
   if (reference !== null) return { name, text: reference };
+  // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
+  if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
   return { name, text: hold(valueOf(written, context), holdings) };
 }
 
@@ -301,6 +304,12 @@ const makeArrayHandler: FunctionHandler = (args, context) => {
 // ISOMITTED(value): whether a LAMBDA parameter was written empty in its call.
 const isOmittedHandler: FunctionHandler = (args) => isOmittedText(args[0] ?? "");
 
+// LAMBDA.CALLED(value): a call of a value that is no function, as Excel answers it: the value's error, else #VALUE!.
+const calledValueHandler: FunctionHandler = (args, context) => {
+  const value = valueOf(requiredArg(context, args, 0), context);
+  return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
+};
+
 // An omitted parameter used as a value reads as an empty argument does: 0. The information functions read it as blank.
 const omittedValueHandler: FunctionHandler = () => 0;
 
@@ -392,6 +401,15 @@ functionRegistry.register({
   description: "The value a LET name or a LAMBDA parameter stands for while it is calculated; written by the engine, not by a formula",
   category: "Logical",
   spills: true,
+  internal: true,
+});
+functionRegistry.register({
+  name: CALLED_VALUE,
+  handler: calledValueHandler,
+  minArgs: 1,
+  maxArgs: 1,
+  description: "What a call of a value that is no function answers (its error, or #VALUE!); written by the engine, not by a formula",
+  category: "Logical",
   internal: true,
 });
 functionRegistry.register({

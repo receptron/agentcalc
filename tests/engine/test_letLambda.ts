@@ -29,7 +29,7 @@ describe("writing a name into a formula", () => {
     assert.equal(substituteName("x*X+x1+ax+x.y", binding), "(2)*(2)+x1+ax+x.y");
     assert.equal(substituteName("1x+x", binding), "1x+(2)");
     assert.equal(substituteName("\"x\"&x&'x'!A1", binding), "\"x\"&(2)&'x'!A1");
-    assert.equal(substituteName("x!A1+SUM(x)+x(1)", binding), "x!A1+SUM((2))+x(1)");
+    assert.equal(substituteName("x!A1+SUM(x)+x(1)", binding), "x!A1+SUM((2))+((2))(1)");
   });
 
   it("stops at a nested LET or LAMBDA that binds the name again, the LET's own value still reading the outer one", () => {
