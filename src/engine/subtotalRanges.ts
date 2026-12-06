@@ -93,3 +93,7 @@ export function rangesWithout(ref: string, isSkipped: (cellRef: string) => boole
   const anySkipped = rows.some((row) => cols.some((col) => isSkipped(cellName(sheetPrefix, col, row))));
   return anySkipped ? rows.flatMap((row) => rowRuns(sheetPrefix, row, cols, isSkipped)) : [ref];
 }
+
+/** The references SUBTOTAL and AGGREGATE were written, without those written empty: the function they
+ *  hand them to may read an empty argument as a value (`AVERAGE(3,,6)`), which no reference is. */
+export const writtenReferences = (args: string[]): string[] => args.filter((arg) => arg.trim() !== "");

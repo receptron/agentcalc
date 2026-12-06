@@ -6,6 +6,7 @@
  */
 
 import { FUNCTION_NAME_SOURCE } from "./functionName";
+import { emptyListReading } from "./emptyListArgument";
 import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
 import { dayFirst, holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
@@ -604,9 +605,11 @@ const ERROR_READING_FUNCTIONS = new Set([
 export const errorElementsFor = (name: string): ErrorElements => (ERROR_READING_FUNCTIONS.has(name.toUpperCase()) ? "written" : "answer");
 
 /** The arguments a function's handler is given: a last one written empty is dropped unless the
- *  function reads it (see `readsTrailingEmpty`). */
-export const handedArguments = (args: string[], definition: FunctionDefinition): string[] =>
-  definition.readsTrailingEmpty === true || args.at(-1)?.trim() !== "" ? args : args.slice(0, -1);
+ *  function reads it (see `readsTrailingEmpty`) or reads it as a list value (`=COUNT(1,)` is 2). */
+export const handedArguments = (args: string[], definition: FunctionDefinition): string[] => {
+  const readsLastEmpty = definition.readsTrailingEmpty === true || emptyListReading(definition.name.toUpperCase()) !== "leftOut";
+  return readsLastEmpty || args.at(-1)?.trim() !== "" ? args : args.slice(0, -1);
+};
 
 class FunctionRegistry {
   private functions = new Map<string, FunctionDefinition>();
