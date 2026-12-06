@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answerOverNothing, isSubtotalFormula, namesCell, rangesWithout, subtotalFunctionName } from "../../src/engine/subtotalRanges.ts";
+import { answerOverNothing, namesCell, rangesWithout, subtotalFunctionName } from "../../src/engine/subtotalRanges.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -59,15 +59,7 @@ describe("namesCell", () => {
   });
 });
 
-describe("isSubtotalFormula and answerOverNothing", () => {
-  it("tells a SUBTOTAL formula, in any case and spacing", () => {
-    assert.equal(isSubtotalFormula("=SUBTOTAL(9,A1:A2)"), true);
-    assert.equal(isSubtotalFormula("= subtotal (9,A1)"), true);
-    assert.equal(isSubtotalFormula("=SUM(A1:A2)"), false);
-    assert.equal(isSubtotalFormula("=1+SUBTOTAL(9,A1)"), false);
-    assert.equal(isSubtotalFormula(null), false);
-  });
-
+describe("answerOverNothing", () => {
   it("answers what each function gives over no values", () => {
     assert.equal(answerOverNothing("SUM"), 0);
     assert.equal(answerOverNothing("COUNT"), 0);
@@ -105,6 +97,17 @@ describe("SUBTOTAL in a sheet", () => {
       calculated.errors.some((error) => error.type === "circular"),
       true,
     );
+  });
+
+  it("skips a cell calling SUBTOTAL or AGGREGATE anywhere in its formula, but not one only reading such a cell", () => {
+    const nested: CellValue[] = [1000, "=0+SUBTOTAL(9,A1)", "=IF(1,7,AGGREGATE(9,0,A1))", "=A2*2", '=IF(1,64,"SUBTOTAL(9)")'];
+    const answers = columnA([{ name: "S", data: [...nested, "=SUBTOTAL(9,A1:A5)", "=AGGREGATE(9,0,A1:A5)", "=AGGREGATE(9,4,A1:A5)"] }]);
+    assert.deepEqual(answers.slice(5), [1000 + 2000 + 64, 1000 + 2000 + 64, 1000 + 1000 + 7 + 2000 + 64]);
+  });
+
+  it("skips the cells a nested total spilled into", () => {
+    const answers = columnA([{ name: "S", data: [5, "=SUBTOTAL(9,A1)+SEQUENCE(2)*0", "", "=SUBTOTAL(9,A1:A3)", "=SUM(A1:A3)"] }]);
+    assert.deepEqual(answers.slice(1, 5), [5, 5, 5, 15]);
   });
 
   it("skips a SUBTOTAL on another sheet", () => {

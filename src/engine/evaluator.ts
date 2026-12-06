@@ -502,6 +502,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           currentCell: context.currentCell,
           currentSheet: context.currentSheet,
           cellFormula: context.cellFormula,
+          answeringFormula: context.answeringFormula,
           cellFormat: context.cellFormat,
           shownFormatAt: context.shownFormatAt,
           sheetNames: context.sheetNames,

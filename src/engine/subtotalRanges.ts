@@ -1,7 +1,7 @@
 /**
  * SUBTOTAL's rules apart from the sheet: which function a function number names, and a reference
  * cut into the ranges that leave some cells out — SUBTOTAL skips the cells that hold another
- * SUBTOTAL, so a grand total over subtotals does not count them twice (Microsoft's SUBTOTAL page).
+ * SUBTOTAL or AGGREGATE, so a grand total over subtotals does not count them twice (Microsoft's SUBTOTAL page).
  */
 
 import { parseRangeBounds } from "./formulaRefs";
@@ -48,11 +48,6 @@ const ANSWER_OVER_NOTHING: Readonly<Record<string, number | SpreadsheetError>> =
 };
 
 export const answerOverNothing = (functionName: string): number | SpreadsheetError => ANSWER_OVER_NOTHING[functionName] ?? 0;
-
-const SUBTOTAL_FORMULA = /^=\s*SUBTOTAL\s*\(/i;
-
-/** Whether a cell's formula (null for none) is a SUBTOTAL that SUBTOTAL leaves out. */
-export const isSubtotalFormula = (formula: string | null): boolean => formula !== null && SUBTOTAL_FORMULA.test(formula);
 
 /** Whether `ref` (`A1`, `$A$1`, `Data!A1`) names the cell at 0-based `row` and `col` of `sheet`. A
  *  SUBTOTAL never skips its own cell: reading it is how a circular reference is caught. */
