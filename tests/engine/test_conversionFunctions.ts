@@ -1,0 +1,130 @@
+// EPOCHTODATE and the TO_ functions, from Google Sheets:
+// EPOCHTODATE https://support.google.com/docs/answer/13193461, TO_DATE 3094239, TO_DOLLARS 3094241,
+// TO_PERCENT 3094284, TO_PURE_NUMBER 3094243, TO_TEXT 3094285.
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { epochSerial } from "../../src/engine/functions/conversion-math.ts";
+import { dateFormat, impliedFormatOf, shownFormatOf } from "../../src/engine/impliedFormat.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+
+// The epoch's serial, 1970-01-01.
+const EPOCH = 25569;
+
+describe("epochSerial", () => {
+  it("reads seconds, milliseconds and microseconds from the epoch", () => {
+    assert.equal(epochSerial(0, 1), EPOCH);
+    assert.equal(epochSerial(86_400, 1), EPOCH + 1);
+    assert.equal(epochSerial(86_400_000, 2), EPOCH + 1);
+    assert.equal(epochSerial(86_400_000_000, 3), EPOCH + 1);
+  });
+
+  it("drops fractional milliseconds", () => {
+    assert.equal(epochSerial(1999, 3), EPOCH + 1 / 86_400_000);
+    assert.equal(epochSerial(1.0019, 1), EPOCH + 1001 / 86_400_000);
+    assert.equal(epochSerial(1.001, 1), EPOCH + 1001 / 86_400_000);
+  });
+
+  it("is #NUM! for a negative timestamp or another unit", () => {
+    assert.equal(epochSerial(-1, 1), NUM_ERROR);
+    assert.equal(epochSerial(1, 0), NUM_ERROR);
+    assert.equal(epochSerial(1, 4), NUM_ERROR);
+    assert.equal(epochSerial(1, 1.5), NUM_ERROR);
+    assert.equal(epochSerial(Number.POSITIVE_INFINITY, 1), NUM_ERROR);
+  });
+});
+
+describe("impliedFormatOf", () => {
+  it("is the format a TO_ function or EPOCHTODATE leads the formula with", () => {
+    assert.equal(impliedFormatOf("TO_DOLLARS(A1)", false), "$#,##0.00");
+    assert.equal(impliedFormatOf("-to_percent(A1)*2", false), "0.00%");
+    assert.equal(impliedFormatOf("(TO_DATE(A1))", true), "DD/MM/YYYY");
+    assert.equal(impliedFormatOf("EPOCHTODATE(A1)", false), "M/D/YYYY H:MM:SS");
+  });
+
+  it("is null for any other formula", () => {
+    ["SUM(A1)", "A1+TO_DOLLARS(1)", "TO_PURE_NUMBER(A1)", "TO_TEXT(A1)", "DATE(2024,1,1)", "", '"TO_DOLLARS(1)"'].forEach((body) =>
+      assert.equal(impliedFormatOf(body, false), null, body),
+    );
+  });
+
+  it("shownFormatOf adds a date function's date", () => {
+    assert.equal(shownFormatOf("DATE(2024,1,10)", false), dateFormat(false));
+    assert.equal(shownFormatOf("TO_DOLLARS(1)", false), "$#,##0.00");
+    assert.equal(shownFormatOf("SUM(1)", false), null);
+  });
+});
+
+/** What each formula of the first row shows, with `rest` as the rows below it. */
+function shown(formulas: string[], rest: { v: CellValue; f?: string }[][] = []): CellValue[] {
+  const data = [formulas.map((v) => ({ v })), ...rest];
+  return new SpreadsheetEngine().calculate({ name: "S", data }).data[0] ?? [];
+}
+
+describe("EPOCHTODATE", () => {
+  it("shows Google's examples", () => {
+    assert.deepEqual(
+      shown([
+        "=EPOCHTODATE(1655906568893,2)",
+        "=EPOCHTODATE(1655906710,1)",
+        "=EPOCHTODATE(0,2)",
+        "=EPOCHTODATE(1584033897)",
+        "=EPOCHTODATE(1656356678000410,3)",
+      ]),
+      ["6/22/2022 14:02:49", "6/22/2022 14:05:10", "1/1/1970 0:00:00", "3/12/2020 17:24:57", "6/27/2022 19:04:38"],
+    );
+  });
+
+  it("is a serial to calculate with, and #NUM! for a negative timestamp or another unit", () => {
+    assert.equal(formulaValue("=INT(EPOCHTODATE(0))"), EPOCH);
+    assert.equal(formulaValue("=EPOCHTODATE(-1)"), "#NUM!");
+    assert.equal(formulaValue("=EPOCHTODATE(1,4)"), "#NUM!");
+    assert.equal(formulaValue('=EPOCHTODATE("x")'), "#VALUE!");
+  });
+});
+
+describe("the TO_ functions", () => {
+  it("show a number in their format and keep its value", () => {
+    assert.deepEqual(shown(["=TO_DOLLARS(40826.43)", "=TO_PERCENT(0.40826)", "=TO_DATE(25405)", "=TO_DATE(40826.4375)"]), [
+      "$40,826.43",
+      "40.83%",
+      "07/21/1969",
+      "10/10/2011",
+    ]);
+    assert.equal(formulaValue("=TO_DOLLARS(40826.43)=40826.43"), true);
+    assert.equal(formulaValue("=SUM(TO_PERCENT(0.5))"), 0.5);
+    assert.deepEqual(shown(["=TO_DOLLARS(2)*3"]), ["$6.00"]);
+  });
+
+  it("answer anything that is not a number unchanged", () => {
+    assert.deepEqual(shown(['=TO_DOLLARS("abc")', "=TO_PERCENT(TRUE)", '=TO_TEXT("x")', '=TO_PURE_NUMBER("5")', "=TO_DATE(#N/A)"]), [
+      "abc",
+      true,
+      "x",
+      "5",
+      "#N/A",
+    ]);
+  });
+
+  it("TO_PURE_NUMBER shows a date or a percentage as its plain number", () => {
+    assert.deepEqual(shown(["=TO_PURE_NUMBER(A2)", "=TO_PURE_NUMBER(50%)", "=N(A2)"], [[{ v: "=DATE(2024,1,10)" }]]), [45301, 0.5, "01/10/2024"]);
+  });
+
+  it("TO_TEXT writes a number as it shows", () => {
+    const rest = [[{ v: 0.25, f: "0.0%" }, { v: "=TO_DOLLARS(3)" }, { v: "=DATE(2024,1,10)" }, { v: 1234.5 }]];
+    assert.deepEqual(shown(["=TO_TEXT(24)", "=TO_TEXT(A2)", "=TO_TEXT(B2)", "=TO_TEXT(C2)", "=TO_TEXT(D2)", "=TO_TEXT(TO_PERCENT(0.5))"], rest), [
+      "24",
+      "25.0%",
+      "$3.00",
+      "01/10/2024",
+      "1234.5",
+      "50.00%",
+    ]);
+  });
+
+  it("go element by element over an array, each element in the format", () => {
+    assert.deepEqual(spilledBeside("=TO_DOLLARS(A1:A2)", [[1], [2.5]]), [["$1.00"], ["$2.50"]]);
+  });
+});

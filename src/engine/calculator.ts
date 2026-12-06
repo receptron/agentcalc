@@ -6,6 +6,7 @@
 
 import { formatCellForDisplay } from "./cellFormatting";
 import { dateDecision, type DateDecision } from "./dateDisplay";
+import { impliedFormatOf } from "./impliedFormat";
 import { evaluateFormula as evaluateFormulaFn } from "./evaluator";
 import { parseSingleCellRef } from "./formulaRefs";
 import type {
@@ -683,7 +684,13 @@ function openSheet(
     const formula = formulaAt(anchor.row, anchor.col) ?? "";
     const format = formatCodeAt(data[row]?.[col]) || formatCodeAt(data[anchor.row]?.[anchor.col]);
     const showsDate = showsDateFor(formula, sheetName);
-    cells[col] = formatCellForDisplay({ v: formula, f: format }, cells[col], preferDDMMYYYY, showsDate);
+    cells[col] = formatCellForDisplay(
+      { v: formula, f: format },
+      cells[col],
+      preferDDMMYYYY,
+      showsDate,
+      impliedFormatOf(formula.replace(/^=/, ""), preferDDMMYYYY),
+    );
   };
 
   const self: OpenSheet = {
@@ -721,8 +728,10 @@ function openSheet(
       );
       forEachCell((originalCell, { cells, col }) => {
         const source = isObj(originalCell) && typeof originalCell.v === "string" ? originalCell.v : "";
-        const showsDate = source.startsWith("=") && showsDateFor(source, sheetName);
-        cells[col] = formatCellForDisplay(originalCell, cells[col], preferDDMMYYYY, showsDate);
+        const isFormula = source.startsWith("=");
+        const showsDate = isFormula && showsDateFor(source, sheetName);
+        const impliedFormat = isFormula ? impliedFormatOf(source.slice(1), preferDDMMYYYY) : null;
+        cells[col] = formatCellForDisplay(originalCell, cells[col], preferDDMMYYYY, showsDate, impliedFormat);
       });
       spilledCells.forEach((spilled) => formatSpilledCell(spilled, showsDateFor));
     }

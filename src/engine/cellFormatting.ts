@@ -8,6 +8,7 @@
  */
 
 import { formatNumber } from "./formatter";
+import { dateFormat } from "./impliedFormat";
 import { isRecord } from "./guards";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, SpreadsheetCell, StoredCellValue } from "./types";
@@ -31,6 +32,7 @@ export const isLikelyDateSerial = (value: CellValue): boolean =>
  *
  * - A formula error renders as its code, so the cell still reads `#NUM!`.
  * - Explicit format code wins (currency, percentage, date, ...).
+ * - A formula's format from its leading call (`impliedFormat`, see impliedFormat.ts) comes next.
  * - A formula whose number is a date by origin (`showsDate`, see dateDisplay.ts) and lands in
  *   the date-serial window auto-formats as a date.
  * - Everything else (text, plain numbers, empty) passes through unchanged.
@@ -38,7 +40,13 @@ export const isLikelyDateSerial = (value: CellValue): boolean =>
  * The result is always a STORED value: this is the boundary where a computed
  * error becomes the text a cell shows and a workbook serializes.
  */
-export const formatCellForDisplay = (originalCell: unknown, calculatedValue: CellValue, preferDDMMYYYY: boolean, showsDate: boolean): StoredCellValue => {
+export const formatCellForDisplay = (
+  originalCell: unknown,
+  calculatedValue: CellValue,
+  preferDDMMYYYY: boolean,
+  showsDate: boolean,
+  impliedFormat: string | null = null,
+): StoredCellValue => {
   if (isSpreadsheetErrorValue(calculatedValue)) {
     return calculatedValue.code;
   }
@@ -52,8 +60,11 @@ export const formatCellForDisplay = (originalCell: unknown, calculatedValue: Cel
   }
 
   const isFormula = typeof originalCell.v === "string" && originalCell.v.startsWith("=");
+  if (isFormula && impliedFormat !== null) {
+    return formatNumber(calculatedValue, impliedFormat);
+  }
   if (isFormula && showsDate && isLikelyDateSerial(calculatedValue)) {
-    return formatNumber(calculatedValue, preferDDMMYYYY ? "DD/MM/YYYY" : "MM/DD/YYYY");
+    return formatNumber(calculatedValue, dateFormat(preferDDMMYYYY));
   }
 
   return calculatedValue;

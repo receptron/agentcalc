@@ -290,6 +290,13 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "TRUNC",
   "MOD",
   "SQRT",
+  // Google Sheets' conversion functions, which take one value in each argument.
+  "TO_DATE",
+  "TO_DOLLARS",
+  "TO_PERCENT",
+  "TO_PURE_NUMBER",
+  "TO_TEXT",
+  "EPOCHTODATE",
   "POWER",
   "EXP",
   "LN",
