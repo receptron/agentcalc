@@ -62,8 +62,8 @@ const countIn = (range: string, criteria: string): unknown => {
 // parseFloat'ed to 1 and matched the NUMBER 1 instead of the date.
 describe("criteria written as a date", () => {
   it("matches the date, not the number its first digits spell", () => {
-    assert.equal(countIn("A1", '"1/1/2020"'), 1);
-    assert.equal(countIn("A2", '"1/1/2020"'), 0);
+    assert.equal(countIn("A1", '"2020/1/1"'), 1);
+    assert.equal(countIn("A2", '"2020/1/1"'), 0);
     assert.equal(countIn("A1:A3", '"2020-01-01"'), 1);
   });
 });

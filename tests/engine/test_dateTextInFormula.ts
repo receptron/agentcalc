@@ -74,7 +74,7 @@ describe("a sheet that reads dates day first", () => {
 describe("a date in quotes looked up among date cells", () => {
   it("is text, so it finds no date, as in Excel; DATEVALUE finds it (shown in the date's format)", () => {
     assert.equal(beside("6/1/2024", '=HLOOKUP("6/1/2024",A1:A1,1,FALSE)')[1], "#N/A");
-    assert.equal(beside("6/1/2024", '=HLOOKUP(DATEVALUE("6/1/2024"),A1:A1,1,FALSE)')[1], "06/01/2024");
+    assert.equal(beside("6/1/2024", '=HLOOKUP(DATEVALUE("2024/6/1"),A1:A1,1,FALSE)')[1], "06/01/2024");
   });
 });
 
@@ -84,7 +84,8 @@ describe("numberFromText", () => {
     assert.equal(numberFromText(" 10 ", false), 10);
     assert.equal(numberFromText("25%", false), 0.25);
     assert.equal(numberFromText("2024-01-10", false), SERIAL_2024_01_10);
-    assert.equal(numberFromText("1/2/2024", false), numberFromText("2024-01-02", false));
+    assert.equal(numberFromText("24/1/2", false), numberFromText("2024-01-02", false), "year/month/day, as Mac ja-JP Excel reads it");
+    assert.equal(numberFromText("1/2/2024", false), null, "month/day/year is no date month-first, as in Mac ja-JP Excel");
     assert.equal(numberFromText("1/2/2024", true), numberFromText("2024-02-01", false));
     assert.equal(numberFromText("2024-01-10 ", false), SERIAL_2024_01_10);
   });

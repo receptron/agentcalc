@@ -78,16 +78,21 @@ describe("date order reaches formulas", () => {
   // A date written INSIDE a formula never passes through the cell
   // preprocessing — the evaluator parses it on its own, so the setting has to
   // reach there separately.
+  // Month-first, formula text is read as Mac ja-JP Excel reads it: month/day/year is no date and
+  // three short numbers are year/month/day.
   it("applies the setting to a date literal inside a formula", () => {
-    assert.equal(formulaResult(['=DAY("03/04/2025")'], false), 4);
+    assert.equal(formulaResult(['=DAY("03/04/2025")'], false), "#VALUE!");
     assert.equal(formulaResult(['=DAY("03/04/2025")'], true), 3);
+    assert.equal(formulaResult(['=DAY("03/04/25")'], false), 25);
+    assert.equal(formulaResult(['=DAY("03/04/25")'], true), 3);
   });
 
   // Arithmetic takes a third route: quoted dates are substituted into the
-  // expression before it is computed. The sign flip makes the difference
-  // unmissable — the same subtraction is 30 days one way and -30 the other.
+  // expression before it is computed. Day-first the subtraction is -30; month-first the
+  // quoted month/day/year is no date, so it is #VALUE!.
   it("applies the setting to a date literal in an arithmetic expression", () => {
-    assert.equal(formulaResult(["04/03/2025", '=A1-"03/04/2025"'], false), 30, "Apr 3 minus Mar 4");
+    assert.equal(formulaResult(["04/03/2025", '=A1-"03/04/2025"'], false), "#VALUE!", "month/day/year text is no date");
+    assert.equal(formulaResult(["04/03/2025", '=A1-"2025/3/4"'], false), 30, "Apr 3 minus Mar 4");
     assert.equal(formulaResult(["04/03/2025", '=A1-"03/04/2025"'], true), -30, "Mar 4 minus Apr 3");
   });
 
