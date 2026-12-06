@@ -1,6 +1,7 @@
 /**
  * SORTN, FLATTEN, COUNTUNIQUE and COUNTUNIQUEIFS, from Google Sheets. The rules live
- * in sheets-arrays-math.ts; an error in an argument is the answer.
+ * in sheets-arrays-math.ts; an error in an argument is the answer, except a COUNTUNIQUEIFS
+ * criterion, which is read as COUNTIFS reads it (an error there matches the cells holding it).
  */
 
 import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
