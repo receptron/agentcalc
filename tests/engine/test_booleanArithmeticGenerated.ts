@@ -4,7 +4,7 @@
 // text that is a number is that number (other text #VALUE!); `&` writes TRUE / FALSE; a comparison
 // orders number < text < logical, text without regard to case; the first error, left to right, is
 // the answer. Cases whose answer the rules leave open are skipped: an error beside text that is no
-// number, two errors inside AND, text as a condition. A failure prints the seed; rerun one with
+// number, two errors inside AND, text as a condition, a negative number to a fractional power (an odd root). A failure prints the seed; rerun one with
 // BOOLEAN_ARITHMETIC_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -107,15 +107,15 @@ function asText(answer: Answer): string | typeof OPEN {
   return typeof answer === "string" ? answer : OPEN;
 }
 
-function power(base: number, exponent: number): Answer {
+function power(base: number, exponent: number): Reading {
   if (base === 0 && exponent === 0) return NUM;
   if (base === 0 && exponent < 0) return DIV_ZERO;
-  if (base < 0 && !Number.isInteger(exponent)) return NUM;
+  if (base < 0 && !Number.isInteger(exponent)) return OPEN;
   const result = base ** exponent;
   return Number.isFinite(result) ? result : NUM;
 }
 
-function arithmetic(operator: BinaryOperator, left: number, right: number): Answer {
+function arithmetic(operator: BinaryOperator, left: number, right: number): Reading {
   if (operator === "+") return left + right;
   if (operator === "-") return left - right;
   if (operator === "*") return left * right;
