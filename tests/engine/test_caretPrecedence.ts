@@ -1,7 +1,9 @@
 // `^` follows Excel's precedence: a unary sign binds tighter than `^`
 // (`-2^2` = 4) and a chain reads left to right (`2^3^2` = 64). The generated
 // expressions are checked against a small reference evaluator written from
-// those rules, independent of caretToPow. A failure prints the seed and the
+// those rules, independent of caretToPow. Each operator answers as Excel does, left operand first, the
+// first error met winning; an error from `+ - * /` is answered by the engine's operator pass, not the
+// translation, so those cases are checked through the engine. A failure prints the seed and the
 // expression; rerun one seed with CARET_SEED=<seed>. Signs come spaced and
 // unspaced (`1--2`), which separateRepeatedSigns keeps JS from reading as `--`.
 
@@ -41,6 +43,17 @@ function generateExpression(random: Random, depth: number): string {
 
 // Reference evaluator: Excel precedence, written as a recursive-descent parser.
 // unary signs > ^ (left to right) > * / > + -
+class ExcelOperatorError extends Error {
+  constructor(
+    code: string,
+    readonly fromPower: boolean,
+  ) {
+    super(code);
+  }
+}
+const powerError = (code: string): ExcelOperatorError => new ExcelOperatorError(code, true);
+const operatorError = (code: string): ExcelOperatorError => new ExcelOperatorError(code, false);
+
 interface Cursor {
   text: string;
   position: number;
@@ -80,20 +93,20 @@ function parseSigned(cursor: Cursor): number {
 // a subnormal to 0, a negative one the reciprocal of the magnitude power, so a magnitude below the
 // smallest normal is #DIV/0!.
 function excelPower(base: number, exponent: number): number {
-  if (base === 0 && exponent < 0) throw new Error("#DIV/0!");
-  if (base === 0 && exponent === 0) throw new Error("#NUM!");
+  if (base === 0 && exponent < 0) throw powerError("#DIV/0!");
+  if (base === 0 && exponent === 0) throw powerError("#NUM!");
   if (Number.isInteger(exponent) && Math.abs(exponent) < LOOP_EXPONENT_LIMIT) return loopedPower(base, exponent);
   const result = base < 0 && !Number.isInteger(exponent) ? (oddRootPower(base, exponent) ?? Number.NaN) : base ** exponent;
-  if (!Number.isFinite(result)) throw new Error("#NUM!");
+  if (!Number.isFinite(result)) throw powerError("#NUM!");
   return result;
 }
 
 const SMALLEST_NORMAL = 2 ** -1022;
 const LOOP_EXPONENT_LIMIT = 2 ** 32 - 1;
 function loopedPower(base: number, exponent: number): number {
-  if (exponent < 0 && Math.abs(base ** -exponent) < SMALLEST_NORMAL) throw new Error("#DIV/0!");
+  if (exponent < 0 && Math.abs(base ** -exponent) < SMALLEST_NORMAL) throw powerError("#DIV/0!");
   const result = base ** exponent;
-  if (!Number.isFinite(result)) throw new Error("#NUM!");
+  if (!Number.isFinite(result)) throw powerError("#NUM!");
   return Math.abs(result) < SMALLEST_NORMAL ? 0 : result;
 }
 
@@ -106,13 +119,20 @@ function parsePower(cursor: Cursor): number {
   return value;
 }
 
+function arithmetic(operator: string, left: number, right: number): number {
+  if (operator === "/" && right === 0) throw operatorError("#DIV/0!");
+  const result = operator === "+" ? left + right : operator === "-" ? left - right : operator === "*" ? left * right : left / right;
+  if (!Number.isFinite(result)) throw operatorError("#NUM!");
+  return result;
+}
+
 function parseProduct(cursor: Cursor): number {
   let value = parsePower(cursor);
   while (peek(cursor) === "*" || peek(cursor) === "/") {
     const operator = cursor.text[cursor.position];
     cursor.position += 1;
     const right = parsePower(cursor);
-    value = operator === "*" ? value * right : value / right;
+    value = arithmetic(operator, value, right);
   }
   return value;
 }
@@ -123,16 +143,21 @@ function parseSum(cursor: Cursor): number {
     const operator = cursor.text[cursor.position];
     cursor.position += 1;
     const right = parseProduct(cursor);
-    value = operator === "+" ? value + right : value - right;
+    value = arithmetic(operator, value, right);
   }
   return value;
 }
 
-const excelValue = (expr: string): number | string => {
+interface Expected {
+  value: number | string;
+  answeredByEngine: boolean;
+}
+const excelValue = (expr: string): Expected => {
   try {
-    return parseSum({ text: expr, position: 0 });
+    return { value: parseSum({ text: expr, position: 0 }), answeredByEngine: false };
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    if (error instanceof ExcelOperatorError) return { value: error.message, answeredByEngine: !error.fromPower };
+    throw error;
   }
 };
 const translatedValue = (expr: string): unknown => {
@@ -148,6 +173,9 @@ const sameNumber = (left: unknown, right: number | string): boolean =>
   left === right ||
   (typeof right === "number" && typeof left === "number" && Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(right)));
 
+const calc = (formula: string, row: SheetData["data"][number] = []): unknown =>
+  cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[...row, { v: formula }]] } satisfies SheetData).data, 0, row.length);
+
 const baseSeed = Number(process.env.CARET_SEED ?? Date.now() % 1_000_000);
 
 describe("caretToPow against an Excel-precedence reference evaluator", () => {
@@ -156,8 +184,11 @@ describe("caretToPow against an Excel-precedence reference evaluator", () => {
     Array.from({ length: GENERATED_CASES }).forEach((_, index) => {
       const expr = generateExpression(random, 0);
       const expected = excelValue(expr);
-      const actual = translatedValue(expr);
-      assert.ok(sameNumber(actual, expected), `seed ${baseSeed} case ${index}: ${expr} → ${caretToPow(expr)} gave ${String(actual)}, Excel ${expected}`);
+      const actual = expected.answeredByEngine ? calc(`=${expr}`) : translatedValue(expr);
+      assert.ok(
+        sameNumber(actual, expected.value),
+        `seed ${baseSeed} case ${index}: ${expr} → ${caretToPow(expr)} gave ${String(actual)}, Excel ${expected.value}`,
+      );
     });
   });
 });
@@ -196,9 +227,6 @@ describe("tokenizeOperators", () => {
     assert.deepEqual(tokenizeOperators(""), []);
   });
 });
-
-const calc = (formula: string, row: SheetData["data"][number] = []): unknown =>
-  cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[...row, { v: formula }]] } satisfies SheetData).data, 0, row.length);
 
 describe("^ through the engine", () => {
   it("negates the base before raising it, as Excel does", () => {
