@@ -1,7 +1,7 @@
 /**
  * COMPLEX and the IM* functions. The arithmetic and the text form live in complex-math.ts; this file
- * reads the arguments: a complex number as text, a number as a real one, a logical value #VALUE!,
- * empty text or a blank cell 0, and text Excel does not read as a complex number #NUM!.
+ * reads the arguments: a complex number as text (complexText.ts), a number as a real one, a logical
+ * value #VALUE!, empty text or a blank cell 0, and text Excel does not read as a complex number #NUM!.
  */
 
 import { cellsOf } from "../cellArray";
@@ -25,7 +25,6 @@ import {
   log,
   modulus,
   multiply,
-  parseComplex,
   power,
   sec,
   sech,
@@ -40,32 +39,40 @@ import {
   type Suffix,
 } from "./complex-math";
 import { argumentValue, isLeftOut, strictNumber, type Read } from "./engineeringArguments";
+import { parseComplex, type PartReader } from "./complexText";
+import { dayFirst, numberFromText } from "../numericCoercion";
 
 const ZERO: ReadComplex = { value: { re: 0, im: 0 }, suffix: null };
 
-/** A value read as a complex number. */
-function complexOfValue(value: FormulaValue | CellValue): Read<ReadComplex> {
+/** A part of a complex number's text read as VALUE reads text. */
+const partReader =
+  (context: FunctionContext): PartReader =>
+  (text) =>
+    numberFromText(text, dayFirst(context));
+
+/** A value read as a complex number; a blank cell is 0. */
+function complexOfValue(value: FormulaValue | CellValue, readNumber: PartReader): Read<ReadComplex> {
   if (isSpreadsheetErrorValue(value)) return value;
   if (typeof value === "number") return Number.isFinite(value) ? { value: { re: value, im: 0 }, suffix: null } : NUM_ERROR;
+  if (value === "" || value === null) return ZERO;
   if (typeof value !== "string") return VALUE_ERROR;
-  if (value === "") return ZERO;
-  return parseComplex(value) ?? NUM_ERROR;
+  return parseComplex(value, readNumber) ?? NUM_ERROR;
 }
 
 /** An argument read as a complex number; a table where one value belongs is #VALUE!. */
-const complexArgument = (arg: string, context: FunctionContext): Read<ReadComplex> => complexOfValue(argumentValue(arg, context));
+const complexArgument = (arg: string, context: FunctionContext): Read<ReadComplex> => complexOfValue(argumentValue(arg, context), partReader(context));
 
-/** The suffix the answer is written with: the inputs', `i` when none has one, #VALUE! when they mix. */
-function commonSuffix(reads: readonly ReadComplex[]): Read<Suffix> {
+/** The suffix the answer is written with: the inputs', `i` when none has one, `mixed` when they mix. */
+function commonSuffix(reads: readonly ReadComplex[], mixed: SpreadsheetError): Read<Suffix> {
   const suffixes = new Set(reads.map((read) => read.suffix).filter((suffix): suffix is Suffix => suffix !== null));
-  if (suffixes.size > 1) return VALUE_ERROR;
+  if (suffixes.size > 1) return mixed;
   return suffixes.has("j") ? "j" : "i";
 }
 
-/** An answer written as text, or #NUM! where it is not defined or overflowed. */
-const written = (value: Complex | null, suffix: Suffix): string | SpreadsheetError => {
+/** An answer written as text, or `undefinedAnswer` where it is not defined or overflowed. */
+const written = (value: Complex | null, suffix: Suffix, undefinedAnswer: SpreadsheetError = NUM_ERROR): string | SpreadsheetError => {
   const answer = finiteOrNull(value);
-  return answer === null ? NUM_ERROR : writeComplex(answer, suffix);
+  return answer === null ? undefinedAnswer : writeComplex(answer, suffix);
 };
 
 /** The first `count` arguments, each read as a complex number, or the first error among them. */
@@ -74,13 +81,13 @@ function complexArguments(args: string[], context: FunctionContext, count: numbe
   return reads.find(isSpreadsheetErrorValue) ?? reads.filter((read): read is ReadComplex => !isSpreadsheetErrorValue(read));
 }
 
-/** A function of complex arguments answering a complex number. */
+/** A function of complex arguments answering a complex number; IMSUB and IMDIV given both suffixes are #NUM!. */
 const complexHandler =
   (count: number, rule: (values: Complex[]) => Complex | null): FunctionHandler =>
   (args, context) => {
     const reads = complexArguments(args, context, count);
     if (isSpreadsheetErrorValue(reads)) return reads;
-    const suffix = commonSuffix(reads);
+    const suffix = commonSuffix(reads, NUM_ERROR);
     return isSpreadsheetErrorValue(suffix) ? suffix : written(rule(reads.map((read) => read.value)), suffix);
   };
 
@@ -112,32 +119,37 @@ const impowerHandler: FunctionHandler = (args, context) => {
   return written(power(read.value, n), read.suffix ?? "i");
 };
 
-/** Every complex number IMSUM or IMPRODUCT is given: each cell of a range or array (a blank cell
- *  skipped), or one value. */
+/** Every complex number IMSUM or IMPRODUCT is given: each cell of a range (a blank cell 0, as Excel
+ *  reads it: IMPRODUCT over one is 0), each value of an array (empty text skipped, as before: no
+ *  recorded answer says otherwise), or one value. */
 function everyComplex(args: string[], context: FunctionContext): Read<ReadComplex[]> {
+  const readNumber = partReader(context);
   const reads = args.flatMap((arg) => {
     if (isSoleReference(arg) && context.getRangeGrid) {
       return context
         .getRangeGrid(arg)
         .flat()
-        .filter((cell) => cell !== "" && cell !== null)
-        .map(complexOfValue);
+        .map((cell) => complexOfValue(cell, readNumber));
     }
     const value = context.evaluateValue ? context.evaluateValue(arg) : context.evaluateFormula(arg);
-    return Array.isArray(value) ? cellsOf(value).map(complexOfValue) : [complexArgument(arg, context)];
+    if (!Array.isArray(value)) return [complexArgument(arg, context)];
+    return cellsOf(value)
+      .filter((cell) => cell !== "" && cell !== null)
+      .map((cell) => complexOfValue(cell, readNumber));
   });
   return reads.find(isSpreadsheetErrorValue) ?? reads.filter((read): read is ReadComplex => !isSpreadsheetErrorValue(read));
 }
 
-/** IMSUM / IMPRODUCT: every number given, combined in turn from `start`. */
+/** IMSUM / IMPRODUCT: every number given, combined in turn from `start`; both suffixes given are
+ *  #VALUE!, and an answer that overflows is `overflow`. */
 const foldHandler =
-  (start: Complex, combine: (a: Complex, b: Complex) => Complex): FunctionHandler =>
+  (start: Complex, combine: (a: Complex, b: Complex) => Complex, overflow: SpreadsheetError): FunctionHandler =>
   (args, context) => {
     const reads = everyComplex(args, context);
     if (isSpreadsheetErrorValue(reads)) return reads;
-    const suffix = commonSuffix(reads);
+    const suffix = commonSuffix(reads, VALUE_ERROR);
     if (isSpreadsheetErrorValue(suffix)) return suffix;
-    return written(reads.map((read) => read.value).reduce(combine, start), suffix);
+    return written(reads.map((read) => read.value).reduce(combine, start), suffix, overflow);
   };
 
 /** COMPLEX's suffix: `i` or `j` in lower case; left out or empty, `i`; anything else #VALUE!. */
@@ -200,8 +212,8 @@ const DEFINITIONS: FunctionDefinition[] = [
     ONE_ARGUMENT,
   ),
   describe("IMCONJUGATE", "Returns the complex conjugate", 'IMCONJUGATE("3+4i")', unary(conjugate), ONE_ARGUMENT),
-  describe("IMSUM", "Returns the sum of complex numbers", 'IMSUM("3+4i", "5-3i")', foldHandler(ORIGIN, add), MANY_ARGUMENTS),
-  describe("IMPRODUCT", "Returns the product of complex numbers", 'IMPRODUCT("3+4i", "5-3i")', foldHandler(ONE, multiply), MANY_ARGUMENTS),
+  describe("IMSUM", "Returns the sum of complex numbers", 'IMSUM("3+4i", "5-3i")', foldHandler(ORIGIN, add, NUM_ERROR), MANY_ARGUMENTS),
+  describe("IMPRODUCT", "Returns the product of complex numbers", 'IMPRODUCT("3+4i", "5-3i")', foldHandler(ONE, multiply, VALUE_ERROR), MANY_ARGUMENTS),
   describe("IMSUB", "Returns the difference of two complex numbers", 'IMSUB("13+4i", "5+3i")', binary(subtract), TWO_ARGUMENTS),
   describe("IMDIV", "Returns the quotient of two complex numbers", 'IMDIV("-238+240i", "10+24i")', binary(divide), TWO_ARGUMENTS),
   describe("IMPOWER", "Returns a complex number raised to a power", 'IMPOWER("2+3i", 3)', impowerHandler, TWO_ARGUMENTS),

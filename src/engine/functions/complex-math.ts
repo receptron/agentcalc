@@ -1,6 +1,6 @@
 /**
- * Complex numbers as Excel's IM* functions read and write them: the text `x+yi` (or `x+yj`), and the
- * arithmetic and functions on it. Pure.
+ * Complex numbers as Excel's IM* functions write them, the text `x+yi` (or `x+yj`), and the arithmetic
+ * and functions on them; complexText.ts reads the text. Pure.
  */
 
 import { compactNumberText } from "../generalNumberText";
@@ -19,28 +19,7 @@ export interface ReadComplex {
   readonly suffix: Suffix | null;
 }
 
-const UNSIGNED = String.raw`(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`;
-const REAL_ONLY = new RegExp(`^[+-]?${UNSIGNED}$`);
-// An optional real part (followed by the imaginary part's sign), the imaginary part's sign and size
-// (either may be left out: `i`, `-j`), then the suffix.
-const WITH_IMAGINARY = new RegExp(`^(?:([+-]?${UNSIGNED})(?=[+-]))?([+-]?)(${UNSIGNED})?([ij])$`);
-
 const finite = (value: Complex): boolean => Number.isFinite(value.re) && Number.isFinite(value.im);
-
-/** `text` as a complex number, or null when it is not one Excel reads. */
-export function parseComplex(text: string): ReadComplex | null {
-  if (REAL_ONLY.test(text)) {
-    const re = Number(text);
-    return Number.isFinite(re) ? { value: { re, im: 0 }, suffix: null } : null;
-  }
-  const match = WITH_IMAGINARY.exec(text);
-  if (match === null) return null;
-  const [, realText, sign, sizeText, suffixText] = match;
-  const size = sizeText === undefined ? 1 : Number(sizeText);
-  const value = { re: realText === undefined ? 0 : Number(realText), im: sign === "-" ? -size : size };
-  const suffix: Suffix = suffixText === "j" ? "j" : "i";
-  return finite(value) ? { value, suffix } : null;
-}
 
 /** The imaginary part's size as written: left out when it reads as 1. */
 function imaginarySize(im: number): string {
