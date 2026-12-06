@@ -27,7 +27,8 @@ describe("dateTimeValueOf", () => {
 describe("dateTimeArgument", () => {
   it("reads a date, a date and time, or a time written as text", () => {
     assert.equal(dateTimeArgument("2020-01-02", READING), 43832);
-    assert.equal(dateTimeArgument("1/2/2020 6:00 PM", READING), 43832.75);
+    assert.equal(dateTimeArgument("2020/1/2 6:00 PM", READING), 43832.75);
+    assert.deepEqual(dateTimeArgument("1/2/2020 6:00 PM", READING), spreadsheetError("#VALUE!"), "month/day/year is no date, as in Mac ja-JP Excel");
     assert.equal(dateTimeArgument("4:48:18 PM", READING), (16 * 3600 + 48 * 60 + 18) / 86400);
   });
 
@@ -41,8 +42,9 @@ describe("dateTimeArgument", () => {
 });
 
 describe("the functions", () => {
-  it("answer Microsoft's examples", () => {
-    assert.equal(formulaValue('=HOUR("7/18/2011 7:45")'), 7);
+  it("answer Microsoft's examples, the date written year first as Mac ja-JP Excel reads it", () => {
+    assert.equal(formulaValue('=HOUR("2011/7/18 7:45")'), 7);
+    assert.equal(formulaValue('=HOUR("7/18/2011 7:45")'), "#VALUE!");
     assert.equal(formulaValue('=MINUTE("12:45:00 PM")'), 45);
     assert.equal(formulaValue('=SECOND("4:48:18 PM")'), 18);
     assert.equal(formulaValue('=SECOND("4:48 PM")'), 0);

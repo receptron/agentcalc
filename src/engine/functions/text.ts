@@ -14,8 +14,7 @@ import { dayFirst, formulaNumberText, numberFromText, parseNumericString } from 
 import { withoutExtraSpaces } from "./text-characters-math";
 import { foldedIndexOf, searchFolded, searchFoldedText } from "../searchFold";
 import { patternSource } from "../textFold";
-import { dateSerialFromText } from "../dateText";
-import { dateTimeValueOf, readingNow } from "../timeText";
+import { dateTimeValueOf, formulaDateSerial, readingNow } from "../timeText";
 import type { CellValue } from "../types";
 import { textsOf } from "./text-characters";
 import { allRead } from "./table-args";
@@ -264,7 +263,7 @@ const searchHandler: FunctionHandler = makeLocateHandler(true);
 // kept as text (a CSV column) still takes a date format.
 const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
   if (typeof value !== "string") return value;
-  return parseNumericString(value) ?? dateSerialFromText(value, preferDDMMYYYY) ?? value;
+  return parseNumericString(value) ?? formulaDateSerial(value, readingNow(preferDDMMYYYY)) ?? value;
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {

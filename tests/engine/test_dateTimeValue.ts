@@ -56,19 +56,20 @@ describe("timeValueOf", () => {
 describe("dateValueOf", () => {
   it("reads a date as a cell's text is read, a time after it left out", () => {
     assert.equal(dateValueOf("2020-01-02", US), JAN_2_2020);
-    assert.equal(dateValueOf("1/2/2020", US), JAN_2_2020);
+    assert.equal(dateValueOf("20/1/2", US), JAN_2_2020);
     assert.equal(dateValueOf("2/1/2020", DAY_FIRST), JAN_2_2020);
     assert.equal(dateValueOf("2020-01-02 12:30", US), JAN_2_2020);
     assert.equal(dateValueOf("Jan 2020", US), JAN_2_2020 - 1);
   });
 
   it("reads Microsoft's examples, a full month name, and dates through 9999", () => {
-    assert.equal(dateValueOf("8/22/2011", US), 40777);
+    assert.equal(dateValueOf("8/22/2011", US), null, "month/day/year is no date month-first, as in Mac ja-JP Excel");
+    assert.equal(dateValueOf("8/22/2011", DAY_FIRST), 40777, "the day-first reading keeps its own");
     assert.equal(dateValueOf("22-MAY-2011", US), 40685);
     assert.equal(dateValueOf("2011/02/23", US), 40597);
     assert.equal(dateValueOf("22-June-2000", US), 36699);
     assert.equal(dateValueOf("Jul 5, 2000", US), 36712);
-    assert.equal(dateValueOf("12/31/9999", US), 2958465);
+    assert.equal(dateValueOf("9999/12/31", US), 2958465);
   });
 
   it("puts a date written without its year in the current year", () => {
@@ -78,8 +79,9 @@ describe("dateValueOf", () => {
   });
 
   it("reads a two-digit year as Excel does: 00–29 this century, 30–99 the last", () => {
-    assert.equal(dateValueOf("1/1/29", US), 47119);
-    assert.equal(dateValueOf("1/1/30", US), 10959);
+    assert.equal(dateValueOf("29/1/1", US), 47119);
+    assert.equal(dateValueOf("30/1/1", US), 10959);
+    assert.equal(dateValueOf("1/1/29", US), dateValueOf("2001-01-29", US), "three short numbers are year/month/day, as in Mac ja-JP Excel");
   });
 
   it("is null for a day no calendar has, or a year before 1900", () => {

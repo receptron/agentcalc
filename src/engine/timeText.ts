@@ -19,6 +19,7 @@ import { fitsValueTextLength } from "./decimalText";
 import { clockAtEnd } from "./clockText";
 import { monthNameDateSerial } from "./monthNameDate";
 import { refusesSlashDate } from "./slashDateRefusal";
+import { numericDateReading, type NumericDateReading } from "./numericDateText";
 
 const MS_PER_DAY = 86_400_000;
 
@@ -77,9 +78,16 @@ function namedMonthDate(text: string, { currentYear }: DateReading): number | nu
 const yearlessDate = (text: string, { preferDDMMYYYY, currentYear }: DateReading): number | null =>
   preferDDMMYYYY && /^\d/.test(text) ? null : yearlessDateSerial(text, currentYear);
 
-/** The serial of the date `text` is: DATEVALUE's forms, a year-less one, Japanese text, then a
- *  cell's; none for a slash date Excel refuses (`refusesSlashDate`). */
+/** A date with a numeric month as Mac ja-JP Excel reads it (`numericDateReading`), in the
+ *  month-first reading; null when the day-first preference holds or the text is not of that form. */
+export const monthFirstNumericDate = (text: string, { preferDDMMYYYY, currentYear }: DateReading): NumericDateReading =>
+  preferDDMMYYYY ? null : numericDateReading(text, currentYear);
+
+/** The serial of the date `text` is: a numeric-month date, DATEVALUE's forms, a year-less one,
+ *  Japanese text, then a cell's; none for a slash date Excel refuses (`refusesSlashDate`). */
 function dateOf(text: string, reading: DateReading): number | null {
+  const numeric = monthFirstNumericDate(text, reading);
+  if (numeric !== null) return numeric.serial;
   if (refusesSlashDate(text, reading.preferDDMMYYYY)) return null;
   const named = yearlessDate(text, reading) ?? monthNameDateSerial(text) ?? namedMonthDate(text, reading);
   return numericDate(text, reading) ?? named ?? japaneseDateSerial(text, reading.currentYear) ?? dateSerialFromText(text, reading.preferDDMMYYYY);
@@ -180,17 +188,26 @@ function valueWrittenDate(readable: string, { preferDDMMYYYY }: DateReading): nu
   return refusesSlashDate(readable, preferDDMMYYYY) ? null : parseDate(readable, preferDDMMYYYY);
 }
 
-/** A date alone as VALUE and arithmetic read it: with its year (`valueWrittenDate`), year-less, or
- *  Japanese; not DATEVALUE's wider forms (`2026/1`, `2 Jan, 2026`), which VALUE refuses. */
+/** A date alone as VALUE and arithmetic read it: a numeric-month date, one with its year
+ *  (`valueWrittenDate`), year-less, or Japanese; not DATEVALUE's wider forms (`2 Jan, 2026`). */
 function valueDateOf(text: string, reading: DateReading): number | null {
   const readable = readableText(text);
   if (readable === null) return null;
+  const numeric = monthFirstNumericDate(readable, reading);
+  if (numeric !== null) return numeric.serial;
   return valueWrittenDate(readable, reading) ?? yearlessDate(readable, reading) ?? japaneseDateSerial(readable, reading.currentYear);
 }
 
 /** A date, a date and time, or a time alone written as text, as VALUE reads it into one serial;
  *  null when it is none. */
 export const serialOfValueText = (text: string, reading: DateReading): number | null => dateTimeValueOf(text, reading) ?? valueDateOf(text, reading);
+
+/** The serial of the date a function argument or TEXT's value holds as text: a numeric-month date
+ *  in the month-first reading, else a cell's text (`dateSerialFromText`); null when none. */
+export function formulaDateSerial(text: string, reading: DateReading): number | null {
+  const numeric = monthFirstNumericDate(text.trim(), reading);
+  return numeric === null ? dateSerialFromText(text, reading.preferDDMMYYYY) : numeric.serial;
+}
 
 /** How dates are read now: day-first or not, and the year a date written without one falls in. */
 export const readingNow = (preferDDMMYYYY = false, now: Date = new Date()): DateReading => ({ preferDDMMYYYY, currentYear: now.getFullYear() });
