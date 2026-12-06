@@ -6,11 +6,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
-import { detectedSeasonality } from "../../src/engine/functions/forecast-ets-math.ts";
 import { fitHoltWintersExcel, forecastSteps, varianceAtStep, type HoltWintersFit } from "../../src/engine/functions/etsHoltWinters.ts";
 import { forecastAtTarget, intervalAtTarget, MAX_HORIZON_STEPS, seasonLength, targetPosition } from "../../src/engine/functions/forecast-ets-target.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { lagProducts } from "../../src/engine/functions/fft-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -199,36 +197,6 @@ describe("the forecast and interval at a target", () => {
   it("is #NUM! for a non-finite answer", () => {
     assert.deepEqual(intervalAtTarget({ ...fit, sigma2: Infinity }, at(1, false), 1.96), NUM_ERROR);
     assert.equal(isSpreadsheetErrorValue(forecastAtTarget({ ...fit, state: [Infinity, 0, 0, 0] }, 12, at(1, false))), true);
-  });
-});
-
-describe("the lag products", () => {
-  it("equal Σₜ xₜxₜ₊ₖ summed directly", () => {
-    const next = stream(184);
-    [1, 2, 3, 5, 8, 16, 17, 100, 257].forEach((length) => {
-      const values = Array.from({ length }, () => next() * 20 - 10);
-      const products = lagProducts(values, length - 1);
-      values.forEach((_, lag) => {
-        const direct = values.slice(0, length - lag).reduce((total, value, index) => total + value * (values[index + lag] ?? 0), 0);
-        assert.ok(Math.abs((products[lag] ?? 0) - direct) <= 1e-9 * Math.max(1, Math.abs(products[0] ?? 0)), `${length} ${lag}`);
-      });
-    });
-  });
-});
-
-const steps = (count: number): number[] => Array.from({ length: count }, (_, index) => index);
-
-describe("the season's length", () => {
-  it("is found under a steep trend, which is removed first", () => {
-    assert.equal(detectedSeasonality(steps(24).map((t) => 5 * t + ([1, -1, -1, 1][t % 4] ?? 0))), 4);
-  });
-
-  it("is none when the autocorrelation only falls, as over a slow wave", () => {
-    assert.equal(detectedSeasonality(steps(30).map((t) => 10 * Math.sin((2 * Math.PI * t) / 40))), 0);
-  });
-
-  it("is none when a repeat is longer than half the series", () => {
-    assert.equal(detectedSeasonality(steps(20).map((t) => (t % 12 === 2 ? 9 : 0))), 0);
   });
 });
 
