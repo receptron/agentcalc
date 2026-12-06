@@ -50,6 +50,11 @@ describe("clockAtEnd", () => {
     assert.equal(ms("1:30 -"), HOUR + 30 * MINUTE);
   });
 
+  it("takes only a space before the time, not a tab", () => {
+    assert.equal(clockAtEnd("2026/1/1\t1:30"), null);
+    assert.equal(clockAtEnd("\t1:30"), null);
+  });
+
   it("is null for two fields past their range, a field past it with AM / PM, or a short field written long", () => {
     ["99:99", "25:60", "12:60 PM", "13:00 PM", "10000:0", "001:30", "1:2:3:4", "1:30:00.5.", "6", "1:30PM", "1: PM", "1:30.5 PM", "6 PM -", ""].forEach(
       (text) => assert.equal(clockAtEnd(text), null, text),
