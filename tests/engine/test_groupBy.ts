@@ -51,6 +51,17 @@ describe("GROUPBY", () => {
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(NOPE))"), [["#NAME?"]]);
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,(NOPE))"), [["#NAME?"]]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(SUM))").at(-1), ["Total", 43]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,A2)"), [["#VALUE!"]], "a cell holding no error");
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(VLOOKUP))"), [["#VALUE!"]], "a function it cannot call");
+    assert.deepEqual(
+      answer("=GROUPBY(A2:A3,B2:B3,A1)", [
+        ["=NA()", ""],
+        ["a", 1],
+        ["b", 2],
+      ]),
+      [["#N/A"]],
+      "a cell holding an error",
+    );
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,LAMBDA(x,y,z,x))"), [["#VALUE!"]]);
   });
 

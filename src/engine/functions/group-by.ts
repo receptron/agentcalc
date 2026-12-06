@@ -5,10 +5,9 @@
  * live in group-by-math.ts.
  */
 
-import { FUNCTION_NAME_SOURCE } from "../functionName";
 import { bareName } from "../nameBinding";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NAME_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { groupByTable, hasHeaderRow, pivotTable, type Aggregate } from "./group-by-math";
 import { groupSortPlan, type GroupSortPlan } from "./groupOrder";
@@ -17,19 +16,15 @@ import { optionalNumberArg, tableArg } from "./table-args";
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
-const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
-
-/** A function argument naming no function at all (`NOPE`, `(NOPE)`) is #NAME?, as Excel answers; one that
- *  names a function it cannot call is #VALUE!. */
-const namesNoFunction = (arg: string): boolean => {
-  const name = bareName(arg);
-  return name !== null && FUNCTION_NAME.test(name) && !functionRegistry.hasFunction(name);
-};
-
-/** The function argument as an aggregate, or the error Excel answers for it. */
+/** The function argument as an aggregate, or the error Excel answers for it: a bare name of no function
+ *  answers what it holds when that is an error (`NOPE`, naming nothing, is #NAME?), else #VALUE!. */
 function aggregateArg(args: string[], context: FunctionContext, index: number): Aggregate | SpreadsheetError {
   const arg = requiredArg(context, args, index);
-  return namesNoFunction(arg) ? NAME_ERROR : groupAggregatorFor(arg, context);
+  const aggregate = groupAggregatorFor(arg, context);
+  const name = bareName(arg);
+  if (!isSpreadsheetErrorValue(aggregate) || name === null || functionRegistry.hasFunction(name)) return aggregate;
+  const held = tableArg(args, context, index)[0]?.[0];
+  return isSpreadsheetErrorValue(held) ? held : aggregate;
 }
 
 /** field_headers: 0 none, 1 there and hidden, 2 not there and made up, 3 there and shown; left out,
