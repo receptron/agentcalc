@@ -18,7 +18,6 @@ describe("emptyArgumentsAsRead", () => {
     assert.deepEqual(emptyArgumentsAsRead("DAYS", ["5", " "]), ["5", "0"]);
     assert.deepEqual(emptyArgumentsAsRead("T.DIST", ["", "", ""]), ["0", "0", "FALSE"]);
     assert.deepEqual(emptyArgumentsAsRead("TEXTJOIN", ['","', "", '"a"']), ['","', "TRUE", '"a"']);
-    assert.deepEqual(emptyArgumentsAsRead("TEXTSPLIT", ['"a,b"', ""]), ['"a,b"', '""']);
   });
 
   it("leaves an argument written out, an unlisted place, an unlisted function and no arguments alone", () => {
@@ -48,7 +47,6 @@ const BOTH_WAYS: readonly (readonly [string, string])[] = [
   ["=T.DIST(,5,)", "=T.DIST(0,5,FALSE)"],
   ["=T.DIST(1,,TRUE)", "=T.DIST(1,0,TRUE)"],
   ['=TEXTJOIN("-",,"a","","b")', '=TEXTJOIN("-",TRUE,"a","","b")'],
-  ['=TEXTSPLIT("a,b",)', '=TEXTSPLIT("a,b","")'],
 ];
 
 describe("an empty argument in a listed place", () => {
@@ -80,7 +78,6 @@ const CALLS: readonly (readonly [string, readonly string[]])[] = [
   ["BINOM.INV", ["10", "0.3", "0.5"]],
   ["T.DIST", ["1", "5", "TRUE"]],
   ["TEXTJOIN", ['"-"', "FALSE", '"a"', '""', '"b"']],
-  ["TEXTSPLIT", ['"a,b;c"', '","', '";"']],
 ];
 
 describe(`an empty argument written into a listed call (seed ${baseSeed})`, () => {

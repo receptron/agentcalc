@@ -267,7 +267,8 @@ const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
-  if (format === "") return "";
+  // An empty format is one empty section, so a negative number keeps only its sign (`TEXT(-1,"")` is "-").
+  if (format === "") return value < 0 ? "-" : "";
   if (chosenSectionMixes(value, format)) return VALUE_ERROR;
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);

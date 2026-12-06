@@ -22,6 +22,8 @@ interface Match {
 export interface DelimiterSearch {
   delimiters: string[];
   instance: number;
+  /** Whether instance_num was written: only then is it checked against the text's length. */
+  instanceGiven: boolean;
   ignoreCase: boolean;
   matchEnd: boolean;
 }
@@ -52,34 +54,40 @@ export function allMatches(text: string, delimiters: string[]): Match[] {
 }
 
 /** The match `instance` picks (negative counts from the end), or null when there is none. With
- *  `matchEnd` the end of the text is one more delimiter, the nearest one counting back. An empty
- *  delimiter, alone or among others, matches at once: at the start, or at the end counting back. */
+ *  `matchEnd` the edge the search runs toward is one more delimiter: the end of the text counting
+ *  forward, its start counting back. */
 function chosenMatch(text: string, search: DelimiterSearch): Match | null {
   const { delimiters, instance, ignoreCase, matchEnd } = search;
   const [haystack, needles] = ignoreCase ? [text.toLowerCase(), delimiters.map((delimiter) => delimiter.toLowerCase())] : [text, delimiters];
-  const edge = { start: text.length, end: text.length };
-  if (needles.some((needle) => needle === "")) return instance > 0 ? { start: 0, end: 0 } : { start: text.length, end: text.length };
   const found = allMatches(haystack, needles);
-  const matches = matchEnd ? [...found, edge] : found;
-  return (instance > 0 ? matches[instance - 1] : matches[matches.length + instance]) ?? null;
+  if (instance > 0) return (matchEnd ? [...found, { start: text.length, end: text.length }] : found)[instance - 1] ?? null;
+  const matches = matchEnd ? [{ start: 0, end: 0 }, ...found] : found;
+  return matches[matches.length + instance] ?? null;
 }
 
-/** #VALUE! for an instance of 0 or one past the text's length; otherwise null. */
-const instanceError = (text: string, instance: number): SpreadsheetError | null =>
-  instance === 0 || Math.abs(instance) > Math.max(1, text.length) ? VALUE_ERROR : null;
+/** An empty delimiter, alone or among others, matches at once: at the start, or at the end counting back. */
+const immediateMatch = (text: string, search: DelimiterSearch): Match | null =>
+  search.delimiters.includes("") ? (search.instance > 0 ? { start: 0, end: 0 } : { start: text.length, end: text.length }) : null;
 
-/** TEXTBEFORE / TEXTAFTER: the text on `side` of the chosen delimiter, or `ifNotFound` (#N/A). */
+/** Whether a written instance lies past the text's length, or every delimiter is longer than the
+ *  text (Excel: `TEXTAFTER("del","deli",1)` is #VALUE!). A left-out instance is never checked. */
+function outsideText(text: string, search: DelimiterSearch): boolean {
+  const shortest = Math.min(...search.delimiters.map((delimiter) => delimiter.length));
+  return search.instanceGiven && (Math.abs(search.instance) > text.length || shortest > text.length);
+}
+
+/** TEXTBEFORE / TEXTAFTER: the text on `side` of the chosen delimiter, or `ifNotFound` (#N/A). Empty
+ *  text is searched like any other: Excel answers `TEXTAFTER(B2,"-")` with B2 blank #N/A, not "". */
 export function textBeside(
   text: string,
   search: DelimiterSearch,
   side: "before" | "after",
   ifNotFound: string | SpreadsheetError = NA_ERROR,
 ): string | SpreadsheetError {
-  // Excel answers empty text for empty text, before the delimiter or instance is looked at.
-  if (text === "") return "";
-  const error = instanceError(text, search.instance);
-  if (error) return error;
-  const match = chosenMatch(text, search);
+  if (search.instance === 0) return VALUE_ERROR;
+  const immediate = immediateMatch(text, search);
+  if (!immediate && outsideText(text, search)) return VALUE_ERROR;
+  const match = immediate ?? chosenMatch(text, search);
   if (!match) return ifNotFound;
   return side === "before" ? text.slice(0, match.start) : text.slice(match.end);
 }
