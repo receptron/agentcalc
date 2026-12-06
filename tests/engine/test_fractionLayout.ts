@@ -1,6 +1,7 @@
 // Fraction codes (#286) in TEXT and a cell's display.
-// The generated check: the chosen fraction is as close as any with a denominator in bounds,
-// found by trying them all. Rerun with FRACTION_SEED=<seed>.
+// The generated check: the chosen fraction is the last continued-fraction convergent in bounds, so
+// q·x is as close to a whole number as for any denominator in bounds, found by trying them all.
+// Rerun with FRACTION_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -15,10 +16,12 @@ const written = (value: number, code: string): string | null => {
 };
 
 describe("fractions", () => {
-  it("write a mixed number with the closest fraction in bounds", () => {
+  it("write a mixed number with the last convergent in bounds", () => {
     assert.equal(written(1.25, "# ?/?"), "1 1/4");
     assert.equal(written(3.14159, "# ???/???"), "3  16/113");
-    assert.equal(written(0.1, "# ?/?"), " 1/9");
+    assert.equal(written(Math.PI, "# ??/??"), "3  1/7 ");
+    assert.equal(written(0.1, "# ?/?"), "0    ");
+    assert.equal(written(0.99, "00 00/00"), "00 98/99");
   });
 
   it("line the numerator up on the right and the denominator on the left", () => {
@@ -61,15 +64,15 @@ describe("TEXT and the cell display", () => {
 const baseSeed = Number(process.env.FRACTION_SEED ?? Date.now() % 1_000_000);
 
 describe(`closestFraction (seed ${baseSeed})`, () => {
-  it("is as close as any fraction with a denominator up to the limit", () => {
+  it("leaves q·x as close to a whole number as any denominator up to the limit does", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: 1000 }).forEach(() => {
       const value = random() * 3;
       const limit = [9, 99][Math.floor(random() * 2)] ?? 9;
       const chosen = closestFraction(value, limit);
       assert.ok(chosen.denominator >= 1 && chosen.denominator <= limit, `seed ${baseSeed}: ${value}`);
-      const best = Math.min(...Array.from({ length: limit }, (_, index) => Math.abs(value - Math.round(value * (index + 1)) / (index + 1))));
-      assert.ok(Math.abs(value - chosen.numerator / chosen.denominator) <= best + 1e-12, `seed ${baseSeed}: ${value} limit ${limit}`);
+      const best = Math.min(...Array.from({ length: limit }, (_, index) => Math.abs((index + 1) * value - Math.round((index + 1) * value))));
+      assert.ok(Math.abs(chosen.denominator * value - chosen.numerator) <= best + 1e-9, `seed ${baseSeed}: ${value} limit ${limit}`);
     });
   });
 });

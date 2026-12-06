@@ -205,7 +205,11 @@ describe("TEXT — end to end through SpreadsheetEngine", () => {
   });
 
   it("returns the value's own text for a format code it does not render", () => {
-    assert.equal(evalFormula('TEXT(1234.5,"[Purple]0")'), "1234.5");
+    assert.equal(evalFormula('TEXT(1234.5,"[DBNum1]0")'), "1234.5");
+  });
+
+  it("refuses a colour Excel does not name", () => {
+    assert.equal(evalFormula('TEXT(1234.5,"[Purple]0")'), "#VALUE!");
   });
 
   it("passes non-numeric input through unchanged", () => {

@@ -9,6 +9,7 @@ import { formatWithPattern } from "../textFormat";
 import { renderTextSection, splitFormatSections, splitTextSection } from "../formatSections";
 import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
 import { chosenSectionMixes } from "../mixedFormatCode";
+import { refusesFormatCode } from "../formatCodeRefusal";
 import { dayFirst, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "./text-characters-math";
 import { dateSerialFromText } from "../dateText";
@@ -246,6 +247,7 @@ const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
+  if (format === "") return "";
   if (chosenSectionMixes(value, format)) return VALUE_ERROR;
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
@@ -261,6 +263,7 @@ const textThroughFormat = (text: string, format: string): string => {
 const textHandler: FunctionHandler = (args, context) => {
   const value = textAsValue(valueOf(context, requiredArg(context, args, 0)), context.preferDDMMYYYY);
   const format = textArg(context, args, 1);
+  if (refusesFormatCode(format)) return VALUE_ERROR;
   if (typeof value === "string") return textThroughFormat(value, format);
   if (typeof value !== "number") return toString(value);
   return formatAsText(value, format) ?? toString(value);

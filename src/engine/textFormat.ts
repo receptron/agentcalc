@@ -22,9 +22,21 @@ import {
 import { readNumberLayout, writeNumberLayout } from "./numberLayout";
 import { generalDisplayText } from "./generalDisplayText";
 import { readFractionLayout, writeFraction } from "./fractionLayout";
+import { textLetterRun } from "./formatCodeLetters";
+import { inNumerals, numeralDigits } from "./numeralSystems";
 
 const GENERAL_WORD = new RegExp(GENERAL, "i");
 const NONZERO_DIGIT = /[1-9]/;
+// What a section without placeholders may hold besides letters to be text: a placeholder, `@`, a
+// fraction's `/`, the scaling `%` `,` `.`, a bracket left unread, or a code letter makes it something else.
+const CODE_CHARACTER = /[0#?@/%,.[\]\p{L}]/u;
+
+/** Whether a masked section is text holding letters that are no code (`x`, `TTTT`, `Основной`), and no code. */
+const isTextLetters = (masked: string): boolean => {
+  const characters = Array.from(masked);
+  const isText = characters.every((char, index) => textLetterRun(masked, index) > 0 || !CODE_CHARACTER.test(char));
+  return isText && characters.some((_, index) => textLetterRun(masked, index) > 0);
+};
 
 /** A masked number section written for `magnitude`: digit placeholders, else a fraction; null when
  *  it is neither. */
@@ -51,18 +63,21 @@ const generalSection = (masked: string, section: ChosenSection): string => {
  */
 export const formatWithPattern = (value: number, pattern: string): string | null => {
   if (!Number.isFinite(value)) return null;
-  const { numberSections: sections } = splitTextSection(splitFormatSections(pattern));
+  const allSections = splitFormatSections(pattern);
+  const { numberSections: sections } = splitTextSection(allSections);
   const section = chooseSection(value, sections);
   if (!section) return null;
   // An empty section shows nothing: "0;" hides a negative, "0;0;" a zero.
   if (section.code === "" && sections.length > 1) return "";
   const { masked, literals } = maskLiterals(section.code);
   if (isOnlyLiterals(masked)) return restoreLiterals(masked, literals);
+  // Letters that are no code: a number the section shows with its sign gets the minus (`TEXT(-5,"x")` is `-x`).
+  if (isTextLetters(masked)) return restoreLiterals(`${section.showsSign && section.value < 0 ? "-" : ""}${masked}`, literals);
   if (GENERAL_WORD.test(masked)) return restoreLiterals(generalSection(masked, section), literals);
   const written = writtenNumber(masked, Math.abs(section.value));
   if (written === null) return null;
   // The sign follows the ROUNDED digits: -0.001 under "0.00" reads "0.00", not "-0.00". It
   // stands in front of everything the section writes, currency included (-$1,234.50).
   const sign = section.showsSign && section.value < 0 && NONZERO_DIGIT.test(written) ? "-" : "";
-  return restoreLiterals(`${sign}${written}`, literals);
+  return restoreLiterals(`${sign}${inNumerals(written, numeralDigits(allSections[0] ?? ""))}`, literals);
 };
