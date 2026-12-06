@@ -146,6 +146,11 @@ for d1, d2 in [(1, 10**7), (2, 10**8), (5, 10**10)]:
     for x in ["0.1", "0.83857431", "3"]:
         add(f"=F.DIST({x},{d1},{d2},FALSE)", f_pdf(mpf(x), d1, d2))
 
+# A tiny x, where d1·x / (d1·x + d2) is below the smallest normal double. The reference is taken at the
+# double the text reads as, which for a subnormal is far from the decimal.
+for x, d1, d2 in [("1E-320", 3, 1000), ("1E-320", 1, 5), ("1E-310", 1, 10**10), ("1E-300", 1, 10**10)]:
+    add(f"=F.DIST({x},{d1},{d2},FALSE)", f_pdf(mpf(float(x)), d1, d2))
+
 # A huge x, where d1·x / (d1·x + d2) rounds to 1.
 for d1, d2 in [(1, 1), (3, 30), (2, 1)]:
     for x in ["1E20", "1E100"]:

@@ -5,6 +5,7 @@
  * computed directly rather than as 1 minus the other, so a small probability keeps its digits.
  */
 
+import { SMALLEST_NORMAL } from "../decimalText";
 import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper, stirlingCorrection } from "./special-functions";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
@@ -78,15 +79,23 @@ export function fDensity(x: number, d1: number, d2: number): number {
   const ratio = d2 / d1 / x;
   if (ratio < 1) return fDensityPastRatio(x, ratio, d1, d2);
   const total = d1 * x + d2;
-  return betaDensity((d1 * x) / total, d1 / 2, d2 / 2) * (d1 / total) * (d2 / total);
+  const lower = (d1 * x) / total;
+  if (lower < SMALLEST_NORMAL) return fDensityOfLogSides(x, d1, d2, [Math.log(d1) + Math.log(x) - Math.log(total), -Math.log1p((d1 * x) / d2)]);
+  return betaDensity(lower, d1 / 2, d2 / 2) * (d1 / total) * (d2 / total);
 }
 
 // Past d1·x = d2 the smaller side d2 / (d1·x + d2) goes to the mirrored beta: the larger would round to
 // 1, and it is written through d2 / (d1·x), which cannot overflow as d1·x can.
 function fDensityPastRatio(x: number, ratio: number, d1: number, d2: number): number {
-  const smaller = ratio / (1 + ratio);
-  return (betaDensity(smaller, d2 / 2, d1 / 2) * smaller) / (x * (1 + ratio));
+  const upper = ratio / (1 + ratio);
+  if (upper < SMALLEST_NORMAL) return fDensityOfLogSides(x, d1, d2, [-Math.log1p(ratio), Math.log(d2) - Math.log(d1) - Math.log(x) - Math.log1p(ratio)]);
+  return (betaDensity(upper, d2 / 2, d1 / 2) * upper) / (x * (1 + ratio));
 }
+
+// A side below the smallest normal double has lost its digits, so the density is taken from the logs of
+// both sides: u^(d1/2) (1 − u)^(d2/2) / (x B(d1/2, d2/2)). No large shapes cancel this far from the mean.
+const fDensityOfLogSides = (x: number, d1: number, d2: number, [logLower, logUpper]: [number, number]): number =>
+  Math.exp((d1 / 2) * logLower + (d2 / 2) * logUpper - Math.log(x) - logBeta(d1 / 2, d2 / 2));
 
 export const fQuantile = (p: number, d1: number, d2: number): number => (p === 0 ? 0 : invertIncreasing((x) => fCdf(x, d1, d2), p, 0, 2));
 export const fUpperQuantile = (q: number, d1: number, d2: number): number => (q === 1 ? 0 : invertDecreasing((x) => fUpper(x, d1, d2), q, 0, 2));
