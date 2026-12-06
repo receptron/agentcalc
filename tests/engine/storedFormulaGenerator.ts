@@ -27,7 +27,7 @@ const NUMBER_SPELLINGS: readonly (readonly string[])[] = [
 const number = (random: Random): string => pick(random, pick(random, NUMBER_SPELLINGS));
 const cellReference = (random: Random): string => anyCase(random, pick(random, ["a1", "$b$2", "c$3", "$a2", "b1:c2", "a:a", "a:b"]));
 const sheetReference = (random: Random): string =>
-  `${pick(random, [anyCase(random, "sheet2"), anyCase(random, "sheet1"), "'My Sheet'", "'my sheet'"])}!${cellReference(random)}`;
+  `${pick(random, ["", `${anyCase(random, "sheet1")}:`, "'My Sheet':"])}${pick(random, [anyCase(random, "sheet2"), anyCase(random, "sheet1"), "'My Sheet'", "'my sheet'"])}!${cellReference(random)}`;
 const STRINGS = ['"abc"', '"Sum(a1)"', '"1.50 , x"', '"true"', '"#n/a"', '""', '"q""x"'];
 
 const leaf = (random: Random): string =>

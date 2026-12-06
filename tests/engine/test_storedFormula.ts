@@ -28,6 +28,8 @@ describe("storedFormula: the rules", () => {
     ["=IFERROR(a2:c3 b2:d4,0)", "=IFERROR(A2:C3 B2:D4,0)"],
     ["=sheet2!a1", "=Sheet2!A1"],
     ["=sum(SHEET1:sheet2!a2)", "=SUM(Sheet1:Sheet2!A2)"],
+    ["=sHEET1:'My Sheet'!a1", "=Sheet1:'My Sheet'!A1"],
+    ["='my sheet':sheet2!a1", "='my sheet':Sheet2!A1"],
     ["=iserror(#div/0!)", "=ISERROR(#DIV/0!)"],
     ["=true", "=TRUE"],
     ["=IFERROR(FOO(1)+fOo(2),0)", "=IFERROR(FOO(1)+FOO(2),0)"],

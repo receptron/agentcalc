@@ -23,9 +23,11 @@ const LOGICAL = /^(?:TRUE|FALSE)$/i;
 
 const isWordAt = (tokens: readonly FormulaToken[], at: number): boolean => tokens[at]?.kind === "word";
 
-/** Whether the word at `at` names a sheet: before `!`, or opening a sheet span (`Sheet1:Sheet2!`). */
+const isSheetEndAt = (tokens: readonly FormulaToken[], at: number): boolean => isWordAt(tokens, at) || tokens[at]?.kind === "sheet";
+
+/** Whether the word at `at` names a sheet: before `!`, or opening a sheet span (`Sheet1:Sheet2!`, `Sheet1:'My Sheet'!`). */
 const isSheetAt = (tokens: readonly FormulaToken[], at: number): boolean =>
-  isOther(tokens[at + 1], "!") || (isOther(tokens[at + 1], ":") && isWordAt(tokens, at + 2) && isOther(tokens[at + 3], "!"));
+  isOther(tokens[at + 1], "!") || (isOther(tokens[at + 1], ":") && isSheetEndAt(tokens, at + 2) && isOther(tokens[at + 3], "!"));
 
 /** Whether the token at `at` is a column standing alone as one end of a column range. */
 const isColumnAt = (tokens: readonly FormulaToken[], at: number): boolean =>
