@@ -7,6 +7,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { unionPieces } from "../referenceAreas";
 import { isSpreadsheetError, isSpreadsheetErrorValue, NA_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { storedFormula } from "../storedFormula";
 import type { FormulaValue } from "../types";
 import { caughtValue } from "./information";
 import { namedReference } from "./reference-calls";
@@ -48,9 +49,14 @@ function formulaOf(arg: string, context: FunctionContext): string | null | Sprea
 /** Microsoft documents FORMULATEXT as #N/A for a formula longer than this, its `=` counted. */
 const MAX_FORMULA_TEXT_LENGTH = 8192;
 
+const isKnownFunction = (name: string): boolean => functionRegistry.hasFunction(name);
+
+/** FORMULATEXT: the formula as Excel stores it (`=sum(1,2)` answers `=SUM(1,2)`), #N/A for none or one too long. */
 const formulaTextHandler: FunctionHandler = (args, context) => {
   const formula = formulaOf(requiredArg(context, args, 0), context);
-  return formula === null || (typeof formula === "string" && formula.length > MAX_FORMULA_TEXT_LENGTH) ? NA_ERROR : formula;
+  if (typeof formula !== "string") return formula ?? NA_ERROR;
+  const stored = storedFormula(formula, { isKnownFunction, sheetNames: sheetNamesOf(context) });
+  return stored.length > MAX_FORMULA_TEXT_LENGTH ? NA_ERROR : stored;
 };
 
 const isFormulaHandler: FunctionHandler = (args, context) => {

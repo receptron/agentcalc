@@ -1,0 +1,267 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365), and tests/oracle/external/ironcalc/golden (the values Excel saved in IronCalc's xlsx test workbooks). Every recorded complex-number case the engine answered otherwise before and now matches: a blank cell given to IMSUM/IMPRODUCT read as 0, the parts of complex text read as VALUE reads text, IMSUB/IMDIV given both suffixes #NUM!, an IMPRODUCT that overflows #VALUE!, and a union given to IMSUM/IMPRODUCT #VALUE!. A case recorded alike in more than one target is kept once, under the first; the `1/2+i` case is left out, since a date without its year falls in the current one.",
+  "cases": [
+    {
+      "id": "C8",
+      "file": "calc_tests__ENGINEERING__COMPLEXs__Sheet2.golden.json",
+      "target": "ironcalc",
+      "formula": "=IMPRODUCT(A8,B8)",
+      "cell": "C8",
+      "setup": {},
+      "expect": "0"
+    },
+    {
+      "id": "C10",
+      "file": "calc_tests__ENGINEERING__COMPLEXs__Sheet2.golden.json",
+      "target": "ironcalc",
+      "formula": "=IMPRODUCT(A10,B10)",
+      "cell": "C10",
+      "setup": {
+        "A10": 7.0
+      },
+      "expect": "0"
+    },
+    {
+      "id": "improduct_arg1_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMPRODUCT(B2,\"1+i\",\"1+i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0"
+    },
+    {
+      "id": "improduct_arg2_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMPRODUCT(\"1+i\",B2,\"1+i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0"
+    },
+    {
+      "id": "improduct_arg3_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMPRODUCT(\"1+i\",\"1+i\",B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0"
+    },
+    {
+      "id": "im_rules_space_leading",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMABS(\" 3+4i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "im_rules_space_around_sign",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMABS(\"3 + 4i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "im_rules_space_before_suffix",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMSQRT(\"3+4 i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "2+i"
+    },
+    {
+      "id": "im_rules_percent_part",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMABS(\"3%+4i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4.000112498418013
+    },
+    {
+      "id": "im_rules_double_sign_negative",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMCONJUGATE(\"3+-4i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "3+4i"
+    },
+    {
+      "id": "im_rules_double_sign_positive",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMCONJUGATE(\"3--4i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "3-4i"
+    },
+    {
+      "id": "im_rules_part_out_of_range",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMABS(\"1E+308+1E+308i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_part_subnormal",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMREAL(\"1e-320i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_sub_suffix_mismatch",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMSUB(\"1+i\",\"1+j\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_div_suffix_mismatch",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMDIV(\"1+i\",\"1-j\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_product_overflow",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMPRODUCT(\"1E+200+1E+200i\",\"1E+200+1E+200i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "improduct_range_blank_cell",
+      "file": "complex.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IMPRODUCT(A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "1+i",
+        "A3": "2+i"
+      },
+      "expect": "0"
+    },
+    {
+      "id": "ua_imsum_two_areas_alone",
+      "file": "union_args.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSUM((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_imsum_two_areas_beside",
+      "file": "union_args.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSUM(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_imsum_same_area_alone",
+      "file": "union_args.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSUM((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_imsum_same_area_beside",
+      "file": "union_args.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSUM(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_improduct_two_areas_alone",
+      "file": "union_args.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMPRODUCT((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_improduct_two_areas_beside",
+      "file": "union_args.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMPRODUCT(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_improduct_same_area_alone",
+      "file": "union_args.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMPRODUCT((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_improduct_same_area_beside",
+      "file": "union_args.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMPRODUCT(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0
+      },
+      "expect": "#VALUE!"
+    }
+  ]
+}

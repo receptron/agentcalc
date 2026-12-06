@@ -5,13 +5,13 @@
  * for it — so text, an error and a table come back exactly as they were, with nothing re-read.
  */
 
-import { stripOuterParens } from "../condition";
 import { FUNCTION_NAME_SOURCE } from "../functionName";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
 import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
 import { HELD_VALUE, isValidName, OMITTED_ARGUMENT } from "../boundNames";
+import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -115,7 +115,7 @@ const letHandler: FunctionHandler = (args, context) => {
 };
 
 // A LAMBDA that is not called has no value to show (Excel's #CALC!). A parameter that is not a valid name is #NAME?.
-const lambdaHandler: FunctionHandler = (args) => (args.slice(0, -1).every((param) => isValidName(param.trim())) ? CALC_ERROR : NAME_ERROR);
+const lambdaHandler: FunctionHandler = (args) => (args.slice(0, -1).every(isValidParameter) ? CALC_ERROR : NAME_ERROR);
 
 /** An array argument whose elements a LAMBDA is given: each element's text, by row and column. */
 interface ElementSource {
@@ -181,16 +181,16 @@ function functionName(text: string): string | null {
 function functionArgument(arg: string, parameterCount: number, context: FunctionContext): Callee | SpreadsheetError {
   if (hasInvalidParameter(arg)) return NAME_ERROR;
   const lambda = parseLambda(arg);
-  if (lambda) return lambda.params.length === parameterCount ? (texts) => callFor(lambda, texts, context) : VALUE_ERROR;
+  if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => callFor(lambda, texts, context) : VALUE_ERROR;
   const name = functionName(arg);
   const definition = name === null ? undefined : functionRegistry.get(name);
   if (name === null || !definition || !takesArgumentCount(definition, parameterCount)) return VALUE_ERROR;
   return (texts) => normalizedValue(valueOf(`${name}(${texts.join(",")})`, context));
 }
 
-/** The LAMBDA's body over these argument texts, evaluated. */
+/** The LAMBDA's body over these argument texts, evaluated; an optional parameter they leave out is omitted. */
 function callFor(lambda: Lambda, argumentTexts: string[], context: FunctionContext): FormulaValue {
-  const bindings = lambda.params.map((name, index): Binding => ({ name, text: argumentTexts[index] ?? "" }));
+  const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: argumentTexts[index] ?? `(${OMITTED_ARGUMENT})` }));
   return normalizedValue(valueOf(substituteNames(lambda.body, bindings), context));
 }
 
@@ -298,13 +298,10 @@ const makeArrayHandler: FunctionHandler = (args, context) => {
   return Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_cell, col) => singleCell(callee([String(row + 1), String(col + 1)]))));
 };
 
-/** Whether `text` is an omitted parameter, however many brackets its binding put around it. */
-const isOmittedText = (text: string): boolean => stripOuterParens(text).toUpperCase() === OMITTED_ARGUMENT;
-
 // ISOMITTED(value): whether a LAMBDA parameter was written empty in its call.
 const isOmittedHandler: FunctionHandler = (args) => isOmittedText(args[0] ?? "");
 
-// An omitted parameter used as a value reads as an empty argument does: 0.
+// An omitted parameter used as a value reads as an empty argument does: 0. The information functions read it as blank.
 const omittedValueHandler: FunctionHandler = () => 0;
 
 const LET_LAMBDA_FUNCTIONS = [
@@ -322,7 +319,7 @@ const LET_LAMBDA_FUNCTIONS = [
     minArgs: 1,
     maxArgs: 254,
     description:
-      "A calculation over named parameters, LAMBDA(param1, …, calculation), called with arguments (LAMBDA(x, x*2)(3)) or given to MAP, BYROW, BYCOL or REDUCE",
+      "A calculation over named parameters, LAMBDA(param1, [optional], …, calculation), called with arguments (LAMBDA(x, x*2)(3)) or given to MAP, BYROW, BYCOL or REDUCE",
     examples: ["LAMBDA(x, x * 2)(3)", "MAP(A2:A9, LAMBDA(x, x * 2))"],
   },
   {
@@ -371,8 +368,9 @@ const LET_LAMBDA_FUNCTIONS = [
     handler: isOmittedHandler,
     minArgs: 1,
     maxArgs: 1,
-    description: "TRUE when a LAMBDA parameter was left out of its call by writing its argument empty (f(1,)), FALSE otherwise",
-    examples: ["LAMBDA(a, b, IF(ISOMITTED(b), a, a + b))(1, )"],
+    description:
+      "TRUE when a LAMBDA parameter was left out of its call: its argument written empty (f(1,)), or an optional [parameter] not given; FALSE otherwise",
+    examples: ["LAMBDA(a, b, IF(ISOMITTED(b), a, a + b))(1, )", "LAMBDA(a, [b], IF(ISOMITTED(b), a, a + b))(1)"],
   },
   {
     name: "REDUCE",

@@ -8,6 +8,7 @@ import { isCellArray } from "../cellArray";
 import { parseArrayConstant } from "../arrayExpression";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { dayFirst } from "../numericCoercion";
+import { isOmittedText } from "../lambdaParameters";
 import { NA_ERROR, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import {
@@ -42,7 +43,8 @@ export const caughtValue = (arg: string, context: FunctionContext): FormulaValue
 /** The one argument, read without letting an error in it become the answer. */
 function inspectedArg(args: string[], context: FunctionContext): InspectedValue {
   const arg = requiredArg(context, args, 0).trim();
-  if (context.isBlankReference?.(arg) === true) return { kind: "blank" };
+  // A LAMBDA parameter left out of its call is blank, as Excel's ISBLANK reads it.
+  if (isOmittedText(arg) || context.isBlankReference?.(arg) === true) return { kind: "blank" };
   const value = caughtValue(arg, context);
   if (!isCellArray(value)) return { kind: "value", value };
   const [only] = value.length === 1 && value[0]?.length === 1 ? value[0] : [];
