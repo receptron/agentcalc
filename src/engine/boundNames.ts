@@ -1,9 +1,12 @@
 /** Which names a LET or a LAMBDA's parameters may bind. */
 
+import { isOnExcelGrid } from "./excelGrid";
+
 const NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 const CELL_LIKE = /^[A-Za-z]{1,3}\d+$/;
-// R1C1 notation: R and C alone, and with a row or column number (RC, R1, C1, R1C, RC1, R1C1).
-const R1C1_LIKE = /^(?:R\d*)?(?:C\d*)?$/i;
+// R1C1 notation with a row or column number, or both letters: RC, R1, C1, R1C, RC1, R1C1. A lone R or C is
+// no reference in A1 notation, and Excel binds it (`LAMBDA(r, c, r*c)`).
+const R1C1_REFERENCE = /^(?:RC|R\d+C?|R?C\d+|R\d+C\d+)$/i;
 const LOGICAL = /^(?:true|false)$/i;
 
 /** The calls the engine writes for a bound name: a value held for it, and a LAMBDA parameter left out. */
@@ -13,7 +16,10 @@ export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
 export const CALLED_VALUE = "LAMBDA.CALLED";
 export const ENGINE_NAMES: ReadonlySet<string> = new Set([HELD_VALUE, OMITTED_ARGUMENT.replace("()", ""), CALLED_VALUE]);
 
+/** Whether `name` is a cell reference: A1 notation on Excel's grid (past it, `XYZ1` is a name), or R1C1 notation. */
+export const isCellReferenceName = (name: string): boolean => (CELL_LIKE.test(name) && isOnExcelGrid(name)) || R1C1_REFERENCE.test(name);
+
 /** Whether `name` may be bound: letters, digits, `_` and `.`, starting with a letter or `_`, and not a cell
- *  reference in A1 or R1C1 notation, a logical value, or a call the engine writes. */
+ *  reference, a logical value, or a call the engine writes. */
 export const isValidName = (name: string): boolean =>
-  NAME.test(name) && !CELL_LIKE.test(name) && !R1C1_LIKE.test(name) && !LOGICAL.test(name) && !ENGINE_NAMES.has(name.toUpperCase());
+  NAME.test(name) && !isCellReferenceName(name) && !LOGICAL.test(name) && !ENGINE_NAMES.has(name.toUpperCase());

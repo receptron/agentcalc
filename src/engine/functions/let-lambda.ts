@@ -10,7 +10,7 @@ import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
 import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
-import { CALLED_VALUE, HELD_VALUE, isValidName, OMITTED_ARGUMENT } from "../boundNames";
+import { CALLED_VALUE, HELD_VALUE, isCellReferenceName, isValidName, OMITTED_ARGUMENT } from "../boundNames";
 import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
@@ -117,8 +117,10 @@ const letHandler: FunctionHandler = (args, context) => {
   });
 };
 
-// A LAMBDA that is not called has no value to show (Excel's #CALC!). A parameter that is not a valid name is #NAME?.
-const lambdaHandler: FunctionHandler = (args) => (args.slice(0, -1).every(isValidParameter) ? CALC_ERROR : NAME_ERROR);
+// A LAMBDA that is not called has no value to show (Excel's #CALC!), even with a parameter written as a cell
+// reference, as Excel's recordings show (`=LAMBDA(B1,x)`). Any other parameter that is not a valid name is #NAME?.
+const isUncalledParameter = (written: string): boolean => isValidParameter(written) || isCellReferenceName(written.trim());
+const lambdaHandler: FunctionHandler = (args) => (args.slice(0, -1).every(isUncalledParameter) ? CALC_ERROR : NAME_ERROR);
 
 /** An array argument whose elements a LAMBDA is given: each element's text, by row and column. */
 interface ElementSource {

@@ -91,7 +91,7 @@ export function writtenLambda(text: string): WrittenLambda | null {
   return body !== undefined && body !== "" ? { params: parts.slice(0, -1), body } : null;
 }
 
-/** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(r, r)`). */
+/** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(rc, rc)`). */
 export const hasInvalidParameter = (text: string): boolean => !(writtenLambda(text)?.params.every(isValidParameter) ?? true);
 
 const isParameter = (parameter: Parameter | null): parameter is Parameter => parameter !== null;
@@ -119,6 +119,9 @@ const givenArguments = (lambda: Lambda, argumentTexts: string[]): string[] =>
 // A LAMBDA called with more arguments than it has parameters, or fewer with a required one left out, is
 // #VALUE! where the call is written, so IFERROR around it still answers, as in Excel.
 const WRONG_ARGUMENT_COUNT = "#VALUE!";
+// A LAMBDA called with a parameter that is not a valid name is #NAME? where the call is written. Left uncalled it
+// is #CALC!, as Excel records for `=LAMBDA(B1,x)`, so the call cannot fall through to the LAMBDA's own answer.
+const INVALID_PARAMETER = "#NAME?";
 
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
  *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
@@ -273,9 +276,10 @@ function inlinedFrom(text: string, from: number): string {
   if (start === -1) return text;
   const open = text.indexOf("(", start);
   const close = endOfBracket(text, open);
-  const lambda = parseLambda(text.slice(start, close));
-  if (text[close] !== "(" || !lambda) return inlinedFrom(text, open + 1);
+  const written = text.slice(start, close);
+  const lambda = parseLambda(written);
+  if (text[close] !== "(" || writtenLambda(written) === null) return inlinedFrom(text, open + 1);
   const end = endOfBracket(text, close);
-  const inlined = inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1)));
-  return inlinedFrom(text.slice(0, start) + (inlined ?? WRONG_ARGUMENT_COUNT) + text.slice(end), start);
+  const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? WRONG_ARGUMENT_COUNT) : INVALID_PARAMETER;
+  return inlinedFrom(text.slice(0, start) + inlined + text.slice(end), start);
 }

@@ -56,9 +56,9 @@ describe("writing a name into a formula", () => {
     );
   });
 
-  it("accepts names Excel accepts, and refuses cell-like names, logical values, R and C", () => {
-    ["x", "rate", "_tmp", "total.2", "Row"].forEach((name) => assert.equal(isValidName(name), true, name));
-    ["A1", "xfd1", "TRUE", "false", "r", "C", "1x", "a b", ""].forEach((name) => assert.equal(isValidName(name), false, name));
+  it("accepts names Excel accepts, and refuses cell references, logical values and malformed names", () => {
+    ["x", "rate", "_tmp", "total.2", "Row", "r", "C"].forEach((name) => assert.equal(isValidName(name), true, name));
+    ["A1", "xfd1", "RC", "TRUE", "false", "1x", "a b", ""].forEach((name) => assert.equal(isValidName(name), false, name));
   });
 
   it("splits arguments on their top-level commas only", () => {
