@@ -147,7 +147,7 @@ const confidenceNorm = (values: number[]): Result => {
   return "size" in checked ? (normalUpperQuantile(checked.alpha / 2) * checked.sd) / Math.sqrt(checked.size) : checked;
 };
 
-const confidenceT = (values: number[]): Result => {
+export const confidenceT = (values: number[]): Result => {
   const checked = confidenceArguments(values);
   if (!("size" in checked)) return checked;
   if (checked.size === 1) return DIV_ZERO_ERROR;
