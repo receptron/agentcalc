@@ -91,7 +91,7 @@ export function combinations(n: number, k: number): number | SpreadsheetError {
  *  with k > 0 is #NUM! there, as k passes n+k−1. */
 export function combinationsWithRepetition(n: number, k: number): number | SpreadsheetError {
   const [whole, chosen] = [wholePart(n), wholePart(k)];
-  if (!isCountable(whole) || chosen < 0) return NUM_ERROR;
+  if (!isCountable(whole) || !(chosen >= 0)) return NUM_ERROR;
   // COMBIN(n−1, 0) is 1 for every n, n = 0 included, where chooseArgs would refuse −1.
   return chosen === 0 ? 1 : combinations(whole + chosen - 1, chosen);
 }

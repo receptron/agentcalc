@@ -28,10 +28,10 @@ export function gammaOf(x: number): Result {
 }
 
 /** PERMUTATIONA: number^chosen, both truncated, exact before one rounding (0^k is 0); #NUM! for a
- *  number Excel does not count or a negative chosen. */
+ *  number Excel does not count or a chosen that is negative or not finite. */
 export function permutationsWithRepetition(number: number, chosen: number): Result {
   const [n, k] = [Math.trunc(number), Math.trunc(chosen)];
-  return !isCountable(n) || k < 0 ? NUM_ERROR : exactPower(n, k);
+  return !isCountable(n) || !Number.isFinite(k) || k < 0 ? NUM_ERROR : exactPower(n, k);
 }
 
 /** BINOM.DIST.RANGE: the probability of `low` to `high` successes in `trials` (all truncated);

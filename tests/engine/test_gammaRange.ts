@@ -42,6 +42,9 @@ describe("PERMUTATIONA", () => {
     assert.equal(String(permutationsWithRepetition(-1, 2)), "#NUM!");
     assert.equal(permutationsWithRepetition(0, 3), 0);
     assert.equal(String(permutationsWithRepetition(2147483647, 1)), "#NUM!");
+    [Number.NaN, Number.POSITIVE_INFINITY].forEach((chosen) => assert.equal(String(permutationsWithRepetition(2, chosen)), "#NUM!"));
+    [0, 1].forEach((number) => assert.equal(String(permutationsWithRepetition(number, Number.NaN)), "#NUM!"));
+    assert.equal(String(permutationsWithRepetition(1, Number.POSITIVE_INFINITY)), "#NUM!");
   });
 
   it("is the exact power rounded once", () => {
