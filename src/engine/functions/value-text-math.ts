@@ -32,10 +32,18 @@ const CONCISE_SEPARATOR = ", ";
 const COLUMN_SEPARATOR = ",";
 const ROW_SEPARATOR = ";";
 
-/** A table as text: concise, every element joined by `, `; strict, as an array constant `{a,b;c,d}`. */
-export function arrayText(rows: readonly (readonly CellValue[])[], format: ValueTextFormat): string {
+/** Where a table's blank cells are: their places in reading order (row by row). */
+export type BlankPlaces = ReadonlySet<number>;
+
+const NO_BLANKS: BlankPlaces = new Set();
+
+/** A table as text: concise, every element joined by `, `; strict, as an array constant `{a,b;c,d}`,
+ *  where a blank cell is written as nothing (Excel: `{"alpha";;"gamma"}`) and empty text as `""`. */
+export function arrayText(rows: readonly (readonly CellValue[])[], format: ValueTextFormat, blanks: BlankPlaces = NO_BLANKS): string {
   if (format === "concise") return rows.flatMap((row) => row.map((value) => valueText(value, format))).join(CONCISE_SEPARATOR);
-  const body = rows.map((row) => row.map((value) => valueText(value, format)).join(COLUMN_SEPARATOR)).join(ROW_SEPARATOR);
+  const width = rows[0]?.length ?? 0;
+  const strictText = (value: CellValue, place: number): string => (blanks.has(place) ? "" : valueText(value, format));
+  const body = rows.map((row, rowIndex) => row.map((value, column) => strictText(value, rowIndex * width + column)).join(COLUMN_SEPARATOR)).join(ROW_SEPARATOR);
   return `{${body}}`;
 }
 
