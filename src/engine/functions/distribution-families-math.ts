@@ -76,7 +76,9 @@ export function fUpper(x: number, d1: number, d2: number): number {
 export function fDensity(x: number, d1: number, d2: number): number {
   if (x === 0) return d1 === 2 ? 1 : d1 < 2 ? Infinity : 0;
   const total = d1 * x + d2;
-  return (betaDensity((d1 * x) / total, d1 / 2, d2 / 2) * d1 * d2) / (total * total);
+  // The smaller side is passed, as the mirrored beta: the larger would round to 1 and lose the other.
+  const density = d1 * x > d2 ? betaDensity(d2 / total, d2 / 2, d1 / 2) : betaDensity((d1 * x) / total, d1 / 2, d2 / 2);
+  return density * (d1 / total) * (d2 / total);
 }
 
 export const fQuantile = (p: number, d1: number, d2: number): number => (p === 0 ? 0 : invertIncreasing((x) => fCdf(x, d1, d2), p, 0, 2));

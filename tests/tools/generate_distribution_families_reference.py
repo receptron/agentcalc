@@ -146,6 +146,11 @@ for d1, d2 in [(1, 10**7), (2, 10**8), (5, 10**10)]:
     for x in ["0.1", "0.83857431", "3"]:
         add(f"=F.DIST({x},{d1},{d2},FALSE)", f_pdf(mpf(x), d1, d2))
 
+# A huge x, where d1·x / (d1·x + d2) rounds to 1.
+for d1, d2 in [(1, 1), (3, 30), (2, 1)]:
+    for x in ["1E20", "1E100"]:
+        add(f"=F.DIST({x},{d1},{d2},FALSE)", f_pdf(mpf(x), d1, d2))
+
 for a, b in [("0.5", "1"), ("1", "2"), ("2.5", "0.5"), ("9", "2"), ("40", "3")]:
     for x in ["0.01", "0.7", "3", "18", "150"]:
         add(f"=GAMMA.DIST({x},{a},{b},TRUE)", gamma_cdf(mpf(x), mpf(a), mpf(b)))
