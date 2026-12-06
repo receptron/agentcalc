@@ -36,6 +36,12 @@ const RUNAWAY = [
   ["^(\\u{1D49C}|\\u{1D49C}\\u{1D49C}", ")+$"],
   ["^(\\p{Script=Greek}+", ")+$"],
   ["^a?a?a?a?", "a?a?a?a?$"],
+  ["^(?:(?:\\d?|,?)a", ")+$"],
+  ["^(?:(?:|)a", ")+$"],
+  ["^(?:(?:a|)a", ")+$"],
+  ["^(?:(?:(?=a)|(?=\\w))a", ")+$"],
+  ["^(?:[ab](?:\\s?|b)", ")*$"],
+  ["^[ab]*(?:(?:a{2}|\\d*)(?:[ab])", ")*$"],
 ].map((pieces) => pieces.join(""));
 const SETTLED = [
   "^\\d{3}-\\d{4}$",
@@ -61,6 +67,8 @@ const SETTLED = [
   "(a+)\\1",
   ".*a.*a.*a",
   "^\\d{1,2}[-/]?\\d{1,2}[-/]?\\d{2,4}$",
+  "^(?:(?:\\d?|,?)?a)+$",
+  "^(?:(?:a|)b)+$",
 ];
 
 describe("backtracksWithoutEnd", () => {
@@ -122,26 +130,35 @@ const TEXTS = UNITS.flatMap((unit) => {
   return [`${run}!`, `!${run}`];
 });
 
+// Seeds that once let a backtracking pattern through, kept so they are checked on every run.
+const PINNED_SEEDS = [602076];
+
+/** Runs every generated pattern the guard lets through against the backtracking texts. */
+function checkGeneratedPatterns(seed: number): void {
+  const random = seededRandom(seed);
+  const item = (depth: number): string => {
+    if (depth === 0 || random() >= GROUP_CHANCE) return `${pick(random, ATOMS)}${pick(random, QUANTIFIERS)}`;
+    const alternative = random() < ALTERNATIVE_CHANCE ? `|${sequence(depth - 1)}` : "";
+    return `(?:${sequence(depth - 1)}${alternative})${pick(random, QUANTIFIERS)}`;
+  };
+  const sequence = (depth: number): string => Array.from({ length: 1 + Math.floor(random() * MAX_ITEMS) }, () => item(depth)).join("");
+  Array.from({ length: PATTERNS }, () => `^${sequence(NESTING)}$`)
+    .filter((pattern) => !backtracksWithoutEnd(pattern, "gu"))
+    .forEach((pattern) => TEXTS.forEach((text) => assertQuick(seed, pattern, text)));
+}
+
+function assertQuick(seed: number, pattern: string, text: string): void {
+  const compiled = new RegExp(pattern, "gu");
+  const started_ms = Date.now();
+  [...text.matchAll(compiled)].forEach(() => undefined);
+  const rerun = `RUNAWAY_SEED=${seed} yarn tsx --test tests/engine/test_regexRunaway.ts`;
+  assert.ok(Date.now() - started_ms < QUICK_MS, `seed ${seed}: ${pattern} on ${JSON.stringify(text)} (rerun: ${rerun})`);
+}
+
 const baseSeed = Number(process.env.RUNAWAY_SEED ?? Date.now() % 1_000_000);
 
 describe(`a pattern let through finishes quickly (seed ${baseSeed})`, () => {
-  it("for generated patterns against texts built to make them backtrack", () => {
-    const random = seededRandom(baseSeed);
-    const item = (depth: number): string => {
-      if (depth === 0 || random() >= GROUP_CHANCE) return `${pick(random, ATOMS)}${pick(random, QUANTIFIERS)}`;
-      const alternative = random() < ALTERNATIVE_CHANCE ? `|${sequence(depth - 1)}` : "";
-      return `(?:${sequence(depth - 1)}${alternative})${pick(random, QUANTIFIERS)}`;
-    };
-    const sequence = (depth: number): string => Array.from({ length: 1 + Math.floor(random() * MAX_ITEMS) }, () => item(depth)).join("");
-    Array.from({ length: PATTERNS }, () => `^${sequence(NESTING)}$`)
-      .filter((pattern) => !backtracksWithoutEnd(pattern, "gu"))
-      .forEach((pattern) => {
-        const compiled = new RegExp(pattern, "gu");
-        TEXTS.forEach((text) => {
-          const started_ms = Date.now();
-          [...text.matchAll(compiled)].forEach(() => undefined);
-          assert.ok(Date.now() - started_ms < QUICK_MS, `seed ${baseSeed}: ${pattern} on ${JSON.stringify(text)}`);
-        });
-      });
-  });
+  it("for generated patterns against texts built to make them backtrack", () => checkGeneratedPatterns(baseSeed));
+
+  it("for the patterns of seeds that once let a backtracking one through", () => PINNED_SEEDS.forEach(checkGeneratedPatterns));
 });
