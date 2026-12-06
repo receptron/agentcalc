@@ -5,6 +5,9 @@
 
 const folded = (name: string): string => name.toLowerCase();
 
+/** A sheet name as written in a formula, read as the workbook names it: a quoted name without its quotes, a doubled quote as one. */
+export const unquotedSheetName = (written: string): string => (written.startsWith("'") ? written.slice(1, -1).replaceAll("''", "'") : written);
+
 /** Whether two sheet names name the same sheet. */
 export const sameSheetName = (left: string, right: string): boolean => left === right || folded(left) === folded(right);
 

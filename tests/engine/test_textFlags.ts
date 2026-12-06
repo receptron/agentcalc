@@ -1,7 +1,7 @@
 // Text given where a function reads a flag or a count (#309): #VALUE!, as Excel answers, where it was
 // read as a value. A flag reads as IF reads a condition (logicalOf). The generated check: a flag of a
 // number, a logical value or TRUE/FALSE text answers as the logical value it stands for; any other
-// text is #VALUE!. Rerun with TEXTFLAGS_SEED=<seed>.
+// text, a number's text included, is #VALUE!. Rerun with TEXTFLAGS_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -20,12 +20,12 @@ describe("flagOf", () => {
     assert.equal(flagOf("false"), false);
   });
 
-  // The rule IF, AND and NOT already read with (logicalOf): empty text and a number written as text
-  // are logical values too.
-  it("reads empty text and number text as IF does", () => {
+  // The rule IF and NOT read with (logicalOf): empty text is FALSE, as a blank cell reads, and a number
+  // written as text is no logical value, as Excel answers IF("0",1,2).
+  it("reads empty text as IF does, and refuses number text as IF does", () => {
     assert.equal(flagOf(""), false);
-    assert.equal(flagOf("1"), true);
-    assert.equal(flagOf(" 0 "), false);
+    assert.equal(flagOf("1"), VALUE_ERROR);
+    assert.equal(flagOf(" 0 "), VALUE_ERROR);
   });
 
   it("is #VALUE! for other text, and an error for an error", () => {
@@ -77,7 +77,7 @@ const STANDS_FOR: [string, boolean | "error"][] = [
   ['"TRUE"', true],
   ['"false"', false],
   ['"zz"', "error"],
-  ['"0"', false],
+  ['"0"', "error"],
   ['"yes"', "error"],
 ];
 const CALLS = ["NORM.DIST(1,2,1,#)", "POISSON.DIST(2,3,#)", 'TEXTJOIN(",",#,"a","","b")', "FIXED(1234.5,1,#)"];

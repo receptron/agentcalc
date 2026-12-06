@@ -21,10 +21,10 @@ describe("logicalValues", () => {
   });
 
   it("reads the values as before when none is an error", () => {
-    assert.equal(allTrue([1, "TRUE", " 5 "]), true);
+    assert.equal(allTrue([1, "TRUE", 5]), true);
     assert.equal(allTrue([1, 0]), false);
     assert.equal(anyTrue([0, "", "false"]), false);
-    assert.equal(anyTrue([0, "0", 2]), true);
+    assert.equal(anyTrue([0, false, 2]), true);
     assert.equal(negated(""), true);
     assert.equal(negated("false"), true);
   });
