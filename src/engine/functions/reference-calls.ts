@@ -8,7 +8,7 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
-import { closingBracket, resolvedCall, trimmedReference, trimRangeModes } from "../referenceCalls";
+import { closingBracket, resolvedCall, spilledReference, trimmedReference, trimRangeModes } from "../referenceCalls";
 import { referenceNamedBy } from "./chosenArgument";
 import { areaCount, unionPieces } from "../referenceAreas";
 import { stripOuterParens } from "../condition";
@@ -63,6 +63,24 @@ functionRegistry.register({
   maxArgs: 3,
   description: "Returns a range without its empty outer rows and columns: trim_rows and trim_cols 0 none, 1 leading, 2 trailing, 3 both (default)",
   examples: ["TRIMRANGE(A:C)", "SUM(TRIMRANGE(A1:A1000, 2))"],
+  category: "Lookup & Reference",
+});
+
+/** ANCHORARRAY: the cells its anchor's formula answered into, the anchor followed through IF, CHOOSE and LET;
+ *  #VALUE! for an anchor that names no reference. */
+const anchorArrayHandler: FunctionHandler = (args, context) => {
+  const anchor = requiredArg(context, args, 0);
+  return cellsOf(spilledReference(referenceNamedBy(anchor, context) ?? anchor, context), context);
+};
+
+functionRegistry.register({
+  name: "ANCHORARRAY",
+  handler: anchorArrayHandler,
+  spills: true,
+  minArgs: 1,
+  maxArgs: 1,
+  description: "Returns the range a cell's formula spills into; written A1# after the cell",
+  examples: ["SUM(A1#)", "ANCHORARRAY(A1)"],
   category: "Lookup & Reference",
 });
 

@@ -12,6 +12,7 @@ import { dayFirst, holdsNumber, parseNumericString, toScalarNumber } from "./num
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import type { ExactMatchIndex } from "./exactMatchIndex";
+import type { ReadArea } from "./spillProbe";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
@@ -66,6 +67,9 @@ export interface FunctionContext {
   cellFormat?: ((ref: string) => string | null) | undefined;
   /** The workbook's sheets, in order (SHEET, SHEETS). */
   sheetNames?: readonly string[] | undefined;
+  /** The area the formula at a one-cell reference answered into, calculated first: its own cell, or the
+   *  cells its table spilled into; null for a value, a blank, or a table that could not spill (ANCHORARRAY). */
+  spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
 }
 
 export interface CellCoordinates {
