@@ -168,10 +168,19 @@ describe("isSameLookupCell and isSameLookupValue", () => {
     assert.equal(isSameLookupValue("1", true, "characters"), false);
   });
 
-  it("keep texts and numbers as before", () => {
+  it("match texts as the rule compares them, and a number only with the same number", () => {
     assert.equal(isSameLookupValue("abc", "ABC", "characters"), true);
-    assert.equal(isSameLookupValue("10", 10, "characters"), true);
+    assert.equal(isSameLookupValue(10, 10, "characters"), true);
     assert.equal(isSameLookupValue(10, 11, "characters"), false);
+  });
+
+  it("never match a number with a text, even one that reads as it", () => {
+    ["10", " 10 ", "1e1", "10.0"].forEach((text) => {
+      assert.equal(isSameLookupValue(text, 10, "characters"), false, text);
+      assert.equal(isSameLookupValue(10, text, "collation"), false, text);
+    });
+    assert.equal(isSameLookupValue("", 0, "characters"), false);
+    assert.equal(isSameLookupValue(0, "0", "collation"), false);
   });
 });
 
