@@ -10,3 +10,14 @@ export const FUNCTION_NAME_SOURCE = nameSource("A-Z0-9_");
 
 /** The names a custom function may be defined with: letters and digits only, no `_`. */
 export const DEFINABLE_FUNCTION_NAME_SOURCE = nameSource("A-Z0-9");
+
+const NAME_CHARACTER = /[A-Za-z0-9_.]/;
+
+/** Where the name holding `index` of `text` starts: back past every character a name holds. A call
+ *  found at `index` is a call only when it starts there; inside `__pow(` or `_SUM(` it is part of a
+ *  longer name no function has. */
+export function nameStartBefore(text: string, index: number): number {
+  const start = { at: index };
+  while (start.at > 0 && NAME_CHARACTER.test(text[start.at - 1] ?? "")) start.at -= 1;
+  return start.at;
+}
