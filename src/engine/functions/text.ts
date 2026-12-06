@@ -266,7 +266,7 @@ const formatAsText = (value: number, format: string): string | SpreadsheetError 
   if (chosenSectionMixes(value, format)) return VALUE_ERROR;
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
-  return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens) : VALUE_ERROR;
+  return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens, date.numerals) : VALUE_ERROR;
 };
 
 // Text goes through the format's text section, or comes back as it is when there is none.

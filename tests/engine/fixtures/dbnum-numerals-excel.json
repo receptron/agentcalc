@@ -1,0 +1,149 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/<locale>/golden (Mac and Windows Excel 365). Every recorded case the engine answered otherwise before #770 and answers as Excel now, with the locale(s) it was recorded under.",
+  "cases": [
+    {
+      "id": "dbnum_date_fields",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE(2000,10,9)+TIME(1,20,5),\"[DBNum\"&{1;2;3;4}&\"]\"&{\"yy\",\"m\",\"mm\",\"d\",\"dd\",\"h\",\"hh\",\"h:mm:ss\",\"e\",\"ee\",\"b\",\"bb\",\"bbbb\",\"yyyy\"}),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "〇〇|十|十|九|〇九|一|〇一|一:二十:〇五|十二|十二|四三四三|四三四三|二五四三|二〇〇〇|〇〇|壱拾|壱拾|九|〇九|壱|〇壱|壱:弐拾:〇伍|壱拾弐|壱拾弐|四参四参|四参四参|弐伍四参|弐〇〇〇|００|１０|１０|９|０９|１|０１|１:２０:０５|１２|１２|４３４３|４３４３|２５４３|２０００|00|10|10|9|09|1|01|1:20:05|12|12|43|43|2543|2000"
+    },
+    {
+      "id": "dbnum_date_fields_two_digit",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE(2011,11,20)+TIME(23,59,30),\"[DBNum\"&{1;2;3;4}&\"]\"&{\"yy\",\"m\",\"d\",\"h\",\"h:mm:ss\",\"e\",\"b\"}),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "十一|十一|二十|二十三|二十三:五十九:三十|二十三|五四五四|壱拾壱|壱拾壱|弐拾|弐拾参|弐拾参:伍拾九:参拾|弐拾参|伍四伍四|１１|１１|２０|２３|２３:５９:３０|２３|５４５４|11|11|20|23|23:59:30|23|54"
+    },
+    {
+      "id": "dbnum_digits",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(1234567890,\"[DBNum\"&{1,2,3,4}&\"]0\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "一二三四五六七八九〇|壱弐参四伍六七八九〇|１２３４５６７８９０|1234567890"
+    },
+    {
+      "id": "dbnum_elapsed_padded",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(TIME(5,3,7),\"[DBNum\"&{1;2;3;4}&\"]\"&{\"[hh]\",\"[mm]\",\"[ss]\",\"[h]:mm\"}),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "〇五|三百三|一万八千百八十七|五:〇三|〇伍|参百参|壱萬八阡壱百八拾七|伍:〇参|０５|３百３|１万８千百８十７|５:０３|05|303|18187|5:03"
+    },
+    {
+      "id": "dbnum_general_ja_jp",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT({0,10,101,1234.5,-12,1E+12,1234567890123,0.5},\"[DBNum\"&{1;2;3;4}&\"]G/標準\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "〇|十|百一|千二百三十四.五|-十二|一兆|一兆二千三百四十五億六千七百八十九万百二十三|〇.五|〇|壱拾|壱百壱|壱阡弐百参拾四.伍|-壱拾弐|壱兆|壱兆弐阡参百四拾伍億六阡七百八拾九萬壱百弐拾参|〇.伍|０|十|百１|千２百３十４.５|-十２|１兆|１兆２千３百４十５億６千７百８十９万百２十３|０.５|0|10|101|1234.5|-12|1000000000000|1234567890123|0.5"
+    },
+    {
+      "id": "dbnum_general_ko_kr",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT({0,10,101,1234.5,-12,1E+12,1234567890123,0.5},\"[DBNum\"&{1;2;3;4}&\"]G/표준\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "M/표준|M/표준|M/표준|M/표준|#|#|#|M/표준|M/표준|M/표준|M/표준|M/표준|#|#|#|M/표준|M/표준|M/표준|M/표준|M/표준|#|#|#|M/표준|M/표준|M/표준|M/표준|M/표준|#|#|#|M/표준"
+    },
+    {
+      "id": "dbnum_general_zh",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT({0,10,101,1234.5,-12,1E+12,1234567890123,0.5},\"[DBNum\"&{1;2;3;4}&\"]G/通用格式\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "M/通用格式|M/通用格式|M/通用格式|M/通用格式|#|#|#|M/通用格式|M/通用格式|M/通用格式|M/通用格式|M/通用格式|#|#|#|M/通用格式|M/通用格式|M/通用格式|M/通用格式|M/通用格式|#|#|#|M/通用格式|M/通用格式|M/通用格式|M/通用格式|M/通用格式|#|#|#|M/通用格式"
+    },
+    {
+      "id": "dbnum_place_one_filler",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT({11,101,110,1010,10100,90090,100100,1000001,1402560,100000001,100001000,10001000}/86400,\"[DBNum\"&{1;2;3;4}&\"][s]\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "十一|百一|百十|千十|一万百|九万九十|十万百|百万一|百四十万二千五百六十|一億一|一億千|千万千|壱拾壱|壱百壱|壱百壱拾|壱阡壱拾|壱萬壱百|九萬九拾|壱拾萬壱百|壱百萬壱|壱百四拾萬弐阡伍百六拾|壱億壱|壱億壱阡|壱阡萬壱阡|十１|百１|百十|千十|１万百|９万９十|十万百|百万１|百４十万２千５百６十|１億１|１億千|千万千|11|101|110|1010|10100|90090|100100|1000001|1402560|100000001|100001000|10001000"
+    },
+    {
+      "id": "dbnum_place_units",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT({10,100,1000,10000,100000000}/86400,\"[DBNum\"&{1;2;3;4}&\"][s]\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "十|百|千|一万|一億|壱拾|壱百|壱阡|壱萬|壱億|十|百|千|１万|１億|10|100|1000|10000|100000000"
+    },
+    {
+      "id": "text_dbnum1",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(1234, \"[DBNum1]0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "一二三四"
+    },
+    {
+      "id": "text_dbnum1_with_era",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(45383, \"[DBNum1]ggge年m月d日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "令和六年四月一日"
+    },
+    {
+      "id": "text_dbnum2",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(1234, \"[DBNum2]0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "壱弐参四"
+    },
+    {
+      "id": "text_dbnum3",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(1234, \"[DBNum3]0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "１２３４"
+    },
+    {
+      "id": "text_dbnum1_general_1234",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(1234, \"[DBNum1]G/標準\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "千二百三十四"
+    },
+    {
+      "id": "text_dbnum1_general_1234_5678",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(1234.5678, \"[DBNum1]G/標準\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "千二百三十四.五六七八"
+    },
+    {
+      "id": "text_dbnum1_general_1e15",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(1E+15, \"[DBNum1]G/標準\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "千兆"
+    }
+  ]
+}

@@ -2276,6 +2276,46 @@
       "cell": "Z1",
       "setup": {},
       "expect": 1.5
+    },
+    {
+      "id": "fullwidth_comma_long_group",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1，2345\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 12345
+    },
+    {
+      "id": "value_long_group",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1,2345\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 12345
+    },
+    {
+      "id": "value_leading_zero_group_rejected",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"0,123\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "value_double_zero_comma_group",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"00,123\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
     }
   ]
 }
