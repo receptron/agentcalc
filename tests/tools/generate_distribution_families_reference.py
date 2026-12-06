@@ -141,6 +141,11 @@ for d1, d2 in [(1, 1), (2, 5), (6, 4), (10, 30), (50, 3), (100, 200)]:
         add(f"=F.INV({p},{d1},{d2})", bisect(lambda x: f_cdf(x, d1, d2), mpf(p)))
         add(f"=F.INV.RT({p},{d1},{d2})", bisect(lambda x: -f_upper(x, d1, d2), -mpf(p)))
 
+# A huge second degree of freedom, where the density's large logarithms would cancel.
+for d1, d2 in [(1, 10**7), (2, 10**8), (5, 10**10)]:
+    for x in ["0.1", "0.83857431", "3"]:
+        add(f"=F.DIST({x},{d1},{d2},FALSE)", f_pdf(mpf(x), d1, d2))
+
 for a, b in [("0.5", "1"), ("1", "2"), ("2.5", "0.5"), ("9", "2"), ("40", "3")]:
     for x in ["0.01", "0.7", "3", "18", "150"]:
         add(f"=GAMMA.DIST({x},{a},{b},TRUE)", gamma_cdf(mpf(x), mpf(a), mpf(b)))
@@ -154,6 +159,11 @@ for a, b in [("0.5", "0.5"), ("1", "3"), ("2", "5"), ("8", "10"), ("30", "2")]:
         add(f"=BETA.DIST({x},{a},{b},FALSE)", beta_pdf(mpf(x), mpf(a), mpf(b)))
     for p in ["1e-7", "0.25", "0.5", "0.9"]:
         add(f"=BETA.INV({p},{a},{b})", bisect_unit(lambda x: beta_cdf(x, mpf(a), mpf(b)), mpf(p)))
+
+# p near 1, the quantile of the double the formula's text reads as: there 1 − p is ill-conditioned.
+for a, b in [("0.1", "10"), ("2", "5"), ("8", "10")]:
+    for p in [0.999999, 1 - 1e-12, 0.9999999999985646]:
+        add(f"=BETA.INV({p!r},{a},{b})", bisect_unit(lambda x: -beta_cdf(1 - x, mpf(b), mpf(a)), -(1 - mpf(p))))
 
 for m, s in [("0", "1"), ("3.5", "1.2"), ("-1", "0.3")]:
     for x in ["0.05", "1", "4", "60"]:

@@ -211,6 +211,10 @@ describe("argument rules", () => {
 const baseSeed = Number(process.env.FAMILIES_SEED ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 120;
 const BINOMIAL_TIE_TOLERANCE = 1e-12;
+// BETA.INV's generated upper tails run from 1e-2 down through this many decades.
+const [LARGEST_TAIL_DECADE, TAIL_DECADES] = [2, 11];
+const TAIL_TOLERANCE = 1e-8;
+const SMALLEST_HELD_GAP = 1e-5;
 
 describe(`properties over generated parameters (seed ${baseSeed})`, () => {
   it("the left and right tails sum to 1, and each inverse undoes its distribution", () => {
@@ -233,6 +237,24 @@ describe(`properties over generated parameters (seed ${baseSeed})`, () => {
       assert.ok(isClose(Number(chiLeft) + Number(chiRight), 1), label);
       assert.ok(isClose(Number(fLeft) + Number(fRight), 1), label);
       [chiBack, fBack, chiBackRight, fBackRight].forEach((back) => assert.ok(isClose(back, p, 1e-8), `${label}: ${String(back)}`));
+    });
+  });
+
+  it("BETA.INV near p = 1 leaves the upper tail it was asked for, to its own digits", () => {
+    const random = seededRandom(baseSeed + 2);
+    const cases = Array.from({ length: GENERATED_CASES / 4 }, () => {
+      const [alpha, beta] = [pick(random, [0.1, 0.5, 1, 2, 8]), pick(random, [0.5, 1, 3, 10, 40])];
+      const p = 1 - 10 ** -(LARGEST_TAIL_DECADE + Math.floor(random() * TAIL_DECADES)) * (1 + random());
+      const [quantile] = valuesOf([`=BETA.INV(${p},${alpha},${beta})`]);
+      return { alpha, beta, p, gap: 1 - Number(quantile) };
+    });
+    // Past this gap a double no longer holds 1 − x to the tolerance, whatever BETA.INV answers.
+    const representable = cases.filter(({ gap }) => gap >= SMALLEST_HELD_GAP);
+    assert.ok(representable.length > 0, `seed ${baseSeed}: no case was representable`);
+    representable.forEach(({ alpha, beta, p, gap }) => {
+      // The upper tail at the quantile, as the mirrored lower tail: no 1 − (a cumulative near 1) to lose digits.
+      const [tail] = valuesOf([`=BETA.DIST(${gap},${beta},${alpha},TRUE)`]);
+      assert.ok(isClose(tail, 1 - p, TAIL_TOLERANCE), `seed ${baseSeed}: BETA.INV(${p},${alpha},${beta}) leaves ${String(tail)}, not ${1 - p}`);
     });
   });
 

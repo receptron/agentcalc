@@ -75,8 +75,8 @@ export function fUpper(x: number, d1: number, d2: number): number {
 
 export function fDensity(x: number, d1: number, d2: number): number {
   if (x === 0) return d1 === 2 ? 1 : d1 < 2 ? Infinity : 0;
-  const logTotal = Math.log(d1 * x + d2);
-  return Math.exp(0.5 * (d1 * Math.log(d1 * x) + d2 * Math.log(d2) - (d1 + d2) * logTotal) - Math.log(x) - logBeta(d1 / 2, d2 / 2));
+  const total = d1 * x + d2;
+  return (betaDensity((d1 * x) / total, d1 / 2, d2 / 2) * d1 * d2) / (total * total);
 }
 
 export const fQuantile = (p: number, d1: number, d2: number): number => (p === 0 ? 0 : invertIncreasing((x) => fCdf(x, d1, d2), p, 0, 2));
@@ -130,7 +130,15 @@ function largeShapeBetaDensity(x: number, alpha: number, beta: number, lambda: n
   return (root * Math.exp(-f - remainders)) / (x * (1 - x));
 }
 
-export const betaQuantile = (p: number, alpha: number, beta: number): number => (p === 1 ? 1 : invertIncreasing((x) => betaCdf(x, alpha, beta), p, 0, 1));
+const MEDIAN_PROBABILITY = 0.5;
+const betaUpper = (x: number, alpha: number, beta: number): number => regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), beta, alpha);
+
+// Above ½ the upper tail is inverted instead: 1 − p is exact there, and the tail keeps the digits a
+// cumulative near 1 has lost.
+export const betaQuantile = (p: number, alpha: number, beta: number): number => {
+  if (p === 1) return 1;
+  return p > MEDIAN_PROBABILITY ? invertDecreasing((x) => betaUpper(x, alpha, beta), 1 - p, 0, 1) : invertIncreasing((x) => betaCdf(x, alpha, beta), p, 0, 1);
+};
 
 // ---------------------------------------------------------------- lognormal
 
