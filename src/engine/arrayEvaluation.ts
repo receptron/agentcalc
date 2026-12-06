@@ -5,6 +5,7 @@
 
 import type { CellValue, FormulaValue } from "./types";
 import { isCellArray, normalizedValue } from "./cellArray";
+import { answerKeepingOneCell } from "./oneCellTables";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
@@ -20,6 +21,8 @@ import type { EvaluatorContext } from "./evaluatorContext";
 interface OperandTable {
   shape: TableShape;
   elementAt: (row: number, col: number) => string | SpreadsheetError;
+  /** An array in Excel even with one cell: a written constant, or a call answering one (oneCellTables.ts). */
+  isArray?: boolean;
 }
 
 /** A range's element is the reference to its cell (`A1:A3*2` → `A2*2`), so a blank cell, text and
@@ -30,6 +33,15 @@ function rangeTable(range: string): OperandTable {
   const [top, left] = [Math.min(bounds.startRow, bounds.endRow), Math.min(bounds.startCol, bounds.endCol)];
   const shape = { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
   return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}` };
+}
+
+/** A call operand's value; read for its shape too when the whole formula's shape is asked for. */
+function callValue(text: string, context: EvaluatorContext): { value: FormulaValue; isArray: boolean } {
+  if (context.keepsOneCellTable === true && context.evaluateTable) {
+    const value = context.evaluateTable(text);
+    return { value: normalizedValue(value), isArray: isCellArray(value) };
+  }
+  return { value: normalizedValue(context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text)), isArray: false };
 }
 
 /** How an element that is an error stands in its place: as the element's answer, which an operator
@@ -52,10 +64,10 @@ function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, e
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
-    return valueTable(rows, errors);
+    return { ...valueTable(rows, errors), isArray: true };
   }
-  const value = normalizedValue(context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text));
-  return valueTable(isCellArray(value) ? value : [[value]], errors);
+  const { value, isArray } = callValue(text, context);
+  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray };
 }
 
 /** One element of an expression over arrays: the formula with each operand replaced by its element
@@ -109,8 +121,12 @@ export function evaluateCallOverArrays(call: string, operands: ArrayOperand[], c
   if (tables === null) return null;
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
-  return hasRange || !isSingle ? evaluateOverTables(call, operands, tables, context) : null;
+  return hasRange || !isSingle || keepsOneCell(tables, context) ? evaluateOverTables(call, operands, tables, context) : null;
 }
+
+/** Whether a one-cell answer over `tables` stays a table: its shape is asked for and an operand is an array. */
+const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolean =>
+  context.keepsOneCellTable === true && tables.some(({ isArray }) => isArray === true);
 
 function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] | null {
   try {
@@ -132,5 +148,6 @@ function evaluateOverTables(formula: string, operands: ArrayOperand[], tables: O
     );
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
   if (refusesTableAnswer(shape, ranges, () => elementAt(0, 0), context)) return SPILL_ERROR;
-  return normalizedValue(Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col))));
+  const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
+  return answerKeepingOneCell(table, keepsOneCell(tables, context));
 }

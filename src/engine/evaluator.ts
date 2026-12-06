@@ -22,6 +22,7 @@ const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const LEFTOVER_NAME = /[\p{L}_][\p{L}\p{N}_.]*/u;
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
+import { answerKeepingOneCell, answersArray } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
 import { arrayOperands, type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
@@ -491,6 +492,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           countFilledCells: context.countFilledCells,
           evaluateFormula: readAheadFirst(readAhead, context.evaluateFormula),
           evaluateValue: context.evaluateValue,
+          evaluateTable: context.evaluateTable,
           getRangeGrid: context.getRangeGrid,
           valueOnlyRange: context.valueOnlyRange,
           isCellEmpty: context.isCellEmpty,
@@ -510,7 +512,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           drawSparkline: context.drawSparkline,
         }),
       );
-      return func.spills === true || answersChosenArgument(normalizedFuncName) ? normalizedValue(result) : scalarOf(result);
+      if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
+      return answerKeepingOneCell(result, context.keepsOneCellTable === true && answersArray(normalizedFuncName));
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a

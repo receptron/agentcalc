@@ -703,6 +703,7 @@ function openSheet(
     countFilledCells,
     evaluateFormula,
     evaluateValue,
+    evaluateTable,
     getRangeGrid,
     valueOnlyRange,
     preferDDMMYYYY,
@@ -722,6 +723,7 @@ function openSheet(
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
   // the one a table stands for (scalarOf).
   const evaluateValue = (formula: string): FormulaValue => evaluateFormulaFn(formula, evaluationContext());
+  const evaluateTable = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
 
   // The cells holding something a table would have to spill over: written ones, and spilled ones.
   const takenCells = (): CellCoordinates[] => [

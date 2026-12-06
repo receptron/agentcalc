@@ -1,0 +1,56 @@
+/**
+ * When a one-cell answer is a table rather than its value. A cell shows such a table as its value,
+ * so the engine holds it as one (`normalizedValue`), but Excel's TYPE answers 64 for it: only a read
+ * that asks for the shape (`EvaluatorContext.keepsOneCellTable`) keeps it.
+ */
+
+import { isCellArray, normalizedValue } from "./cellArray";
+import type { FormulaValue } from "./types";
+
+// Excel functions whose answer is always an array, never a reference: a one-cell answer is a
+// one-element array. Functions that may answer a reference (INDEX, XLOOKUP, OFFSET, TAKE, ROW, …)
+// and this engine's own functions are left out, so TYPE reads their one-cell answer as its value.
+const ARRAY_ANSWERING_FUNCTIONS = new Set([
+  "BYCOL",
+  "BYROW",
+  "EXPAND",
+  "FILTER",
+  "FREQUENCY",
+  "GROUPBY",
+  "GROWTH",
+  "HSTACK",
+  "LINEST",
+  "LOGEST",
+  "MAKEARRAY",
+  "MAP",
+  "MINVERSE",
+  "MMULT",
+  "MODE.MULT",
+  "MUNIT",
+  "PIVOTBY",
+  "RANDARRAY",
+  "REGEXEXTRACT",
+  "SCAN",
+  "SEQUENCE",
+  "SORT",
+  "SORTBY",
+  "TEXTSPLIT",
+  "TOCOL",
+  "TOROW",
+  "TRANSPOSE",
+  "TREND",
+  "UNIQUE",
+  "VSTACK",
+  "WRAPCOLS",
+  "WRAPROWS",
+]);
+
+/** Whether a table `functionName` answers is an array even with one cell. */
+export const answersArray = (functionName: string): boolean => ARRAY_ANSWERING_FUNCTIONS.has(functionName.toUpperCase());
+
+const isOneCellTable = (value: FormulaValue): boolean => isCellArray(value) && value.length === 1 && value[0]?.length === 1;
+
+/** `value` as the calculator holds it (`normalizedValue`), except that a one-cell table stays a
+ *  table when `keepsOneCell`. */
+export const answerKeepingOneCell = (value: FormulaValue, keepsOneCell: boolean): FormulaValue =>
+  keepsOneCell && isOneCellTable(value) ? value : normalizedValue(value);
