@@ -6,14 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { matchesExcel, RECORDED_CASES } from "./groupByRecorded.ts";
 
-const COLLATION = "Excel groups these texts as one; the engine's text comparison keeps them apart";
-
 const NOT_YET: Record<string, string> = {
-  colfn_groupby_sharp_s: COLLATION,
-  colfn_groupby_hw_voiced: COLLATION,
-  colfn_groupby_kata_hira: COLLATION,
-  colfn_groupby_fw_latin: COLLATION,
-  colfn_groupby_circled_1: COLLATION,
   groupby_correl_two_value_columns: "Excel's grand total CORREL is one unit off in the last place",
 };
 

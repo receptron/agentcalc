@@ -15,6 +15,8 @@ import {
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
 import { approximateMatchIndex, isApproximateMatch, isNearerOnSide, isSameLookupValue } from "./lookup-math";
+import type { LookupTextRule } from "../lookupTextKey";
+import { characterFold } from "../textFold";
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
@@ -68,15 +70,17 @@ const findLastMatchIndex = (values: readonly CellValue[], matches: (value: CellV
 const findMatchIndex = (
   lookupValue: CellValue,
   lookupArray: readonly CellValue[],
-  matchType: number = 1, // 1 = less than (sorted asc), 0 = exact, -1 = greater than (sorted desc)
-  searchMode: number = 1, // 1 = first to last, -1 = last to first (for XLOOKUP)
+  matchType: number, // 1 = less than (sorted asc), 0 = exact, -1 = greater than (sorted desc)
+  searchMode: number, // 1 = first to last, -1 = last to first (for XLOOKUP)
+  rule: LookupTextRule,
 ): number => {
   // Exact match
   if (matchType === 0) {
     // Handle wildcards for strings if it's an exact match request.
     // Loose equality otherwise, for "10" == 10.
     const usesWildcards = typeof lookupValue === "string" && (lookupValue.includes("*") || lookupValue.includes("?"));
-    const isMatch = usesWildcards ? parseCriteria(lookupValue) : (item: CellValue) => isSameLookupValue(item, lookupValue);
+    // Excel reads a wildcard pattern character by character in every lookup, XLOOKUP's too.
+    const isMatch = usesWildcards ? parseCriteria(lookupValue, false, characterFold) : (item: CellValue) => isSameLookupValue(item, lookupValue, rule);
     return searchMode === 1 ? lookupArray.findIndex(isMatch) : findLastMatchIndex(lookupArray, isMatch);
   }
 
@@ -97,8 +101,8 @@ const rangeCells = (context: FunctionContext, range: string): readonly CellValue
 
 /** The position an exact scan of `range` finds, from its index when the range holds stored values
  *  only; undefined to scan (another range, a wildcard text, a logical value, an error). */
-const indexedPosition = (context: FunctionContext, range: string, lookupValue: CellValue, direction: 1 | -1): number | undefined =>
-  context.valueOnlyRange?.(range)?.index().position(lookupValue, direction);
+const indexedPosition = (context: FunctionContext, range: string, lookupValue: CellValue, direction: 1 | -1, rule: LookupTextRule): number | undefined =>
+  context.valueOnlyRange?.(range)?.index().position(lookupValue, direction, rule);
 
 /** One column (`alongRow` false) or one row of a table's reference, as a range text; null for a table a call answers. */
 function lineRange(tableArg: string, { sheetPrefix, startRow, endRow, startCol, endCol }: RangeBounds, alongRow: boolean): string | null {
@@ -110,11 +114,11 @@ function lineRange(tableArg: string, { sheetPrefix, startRow, endRow, startCol, 
 /** VLOOKUP's and HLOOKUP's position in the table's first column or row: from the index for an exact match where it can answer, else by scanning. */
 function tableMatchIndex(context: FunctionContext, tableArg: string, table: LookupTable, lookupValue: CellValue, matchType: number, alongRow: boolean): number {
   const line = matchType === 0 ? lineRange(tableArg, table.bounds, alongRow) : null;
-  const indexed = line === null ? undefined : indexedPosition(context, line, lookupValue, 1);
+  const indexed = line === null ? undefined : indexedPosition(context, line, lookupValue, 1, "characters");
   if (indexed !== undefined) return indexed;
   const { startRow, endRow, startCol, endCol } = table.bounds;
   const values = alongRow ? rowValues(table, startRow, startCol, endCol) : columnValues(table, startCol, startRow, endRow);
-  return findMatchIndex(lookupValue, values, matchType);
+  return findMatchIndex(lookupValue, values, matchType, 1, "characters");
 }
 
 const vlookupHandler: FunctionHandler = (args, context) => {
@@ -166,8 +170,8 @@ const matchHandler: FunctionHandler = (args, context) => {
 
   // Raw, not numeric-only: MATCH answers with a POSITION, so a dropped text
   // cell renumbers everything after it and returns a different row (#2765).
-  const indexed = matchType === 0 ? indexedPosition(context, lookupArrayRange, lookupValue, 1) : undefined;
-  const index = indexed ?? findMatchIndex(lookupValue, rangeCells(context, lookupArrayRange), matchType);
+  const indexed = matchType === 0 ? indexedPosition(context, lookupArrayRange, lookupValue, 1, "characters") : undefined;
+  const index = indexed ?? findMatchIndex(lookupValue, rangeCells(context, lookupArrayRange), matchType, 1, "characters");
 
   return index === -1 ? NA_ERROR : index + 1; // 1-based index
 };
@@ -220,7 +224,7 @@ const XMATCH_SEARCHES = new Set([-2, -1, 1, 2]);
 /** XLOOKUP's and XMATCH's position from the index, for an exact match (mode 0, or 2 with no
  *  wildcard) in either search direction; undefined to scan. */
 const indexedXlookup = (context: FunctionContext, range: string, lookupValue: CellValue, matchMode: number, searchMode: number): number | undefined =>
-  matchMode === 0 || matchMode === 2 ? indexedPosition(context, range, lookupValue, searchMode === -1 ? -1 : 1) : undefined;
+  matchMode === 0 || matchMode === 2 ? indexedPosition(context, range, lookupValue, searchMode === -1 ? -1 : 1, "collation") : undefined;
 
 /** The position XLOOKUP and XMATCH find: match mode 0 exact, 2 with wildcards, -1 exact or the
  *  next smaller, 1 exact or the next larger, the last two over an unsorted list; search mode -1 from
@@ -232,7 +236,7 @@ function xlookupMatchIndex(lookupValue: CellValue, lookupArray: readonly CellVal
   let matchIdx = -1;
 
   if (matchMode === 0 || matchMode === 2) {
-    matchIdx = findMatchIndex(lookupValue, lookupArray, 0, direction);
+    matchIdx = findMatchIndex(lookupValue, lookupArray, 0, direction, "collation");
   } else {
     // Implement exact or next smaller/larger for unsorted arrays
     // This is O(N)
@@ -240,7 +244,7 @@ function xlookupMatchIndex(lookupValue: CellValue, lookupArray: readonly CellVal
       const idx = direction === 1 ? i : lookupArray.length - 1 - i;
       const item = lookupArray[idx];
 
-      if (isSameLookupValue(item, lookupValue)) {
+      if (isSameLookupValue(item, lookupValue, "collation")) {
         matchIdx = idx;
         break;
       }
