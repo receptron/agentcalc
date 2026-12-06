@@ -170,12 +170,19 @@ export const populationStdev = overflowSafe((values: number[]): number | Spreads
 }, 1);
 
 /** One condition of SUMIFS / COUNTIFS / AVERAGEIFS: a range read raw, its matcher, and the rows
- *  its index says it could match (ascending), where it has one. */
+ *  its index says it could match (ascending), where it has one. A row `isEmptyText` names holds a
+ *  formula's empty text, which `matchesEmptyText` answers for, where "" is otherwise a blank cell. */
 export interface RangeCondition {
   range: readonly CellValue[];
   matches: (value: CellValue) => boolean;
   candidates?: readonly number[] | undefined;
+  isEmptyText?: ((row: number) => boolean) | undefined;
+  matchesEmptyText?: boolean | undefined;
 }
+
+/** Whether the condition holds in `row`. */
+const holdsIn = ({ range, matches, isEmptyText, matchesEmptyText }: RangeCondition, row: number): boolean =>
+  isEmptyText?.(row) === true && matchesEmptyText !== undefined ? matchesEmptyText : matches(range[row] ?? "");
 
 /** The shortest list of candidate rows among the conditions, or every row. */
 function rowsToTest(size: number, conditions: readonly RangeCondition[]): readonly number[] {
@@ -192,5 +199,5 @@ function rowsToTest(size: number, conditions: readonly RangeCondition[]): readon
  */
 export function rowsMeetingAll(size: number, conditions: readonly RangeCondition[]): number[] | SpreadsheetError {
   if (conditions.some(({ range }) => range.length !== size)) return VALUE_ERROR;
-  return rowsToTest(size, conditions).filter((row) => conditions.every(({ range, matches }) => matches(range[row] ?? "")));
+  return rowsToTest(size, conditions).filter((row) => conditions.every((condition) => holdsIn(condition, row)));
 }

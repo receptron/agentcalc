@@ -14,9 +14,10 @@ import { readingNow } from "./timeText";
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher } from "./textFold";
+import { blankReadings, CRITERIA_OPERATOR } from "./criteriaBlank";
 import type { ExactMatchIndex } from "./exactMatchIndex";
 import type { CriteriaIndex, EqualityCriteria } from "./criteriaIndex";
-import type { SparseGrid } from "./sparseCells";
+import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
 import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
 import { valueCriteria, valueCriteriaMatcher } from "./criteriaValue";
@@ -52,6 +53,9 @@ export interface FunctionContext {
   getRangeValuesKeepingBlanks?: RawRangeGetter | undefined;
   /** A range's cells that are not blank, in reading order, read as `getRangeValuesKeepingBlanks` reads them. */
   getFilledRangeValues?: RawRangeGetter | undefined;
+  /** The blank-keeping read with the positions holding a formula's empty text, which it gives as "" too:
+   *  what a criteria range is read with. */
+  getCriteriaRangeCells?: ((range: string) => CriteriaCells) | undefined;
   /** A reference reaching past the sheet, its blank cells there left out (see sparseCells.ts); null
    *  for any other argument, which `getRangeValuesKeepingBlanks` reads. */
   getSparseRangeValues?: ((range: string) => SparseGrid | null) | undefined;
@@ -797,9 +801,6 @@ function writtenTextMatcher(pattern: string): (text: string) => boolean {
 
 const UNREADABLE_FORMULA = FORMULA_ERROR_VALUES.unknown;
 
-/** A criteria's leading comparison operator and what it compares against. */
-const CRITERIA_OPERATOR = /^([><=!]+)(.+)$/;
-
 /**
  * Helper to parse criteria for conditional functions like COUNTIF, SUMIF
  * Returns a comparison function that tests if a value matches the criteria
@@ -892,10 +893,12 @@ export function equalityCriteria(criteria: string, preferDDMMYYYY = false): Equa
   return op === "=" || op === "==" ? { text: value, number: criteriaNumber(value, preferDDMMYYYY) } : null;
 }
 
-/** A criteria argument's matcher, and the equality it tests where it is one (null otherwise). */
+/** A criteria argument's matcher, and the equality it tests where it is one (null otherwise). The
+ *  matcher reads "" as a blank cell; a cell holding a formula's empty text is matched by `matchesEmptyText`. */
 export interface CriteriaMatch {
   matches: (value: CellValue) => boolean;
   equality: EqualityCriteria | null;
+  matchesEmptyText: boolean;
 }
 
 /** What a criteria argument evaluates to, an error raised on the way included (`"<>"&B1` with B1
@@ -914,9 +917,14 @@ function criteriaValueOf(context: FunctionContext, arg: string): CellValue {
 export function criteriaMatchArg(context: FunctionContext, args: string[], index: number): CriteriaMatch {
   const criteria = criteriaValueOf(context, requiredArg(context, args, index));
   const value = valueCriteria(criteria);
-  if (value) return { matches: valueCriteriaMatcher(value), equality: null };
+  if (value) {
+    const matches = valueCriteriaMatcher(value);
+    return { matches, equality: null, matchesEmptyText: matches("") };
+  }
   const text = String(criteria);
-  return { matches: parseCriteria(text, context.preferDDMMYYYY), equality: equalityCriteria(text, context.preferDDMMYYYY) };
+  const parsed = parseCriteria(text, context.preferDDMMYYYY);
+  const { blank, emptyText } = blankReadings(text, parsed(""));
+  return { matches: (cell) => (cell === "" ? blank : parsed(cell)), equality: equalityCriteria(text, context.preferDDMMYYYY), matchesEmptyText: emptyText };
 }
 
 /** The matcher for the criteria argument at `index`.

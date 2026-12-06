@@ -14,6 +14,14 @@ export interface SparseCells {
   places: readonly number[];
   /** The kept cells, one per place. */
   values: readonly CellValue[];
+  /** The places whose "" is a formula's empty text rather than a blank cell; none when left out. */
+  emptyText?: ReadonlySet<number> | undefined;
+}
+
+/** A range's cells as the blank-keeping read gives them, and the positions holding a formula's empty text. */
+export interface CriteriaCells {
+  values: CellValue[];
+  emptyText: ReadonlySet<number>;
 }
 
 /** A range's cells kept as SparseCells, and how many places each of its rows has. */
@@ -21,10 +29,12 @@ export interface SparseGrid extends SparseCells {
   columns: number;
 }
 
-/** A range and the test a criteria sets its cells. */
+/** A range and the test a criteria sets its cells: `matches` reads "" as a blank cell, and a place
+ *  holding a formula's empty text is answered by `matchesEmptyText`. */
 export interface SparseCondition {
   cells: SparseCells;
   matches: (value: CellValue) => boolean;
+  matchesEmptyText: boolean;
 }
 
 /** Every cell of a range read whole, each kept at its own place. */
@@ -42,9 +52,15 @@ const unitedPlaces = (lists: readonly (readonly number[])[]): number[] => [...ne
 /** How many places are blank: those holding no kept cell, and the kept cells that read as blank. */
 export const blankCount = (cells: SparseCells): number => cells.size - cells.values.filter((value) => value !== "").length;
 
+/** Whether the condition's criteria matches the cell at each place. */
+const placeTest = ({ cells, matches, matchesEmptyText }: SparseCondition): ((place: number) => boolean) => {
+  const at = cellAt(cells);
+  return (place) => (cells.emptyText?.has(place) === true ? matchesEmptyText : matches(at(place)));
+};
+
 const meetsAll = (conditions: readonly SparseCondition[]): ((place: number) => boolean) => {
-  const tests = conditions.map(({ cells, matches }) => ({ at: cellAt(cells), matches }));
-  return (place) => tests.every(({ at, matches }) => matches(at(place)));
+  const tests = conditions.map(placeTest);
+  return (place) => tests.every((test) => test(place));
 };
 
 /** Whether every condition's range has `size` places; a different size has no place-by-place reading. */

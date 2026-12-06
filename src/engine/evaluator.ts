@@ -511,6 +511,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           getRangeValuesRaw: context.getRangeValuesRaw,
           getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
           getFilledRangeValues: context.getFilledRangeValues,
+          getCriteriaRangeCells: context.getCriteriaRangeCells,
           getSparseRangeValues: context.getSparseRangeValues,
           countFilledCells: context.countFilledCells,
           evaluateFormula: readAheadFirst(readAhead, failureAsValue(context.evaluateFormula, failsWhole)),

@@ -3,7 +3,7 @@
 
 import type { CellCoordinates, ValueOnlyRange } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
-import type { SparseGrid } from "./sparseCells";
+import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { TableShape } from "./arrayExpression";
 import type { ReadArea } from "./spillProbe";
 import type { SparklineChart } from "./functions/sparkline-math";
@@ -17,6 +17,7 @@ export interface EvaluatorContext {
   getRangeValuesRaw?: ((range: string) => CellValue[]) | undefined;
   getRangeValuesKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
   getFilledRangeValues?: ((range: string) => CellValue[]) | undefined;
+  getCriteriaRangeCells?: ((range: string) => CriteriaCells) | undefined;
   getSparseRangeValues?: ((range: string) => SparseGrid | null) | undefined;
   countFilledCells?: ((range: string) => number) | undefined;
   evaluateFormula: (formula: string) => CellValue;
