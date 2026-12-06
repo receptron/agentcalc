@@ -18,6 +18,7 @@ import { columnToIndex } from "./parser.js";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { areaCells, type CellArea } from "./cellArea";
 import { REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
+import type { TableShape } from "./indexPositions";
 
 export interface CellCoord {
   row: number;
@@ -169,6 +170,9 @@ export interface IndexArea {
   rows: number[];
   colIndexes: number[];
 }
+
+/** The rows and columns `bounds` spans. */
+export const tableShape = (bounds: RangeBounds): TableShape => ({ rows: bounds.endRow - bounds.startRow + 1, columns: bounds.endCol - bounds.startCol + 1 });
 
 export function resolveIndexArea(bounds: RangeBounds, rowNum: number, colNum: number): IndexArea | null {
   const rowOffsets = lineOffsets(rowNum, bounds.endRow - bounds.startRow + 1);

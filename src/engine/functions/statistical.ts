@@ -3,6 +3,7 @@
  */
 
 import { alignedValueRange } from "../alignedRange";
+import { snappedSum } from "../cancellationSnap";
 import {
   functionRegistry,
   blankAwareRangeReader,
@@ -16,7 +17,7 @@ import {
   type FunctionHandler,
   type RangeGetter,
 } from "../registry";
-import { computeAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
+import { computeSnappedAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
@@ -168,10 +169,10 @@ export const overNumbers =
 const collectRawValues = (args: string[], context: FunctionContext): CellValue[] =>
   collectArgumentValues(args, context, blankAwareRangeReader(context)).map(({ value }) => value);
 
-const sumHandler = overNumbers((values) => values.reduce((sum, value) => sum + value, 0));
+const sumHandler = overNumbers(snappedSum);
 
 // Multi-argument collection (#2360) feeding the empty-range error rule (#2501).
-const averageHandler = overNumbers(computeAverage);
+const averageHandler = overNumbers(computeSnappedAverage);
 
 // A reduce, not Math.max(...values): spreading a large range overflows the call stack.
 const maxHandler = overNumbers((values) => (values.length > 0 ? values.reduce((top, value) => Math.max(top, value)) : 0));
@@ -188,7 +189,7 @@ const countsAsNumber =
     !isScalar || typeof toScalarNumber(value, preferDDMMYYYY) === "number";
 
 const countHandler: FunctionHandler = (args, context) =>
-  collectArgumentValues(args, context, context.getRangeValues).filter(countsAsNumber(dayFirst(context))).length;
+  collectArgumentValues(args, context, context.getRangeNumbersKeepingBlanks ?? context.getRangeValues).filter(countsAsNumber(dayFirst(context))).length;
 
 const medianHandler = overNumbers(computeMedian);
 

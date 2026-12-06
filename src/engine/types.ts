@@ -6,13 +6,15 @@ import type { SpreadsheetError } from "./spreadsheet-errors";
 import type { ErrorPosition } from "./errorPositions";
 import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
+import type { BlankElement } from "./blankElement";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
  *  formula error is never stored — it only exists as a computed result. */
 export type StoredCellValue = number | string | boolean;
 
-/** A value as the engine COMPUTES it: a stored value, or a formula error. */
-export type CellValue = StoredCellValue | SpreadsheetError;
+/** A value as the engine COMPUTES it: a stored value, a formula error, or an array's blank element, which
+ *  only the readers that ask for one see (blankElement.ts). */
+export type CellValue = StoredCellValue | SpreadsheetError | BlankElement;
 
 /** A table a formula answers, rows of cells, spilled from the formula's cell (see cellArray.ts). */
 export type CellArray = CellValue[][];

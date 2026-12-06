@@ -15,10 +15,24 @@ export type Read<T> = T | SpreadsheetError;
 
 export const isLeftOut = (args: string[], index: number): boolean => index >= args.length || args[index]?.trim() === "";
 
+/** How a table argument that is a call is read: its blank elements as 0, or kept (blankElement.ts). */
+type CalledTableReading = (context: FunctionContext) => ((call: string) => CellValue[][]) | undefined;
+
+const calledTable: CalledTableReading = (context) => context.getRangeGrid;
+
+const calledTableKeepingBlanks: CalledTableReading = (context) => context.getCalledTableKeepingBlanks ?? context.getRangeGrid;
+
 /** A table argument, a single value read by `readValue` as a 1×1 table. */
-function tableArgReading(args: string[], context: FunctionContext, index: number, readValue: (arg: string) => CellValue): CellArray {
+function tableArgReading(
+  args: string[],
+  context: FunctionContext,
+  index: number,
+  readValue: (arg: string) => CellValue,
+  readsCall: CalledTableReading = calledTable,
+): CellArray {
   const arg = requiredArg(context, args, index);
-  if (answersTable(arg) && context.getRangeGrid) return context.getRangeGrid(arg);
+  const readCall = readsCall(context);
+  if (answersTable(arg) && readCall) return readCall(arg);
   const rows = isSoleRangeReference(arg) && context.getRangeValuesRaw ? rowsOfRange(arg, context.getRangeValuesRaw) : null;
   return rows ?? [[readValue(arg)]];
 }
@@ -26,6 +40,10 @@ function tableArgReading(args: string[], context: FunctionContext, index: number
 /** A table argument. */
 export const tableArg = (args: string[], context: FunctionContext, index: number): CellArray =>
   tableArgReading(args, context, index, (arg) => (context.evaluateOrFail ?? context.evaluateFormula)(arg));
+
+/** A table argument, a call's blank elements kept (TAKE, SORT): only for a function that passes them on. */
+export const tableArgKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
+  tableArgReading(args, context, index, (arg) => (context.evaluateOrFail ?? context.evaluateFormula)(arg), calledTableKeepingBlanks);
 
 /** A table argument's cells; a reference's blank cells stay blank rather than reading as 0. */
 export function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
@@ -37,6 +55,10 @@ export function cellGrid(args: string[], context: FunctionContext, index: number
  *  `HSTACK(A1:A2,1/0)` keeps #DIV/0! beside A1, as it keeps `NA()`. */
 export const placedTableArg = (args: string[], context: FunctionContext, index: number): CellArray =>
   tableArgReading(args, context, index, (arg) => valueOrError(arg, context));
+
+/** `placedTableArg`, a call's blank elements kept (HSTACK): only for a function that passes them on. */
+export const placedTableArgKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
+  tableArgReading(args, context, index, (arg) => valueOrError(arg, context), calledTableKeepingBlanks);
 
 /** The value of `arg`, a calculation that fails (`1/0` throws where `NA()` answers) as its error value. */
 export const valueOrError = (arg: string, context: FunctionContext): CellValue => failureAsValue(context.evaluateFormula)(arg);

@@ -11,7 +11,8 @@ import { parseRangeBounds } from "../formulaRefs";
 import { indexToColumn } from "../parser";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import type { CellArray } from "../types";
+import type { CellArray, CellValue } from "../types";
+import { BLANK_ELEMENT } from "../blankElement";
 import { booleanArg, numberArg, optionalCountArg, optionalNumberArg, padArg, placedTableArg, tableArg } from "./table-args";
 
 const LOOKUP = "Lookup & Reference";
@@ -60,10 +61,30 @@ const expandHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(rows)) return rows;
   const columns = optionalCountArg(args, context, 2);
   if (isSpreadsheetErrorValue(columns)) return columns;
-  return expandTable(placedTableArg(args, context, 0), rows, columns, padArg(args, context, 3));
+  return expandTable(placedTableArg(args, context, 0), rows, columns, expandPad(args, context));
 };
 
-const DEFINITIONS: { name: string; handler: FunctionHandler; minArgs: number; maxArgs: number; description: string; examples: string[] }[] = [
+const EXPAND_PAD = 3;
+
+/** EXPAND's pad_with: written empty (`EXPAND({2;1},3,1,)`) or a blank cell, a blank element, which a spill
+ *  shows as 0 and COUNT skips, as Excel records; left out, #N/A. */
+function expandPad(args: string[], context: FunctionContext): CellValue {
+  const written = args.length > EXPAND_PAD ? (args[EXPAND_PAD]?.trim() ?? "") : null;
+  if (written === "" || (written !== null && context.isBlankReference?.(written) === true)) return BLANK_ELEMENT;
+  return padArg(args, context, EXPAND_PAD);
+}
+
+interface ReshapeFunction {
+  name: string;
+  handler: FunctionHandler;
+  minArgs: number;
+  maxArgs: number;
+  description: string;
+  examples: string[];
+  readsTrailingEmpty?: boolean;
+}
+
+const DEFINITIONS: ReshapeFunction[] = [
   {
     name: "TOCOL",
     handler: vectorHandler(true),
@@ -101,6 +122,7 @@ const DEFINITIONS: { name: string; handler: FunctionHandler; minArgs: number; ma
     handler: expandHandler,
     minArgs: 2,
     maxArgs: 4,
+    readsTrailingEmpty: true,
     description: "Expands an array to the given rows and columns, padding the new cells",
     examples: ["EXPAND(A1:B2, 3, 3)", "EXPAND(A1:B2, 3, 3, 0)"],
   },
