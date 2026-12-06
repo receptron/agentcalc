@@ -21,25 +21,21 @@ interface CumulativeLoan {
   type: number;
 }
 
-/** The loan with nper, the periods and type truncated, as Excel reads them. */
-const truncatedLoan = (loan: CumulativeLoan): CumulativeLoan => ({
-  ...loan,
-  nper: Math.trunc(loan.nper),
-  startPeriod: Math.trunc(loan.startPeriod),
-  endPeriod: Math.trunc(loan.endPeriod),
-  type: Math.trunc(loan.type),
-});
-
-/** The whole periods start…end, or null where Excel answers #NUM!. */
-function cumulativePeriods({ rate, nper, pv, startPeriod: start, endPeriod: end, type }: CumulativeLoan): number[] | null {
-  if (rate <= 0 || nper <= 0 || pv <= 0 || start < 1 || end < start || end > nper || (type !== 0 && type !== 1)) return null;
+/** The whole periods start…end, or null where Excel answers #NUM!: start is rounded up and end down
+ *  once both are checked against each other and nper as written (`CUMIPMT(…,5.1,5,…)` is #NUM!),
+ *  nper is used as written, and type must be exactly 0 or 1. */
+function cumulativePeriods({ rate, nper, pv, startPeriod, endPeriod, type }: CumulativeLoan): number[] | null {
+  if (rate <= 0 || nper <= 0 || pv <= 0 || (type !== 0 && type !== 1)) return null;
+  if (startPeriod < 1 || startPeriod > endPeriod || endPeriod > nper) return null;
+  const start = Math.ceil(startPeriod);
+  const end = Math.floor(endPeriod);
+  if (start > end) return null;
   return Array.from({ length: end - start + 1 }, (_, index) => start + index);
 }
 
 const cumulative =
   (part: (rate: number, per: number, nper: number, pv: number, fv: number, type: number) => number) =>
-  (written: CumulativeLoan): Answer => {
-    const loan = truncatedLoan(written);
+  (loan: CumulativeLoan): Answer => {
     const periods = cumulativePeriods(loan);
     if (periods === null) return NUM_ERROR;
     return periods.reduce((sum, per) => sum + part(loan.rate, per, loan.nper, loan.pv, 0, loan.type), 0);
@@ -68,13 +64,16 @@ export function modifiedIrr(values: number[], financeRate: number, reinvestRate:
 }
 
 /** The years from the first date to each date, the dates taken as whole days; null where Excel
- *  answers #NUM! (counts differ, or a date before the first). */
+ *  answers #NUM! (counts differ, a date before serial 0, or a date before the first). */
 function yearsFromFirst(values: number[], dates: number[]): number[] | null {
   const days = dates.map(Math.trunc);
   const first = days[0];
-  if (first === undefined || values.length !== days.length || days.some((day) => day < first)) return null;
+  if (first === undefined || values.length !== days.length || dates.some((date) => date < 0) || days.some((day) => day < first)) return null;
   return days.map((day) => (day - first) / DAYS_PER_YEAR);
 }
+
+/** A date past 9999-12-31, which is #VALUE! (one before serial 0 is #NUM!, as yearsFromFirst says). */
+const beyondCalendar = (dates: number[]): boolean => dates.some((date) => !(date < 0) && !isExcelDate(date));
 
 /** XNPV's sum and its derivative in the rate, over the years each value lies from the first. */
 function datedSeries(values: number[], years: number[], rate: number): { npv: number; dnpv: number } {
@@ -87,19 +86,22 @@ function datedSeries(values: number[], years: number[], rate: number): { npv: nu
   );
 }
 
-/** XNPV: the values discounted at `rate` by the years since the first date; a date that is none
- *  of Excel's (before serial 0, after 9999-12-31) is #VALUE!. */
+/** Whether XNPV refuses its rate with #NUM!: Excel takes none but a positive one, though 0 would
+ *  only add the values up. */
+export const xnpvRateRefused = (rate: number): boolean => !(rate > 0);
+
+/** XNPV: the values discounted at `rate` by the years since the first date. */
 export function datedNpv(rate: number, values: number[], dates: number[]): Answer {
-  if (!dates.every(isExcelDate)) return VALUE_ERROR;
+  if (xnpvRateRefused(rate)) return NUM_ERROR;
+  if (beyondCalendar(dates)) return VALUE_ERROR;
   const years = yearsFromFirst(values, dates);
-  if (years === null || rate <= -1) return NUM_ERROR;
-  return datedSeries(values, years, rate).npv;
+  return years === null ? NUM_ERROR : datedSeries(values, years, rate).npv;
 }
 
 /** XIRR: the rate at which XNPV is 0, by Newton's method from `guess`; #NUM! without both a
  *  positive and a negative value, or when it does not settle. */
 export function datedIrr(values: number[], dates: number[], guess = XIRR_DEFAULT_GUESS): Answer {
-  if (!dates.every(isExcelDate)) return VALUE_ERROR;
+  if (beyondCalendar(dates)) return VALUE_ERROR;
   const years = yearsFromFirst(values, dates);
   if (years === null || !values.some((value) => value > 0) || !values.some((value) => value < 0)) return NUM_ERROR;
   const state = { rate: guess };

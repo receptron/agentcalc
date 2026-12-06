@@ -23,14 +23,25 @@ describe("cumulativeInterest and cumulativePrincipal", () => {
     assert.equal(fixed(cumulativePrincipal({ ...loan, startPeriod: 1, endPeriod: 1 }), 8), "-68.27827118");
   });
 
-  it("truncate nper, the periods and type", () => {
-    assert.equal(cumulativePrincipal({ ...loan, nper: 360.9, startPeriod: 1, endPeriod: 1 }), cumulativePrincipal({ ...loan, startPeriod: 1, endPeriod: 1 }));
-    assert.equal(cumulativeInterest({ ...loan, type: 0.5 }), cumulativeInterest(loan));
-    assert.equal(cumulativeInterest({ ...loan, startPeriod: 13.7, endPeriod: 24.2 }), cumulativeInterest(loan));
+  it("round start up and end down, and use nper as written", () => {
+    assert.equal(cumulativeInterest({ ...loan, startPeriod: 12.2, endPeriod: 24.9 }), cumulativeInterest(loan));
+    assert.equal(cumulativePrincipal({ ...loan, startPeriod: 12.0001, endPeriod: 24 }), cumulativePrincipal(loan));
+    assert.notEqual(cumulativePrincipal({ ...loan, nper: 360.9 }), cumulativePrincipal(loan));
   });
 
   it("are #NUM! for a rate, nper or pv at or below 0, periods out of order or range, or a type but 0 and 1", () => {
-    [{ rate: 0 }, { nper: 0 }, { pv: -1 }, { startPeriod: 0 }, { startPeriod: 25 }, { endPeriod: 361 }, { type: 2 }].forEach((change) =>
+    const refused = [
+      { rate: 0 },
+      { nper: 0 },
+      { pv: -1 },
+      { startPeriod: 0.9 },
+      { startPeriod: 25 },
+      { endPeriod: 360.5, nper: 360.4 },
+      { type: 2 },
+      { type: 0.5 },
+    ];
+    const roundedApart = { startPeriod: 13.2, endPeriod: 13.8 };
+    [...refused, roundedApart, { startPeriod: 24.1, endPeriod: 24 }].forEach((change) =>
       assert.equal(cumulativeInterest({ ...loan, ...change }), NUM_ERROR, JSON.stringify(change)),
     );
   });
@@ -68,10 +79,17 @@ describe("datedNpv and datedIrr", () => {
     assert.equal(datedIrr(values, dates.slice(0, 4)), NUM_ERROR);
   });
 
-  it("are #VALUE! for a date that is none of Excel's", () => {
-    assert.equal(datedNpv(0.1, [-100, 110], [-1, 1]), VALUE_ERROR);
-    assert.equal(datedIrr([-100, 110], [-1, 1]), VALUE_ERROR);
+  it("are #NUM! for a date before serial 0 and #VALUE! for one after 9999-12-31", () => {
+    assert.equal(datedNpv(0.1, [-100, 110], [-1, 1]), NUM_ERROR);
+    assert.equal(datedNpv(0.1, [-100, 110], [1, -0.5]), NUM_ERROR);
+    assert.equal(datedIrr([-100, 110], [-1, 1]), NUM_ERROR);
     assert.equal(datedNpv(0.1, [-100, 110], [1, 2958466]), VALUE_ERROR);
+    assert.equal(datedIrr([-100, 110], [1, 2958466]), VALUE_ERROR);
+  });
+
+  it("XNPV is #NUM! for a rate at or below 0", () => {
+    [0, -0.05, -1, -2].forEach((rate) => assert.equal(datedNpv(rate, values, dates), NUM_ERROR, String(rate)));
+    assert.equal(datedNpv(Number.NaN, values, dates), NUM_ERROR);
   });
 
   it("XIRR is #NUM! without both a positive and a negative value", () => {
@@ -106,7 +124,7 @@ describe(`cash flows over generated data (seed ${baseSeed})`, () => {
       const values = [-(1000 + random() * 9000), ...Array.from({ length: count - 1 }, () => 100 + random() * 4000)];
       const dates = values.map((_, index) => serialOf(2010, 1, 1) + index * (30 + Math.floor(random() * 200)));
       const rate = datedIrr(values, dates);
-      if (typeof rate === "number") assert.ok(Math.abs(Number(datedNpv(rate, values, dates))) < 1e-4, `seed ${baseSeed}: ${values} ${dates}`);
+      if (typeof rate === "number" && rate > 0) assert.ok(Math.abs(Number(datedNpv(rate, values, dates))) < 1e-4, `seed ${baseSeed}: ${values} ${dates}`);
       const nper = 1 + Math.floor(random() * 60);
       const whole = { rate: 0.001 + random() * 0.05, nper, pv: 1000 + random() * 100000, startPeriod: 1, endPeriod: nper, type: random() < 0.5 ? 0 : 1 };
       const paid = Number(cumulativeInterest(whole)) + Number(cumulativePrincipal(whole));

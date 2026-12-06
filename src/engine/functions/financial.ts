@@ -2,8 +2,19 @@
  * Financial Functions
  */
 
-import { numberArgument, functionRegistry, answersTable, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
-import { annuityAnswer, paymentTiming, periodInRange } from "../annuityChecks";
+import {
+  numberArgument,
+  functionRegistry,
+  answersTable,
+  blankAwareRangeReader,
+  requiredArg,
+  toNumber,
+  type FunctionContext,
+  type FunctionHandler,
+} from "../registry";
+import { isSoleReference } from "../spillCandidate";
+import { referencedCashFlows } from "../cashFlowCells";
+import { annuityAnswer, discountVanishes, paymentRefused, paymentTiming, periodInRange } from "../annuityChecks";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isFormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -67,6 +78,7 @@ const pvHandler = annuityHandler(
   [0, 0],
   ([rate = 0, nper = 0, pmt = 0, fv = 0, type = 0]) => computePv(rate, nper, pmt, fv, paymentTiming(type)),
   ([rate = 0]) => rate,
+  ([rate = 0, nper = 0]) => discountVanishes(rate, nper),
 );
 
 /**
@@ -74,14 +86,13 @@ const pvHandler = annuityHandler(
  * Calculates the payment for a loan based on constant payments and a constant interest rate.
  * PMT(rate, nper, pv, [fv], [type])
  */
-// PMT divides by nper (no rate) or by (1 + rate)^nper - 1: no periods divides by zero.
-const pmtHandler = annuityHandler(
-  3,
-  [0, 0],
-  ([rate = 0, nper = 0, pv = 0, fv = 0, type = 0]) => computePmt(rate, nper, pv, fv, paymentTiming(type)),
-  ([rate = 0]) => rate,
-  ([, nper = 0]) => nper === 0,
-);
+const pmtHandler: FunctionHandler = (args, context) => {
+  const values = readNumericArgs(args, context, 3, [0, 0]);
+  if (isSpreadsheetErrorValue(values)) return values;
+  const [rate = 0, nper = 0, pv = 0, fv = 0, type = 0] = values;
+  if (paymentRefused(rate, nper)) return NUM_ERROR;
+  return annuityAnswer(computePmt(rate, nper, pv, fv, paymentTiming(type)), rate);
+};
 
 /**
  * NPER - Number of Periods
@@ -143,14 +154,23 @@ const ppmtHandler: FunctionHandler = makePeriodicComponentHandler(computePpmt);
  * Calculates the net present value of an investment based on a discount rate and a series of future cash flows.
  * NPV(rate, value1, [value2], ...)
  */
-// Flatten NPV's value arguments into one ordered list of numeric cash flows:
-// ranges expand in place (numeric cells only), scalars contribute one value.
-// The order defines each flow's discount period, so ranges and the scalars
-// after them must stay in argument order.
+// Flatten NPV's value arguments into one ordered list of numeric cash flows. The order defines each
+// flow's discount period, so ranges and the scalars after them must stay in argument order.
+// A reference (one cell or a range) gives its numbers; its blanks, text and logical values are left
+// out, and an error among its cells is the answer, as Excel answers `=NPV(0.1,B1:B3)` with B2 `=1/0`.
 // A value written directly counts only when it is a number: Microsoft's NPV page ignores logical
 // values, text (even of a number) and error values among the arguments.
-const collectCashFlows = (valueArgs: string[], context: FunctionContext): number[] =>
-  valueArgs.flatMap((arg) => (arg.includes(":") || answersTable(arg) ? context.getRangeValues(arg).map(toNumber) : directCashFlow(arg, context)));
+const collectCashFlows = (valueArgs: string[], context: FunctionContext): number[] | SpreadsheetError =>
+  valueArgs.reduce<number[] | SpreadsheetError>((flows, arg) => {
+    if (isSpreadsheetErrorValue(flows)) return flows;
+    const more = argumentCashFlows(arg, context);
+    return isSpreadsheetErrorValue(more) ? more : [...flows, ...more];
+  }, []);
+
+function argumentCashFlows(arg: string, context: FunctionContext): number[] | SpreadsheetError {
+  if (isSoleReference(arg)) return referencedCashFlows(blankAwareRangeReader(context)(arg));
+  return arg.includes(":") || answersTable(arg) ? context.getRangeValues(arg).map(toNumber) : directCashFlow(arg, context);
+}
 
 /** A value written directly, as a cash flow or none: a calculation that fails (`1/0`) is an error
  *  value too, and is left out like one. */
@@ -167,7 +187,8 @@ function directCashFlow(arg: string, context: FunctionContext): number[] {
 const npvHandler: FunctionHandler = (args, context) => {
   const rate = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
   if (isSpreadsheetErrorValue(rate)) return rate;
-  return annuityAnswer(computeNpv(rate, collectCashFlows(args.slice(1), context)), rate);
+  const flows = collectCashFlows(args.slice(1), context);
+  return isSpreadsheetErrorValue(flows) ? flows : annuityAnswer(computeNpv(rate, flows), rate);
 };
 
 /**

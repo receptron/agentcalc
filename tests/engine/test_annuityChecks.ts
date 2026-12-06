@@ -18,9 +18,11 @@ describe("annuityChecks", () => {
     assert.equal(paymentTiming(-1), 1);
   });
 
-  it("keeps a period in 1…nper", () => {
+  it("keeps a period in [1, nper + 1)", () => {
     assert.equal(periodInRange(1, 10), true);
     assert.equal(periodInRange(10, 10), true);
+    assert.equal(periodInRange(10.9, 10), true);
+    assert.equal(periodInRange(0.99999, 10), false);
     assert.equal(periodInRange(0, 10), false);
     assert.equal(periodInRange(11, 10), false);
   });
@@ -37,15 +39,15 @@ describe("annuityChecks", () => {
 describe("the annuity functions and NPV through the engine", () => {
   it("never leave a cell empty for an answer with no finite value", () => {
     assert.equal(formulaValue("=NPER(0,0,1000)"), "#DIV/0!");
-    assert.equal(formulaValue("=PMT(0.1,0,100)"), "#DIV/0!");
-    assert.equal(formulaValue("=PMT(0,0,100)"), "#DIV/0!");
+    assert.equal(formulaValue("=PMT(0.1,0,100)"), "#NUM!");
+    assert.equal(formulaValue("=PMT(0,0,100)"), "#NUM!");
     assert.equal(formulaValue("=PV(-1,10,-100)"), "#DIV/0!");
     assert.equal(formulaValue("=NPV(-1,100)"), "#DIV/0!");
     assert.equal(formulaValue("=NPER(0.1,0,1000)"), "#NUM!");
     assert.equal(formulaValue("=NPER(0.2,-10,1000)"), "#NUM!");
   });
 
-  it("answer #NUM! for IPMT and PPMT outside 1…nper", () => {
+  it("answer #NUM! for IPMT and PPMT outside [1, nper + 1)", () => {
     assert.equal(formulaValue("=IPMT(0.1,0,10,1000)"), "#NUM!");
     assert.equal(formulaValue("=IPMT(0.1,11,10,1000)"), "#NUM!");
     assert.equal(formulaValue("=PPMT(0.1,0,10,1000)"), "#NUM!");
@@ -61,7 +63,7 @@ describe("the annuity functions and NPV through the engine", () => {
   it("read an argument left empty as its default", () => {
     assert.equal(formulaValue("=PMT(0.1,10,100,,1)"), formulaValue("=PMT(0.1,10,100,0,1)"));
     assert.equal(formulaValue("=RATE(10,-100,1000,,,0.05)"), formulaValue("=RATE(10,-100,1000,0,0,0.05)"));
-    assert.equal(formulaValue("=PMT(0.1,,100)"), "#DIV/0!");
+    assert.equal(formulaValue("=PMT(0.1,,100)"), "#NUM!");
   });
 
   it("answer an argument's error, and #VALUE! for text that is no number", () => {

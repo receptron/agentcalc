@@ -94,12 +94,22 @@ function switched(args: VdbArguments): number {
   return switchedDepreciation({ cost: cost - spent, salvage, life, remaining: life - start, factor }, end - start);
 }
 
-// Microsoft's page asks for positive arguments; a cost of 0 is refused as DDB refuses it.
+// Microsoft's page asks for positive arguments; Excel also takes a cost of 0, a salvage above the
+// cost, and a factor of 0 (straight line from the start).
 const isOutOfRange = ({ cost, salvage, life, start, end, factor }: VdbArguments): boolean =>
-  cost <= 0 || salvage < 0 || salvage > cost || life <= 0 || start < 0 || end < start || end > life || factor <= 0;
+  cost < 0 || salvage < 0 || life <= 0 || start < 0 || end < start || end > life || factor < 0;
+
+/** VDB with a salvage above the cost, as Excel's schedule answers it: the first period's charge is
+ *  everything left to depreciate (a negative amount), each one after it nothing; without the switch
+ *  no period charges anything. */
+function aboveCost({ cost, salvage, start, end, noSwitch }: VdbArguments): number {
+  if (noSwitch || start >= 1) return 0;
+  return Math.min(end - start, 1) * (cost - salvage);
+}
 
 /** VDB, or #NUM! for the arguments Excel refuses. */
 export function variableDecliningBalance(args: VdbArguments): Answer {
   if (isOutOfRange(args)) return NUM_ERROR;
+  if (args.salvage > args.cost) return aboveCost(args);
   return args.noSwitch ? unswitched(args) : switched(args);
 }
