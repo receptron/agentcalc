@@ -18,6 +18,7 @@ import {
   logWithBase,
 } from "../math-ops";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { roundDigits, truncatedDigits } from "../digitCount";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 
 /** A handler over every argument read as a number. */
@@ -26,11 +27,11 @@ const overNumbers =
   (args, context) =>
     rule(args.map((arg) => numberArgument(arg, context)));
 
-const roundHandler = overNumbers(([number = 0, digits = 0]) => roundTo(number, digits));
+const roundHandler = overNumbers(([number = 0, digits = 0]) => roundTo(number, roundDigits(digits)));
 
-const roundupHandler = overNumbers(([number = 0, digits = 0]) => roundUpTo(number, digits));
+const roundupHandler = overNumbers(([number = 0, digits = 0]) => roundUpTo(number, truncatedDigits(digits)));
 
-const rounddownHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(number, digits));
+const rounddownHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(number, truncatedDigits(digits)));
 
 const floorHandler = overNumbers(([number = 0, significance = 0]) => floorToSignificance(number, significance));
 
@@ -49,7 +50,7 @@ const modHandler = overNumbers(([number = 0, divisor = 0]) => modulo(number, div
 
 const intHandler = overNumbers(([number = 0]) => Math.floor(number));
 
-const truncHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(number, digits));
+const truncHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(number, truncatedDigits(digits)));
 
 const signHandler: FunctionHandler = (args, context) => {
   const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
