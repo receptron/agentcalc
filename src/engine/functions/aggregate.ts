@@ -1,18 +1,28 @@
 /**
  * AGGREGATE: one of nineteen functions, leaving out nested SUBTOTAL / AGGREGATE cells or error
  * values as its options say. The function itself is the registered one: functions 1–13 are handed
- * the references cut around the cells left out, 14–19 the numbers left as an array, with k.
+ * the references cut around the cells left out (any other argument is #VALUE!), 14–19 the numbers
+ * left as an array, with k. An array in the fourth argument is answered element by element.
  */
 
 import { cellsOf, isCellArray } from "../cellArray";
-import { renderOperand } from "../expressionText";
-import { aggregateFunctionName, aggregateOptions, isNestedTotalFormula, takesArrayAndK, type AggregateOptions } from "../aggregateOptions";
+import { parseFunctionArgs, renderOperand } from "../expressionText";
+import {
+  aggregateArgumentKind,
+  liftsFourthArgument,
+  mayAnswerReference,
+  refusesArgument,
+  type AggregateArgumentKind,
+  type ReferenceReading,
+} from "../aggregateArguments";
+import { aggregateFunctionName, aggregateOptions, holdsNestedTotal, takesArrayAndK, type AggregateOptions } from "../aggregateOptions";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout, writtenReferences } from "../subtotalRanges";
-import type { CellValue, FormulaValue } from "../types";
+import type { CellArray, CellValue, FormulaValue } from "../types";
 import { numberArg } from "./distribution-args";
+import { referenced } from "./workbook-info";
 
 // Excel takes up to 253 references after function_num and options.
 const MAX_AGGREGATE_REFS = 253;
@@ -24,14 +34,14 @@ const skipper =
   (ref: string): boolean => {
     const here = context.currentCell;
     if (here !== undefined && namesCell(ref, context.currentSheet, here.row, here.col)) return false;
-    if (options.skipNested && isNestedTotalFormula(context.cellFormula?.(ref) ?? null)) return true;
+    if (options.skipNested && holdsNestedTotal(context.answeringFormula?.(ref) ?? null)) return true;
     return options.skipErrors && isSpreadsheetErrorValue(context.getCellValue(ref));
   };
 
 /** The values of the array argument, the cells these options leave out gone. */
 function arrayValues(arg: string, context: FunctionContext, isSkipped: (ref: string) => boolean, options: AggregateOptions): CellValue[] {
   const text = arg.trim();
-  if (isSoleReference(text)) return rangesWithout(text, isSkipped).flatMap((piece) => context.getRangeValuesRaw?.(piece) ?? context.getRangeValues(piece));
+  if (isSoleReference(text)) return rangesWithout(text, isSkipped).flatMap((piece) => context.getFilledRangeValues?.(piece) ?? context.getRangeValues(piece));
   const value = context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text);
   return cellsOf(value).filter((cell) => !(options.skipErrors && isSpreadsheetErrorValue(cell)));
 }
@@ -79,15 +89,58 @@ function overReferences(name: string, args: string[], context: FunctionContext, 
   return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });
 }
 
+/** What reading an argument as a reference finds: written as one, or read as one through OFFSET, IF, a union, … */
+function referenceReading(arg: string, context: FunctionContext): ReferenceReading {
+  if (isSoleReference(arg.trim())) return "areas";
+  return referenced(arg, context).kind;
+}
+
+/** An argument's kind; a call is told without evaluating it, as it keeps the reading it had anyway. */
+const argumentKind = (arg: string, context: FunctionContext): AggregateArgumentKind =>
+  mayAnswerReference(arg) && !isSoleReference(arg.trim()) ? "undecided" : aggregateArgumentKind(arg, referenceReading(arg, context));
+
+/** The table the fourth argument answers when AGGREGATE lifts it, else null. */
+function liftedFourth(functionNumber: number, args: string[], context: FunctionContext): CellArray | null {
+  const fourth = args[K_INDEX];
+  if (fourth === undefined || fourth.trim() === "" || isSoleReference(fourth.trim())) return null;
+  const kind = aggregateArgumentKind(fourth, referenceReading(fourth, context));
+  if (!liftsFourthArgument(functionNumber, kind)) return null;
+  const value = context.evaluateValue?.(fourth) ?? null;
+  return isCellArray(value) ? value : null;
+}
+
+/** AGGREGATE once its fourth argument is one value. */
+function aggregateOnce(functionNumber: number, optionsNumber: number, args: string[], context: FunctionContext): FormulaValue {
+  const name = aggregateFunctionName(functionNumber);
+  const options = aggregateOptions(optionsNumber);
+  if (name === null || options === null) return VALUE_ERROR;
+  if (takesArrayAndK(functionNumber)) return overArray(name, args, context, options);
+  const refused = writtenReferences(args.slice(LEADING_ARGS)).some((arg) => refusesArgument(functionNumber, argumentKind(arg, context)));
+  return refused ? VALUE_ERROR : overReferences(name, args, context, options);
+}
+
 const aggregateHandler: FunctionHandler = (args, context) => {
   const functionNumber = numberArg(args, context, 0);
   if (isSpreadsheetErrorValue(functionNumber)) return functionNumber;
   const optionsNumber = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
-  const name = aggregateFunctionName(functionNumber);
-  const options = aggregateOptions(optionsNumber);
-  if (name === null || options === null) return VALUE_ERROR;
-  return takesArrayAndK(functionNumber) ? overArray(name, args, context, options) : overReferences(name, args, context, options);
+  if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
+  const lifted = liftedFourth(functionNumber, args, context);
+  if (lifted === null) return aggregateOnce(functionNumber, optionsNumber, args, context);
+  const withFourth = (cell: CellValue): string[] => args.map((arg, index) => (index === K_INDEX ? constantElement(cell) : arg));
+  return lifted.map((row) => row.map((cell) => scalarAnswer(aggregateOnce(functionNumber, optionsNumber, withFourth(cell), context))));
+};
+
+/** One element's answer: the top-left cell of a table. */
+const scalarAnswer = (value: FormulaValue): CellValue => (isCellArray(value) ? (value[0]?.[0] ?? VALUE_ERROR) : value);
+
+/** The fourth argument of an AGGREGATE call's text, or undefined. */
+const fourthArgumentOf = (call: string): string | undefined => parseFunctionArgs(call.slice(call.indexOf("(") + 1, call.lastIndexOf(")")))[K_INDEX];
+
+/** Whether a call may answer a table: its fourth argument is written and is no plain reference. */
+const mayLift = (call: string): boolean => {
+  const fourth = fourthArgumentOf(call)?.trim();
+  return fourth !== undefined && fourth !== "" && !isSoleReference(fourth);
 };
 
 functionRegistry.register({
@@ -95,6 +148,8 @@ functionRegistry.register({
   handler: aggregateHandler,
   minArgs: 3,
   maxArgs: MAX_AGGREGATE_REFS + LEADING_ARGS,
+  spills: true,
+  answersTableFor: mayLift,
   description: "Returns one of 19 aggregates (9 SUM, 1 AVERAGE, 14 LARGE, …), leaving out errors (options 6) or nested subtotals (options 0)",
   examples: ["AGGREGATE(9, 6, B2:B10)", "AGGREGATE(14, 6, B2:B10, 2)"],
   category: "Mathematical",

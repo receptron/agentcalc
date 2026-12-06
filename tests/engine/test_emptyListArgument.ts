@@ -51,7 +51,8 @@ describe("an empty argument in a list of values", () => {
   it("is left out of SUBTOTAL's and AGGREGATE's references", () => {
     expectAll([
       ["=SUBTOTAL(1,4,,2)", 3],
-      ["=AGGREGATE(1,0,4,,2)", 3],
+      // Two blank cells averaged: #DIV/0! with the empty argument left out, 0 were it read as 0.
+      ["=AGGREGATE(1,0,Z90,,Z91)", "#DIV/0!"],
     ]);
   });
 });

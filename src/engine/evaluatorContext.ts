@@ -34,6 +34,8 @@ export interface EvaluatorContext {
   currentSheet?: string | undefined;
   /** The formula a referenced cell holds; see FunctionContext. */
   cellFormula?: ((ref: string) => string | null) | undefined;
+  /** The formula whose answer a referenced cell shows; see FunctionContext. */
+  answeringFormula?: ((ref: string) => string | null) | undefined;
   /** The number format a referenced cell is written with; see FunctionContext. */
   cellFormat?: ((ref: string) => string | null) | undefined;
   /** The format a referenced cell shows in; see FunctionContext. */

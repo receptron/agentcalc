@@ -76,6 +76,9 @@ export interface FunctionContext {
   currentSheet?: string | undefined;
   /** The formula a referenced cell holds, as written (with its `=`), or null for a value or a blank. */
   cellFormula?: ((ref: string) => string | null) | undefined;
+  /** The formula whose answer a referenced cell shows: its own, or for a cell a table spilled into on the
+   *  formula's sheet, its anchor's; null for a value or a blank (SUBTOTAL's nested totals). */
+  answeringFormula?: ((ref: string) => string | null) | undefined;
   /** The number format a referenced cell is written with, or null for none (CELL). */
   cellFormat?: ((ref: string) => string | null) | undefined;
   /** The format a number shows in at a referenced cell, as the display pass decides it, or null for none (TO_TEXT). */

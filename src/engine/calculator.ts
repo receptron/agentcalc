@@ -707,6 +707,7 @@ function openSheet(
     currentCell: cellsBeingCalculated.at(-1),
     currentSheet: sheetName,
     cellFormula,
+    answeringFormula: (ref) => writtenCellAt(ref)?.formula ?? null,
     cellFormat,
     shownFormatAt,
     sheetNames,
