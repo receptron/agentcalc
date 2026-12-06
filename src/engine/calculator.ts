@@ -658,6 +658,8 @@ function openSheet(
     resolveSheetData,
     sourceSheetOf,
     evaluateValue: (formula) => evaluateValue(formula),
+    readsAreTraced: () => trace.recording,
+    undoneProbes: journal.undoneProbes,
   });
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
@@ -743,6 +745,7 @@ function openSheet(
     read: getRawValue,
     ensureSpillsReaching,
     spillsPendingReaching,
+    isCalculated: (row, col) => evaluated.has(`${row},${col}`),
     isSpilled: (row, col) => spilledCells.has(`${row},${col}`),
     extent: sheetExtent,
     answeredArea: (row, col) => (unspilledTables.has(`${row},${col}`) ? null : (reach.get(workbookKey(row, col)) ?? null)),

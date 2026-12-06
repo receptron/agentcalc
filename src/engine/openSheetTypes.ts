@@ -30,6 +30,8 @@ export interface OpenSheet {
   /** Whether a table not calculated yet could still spill into a cell up to (row, col), so that
    *  `ensureSpillsReaching` there would calculate something. */
   spillsPendingReaching: (row: number, col: number) => boolean;
+  /** Whether the formula in a cell is answered, so reading the cell calculates nothing. */
+  isCalculated: (row: number, col: number) => boolean;
   /** Whether the cell holds part of a table spilled from another cell. */
   isSpilled: (row: number, col: number) => boolean;
   /** How far the sheet reaches, spilled tables included that could reach `reach`. */

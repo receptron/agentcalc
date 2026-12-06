@@ -50,13 +50,21 @@ export const isFormulaSource = (cell: unknown): boolean => isRecord(cell) && typ
 export const isStoredValueSource = (cell: unknown): boolean =>
   cell !== undefined && !isEmptyCell(cell) && !isFormulaSource(cell) && !(typeof cell === "string" && cell.startsWith("="));
 
-/** A range read once for `valueOnlyRange`: the far corner a spill would have to reach, and its
- *  cells (undefined until first read, null when they are not all stored texts and numbers). */
-interface ValueOnlyEntry {
-  corner: CellCoordinates;
-  cells: (string | number)[] | null | undefined;
+/** One read of a range's cells (null when they are not all texts and numbers), the count of undone
+ *  probes it was made at, and the indexes built over it. */
+interface ValueOnlyRead {
+  cells: (string | number)[] | null;
+  undone: number;
   index?: ExactMatchIndex;
   criteria?: CriteriaIndex;
+}
+
+/** A range kept for `valueOnlyRange`: the far corner a spill would have to reach, its formula cells,
+ *  and its latest read. */
+interface ValueOnlyEntry {
+  corner: CellCoordinates;
+  formulaCells: CellCoordinates[];
+  read?: ValueOnlyRead;
 }
 
 /** What reading a range needs from the sheet being calculated. */
@@ -65,10 +73,14 @@ export interface RangeReadingSources {
   /** The rows of the sheet a reference names, as written. */
   sourceSheetOf: (ref: string) => SpreadsheetCell[][] | undefined;
   evaluateValue: (formula: string) => FormulaValue;
+  /** Whether each cell read is noted for finding loops, which a kept read would skip. */
+  readsAreTraced: () => boolean;
+  /** The calculation's count of undone probes (`ProbeJournal.undoneProbes`). */
+  undoneProbes: () => number;
 }
 
 /** The range reads a formula's context offers, over the sheet `sources` describes. */
-export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }: RangeReadingSources) {
+export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, readsAreTraced, undoneProbes }: RangeReadingSources) {
   // The cells of a table a call answers where a range is read (`SUM(SORT(A1:A9))`), kept as a
   // range's would be: the numeric read keeps only numbers.
   const calledRangeValues = (call: string, rangeOptions: RangeReadOptions): CellValue[] => {
@@ -159,8 +171,9 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }:
   };
 
   // A range's cells as written are fixed for the calculation, so whether they are all stored values
-  // is decided once per reference text. Their values are read once no table could still spill into
-  // the range, which is when the scan's own spill check would calculate nothing.
+  // or formulas is decided once per reference text. They are read only when reading them would
+  // calculate nothing: no table could still spill into the range, and every formula there is
+  // answered. A formula's answer changes after that only when an undone probe takes it back.
   const valueOnlyEntries = new Map<string, ValueOnlyEntry | null>();
 
   const valueOnlyEntryOf = (range: string, resolved: ResolvedSheetRef): ValueOnlyEntry | null => {
@@ -168,9 +181,10 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }:
     const sourceRows = sourceSheetOf(range);
     if (!coords || !sourceRows) return null;
     const inGrid = ({ row, col }: CellCoordinates): boolean => col < (resolved.sheetData[row]?.length ?? 0);
-    if (!coords.every((coord) => inGrid(coord) && isStoredValueSource(sourceRows[coord.row]?.[coord.col]))) return null;
+    const sourceAt = ({ row, col }: CellCoordinates): unknown => sourceRows[row]?.[col];
+    if (!coords.every((coord) => inGrid(coord) && (isStoredValueSource(sourceAt(coord)) || isFormulaSource(sourceAt(coord))))) return null;
     const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
-    return { corner, cells: undefined };
+    return { corner, formulaCells: coords.filter((coord) => isFormulaSource(sourceAt(coord))) };
   };
 
   const readStoredCells = (resolved: ResolvedSheetRef): (string | number)[] | null => {
@@ -181,6 +195,26 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }:
     return values.every(isIndexableCell) ? values : null;
   };
 
+  /** Whether the latest read still stands: made since the last undone probe, or of no formula. */
+  const isReadCurrent = (entry: ValueOnlyEntry): entry is ValueOnlyEntry & { read: ValueOnlyRead } =>
+    entry.read !== undefined && (entry.formulaCells.length === 0 || entry.read.undone === undoneProbes());
+
+  /** Whether reading the entry's formula cells would calculate nothing and note no read. A formula
+   *  stays answered until an undone probe takes it back, so a current read's cells need no check. */
+  const readsCalculateNothing = (entry: ValueOnlyEntry, sheet: OpenSheet): boolean => {
+    if (entry.formulaCells.length === 0) return true;
+    if (readsAreTraced()) return false;
+    return isReadCurrent(entry) || entry.formulaCells.every(({ row, col }) => sheet.isCalculated(row, col));
+  };
+
+  /** The entry's read, made again when an undone probe may have changed its cells; undefined when
+   *  reading them now would calculate something. */
+  const currentRead = (entry: ValueOnlyEntry, resolved: ResolvedSheetRef): ValueOnlyRead | undefined => {
+    if (!readsCalculateNothing(entry, resolved.sheet)) return undefined;
+    if (!isReadCurrent(entry)) entry.read = { cells: readStoredCells(resolved), undone: undoneProbes() };
+    return entry.read;
+  };
+
   const valueOnlyRange = (range: string): ValueOnlyRange | null => {
     if (!isSoleReference(range) || answersTable(range)) return null;
     const resolved = resolveSheetData(range);
@@ -188,10 +222,10 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue }:
     if (!valueOnlyEntries.has(range)) valueOnlyEntries.set(range, valueOnlyEntryOf(range, resolved));
     const entry = valueOnlyEntries.get(range);
     if (!entry || resolved.sheet.spillsPendingReaching(entry.corner.row, entry.corner.col)) return null;
-    if (entry.cells === undefined) entry.cells = readStoredCells(resolved);
-    const cells = entry.cells;
-    if (cells === null) return null;
-    return { values: cells, index: () => (entry.index ??= exactMatchIndex(cells)), criteria: () => (entry.criteria ??= criteriaIndex(cells)) };
+    const read = currentRead(entry, resolved);
+    const cells = read?.cells;
+    if (!read || !cells) return null;
+    return { values: cells, index: () => (read.index ??= exactMatchIndex(cells)), criteria: () => (read.criteria ??= criteriaIndex(cells)) };
   };
 
   return { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange };

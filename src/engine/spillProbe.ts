@@ -45,11 +45,14 @@ export interface ProbeJournal {
   keep: () => void;
   /** Ends the probe started at `mark`, putting back every change it made, the last first. */
   undo: (mark: number) => void;
+  /** How many probes have been undone so far: a read kept from before the count moved may hold
+   *  answers an undo took back. */
+  undoneProbes: () => number;
 }
 
 export function newProbeJournal(): ProbeJournal {
   const steps: (() => void)[] = [];
-  const depth = { probes: 0 };
+  const depth = { probes: 0, undone: 0 };
   return {
     isOpen: () => depth.probes > 0,
     note: (undo) => {
@@ -70,7 +73,9 @@ export function newProbeJournal(): ProbeJournal {
         .reverse()
         .forEach((step) => step());
       depth.probes -= 1;
+      depth.undone += 1;
     },
+    undoneProbes: () => depth.undone,
   };
 }
 
