@@ -261,11 +261,12 @@ const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
-  if (format === "") return "";
+  // An empty format is one empty section, so a negative number keeps only its sign (`TEXT(-1,"")` is "-").
+  if (format === "") return value < 0 ? "-" : "";
   if (chosenSectionMixes(value, format)) return VALUE_ERROR;
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
-  return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens) : VALUE_ERROR;
+  return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens, date.numerals) : VALUE_ERROR;
 };
 
 // Text goes through the format's text section, or comes back as it is when there is none.
@@ -283,14 +284,14 @@ const textHandler: FunctionHandler = (args, context) => {
   return formatAsText(value, format) ?? toString(value);
 };
 
-// Accounting's negative: the number in brackets, `(1,234.50)`, `($5)` or `$(5)`; a percent may follow them, `(5)%`.
-const BRACKETED = /^\s*(\$?)\s*\((.*)\)\s*(%?)\s*$/s;
+// Accounting's negative: the number in brackets, `(1,234.50)`, `($5)`, `$(5)` or `¥(5)`; a percent may follow them, `(5)%`.
+const BRACKETED = /^\s*([$¥]?)\s*\((.*)\)\s*(%?)\s*$/s;
 // What may not stand first inside the brackets: a sign, perhaps after a currency or a percent sign,
 // or a `$` when one already stands outside them.
 const SIGNED = /^\s*(?:[$€¥%]|US\$)?\s*[+-]/;
 const CURRENCY_FIRST = /^\s*\$/;
-// After an outer `$` the brackets hold only what a cell reads: no other currency, no leading percent.
-const outerDollarValue = (bracketed: string, percent: string): number | SpreadsheetError =>
+// After an outer `$` or `¥` the brackets hold only what a cell reads: no other currency, no leading percent.
+const outerCurrencyValue = (bracketed: string, percent: string): number | SpreadsheetError =>
   CURRENCY_FIRST.test(bracketed) || percent !== "" ? VALUE_ERROR : (parseNumericString(bracketed) ?? VALUE_ERROR);
 
 /** Excel VALUE: the WHOLE string must be a number as a formula reads one (`formulaNumberText`:
@@ -302,19 +303,21 @@ export const parseValueText = (raw: string): number | SpreadsheetError => {
   const [, outerCurrency = "", bracketed, percent = ""] = BRACKETED.exec(raw) ?? [];
   if (bracketed === undefined) return numericTextValue(raw);
   const isMalformed = SIGNED.test(bracketed) || BRACKETED.test(bracketed);
-  const inner = isMalformed ? VALUE_ERROR : outerCurrency !== "" ? outerDollarValue(bracketed, percent) : numericTextValue(bracketed + percent);
+  const inner = isMalformed ? VALUE_ERROR : outerCurrency !== "" ? outerCurrencyValue(bracketed, percent) : numericTextValue(bracketed + percent);
   return typeof inner === "number" ? -inner : inner;
 };
 
 const numericTextValue = (raw: string): number | SpreadsheetError => formulaNumberText(raw) ?? VALUE_ERROR;
 
-const valueHandler: FunctionHandler = (args, context) => {
-  const text = toString(valueOf(context, requiredArg(context, args, 0)));
+/** VALUE's reading of text: a number (perhaps in brackets), then a date (`2024-01-10`), and last
+ *  a time, perhaps after a date (`16:48:00`, `2020-01-02 12:00`). */
+export const valueTextNumber = (text: string, context: FunctionContext): number | SpreadsheetError => {
   const number = parseValueText(text);
-  // Then a date (`2024-01-10`), and last a time, perhaps after a date (`16:48:00`, `2020-01-02 12:00`).
   if (!isSpreadsheetErrorValue(number)) return number;
   return numberFromText(text, dayFirst(context)) ?? dateTimeValueOf(text, readingNow(context.preferDDMMYYYY)) ?? number;
 };
+
+const valueHandler: FunctionHandler = (args, context) => valueTextNumber(toString(valueOf(context, requiredArg(context, args, 0))), context);
 
 const exactHandler: FunctionHandler = (args, context) => {
   const text1 = textArg(context, args, 0);

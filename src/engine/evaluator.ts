@@ -39,6 +39,7 @@ import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
 import { emptyArgumentsAsRead, isToolPakFunction, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "./toolpakLogicalRefusal";
+import { errorFreeArrayConstant } from "./errorFreeArrayConstant";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
@@ -346,9 +347,10 @@ const readsAhead = (arg: string, arrayPlace: boolean): boolean =>
   evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
   (!arrayPlace || isSoleReference(arg) || LOGICAL_LITERAL.test(arg));
 
-/** An argument's value read ahead of the call, or undefined when it is not read. */
+/** An argument's value read ahead of the call, or undefined when it is not read. An array constant
+ *  holding no error, in a place taking an array, is read as its rows: it is not the error answered first. */
 function argumentReading(arg: string, arrayPlace: boolean, context: EvaluatorContext, readAhead: ReadAhead): ArgumentReading {
-  if (!readsAhead(arg, arrayPlace)) return undefined;
+  if (!readsAhead(arg, arrayPlace)) return arrayPlace ? errorFreeArrayConstant(arg) : undefined;
   try {
     const value = context.evaluateFormula(arg);
     readAhead.set(arg.trim(), value);

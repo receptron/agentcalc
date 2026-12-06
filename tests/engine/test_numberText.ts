@@ -1,10 +1,12 @@
 // FIXED, DOLLAR and NUMBERVALUE against the examples on Microsoft's pages, and VALUE reading a time.
-// The generated check: NUMBERVALUE reads back what FIXED writes. Rerun with NUMBERTEXT_SEED=<seed>.
+// The generated checks: NUMBERVALUE reads back what FIXED writes, and a grouped number in any separators,
+// digits and percents. Rerun with NUMBERTEXT_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { dollarText, fixedText, numberValueOf } from "../../src/engine/numberText.ts";
 import { VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { formulaNumberText } from "../../src/engine/numericCoercion.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -52,33 +54,53 @@ describe("dollarText", () => {
 
 describe("numberValueOf", () => {
   it("answers Microsoft's examples", () => {
-    assert.equal(numberValueOf("2.500,27", ",", "."), 2500.27);
-    assert.equal(numberValueOf("3.5%", ".", ","), 0.035);
+    assert.equal(numberValueOf("2.500,27", ",", ".", formulaNumberText), 2500.27);
+    assert.equal(numberValueOf("3.5%", ".", ",", formulaNumberText), 0.035);
   });
 
   it("drops spaces and group separators, and divides by 100 for each trailing %", () => {
-    assert.equal(numberValueOf(" 1 234 ", ".", ","), 1234);
-    assert.equal(numberValueOf("1,234,567.5", ".", ","), 1234567.5);
-    assert.equal(numberValueOf("9%%", ".", ","), 0.0009);
-    assert.equal(numberValueOf("", ".", ","), 0);
+    assert.equal(numberValueOf(" 1 234 ", ".", ",", formulaNumberText), 1234);
+    assert.equal(numberValueOf("1,234,567.5", ".", ",", formulaNumberText), 1234567.5);
+    assert.equal(numberValueOf("9%%", ".", ",", formulaNumberText), 0.0009);
+    assert.equal(numberValueOf("", ".", ",", formulaNumberText), 0);
+    assert.equal(numberValueOf("%", ".", ",", formulaNumberText), 0);
+    assert.equal(numberValueOf(",,", ".", ",", formulaNumberText), 0);
   });
 
   it("is #VALUE! for one separator used as both, two decimal separators, a group one after the decimal, or no number", () => {
-    assert.equal(numberValueOf("1", ".", "."), VALUE_ERROR);
-    assert.equal(numberValueOf("1.2.3", ".", ","), VALUE_ERROR);
-    assert.equal(numberValueOf("1.2,3", ".", ","), VALUE_ERROR);
-    assert.equal(numberValueOf("x", ".", ","), VALUE_ERROR);
-    assert.equal(numberValueOf("%", ".", ","), VALUE_ERROR);
-    assert.equal(numberValueOf("1e309", ".", ","), VALUE_ERROR);
+    assert.equal(numberValueOf("1", ".", ".", formulaNumberText), VALUE_ERROR);
+    assert.equal(numberValueOf("1.2.3", ".", ",", formulaNumberText), VALUE_ERROR);
+    assert.equal(numberValueOf("1.2,3", ".", ",", formulaNumberText), VALUE_ERROR);
+    assert.equal(numberValueOf("x", ".", ",", formulaNumberText), VALUE_ERROR);
+    assert.equal(numberValueOf("1e309", ".", ",", formulaNumberText), VALUE_ERROR);
   });
 
-  it("reads a separator given as empty text as none", () => {
-    assert.equal(numberValueOf("1,234", ".", ""), VALUE_ERROR);
-    assert.equal(numberValueOf("1.234", "", ""), VALUE_ERROR);
-    assert.equal(numberValueOf("1234", "", ""), 1234);
-    assert.equal(numberValueOf("1 234,5", ",", ""), 1234.5);
-    assert.equal(numberValueOf("1.234,5", ",", "."), 1234.5);
-    assert.equal(numberValueOf("1;234", ".", ","), VALUE_ERROR);
+  it("is #VALUE! for an empty decimal separator, and reads an empty group one as none", () => {
+    assert.equal(numberValueOf("1.234", "", "", formulaNumberText), VALUE_ERROR);
+    assert.equal(numberValueOf("1234", "", "", formulaNumberText), VALUE_ERROR);
+    assert.equal(numberValueOf("1 234,5", ",", "", formulaNumberText), 1234.5);
+    assert.equal(numberValueOf("1.234,5", ",", ".", formulaNumberText), 1234.5);
+    assert.equal(numberValueOf("1;234", ".", ",", formulaNumberText), VALUE_ERROR);
+  });
+
+  it("reads what is left as the reader does: grouping kept when another group separator is given", () => {
+    assert.equal(numberValueOf("1,234", ".", "", formulaNumberText), 1234);
+    assert.equal(numberValueOf("1,500", ".", ";", formulaNumberText), 1500);
+    assert.equal(numberValueOf("5€%", ".", ",", formulaNumberText), 0.05);
+    assert.equal(numberValueOf("%5%%", ".", ",", formulaNumberText), 0.000005);
+    assert.equal(
+      numberValueOf("1,:30", ".", ",", (text) => (text === "1:30" ? 1 : null)),
+      1,
+    );
+  });
+
+  it("reads Arabic-Indic, Thai and Ethiopic digits once the separators are matched, and removes only ASCII spaces", () => {
+    assert.equal(numberValueOf("١٢٣.٥", ".", ",", formulaNumberText), 123.5);
+    assert.equal(numberValueOf("๑๒๓", ".", ",", formulaNumberText), 123);
+    assert.equal(numberValueOf("፩፩", ".", ",", formulaNumberText), 11);
+    assert.equal(numberValueOf("1٢5", "٢", ",", formulaNumberText), 1.5);
+    assert.equal(numberValueOf("1\t2\n3", ".", ",", formulaNumberText), 123);
+    ["1　2", "1\u00a0234", "1，5"].forEach((text) => assert.equal(numberValueOf(text, ".", ",", formulaNumberText), VALUE_ERROR, text));
   });
 });
 
@@ -101,6 +123,26 @@ describe("through the engine", () => {
     assert.equal(formulaValue('=FIXED("x")'), "#VALUE!");
     assert.equal(formulaValue("=NUMBERVALUE(NA())"), "#N/A");
   });
+
+  it("NUMBERVALUE's left-out group separator is . beside a decimal , and the rest reads as VALUE does", () => {
+    assert.equal(formulaValue('=NUMBERVALUE("3,14",",")'), 3.14);
+    assert.equal(formulaValue('=NUMBERVALUE(1.5,",")'), 15);
+    assert.equal(formulaValue('=NUMBERVALUE("2024-03-15")'), 45366);
+    assert.equal(formulaValue('=NUMBERVALUE("(¥1)%")'), -0.01);
+    assert.equal(formulaValue('=NUMBERVALUE("¥(1)")'), -1);
+    assert.equal(formulaValue('=VALUE("¥(1)")'), -1);
+    assert.equal(formulaValue('=VALUE("¥(€1)")'), "#VALUE!");
+  });
+
+  it("NUMBERVALUE leaves full-width forms and other spaces to VALUE's reading, and takes only ASCII percents off", () => {
+    assert.equal(formulaValue('=NUMBERVALUE("２０２４.５", ".")'), 2024.5);
+    assert.equal(formulaValue('=NUMBERVALUE("＄５")'), 5);
+    assert.equal(formulaValue('=NUMBERVALUE("５％%")'), 0.0005);
+    assert.equal(formulaValue('=NUMBERVALUE("-　5")'), -5);
+    ['=NUMBERVALUE("５％％")', '=NUMBERVALUE("1　2")', '=NUMBERVALUE("1，5",",")'].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#VALUE!", formula),
+    );
+  });
 });
 
 const baseSeed = Number(process.env.NUMBERTEXT_SEED ?? Date.now() % 1_000_000);
@@ -113,11 +155,38 @@ describe(`FIXED read back (seed ${baseSeed})`, () => {
       const decimals = Math.floor(random() * 5);
       const text = fixedText(number, decimals, random() < 0.5);
       assert.equal(typeof text, "string");
-      const back = numberValueOf(String(text), ".", ",");
+      const back = numberValueOf(String(text), ".", ",", formulaNumberText);
       assert.equal(back, Number(Number(back).toFixed(decimals)), `seed ${baseSeed}: ${number} → ${String(text)}`);
       // FIXED rounds the number as Excel holds it, to 15 significant digits, so allow that much more.
       const excelPrecision = Math.abs(number) * 1e-14;
       assert.ok(Math.abs(Number(back) - number) <= 0.5 * 10 ** -decimals + excelPrecision, `seed ${baseSeed}: ${number} → ${String(text)}`);
+    });
+  });
+});
+
+const ARABIC_INDIC_ZERO = 0x0660;
+const SEPARATOR_PAIRS: readonly [string, string][] = [
+  [".", ","],
+  [",", "."],
+  [",", " "],
+  [".", "'"],
+];
+
+/** `digits` in Arabic-Indic digits. */
+const arabicIndic = (digits: string): string => digits.replace(/\d/g, (digit) => String.fromCodePoint(ARABIC_INDIC_ZERO + Number(digit)));
+
+describe(`NUMBERVALUE over generated separators (seed ${baseSeed})`, () => {
+  it("reads a grouped number back in any separators, digits and percents, and refuses a no-break space inside it", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: 500 }).forEach(() => {
+      const [decimal, group] = SEPARATOR_PAIRS[Math.floor(random() * SEPARATOR_PAIRS.length)] ?? [".", ","];
+      const [whole, fraction] = [String(Math.floor(random() * 1e9)), String(Math.floor(random() * 1000))];
+      const written = `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, group)}${decimal}${fraction}`;
+      const percents = Math.floor(random() * 3);
+      const text = `${random() < 0.5 ? arabicIndic(written) : written}${"%".repeat(percents)}`;
+      const expected = Number(`${whole}.${fraction}`) / 100 ** percents;
+      assert.equal(numberValueOf(text, decimal, group, formulaNumberText), expected, `seed ${baseSeed}: ${text}`);
+      assert.equal(numberValueOf(`${text.slice(0, 1)}\u00a0${text.slice(1)}`, decimal, group, formulaNumberText), VALUE_ERROR, text);
     });
   });
 });

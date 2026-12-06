@@ -84,12 +84,13 @@ describe("the date reader with era and weekday codes", () => {
     assert.equal(parseDatePattern("[DBNum1]G/標準"), null);
   });
 
-  it("reads G before other General words as the era, so TEXT refuses them only beside a [DBNum]", () => {
+  it("reads G before other General words as the era, so TEXT refuses them only where no date reading takes them", () => {
     assert.equal(text(1234.5, "G/표준"), "M/표준");
     assert.equal(refusesFormatCode("G/표준"), false);
     assert.equal(refusesFormatCode("G/通用格式"), false);
     assert.equal(refusesFormatCode("Standard"), true);
-    assert.equal(refusesFormatCode("[DBNum1]G/표준"), true);
+    assert.equal(refusesFormatCode("[DBNum1]G/표준"), false);
+    assert.equal(refusesFormatCode("G/표준0"), true);
   });
 
   it('counts an era or weekday code as a date in CELL("format")', () => {

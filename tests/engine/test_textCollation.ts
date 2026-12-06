@@ -110,14 +110,41 @@ describe("compareText on Japanese text, as Excel compares it", () => {
     assert.notEqual(compareText("中", "仲"), 0);
   });
 
-  it("sorts the long-vowel and iteration marks after symbols and before every kana", () => {
-    assert.ok(compareText("かー", "かあ") < 0);
-    assert.ok(compareText("カー", "カア") < 0);
-    assert.ok(compareText("かゝ", "かか") < 0);
-    assert.ok(compareText("かゞ", "かが") < 0);
-    assert.ok(compareText("んー", "ん") > 0, "the mark is still a character");
-    assert.ok(compareText("中ー", "中") > 0);
+  it("reads a long-vowel mark after a kana as its vowel, and an iteration mark as the kana it repeats", () => {
+    assert.equal(compareText("かー", "かあ"), 0);
+    assert.equal(compareText("カー", "カア"), 0);
+    assert.equal(compareText("かゝ", "かか"), 0);
+    assert.equal(compareText("かゞ", "かが"), 0);
+    assert.equal(compareText("カヽ", "カカ"), 0);
+    assert.ok(compareText("がゝ", "がか") > 0, "が repeats voiced, as ICU's Japanese order has it");
     assert.ok(compareText("かー", "か") > 0);
+  });
+
+  it("keeps a mark that stands for no kana as a character after the symbols and before every kana", () => {
+    assert.ok(compareText("ｶｰ", "カー") < 0, "the half-width mark is never a vowel");
+    assert.ok(compareText("ｶﾞー", "ガー") < 0, "nor is a mark after a half-width voiced mark");
+    assert.ok(compareText("んー", "ん") > 0);
+    assert.ok(compareText("んー", "んあ") < 0);
+    assert.ok(compareText("中ー", "中") > 0);
+    assert.ok(compareText("かヽ", "かか") < 0, "a katakana iteration mark after hiragana repeats nothing");
+    assert.ok(compareText("ヽ", "ー") < 0);
+  });
+
+  it("weighs voicing as an accent, after the letters", () => {
+    assert.ok(compareText("ﾃｰﾀ", "デー") < 0);
+    assert.ok(compareText("ガー", "ｶｰｶ") > 0);
+    assert.ok(compareText("ガ", "カa") < 0);
+    assert.ok(compareText("バ", "パ") < 0);
+  });
+
+  it("puts kanji in JIS order after the kana, and other scripts after the kanji", () => {
+    assert.ok(compareText("亜", "一") < 0);
+    assert.ok(compareText("阿", "愛") < 0);
+    assert.ok(compareText("ン", "亜") < 0);
+    assert.ok(compareText("あ", "α") < 0);
+    assert.ok(compareText("家", "가") < 0);
+    assert.ok(compareText("熙", "丂") < 0, "a kanji outside JIS X 0208 after every one in it");
+    assert.ok(compareText("々", "a") > 0 && compareText("々", "ア") < 0, "々 is no ideograph");
   });
 
   it("folds the ideographic space as a space", () => {
@@ -182,6 +209,9 @@ const FOLDED_FORMS: Readonly<Record<string, string>> = Object.fromEntries([
   ["\u200b", ""],
 ]);
 const JAPANESE = Array.from("あぁかがぱアァカガパｱｧｶｶﾞﾊﾟっつッツゃやャヤゔヴ日本東京中");
+// Kana of every form (a half-width voiced mark only after its kana), the marks and JIS kanji: the
+// characters whose order Mac Excel's ja-JP comparison takes from ICU's Japanese tailoring.
+const JAPANESE_ORDERED = [...Array.from("あぁかがぱアァカガパｱｧｶっツゃヤゔヴンんﾝヵヶゐヰをヲ"), "ｶﾞ", "ﾊﾟ", ..."ーｰゝゞヽヾ", ..."亜一阿愛日本東京中熙丼"];
 const COMBINING_MARKS = Array.from({ length: 0x70 }, (_, index) => String.fromCodePoint(0x300 + index));
 const baseSeed = Number(process.env.COLLATION_SEED ?? Date.now() % 1_000_000);
 const GENERATED_PAIRS = 3000;
@@ -245,13 +275,21 @@ describe(`compareText over generated text (seed ${baseSeed})`, () => {
 
   it("finds Japanese text equal exactly when this runtime's Intl.Collator('ja') does, at accent strength", () => {
     // ICU's Japanese tailoring sets kana type, width and size apart at the strength accent sensitivity
-    // ignores, and voicing at the one it keeps. The long-vowel and iteration marks are left out: ICU
-    // reads them as the vowel before them, which Excel does not.
+    // ignores, and voicing at the one it keeps.
     const icu = new Intl.Collator("ja", { sensitivity: "accent" });
     const random = seededRandom(baseSeed + 5);
     Array.from({ length: GENERATED_PAIRS }).forEach(() => {
       const [left, right] = [generatedText(random, JAPANESE), generatedText(random, JAPANESE)];
       assert.equal(compareText(left, right) === 0, icu.compare(left, right) === 0, `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`);
+    });
+  });
+
+  it("orders kana, the long-vowel and iteration marks and JIS kanji as this runtime's Intl.Collator('ja') does", () => {
+    const icu = new Intl.Collator("ja", { sensitivity: "accent" });
+    const random = seededRandom(baseSeed + 7);
+    Array.from({ length: GENERATED_PAIRS }).forEach(() => {
+      const [left, right] = [generatedText(random, JAPANESE_ORDERED), generatedText(random, JAPANESE_ORDERED)];
+      assert.equal(sign(compareText(left, right)), sign(icu.compare(left, right)), `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`);
     });
   });
 

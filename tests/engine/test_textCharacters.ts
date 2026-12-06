@@ -95,6 +95,7 @@ describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
   const search = (overrides: Partial<DelimiterSearch>): DelimiterSearch => ({
     delimiters: [" "],
     instance: 1,
+    instanceGiven: true,
     ignoreCase: false,
     matchEnd: false,
     ...overrides,
@@ -115,12 +116,14 @@ describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
     assert.equal(textBeside(text, search({ delimiters: ["x"] }), "before", "none"), "none");
   });
 
-  it("counts the end of the text as a delimiter with match_end", () => {
+  it("counts the end of the text as a delimiter with match_end, or its start counting back", () => {
     assert.equal(textBeside(text, search({ instance: 3, matchEnd: true }), "before"), text);
     assert.equal(textBeside(text, search({ instance: 3, matchEnd: true }), "after"), "");
-    assert.equal(textBeside(text, search({ instance: -1, matchEnd: true }), "before"), text);
-    assert.equal(textBeside(text, search({ instance: -1, matchEnd: true }), "after"), "");
-    assert.equal(textBeside(text, search({ instance: -2, matchEnd: true }), "after"), "Again");
+    assert.equal(textBeside(text, search({ instance: -1, matchEnd: true }), "after"), "Again");
+    assert.equal(textBeside(text, search({ instance: -3, matchEnd: true }), "before"), "");
+    assert.equal(textBeside(text, search({ instance: -3, matchEnd: true }), "after"), text);
+    assert.equal(textBeside(text, search({ instance: -4, matchEnd: true }), "after"), NA_ERROR);
+    assert.equal(textBeside("abc", search({ delimiters: ["-"], instance: -1, matchEnd: true }), "after"), "abc");
   });
 
   it("matches without case with match_mode 1, and takes the earliest of several delimiters", () => {
@@ -130,14 +133,21 @@ describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
     assert.equal(textBeside("a-b_c", search({ delimiters: ["_", "-"], instance: 2 }), "after"), "c");
   });
 
-  it("answers empty text for empty text", () => {
-    assert.equal(textBeside("", search({ delimiters: ["-"] }), "before"), "");
-    assert.equal(textBeside("", search({ delimiters: ["-"], instance: 0 }), "after"), "");
+  it("searches empty text like any other: no match, or #VALUE! for a written instance", () => {
+    assert.equal(textBeside("", search({ delimiters: ["-"], instanceGiven: false }), "after"), NA_ERROR);
+    assert.equal(textBeside("", search({ delimiters: ["-"], instanceGiven: false }), "before", "nf"), "nf");
+    assert.equal(textBeside("", search({ delimiters: ["-"] }), "before", "nf"), VALUE_ERROR);
+    assert.equal(textBeside("", search({ delimiters: [""] }), "after"), "");
+    assert.equal(textBeside("", search({ delimiters: ["-"], instance: 0, instanceGiven: false }), "after"), VALUE_ERROR);
   });
 
-  it("is #VALUE! for instance 0 or one past the text's length", () => {
+  it("is #VALUE! for instance 0, a written one past the text's length, or every delimiter longer than the text", () => {
     assert.equal(textBeside(text, search({ instance: 0 }), "before"), VALUE_ERROR);
     assert.equal(textBeside("ab", search({ instance: 3 }), "before"), VALUE_ERROR);
+    assert.equal(textBeside("ab", search({ instance: -3 }), "before"), VALUE_ERROR);
+    assert.equal(textBeside("del", search({ delimiters: ["deli"] }), "after", "q"), VALUE_ERROR);
+    assert.equal(textBeside("del", search({ delimiters: ["deli", "x"] }), "after", "q"), "q");
+    assert.equal(textBeside("del", search({ delimiters: ["deli"], instanceGiven: false }), "after", "q"), "q");
   });
 
   it("reads an empty delimiter at the start, or at the end counting back", () => {
@@ -146,6 +156,8 @@ describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
     assert.equal(textBeside("abc", search({ delimiters: [""], instance: -1 }), "before"), "abc");
     assert.equal(textBeside("a-b", search({ delimiters: ["", "-"] }), "before"), "");
     assert.equal(textBeside("a-b", search({ delimiters: ["-", ""] }), "after"), "a-b");
+    assert.equal(textBeside("a-b-c", search({ delimiters: [""], instance: 100 }), "after"), "a-b-c");
+    assert.equal(textBeside("a-b-c", search({ delimiters: [""], instance: -100 }), "before"), "a-b-c");
   });
 });
 

@@ -9,6 +9,7 @@ import { LAST_SERIAL } from "./date-calendar";
 import { chooseSection, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 import { textLetterRun } from "./formatCodeLetters";
 import { eraName, eraYear, japaneseWeekday } from "./japaneseEra";
+import { digitByDigit, doubleByteSystemOf, fieldNumerals, type DoubleByteSystem } from "./doubleByteNumerals";
 
 type PartKind = "year" | "buddhistYear" | "era" | "eraYear" | "japaneseWeekday" | "month" | "day" | "hour" | "minute" | "second";
 
@@ -205,6 +206,8 @@ export interface DateSection {
   tokens: DateToken[];
   /** The serial the section shows: a negative section shows the number without its sign. */
   serial: number;
+  /** The section's `[DBNum]`, or null. */
+  numerals: DoubleByteSystem | null;
 }
 
 /** The date code of the section `serial` falls in (a text section aside, so `yyyy-mm-dd;@` is
@@ -212,7 +215,7 @@ export interface DateSection {
 export const parseDateFormat = (format: string, serial: number): DateSection | null => {
   const section = chooseSection(serial, splitTextSection(splitFormatSections(format)).numberSections);
   const tokens = section ? parseDatePattern(plainCode(section.code)) : null;
-  return section && tokens ? { tokens, serial: section.value } : null;
+  return section && tokens ? { tokens, serial: section.value, numerals: doubleByteSystemOf(section.code) } : null;
 };
 
 const padded = (value: number, width: number): string => value.toString().padStart(Math.min(width, 2), "0");
@@ -281,6 +284,32 @@ const shownTime = (serial: number, digits: number): ShownTime => {
 
 const renderElapsed = (seconds: number, unit: ElapsedUnit, width: number): string => String(Math.floor(seconds / SECONDS_PER_UNIT[unit])).padStart(width, "0");
 
+const NAME_WIDTH = 3;
+const ASCII_SYSTEM = 4;
+
+/** A full year (`yyyy`, `bbbb`) and a fraction of a second write their digits; `b`/`bb` write
+ *  theirs twice, as Excel ja-JP records. */
+function digitsOnlyField(token: DateToken, written: string, system: DoubleByteSystem): string | null {
+  if (token.kind === "fraction" || ((token.kind === "year" || token.kind === "buddhistYear") && token.width >= NAME_WIDTH))
+    return digitByDigit(written, system);
+  return token.kind === "buddhistYear" ? digitByDigit(`${written}${written}`, system) : null;
+}
+
+const CLOCK_FIELDS: ReadonlySet<string> = new Set(["year", "month", "day", "hour", "minute", "second", "eraYear"]);
+
+/** A numeric field under `[DBNum]`: place units, or digits where Excel writes them; names and text as written. */
+function inDoubleByte(token: DateToken, written: string, system: DoubleByteSystem): string {
+  // ja-JP's `[DBNum4]` writes every field as it stands.
+  if (system === ASCII_SYSTEM) return written;
+  const digitsOnly = digitsOnlyField(token, written, system);
+  if (digitsOnly !== null) return digitsOnly;
+  if (token.kind === "elapsed") return fieldNumerals(written, system);
+  const isNumber = CLOCK_FIELDS.has(token.kind) && !((token.kind === "month" || token.kind === "day") && token.width >= NAME_WIDTH);
+  if (!isNumber) return written;
+  // `[DBNum3]` writes a date or clock field in full-width digits, without place units.
+  return system === 3 ? digitByDigit(written, system) : fieldNumerals(written, system);
+}
+
 const renderToken = (token: DateToken, shown: ShownTime, twelveHour: boolean): string => {
   if (token.kind === "literal") return token.text;
   if (token.kind === "fraction") return `.${shown.fraction}`;
@@ -298,9 +327,10 @@ export const isRenderableSerial = (serial: number, tokens: readonly DateToken[] 
   return days >= 0 && days + roundedSeconds / SECONDS_PER_DAY < LAST_SERIAL + 1;
 };
 
-/** Render a date serial with the tokens `parseDatePattern` read. */
-export const renderDatePattern = (serial: number, tokens: DateToken[]): string => {
+/** Render a date serial with the tokens `parseDatePattern` read, its numbers in a `[DBNum]`'s numerals when given. */
+export const renderDatePattern = (serial: number, tokens: DateToken[], numerals: DoubleByteSystem | null = null): string => {
   const shown = shownTime(serial, fractionDigits(tokens));
   const twelveHour = tokens.some((token) => token.kind === "meridiem");
-  return tokens.map((token) => renderToken(token, shown, twelveHour)).join("");
+  const written = tokens.map((token) => renderToken(token, shown, twelveHour));
+  return (numerals === null ? written : written.map((text, index) => inDoubleByte(tokens[index] ?? { kind: "literal", text }, text, numerals))).join("");
 };

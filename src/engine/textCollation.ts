@@ -3,8 +3,11 @@
  * and the server both calculate a sheet, and a collation that varies with the ICU build could
  * answer one comparison two ways. Case is ignored and accents count, as in Intl.Collator("en",
  * { sensitivity: "accent" }), whose order on ASCII this reproduces. As in Excel, width, hiragana
- * against katakana, small kana and compatibility forms (①, ², ĳ) are folded too.
+ * against katakana, small kana and compatibility forms (①, ², ĳ) are folded too. Japanese text
+ * compares as Mac Excel's ja-JP does: marks as the kana they stand for, kanji in JIS order.
  */
+import { expandedKanaMarks } from "./kanaMarks";
+import { scriptOrderWeight } from "./scriptOrder";
 import { foldedKana, isIgnoredControl } from "./textFold";
 
 // ICU's English order for printable ASCII with letters folded to lower case: punctuation and
@@ -20,7 +23,7 @@ function isIgnorable(character: string): boolean {
   const code = character.codePointAt(0) ?? 0;
   return isIgnoredControl(character) || code === SOFT_HYPHEN || code === ZERO_WIDTH_SPACE;
 }
-const COMBINING_MARK = /^[\u0300-\u036f]$/u;
+const COMBINING_MARK = /^[\u0300-\u036f\u3099\u309a]$/u;
 
 // ICU's English order for the combining marks U+0300–U+0362, as measured from Intl.Collator("en"):
 // one entry per rank, marks that compare equal sharing an entry. The first rank (U+034F, the
@@ -73,6 +76,10 @@ const MARK_RANKS: readonly string[] = [
   "358",
   "360",
   "361",
+  // The kana voiced and semi-voiced marks, after the Latin accents as in ICU's Japanese order:
+  // ガ is カ with an accent, so ﾃｰﾀ sorts before デー by its letters first.
+  "3099",
+  "309a",
 ];
 const IGNORABLE_MARK_RANK = 0;
 // U+0363–U+036F are small letters written above another; ICU weighs each as the letter itself.
@@ -95,12 +102,13 @@ interface KeyBuilder {
   accents: number[][];
 }
 
-// Excel sorts the long-vowel mark and the iteration mark after the other symbols and before every
-// kana (`"かー"<"かあ"`, `"かゝ"<"かか"`), so they weigh just under the first katakana.
+// A long-vowel or iteration mark that stands for no kana (kanaMarks.ts) sorts after the other symbols
+// and before every kana (`"ｶｰ"<"カー"`), the iteration mark first as in ICU's Japanese order, so
+// both weigh just under the first katakana.
 const FIRST_KATAKANA = 0x30a1;
 const BEFORE_KANA = new Map([
-  ["ー", AFTER_ASCII + FIRST_KATAKANA - 0.75],
-  ["ヽ", AFTER_ASCII + FIRST_KATAKANA - 0.5],
+  ["ヽ", AFTER_ASCII + FIRST_KATAKANA - 0.75],
+  ["ー", AFTER_ASCII + FIRST_KATAKANA - 0.5],
 ]);
 // A run of ignorable characters that ends a text still counts, as one unit that sorts before every
 // character: `"a"&UNICHAR(1)` is greater than "a" and less than "ab".
@@ -109,8 +117,8 @@ const TRAILING_IGNORABLE_WEIGHT = -1;
 function characterWeight(base: string): number {
   const place = ASCII_ORDER.indexOf(base);
   if (place >= 0) return place;
-  // Anything outside the table sorts after it, by its code point.
-  return BEFORE_KANA.get(base) ?? AFTER_ASCII + (base.codePointAt(0) ?? 0);
+  // Anything outside the table sorts after it, in the script order of scriptOrder.ts.
+  return BEFORE_KANA.get(base) ?? AFTER_ASCII + scriptOrderWeight(base);
 }
 
 const EXPANDED = new Map([
@@ -158,7 +166,7 @@ function madeCollationKey(text: string): CollationKey {
   // The whole text is decomposed first, compatibility forms included, so a composed é and an e
   // followed by U+0301 are the same base letter and accent, and ｶﾞ is ガ.
   const key: KeyBuilder = { primary: [], accents: [] };
-  const characters = Array.from(text.normalize("NFKD"));
+  const characters = Array.from(expandedKanaMarks(text).normalize("NFKD"));
   characters
     .filter((character) => !isIgnorable(character))
     .map(asLetter)

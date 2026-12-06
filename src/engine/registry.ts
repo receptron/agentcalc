@@ -541,6 +541,34 @@ const MAX_CRITERIA_PAIRS = 127;
 /** The places of the criteria in a call whose first criteria stands at `first`, one every second argument. */
 const criteriaPlaces = (first: number): number[] => Array.from({ length: MAX_CRITERIA_PAIRS }, (_, pair) => first + 2 * pair);
 
+const DATABASE_FUNCTIONS = ["DAVERAGE", "DCOUNT", "DCOUNTA", "DGET", "DMAX", "DMIN", "DPRODUCT", "DSTDEV", "DSTDEVP", "DSUM", "DVAR", "DVARP"];
+// A D-function's field may name its column by a cell holding the label, so a reference there is read as
+// one: two cells are #VALUE! (`DSUM(A1:F11,E1:F1,A14:A15)`, `INDIRECT("F1:G1")` too), where an array
+// constant answers field by field.
+const LIFTS_NO_REFERENCE = new Set(DATABASE_FUNCTIONS);
+
+const K_TH_OF_A_LIST = ["LARGE", "SMALL", "PERCENTILE", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC"];
+
+// Functions that read a list (cash flows, data points, a database) beside arguments that are one value
+// each: a guess, a rate, an x, a field, a k, a flag. An array in one of those makes Excel answer element
+// by element (`LARGE(A1:A9,{1,2})`, `IRR(A1:A3,{0.1,0.2})`), each element a call's answer or, for a
+// call that answers a table (SEQUENCE, LINEST), that table's first cell.
+const ONE_VALUE_BESIDE_A_LIST: Readonly<Record<string, readonly number[]>> = {
+  SEQUENCE: [0, 1, 2, 3],
+  IRR: [1],
+  MIRR: [1, 2],
+  XNPV: [0],
+  XIRR: [2],
+  FORECAST: [0],
+  "FORECAST.LINEAR": [0],
+  LINEST: [2, 3],
+  LOGEST: [2, 3],
+  TREND: [3],
+  GROWTH: [3],
+  ...Object.fromEntries(DATABASE_FUNCTIONS.map((name) => [name, [1]])),
+  ...Object.fromEntries(K_TH_OF_A_LIST.map((name) => [name, [1]])),
+};
+
 // A lookup value, and the column, row or mode beside it, is one value; the table is read whole.
 // A criteria is one value too (`SUM(COUNTIF(A:A,{"a","b"}))` counts each); its range is read whole.
 // The holidays of WORKDAY and NETWORKDAYS are a list, and so are the delimiters of TEXTBEFORE and TEXTAFTER.
@@ -570,6 +598,7 @@ const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
   AVERAGEIFS: criteriaPlaces(2),
   MAXIFS: criteriaPlaces(2),
   MINIFS: criteriaPlaces(2),
+  ...ONE_VALUE_BESIDE_A_LIST,
 };
 
 // IF, IFERROR and IFNA choose one of their arguments by the first, IFS by its conditions, CHOOSE by its
@@ -609,7 +638,9 @@ export function liftedOperands(name: string, call: string): ArrayOperand[] {
     return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
-  return positions === undefined ? [] : argumentArrayOperands(call, CALL_NAMES, positions);
+  if (positions === undefined) return [];
+  const operands = argumentArrayOperands(call, CALL_NAMES, positions);
+  return LIFTS_NO_REFERENCE.has(name.toUpperCase()) ? operands.filter(({ kind }) => kind !== "range") : operands;
 }
 
 // Of those, the ones that answer about an error rather than with it, so an error element must reach

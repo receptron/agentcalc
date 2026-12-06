@@ -1,0 +1,759 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP,win-365-ja_JP}/golden. Every recorded case where an array given in a place that takes one value answers element by element, or a CHOOSECOLS/CHOOSEROWS index array picks each number, the engine answering otherwise before; and the recorded cases that stay #VALUE! (a D-function field given a reference, a two-dimensional CHOOSECOLS index).",
+  "cases": [
+    {
+      "id": "growth_arg4_array_lifted",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(GROWTH({2;4;8;16},{1;2;3;4},,{FALSE,FALSE}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "irr_arg2_array_lifted",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(IRR({-100;60;60},{0.15,0.15}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1306623862918075
+    },
+    {
+      "id": "linest_arg3_array_lifted",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(LINEST({1;2;3;4;5},{1;2;3;4;5},{TRUE,TRUE},TRUE),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.9999999999999999
+    },
+    {
+      "id": "logest_arg3_array_lifted",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(LOGEST({2;4;8;16},{1;2;3;4},{TRUE,TRUE},TRUE),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "mirr_arg2_array_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(MIRR({-1000, 500, 700},{0.1,0.1},0.1),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1180339887498949
+    },
+    {
+      "id": "sequence_arg1_array_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(SEQUENCE({2,2},2,10,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 10
+    },
+    {
+      "id": "trend_arg4_array_lifted",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(TREND({2;4;6},{1;2;3},,{FALSE,FALSE}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.0000000000000004
+    },
+    {
+      "id": "xirr_arg3_array_lifted",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(XIRR({-2,1},{39448,39813},{1,1}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "xnpv_arg1_array_lifted",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(XNPV({0.2036,0.2036},{-6330.59;3480.01;1130.15;3587.31},{44205;45070;46123;46186}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2348.615433109875
+    },
+    {
+      "id": "dcounta_field_arg_array_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DCOUNTA(A1:B4,{2,2},D1:D2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "A4": "a",
+        "B4": 30,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": 2
+    },
+    {
+      "id": "dmax_field_arg_array_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DMAX(A1:B4,{2,2},D1:D2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "A4": "a",
+        "B4": 30,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": 30
+    },
+    {
+      "id": "dmin_field_arg_array_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DMIN(A1:B4,{2,2},D1:D2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "A4": "a",
+        "B4": 30,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": 10
+    },
+    {
+      "id": "dproduct_field_arg_array_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DPRODUCT(A1:B4,{2,2},D1:D2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "A4": "a",
+        "B4": 30,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": 300
+    },
+    {
+      "id": "dstdev_field_arg_array_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DSTDEV(A1:B4,{2,2},D1:D2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "A4": "a",
+        "B4": 30,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": 14.142135623730951
+    },
+    {
+      "id": "dstdevp_field_arg_array_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DSTDEVP(A1:B4,{2,2},D1:D2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "A4": "a",
+        "B4": 30,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": 10
+    },
+    {
+      "id": "dvar_field_arg_array_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DVAR(A1:B4,{2,2},D1:D2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "A4": "a",
+        "B4": 30,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": 200
+    },
+    {
+      "id": "dvarp_field_arg_array_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DVARP(A1:B4,{2,2},D1:D2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "A4": "a",
+        "B4": 30,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": 100
+    },
+    {
+      "id": "dsum_arg2_indirect_range",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=DSUM(A1:B3,INDIRECT(\"F1:G1\"),D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": 10,
+        "A3": "b",
+        "B3": 20,
+        "D1": "k",
+        "D2": "a",
+        "F1": 2,
+        "G1": 2
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dcount_field_range_two_cells",
+      "file": "dfunc_field_range_arg.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=DCOUNT(A1:H11,$E$1:$F$1,A14:A15)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "Region",
+        "B1": "Salesperson",
+        "C1": "Quarter",
+        "D1": "Year",
+        "E1": "Revenue",
+        "F1": "Quantity",
+        "G1": "Bonus",
+        "H1": "Notes",
+        "A2": "East",
+        "B2": "Alice",
+        "C2": "Q1",
+        "D2": 2024,
+        "E2": 12000,
+        "F2": 100,
+        "G2": 1000,
+        "A3": "West",
+        "B3": "Bob",
+        "C3": "Q1",
+        "D3": 2024,
+        "E3": 9600,
+        "F3": 80,
+        "G3": 500,
+        "A4": "East",
+        "B4": "Cara",
+        "C4": "Q2",
+        "D4": 2024,
+        "E4": 20000,
+        "F4": 200,
+        "G4": 1500,
+        "A14": "Region",
+        "A15": "East"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dget_field_range_two_cells",
+      "file": "dfunc_field_range_arg.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=DGET(A1:F11,$E$1:$F$1,A14:A15)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "Region",
+        "B1": "Salesperson",
+        "E1": "Revenue",
+        "F1": "Quantity",
+        "A2": "East",
+        "B2": "Alice",
+        "E2": 12000,
+        "F2": 100,
+        "A3": "West",
+        "B3": "Bob",
+        "E3": 9600,
+        "F3": 80,
+        "A4": "East",
+        "B4": "Cara",
+        "E4": 20000,
+        "F4": 200,
+        "A14": "Region",
+        "A15": "West"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dsum_field_range_two_cells",
+      "file": "dfunc_field_range_arg.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=DSUM(A1:F11,$E$1:$F$1,A14:A15)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "Region",
+        "E1": "Revenue",
+        "F1": "Quantity",
+        "A2": "East",
+        "E2": 100,
+        "F2": 1,
+        "A3": "East",
+        "E3": 200,
+        "F3": 2,
+        "A4": "West",
+        "E4": 300,
+        "F4": 3,
+        "A14": "Region",
+        "A15": "East"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "choosecols_neg_sum",
+      "file": "dynamic_array.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(-CHOOSECOLS(A1:C1,{1,2}))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "B1": 20,
+        "C1": 30
+      },
+      "expect": -30
+    },
+    {
+      "id": "cc_2d_idx",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CHOOSECOLS({1,2,3},{1,2;3,1})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "cc_neg_arr",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CHOOSECOLS({1,2,3},{-1,1})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[3, 1]]
+    },
+    {
+      "id": "cc_vertical_idx",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CHOOSECOLS({1,2,3},{2;3})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[2, 3]]
+    },
+    {
+      "id": "choosecols_array_index_horizontal",
+      "file": "lookup.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CHOOSECOLS({1,2,3},{1,3})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[1, 3]]
+    },
+    {
+      "id": "choosecols_array_index_two_dimensional",
+      "file": "lookup.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CHOOSECOLS({1,2,3},{1,2;2,3})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "choosecols_array_index_vertical_negative",
+      "file": "lookup.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CHOOSECOLS({1,2,3},{-1;1})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[3, 1]]
+    },
+    {
+      "id": "choosecols_scalar_and_array_index",
+      "file": "lookup.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CHOOSECOLS({1,2,3},1,{2,3})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[1, 2, 3]]
+    },
+    {
+      "id": "chooserows_array_index_horizontal",
+      "file": "lookup.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CHOOSEROWS({1;2;3},{1,3})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[1], [3]]
+    },
+    {
+      "id": "forecast_legacy_array_x_second",
+      "file": "regression.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(FORECAST({3,7}, {2;4;5;4;5}, {1;2;3;4;5}), 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6.4
+    },
+    {
+      "id": "forecast_linear_array_x_columns",
+      "file": "regression.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COLUMNS(FORECAST.LINEAR({3,7,9}, {2;4;5;4;5}, {1;2;3;4;5}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "forecast_linear_array_x_second",
+      "file": "regression.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(FORECAST.LINEAR({3,7}, {2;4;5;4;5}, {1;2;3;4;5}), 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6.4
+    },
+    {
+      "id": "forecast_linear_range_x_second",
+      "file": "regression.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(FORECAST.LINEAR(A1:A2, {2;4;5;4;5}, {1;2;3;4;5}), 2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3,
+        "A2": 7
+      },
+      "expect": 6.4
+    },
+    {
+      "id": "large_k_arraylit",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LARGE(A1:A7,{1,2})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": [[70, 60]]
+    },
+    {
+      "id": "large_k_computed",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LARGE(A1:A7,C1:C2*1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": [[70], [50]]
+    },
+    {
+      "id": "large_k_range2",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LARGE(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": [[60], ["#NUM!"]]
+    },
+    {
+      "id": "large_k_row",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LARGE(A1:A7,C1:C2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": [[70], [50]]
+    },
+    {
+      "id": "percentile_exc_k_range2",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTILE.EXC(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": [["#NUM!"], [40]]
+    },
+    {
+      "id": "percentile_inc_k_range2",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTILE.INC(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": [["#NUM!"], [40]]
+    },
+    {
+      "id": "percentile_k_range",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTILE(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": [["#NUM!"], [40]]
+    },
+    {
+      "id": "qinc_k_range",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=QUARTILE.INC(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": [[40], [10]]
+    },
+    {
+      "id": "quartile_exc_k_range2",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=QUARTILE.EXC(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": [[40], ["#NUM!"]]
+    },
+    {
+      "id": "quartile_k_range",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=QUARTILE(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": [[40], [10]]
+    },
+    {
+      "id": "small_k_arraylit_col",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SMALL(A1:A7,{1;3})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": [[10], [30]]
+    },
+    {
+      "id": "small_k_range2",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SMALL(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": [[20], ["#NUM!"]]
+    },
+    {
+      "id": "value_large_array_k_type",
+      "file": "array_lift_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TYPE(LARGE({1,2},{1}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    }
+  ]
+}

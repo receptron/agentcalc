@@ -5,7 +5,7 @@
  */
 
 import { cellsOf } from "../cellArray";
-import { snappedWhole } from "../digitCount";
+import { snappedToWhole } from "../digitCount";
 import {
   answersTable,
   blankAwareRangeReader,
@@ -19,7 +19,7 @@ import {
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { isSoleRangeReference } from "../spillCandidate";
 import type { CellValue, FormulaValue } from "../types";
-import { allRead, booleanArg, numberArg, optionalNumberArg, padArg, type Read } from "./table-args";
+import { allRead, booleanArg, isLeftOut, numberArg, optionalNumberArg, padArg, type Read } from "./table-args";
 import {
   characterOfCode,
   characterOfCodePoint,
@@ -93,7 +93,9 @@ function delimiterSearch(args: string[], context: FunctionContext): Read<Delimit
   if (isSpreadsheetErrorValue(numbers)) return numbers;
   const [instance = 1, matchMode = 0, matchEnd = 0] = numbers;
   if (!isFlag(matchMode) || !isFlag(matchEnd)) return VALUE_ERROR;
-  return { delimiters, instance: snappedWhole(instance), ignoreCase: matchMode === 1, matchEnd: matchEnd === 1 };
+  // Excel takes a fraction down, as INT does: an instance of -1.2 is the second match from the end.
+  const chosen = Math.floor(snappedToWhole(instance));
+  return { delimiters, instance: chosen, instanceGiven: !isLeftOut(args, 2), ignoreCase: matchMode === 1, matchEnd: matchEnd === 1 };
 }
 
 /** The optional if_not_found: its value, or #N/A when it is left out. */
@@ -149,6 +151,8 @@ const definition = (name: string, handler: FunctionHandler, arity: [number, numb
   {
     ...definition("TEXTSPLIT", textSplitHandler, [2, 6], "Splits text into columns and rows at delimiters", 'TEXTSPLIT("a,b;c,d", ",", ";")'),
     spills: true,
+    // `=TEXTSPLIT("a,b",)` names no delimiter, #VALUE!, where dropping the empty one would be too few arguments.
+    readsTrailingEmpty: true,
   },
   definition(
     "TEXTBEFORE",
