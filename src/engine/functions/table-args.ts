@@ -8,7 +8,7 @@ import { rowsOfRange } from "../cellArray";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
 import { isFormulaError } from "../formulaError";
-import { isSoleRangeReference } from "../spillCandidate";
+import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 
 export type Read<T> = T | SpreadsheetError;
@@ -26,6 +26,12 @@ function tableArgReading(args: string[], context: FunctionContext, index: number
 /** A table argument. */
 export const tableArg = (args: string[], context: FunctionContext, index: number): CellArray =>
   tableArgReading(args, context, index, (arg) => context.evaluateFormula(arg));
+
+/** A table argument's cells; a reference's blank cells stay blank rather than reading as 0. */
+export function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
+  const arg = requiredArg(context, args, index).trim();
+  return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
+}
 
 /** A table argument whose single value is a cell among the others even when its calculation fails:
  *  `HSTACK(A1:A2,1/0)` keeps #DIV/0! beside A1, as it keeps `NA()`. */
