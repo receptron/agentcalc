@@ -104,15 +104,14 @@ function fittedSeries(
   return isSpreadsheetErrorValue(fit) ? fit : { fit, series };
 }
 
-/** The fit, the series' length, and where the target falls on its grid, for a call whose seasonality is at
+/** The fit, the series' length, and where `target` falls on its grid, for a call whose seasonality is at
  *  `seasonalityAt` and its other options after it. */
 function forecastArgs(
+  target: number,
   args: string[],
   context: FunctionContext,
   seasonalityAt: number,
 ): { fit: HoltWintersFit; length: number; target: TargetPosition } | SpreadsheetError {
-  const target = numberArg(args, context, 0);
-  if (isSpreadsheetErrorValue(target)) return target;
   const fitted = fittedSeries(args, context, 1, seasonalityAt);
   if (isSpreadsheetErrorValue(fitted)) return fitted;
   const position = targetOnTimeline(target, fitted.series.timeline);
@@ -120,16 +119,20 @@ function forecastArgs(
 }
 
 const forecastEtsHandler: FunctionHandler = (args, context) => {
-  const forecast = forecastArgs(args, context, 3);
+  const target = numberArg(args, context, 0);
+  if (isSpreadsheetErrorValue(target)) return target;
+  const forecast = forecastArgs(target, args, context, 3);
   return isSpreadsheetErrorValue(forecast) ? forecast : forecastAtTarget(forecast.fit, forecast.length, forecast.target);
 };
 
-/** FORECAST.ETS.CONFINT: confidence from 0 (a zero-width interval) up to but not including 1. */
+/** FORECAST.ETS.CONFINT: confidence from 0 (a zero-width interval) up to but not including 1, read after the target. */
 const confintHandler: FunctionHandler = (args, context) => {
+  const target = numberArg(args, context, 0);
+  if (isSpreadsheetErrorValue(target)) return target;
   const confidence = optionalNumberArg(args, context, 3, DEFAULT_CONFIDENCE);
   if (isSpreadsheetErrorValue(confidence)) return confidence;
   if (!(confidence >= 0 && confidence < 1)) return NUM_ERROR;
-  const forecast = forecastArgs(args, context, 4);
+  const forecast = forecastArgs(target, args, context, 4);
   return isSpreadsheetErrorValue(forecast) ? forecast : intervalAtTarget(forecast.fit, forecast.target, normalQuantile((1 + confidence) / 2));
 };
 
