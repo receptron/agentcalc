@@ -29,8 +29,8 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 
-const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE)\s*\(/gi;
-const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE)\s*\(/i;
+const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
+const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
 // A LET or LAMBDA binds names a reference call may use (`LET(x,A1:A3,OFFSET(x,1,0))`), and an IF,
 // IFS, IFERROR, IFNA, CHOOSE or SWITCH evaluates only some of its arguments: resolving a call there
 // up front would read what a branch not taken reads. Their pieces are evaluated on their own when
@@ -203,10 +203,35 @@ export function trimmedReference(args: string[], context: EvaluatorContext): str
   return reference === null || typeof reference === "string" ? reference : reference.code;
 }
 
+/** ANCHORARRAY(reference) as the reference of the area its one cell's formula answered into: the cell
+ *  itself for one value, the cells its table spilled into for a table. #REF! for a reference of more than
+ *  one cell, a cell holding no formula, or a table that could not spill; null when it names no reference. */
+function anchorArrayReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
+  if (args.length !== 1) return VALUE_ERROR;
+  const reference = stripOuterParens(args[0] ?? "");
+  const written = loneWrittenError(reference);
+  if (written !== undefined) return spreadsheetError(written);
+  const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
+  if (!bounds) return null;
+  if (bounds.startRow !== bounds.endRow || bounds.startCol !== bounds.endCol) return REF_ERROR;
+  const area = context.spillAreaOf?.(reference) ?? null;
+  return area
+    ? referenceText({ sheetPrefix: bounds.sheetPrefix, startRow: area.top + 1, endRow: area.bottom + 1, startCol: area.left, endCol: area.right })
+    : REF_ERROR;
+}
+
+/** The reference ANCHORARRAY answers for the anchor written `anchor`, or the error code it answers:
+ *  #VALUE! for an anchor that names no reference. */
+export function spilledReference(anchor: string, context: EvaluatorContext): string {
+  const reference = anchorArrayReference([anchor], context) ?? VALUE_ERROR;
+  return typeof reference === "string" ? reference : reference.code;
+}
+
 const REFERENCE_OF_CALL: Readonly<Record<string, (args: string[], context: EvaluatorContext) => string | SpreadsheetError | null>> = {
   OFFSET: offsetReference,
   INDIRECT: indirectReference,
   TRIMRANGE: trimRangeReference,
+  ANCHORARRAY: anchorArrayReference,
 };
 
 /** The text a reference call is replaced by: its reference, or its error written out; the call as

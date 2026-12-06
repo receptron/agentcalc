@@ -4,6 +4,7 @@
  */
 import type { CellValue, SpreadsheetCell } from "./types";
 import type { CellCoordinates } from "./registry";
+import type { ReadArea } from "./spillProbe";
 import { type ExtentReach, type SheetExtent } from "./wholeReferences";
 
 // Where a cell sits in the grid of the sheet it belongs to, carrying the row so a formula's result is
@@ -33,6 +34,9 @@ export interface OpenSheet {
   isSpilled: (row: number, col: number) => boolean;
   /** How far the sheet reaches, spilled tables included that could reach `reach`. */
   extent: (reach?: ExtentReach) => SheetExtent;
+  /** The area a calculated formula cell answered into: its own cell for one value, the cells its table
+   *  spilled into for a table; null for a cell not calculated, or a table that could not spill. */
+  answeredArea: (row: number, col: number) => ReadArea | null;
   /** Calculates the tables whose early calculation was undone and are still not calculated; whether there were any. */
   settleDeferredTables: () => boolean;
 }
