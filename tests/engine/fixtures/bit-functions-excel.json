@@ -1,0 +1,418 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365) and tests/oracle/external/ironcalc/golden (Excel-saved values of IronCalc's test workbooks). Every recorded case where a BIT function reads a logical as 1 or 0, refuses empty text, shifts 0 to 0, or answers 0 for a left shift past the 48-bit field, now matches, the engine answering otherwise before; a case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "bitand_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITAND(TRUE,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "bitor_first_arg_bool",
+      "file": "edge_args_batch1.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITOR(TRUE,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3.0
+    },
+    {
+      "id": "bitxor_first_arg_bool",
+      "file": "edge_args_batch1.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITXOR(TRUE,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "bitrshift_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITRSHIFT(TRUE,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(TRUE,8)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 256.0
+    },
+    {
+      "id": "a4_bitand_bool",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITAND(TRUE,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "a4_bitlshift_bool",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(TRUE,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "bitlshift_n0_sm60",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(0,-60)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n0_sm54",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(0,-54)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n0_s54",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(0,54)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n0_s60",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(0,60)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitrshift_n0_sm60",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITRSHIFT(0,-60)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitrshift_n0_sm54",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITRSHIFT(0,-54)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitrshift_n0_s54",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITRSHIFT(0,54)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitrshift_n0_s60",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITRSHIFT(0,60)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n1_s49",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(1,49)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n1_s53",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(1,53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitrshift_n1_sm53",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITRSHIFT(1,-53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitrshift_n1_sm49",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITRSHIFT(1,-49)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n1048576_s53",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(1048576,53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n1099511627776_s49",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(1099511627776,49)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n1099511627776_s53",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(1099511627776,53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitrshift_n1099511627776_sm53",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITRSHIFT(1099511627776,-53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n281474976710655_s49",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(281474976710655,49)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "bitlshift_n281474976710655_s53",
+      "file": "engineering.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=BITLSHIFT(281474976710655,53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "eo_bitand_empty_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=BITAND(C1,D1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C13",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITAND(A13,B13)",
+      "cell": "C13",
+      "setup": {
+        "A13": true,
+        "B13": 4.0
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "D13",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITOR(A13,B13)",
+      "cell": "D13",
+      "setup": {
+        "A13": true,
+        "B13": 4.0
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "E13",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITXOR(A13,B13)",
+      "cell": "E13",
+      "setup": {
+        "A13": true,
+        "B13": 4.0
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "J13",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITLSHIFT(H13,I13)",
+      "cell": "J13",
+      "setup": {
+        "H13": true
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "K13",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITRSHIFT(H13,I13)",
+      "cell": "K13",
+      "setup": {
+        "H13": true
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "C15",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITAND(A15,B15)",
+      "cell": "C15",
+      "setup": {
+        "A15": true,
+        "B15": true
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "D15",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITOR(A15,B15)",
+      "cell": "D15",
+      "setup": {
+        "A15": true,
+        "B15": true
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "E15",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITXOR(A15,B15)",
+      "cell": "E15",
+      "setup": {
+        "A15": true,
+        "B15": true
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "J15",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITLSHIFT(H15,I15)",
+      "cell": "J15",
+      "setup": {
+        "H15": true
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "K15",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITRSHIFT(H15,I15)",
+      "cell": "K15",
+      "setup": {
+        "H15": true
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "C16",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITAND(A16,B16)",
+      "cell": "C16",
+      "setup": {
+        "A16": true,
+        "B16": false
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "D16",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITOR(A16,B16)",
+      "cell": "D16",
+      "setup": {
+        "A16": true,
+        "B16": false
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "E16",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITXOR(A16,B16)",
+      "cell": "E16",
+      "setup": {
+        "A16": true,
+        "B16": false
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "J16",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITLSHIFT(H16,I16)",
+      "cell": "J16",
+      "setup": {
+        "H16": true
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "K16",
+      "file": "calc_tests__ENGINEERING__BITs__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=BITRSHIFT(H16,I16)",
+      "cell": "K16",
+      "setup": {
+        "H16": true
+      },
+      "expect": 1.0
+    }
+  ]
+}
