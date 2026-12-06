@@ -64,6 +64,7 @@ import {
 } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
+import { withoutNegativeZero } from "./negativeZero";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutReferenceBrackets } from "./bracketedReference";
@@ -94,7 +95,7 @@ function evalValidatedExpression(jsExpr: string): CellValue {
   if (typeof result === "number") {
     const failure = orderedFailure(jsExpr, Number.isFinite(result) ? null : divZeroError());
     if (failure !== null) throw failure;
-    return result;
+    return withoutNegativeZero(result);
   }
   if (typeof result === "string" || typeof result === "boolean") return result;
   throw unknownError();
