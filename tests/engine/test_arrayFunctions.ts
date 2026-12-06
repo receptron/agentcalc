@@ -184,7 +184,8 @@ describe("XMATCH", () => {
     assert.deepEqual(spilled("=XMATCH(2.5,A1:A5,1)", values), [[3]]);
     assert.deepEqual(spilled("=XMATCH(2.5,A1:A5,-1)", values), [[1]]);
     assert.deepEqual(spilled("=XMATCH(9,A1:A5)", values), [["#N/A"]]);
-    assert.deepEqual(spilled("=XMATCH(1,A1:A5,3)", values), [["#VALUE!"]]);
+    assert.deepEqual(spilled("=XMATCH(1,A1:A5,4)", values), [["#VALUE!"]]);
+    assert.deepEqual(spilled('=XMATCH("^[35]$",A1:A5,3)', values), [[3]]);
   });
 
   it("answers #VALUE! in XLOOKUP for a mode it does not have, as in XMATCH", () => {
@@ -192,16 +193,16 @@ describe("XMATCH", () => {
       [1, 2, 2, 3],
       ["a", "b", "c", "d"],
     ];
-    ['=XLOOKUP(2,A1:A4,B1:B4,"none",0,0)', '=XLOOKUP(2,A1:A4,B1:B4,"none",3)'].forEach((formula) =>
+    ['=XLOOKUP(2,A1:A4,B1:B4,"none",0,0)', '=XLOOKUP(2,A1:A4,B1:B4,"none",4)', '=XLOOKUP(2,A1:A4,B1:B4,"none",2,2)'].forEach((formula) =>
       assert.deepEqual(spilled(formula, columns), [["#VALUE!"]], formula),
     );
   });
 
-  it("searches a sorted list from the first for the binary modes 2 and -2, as XLOOKUP does", () => {
+  it("searches a sorted list by halves for the binary modes 2 and -2, a run of equals settling where the search lands", () => {
     const ascending = [[1, 2, 2, 3]];
     const descending = [[3, 2, 2, 1]];
     assert.deepEqual(spilled("=XMATCH(2,A1:A4,0,2)", ascending), [[2]]);
-    assert.deepEqual(spilled("=XMATCH(2,A1:A4,0,-2)", descending), [[2]]);
+    assert.deepEqual(spilled("=XMATCH(2,A1:A4,0,-2)", descending), [[3]]);
     assert.deepEqual(spilled("=XMATCH(2.5,A1:A4,1,2)", ascending), [[4]]);
     assert.deepEqual(
       spilled('=XLOOKUP(2,A1:A4,B1:B4,"none",0,2)', [

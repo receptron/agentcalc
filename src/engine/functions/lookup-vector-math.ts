@@ -6,29 +6,31 @@
 
 import type { CellValue } from "../types";
 import { NA_ERROR } from "../spreadsheet-errors";
-import { approximateMatchIndex } from "./lookup-math";
+import { approximateMatchIndex, type LookupCell } from "./lookup-math";
 
 /** The cells LOOKUP searches and answers from, in order. */
 export interface LookupVectors {
-  searched: CellValue[];
-  answers: CellValue[];
+  searched: LookupCell[];
+  answers: LookupCell[];
 }
 
 /** A one-row or one-column grid's cells in order; any other grid's cells row by row. */
-export const vectorCells = (grid: CellValue[][]): CellValue[] => grid.flat();
+export const vectorCells = (grid: LookupCell[][]): LookupCell[] => grid.flat();
 
 /** The array form: a table wider than tall is searched along its first row and answers from its
  *  last row; any other along its first column, answering from its last column. */
-export function arrayFormVectors(grid: CellValue[][]): LookupVectors {
+export function arrayFormVectors(grid: LookupCell[][]): LookupVectors {
   const columns = grid[0]?.length ?? 0;
   if (columns > grid.length) return { searched: grid[0] ?? [], answers: grid.at(-1) ?? [] };
   return { searched: grid.map((row) => row[0] ?? ""), answers: grid.map((row) => row.at(-1) ?? "") };
 }
 
-/** The answer at the position of the largest searched value not past `target`, passing over errors
- *  and values of another kind (what makes `LOOKUP(2,1/(condition),results)` find the last match);
- *  #N/A when there is none, or when the answers end before that position. */
+/** The answer at the position the approximate search finds, passing over errors, blank cells and
+ *  values of another kind (what makes `LOOKUP(2,1/(condition),results)` find the last match); a
+ *  blank answer cell is 0; #N/A when nothing is found, or when the answers end before that position. */
 export function lookupAnswer(target: CellValue, { searched, answers }: LookupVectors): CellValue {
   const index = approximateMatchIndex(searched, target, 1);
-  return index === -1 ? NA_ERROR : (answers[index] ?? NA_ERROR);
+  const answer = index === -1 ? undefined : answers[index];
+  if (answer === undefined) return NA_ERROR;
+  return answer ?? 0;
 }
