@@ -4,8 +4,11 @@
  * https://github.com/libraz/formulon), which reproduce Excel's recorded answers.
  */
 
-import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { divZero } from "./etsBits";
+import { calendarPlace, type GridPlace } from "./etsCalendar";
 import { forecastSteps, mul, roundAway, varianceAtStep, zeroIfNegligible, type HoltWintersFit } from "./etsHoltWinters";
+import type { Timeline } from "./etsStep";
 
 /** The furthest whole step past the last value Excel forecasts. */
 export const MAX_HORIZON_STEPS = 2147483647;
@@ -14,7 +17,6 @@ const SEASONALITY_LENGTH_PERCENT = 70;
 const PERCENT = 100;
 // A position within a thousandth of a step of a whole step is that step.
 const SNAP_SCALE = 1000;
-const DBL_MIN = 2.2250738585072014e-308;
 
 /** The season's length the fit runs with (1 for none): `detected` for the argument 1 (0 when none was
  *  found), none for 0 or an argument covering at least 70% of the `length` values, else the argument. */
@@ -31,20 +33,30 @@ export interface TargetPosition {
   interpolated: boolean;
 }
 
-const quotientOrZero = (numerator: number, denominator: number): number => {
-  if (Math.abs(denominator) < DBL_MIN) return 0;
-  const quotient = numerator / denominator;
-  return Number.isFinite(quotient) && Math.abs(quotient) >= DBL_MIN ? quotient : 0;
-};
-
-/** `target` on a grid ending at `lastTime`, `step` apart; #NUM! past the furthest step forecast. */
-export function targetPosition(target: number, lastTime: number, step: number): TargetPosition | SpreadsheetError {
-  const raw = quotientOrZero(target - lastTime, step);
+/** `target` on a grid of fixed steps `step` apart ending at `lastTime`. */
+function fixedPlace(target: number, lastTime: number, step: number): GridPlace {
+  const raw = divZero(target - lastTime, step);
   const whole = roundAway(raw);
   const between = whole !== raw && mul(Math.abs(whole - raw), SNAP_SCALE) > 1;
-  const position = whole === raw || between ? raw : whole;
+  return { position: whole === raw || between ? raw : whole, interpolated: between };
+}
+
+/** A place on the grid as a target position; #NUM! past the furthest step forecast. */
+function positionOf(place: GridPlace): TargetPosition | SpreadsheetError {
+  const { position, interpolated } = place;
   if (!(Math.abs(position) < MAX_WHOLE_COUNT) || position > MAX_HORIZON_STEPS) return NUM_ERROR;
-  return { position, steps: Math.trunc(position), interpolated: between };
+  return { position, steps: Math.trunc(position), interpolated };
+}
+
+/** `target` on a grid ending at `lastTime`, `step` apart; #NUM! past the furthest step forecast. */
+export const targetPosition = (target: number, lastTime: number, step: number): TargetPosition | SpreadsheetError =>
+  positionOf(fixedPlace(target, lastTime, step));
+
+/** `target` on `timeline`'s grid, by calendar months when it steps by months; #VALUE! for a zero step. */
+export function targetOnTimeline(target: number, timeline: Timeline): TargetPosition | SpreadsheetError {
+  if (timeline.step === 0) return VALUE_ERROR;
+  const place = timeline.months >= 1 ? calendarPlace(timeline.months, timeline.last, target) : fixedPlace(target, timeline.last, timeline.step);
+  return isSpreadsheetErrorValue(place) ? place : positionOf(place);
 }
 
 /** The value at `position` on the line from (`steps`, `atSteps`) to (`steps` + 1, `atNext`). */
