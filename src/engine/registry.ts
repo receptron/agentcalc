@@ -744,13 +744,19 @@ export const criteriaRegexSource = (pattern: string): string =>
     return escapeRegExpChar(token);
   });
 
-/** How a wildcard pattern and the texts it is matched against are folded first. */
-export type TextFold = (text: string) => string;
+/** How a criteria's text is matched: the fold a pattern and the texts are read with, and whether a
+ *  pattern without a wildcard is read with it too (a lookup's) or compared as compareText does (a criteria's). */
+export interface PatternReading {
+  fold: (text: string) => string;
+  foldsEveryPattern: boolean;
+}
+
+export const CRITERIA_READING: PatternReading = { fold: composedCharacterFold, foldsEveryPattern: false };
 
 /** Match text the way a criteria does: equal as compareText finds it, or, where the pattern holds a
  *  wildcard (`*` any run, `?` one character, `~` escaping the next), by the pattern once both are folded. */
-function textMatcher(pattern: string, wildcardFold: TextFold): (text: string) => boolean {
-  if (hasWildcard(pattern)) return wildcardMatcher(pattern, wildcardFold);
+function textMatcher(pattern: string, reading: PatternReading): (text: string) => boolean {
+  if (reading.foldsEveryPattern || hasWildcard(pattern)) return wildcardMatcher(pattern, reading.fold);
   const literal = unescapedPattern(pattern);
   return (text) => compareText(text, literal) === 0;
 }
@@ -768,7 +774,7 @@ const CRITERIA_OPERATOR = /^([><=!]+)(.+)$/;
  * Helper to parse criteria for conditional functions like COUNTIF, SUMIF
  * Returns a comparison function that tests if a value matches the criteria
  */
-export function parseCriteria(criteria: string, preferDDMMYYYY = false, wildcardFold: TextFold = composedCharacterFold): (value: CellValue) => boolean {
+export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading: PatternReading = CRITERIA_READING): (value: CellValue) => boolean {
   // The criteria is the value its argument evaluated to, compared as written: its spaces and quotes
   // are part of it (`" x"` does not match `x`).
   // A bare `=` matches a blank cell and a bare `<>` any cell that is not blank.
@@ -782,7 +788,7 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, wildcard
 
     // `=` / `<>` compare like the bare criteria does — text as compareText does,
     // with wildcards, or the number. `<>` is exactly its negation.
-    const equals = matchesTextOrNumber(value, preferDDMMYYYY, wildcardFold);
+    const equals = matchesTextOrNumber(value, preferDDMMYYYY, reading);
     // An ordering against a number compares numbers only: Excel's `"<2"` matches neither a blank
     // nor text, which toNumber would both read as 0. Against text it orders text cells, as `<` does.
     const ordered = isNaN(numValue) ? orderedText(value) : orderedNumber(numValue);
@@ -806,7 +812,7 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, wildcard
     }
   }
 
-  return matchesTextOrNumber(criteria, preferDDMMYYYY, wildcardFold);
+  return matchesTextOrNumber(criteria, preferDDMMYYYY, reading);
 }
 
 type OrderedMatcher = (test: (order: number) => boolean) => (value: CellValue) => boolean;
@@ -837,10 +843,10 @@ function criteriaNumber(text: string, preferDDMMYYYY: boolean): number {
 
 /** A value matches when its text matches the criteria (as compareText compares, with
  *  wildcards) or, for a numeric criteria, when its number is equal. */
-function matchesTextOrNumber(criteria: string, preferDDMMYYYY: boolean, wildcardFold: TextFold): (value: CellValue) => boolean {
+function matchesTextOrNumber(criteria: string, preferDDMMYYYY: boolean, reading: PatternReading): (value: CellValue) => boolean {
   const numCriteria = criteriaNumber(criteria, preferDDMMYYYY);
   const hasNumber = !isNaN(numCriteria);
-  const matchesText = hasNumber ? writtenTextMatcher(criteria) : textMatcher(criteria, wildcardFold);
+  const matchesText = hasNumber ? writtenTextMatcher(criteria) : textMatcher(criteria, reading);
   // Text patterns match text (a boolean as its name), never a number: Excel's `"1*"` skips
   // the number 10, and `0` does not match a text cell that toNumber would read as 0.
   return (value) => (typeof value !== "number" && matchesText(String(value))) || (hasNumber && holdsNumber(value) && toNumber(value) === numCriteria);

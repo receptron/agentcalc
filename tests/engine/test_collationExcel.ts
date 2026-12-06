@@ -72,3 +72,13 @@ describe("text comparison against Excel's recorded answers", () => {
     });
   });
 });
+
+describe("a lookup's pattern whose wildcards are all escaped", () => {
+  const lookup = (formula: string): CellValue => answer({ id: "escaped", formula, setup: {}, expect: "" });
+
+  it("is still read character by character, as the lookup's patterns are", () => {
+    assert.equal(lookup('=XLOOKUP("~*ß",{"*ss";"*ß"},{1;2},0,2)'), 2);
+    assert.equal(lookup('=IFERROR(MATCH("~?ß",{"?ss"},0),0)'), 0);
+    assert.equal(lookup('=XLOOKUP("~*あ",{"*ア"},{1},0,2)'), 1);
+  });
+});

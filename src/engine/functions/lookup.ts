@@ -9,6 +9,7 @@ import {
   rawRangeReader,
   requiredArg,
   parseCriteria,
+  type PatternReading,
   type FunctionHandler,
   type FunctionContext,
 } from "../registry";
@@ -17,6 +18,7 @@ import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableO
 import { approximateMatchIndex, isApproximateMatch, isNearerOnSide, isSameLookupValue } from "./lookup-math";
 import type { LookupTextRule } from "../lookupTextKey";
 import { characterFold } from "../textFold";
+
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
@@ -26,6 +28,9 @@ import { isLeftOut, numberArg } from "./table-args";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
+
+// Excel reads a lookup's wildcard pattern character by character, XLOOKUP's too, even where every wildcard is escaped.
+const LOOKUP_PATTERN_READING: PatternReading = { fold: characterFold, foldsEveryPattern: true };
 
 const inclusiveRange = (start: number, end: number): number[] => Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
 
@@ -79,8 +84,7 @@ const findMatchIndex = (
     // Handle wildcards for strings if it's an exact match request.
     // Loose equality otherwise, for "10" == 10.
     const usesWildcards = typeof lookupValue === "string" && (lookupValue.includes("*") || lookupValue.includes("?"));
-    // Excel reads a wildcard pattern character by character in every lookup, XLOOKUP's too.
-    const isMatch = usesWildcards ? parseCriteria(lookupValue, false, characterFold) : (item: CellValue) => isSameLookupValue(item, lookupValue, rule);
+    const isMatch = usesWildcards ? parseCriteria(lookupValue, false, LOOKUP_PATTERN_READING) : (item: CellValue) => isSameLookupValue(item, lookupValue, rule);
     return searchMode === 1 ? lookupArray.findIndex(isMatch) : findLastMatchIndex(lookupArray, isMatch);
   }
 
