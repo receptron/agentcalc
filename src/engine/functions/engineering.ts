@@ -5,7 +5,7 @@
 
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { argumentValue, isLeftOut, ordinaryNumber, strictNumber, type Read } from "./engineeringArguments";
+import { argumentValue, isLeftOut, ordinaryNumber, secondFailureFirst, strictNumber, type Read } from "./engineeringArguments";
 import {
   BINARY,
   bitwise,
@@ -16,6 +16,7 @@ import {
   gestep,
   HEXADECIMAL,
   OCTAL,
+  placesWidth,
   readInRadix,
   shiftedLeft,
   writeInRadix,
@@ -31,8 +32,12 @@ function digitsText(arg: string, context: FunctionContext): Read<string> {
   return toString(value);
 }
 
-/** `places`, or null when it is left out. */
-const placesArgument = (arg: string | undefined, context: FunctionContext): Read<number | null> => (isLeftOut(arg) ? null : strictNumber(arg, context));
+/** The width `places` asks for, checked on its own before the number is read; null when it is left out. */
+function placesArgument(arg: string | undefined, context: FunctionContext): Read<number | null> {
+  if (isLeftOut(arg)) return null;
+  const places = strictNumber(arg, context);
+  return isSpreadsheetErrorValue(places) ? places : placesWidth(places);
+}
 
 const firstError = (values: readonly Read<number>[]): SpreadsheetError | undefined => values.find(isSpreadsheetErrorValue);
 
@@ -49,20 +54,17 @@ const betweenRadixesHandler =
   (from: Radix, to: Radix): FunctionHandler =>
   (args, context) => {
     const text = digitsText(requiredArg(context, args, 0), context);
-    const places = placesArgument(args[1], context);
     const value = isSpreadsheetErrorValue(text) ? text : readInRadix(text, from);
-    if (isSpreadsheetErrorValue(value)) return value;
-    return isSpreadsheetErrorValue(places) ? places : writeInRadix(value, to, places);
+    const read = secondFailureFirst(value, placesArgument(args[1], context));
+    return isSpreadsheetErrorValue(read) ? read : writeInRadix(read[0], to, read[1]);
   };
 
 /** DEC2X: a number, truncated, written in a radix. */
 const fromDecimalHandler =
   (to: Radix): FunctionHandler =>
   (args, context) => {
-    const value = strictNumber(requiredArg(context, args, 0), context);
-    const places = placesArgument(args[1], context);
-    if (isSpreadsheetErrorValue(value)) return value;
-    return isSpreadsheetErrorValue(places) ? places : writeInRadix(Math.trunc(value), to, places);
+    const read = secondFailureFirst(strictNumber(requiredArg(context, args, 0), context), placesArgument(args[1], context));
+    return isSpreadsheetErrorValue(read) ? read : writeInRadix(Math.trunc(read[0]), to, read[1]);
   };
 
 type NumberReader = (arg: string, context: FunctionContext) => Read<number>;
@@ -80,9 +82,14 @@ const numbersHandler =
 /** DELTA reads its second argument first: `DELTA(1/0,"x")` is the text's #VALUE!, `DELTA("x",1/0)` #DIV/0!. */
 const deltaHandler: FunctionHandler = (args, context) => {
   const second = strictNumber(args[1] ?? "", context);
-  if (isSpreadsheetErrorValue(second)) return second;
-  const first = strictNumber(args[0] ?? "", context);
-  return isSpreadsheetErrorValue(first) ? first : delta(first, second);
+  const read = secondFailureFirst(strictNumber(args[0] ?? "", context), second);
+  return isSpreadsheetErrorValue(read) ? read : delta(...read);
+};
+
+/** GESTEP: the step's failure ahead of the number's, as DELTA. */
+const gestepHandler: FunctionHandler = (args, context) => {
+  const read = secondFailureFirst(strictNumber(args[0] ?? "", context), strictNumber(args[1] ?? "", context));
+  return isSpreadsheetErrorValue(read) ? read : gestep(...read);
 };
 
 /** A BIT function of two numbers, read as Excel's built-in functions read them (a logical is 1 or 0). */
@@ -203,7 +210,7 @@ const OTHER_DEFINITIONS: FunctionDefinition[] = [
   },
   {
     name: "GESTEP",
-    handler: numbersHandler(2, ([value = 0, step = 0]) => gestep(value, step)),
+    handler: gestepHandler,
     minArgs: 1,
     maxArgs: 2,
     description: "Returns 1 when a number is at least a step, else 0",

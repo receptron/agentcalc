@@ -6,7 +6,7 @@
 
 import type { FunctionContext } from "../registry";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
-import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 
 export type Read<T> = T | SpreadsheetError;
@@ -34,4 +34,11 @@ export function ordinaryNumber(arg: string, context: FunctionContext): Read<numb
   if (isLeftOut(arg) || context.isBlankReference?.(arg) === true) return 0;
   const value = context.evaluateFormula(arg);
   return Array.isArray(value) ? VALUE_ERROR : toScalarNumber(value, dayFirst(context));
+}
+
+/** Two arguments as Excel's two-argument engineering functions take them, the second's failure ahead of the
+ *  first's (`DEC2BIN(1/0,0)` is places' #NUM!); else both values in argument order. */
+export function secondFailureFirst<A, B>(first: Read<A>, second: Read<B>): Read<[A, B]> {
+  if (isSpreadsheetErrorValue(second)) return second;
+  return isSpreadsheetErrorValue(first) ? first : [first, second];
 }
