@@ -40,10 +40,11 @@ import { divZeroError, unknownError, nameError, propagatedError, isFormulaError,
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
 import { arithmeticError } from "./arithmeticOrder";
-import { errorCodeOf, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
+import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
@@ -174,11 +175,23 @@ function valueCaught(text: string, context: EvaluatorContext): CellValue {
   }
 }
 
+/** The error an operand's value is; text spelling one counts only from a lone reference to a typed cell. */
+function operandErrorCode(operand: string, value: FormulaValue, context: EvaluatorContext): SpreadsheetErrorCode | null {
+  return cellErrorCode(value, isTypedCell(loneReference(operand), context));
+}
+
+/** The value of an operand to the left of an error; a lone reference to a typed `#N/A` is that error. */
+function operandValueCaught(operand: string, context: EvaluatorContext): CellValue {
+  const value = valueCaught(operand, context);
+  const code = operandErrorCode(operand, value, context);
+  return code === null ? value : spreadsheetError(code);
+}
+
 /** What to throw when the operand written at `at` in `expr` fails with `failure`: Excel evaluates
  *  the operands to its left first, and the first of them that errors decides (`=1/0+NA()`). */
 function failureAt(expr: string, at: number, failure: FormulaError, context: EvaluatorContext): FormulaError {
   const answered = errorAnsweredAt(expr, at, failure.display, {
-    evaluate: (operand) => valueCaught(operand, context),
+    evaluate: (operand) => operandValueCaught(operand, context),
     isNumberText: (text) => numberFromText(text, dayFirst(context)) !== null,
   });
   return answered === failure.display ? failure : propagatedError(answered);
@@ -296,7 +309,10 @@ function argumentsAsReferences(name: string, args: string[], context: EvaluatorC
 /** What a call refusing an argument written empty raises: an error an earlier argument is, read left
  *  to right as Excel reads them, or #N/A. A table is not an error (`=LCM({1,2},)`). */
 function emptyArgumentError(earlierArgs: string[], context: EvaluatorContext): FormulaError {
-  const earlierError = earlierArgs.reduce<SpreadsheetErrorCode | null>((found, arg) => found ?? errorCodeOf(tableOutcomeOf(arg, context)), null);
+  const earlierError = earlierArgs.reduce<SpreadsheetErrorCode | null>(
+    (found, arg) => found ?? operandErrorCode(arg, tableOutcomeOf(arg, context), context),
+    null,
+  );
   return propagatedError(earlierError ?? "#N/A");
 }
 
@@ -645,11 +661,11 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
     const value = context.getCellValue(ref);
     // A referenced cell holding an error poisons the whole expression:
     // rendering it would produce `"#DIV/0!"+1` garbage, so propagate the error
-    // instead of substituting it (#2359, Excel behaviour). A cell whose stored
-    // TEXT spells an error counts here too — Excel stores a typed error literal
-    // as an error, and arithmetic over it is never meaningful.
-    const referencedErrorCode = errorCodeOf(value);
-    if (referencedErrorCode !== null) erroredRefs.unshift({ start, code: referencedErrorCode });
+    // instead of substituting it (#2359, Excel behaviour). A typed cell whose
+    // text spells an error counts too (Excel stores it as the error); a formula's
+    // text answer `="#N/A"` is text.
+    const code = cellErrorCode(value, isTypedCell(ref, context));
+    if (code !== null) erroredRefs.unshift({ start, code });
     return renderOperand(value);
   });
   const [firstErroredRef] = erroredRefs;

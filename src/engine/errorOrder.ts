@@ -7,10 +7,11 @@
 
 import { operandsLeftOf, type Span } from "./leftOperands";
 import { blankedLiterals } from "./percentOperator";
-import { errorCodeOf, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
 
-/** How an operand is read: `evaluate` answers its text as a value, an error as its error value;
+/** How an operand is read: `evaluate` answers its text as a value, an error as its error value (text
+ *  spelling an error, `"#N/A"`, is text);
  *  `isNumberText` says whether arithmetic reads a text as a number. */
 export interface OperandReader {
   evaluate: (operand: string) => CellValue;
@@ -32,8 +33,7 @@ function failureOf(text: string, span: Span, reader: OperandReader): Spreadsheet
   const operand = text.slice(span.start, span.end);
   if (NUMBER.test(operand)) return null;
   const value = operandValue(operand, reader);
-  const code = errorCodeOf(value);
-  if (code !== null) return code;
+  if (isSpreadsheetErrorValue(value)) return value.code;
   const takenByArithmetic = ARITHMETIC.includes(text.slice(span.end).trimStart()[0] ?? "=");
   return takenByArithmetic && typeof value === "string" && !reader.isNumberText(value) ? "#VALUE!" : null;
 }
