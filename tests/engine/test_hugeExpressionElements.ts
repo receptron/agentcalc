@@ -59,3 +59,21 @@ describe("elements that do not answer alike", () => {
 
   it("an element whose cell lies inside the data answers on its own", () => assert.equal(answerOf(`=SUMPRODUCT(--(${column("A", HEIGHT)}=TRUE))`), 1));
 });
+
+describe("a range's cells inside the sheet", () => {
+  it("are read only as far as the elements read them: an IF branch never taken finds no loop", () => {
+    const data = [
+      [1, 2, null, { v: '=SUMPRODUCT(IF(A1:A5000="never",B1:B5000,0))' }],
+      [3, { v: "=D1" }],
+    ];
+    const [first] = new SpreadsheetEngine().calculateWorkbook([{ name: "Sheet1", data }]);
+    assert.equal(first?.data[0]?.[3], 0);
+    assert.equal(first?.circularLoops, undefined);
+  });
+
+  it("a table not yet calculated that would spill past the data is calculated before its cells are read", () => {
+    const data = [[null, null, null, { v: "=SUMPRODUCT(B1:B5000*1)" }], [{ v: "=SEQUENCE(4500,2)" }]];
+    const [first] = new SpreadsheetEngine().calculateWorkbook([{ name: "Sheet1", data }]);
+    assert.equal(first?.data[0]?.[3], 20_254_500);
+  });
+});
