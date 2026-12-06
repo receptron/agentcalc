@@ -27,6 +27,7 @@ describe("epochSerial", () => {
     assert.equal(epochSerial(1999, 3), EPOCH + 1 / 86_400_000);
     assert.equal(epochSerial(1.0019, 1), EPOCH + 1001 / 86_400_000);
     assert.equal(epochSerial(1.001, 1), EPOCH + 1001 / 86_400_000);
+    assert.equal(epochSerial(1.00099999999999, 1), EPOCH + 1000 / 86_400_000);
   });
 
   it("is #NUM! for a negative timestamp or another unit", () => {

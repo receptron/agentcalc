@@ -103,7 +103,7 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   return chosenReading(arg, { placed: (args) => placedArguments(args, evaluate), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
 }
 
-const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT|TRIMRANGE)\s*\((.*)\)\s*$/is;
+const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\((.*)\)\s*$/is;
 
 /** The reference an OFFSET, INDIRECT or INDEX call `text` names, or its error code; null for other text. */
 function calledReference(text: string, context: FunctionContext): string | null {
