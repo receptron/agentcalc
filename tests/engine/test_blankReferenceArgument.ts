@@ -121,6 +121,12 @@ describe(`LINEST's family checks known_x's shape first (seed ${SEED})`, () => {
   });
 });
 
+describe("LINEST's family reads known_y before known_x's shape", () => {
+  it("answers #VALUE! for a blank known_y beside known_x of another size, at one new x too", () => {
+    ["=TREND(B2,{1;2;3;4;5},4)", "=TREND(B2,{1;2;3;4;5})", "=LINEST(B2,{1;2;3;4;5})"].forEach((formula) => assert.equal(topOf(formula), "#VALUE!", formula));
+  });
+});
+
 describe("a blank cell given as an argument, against Excel's recorded answers", () => {
   recordedCases("blank-reference-argument-excel.json").forEach((recorded) => {
     it(`${recorded.file} ${recorded.id}: ${recorded.formula}`, () => assertRecordedCase(recorded));

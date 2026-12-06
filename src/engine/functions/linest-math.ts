@@ -57,9 +57,6 @@ function xLayout(height: number, width: number, xGrid: CellValue[][]): XLayout |
   return height === 1 && xWidth === width ? "rows" : null;
 }
 
-/** Whether known_x's shape fits a reading of known_y's: its own shape, a variable per column or per row. */
-export const knownXFits = (yGrid: CellValue[][], xGrid: CellValue[][]): boolean => xLayout(yGrid.length, yGrid[0]?.length ?? 0, xGrid) !== null;
-
 /** known_y and known_x read as Excel reads them: x of y's own shape is one variable; with y one
  *  column, each column of x is a variable (one row per y); with y one row, each row of x is. x left
  *  out is 1, 2, 3, …. Any other shape of x is #REF!, before its cells are read; an error cell is that
