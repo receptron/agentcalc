@@ -31,6 +31,14 @@ function decimalShift(magnitude: number, digits: number): number {
   return Number(`${kept.digits[0]}.${kept.digits.slice(1)}e${kept.exponent + digits}`);
 }
 
+/** A whole number of units moved back `digits` places in decimal: 10000000000 at -5 is 1E+15 exactly,
+ *  where dividing by the binary 1E-05 is not. */
+function unitsBack(units: number, digits: number): number {
+  if (units === 0) return 0;
+  const [mantissa = "0", exponent = "0"] = units.toExponential().split("e");
+  return Number(`${mantissa}e${Number(exponent) - digits}`);
+}
+
 /** Round |value| at `digits` decimals with `step` (round, ceil or floor), keeping the sign.
  *  A value that is already a whole number of those units, or too large to scale, has
  *  nothing to round: it is returned as it is, so an exact integer above 15 digits keeps
@@ -40,7 +48,7 @@ const roundMagnitude = (value: number, digits: number, step: (scaled: number) =>
   if (scale(digits) === 0) return 0;
   const scaled = Math.abs(value) * scale(digits);
   if (!Number.isFinite(scaled) || (Number.isInteger(scaled) && scaled !== 0)) return value;
-  return (Math.sign(value) * step(decimalShift(Math.abs(value), digits))) / scale(digits);
+  return Math.sign(value) * unitsBack(step(decimalShift(Math.abs(value), digits)), digits);
 };
 
 /** The multiple of `significance` that `step` picks for `value`. When `value` is already a

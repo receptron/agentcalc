@@ -91,6 +91,13 @@ describe("the rounding functions on a tie", () => {
     assert.equal(fixedText(718165493011.4745, 3, true), "718165493011.474");
     assert.equal(fixedText(0.0007514859437942505, 18, true), "0.000751485943794251");
   });
+
+  it("move the rounded units back in decimal, not by dividing by a binary power of ten", () => {
+    assert.equal(roundTo(999999999999999.5, -5), 1e15);
+    assert.equal(roundUpTo(999999999999999.5, -5), 1e15);
+    assert.equal(roundDownTo(999999999999999.5, -5), 999999999900000);
+    assert.ok(Object.is(roundTo(-0.4, 0), -0));
+  });
 });
 
 describe("TEXT's scientific form of all-nines values", () => {
