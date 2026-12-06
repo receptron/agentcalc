@@ -8,6 +8,8 @@ import { parseRangeBounds, type RangeBounds } from "./formulaRefs";
 import { columnToIndex, indexToColumn } from "./parser";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "./cellArray";
 import { isWrittenSheetPrefix } from "./sheetReference";
+import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
+import { wrappedR1C1Index } from "./r1c1Offset";
 
 const SINGLE_CELL_BODY = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const R1C1_ENDPOINT = /^R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?$/i;
@@ -65,20 +67,31 @@ export function offsetBounds(base: RangeBounds, shape: OffsetShape): RangeBounds
   return onSheet(moved) ? moved : null;
 }
 
-/** The 1-based row or 0-based column one R1C1 part names: absolute `R2`, relative `R[-1]`, or the
- *  current one when the number is left out. */
-function r1c1Part(part: string | undefined, current: number | undefined, base: number): number | null {
-  if (part === undefined) return current === undefined ? null : current + base;
-  if (!part.startsWith("[")) return Number(part) - 1 + base;
-  return current === undefined ? null : current + Number(part.slice(1, -1)) + base;
+interface R1C1Axis {
+  /** What the axis's first index is written as: rows count from 1, columns from 0. */
+  base: number;
+  length: number;
+}
+
+const ROW_AXIS: R1C1Axis = { base: 1, length: EXCEL_ROWS };
+const COLUMN_AXIS: R1C1Axis = { base: 0, length: EXCEL_COLUMNS };
+
+/** The 1-based row or 0-based column one R1C1 part names: absolute `R2`, relative `R[-1]` (wrapped
+ *  round the grid's edge), or the current one when the number is left out. */
+function r1c1Part(part: string | undefined, current: number | undefined, axis: R1C1Axis): number | null {
+  if (part === undefined) return current === undefined ? null : current + axis.base;
+  if (!part.startsWith("[")) return Number(part) - 1 + axis.base;
+  if (current === undefined) return null;
+  const index = wrappedR1C1Index(current, Number(part.slice(1, -1)), axis.length);
+  return index === null ? null : index + axis.base;
 }
 
 /** One R1C1 endpoint (`R2C3`, `R[1]C[-1]`) as a 1-based row and 0-based column, relative to `current`. */
 function r1c1Endpoint(text: string, current: { row: number; col: number } | undefined): { row: number; col: number } | null {
   const [, rowPart, colPart] = R1C1_ENDPOINT.exec(text) ?? [];
   if (!R1C1_ENDPOINT.test(text)) return null;
-  const row = r1c1Part(rowPart, current?.row, 1);
-  const col = r1c1Part(colPart, current?.col, 0);
+  const row = r1c1Part(rowPart, current?.row, ROW_AXIS);
+  const col = r1c1Part(colPart, current?.col, COLUMN_AXIS);
   return row === null || col === null ? null : { row, col };
 }
 
@@ -130,7 +143,7 @@ function r1c1Whole(body: string, current: { row: number; col: number } | undefin
   const kinds = new Set(ends.map((end) => end?.[1]?.toUpperCase()));
   const [kind] = kinds;
   if (ends.length > 2 || kinds.size !== 1 || (kind !== "R" && kind !== "C")) return undefined;
-  const numbers = ends.map((end) => (kind === "R" ? r1c1Part(end?.[2], current?.row, 1) : r1c1Part(end?.[2], current?.col, 0)));
+  const numbers = ends.map((end) => (kind === "R" ? r1c1Part(end?.[2], current?.row, ROW_AXIS) : r1c1Part(end?.[2], current?.col, COLUMN_AXIS)));
   return numbers.every((end): end is number => end !== null) ? wholeText(kind, numbers) : null;
 }
 
