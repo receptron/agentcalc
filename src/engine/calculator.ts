@@ -54,6 +54,8 @@ import { blockingCells, newCalculationInProgress, tableReachesArea, type Calcula
 import { knownNotToReach, reachOfAnswer, sameReach, type TableReach } from "./tableReach";
 import { errorPositionsOf } from "./errorPositions";
 import { newSparklineRecord } from "./sparklineCells";
+import { rootAdditionLeft } from "./rootAddition";
+import { mayBeSnapped, rootSnapped } from "./rootSnap";
 
 /**
  * Normalize malformed data structures
@@ -479,8 +481,9 @@ function openSheet(
       // drop the leading "="; the literals are read as Excel writes them
       const written = withIntersectionsResolved(readAsExcel(formulaText.substring(1)), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const { value, refusal } = evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col });
-      const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
+      const { value, refusal } = evaluateAnswer(evaluatedText(body), { row, col });
+      const readLoop = loopReads.length > loopReadsAtStart;
+      const result = placeResult(readLoop ? value : withRootSnapped(body, value), { row, col }, formulaText, readLoop, refusal);
       cells[col] = result;
       return result;
     } catch (error) {
@@ -498,6 +501,21 @@ function openSheet(
       calculating.delete(cellKey);
       inProgress.calculating.delete(workbookKey(row, col));
       evaluated.add(cellKey);
+    }
+  };
+
+  /** A cell formula's body as the evaluator reads it: whole references bounded, literals in its form, spill references as calls. */
+  const evaluatedText = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
+
+  /** `answer` snapped where the body's outermost `+`/`-` cancels (rootSnap.ts). Its left operand is calculated
+   *  again only when a number of the answer could be a cancellation; one that fails leaves the answer as it is. */
+  const withRootSnapped = (body: string, answer: FormulaValue): FormulaValue => {
+    const left = mayBeSnapped(answer) ? rootAdditionLeft(body) : null;
+    if (left === null) return answer;
+    try {
+      return rootSnapped(answer, evaluateValue(evaluatedText(left)));
+    } catch {
+      return answer;
     }
   };
 
