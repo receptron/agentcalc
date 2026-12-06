@@ -1,6 +1,7 @@
 /**
  * Text measured in bytes, as Excel's B functions measure it with a double-byte language as the default:
- * a double-byte character is two bytes, any other counts as LEN counts it. A cut through a double-byte
+ * a double-byte character is two bytes, any other one byte for each UTF-16 unit it takes (an emoji is
+ * two, though LEN counts it as one character). A cut through a double-byte
  * character keeps a space for the half inside the count, as LibreOffice does. Pure.
  */
 

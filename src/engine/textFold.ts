@@ -89,8 +89,9 @@ function patternSource(pattern: string, fold: (text: string) => string): string 
   return parts.join("");
 }
 
-/** A matcher of the texts the wildcard pattern matches once both are folded by `fold`. */
+/** A matcher of the texts the wildcard pattern matches once both are folded by `fold`. Not a Unicode
+ *  pattern: Excel's `?` matches one UTF-16 unit, so an emoji takes `??` (`COUNTIF(A1,"?")` skips "😀"). */
 export function wildcardMatcher(pattern: string, fold: (text: string) => string): (text: string) => boolean {
-  const regex = new RegExp(`^${patternSource(pattern, fold)}$`, "su");
+  const regex = new RegExp(`^${patternSource(pattern, fold)}$`, "s");
   return (text) => regex.test(fold(text));
 }
