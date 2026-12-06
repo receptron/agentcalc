@@ -14,8 +14,9 @@ import { groupThousands } from "./digitGrouping";
 // Sections, colours, `_x`, `[$…]`, quoted or escaped text: an Excel code the display reads as TEXT
 // does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
 const EXCEL_CODE_CHARS = /[;[\]_"\\@*]/;
-// A placeholder right before `/` makes a fraction code (`# ?/?`, `?/4`); a date's `/` follows a letter.
-const FRACTION_CODE = /[#0?]\/[#0?1-9]/;
+// A placeholder right before `/`, or before a written numerator, makes a fraction code (`# ?/?`, `?/4`,
+// `0 1/8`); a date's `/` follows a letter.
+const FRACTION_CODE = /[#0?](?: +[1-9]\d*)?\/[#0?1-9]/;
 const QUOTED_RUN = /"[^"]*"/g;
 // What Excel shows for a number no date or time can show: below 0, or past 9999-12-31.
 const NOT_A_DATE = "#####";

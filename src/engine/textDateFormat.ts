@@ -7,20 +7,23 @@ import { MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL, t
 import { serialMoment, type SerialMoment } from "./serialCalendar";
 import { LAST_SERIAL } from "./date-calendar";
 import { chooseSection, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
+import { textLetterRun } from "./formatCodeLetters";
 
-type PartKind = "year" | "month" | "day" | "hour" | "minute" | "second";
+type PartKind = "year" | "buddhistYear" | "month" | "day" | "hour" | "minute" | "second";
 
 type ElapsedUnit = "hour" | "minute" | "second";
 
 export type DateToken =
   | { kind: PartKind; width: number }
   | { kind: "elapsed"; unit: ElapsedUnit; width: number }
-  | { kind: "meridiem"; lowercase: boolean; letterOnly: boolean }
+  | { kind: "meridiem"; am: string; pm: string }
   | { kind: "fraction"; digits: number }
   | { kind: "literal"; text: string };
 
-const PART_LETTERS: Record<string, PartKind> = { y: "year", m: "month", d: "day", h: "hour", s: "second" };
-const MERIDIEMS = ["am/pm", "a/p"];
+const PART_LETTERS: Record<string, PartKind> = { y: "year", b: "buddhistYear", m: "month", d: "day", h: "hour", s: "second" };
+// The meridiem codes and what each writes before and after noon; `AM/PM` and `A/P` keep the case of their `A`.
+const MERIDIEMS: Record<string, readonly [string, string]> = { "am/pm": ["AM", "PM"], "a/p": ["A", "P"], "上午/下午": ["上午", "下午"] };
+const BUDDHIST_ERA_OFFSET = 543;
 const HOURS_PER_HALF_DAY = 12;
 const SHORT_YEAR_DIVISOR = 100;
 const FULL_NAME_WIDTH = 4;
@@ -39,9 +42,9 @@ interface Scan {
 const ELAPSED = /^\[(h+|m+|s+)\]/i;
 const ELAPSED_UNITS: Record<string, ElapsedUnit> = { h: "hour", m: "minute", s: "second" };
 // An unquoted `0` or `#` makes it a number code (`0.00 d`, `$#,##0 USD`), whose
-// letters are text; that also declines fractional seconds (`ss.0`). An unquoted
-// Latin letter that is no date part (`Standard`, the era codes `e`, `g`, `b`) is
-// not a code this reads either.
+// letters are text; that also declines fractional seconds (`ss.0`). A Latin letter
+// some locale reads as a code (the era codes `e`, `g`, `r`, `aaa`, the refused `n`)
+// is not a code this reads either; any other letter is text (formatCodeLetters.ts).
 const DECLINED_CHARACTER = /^[0#A-Za-z]$/;
 
 const runLength = (pattern: string, start: number, letter: string): number => {
@@ -50,25 +53,42 @@ const runLength = (pattern: string, start: number, letter: string): number => {
   return end === -1 ? rest.length : end;
 };
 
+const meridiemToken = (code: string, lowercase: boolean): DateToken => {
+  const [am, pm] = (MERIDIEMS[code] ?? ["AM", "PM"]).map((text) => (lowercase ? text.toLowerCase() : text));
+  return { kind: "meridiem", am: am ?? "", pm: pm ?? "" };
+};
+
+/** A meridiem (`AM/PM`, `a/p`, `上午/下午`) at `scan.index`: the next index, or null. */
+const readMeridiem = (pattern: string, scan: Scan): number | null => {
+  const meridiem = Object.keys(MERIDIEMS).find((code) => pattern.slice(scan.index, scan.index + code.length).toLowerCase() === code);
+  if (meridiem === undefined) return null;
+  scan.tokens.push(meridiemToken(meridiem, pattern[scan.index] === "a"));
+  return scan.index + meridiem.length;
+};
+
+/** Letters that are no code (formatCodeLetters.ts), as text: the next index, or null. */
+const readTextLetters = (pattern: string, scan: Scan): number | null => {
+  const run = textLetterRun(pattern, scan.index);
+  if (run === 0) return null;
+  scan.tokens.push({ kind: "literal", text: pattern.slice(scan.index, scan.index + run) });
+  return scan.index + run;
+};
+
+/** A date or time part (`yyyy`, `mm`, `bb`): the next index, or null. */
+const readPart = (pattern: string, scan: Scan): number | null => {
+  const letter = (pattern[scan.index] ?? "").toLowerCase();
+  const part = PART_LETTERS[letter];
+  if (part === undefined) return null;
+  const width = runLength(pattern, scan.index, letter);
+  scan.tokens.push({ kind: part, width });
+  return scan.index + width;
+};
+
 /** Read the token starting at `scan.index` and move past it. */
 const readToken = (pattern: string, scan: Scan): void => {
   if (readFraction(pattern, scan)) return;
-  const char = pattern[scan.index] ?? "";
-  const letter = char.toLowerCase();
-  const part = PART_LETTERS[letter];
-  const meridiem = MERIDIEMS.find((code) => pattern.slice(scan.index, scan.index + code.length).toLowerCase() === code);
-  if (char === "[") {
-    scan.index = readElapsed(pattern, scan);
-  } else if (meridiem) {
-    scan.tokens.push({ kind: "meridiem", lowercase: char === "a", letterOnly: meridiem.length < MERIDIEMS[0].length });
-    scan.index += meridiem.length;
-  } else if (part) {
-    const width = runLength(pattern, scan.index, letter);
-    scan.tokens.push({ kind: part, width });
-    scan.index += width;
-  } else {
-    scan.index = readLiteral(pattern, scan);
-  }
+  if (pattern[scan.index] === "[") scan.index = readElapsed(pattern, scan);
+  else scan.index = readMeridiem(pattern, scan) ?? readTextLetters(pattern, scan) ?? readPart(pattern, scan) ?? readLiteral(pattern, scan);
 };
 
 /** An elapsed unit (`[h]`, `[mm]`, `[ss]`), or a decline for any other bracket. Returns the next index. */
@@ -181,17 +201,12 @@ const clockHour = (hours: number, twelveHour: boolean): number => (twelveHour ? 
 
 const PART_RENDERERS: Record<PartKind, (date: SerialMoment, width: number, twelveHour: boolean) => string> = {
   year: (date, width) => renderYear(date.year, width),
+  buddhistYear: (date, width) => renderYear(date.year + BUDDHIST_ERA_OFFSET, width),
   month: (date, width) => renderMonth(date.month - 1, width),
   day: renderDay,
   hour: (date, width, twelveHour) => padded(clockHour(date.hour, twelveHour), width),
   minute: (date, width) => padded(date.minute, width),
   second: (date, width) => padded(date.second, width),
-};
-
-const renderMeridiem = (date: SerialMoment, lowercase: boolean, letterOnly: boolean): string => {
-  const text = date.hour >= HOURS_PER_HALF_DAY ? "PM" : "AM";
-  const shown = letterOnly ? text.charAt(0) : text;
-  return lowercase ? shown.toLowerCase() : shown;
 };
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
@@ -229,7 +244,7 @@ const renderElapsed = (seconds: number, unit: ElapsedUnit, width: number): strin
 const renderToken = (token: DateToken, shown: ShownTime, twelveHour: boolean): string => {
   if (token.kind === "literal") return token.text;
   if (token.kind === "fraction") return `.${shown.fraction}`;
-  if (token.kind === "meridiem") return renderMeridiem(shown.date, token.lowercase, token.letterOnly);
+  if (token.kind === "meridiem") return shown.date.hour >= HOURS_PER_HALF_DAY ? token.pm : token.am;
   if (token.kind === "elapsed") return renderElapsed(shown.elapsedSeconds, token.unit, token.width);
   return PART_RENDERERS[token.kind](shown.date, token.width, twelveHour);
 };
