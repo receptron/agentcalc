@@ -1,11 +1,11 @@
 // Generated formulas over TRUE / FALSE written in any case, numbers, text and #N/A, joined by every
 // arithmetic and comparison operator, `&`, brackets, a sign and IF / AND / NOT / N, checked against a
 // reference written from Excel's rules: beside an arithmetic operator a logical value is 1 / 0 and
-// text that is a number is that number (other text #VALUE!); `&` writes TRUE / FALSE; a comparison
+// text written as a decimal number is that number (other text, hex included, #VALUE!); `&` writes TRUE / FALSE; a comparison
 // orders number < text < logical, text without regard to case; the first error, left to right, is
 // the answer. Cases whose answer the rules leave open are skipped: an error beside text that is no
-// number, two errors inside AND, text as a condition, a negative number to a fractional power (an odd root). A failure prints the seed; rerun one with
-// BOOLEAN_ARITHMETIC_SEED=<seed>.
+// number, two errors inside AND, text as a condition, a negative number to a fractional power (an odd root), digits joined by a dash (Excel may read a date).
+// A failure prints the seed; rerun one with BOOLEAN_ARITHMETIC_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -95,10 +95,20 @@ function written(node: Node): string {
   return `${left}${node.operator}${right}`;
 }
 
-function asNumber(answer: Answer): number | { error: string } {
+// JavaScript's Number() also reads hex, binary, octal and "Infinity", which Excel reads as no number.
+const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+// Digits joined by a dash ("1-2") may be a date to Excel's recogniser, which the reference does not model.
+const DATE_LIKE_TEXT = /\d-\d/;
+
+function textAsNumber(text: string): number | { error: string } | typeof OPEN {
+  if (DATE_LIKE_TEXT.test(text)) return OPEN;
+  return DECIMAL_TEXT.test(text.trim()) ? Number(text) : VALUE;
+}
+
+function asNumber(answer: Answer): number | { error: string } | typeof OPEN {
   if (isError(answer) || typeof answer === "number") return answer;
   if (typeof answer === "boolean") return Number(answer);
-  return answer.trim() !== "" && Number.isFinite(Number(answer)) ? Number(answer) : VALUE;
+  return textAsNumber(answer);
 }
 
 function asText(answer: Answer): string | typeof OPEN {
@@ -170,13 +180,14 @@ function joined(left: Answer, right: Answer): Reading {
 function computed(operator: BinaryOperator, left: Answer, right: Answer): Reading {
   const leftNumber = asNumber(left);
   const rightNumber = asNumber(right);
+  if (leftNumber === OPEN || rightNumber === OPEN) return OPEN;
   if (isError(leftNumber)) return leftNumber;
   return isError(rightNumber) ? rightNumber : arithmetic(operator, leftNumber, rightNumber);
 }
 
-/** Whether an error stands beside text that is no number: which of the two Excel reports is left open. */
+/** Whether an error stands beside text that is not surely a number: which of the two Excel reports is left open. */
 const errorBesideBadText = (left: Answer, right: Answer): boolean =>
-  (isError(left) || isError(right)) && [left, right].some((side) => typeof side === "string" && isError(asNumber(side)));
+  (isError(left) || isError(right)) && [left, right].some((side) => typeof side === "string" && typeof asNumber(side) !== "number");
 
 function binary(operator: BinaryOperator, left: Answer, right: Answer): Reading {
   const isArithmetic = BINDING[operator] > BINDING["&"];
@@ -228,7 +239,7 @@ function negated(operand: Node): Reading {
   const value = reference(operand);
   if (value === OPEN) return OPEN;
   const number = asNumber(value);
-  return isError(number) ? number : -number;
+  return number === OPEN || isError(number) ? number : -number;
 }
 
 /** What Excel answers for `node`, or OPEN where the rules above leave it open. */
@@ -253,18 +264,29 @@ function agrees(actual: unknown, expected: Answer): boolean {
   return actual === expected;
 }
 
+// Seeds whose formulas once exposed the reference reading hex text ("0x1") as a number.
+const REGRESSION_SEEDS = [857, 1895, 200748];
+
+function checkSeed(seed: number): void {
+  const random = seededRandom(seed);
+  const decided = Array.from({ length: GENERATED_CASES }, () => generate(random, MAX_DEPTH))
+    .map((node) => ({ formula: `=${written(node)}`, expected: reference(node) }))
+    .flatMap(({ formula, expected }) => (expected === OPEN ? [] : [{ formula, expected }]));
+  const replay = `seed ${seed} (rerun with BOOLEAN_ARITHMETIC_SEED=${seed})`;
+  assert.ok(decided.length >= GENERATED_CASES * MIN_DECIDED_SHARE, `${replay}: only ${decided.length} cases decided`);
+  const failures = decided.flatMap(({ formula, expected }) => {
+    const actual = engineAnswer(formula);
+    return agrees(actual, expected) ? [] : [`${formula}: ${String(actual)}, expected ${JSON.stringify(expected)}`];
+  });
+  assert.deepEqual(failures.slice(0, 5), [], replay);
+}
+
 describe("TRUE / FALSE in generated arithmetic, joins and comparisons", () => {
   it("answers as Excel's rules do", () => {
-    const seed = Number(process.env.BOOLEAN_ARITHMETIC_SEED ?? Date.now() % 1_000_000);
-    const random = seededRandom(seed);
-    const decided = Array.from({ length: GENERATED_CASES }, () => generate(random, MAX_DEPTH))
-      .map((node) => ({ formula: `=${written(node)}`, expected: reference(node) }))
-      .flatMap(({ formula, expected }) => (expected === OPEN ? [] : [{ formula, expected }]));
-    assert.ok(decided.length >= GENERATED_CASES * MIN_DECIDED_SHARE, `seed ${seed}: only ${decided.length} cases decided`);
-    const failures = decided.flatMap(({ formula, expected }) => {
-      const actual = engineAnswer(formula);
-      return agrees(actual, expected) ? [] : [`${formula}: ${String(actual)}, expected ${JSON.stringify(expected)}`];
-    });
-    assert.deepEqual(failures.slice(0, 5), [], `seed ${seed}`);
+    checkSeed(Number(process.env.BOOLEAN_ARITHMETIC_SEED ?? Date.now() % 1_000_000));
+  });
+
+  it("answers as Excel's rules do on the regression seeds", () => {
+    REGRESSION_SEEDS.forEach(checkSeed);
   });
 });
