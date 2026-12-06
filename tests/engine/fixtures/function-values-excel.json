@@ -1,0 +1,294 @@
+{
+  "source": "Excel for Mac 365 (en_US; range_raw_order ja_JP), recorded by formulon",
+  "cases": [
+    {
+      "id": "function_value_bare_sum",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=SUM",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "function_value_bare_lower_case",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=sum",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "function_value_bare_unicode",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=UNICODE",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "function_value_if_result",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=IF(TRUE,SUM)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "function_value_in_arithmetic",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=ABS+1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "function_value_after_call",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=SUM(1,2)+SUM",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "function_value_in_concat",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=SUM({1,2})&ABS",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "function_value_as_argument",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=ABS(SUM)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "function_value_type",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=TYPE(SUM)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 128.0
+    },
+    {
+      "id": "function_value_type_lambda",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=TYPE(LAMBDA(x,x))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 128.0
+    },
+    {
+      "id": "function_value_iserror",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=ISERROR(SUM)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "function_value_iserror_lambda",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=ISERROR(LAMBDA(x,x))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "function_value_isref",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=ISREF(SUM)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "function_value_isomitted",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=ISOMITTED(SUM)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "function_value_error_type",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=ERROR.TYPE(SUM)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "function_value_index",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=INDEX(ABS,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "function_value_unknown_name",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=FOOBARBAZ",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NAME?"
+    },
+    {
+      "id": "function_value_let_bound",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f,ABS,f(-2))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "function_value_choose_call",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=CHOOSE(1,SUM,ABS)(5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.0
+    },
+    {
+      "id": "function_value_if_call",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=IF(TRUE,ABS,SUM)(-3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3.0
+    },
+    {
+      "id": "function_value_reduce",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=REDUCE(0,{1,2},SUM)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3.0
+    },
+    {
+      "id": "call_cell_reference",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=A1(1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 5.0
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "call_empty_cell_reference",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=B1(1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "call_lambda_param_bound_to_cell",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(f, f(1))(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 5.0
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "call_lambda_param_bound_to_range",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(f, f(1))(A1:A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 5.0
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "call_let_name_bound_to_cell",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LET(f, A1, f(1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 5.0
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "call_lambda_param_bound_to_value",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(f, f(1))(5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "call_let_name_bound_to_value",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LET(f, 5, f(1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rr_concat_lambda_err",
+      "file": "mac-365-ja_JP/range_raw_order.golden.json",
+      "formula": "=CONCAT(LAMBDA(x,x),B1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "A2": "x",
+        "B2": "=1/0",
+        "A3": "=1/0",
+        "B3": "x",
+        "A4": 1.0,
+        "B4": "x",
+        "A5": 1.0,
+        "B5": "=1/0"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rr_concat_err_lambda",
+      "file": "mac-365-ja_JP/range_raw_order.golden.json",
+      "formula": "=CONCAT(B1,LAMBDA(x,x))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "A2": "x",
+        "B2": "=1/0",
+        "A3": "=1/0",
+        "B3": "x",
+        "A4": 1.0,
+        "B4": "x",
+        "A5": 1.0,
+        "B5": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "rr_concat_lambda_alone",
+      "file": "mac-365-ja_JP/range_raw_order.golden.json",
+      "formula": "=CONCAT(LAMBDA(x,x),\"a\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "A2": "x",
+        "B2": "=1/0",
+        "A3": "=1/0",
+        "B3": "x",
+        "A4": 1.0,
+        "B4": "x",
+        "A5": 1.0,
+        "B5": "=1/0"
+      },
+      "expect": "#VALUE!"
+    }
+  ]
+}

@@ -180,13 +180,13 @@ describe("TREND", () => {
     assert.deepEqual(valuesOf(["=TREND(A1:A4,B1:B4,9,FALSE)", "=TREND(A1:A4,C1:C4,9,FALSE)"], [ys, [2, 2, 2, 2], [0, 0, 0, 0]]), [31.5, 0]);
   });
 
-  it("reads the ranges whole: #REF! for different sizes, #VALUE! for a blank or text, an error passed through", () => {
+  it("reads the ranges whole: #REF! for different sizes, #VALUE! for a blank, text or an error cell", () => {
     assert.deepEqual(
       valuesOf(
         ["=TREND(A1:A4,B1:B3,6)", "=TREND(A1:A4,C1:C4,6)", "=TREND(A1:A4,D1:D4,6)", "=TREND(A1:A4,E1:E4,6)"],
         [ys, xs, [1, "", 3, 4], [1, "x", 3, 4], [1, "=1/0", 3, 4]],
       ),
-      ["#REF!", "#VALUE!", "#VALUE!", "#DIV/0!"],
+      ["#REF!", "#VALUE!", "#VALUE!", "#VALUE!"],
     );
   });
 
@@ -200,11 +200,11 @@ describe("TREND", () => {
     );
   });
 
-  it("passes an error in new x or const through, written or read from a cell", () => {
+  it("reads an error in new x or const as #VALUE!, written or read from a cell", () => {
     assert.deepEqual(valuesOf(["=TREND(A1:A4,B1:B4,1/0)", "=TREND(A1:A4,B1:B4,C1)", "=TREND(A1:A4,B1:B4,6,C1)"], [ys, xs, ["=1/0"]]), [
-      "#DIV/0!",
-      "#DIV/0!",
-      "#DIV/0!",
+      "#VALUE!",
+      "#VALUE!",
+      "#VALUE!",
     ]);
   });
 });

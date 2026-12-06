@@ -7,6 +7,7 @@ import { parseCriteria } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { snappedWhole } from "../digitCount";
+import { compareText } from "../textCollation";
 
 /** One record of the database, its cells in column order. */
 export type DatabaseRecord = CellValue[];
@@ -17,9 +18,11 @@ export type RecordTest = (record: DatabaseRecord, index: number) => boolean;
 /** A criteria cell's text that compares (`>10`, `<>Apple`, `=Apple`) rather than being a beginning. */
 const COMPARISON_START = /^[<>=]/;
 
-const sameLabel = (label: CellValue, name: string): boolean => String(label).toLowerCase() === name.toLowerCase();
+/** Whether a database label is the one `name` names: equal as `=` finds two texts (case, width and
+ *  kana folded; `"ＳＡＬＥＳ"` names `Sales`, `"ふるーつ"` names `フルーツ`). */
+export const sameLabel = (label: CellValue, name: string): boolean => compareText(String(label), name) === 0;
 
-/** The column of `labels` that `field` names: a label, matched without case, or a 1-based column
+/** The column of `labels` that `field` names: a label, matched as `sameLabel` matches, or a 1-based column
  *  number (read as `snappedWhole` reads it). Null when the field is left out; #VALUE! when it names no column. */
 export function fieldColumn(labels: CellValue[], field: CellValue | null): number | null | SpreadsheetError {
   if (field === null) return null;

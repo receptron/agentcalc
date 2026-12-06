@@ -18,6 +18,7 @@ import { dateTimeValueOf, readingNow, serialOfValueText, type DateReading } from
 import { decimalTextValue, fitsValueTextLength } from "./decimalText";
 import { halfWidthAscii } from "./widthText";
 import { amountTextValue } from "./amountText";
+import { mixedFractionValue } from "./mixedFraction";
 
 // A number written plainly (`-1.5`, `.5`, `2e3`), or with thousands separators in threes (`1,200`).
 const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
@@ -41,6 +42,9 @@ const wholeNumberIn =
 
 const wholeNumber = wholeNumberIn(GROUPED_NUMBER);
 const formulaWholeNumber = wholeNumberIn(FORMULA_GROUPED_NUMBER);
+/** `formulaWholeNumber`, or a mixed fraction (`1 1/2`) when no percent is folded in. */
+const formulaAmount: WholeNumberReader = (text, percents = 0) =>
+  formulaWholeNumber(text, percents) ?? (percents === 0 ? mixedFractionValue(text, (whole) => formulaWholeNumber(whole)) : null);
 
 /**
  * Parse a spreadsheet string as a number, or `null` when it holds no number.
@@ -77,11 +81,11 @@ function spacedSignNumber(text: string): number | null {
 }
 
 /** A number as a formula reads text, wider than a cell's typing: `parseNumericString`'s forms, a
- *  percent before the number, amounts in euros, yen or `US$` (`amountTextValue`), and spaces
- *  between a sign and the number; groups as `FORMULA_GROUPED_NUMBER` reads them. */
+ *  mixed fraction, a percent before the number, amounts in euros, yen or `US$` (`amountTextValue`),
+ *  and spaces between a sign and the number; groups as `FORMULA_GROUPED_NUMBER` reads them. */
 export function formulaNumberText(value: string): number | null {
   if (!fitsValueTextLength(value)) return null;
-  return numericStringValue(value.trim(), formulaWholeNumber) ?? amountTextValue(value, formulaWholeNumber) ?? spacedSignNumber(value);
+  return numericStringValue(value.trim(), formulaAmount) ?? amountTextValue(value, formulaAmount) ?? spacedSignNumber(value);
 }
 
 /**

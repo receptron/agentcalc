@@ -5,15 +5,27 @@
 
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { holdsNumber } from "../numericCoercion";
+import { isFormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { fitRegression, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
 import { booleanArg } from "./table-args";
+import { asRegressionFailure } from "./regressionFailure";
 
-/** An argument's cells in rows, blanks kept as blanks; one value is a 1×1 table. */
-const gridArg = (arg: string, context: FunctionContext): CellValue[][] => (context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]]);
+/** An argument's cells in rows, blanks kept as blanks; one value is a 1×1 table, and so is a calculation
+ *  that fails (`1/0`), as its error value, read in its turn like an error cell. A formula the engine
+ *  cannot read (an unknown failure) still fails the whole formula. */
+export function gridArg(arg: string, context: FunctionContext): CellValue[][] {
+  if (!context.getRangeGrid) return [[context.evaluateFormula(arg)]];
+  try {
+    return context.getRangeGrid(arg);
+  } catch (failure) {
+    if (!isFormulaError(failure) || failure.errorType === "unknown") throw failure;
+    return [[context.evaluateFormula(arg)]];
+  }
+}
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
@@ -46,9 +58,9 @@ const logarithms = (ys: number[]): number[] | SpreadsheetError => (ys.every((y) 
 function regressionTable(args: string[], context: FunctionContext, transformY: typeof logarithms): CellValue[][] | SpreadsheetError {
   const data = readData(args, context, transformY);
   if (isSpreadsheetErrorValue(data)) return data;
-  const withConstant = booleanArg(args, context, 2, true);
+  const withConstant = flagArg(args, context, 2, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
-  const stats = booleanArg(args, context, 3);
+  const stats = flagArg(args, context, 3);
   if (isSpreadsheetErrorValue(stats)) return stats;
   const scaled = scaledRegression(data);
   return unscaledTable(linestTable(fitRegression(scaled.data, withConstant), scaled.data, stats), scaled);
@@ -64,12 +76,12 @@ const logestHandler: FunctionHandler = (args, context) => {
   return [coefficients.map((value) => (typeof value === "number" ? Math.exp(value) : value)), ...stats];
 };
 
-/** The new x values, as numbers in rows; an error cell is that error, other non-numbers #VALUE!. */
-function newXs(grid: CellValue[][]): number[][] | SpreadsheetError {
-  const error = grid.flat().find(isSpreadsheetErrorValue);
-  if (error) return error;
-  return grid.flat().every(holdsNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR;
-}
+/** The new x values, as numbers in rows; a cell that is not a number, an error included, is #VALUE!. */
+const newXs = (grid: CellValue[][]): number[][] | SpreadsheetError => (grid.flat().every(holdsNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR);
+
+/** const or stats, an error read as #VALUE!. */
+const flagArg = (args: string[], context: FunctionContext, index: number, fallback = false): boolean | SpreadsheetError =>
+  asRegressionFailure(booleanArg(args, context, index, fallback));
 
 /** The fit's predictions at new x laid out as Excel lays them: for one variable, one per cell of
  *  new_x; for several, one per row of new_x (a column of y) or per column (a row of y), new_x
@@ -100,7 +112,7 @@ function curveAt(args: string[], context: FunctionContext, transformY: typeof lo
   if (isSpreadsheetErrorValue(data)) return data;
   const grid = newXs(isLeftOut(args, 2) ? defaultNewXs(args, context) : gridArg(requiredArg(context, args, 2), context));
   if (isSpreadsheetErrorValue(grid)) return grid;
-  const withConstant = booleanArg(args, context, 3, true);
+  const withConstant = flagArg(args, context, 3, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
   const scaled = scaledRegression(data);
   return predictions(data, grid, predictor(unscaledFit(fitRegression(scaled.data, withConstant), scaled), data, withConstant));

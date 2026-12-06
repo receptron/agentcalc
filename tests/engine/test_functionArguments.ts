@@ -51,9 +51,9 @@ describe("a function's name as the function argument", () => {
     assert.deepEqual(spilled("=LET(f,IF,MAP({1},f))"), VALUE);
   });
 
-  it("leaves a name bound to anything else uncalled", () => {
-    assert.deepEqual(spilled("=LET(x,5,x(2))"), [["#NAME?"]]);
-    assert.deepEqual(spilled("=LAMBDA(g,g(2))(B9)"), [["#NAME?"]]);
+  it("calls a name bound to anything else as Excel does: a value called is #VALUE!, a reference #REF!", () => {
+    assert.deepEqual(spilled("=LET(x,5,x(2))"), [["#VALUE!"]]);
+    assert.deepEqual(spilled("=LAMBDA(g,g(2))(B9)"), [["#REF!"]]);
   });
 
   it("written in lower case", () => {

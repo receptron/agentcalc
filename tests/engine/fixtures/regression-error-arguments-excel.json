@@ -1,0 +1,169 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365; the argument_shapes cases are recorded alike for en_US), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every recorded case of LINEST, LOGEST, TREND or GROWTH given an error in an argument that the engine answered otherwise before. A setup error is written as a formula answering it.",
+  "cases": [
+    {
+      "id": "growth_arg1_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=GROWTH(B1,{1;2;3;4},,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "growth_arg3_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=GROWTH({2;4;8;16},{1;2;3;4},B1,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "growth_arg4_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=GROWTH({2;4;8;16},{1;2;3;4},,B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "linest_arg1_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=LINEST(B1,{1;2;3;4;5},TRUE,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "linest_arg3_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=LINEST({1;2;3;4;5},{1;2;3;4;5},B1,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "linest_arg4_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=LINEST({1;2;3;4;5},{1;2;3;4;5},TRUE,B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "logest_arg1_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=LOGEST(B1,{1;2;3;4},TRUE,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "logest_arg3_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=LOGEST({2;4;8;16},{1;2;3;4},B1,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "logest_arg4_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=LOGEST({2;4;8;16},{1;2;3;4},TRUE,B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "trend_arg1_na_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=TREND(B1,{1;2;3},,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "trend_arg3_na_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=TREND({2;4;6},{1;2;3},B1,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "trend_arg4_na_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=TREND({2;4;6},{1;2;3},,B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ep_growth_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=GROWTH(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ep_linest_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=LINEST(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ep_logest_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=LOGEST(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ep_trend_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=TREND(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#VALUE!"
+    }
+  ]
+}
