@@ -1,0 +1,320 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/*/golden (Mac and Windows Excel 365). Every recorded TEXT case of a subnormal number that now matches, the engine answering otherwise before; a case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "sci2_pa",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.25-2^-1022),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E-01"
+    },
+    {
+      "id": "sci2_na",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022-2^-1022*1.25),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0.00E-01"
+    },
+    {
+      "id": "sci2_pb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT(EXP(-720),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E+00"
+    },
+    {
+      "id": "sci2_nb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((0-EXP(-720)),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0.00E-01"
+    },
+    {
+      "id": "sci2_pu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*(1+2^-52)-2^-1022),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E+00"
+    },
+    {
+      "id": "sci2_nu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022-2^-1022*(1+2^-52)),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0.00E-01"
+    },
+    {
+      "id": "sci0_pa",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.25-2^-1022),\"0E+0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0E-1"
+    },
+    {
+      "id": "sci0_na",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022-2^-1022*1.25),\"0E+0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0E-1"
+    },
+    {
+      "id": "sci0_pb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT(EXP(-720),\"0E+0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0E+0"
+    },
+    {
+      "id": "sci0_nb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((0-EXP(-720)),\"0E+0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0E-1"
+    },
+    {
+      "id": "sci0_pu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*(1+2^-52)-2^-1022),\"0E+0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0E+0"
+    },
+    {
+      "id": "sci0_nu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022-2^-1022*(1+2^-52)),\"0E+0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0E-1"
+    },
+    {
+      "id": "frac_na",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022-2^-1022*1.25),\"# ?/?\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0    "
+    },
+    {
+      "id": "frac_nb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((0-EXP(-720)),\"# ?/?\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0    "
+    },
+    {
+      "id": "frac_nu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022-2^-1022*(1+2^-52)),\"# ?/?\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-0    "
+    },
+    {
+      "id": "sections_pb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT(EXP(-720),\"0;(0);\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "z"
+    },
+    {
+      "id": "sections_pu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*(1+2^-52)-2^-1022),\"0;(0);\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "z"
+    },
+    {
+      "id": "cond_na",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022-2^-1022*1.25),\"[<0]\"\"n\"\";[>0]\"\"p\"\";\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "n"
+    },
+    {
+      "id": "cond_pb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT(EXP(-720),\"[<0]\"\"n\"\";[>0]\"\"p\"\";\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "z"
+    },
+    {
+      "id": "cond_nb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((0-EXP(-720)),\"[<0]\"\"n\"\";[>0]\"\"p\"\";\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "n"
+    },
+    {
+      "id": "cond_pu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*(1+2^-52)-2^-1022),\"[<0]\"\"n\"\";[>0]\"\"p\"\";\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "z"
+    },
+    {
+      "id": "cond_nu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022-2^-1022*(1+2^-52)),\"[<0]\"\"n\"\";[>0]\"\"p\"\";\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "n"
+    },
+    {
+      "id": "sections_p1026dn",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*(1.0625-2^-52)-2^-1022),\"0;(0);\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "z"
+    },
+    {
+      "id": "sections_p1027",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.03125-2^-1022),\"0;(0);\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "z"
+    },
+    {
+      "id": "sci2_p1025",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.125-2^-1022),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E-01"
+    },
+    {
+      "id": "sci2_p1026",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.0625-2^-1022),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E-01"
+    },
+    {
+      "id": "sci2_p1026up",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*(1.0625+2^-52)-2^-1022),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E-01"
+    },
+    {
+      "id": "sci2_p1026dn",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*(1.0625-2^-52)-2^-1022),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E+00"
+    },
+    {
+      "id": "sci2_p1027",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.03125-2^-1022),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E+00"
+    },
+    {
+      "id": "cond_p1026dn",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*(1.0625-2^-52)-2^-1022),\"[>0]\"\"p\"\";\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "z"
+    },
+    {
+      "id": "cond_p1027",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.03125-2^-1022),\"[>0]\"\"p\"\";\"\"z\"\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "z"
+    },
+    {
+      "id": "sci_int3_pd",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.5-2^-1022),\"000.0E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "000.0E-03"
+    },
+    {
+      "id": "sci_hash_int3_pd",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.5-2^-1022),\"##0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "000.00E-03"
+    },
+    {
+      "id": "sci_group_int4_pd",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.5-2^-1022),\"#,##0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0,000.00E-04"
+    },
+    {
+      "id": "sci_int1_pd",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT((2^-1022*1.5-2^-1022),\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0.00E-01"
+    }
+  ]
+}

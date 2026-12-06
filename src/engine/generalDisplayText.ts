@@ -3,6 +3,8 @@
  * narrower than the 15 digits `&` writes (generalNumberText.ts). Pure.
  */
 
+import { writesNoDigits } from "./subnormalText";
+
 // General shows a number in at most 11 characters, the sign not counted.
 const DISPLAY_WIDTH = 11;
 // In scientific form it keeps at most 6 significant digits: 1.23457E+11.
@@ -46,10 +48,10 @@ function nearerForm(magnitude: number): string {
   return Math.abs(Number(decimal) - magnitude) <= Math.abs(Number(scientific) - magnitude) ? decimal : scientific;
 }
 
-/** `number` as the General display writes it. A value that is not finite is written as JavaScript
- *  writes it; the callers never hand one. */
+/** `number` as the General display writes it; a subnormal one, which has no digits, as 0 without a
+ *  sign. A value that is not finite is written as JavaScript writes it; the callers never hand one. */
 export function generalDisplayText(number: number): string {
   if (!Number.isFinite(number)) return String(number);
-  if (number === 0) return "0";
+  if (number === 0 || writesNoDigits(Math.abs(number))) return "0";
   return `${number < 0 ? "-" : ""}${nearerForm(Math.abs(number))}`;
 }

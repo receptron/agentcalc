@@ -19,7 +19,8 @@ import {
   splitFormatSections,
   splitTextSection,
 } from "./formatSections";
-import { readNumberLayout, writeNumberLayout } from "./numberLayout";
+import { type NumberLayout, readNumberLayout, writeNumberLayout, writesDigitlessExponent } from "./numberLayout";
+import { formatReadValue, writesNoDigits } from "./subnormalText";
 import { generalDisplayText } from "./generalDisplayText";
 import { readFractionLayout, writeFraction } from "./fractionLayout";
 import { textLetterRun } from "./formatCodeLetters";
@@ -41,13 +42,27 @@ const isTextLetters = (masked: string): boolean => {
   return isText && characters.some((_, index) => textLetterRun(masked, index) > 0);
 };
 
+interface WrittenNumber {
+  text: string | null;
+  /** Whether a negative number shows its sign though no digit written is above 0: a number with no
+   *  digits (subnormalText.ts) in exponent form or as a fraction (`-0.00E-01`, `-0    `). */
+  signsZeroDigits: boolean;
+}
+
+/** The digit layout of a masked section for `magnitude`. Exponent form with no digits places none, so
+ *  any mantissa is read for it, where one the reader declines (`000.0E+00`) stays declined otherwise. */
+const numberLayoutFor = (masked: string, magnitude: number): NumberLayout | null => {
+  const anyMantissa = readNumberLayout(masked, true);
+  return anyMantissa !== null && writesDigitlessExponent(anyMantissa, magnitude) ? anyMantissa : readNumberLayout(masked);
+};
+
 /** A masked number section written for `magnitude`: digit placeholders, else a fraction; null when
  *  it is neither. */
-const writtenNumber = (masked: string, magnitude: number): string | null => {
-  const layout = readNumberLayout(masked);
-  if (layout) return writeNumberLayout(layout, magnitude);
+const writtenNumber = (masked: string, magnitude: number): WrittenNumber | null => {
+  const layout = numberLayoutFor(masked, magnitude);
+  if (layout) return { text: writeNumberLayout(layout, magnitude), signsZeroDigits: writesDigitlessExponent(layout, magnitude) };
   const fraction = readFractionLayout(masked);
-  return fraction ? writeFraction(fraction, magnitude) : null;
+  return fraction ? { text: writeFraction(fraction, magnitude), signsZeroDigits: writesNoDigits(magnitude) } : null;
 };
 
 /** The magnitude as General writes it: under a `[DBNum]`, every digit with place units (doubleByteNumerals.ts). */
@@ -63,11 +78,18 @@ const generalWordOf = (masked: string, section: ChosenSection): RegExp | null =>
   return word.test(masked) ? word : null;
 };
 
-/** A section holding `General`: the number as the General display writes it, in the section's text. */
+/** A section holding `General`: the number as the General display writes it, in the section's text;
+ *  a number with no digits (subnormalText.ts) as 0, without a sign. */
 const generalSection = (masked: string, section: ChosenSection, word: RegExp): string => {
-  const sign = section.showsSign && section.value < 0 ? "-" : "";
-  return masked.replace(word, `${sign}${generalText(Math.abs(section.value), doubleByteSystemOf(section.code))}`);
+  const magnitude = writesNoDigits(Math.abs(section.value)) ? 0 : Math.abs(section.value);
+  const sign = section.showsSign && section.value < 0 && magnitude !== 0 ? "-" : "";
+  return masked.replace(word, `${sign}${generalText(magnitude, doubleByteSystemOf(section.code))}`);
 };
+
+/** The minus a section's written number takes. It follows the ROUNDED digits: -0.001 under "0.00"
+ *  reads "0.00", not "-0.00". It stands in front of everything the section writes, currency included (-$1,234.50). */
+const numberSign = (section: ChosenSection, text: string, signsZeroDigits: boolean): string =>
+  section.showsSign && section.value < 0 && (NONZERO_DIGIT.test(text) || signsZeroDigits) ? "-" : "";
 
 /** Written digits in the section's `[DBNum]`, else in the locale code's numerals. The `[DBNum]` wins,
  *  as it does in a date section, which writes no locale numerals. */
@@ -88,7 +110,7 @@ export const formatWithPattern = (value: number, pattern: string): string | null
   if (!Number.isFinite(value)) return null;
   const allSections = splitFormatSections(pattern);
   const { numberSections: sections } = splitTextSection(allSections);
-  const section = chooseSection(value, sections);
+  const section = chooseSection(formatReadValue(value), sections);
   if (!section) return null;
   // An empty section shows nothing: "0;" hides a negative, "0;0;" a zero.
   if (section.code === "" && sections.length > 1) return "";
@@ -99,9 +121,7 @@ export const formatWithPattern = (value: number, pattern: string): string | null
   const generalWord = generalWordOf(masked, section);
   if (generalWord) return restoreLiterals(generalSection(masked, section, generalWord), literals);
   const written = writtenNumber(masked, Math.abs(section.value));
-  if (written === null) return null;
-  // The sign follows the ROUNDED digits: -0.001 under "0.00" reads "0.00", not "-0.00". It
-  // stands in front of everything the section writes, currency included (-$1,234.50).
-  const sign = section.showsSign && section.value < 0 && NONZERO_DIGIT.test(written) ? "-" : "";
-  return restoreLiterals(`${sign}${inSectionNumerals(written, allSections[0] ?? "", section.code)}`, literals);
+  if (written === null || written.text === null) return null;
+  const sign = numberSign(section, written.text, written.signsZeroDigits);
+  return restoreLiterals(`${sign}${inSectionNumerals(written.text, allSections[0] ?? "", section.code)}`, literals);
 };

@@ -173,16 +173,19 @@ export function sectionCondition(section: string): Condition | undefined {
 const takesTheRest = (index: number, sections: string[], conditions: (Condition | undefined)[]): boolean =>
   index >= DEFAULT_AFTER_CONDITIONS || (conditions[index] === undefined && !(index === 1 && sections.length > DEFAULT_AFTER_CONDITIONS));
 
+/** Whether `code` writes literal text only, no number (`"n"`). */
+const writesOnlyLiterals = (code: string): boolean => isOnlyLiterals(maskLiterals(code).masked);
+
 /** The section conditions choose: the first of the first two whose condition holds, else the one
- *  that takes the rest (`takesTheRest`). Null for a negative number, whose minus sign Microsoft does
- *  not document under conditions, and when no section is left. */
+ *  that takes the rest (`takesTheRest`). Null when no section is left, and for a negative number
+ *  whose section writes a number: Microsoft does not document its minus sign under conditions. */
 function chooseByCondition(value: number, sections: string[], conditions: (Condition | undefined)[]): ChosenSection | null {
-  if (value < 0) return null;
   const held = conditions.findIndex((condition) => condition?.(value) === true);
   const rest = sections.findIndex((_, index) => takesTheRest(index, sections, conditions));
   const index = held !== -1 ? held : rest;
   const code = sections[index];
-  return code === undefined ? null : { code, value, showsSign: true };
+  if (code === undefined || (value < 0 && !writesOnlyLiterals(code))) return null;
+  return { code, value, showsSign: true };
 }
 
 /** The section Excel formats `value` with, and the value it formats there; null past four sections. */
