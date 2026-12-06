@@ -8,7 +8,8 @@
  * arguments back through the formula evaluator.
  */
 
-import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
+import { firstRoot, newtonRoot, secantSearch, type Residual, type Series } from "./rateSearch";
+import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 /** Future value after `nper` periods. `type` is 0 (end of period) or 1 (begin). */
 export function computeFv(rate: number, nper: number, pmt: number, pv: number, type: number): number {
@@ -62,8 +63,10 @@ export function computeNper(rate: number, pmt: number, pv: number, fv: number, t
 export const NEWTON_MAX_ITERATIONS = 100;
 export const NEWTON_TOLERANCE = 1e-7;
 
-/** Interest rate per period solving the annuity equation, via Newton-Raphson. */
+/** Interest rate per period solving the annuity equation, via Newton-Raphson; #VALUE! for a guess
+ *  at or below -1 and #NUM! for a rate there, as Excel answers. */
 export function computeRate(nper: number, pmt: number, pv: number, fv: number, type: number, guess: number): number | SpreadsheetError {
+  if (!(guess > -1)) return VALUE_ERROR;
   let rate = guess;
   for (let i = 0; i < NEWTON_MAX_ITERATIONS; i++) {
     if (Math.abs(rate) < NEWTON_TOLERANCE) rate = NEWTON_TOLERANCE; // avoid division by zero
@@ -74,7 +77,7 @@ export function computeRate(nper: number, pmt: number, pv: number, fv: number, t
       (pmt * (1 + rate * type) * (nper * Math.pow(1 + rate, nper - 1) * rate - (growth - 1))) / (rate * rate) +
       pmt * type * ((growth - 1) / rate);
     const newRate = rate - f / df;
-    if (Math.abs(newRate - rate) < NEWTON_TOLERANCE) return Number.isFinite(newRate) ? newRate : NUM_ERROR;
+    if (Math.abs(newRate - rate) < NEWTON_TOLERANCE) return Number.isFinite(newRate) && newRate > -1 ? newRate : NUM_ERROR;
     rate = newRate;
   }
   return NUM_ERROR;
@@ -85,29 +88,65 @@ export function computeNpv(rate: number, cashflows: number[]): number {
   return cashflows.reduce((npv, value, index) => npv + value / Math.pow(1 + rate, index + 1), 0);
 }
 
-/** The present value of `values` (element 0 at period 0) discounted at `rate`,
- *  together with its derivative — the pair one Newton-Raphson step needs. */
-function discountedSeries(values: number[], rate: number): { npv: number; dnpv: number } {
-  return values.reduce(
-    (totals, value, period) => {
-      const factor = Math.pow(1 + rate, period);
-      return { npv: totals.npv + value / factor, dnpv: totals.dnpv - (period * value) / (factor * (1 + rate)) };
-    },
-    { npv: 0, dnpv: 0 },
-  );
+/** The present value of `values` (element 0 at period 0) discounted at `rate`, with its slope in the
+ *  rate; null where it is not finite. */
+const discountedSeries =
+  (values: number[]): Series =>
+  (rate) => {
+    const { value, slope } = values.reduce(
+      (totals, amount, period) => {
+        const factor = Math.pow(1 + rate, period);
+        return { value: totals.value + amount / factor, slope: totals.slope - (period * amount) / (factor * (1 + rate)) };
+      },
+      { value: 0, slope: 0 },
+    );
+    return Number.isFinite(value) && Number.isFinite(slope) ? { value, slope } : null;
+  };
+
+/** The sizes of the discounted terms the present value adds up. */
+const discountedTermSizes =
+  (values: number[]) =>
+  (rate: number): number[] =>
+    values.map((amount, period) => Math.abs(amount) / Math.pow(1 + rate, period));
+
+/** IRR's residual as Excel's search sees it, in u = -rate / (1 + rate): each value divided by a
+ *  factor that is multiplied by 1 / (1 + u) once per period. */
+const irrResidual =
+  (values: number[]): Residual =>
+  (u) => {
+    const step = 1 / (1 + u);
+    const { sum } = values.reduce(
+      (totals, amount, period) => {
+        const factor = period === 0 ? 1 : totals.factor * step;
+        return { factor, sum: totals.sum + amount / factor };
+      },
+      { factor: 1, sum: 0 },
+    );
+    return Number.isFinite(sum) ? sum : null;
+  };
+
+const IRR_RESTARTS = [0.1, -1 / 11, 2];
+
+/** Excel's IRR search from the rate `start`, or null when it fails or settles at or below -1. */
+function irrSearchFrom(values: number[], start: number): number | null {
+  const found = secantSearch(irrResidual(values), start / (-1 - start));
+  return found !== null && found.point - found.tolerance > -1 ? 1 / (found.point + 1) - 1 : null;
 }
 
-/** Internal rate of return of `values` (element 0 at period 0), via Newton-Raphson. */
-export function computeIrr(values: number[], guess: number): number | SpreadsheetError {
-  let rate = guess;
-  for (let i = 0; i < NEWTON_MAX_ITERATIONS; i++) {
-    const { npv, dnpv } = discountedSeries(values, rate);
-    if (Math.abs(npv) < NEWTON_TOLERANCE) return rate;
-    // A flat derivative leaves nowhere to step: the series has no root here.
-    if (Math.abs(dnpv) < NEWTON_TOLERANCE) return NUM_ERROR;
-    const newRate = rate - npv / dnpv;
-    if (Math.abs(newRate - rate) < NEWTON_TOLERANCE) return Number.isFinite(newRate) ? newRate : NUM_ERROR;
-    rate = newRate;
-  }
-  return NUM_ERROR;
+/** Excel's IRR search: from the guess, then restarted from 0.1, -1/11 and 2 (0.1 skipped when the
+ *  guess was omitted, as it is 0.1). */
+export function irrSearch(values: number[], guess: number, guessGiven: boolean): number | null {
+  const restarts = guessGiven ? IRR_RESTARTS : IRR_RESTARTS.slice(1);
+  return [guess, ...restarts].reduce<number | null>((found, start) => found ?? irrSearchFrom(values, start), null);
+}
+
+/** Internal rate of return of `values` (element 0 at period 0): the root Excel's search finds, else
+ *  Newton's from the guess, carried to full precision. #VALUE! for a guess at or below -1; #NUM!
+ *  without both a positive and a negative value, or when neither finds a root. */
+export function computeIrr(values: number[], guess: number, guessGiven = true): number | SpreadsheetError {
+  if (!(guess > -1)) return VALUE_ERROR;
+  if (!values.some((value) => value > 0) || !values.some((value) => value < 0)) return NUM_ERROR;
+  const series = discountedSeries(values);
+  const candidates = [() => irrSearch(values, guess, guessGiven), () => newtonRoot(series, guess)];
+  return firstRoot(series, discountedTermSizes(values), candidates) ?? NUM_ERROR;
 }

@@ -3,14 +3,17 @@
  * number or the error Excel answers out.
  */
 
-import { computeIpmt, computePpmt, NEWTON_MAX_ITERATIONS, NEWTON_TOLERANCE } from "./financial-math";
+import { computeIpmt, computePpmt } from "./financial-math";
 import { isExcelDate } from "./dayCount";
-import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
+import { aboveMinusOne, datedBisection, firstRoot, newtonRoot, type DatedResidual, type Series } from "./rateSearch";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 type Answer = number | SpreadsheetError;
 
 const DAYS_PER_YEAR = 365;
 const XIRR_DEFAULT_GUESS = 0.1;
+/** Excel's XIRR search starts from this rate when the guess is 0. */
+const XIRR_ZERO_GUESS = 1e-5;
 
 interface CumulativeLoan {
   rate: number;
@@ -47,28 +50,36 @@ export const cumulativeInterest = cumulative(computeIpmt);
 /** CUMPRINC: the principal paid from start_period to end_period. */
 export const cumulativePrincipal = cumulative(computePpmt);
 
-/** The value of `amounts` at period 0 discounted at `rate`, the first at period 1 (as NPV counts). */
-const presentValue = (rate: number, amounts: number[]): number => amounts.reduce((sum, amount, index) => sum + amount / (1 + rate) ** (index + 1), 0);
+/** The values of one sign discounted to period 0 at `rate`, the first undiscounted, or null when a
+ *  value meets a discount factor of 0. */
+function discountedOfSign(values: number[], rate: number, ofSign: (value: number) => boolean): number | null {
+  const sum = values.reduce((total, value, period) => (ofSign(value) ? total + value / (1 + rate) ** period : total), 0);
+  return Number.isFinite(sum) ? sum : null;
+}
 
-/** MIRR: outflows financed at `financeRate`, inflows reinvested at `reinvestRate`; #DIV/0! without
- *  both an inflow and an outflow, or when a rate of -1 leaves the formula dividing by zero. */
+/** MIRR: outflows financed at `financeRate`, inflows reinvested at `reinvestRate`. #DIV/0! without an
+ *  outflow, for fewer than two values, for a reinvestment rate of -1, when a value meets a discount
+ *  factor of 0, or when the outflows discount to 0; #NUM! when the root is not real. Outflows alone
+ *  answer -1, as Excel does. */
 export function modifiedIrr(values: number[], financeRate: number, reinvestRate: number): Answer {
-  const inflows = values.map((value) => (value > 0 ? value : 0));
-  const outflows = values.map((value) => (value < 0 ? value : 0));
-  if (!inflows.some((value) => value > 0) || !outflows.some((value) => value < 0)) return DIV_ZERO_ERROR;
   const periods = values.length;
-  const grown = presentValue(reinvestRate, inflows) * (1 + reinvestRate) ** periods;
-  const financed = presentValue(financeRate, outflows) * (1 + financeRate);
+  if (periods < 2 || reinvestRate === -1 || !values.some((value) => value < 0)) return DIV_ZERO_ERROR;
+  const reinvested = discountedOfSign(values, reinvestRate, (value) => value > 0);
+  const financed = discountedOfSign(values, financeRate, (value) => value < 0);
+  if (reinvested === null || financed === null || financed === 0) return DIV_ZERO_ERROR;
+  const grown = reinvested * (1 + reinvestRate) ** (periods - 1);
   const answer = (-grown / financed) ** (1 / (periods - 1)) - 1;
-  return Number.isFinite(answer) ? answer : DIV_ZERO_ERROR;
+  return Number.isFinite(answer) ? answer : NUM_ERROR;
 }
 
 /** The years from the first date to each date, the dates taken as whole days; null where Excel
- *  answers #NUM! (counts differ, a date before serial 0, or a date before the first). */
-function yearsFromFirst(values: number[], dates: number[]): number[] | null {
+ *  answers #NUM! (counts differ, a date before serial 0, or a date before the first unless
+ *  `earlierTaken`: XIRR discounts such a date with a negative exponent). */
+function yearsFromFirst(values: number[], dates: number[], earlierTaken = false): number[] | null {
   const days = dates.map(Math.trunc);
   const first = days[0];
-  if (first === undefined || values.length !== days.length || dates.some((date) => date < 0) || days.some((day) => day < first)) return null;
+  if (first === undefined || values.length !== days.length || dates.some((date) => date < 0)) return null;
+  if (!earlierTaken && days.some((day) => day < first)) return null;
   return days.map((day) => (day - first) / DAYS_PER_YEAR);
 }
 
@@ -98,20 +109,55 @@ export function datedNpv(rate: number, values: number[], dates: number[]): Answe
   return years === null ? NUM_ERROR : datedSeries(values, years, rate).npv;
 }
 
-/** XIRR: the rate at which XNPV is 0, by Newton's method from `guess`; #NUM! without both a
- *  positive and a negative value, or when it does not settle. */
-export function datedIrr(values: number[], dates: number[], guess = XIRR_DEFAULT_GUESS): Answer {
+/** XNPV's sum and slope as a root search reads them; null where either is not finite. */
+const datedRootSeries =
+  (values: number[], years: number[]): Series =>
+  (rate) => {
+    const { npv, dnpv } = datedSeries(values, years, rate);
+    return Number.isFinite(npv) && Number.isFinite(dnpv) ? { value: npv, slope: dnpv } : null;
+  };
+
+/** The sizes of the discounted terms XNPV adds up. */
+const datedTermSizes =
+  (values: number[], years: number[]) =>
+  (rate: number): number[] =>
+    values.map((value, index) => Math.abs(value) / (1 + rate) ** (years[index] ?? 0));
+
+/** The series as Excel's XIRR search reads it: the first value, and the later values discounted in
+ *  listed order, failing on a discount factor that is not finite or is 0. */
+function datedResidual(values: number[], years: number[]): DatedResidual {
+  const later = (rate: number): number | null =>
+    years.slice(1).reduce<number | null>((total, t, index) => {
+      const factor = (rate + 1) ** t;
+      return total === null || !Number.isFinite(factor) || factor === 0 ? null : (values[index + 1] ?? 0) / factor + total;
+    }, 0);
+  return { first: values[0] ?? 0, later };
+}
+
+/** Where XIRR answers without searching: #VALUE! past 9999-12-31; #NUM! for dates refused, a guess
+ *  at or below -1, or values without both signs; #N/A for a single value. Else the years. */
+function datedIrrRefusal(values: number[], dates: number[], guess: number): SpreadsheetError | number[] {
   if (beyondCalendar(dates)) return VALUE_ERROR;
-  const years = yearsFromFirst(values, dates);
-  if (years === null || !values.some((value) => value > 0) || !values.some((value) => value < 0)) return NUM_ERROR;
-  const state = { rate: guess };
-  for (let step = 0; step < NEWTON_MAX_ITERATIONS; step += 1) {
-    const { npv, dnpv } = datedSeries(values, years, state.rate);
-    if (Math.abs(npv) < NEWTON_TOLERANCE) return state.rate;
-    const next = state.rate - npv / dnpv;
-    if (!Number.isFinite(next) || next <= -1) return NUM_ERROR;
-    if (Math.abs(next - state.rate) < NEWTON_TOLERANCE) return next;
-    state.rate = next;
-  }
-  return NUM_ERROR;
+  const years = yearsFromFirst(values, dates, true);
+  if (years === null || !(guess > -1)) return NUM_ERROR;
+  if (values.length < 2) return NA_ERROR;
+  return values.some((value) => value > 0) && values.some((value) => value < 0) ? years : NUM_ERROR;
+}
+
+/** Newton's method from the guess, as XIRR answered before it followed Excel's search: stopped where
+ *  a step leaves the rates above -1, and not run with a date before the first, where Excel's #NUM!
+ *  stands. */
+const datedNewton = (series: Series, years: number[], guess: number) => (): number | null =>
+  years.every((t) => t >= 0) ? newtonRoot(aboveMinusOne(series), guess) : null;
+
+/** XIRR: the rate at which XNPV is 0. The root Excel's bisection finds from `guess`, else Newton's,
+ *  carried to full precision; #NUM! when neither finds one. */
+export function datedIrr(values: number[], dates: number[], guess = XIRR_DEFAULT_GUESS): Answer {
+  const years = datedIrrRefusal(values, dates, guess);
+  if (!Array.isArray(years)) return years;
+  const series = datedRootSeries(values, years);
+  const laterSum = values.slice(1).reduce((sum, value) => value + sum, 0);
+  const start = guess === 0 ? XIRR_ZERO_GUESS : guess;
+  const candidates = [() => datedBisection(datedResidual(values, years), laterSum, start), datedNewton(series, years, guess)];
+  return firstRoot(series, datedTermSizes(values, years), candidates) ?? NUM_ERROR;
 }

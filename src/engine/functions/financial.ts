@@ -111,7 +111,6 @@ const nperHandler = annuityHandler(
  * RATE - Interest Rate
  * Calculates the interest rate per period of an annuity.
  * RATE(nper, pmt, pv, [fv], [type], [guess])
- * Uses Newton-Raphson method for iteration
  */
 const rateHandler: FunctionHandler = (args, context) => {
   const values = readNumericArgs(args, context, 3, [0, 0, 0.1]);
@@ -195,14 +194,14 @@ const npvHandler: FunctionHandler = (args, context) => {
  * IRR - Internal Rate of Return
  * Calculates the internal rate of return for a series of cash flows.
  * IRR(values, [guess])
- * Uses Newton-Raphson method for iteration
  */
 const irrHandler: FunctionHandler = (args, context) => {
   const values = context.getRangeValues(requiredArg(context, args, 0)).map(toNumber);
-  const guess = args.length === 2 ? numberArgument(requiredArg(context, args, 1), context) : 0.1;
+  const guessGiven = args.length === 2;
+  const guess = guessGiven ? numberArgument(requiredArg(context, args, 1), context) : 0.1;
 
   // No number to work on, as when every value is text, is Excel's #NUM!.
-  return values.length === 0 ? NUM_ERROR : computeIrr(values, guess);
+  return values.length === 0 ? NUM_ERROR : computeIrr(values, guess, guessGiven);
 };
 
 // Register all financial functions

@@ -17,6 +17,8 @@ export interface RecordedCase {
   cell: string;
   setup: Record<string, Written>;
   expect: Expected;
+  /** The tolerance the source records for the case, where it gives one: relative, absolute below 1. */
+  tolerance?: number;
 }
 
 const isRecordedCase = (value: unknown): value is RecordedCase =>
@@ -50,13 +52,15 @@ function answers(recorded: RecordedCase): CellValue[][] {
   return rows.map((row, i) => row.map((_, j) => calculated[at.row + i]?.[at.col + j] ?? ""));
 }
 
-function assertAnswer(actual: CellValue, expected: Written, label: string): void {
-  if (typeof expected === "number") assertRelativelyClose(actual, expected, label);
+function assertAnswer(actual: CellValue, expected: Written, label: string, tolerance?: number): void {
+  if (typeof expected === "number") assertRelativelyClose(actual, expected, label, tolerance);
   else assert.equal(actual, expected, label);
 }
 
 /** Checks the recorded case's every answer against what the engine calculates. */
 export function assertRecordedCase(recorded: RecordedCase): void {
   const actual = answers(recorded);
-  expectedRows(recorded.expect).forEach((row, i) => row.forEach((expected, j) => assertAnswer(actual[i]?.[j] ?? "", expected, `${i},${j}`)));
+  expectedRows(recorded.expect).forEach((row, i) =>
+    row.forEach((expected, j) => assertAnswer(actual[i]?.[j] ?? "", expected, `${i},${j}`, recorded.tolerance)),
+  );
 }
