@@ -96,5 +96,5 @@ export function valueOnLine({ yCenter, slope, xCenter, xCenterRemainder }: Line,
   if (slope === 0) return yCenter;
   const distance = x - xCenter;
   if (Number.isFinite(distance)) return yCenter + slope * (distance - xCenterRemainder);
-  return yCenter + slope * (x / 2 - xCenter / 2) * 2;
+  return yCenter + slope * (x / 2 - xCenter / 2 - xCenterRemainder / 2) * 2;
 }

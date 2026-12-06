@@ -65,6 +65,10 @@ describe("statistics over x far from 0 against its spread (#603)", () => {
     withinRoundingsOfOne(forecastLinear({ ys, xs }, 2 - 1e15), "FORECAST");
     withinRoundingsOfOne(trendAt(ys, xs, 2 - 1e15, true), "TREND");
     near(forecastLinear(ISSUE, 100000000001000), 473.6134746739998, 8 * EPSILON, "FORECAST at the issue's x");
+    // A new x so far from the center that the distance is taken in halves; Fraction arithmetic gives
+    // 4625003907713014, and the halved distance itself rounds by about one unit in its last place.
+    const farXs = [-1e308, -9.999999999999998e307, -9.999999999999992e307];
+    near(forecastLinear({ ys: [0, 1, 2], xs: farXs }, 1e308), 4625003907713014, 4 * EPSILON, "FORECAST across 0 from x near the largest number");
   });
 
   it("answers VAR.S, DEVSQ and COVARIANCE.S as exact arithmetic does", () => {
