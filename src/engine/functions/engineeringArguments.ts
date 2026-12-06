@@ -1,6 +1,7 @@
 /**
  * How the engineering functions read their arguments: a logical value is #VALUE!, as in Excel's
- * engineering functions; text that reads as a number is that number; empty is 0.
+ * engineering functions; text that reads as a number is that number; empty is 0. The BIT functions
+ * read theirs as Excel's built-in functions do instead (`ordinaryNumber`).
  */
 
 import type { FunctionContext } from "../registry";
@@ -25,4 +26,12 @@ export function strictNumber(arg: string, context: FunctionContext): Read<number
   if (typeof value === "boolean" || Array.isArray(value)) return VALUE_ERROR;
   if (value === "") return 0;
   return toScalarNumber(value, dayFirst(context));
+}
+
+/** A number as Excel's built-in functions read one, the BIT functions among them: a logical is 1 or 0,
+ *  empty text is #VALUE!, a blank cell or a left-out argument is 0, text that reads as a number is it. */
+export function ordinaryNumber(arg: string, context: FunctionContext): Read<number> {
+  if (isLeftOut(arg) || context.isBlankReference?.(arg) === true) return 0;
+  const value = context.evaluateFormula(arg);
+  return Array.isArray(value) ? VALUE_ERROR : toScalarNumber(value, dayFirst(context));
 }

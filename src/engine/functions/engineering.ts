@@ -5,7 +5,7 @@
 
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { argumentValue, isLeftOut, strictNumber, type Read } from "./engineeringArguments";
+import { argumentValue, isLeftOut, ordinaryNumber, strictNumber, type Read } from "./engineeringArguments";
 import {
   BINARY,
   bitwise,
@@ -65,17 +65,23 @@ const fromDecimalHandler =
     return isSpreadsheetErrorValue(places) ? places : writeInRadix(Math.trunc(value), to, places);
   };
 
-/** A function of `count` numbers (an optional last one defaulting to 0 when left out). */
+type NumberReader = (arg: string, context: FunctionContext) => Read<number>;
+
+/** A function of `count` numbers (an optional last one defaulting to 0 when left out), each read by `read`. */
 const numbersHandler =
-  (count: number, rule: (values: number[]) => Read<number>): FunctionHandler =>
+  (count: number, rule: (values: number[]) => Read<number>, read: NumberReader = strictNumber): FunctionHandler =>
   (args, context) => {
-    const values = Array.from({ length: count }, (_, index) => strictNumber(args[index] ?? "", context));
+    const values = Array.from({ length: count }, (_, index) => read(args[index] ?? "", context));
     const error = firstError(values);
     if (error !== undefined) return error;
     return rule(values.filter((value): value is number => typeof value === "number"));
   };
 
-const bitHandler = (operation: BitOperation): FunctionHandler => numbersHandler(2, ([left = 0, right = 0]) => bitwise(operation, left, right));
+/** A BIT function of two numbers, read as Excel's built-in functions read them (a logical is 1 or 0). */
+const bitsHandler = (rule: (first: number, second: number) => Read<number>): FunctionHandler =>
+  numbersHandler(2, ([first = 0, second = 0]) => rule(first, second), ordinaryNumber);
+
+const bitHandler = (operation: BitOperation): FunctionHandler => bitsHandler((left, right) => bitwise(operation, left, right));
 
 const RADIXES: readonly (readonly [string, Radix])[] = [
   ["BIN", BINARY],
@@ -165,7 +171,7 @@ const OTHER_DEFINITIONS: FunctionDefinition[] = [
   },
   {
     name: "BITLSHIFT",
-    handler: numbersHandler(2, ([value = 0, shift = 0]) => shiftedLeft(value, shift)),
+    handler: bitsHandler((value, shift) => shiftedLeft(value, shift)),
     minArgs: 2,
     maxArgs: 2,
     description: "Shifts a number's bits left (right for a negative shift)",
@@ -173,7 +179,7 @@ const OTHER_DEFINITIONS: FunctionDefinition[] = [
   },
   {
     name: "BITRSHIFT",
-    handler: numbersHandler(2, ([value = 0, shift = 0]) => shiftedLeft(value, -shift)),
+    handler: bitsHandler((value, shift) => shiftedLeft(value, -shift)),
     minArgs: 2,
     maxArgs: 2,
     description: "Shifts a number's bits right (left for a negative shift)",
