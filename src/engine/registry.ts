@@ -62,6 +62,9 @@ export interface FunctionContext {
   evaluateOrFail?: ((formula: string) => CellValue) | undefined;
   /** An argument's value, a table included where `evaluateFormula` stands it for one value. */
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
+  /** An argument's value as `evaluateValue` reads it, except that a one-cell array stays a table
+   *  (`TYPE(SEQUENCE(1))` is 64, as Excel answers). */
+  evaluateTable?: ((formula: string) => FormulaValue) | undefined;
   /** A reference's cells row by row, a blank one as "", or the table a call answers. */
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
   /** A reference whose every cell holds a stored text or number (no formula, no blank), read as

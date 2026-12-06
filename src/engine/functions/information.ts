@@ -31,29 +31,44 @@ import {
 const CATEGORY = "Information";
 
 /** An argument's value, a table included, a failed calculation as its error value. */
-export const caughtValue = (arg: string, context: FunctionContext): FormulaValue => {
+export const caughtValue = (arg: string, context: FunctionContext): FormulaValue => caughtReading(arg, context.evaluateValue ?? context.evaluateFormula);
+
+/** `arg` read by `read`, a failed calculation as its error value. */
+function caughtReading(arg: string, read: (formula: string) => FormulaValue): FormulaValue {
   try {
-    return context.evaluateValue ? context.evaluateValue(arg) : context.evaluateFormula(arg);
+    return read(arg);
   } catch (failure) {
     // An error is what these functions look at, not one to report — any failure, as IFERROR catches.
     return spreadsheetError(classifyThrownError(failure).display);
   }
-};
+}
+
+/** How an argument is read: by `read`, and with a one-cell table as a table or as its value. */
+interface ArgumentReading {
+  read: (formula: string) => FormulaValue;
+  oneCellIsTable: boolean;
+}
+
+const valueReading = (context: FunctionContext): ArgumentReading => ({ read: context.evaluateValue ?? context.evaluateFormula, oneCellIsTable: false });
 
 /** The one argument, read without letting an error in it become the answer. */
-function inspectedArg(args: string[], context: FunctionContext): InspectedValue {
+function inspectedArg(args: string[], context: FunctionContext, { read, oneCellIsTable }: ArgumentReading = valueReading(context)): InspectedValue {
   const arg = requiredArg(context, args, 0).trim();
   // A LAMBDA parameter left out of its call is blank, as Excel's ISBLANK reads it.
   if (isOmittedText(arg) || context.isBlankReference?.(arg) === true) return { kind: "blank" };
-  const value = caughtValue(arg, context);
+  const value = caughtReading(arg, read);
   if (!isCellArray(value)) return { kind: "value", value };
-  const [only] = value.length === 1 && value[0]?.length === 1 ? value[0] : [];
+  const [only] = value.length === 1 && value[0]?.length === 1 && !oneCellIsTable ? value[0] : [];
   return only === undefined ? { kind: "table" } : { kind: "value", value: only };
 }
 
-/** TYPE: an array constant is an array even with one element (`TYPE({1})` is 64). */
-const typeHandler: FunctionHandler = (args, context) =>
-  parseArrayConstant(requiredArg(context, args, 0).trim()) === null ? typeNumber(inspectedArg(args, context)) : TYPE_OF_ARRAY;
+/** TYPE: an array is 64 even with one element (`TYPE({1})`, `TYPE(SEQUENCE(1))`), so the argument
+ *  is read with a one-cell array kept whole. */
+const typeHandler: FunctionHandler = (args, context) => {
+  if (parseArrayConstant(requiredArg(context, args, 0).trim()) !== null) return TYPE_OF_ARRAY;
+  const reading = context.evaluateTable ? { read: context.evaluateTable, oneCellIsTable: true } : valueReading(context);
+  return typeNumber(inspectedArg(args, context, reading));
+};
 
 const inspecting =
   (answer: (inspected: InspectedValue, context: FunctionContext) => FormulaValue): FunctionHandler =>

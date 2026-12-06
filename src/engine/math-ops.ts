@@ -10,6 +10,7 @@
 
 import { DIV_ZERO_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { oddRootPower } from "./oddRoot";
+import { loopPower, takesMultiplyLoop } from "./subnormalPower";
 
 const DECIMAL_BASE = 10;
 
@@ -90,12 +91,14 @@ export function modulo(value: number, divisor: number): number | SpreadsheetErro
 /** Excel POWER: a negative base with a non-integer exponent is its real odd root
  *  when the exponent is 1/odd (`oddRoot.ts`), and otherwise has none, so #NUM!
  *  rather than JS's NaN. 0 to a negative power divides by zero (#DIV/0!), 0^0 is
- *  #NUM!, and a result too large for a number is #NUM! where JS answers Infinity. */
+ *  #NUM!, and a result too large for a number is #NUM! where JS answers Infinity. An integer
+ *  exponent flushes a subnormal result as Excel's multiply loop does (`subnormalPower.ts`). */
 export function power(base: number, exponent: number): number | SpreadsheetError {
   if (base < 0 && !Number.isInteger(exponent)) return oddRootPower(base, exponent) ?? NUM_ERROR;
   if (base === 0 && exponent < 0) return DIV_ZERO_ERROR;
   if (base === 0 && exponent === 0) return NUM_ERROR;
-  const result = Math.pow(base, exponent);
+  const result = takesMultiplyLoop(exponent) ? loopPower(base, exponent) : Math.pow(base, exponent);
+  if (isSpreadsheetErrorValue(result)) return result;
   return Number.isFinite(result) ? result : NUM_ERROR;
 }
 

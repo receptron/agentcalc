@@ -22,6 +22,7 @@ const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const LEFTOVER_NAME = /[\p{L}_][\p{L}\p{N}_.]*/u;
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
+import { answerKeepingOneCell, answersArray } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
 import { arrayOperands, type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
@@ -39,7 +40,7 @@ import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "./to
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
-import { arithmeticError } from "./arithmeticOrder";
+import { arithmeticOutcome } from "./arithmeticOrder";
 import { isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -56,7 +57,7 @@ import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
-import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
+import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import {
   endOfStringLiteral,
@@ -76,18 +77,19 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutReferenceBrackets } from "./bracketedReference";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 
-/** The error an arithmetic expression fails with operator by operator (`=1/0+(-1)^0.5` is
- *  #DIV/0!, `=1E300*1E300` #NUM!), or `fallback` when it is not one arithmeticError reads. */
-function orderedFailure(jsExpr: string, fallback: FormulaError | null): FormulaError | null {
-  const failure = arithmeticError(jsExpr);
-  if (failure === null) return fallback;
-  return failure.code === "#DIV/0!" ? divZeroError() : propagatedError(failure.code);
+/** What an arithmetic expression answers operator by operator (`=1/0+(-1)^0.5` is #DIV/0!,
+ *  `=1E300*1E300` #NUM!, `=EXP(-720)*1` 0), or `fallback` when it is not one arithmeticOutcome reads. */
+function orderedAnswer(jsExpr: string, fallback: number | FormulaError): number {
+  const outcome = arithmeticOutcome(jsExpr) ?? fallback;
+  if (typeof outcome === "number") return outcome;
+  if (isFormulaError(outcome)) throw outcome;
+  throw outcome.code === "#DIV/0!" ? divZeroError() : propagatedError(outcome.code);
 }
 
 /** Run `new Function` on an expression the callers have already gated with a
  *  character allowlist. A JS parse/eval failure becomes #ERROR! — a genuinely
  *  broken formula that used to be swallowed into a bare string (#2359). A number
- *  answer is checked operator by operator, which JavaScript's Infinity and NaN do
+ *  answer is taken operator by operator, which JavaScript's Infinity and NaN do
  *  not tell apart: a division by zero is #DIV/0!, an overflow #NUM!, the first one met wins. */
 function evalValidatedExpression(jsExpr: string): CellValue {
   let result: unknown;
@@ -95,14 +97,10 @@ function evalValidatedExpression(jsExpr: string): CellValue {
     // eslint-disable -- sonarjs/code-eval
     result = new Function(POWER_CALL, JOIN_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator, joinOperator);
   } catch (error) {
-    if (isFormulaError(error)) throw orderedFailure(jsExpr, error) ?? error;
+    if (isFormulaError(error)) return withoutNegativeZero(orderedAnswer(jsExpr, error));
     throw unknownError();
   }
-  if (typeof result === "number") {
-    const failure = orderedFailure(jsExpr, Number.isFinite(result) ? null : divZeroError());
-    if (failure !== null) throw failure;
-    return withoutNegativeZero(result);
-  }
+  if (typeof result === "number") return withoutNegativeZero(orderedAnswer(jsExpr, Number.isFinite(result) ? result : divZeroError()));
   if (typeof result === "string" || typeof result === "boolean") return result;
   throw unknownError();
 }
@@ -504,6 +502,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           countFilledCells: context.countFilledCells,
           evaluateFormula: readAheadFirst(readAhead, failureAsValue(context.evaluateFormula, failsWhole)),
           evaluateValue: context.evaluateValue && failureAsValue(context.evaluateValue, failsWhole),
+          evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
           evaluateOrFail: readAheadFirst(readAhead, context.evaluateFormula),
           getRangeGrid: context.getRangeGrid,
           valueOnlyRange: context.valueOnlyRange,
@@ -524,7 +523,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           drawSparkline: context.drawSparkline,
         }),
       );
-      return func.spills === true || answersChosenArgument(normalizedFuncName) ? normalizedValue(result) : scalarOf(result);
+      if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
+      return answerKeepingOneCell(result, context.keepsOneCellTable === true && answersArray(normalizedFuncName));
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
@@ -669,11 +669,11 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const [firstErroredRef] = erroredRefs;
   if (firstErroredRef) throw failureAt(expressionWithRefs, firstErroredRef.start, propagatedError(firstErroredRef.code), context);
 
-  // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!.
+  // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!. TRUE / FALSE there are 1 / 0.
   const readNumber = (text: string): number | null => numberFromText(text, dayFirst(context));
   const numericText = textOperandsAsNumbers(expr, readNumber);
   if (isSpreadsheetErrorValue(numericText)) throw failureAt(expr, nonNumericTextAt(expr, readNumber), propagatedError(numericText.code), context);
-  expr = numericText;
+  expr = booleanOperandsAsNumbers(numericText);
 
   // Replace ^ with ** for exponentiation
   expr = caretToPow(expr);

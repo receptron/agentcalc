@@ -1,0 +1,154 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden/text_regex.golden.json and mac-365-ja_JP/golden/array_lift_shape.golden.json (Mac Excel 365). Every recorded TYPE case of a one-element array that now matches, the engine answering otherwise before; a case recorded alike in en-US and ja-JP is kept once.",
+  "cases": [
+    {
+      "id": "regexextract_mode1_single_is_array",
+      "file": "text_regex.golden.json",
+      "formula": "=TYPE(REGEXEXTRACT(\"abc\",\"b\",1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "regexextract_mode2_single_is_array",
+      "file": "text_regex.golden.json",
+      "formula": "=TYPE(REGEXEXTRACT(\"abc\",\"(b)\",2))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_abs_array_constant_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(ABS({1}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_abs_sequence_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(ABS(SEQUENCE(1)))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_byrow_eta_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(BYROW({1},ABS))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_if_array_condition_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(IF({1},1,2))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_isnumber_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(ISNUMBER({1}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_len_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(LEN({\"ab\"}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_map_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(MAP({1},LAMBDA(x,ABS(x))))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_nested_abs_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(ABS(ABS({1})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_not_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(NOT({TRUE}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_operator_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE({1}+0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_round_both_args_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(ROUND({1.5},{0}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_round_first_arg_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(ROUND({1.5},0))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_round_second_arg_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(ROUND(1.5,{0}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_text_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(TEXT({1},\"0\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_upper_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(UPPER({\"a\"}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "value_filter_one_row_lifted_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(ABS(FILTER(A1:A2,A1:A2>0)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": -2,
+        "A2": 1,
+        "B1": 3,
+        "B2": 4
+      },
+      "expect": 64
+    }
+  ]
+}

@@ -65,7 +65,7 @@ function bracketedSpan(expr: string, start: number, end: number): { start: numbe
 }
 
 /** Whether the literal at `start`–`end`, or the brackets around only it, stand beside an arithmetic operator. */
-function besideArithmetic(expr: string, start: number, end: number): boolean {
+export function besideArithmetic(expr: string, start: number, end: number): boolean {
   const span = bracketedSpan(expr, start, end);
   return isArithmetic(expr.slice(0, span.start).trimEnd().at(-1)) || isArithmetic(expr.slice(span.end).trimStart()[0]);
 }
