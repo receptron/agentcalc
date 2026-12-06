@@ -24,8 +24,11 @@ import { generalDisplayText } from "./generalDisplayText";
 import { readFractionLayout, writeFraction } from "./fractionLayout";
 import { textLetterRun } from "./formatCodeLetters";
 import { inNumerals, numeralDigits } from "./numeralSystems";
+import { digitByDigit, doubleByteSystemOf, generalDigits, generalNumerals, type DoubleByteSystem } from "./doubleByteNumerals";
 
 const GENERAL_WORD = new RegExp(GENERAL, "i");
+// ja-JP's General. Without a `[DBNum]` it keeps the engine's own fallback (the number as it stands).
+const DOUBLE_BYTE_GENERAL_WORD = new RegExp(`${GENERAL}|G/標準`, "i");
 const NONZERO_DIGIT = /[1-9]/;
 // What a section without placeholders may hold besides letters to be text: a placeholder, `@`, a
 // fraction's `/`, the scaling `%` `,` `.`, a bracket left unread, or a code letter makes it something else.
@@ -47,10 +50,30 @@ const writtenNumber = (masked: string, magnitude: number): string | null => {
   return fraction ? writeFraction(fraction, magnitude) : null;
 };
 
+/** The magnitude as General writes it: under a `[DBNum]`, every digit with place units (doubleByteNumerals.ts). */
+const generalText = (magnitude: number, system: DoubleByteSystem | null): string => {
+  const digits = system === null ? null : generalDigits(magnitude);
+  const written = system !== null && digits !== null ? generalNumerals(digits, system) : null;
+  return written ?? generalDisplayText(magnitude);
+};
+
+/** The General word a section holds (`G/標準` counts only under a `[DBNum]`), or null. */
+const generalWordOf = (masked: string, section: ChosenSection): RegExp | null => {
+  const word = doubleByteSystemOf(section.code) === null ? GENERAL_WORD : DOUBLE_BYTE_GENERAL_WORD;
+  return word.test(masked) ? word : null;
+};
+
 /** A section holding `General`: the number as the General display writes it, in the section's text. */
-const generalSection = (masked: string, section: ChosenSection): string => {
+const generalSection = (masked: string, section: ChosenSection, word: RegExp): string => {
   const sign = section.showsSign && section.value < 0 ? "-" : "";
-  return masked.replace(GENERAL_WORD, `${sign}${generalDisplayText(Math.abs(section.value))}`);
+  return masked.replace(word, `${sign}${generalText(Math.abs(section.value), doubleByteSystemOf(section.code))}`);
+};
+
+/** Written digits in the locale code's numerals, else in the section's `[DBNum]`. */
+const inSectionNumerals = (written: string, firstSection: string, section: string): string => {
+  const system = doubleByteSystemOf(section);
+  const localeWritten = inNumerals(written, numeralDigits(firstSection));
+  return system === null ? localeWritten : digitByDigit(localeWritten, system);
 };
 
 /**
@@ -73,11 +96,12 @@ export const formatWithPattern = (value: number, pattern: string): string | null
   if (isOnlyLiterals(masked)) return restoreLiterals(masked, literals);
   // Letters that are no code: a number the section shows with its sign gets the minus (`TEXT(-5,"x")` is `-x`).
   if (isTextLetters(masked)) return restoreLiterals(`${section.showsSign && section.value < 0 ? "-" : ""}${masked}`, literals);
-  if (GENERAL_WORD.test(masked)) return restoreLiterals(generalSection(masked, section), literals);
+  const generalWord = generalWordOf(masked, section);
+  if (generalWord) return restoreLiterals(generalSection(masked, section, generalWord), literals);
   const written = writtenNumber(masked, Math.abs(section.value));
   if (written === null) return null;
   // The sign follows the ROUNDED digits: -0.001 under "0.00" reads "0.00", not "-0.00". It
   // stands in front of everything the section writes, currency included (-$1,234.50).
   const sign = section.showsSign && section.value < 0 && NONZERO_DIGIT.test(written) ? "-" : "";
-  return restoreLiterals(`${sign}${inNumerals(written, numeralDigits(allSections[0] ?? ""))}`, literals);
+  return restoreLiterals(`${sign}${inSectionNumerals(written, allSections[0] ?? "", section.code)}`, literals);
 };
