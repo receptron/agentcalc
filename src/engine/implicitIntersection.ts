@@ -104,8 +104,22 @@ function loneReference(text: string): { prefix: string; body: string } | null {
   return match && match[0].length === inner.length ? { prefix: match[1] ?? "", body: match[2] ?? "" } : null;
 }
 
-/** The operand of an `@` written at `at - 1`, as the cell it picks or a SINGLE call; null for an operand it cannot read. */
+/** The operand of an `@` written at `at - 1`: a sign before it kept in front (picking one value and negating
+ *  commute), an array constant as a SINGLE call, anything else as `plainOperandAt` reads it. */
 function operandOfAt(formula: string, blanked: string, at: number, cell: CellCoordinates | undefined): Rewritten | null {
+  const sign = /^[+-]+/.exec(formula.slice(at))?.[0] ?? "";
+  if (sign !== "") {
+    const signed = operandOfAt(formula, blanked, at + sign.length, cell);
+    return signed && { end: signed.end, text: `${sign}${signed.text}` };
+  }
+  if (blanked[at] !== "{") return plainOperandAt(formula, blanked, at, cell);
+  const close = blanked.indexOf("}", at);
+  const end = close === -1 ? formula.length : close + 1;
+  return { end, text: `SINGLE(${formula.slice(at, end)})` };
+}
+
+/** An operand that is neither signed nor an array constant, as the cell it picks or a SINGLE call; null for one it cannot read. */
+function plainOperandAt(formula: string, blanked: string, at: number, cell: CellCoordinates | undefined): Rewritten | null {
   const rest = formula.slice(at);
   const reference = REFERENCE_AT.exec(rest);
   if (reference) return { end: at + reference[0].length, text: intersectedText(reference[1] ?? "", reference[2] ?? "", cell) };

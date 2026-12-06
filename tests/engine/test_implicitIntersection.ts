@@ -93,6 +93,9 @@ describe("withIntersectionsResolved", () => {
     ['@"a"', '"a"'],
     ["@INDEX(A1:B5,0,@B1:B9)", "SINGLE(INDEX(A1:B5,0,B3))"],
     ["@A1#", "SINGLE(A1#)"],
+    ["@-1", "-1"],
+    ["@-A1:A5", "-A3"],
+    ["@{1,2}", "SINGLE({1,2})"],
     ["@OFFSET(A1,0,0)#*2", "SINGLE(OFFSET(A1,0,0)#)*2"],
   ];
   cases.forEach(([written, read]) => it(`${written} at D3 reads as ${read}`, () => assert.equal(withIntersectionsResolved(written, at), read)));
@@ -166,5 +169,7 @@ describe("past the recorded cases", () => {
     const grid = new SpreadsheetEngine().calculate({ name: "S", data: sheet }).data;
     assert.deepEqual([grid[0]?.[1], grid[0]?.[2], grid[1]?.[1], grid[3]?.[1]], [1, 1, 2, "#VALUE!"]);
   });
+  it("@ of a signed value", () => assert.equal(answer({ A1: 4 }, "=@-A1:A3"), -4));
+  it("@ of an array constant is its first value", () => assert.equal(answer({}, "=@{7,8}"), 7));
   it("SINGLE of an error is that error", () => assert.equal(answer({}, "=SINGLE(1/0)"), "#DIV/0!"));
 });
