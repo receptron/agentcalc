@@ -1,0 +1,35 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-en_US, mac-365-ja_JP and win-365-ja_JP/golden (Excel 365). Every recorded case that now matches because INDEX with one index on a table of several rows and columns answers the whole row (every row and column for 0). A case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "choosecols_arg2_array_lifted",
+      "file": "argument_shapes_batch3.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(CHOOSECOLS({1,2,3;4,5,6},{1,1},3),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[4, 4, 6]]
+    },
+    {
+      "id": "chooserows_arg2_array_lifted",
+      "file": "argument_shapes_batch3.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(CHOOSEROWS({1,2,3;4,5,6;7,8,9},{1,1},3),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[1, 2, 3]]
+    },
+    {
+      "id": "index_zero_row_two_dimensional",
+      "file": "lookup.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX({1,2;3,4},0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [
+        [1, 2],
+        [3, 4]
+      ]
+    }
+  ]
+}
