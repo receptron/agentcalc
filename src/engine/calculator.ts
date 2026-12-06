@@ -5,6 +5,7 @@
  */
 
 import { displayFormatOf, formatCellForDisplay, type WrittenCell } from "./cellFormatting";
+import { spillAreasOf } from "./spillAreas";
 import { dateDecision, type DateDecision } from "./dateDisplay";
 import { evaluateFormula as evaluateFormulaFn } from "./evaluator";
 import { parseSingleCellRef } from "./formulaRefs";
@@ -768,6 +769,7 @@ function openSheet(
     // so the referencing cell reads the underlying value, not a display string.
     const errorPositions = skipFormatting ? undefined : errorPositionsOf(calculated);
     const shownSparklines = skipFormatting ? [] : sparklines.shown(calculated);
+    const spills = spillAreasOf(spilledCells.values());
     if (!skipFormatting) {
       forEachCell((originalCell, { cells, col }) => {
         const source = isObj(originalCell) && typeof originalCell.v === "string" ? originalCell.v : "";
@@ -785,6 +787,7 @@ function openSheet(
       errors,
       ...(errorPositions ? { errorPositions } : {}),
       ...(shownSparklines.length > 0 ? { sparklines: shownSparklines } : {}),
+      ...(spills.length > 0 ? { spills } : {}),
     };
   };
   return { finish };
