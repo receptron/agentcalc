@@ -39,7 +39,8 @@ import { divZeroError, unknownError, nameError, propagatedError, isFormulaError,
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
 import { arithmeticError } from "./arithmeticOrder";
-import { errorCodeOf, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { errorCodeOf, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
 import { inlineLambdaCalls } from "./nameBinding";
@@ -391,6 +392,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // A formula that is a range and nothing else, perhaps in brackets, answers its cells, each as `=A1` reads it.
   const range = stripOuterParens(trimmed);
   if (isSoleRangeReference(range)) {
+    if (refusesRangeAnswer(range, context)) return SPILL_ERROR;
     const cells = (context.getRangeValuesRaw ? rowsOfRange(range, context.getRangeValuesRaw) : null) ?? context.getRangeGrid?.(range);
     if (cells) return normalizedValue(cells);
   }
@@ -443,6 +445,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           getRangeValuesRaw: context.getRangeValuesRaw,
           getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
           getFilledRangeValues: context.getFilledRangeValues,
+          getSparseRangeValues: context.getSparseRangeValues,
           countFilledCells: context.countFilledCells,
           evaluateFormula: context.evaluateFormula,
           evaluateValue: context.evaluateValue,

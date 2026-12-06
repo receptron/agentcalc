@@ -24,7 +24,9 @@ import { isCellArray, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, scalarOf } from "./cell
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
 import { formulaTokens } from "./formulaTokens";
 import { withOffGridReferencesAsNames } from "./offGridReferences";
-import { arrayOperands } from "./arrayExpression";
+import { arrayOperands, type TableShape } from "./arrayExpression";
+import { isHugeTable, NOT_BLANK, PAST_THE_EDGE, spillRefusal } from "./spillRefusal";
+import type { EvaluatorContext } from "./evaluatorContext";
 import { spillTargets } from "./spillTargets";
 import { isObj, isRecord } from "./guards";
 import { isBlankCell, isEmptyCell } from "./cellEmpty";
@@ -316,21 +318,23 @@ function openSheet(
     return SPILL_ERROR;
   };
 
+  /** A table that could not spill from `anchor`, for `reason`: the anchor is #SPILL!. */
+  const refusedPlacement = (anchor: CellCoordinates, formulaText: string, reason: string): CellValue => {
+    reportError({ cell: anchor, formula: formulaText, error: reason, type: "unknown" });
+    return unspilled(anchor);
+  };
+
   /** A candidate's answer placed in the grid: a table spills and its top-left cell is the anchor's
-   *  value, or the anchor is #SPILL! when a cell it needs is taken. */
-  const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean): CellValue => {
+   *  value, or the anchor is #SPILL! when a cell it needs is taken, or when `refusal` says before it
+   *  was built why it could not spill. */
+  const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean, refusal: string | null): CellValue => {
     reach.set(workbookKey(anchor.row, anchor.col), reachOfAnswer(anchor, []));
+    if (refusal !== null) return refusedPlacement(anchor, formulaText, refusal);
     if (!isCellArray(value)) return value;
     const width = value.reduce((widest, row) => Math.max(widest, row.length), 0);
-    if (anchor.row + value.length > MAX_TABLE_ROWS || anchor.col + width > MAX_TABLE_COLUMNS) {
-      reportError({ cell: anchor, formula: formulaText, error: "Spill range goes past the edge of the sheet", type: "unknown" });
-      return unspilled(anchor);
-    }
+    if (anchor.row + value.length > MAX_TABLE_ROWS || anchor.col + width > MAX_TABLE_COLUMNS) return refusedPlacement(anchor, formulaText, PAST_THE_EDGE);
     const targets = spillTargets(anchor, value);
-    if (targets.some(({ row, col }) => isSpillTargetTaken(row, col))) {
-      reportError({ cell: anchor, formula: formulaText, error: "Spill range is not blank", type: "unknown" });
-      return unspilled(anchor);
-    }
+    if (targets.some(({ row, col }) => isSpillTargetTaken(row, col))) return refusedPlacement(anchor, formulaText, NOT_BLANK);
     targets.forEach(({ row, col, value: cellValue }) => {
       writeCalculated(row, col, cellValue);
       spilledCells.set(`${row},${col}`, { row, col, anchor });
@@ -472,8 +476,8 @@ function openSheet(
       // drop the leading "="; the literals are read as Excel writes them
       const written = withIntersectionsResolved(readAsExcel(formulaText.substring(1)), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const value = evaluateValue(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))));
-      const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart);
+      const { value, refusal } = evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col });
+      const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;
       return result;
     } catch (error) {
@@ -668,42 +672,72 @@ function openSheet(
     return resolved.sheet.answeredArea(coord.row, coord.col);
   };
 
-  const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, getFilledRangeValues, countFilledCells, getRangeGrid, valueOnlyRange } = rangeReaders(
-    {
-      resolveSheetData,
-      sourceSheetOf,
-      evaluateValue: (formula) => evaluateValue(formula),
-      readsAreTraced: () => trace.recording,
-      undoneProbes: journal.undoneProbes,
-    },
-  );
+  const {
+    getRangeValues,
+    getRangeValuesRaw,
+    getRangeValuesKeepingBlanks,
+    getFilledRangeValues,
+    getSparseRangeValues,
+    countFilledCells,
+    getRangeGrid,
+    valueOnlyRange,
+  } = rangeReaders({
+    resolveSheetData,
+    sourceSheetOf,
+    evaluateValue: (formula) => evaluateValue(formula),
+    readsAreTraced: () => trace.recording,
+    undoneProbes: journal.undoneProbes,
+  });
+
+  // What a formula is evaluated against; see EvaluatorContext.
+  const evaluationContext = (): EvaluatorContext => ({
+    getCellValue,
+    getRangeValues,
+    getRangeValuesRaw,
+    getRangeValuesKeepingBlanks,
+    getFilledRangeValues,
+    getSparseRangeValues,
+    countFilledCells,
+    evaluateFormula,
+    evaluateValue,
+    getRangeGrid,
+    valueOnlyRange,
+    preferDDMMYYYY,
+    isCellEmpty,
+    currentCell: cellsBeingCalculated.at(-1),
+    currentSheet: sheetName,
+    cellFormula,
+    cellFormat,
+    shownFormatAt,
+    sheetNames,
+    boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
+    spillAreaOf,
+    drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
+  });
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
   // the one a table stands for (scalarOf).
-  const evaluateValue = (formula: string): FormulaValue =>
-    evaluateFormulaFn(formula, {
-      getCellValue,
-      getRangeValues,
-      getRangeValuesRaw,
-      getRangeValuesKeepingBlanks,
-      getFilledRangeValues,
-      countFilledCells,
-      evaluateFormula,
-      evaluateValue,
-      getRangeGrid,
-      valueOnlyRange,
-      preferDDMMYYYY,
-      isCellEmpty,
-      currentCell: cellsBeingCalculated.at(-1),
-      currentSheet: sheetName,
-      cellFormula,
-      cellFormat,
-      shownFormatAt,
-      sheetNames,
-      boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
-      spillAreaOf,
-      drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
-    });
+  const evaluateValue = (formula: string): FormulaValue => evaluateFormulaFn(formula, evaluationContext());
+
+  // The cells holding something a table would have to spill over: written ones, and spilled ones.
+  const takenCells = (): CellCoordinates[] => [
+    ...data.flatMap((cells, row) => cells.flatMap((cell, col) => (isEmptyCell(cell) ? [] : [{ row, col }]))),
+    ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
+  ];
+
+  /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
+   *  before building it (see EvaluatorContext.refusesTable). */
+  const evaluateAnswer = (formula: string, anchor: CellCoordinates): { value: FormulaValue; refusal: string | null } => {
+    const found: { refusal: string | null } = { refusal: null };
+    const refusesTable = (shape: TableShape): boolean => {
+      // Listing the taken cells costs a pass over the sheet, so only a table too large to build is
+      // checked against them before it is built; a smaller one is checked when it is placed.
+      found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
+      return found.refusal !== null;
+    };
+    const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable });
+    return { value, refusal: found.refusal };
+  };
   const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
 
   // Compute one cell into its calculated row. A cell not in {v, f} format is

@@ -10,7 +10,8 @@ import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
 import { isFormulaError, unknownError } from "./formulaError";
-import { isSpreadsheetErrorValue, NA_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, SPILL_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
+import { refusesTableAnswer } from "./hugeTableAnswer";
 import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
 
@@ -122,15 +123,14 @@ function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, error
 
 function evaluateOverTables(formula: string, operands: ArrayOperand[], tables: OperandTable[], context: EvaluatorContext): FormulaValue {
   const shape = combinedShape(tables.map((table) => table.shape));
-  const rows = Array.from({ length: shape.rows }, (_, row) =>
-    Array.from({ length: shape.columns }, (_cell, col) =>
-      evaluateElement(
-        formula,
-        operands,
-        tables.map((table) => pieceAt(table, row, col)),
-        context,
-      ),
-    ),
-  );
-  return normalizedValue(rows);
+  const elementAt = (row: number, col: number): CellValue =>
+    evaluateElement(
+      formula,
+      operands,
+      tables.map((table) => pieceAt(table, row, col)),
+      context,
+    );
+  const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
+  if (refusesTableAnswer(shape, ranges, () => elementAt(0, 0), context)) return SPILL_ERROR;
+  return normalizedValue(Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col))));
 }

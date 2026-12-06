@@ -4,7 +4,8 @@
  * single cell there is.
  */
 import { expandRangeOrCell, rangeOrCellArea } from "./formulaRefs";
-import { areaCells, areaCellsInGrid, isAreaInGrid, reachOf, unitedReach, type CellArea } from "./cellArea";
+import { areaCells, areaCellsInGrid, areaSize, isAreaInGrid, reachOf, unitedReach, type CellArea, type CellPlace, type GridReach } from "./cellArea";
+import type { SparseCells } from "./sparseCells";
 import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
 import { cellsOf, isCellArray } from "./cellArray";
 import { isSoleReference } from "./spillCandidate";
@@ -50,6 +51,40 @@ export const isFormulaSource = (cell: unknown): boolean => isRecord(cell) && typ
  *  blank, so no table can spill into it either. */
 export const isStoredValueSource = (cell: unknown): boolean =>
   cell !== undefined && !isEmptyCell(cell) && !isFormulaSource(cell) && !(typeof cell === "string" && cell.startsWith("="));
+
+/** Where a range's cells are read from: the sheet as calculated, its reader, and the sheet as written. */
+interface AreaSource {
+  sheetData: ResolvedSheetRef["sheetData"];
+  read: ResolvedSheetRef["read"];
+  sourceRows: SpreadsheetCell[][] | undefined;
+}
+
+/** One cell of a range: what it holds in the calculated grid, its value as `=A1` reads it, and
+ *  whether it is blank. A position past the end of a short row, or below the last row, is a blank
+ *  cell. Blankness is told by the sheet as written, as isCellEmpty tells it: a formula cell is never
+ *  blank (its `=" "` included), and a calculated error, which has no `v`, is a value. */
+function cellReading({ sheetData, read, sourceRows }: AreaSource, { row, col }: CellPlace): { cell: unknown; rawValue: CellValue; isBlank: boolean } {
+  const gridRow = row >= 0 ? sheetData[row] : undefined;
+  const cell = gridRow && col >= 0 ? gridRow[col] : undefined;
+  const rawValue = read(cell, gridRow ? { cells: gridRow, row, col } : undefined);
+  const fromFormula = isFormulaSource(sourceRows?.[row]?.[col]);
+  return { cell, rawValue, isBlank: !fromFormula && isEmptyCell(cell) && !isSpreadsheetErrorValue(cell) };
+}
+
+/** The cells of `area` inside `reach`, read in reading order with a blank one as "", each at its
+ *  place in the area. */
+function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): SparseCells {
+  const width = area.lastCol - area.firstCol + 1;
+  const kept = areaCellsInGrid(area, reach);
+  return {
+    size: areaSize(area),
+    places: kept.map(({ row, col }) => (row - area.firstRow) * width + (col - area.firstCol)),
+    values: kept.map((place) => {
+      const { rawValue, isBlank } = cellReading(source, place);
+      return isBlank ? "" : rawValue;
+    }),
+  };
+}
 
 /** One read of a range's cells (null when they are not all texts and numbers), the count of undone
  *  probes it was made at, and the indexes built over it. */
@@ -103,17 +138,10 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
     // A read that skips blank cells visits only the part of a huge range inside the sheet.
     const skipsBlanks = rangeOptions.numericOnly || rangeOptions.skipBlanks === true;
     const coords = skipsBlanks ? areaCellsInGrid(area, unitedReach(sheetData, sourceRows ?? [])) : areaCells(area);
+    const source = { sheetData, read, sourceRows };
     const values: CellValue[] = [];
-    for (const { row, col } of coords) {
-      const gridRow = row >= 0 ? sheetData[row] : undefined;
-      // A position past the end of a short row, or below the last row, is a blank cell. Skipping
-      // it would shorten a positional read, and every row after it would pair with the wrong one.
-      const cell = gridRow && col >= 0 ? gridRow[col] : undefined;
-      const rawValue = read(cell, gridRow ? { cells: gridRow, row, col } : undefined);
-      // Told by the sheet as written, as isCellEmpty is: a formula cell is never blank (its `=" "`
-      // included), whether it was calculated before this read or by it.
-      const fromFormula = isFormulaSource(sourceRows?.[row]?.[col]);
-
+    for (const place of coords) {
+      const { cell, rawValue, isBlank } = cellReading(source, place);
       if (rangeOptions.numericOnly) {
         // A blank cell is not a value. Dropping it from the NUMERIC list keeps
         // SUM unchanged (a blank read as 0) while stopping it from inflating
@@ -124,10 +152,8 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
         if (!isEmptyCell(cell) && isRangeNumber(rawValue)) {
           values.push(rawValue);
         }
-      } else {
-        // A calculated error has no `v`, so isEmptyCell would call it blank; it is a value.
-        const isBlank = !fromFormula && isEmptyCell(cell) && !isSpreadsheetErrorValue(cell);
-        if (!(rangeOptions.skipBlanks && isBlank)) values.push(rangeOptions.keepBlanks && isBlank ? "" : rawValue);
+      } else if (!(rangeOptions.skipBlanks && isBlank)) {
+        values.push(rangeOptions.keepBlanks && isBlank ? "" : rawValue);
       }
     }
     return values;
@@ -162,6 +188,22 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
       const cell = source[row]?.[col];
       return (cell !== undefined && !isEmptyCell(cell)) || resolved.sheet.isSpilled(row, col);
     }).length;
+  };
+
+  /** A reference reaching past the sheet, read without listing its blank cells there: each cell inside
+   *  the sheet (as written or as calculated) as `getRangeValuesKeepingBlanks` reads it, at its place in
+   *  reading order. Null for a range inside the sheet, or anything that is not a reference to a sheet
+   *  that exists, which the blank-keeping read takes as it always has. */
+  const getSparseRangeValues = (range: string): SparseCells | null => {
+    if (answersTable(range)) return null;
+    const resolved = resolveSheetData(range);
+    const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+    if (!resolved || !area) return null;
+    ensureSpillsCovering(resolved.sheet, area);
+    const sourceRows = sourceSheetOf(range);
+    const reach = unitedReach(resolved.sheetData, sourceRows ?? []);
+    if (isAreaInGrid(area, reach)) return null;
+    return sparseCellsOf(area, { sheetData: resolved.sheetData, read: resolved.read, sourceRows }, reach);
   };
 
   /** A reference's cells row by row, a blank one as "", or the table a call answers (one value as a
@@ -235,5 +277,14 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
     return { values: cells, index: () => (read.index ??= exactMatchIndex(cells)), criteria: () => (read.criteria ??= criteriaIndex(cells)) };
   };
 
-  return { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, getFilledRangeValues, countFilledCells, getRangeGrid, valueOnlyRange };
+  return {
+    getRangeValues,
+    getRangeValuesRaw,
+    getRangeValuesKeepingBlanks,
+    getFilledRangeValues,
+    getSparseRangeValues,
+    countFilledCells,
+    getRangeGrid,
+    valueOnlyRange,
+  };
 }
