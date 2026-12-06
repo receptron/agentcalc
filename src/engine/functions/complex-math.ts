@@ -3,7 +3,7 @@
  * arithmetic and functions on it. Pure.
  */
 
-import { generalNumberText } from "../generalNumberText";
+import { compactNumberText } from "../generalNumberText";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface Complex {
@@ -44,18 +44,18 @@ export function parseComplex(text: string): ReadComplex | null {
 
 /** The imaginary part's size as written: left out when it reads as 1. */
 function imaginarySize(im: number): string {
-  const text = generalNumberText(Math.abs(im));
+  const text = compactNumberText(Math.abs(im));
   return text === "1" ? "" : text;
 }
 
-/** `value` as Excel writes it: each part as General writes a number, a zero imaginary part left
+/** `value` as Excel writes it: each part in compact form (compactNumberText), a zero imaginary part left
  *  out, a zero real part left out beside a non-zero imaginary part, and an imaginary part of 1 as
  *  the suffix alone. */
 export function writeComplex(value: Complex, suffix: Suffix): string {
-  if (value.im === 0) return generalNumberText(value.re);
+  if (value.im === 0) return compactNumberText(value.re);
   const imaginary = `${imaginarySize(value.im)}${suffix}`;
   if (value.re === 0) return value.im < 0 ? `-${imaginary}` : imaginary;
-  return `${generalNumberText(value.re)}${value.im < 0 ? "-" : "+"}${imaginary}`;
+  return `${compactNumberText(value.re)}${value.im < 0 ? "-" : "+"}${imaginary}`;
 }
 
 export const add = (a: Complex, b: Complex): Complex => ({ re: a.re + b.re, im: a.im + b.im });
