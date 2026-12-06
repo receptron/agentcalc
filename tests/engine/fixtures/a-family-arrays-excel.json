@@ -1,0 +1,272 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365; the same answers are recorded for ja_JP and Windows ja_JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every recorded case where AVERAGEA, MAXA, MINA, STDEVA, STDEVPA, VARA or VARPA is given an array constant or a written empty text, the engine answering otherwise before. A setup text that a cell here would read as a number, a logical or an error is written as a formula answering that text.",
+  "cases": [
+    {
+      "id": "afam_array_0",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(AVERAGEA({TRUE;1;2}),\"#\"&ERROR.TYPE(AVERAGEA({TRUE;1;2})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "afam_array_3",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(AVERAGEA({TRUE}),\"#\"&ERROR.TYPE(AVERAGEA({TRUE})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#2"
+    },
+    {
+      "id": "afam_array_4",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(MAXA({TRUE}),\"#\"&ERROR.TYPE(MAXA({TRUE})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "afam_array_5",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(MINA({\"a\";1;2}),\"#\"&ERROR.TYPE(MINA({\"a\";1;2})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "afam_array_6",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(MINA({TRUE;FALSE;TRUE;3}),\"#\"&ERROR.TYPE(MINA({TRUE;FALSE;TRUE;3})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "afam_array_7",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(STDEVA({TRUE;1;2}),\"#\"&ERROR.TYPE(STDEVA({TRUE;1;2})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.7071067811865476
+    },
+    {
+      "id": "afam_array_8",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(STDEVA({TRUE;FALSE;TRUE;3}),\"#\"&ERROR.TYPE(STDEVA({TRUE;FALSE;TRUE;3})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#2"
+    },
+    {
+      "id": "afam_array_9",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(STDEVPA({\"a\";1;2}),\"#\"&ERROR.TYPE(STDEVPA({\"a\";1;2})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.5
+    },
+    {
+      "id": "afam_array_10",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(VARA({TRUE;1;2}),\"#\"&ERROR.TYPE(VARA({TRUE;1;2})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.5
+    },
+    {
+      "id": "afam_array_11",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(VARA({\"1\";2;3}),\"#\"&ERROR.TYPE(VARA({\"1\";2;3})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.5
+    },
+    {
+      "id": "afam_array_12",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(VARPA({TRUE;1;2}),\"#\"&ERROR.TYPE(VARPA({TRUE;1;2})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.25
+    },
+    {
+      "id": "afam_array_14",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(AVERAGEA(1,2,{TRUE;\"x\";3}),\"#\"&ERROR.TYPE(AVERAGEA(1,2,{TRUE;\"x\";3})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "afam_array_15",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(STDEVA(1,2,{TRUE;\"x\";3}),\"#\"&ERROR.TYPE(STDEVA(1,2,{TRUE;\"x\";3})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "afam_ref_0",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(AVERAGEA(A1:A3,{TRUE;5}),\"#\"&ERROR.TYPE(AVERAGEA(A1:A3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": true,
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 2.25
+    },
+    {
+      "id": "afam_ref_1",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(STDEVA(A1:A3,{\"x\";5;7}),\"#\"&ERROR.TYPE(STDEVA(A1:A3,{\"x\";5;7})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": true,
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 2.6832815729997477
+    },
+    {
+      "id": "afam_ref_2",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(VARPA(A1:A3,{TRUE;5}),\"#\"&ERROR.TYPE(VARPA(A1:A3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": true,
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 2.6875
+    },
+    {
+      "id": "afam_ref_3",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(MINA(A1:A3,{\"x\";5;7}),\"#\"&ERROR.TYPE(MINA(A1:A3,{\"x\";5;7})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": true,
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 1
+    },
+    {
+      "id": "afam_ref_6",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(AVERAGEA(A1:A3,{TRUE;5}),\"#\"&ERROR.TYPE(AVERAGEA(A1:A3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 3
+      },
+      "expect": 3
+    },
+    {
+      "id": "afam_ref_7",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(MINA(A1:A3,{\"x\";5;7}),\"#\"&ERROR.TYPE(MINA(A1:A3,{\"x\";5;7})))",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 3
+      },
+      "expect": 1
+    },
+    {
+      "id": "afam_ref_8",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(VARA(A1:A3,{TRUE;5}),\"#\"&ERROR.TYPE(VARA(A1:A3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 3
+      },
+      "expect": 4
+    },
+    {
+      "id": "afam_ref_9",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(AVERAGEA(A1:A3,{TRUE;5}),\"#\"&ERROR.TYPE(AVERAGEA(A1:A3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 2
+    },
+    {
+      "id": "afam_ref_10",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(STDEVPA(A1:A3,{\"x\";5;7}),\"#\"&ERROR.TYPE(STDEVPA(A1:A3,{\"x\";5;7})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 2.6076809620810595
+    },
+    {
+      "id": "afam_ref_12",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(AVERAGEA(J1:J3,{TRUE;5}),\"#\"&ERROR.TYPE(AVERAGEA(J1:J3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1
+      },
+      "expect": 5
+    },
+    {
+      "id": "afam_ref_13",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(MINA(J1:J3,{TRUE;5}),\"#\"&ERROR.TYPE(MINA(J1:J3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1
+      },
+      "expect": 5
+    },
+    {
+      "id": "afam_ref_14",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(STDEVA(J1:J3,{TRUE;5}),\"#\"&ERROR.TYPE(STDEVA(J1:J3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1
+      },
+      "expect": "#2"
+    },
+    {
+      "id": "afam_ref_15",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(VARA(J1:J3,{\"x\";5;7}),\"#\"&ERROR.TYPE(VARA(J1:J3,{\"x\";5;7})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1
+      },
+      "expect": 2
+    },
+    {
+      "id": "afam_ref_16",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=IFERROR(VARPA(J1:J3,{TRUE;5}),\"#\"&ERROR.TYPE(VARPA(J1:J3,{TRUE;5})))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1
+      },
+      "expect": 0
+    },
+    {
+      "id": "maxa_if_text",
+      "file": "aggregate_argument_order.golden.json",
+      "formula": "=MAXA(IF(TRUE,\"\",1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    }
+  ]
+}

@@ -78,8 +78,8 @@ describe("Microsoft's worked examples", () => {
     );
     assert.deepEqual(
       valuesOf(['=AVERAGEA("",4)', '=MAXA(-1,"")', '=MINA("",3)', '=MAXA("x")']),
-      [2, 0, 0, "#VALUE!"],
-      "empty text written as an argument is 0",
+      ["#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!"],
+      'empty text written as an argument is #VALUE!, as Excel answers MAXA(IF(TRUE,"",1))',
     );
   });
 });
