@@ -447,6 +447,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           shownFormatAt: context.shownFormatAt,
           sheetNames: context.sheetNames,
           spillAreaOf: context.spillAreaOf,
+          drawSparkline: context.drawSparkline,
         }),
       );
       return func.spills === true || answersChosenArgument(normalizedFuncName) ? normalizedValue(result) : scalarOf(result);

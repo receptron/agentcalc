@@ -4,6 +4,7 @@
 import type { CellCoordinates, ValueOnlyRange } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
 import type { ReadArea } from "./spillProbe";
+import type { SparklineChart } from "./functions/sparkline-math";
 
 /**
  * Evaluation context for formulas
@@ -40,4 +41,6 @@ export interface EvaluatorContext {
   boundWholeReferences?: ((reference: string) => string) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
+  /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
+  drawSparkline?: ((chart: SparklineChart) => void) | undefined;
 }
