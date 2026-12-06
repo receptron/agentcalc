@@ -64,6 +64,8 @@ import {
 } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
+import { withoutNegativeZero } from "./negativeZero";
+import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutReferenceBrackets } from "./bracketedReference";
@@ -94,7 +96,7 @@ function evalValidatedExpression(jsExpr: string): CellValue {
   if (typeof result === "number") {
     const failure = orderedFailure(jsExpr, Number.isFinite(result) ? null : divZeroError());
     if (failure !== null) throw failure;
-    return result;
+    return withoutNegativeZero(result);
   }
   if (typeof result === "string" || typeof result === "boolean") return result;
   throw unknownError();
@@ -366,8 +368,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const referenced = spreadUnionArguments(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), (call) =>
     chosenAnswer(call, (text) => formulaCaught(text, context)),
   );
-  // TRUE written in the formula reads as a logical cell does from here on, and `10%` as 0.1.
-  const formula = percentAsDivision(logicalLiteralsAsBooleans(referenced));
+  // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
+  const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();

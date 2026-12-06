@@ -1,0 +1,1951 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every case whose formula calls GROUPBY or PIVOTBY",
+  "cases": [
+    {
+      "id": "groupby_arg4_na_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "formula": "=GROUPBY({\"b\",\"p\";\"a\",\"q\";\"b\",\"a\";\"a\",\"z\";\"b\",\"q\"},{5;2;3;4;1},SUM,B1,0,,,0)",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": {
+        "error": "#N/A"
+      }
+    },
+    {
+      "id": "groupby_arg4_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "formula": "=GROUPBY({\"b\",\"p\";\"a\",\"q\";\"b\",\"a\";\"a\",\"z\";\"b\",\"q\"},{5;2;3;4;1},SUM,B2,0,,,0)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 3,
+        "values": ["a", "q", 2.0, "a", "z", 4.0, "b", "a", 3.0, "b", "p", 5.0, "b", "q", 1.0]
+      }
+    },
+    {
+      "id": "pivotby_arg5_na_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "formula": "=PIVOTBY({\"b\",\"p\";\"a\",\"q\";\"b\",\"a\";\"a\",\"z\";\"b\",\"q\"},{\"c\";\"d\";\"c\";\"d\";\"c\"},{5;2;3;4;1},SUM,B1,1,2,1,,,0)",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": {
+        "error": "#N/A"
+      }
+    },
+    {
+      "id": "pivotby_arg5_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "formula": "=PIVOTBY({\"b\",\"p\";\"a\",\"q\";\"b\",\"a\";\"a\",\"z\";\"b\",\"q\"},{\"c\";\"d\";\"c\";\"d\";\"c\"},{5;2;3;4;1},SUM,B2,1,2,1,,,0)",
+      "setup": {},
+      "expect": {
+        "rows": 7,
+        "columns": 5,
+        "values": [
+          "",
+          "",
+          "c",
+          "d",
+          "Total",
+          "a",
+          "q",
+          "",
+          2.0,
+          2.0,
+          "a",
+          "z",
+          "",
+          4.0,
+          4.0,
+          "b",
+          "a",
+          3.0,
+          "",
+          3.0,
+          "b",
+          "p",
+          5.0,
+          "",
+          5.0,
+          "b",
+          "q",
+          1.0,
+          "",
+          1.0,
+          "Total",
+          "",
+          9.0,
+          6.0,
+          15.0
+        ]
+      }
+    },
+    {
+      "id": "colfn_groupby_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"\u00df\";\"ss\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": {
+        "value": 1.0
+      }
+    },
+    {
+      "id": "colfn_groupby_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"\uff76\uff9e\";\"\u30ac\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": {
+        "value": 1.0
+      }
+    },
+    {
+      "id": "colfn_groupby_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"\u30a2\";\"\u3042\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": {
+        "value": 1.0
+      }
+    },
+    {
+      "id": "colfn_groupby_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"\uff21\";\"A\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": {
+        "value": 1.0
+      }
+    },
+    {
+      "id": "colfn_groupby_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"\u2460\";\"1\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": {
+        "value": 1.0
+      }
+    },
+    {
+      "id": "colfn_groupby_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"\u00e4\";\"a\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": {
+        "value": 2.0
+      }
+    },
+    {
+      "id": "colfn_groupby_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"\u304b\u30fc\";\"\u304b\u3042\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": {
+        "value": 2.0
+      }
+    },
+    {
+      "id": "colfn_groupby_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"\u0e40\u0e01\";\"\u0e01\u0e32\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": {
+        "value": 2.0
+      }
+    },
+    {
+      "id": "groupby_bare_sum",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"A\";\"B\";\"A\"}, {10;20;30}, SUM, 0, 0)",
+      "setup": {},
+      "expect": {
+        "rows": 2,
+        "columns": 2,
+        "values": ["A", 40.0, "B", 20.0]
+      }
+    },
+    {
+      "id": "groupby_lambda_sum",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"A\";\"B\";\"A\";\"C\"}, {10;20;30;40}, LAMBDA(v, SUM(v)), 0, 0)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["A", 40.0, "B", 20.0, "C", 40.0]
+      }
+    },
+    {
+      "id": "groupby_sort_order_zero_rejected",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"A\";\"B\";\"A\"}, {10;20;30}, SUM, 0, 0, 0)",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "groupby_unknown_name_error",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"A\";\"B\"}, {1;2}, NOPE_THIS_IS_NOT_A_FUNCTION, 0, 0, 0)",
+      "setup": {},
+      "expect": {
+        "error": "#NAME?"
+      }
+    },
+    {
+      "id": "groupby_field_headers_out_of_range",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"A\";\"B\"}, {1;2}, SUM, 5, 0, 0)",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "groupby_filter_array_length_mismatch",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"A\";\"B\";\"A\"}, {1;2;3}, SUM, 0, 0, 0, {TRUE;FALSE;TRUE;TRUE})",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "groupby_filter_array_excludes_all",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"A\";\"B\"}, {1;2}, SUM, 0, 0, 0, {FALSE;FALSE})",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "groupby_subtotal_depth_two",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"A\",\"x\";\"A\",\"y\";\"B\",\"x\"}, {10;20;30}, SUM, 0, 2)",
+      "setup": {},
+      "expect": {
+        "rows": 6,
+        "columns": 3,
+        "values": ["A", "x", 10.0, "A", "y", 20.0, "A", "", 30.0, "B", "x", 30.0, "B", "", 30.0, "Grand Total", "", 60.0]
+      }
+    },
+    {
+      "id": "groupby_total_depth_default_grand_total",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"a\";\"a\";\"b\"},{1;2;3},SUM)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 3.0, "b", 3.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_field_headers_auto_header_row",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A4,B1:B4,SUM)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 2.0, "b", 4.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_field_headers_auto_no_header_row",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A3,B1:B3,SUM)",
+      "setup": {
+        "A1": "b",
+        "B1": 1.0,
+        "A2": "a",
+        "B2": 2.0,
+        "A3": "b",
+        "B3": 3.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 2.0, "b", 4.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_sort_order_omitted_text_keys_ascending",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\";\"a\";\"c\";\"a\"},{1;2;3;4},SUM,0,0)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 6.0, "b", 1.0, "c", 3.0]
+      }
+    },
+    {
+      "id": "groupby_sort_order_omitted_number_keys_ascending",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({3;1;2},{1;2;3},SUM,0,0)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": [1.0, 2.0, 2.0, 3.0, 3.0, 1.0]
+      }
+    },
+    {
+      "id": "groupby_fh0_hdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A4,B1:B4,SUM,0)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": ["a", 2.0, "b", 4.0, "k", 0.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_fh0_nohdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A2:A4,B2:B4,SUM,0)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 2.0, "b", 4.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_fh1_hdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A4,B1:B4,SUM,1)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 2.0, "b", 4.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_fh1_nohdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A2:A4,B2:B4,SUM,1)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 2.0, "b", 3.0, "Total", 5.0]
+      }
+    },
+    {
+      "id": "groupby_fh2_hdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A4,B1:B4,SUM,2)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 5,
+        "columns": 2,
+        "values": ["Row Field 1", "Value 1", "a", 2.0, "b", 4.0, "k", 0.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_fh2_nohdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A2:A4,B2:B4,SUM,2)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": ["Row Field 1", "Value 1", "a", 2.0, "b", 4.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_fh3_hdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A4,B1:B4,SUM,3)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": ["k", "v", "a", 2.0, "b", 4.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_fh3_nohdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A2:A4,B2:B4,SUM,3)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": ["b", 1.0, "a", 2.0, "b", 3.0, "Total", 5.0]
+      }
+    },
+    {
+      "id": "groupby_auto_numhdr",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A3,B1:B3,SUM)",
+      "setup": {
+        "A1": "k",
+        "B1": 5.0,
+        "A2": "a",
+        "B2": 1.0,
+        "A3": "b",
+        "B3": 2.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": ["a", 1.0, "b", 2.0, "k", 5.0, "Total", 8.0]
+      }
+    },
+    {
+      "id": "groupby_auto_textvals",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A3,B1:B3,COUNTA)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "a",
+        "B2": "x",
+        "A3": "b",
+        "B3": "y"
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": ["a", 1.0, "b", 1.0, "k", 1.0, "Total", 3.0]
+      }
+    },
+    {
+      "id": "groupby_auto_rowfield_num",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A3,B1:B3,SUM)",
+      "setup": {
+        "A1": 1.0,
+        "B1": "v",
+        "A2": 2.0,
+        "B2": 1.0,
+        "A3": 3.0,
+        "B3": 2.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": [2.0, 1.0, 3.0, 2.0, "Total", 3.0]
+      }
+    },
+    {
+      "id": "groupby_auto_2valcols",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A3,B1:C3,SUM)",
+      "setup": {
+        "A1": "k",
+        "B1": "v1",
+        "C1": "v2",
+        "A2": "a",
+        "B2": 1.0,
+        "C2": 10.0,
+        "A3": "b",
+        "B3": 2.0,
+        "C3": 20.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 3,
+        "values": ["a", 1.0, 10.0, "b", 2.0, 20.0, "Total", 3.0, 30.0]
+      }
+    },
+    {
+      "id": "groupby_auto_2valcols_mixed",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:A3,B1:C3,SUM)",
+      "setup": {
+        "A1": "k",
+        "B1": "v1",
+        "C1": 5.0,
+        "A2": "a",
+        "B2": 1.0,
+        "C2": 10.0,
+        "A3": "b",
+        "B3": 2.0,
+        "C3": 20.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 3,
+        "values": ["a", 1.0, 10.0, "b", 2.0, 20.0, "Total", 3.0, 30.0]
+      }
+    },
+    {
+      "id": "groupby_auto_2keycols",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A1:B4,C1:C4,SUM)",
+      "setup": {
+        "A1": "k1",
+        "B1": "k2",
+        "C1": "v",
+        "A2": "b",
+        "B2": "y",
+        "C2": 1.0,
+        "A3": "a",
+        "B3": "z",
+        "C3": 2.0,
+        "A4": "a",
+        "B4": "y",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 3,
+        "values": ["a", "y", 3.0, "a", "z", 2.0, "b", "y", 1.0, "Total", "", 6.0]
+      }
+    },
+    {
+      "id": "groupby_sort_2keys",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A2:B4,C2:C4,SUM,0,0)",
+      "setup": {
+        "A2": "b",
+        "B2": "y",
+        "C2": 1.0,
+        "A3": "a",
+        "B3": "z",
+        "C3": 2.0,
+        "A4": "a",
+        "B4": "y",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 3,
+        "values": ["a", "y", 3.0, "a", "z", 2.0, "b", "y", 1.0]
+      }
+    },
+    {
+      "id": "groupby_sort_2keys_total",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A2:B4,C2:C4,SUM,0,2)",
+      "setup": {
+        "A2": "b",
+        "B2": "y",
+        "C2": 1.0,
+        "A3": "a",
+        "B3": "z",
+        "C3": 2.0,
+        "A4": "a",
+        "B4": "y",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 6,
+        "columns": 3,
+        "values": ["a", "y", 3.0, "a", "z", 2.0, "a", "", 5.0, "b", "y", 1.0, "b", "", 1.0, "Grand Total", "", 6.0]
+      }
+    },
+    {
+      "id": "groupby_sort_mixed_types",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\";2;TRUE;\"a\";1},{1;2;3;4;5},SUM,0,0)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 2,
+        "values": [1.0, 5.0, 2.0, 2.0, "a", 4.0, "b", 1.0, true, 3.0]
+      }
+    },
+    {
+      "id": "groupby_sort_case",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\";\"B\";\"a\";\"A\"},{1;2;3;4},SUM,0,0)",
+      "setup": {},
+      "expect": {
+        "rows": 2,
+        "columns": 2,
+        "values": ["a", 7.0, "b", 3.0]
+      }
+    },
+    {
+      "id": "gb2_lit_total",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\",\"y\";\"a\",\"z\";\"a\",\"y\"},{1;2;3},SUM,0)",
+      "setup": {},
+      "expect": {
+        "rows": 4,
+        "columns": 3,
+        "values": ["a", "y", 3.0, "a", "z", 2.0, "b", "y", 1.0, "Total", "", 6.0]
+      }
+    },
+    {
+      "id": "gb2_lit_total_type",
+      "file": "groupby.golden.json",
+      "formula": "=TYPE(INDEX(GROUPBY({\"b\",\"y\";\"a\",\"z\";\"a\",\"y\"},{1;2;3},SUM,0),4,2))",
+      "setup": {},
+      "expect": {
+        "value": 2.0
+      }
+    },
+    {
+      "id": "gb2_lit_total_len",
+      "file": "groupby.golden.json",
+      "formula": "=ISBLANK(INDEX(GROUPBY({\"b\",\"y\";\"a\",\"z\";\"a\",\"y\"},{1;2;3},SUM,0),4,2))",
+      "setup": {},
+      "expect": {
+        "value": false
+      }
+    },
+    {
+      "id": "groupby_hdr_default_noheader",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(A2:A4,B2:B4,SUM)",
+      "setup": {
+        "A1": "k",
+        "B1": "v",
+        "A2": "b",
+        "B2": 1.0,
+        "A3": "a",
+        "B3": 2.0,
+        "A4": "b",
+        "B4": 3.0
+      },
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 2.0, "b", 4.0, "Total", 6.0]
+      }
+    },
+    {
+      "id": "groupby_sort_order_pos1",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\";\"a\";\"c\";\"a\"},{1;5;3;4},SUM,0,0,1)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 9.0, "b", 1.0, "c", 3.0]
+      }
+    },
+    {
+      "id": "groupby_sort_order_neg1",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\";\"a\";\"c\";\"a\"},{1;5;3;4},SUM,0,0,-1)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["c", 3.0, "b", 1.0, "a", 9.0]
+      }
+    },
+    {
+      "id": "groupby_sort_order_pos2",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\";\"a\";\"c\";\"a\"},{1;5;3;4},SUM,0,0,2)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["b", 1.0, "c", 3.0, "a", 9.0]
+      }
+    },
+    {
+      "id": "groupby_sort_order_neg2",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\";\"a\";\"c\";\"a\"},{1;5;3;4},SUM,0,0,-2)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 9.0, "c", 3.0, "b", 1.0]
+      }
+    },
+    {
+      "id": "groupby_sort_order_past_last_column",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"b\";\"a\";\"c\";\"a\"},{1;5;3;4},SUM,0,0,3)",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "groupby_sort_order_vector",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\",\"b\";\"y\",\"a\";\"x\",\"a\";\"y\",\"b\"},{1;2;3;4},SUM,0,0,{1,-3})",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "groupby_sort_order_vector_second_key_desc",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\",\"b\";\"y\",\"a\";\"x\",\"a\";\"y\",\"b\"},{1;2;3;4},SUM,0,0,{-2})",
+      "setup": {},
+      "expect": {
+        "rows": 4,
+        "columns": 3,
+        "values": ["x", "b", 1.0, "x", "a", 3.0, "y", "b", 4.0, "y", "a", 2.0]
+      }
+    },
+    {
+      "id": "groupby_percentof_bare",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"a\";\"b\";\"a\"},{1;2;3},PERCENTOF,0,1)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 0.6666666666666666, "b", 0.3333333333333333, "Total", 1.0]
+      }
+    },
+    {
+      "id": "groupby_percentof_lambda",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"a\";\"b\";\"a\"},{1;2;3},LAMBDA(x,y,PERCENTOF(x,y)),0,1)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 0.6666666666666666, "b", 0.3333333333333333, "Total", 1.0]
+      }
+    },
+    {
+      "id": "groupby_percentof_subtotals",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\",\"b\";\"y\",\"a\";\"x\",\"a\";\"y\",\"b\"},{1;2;3;4},PERCENTOF,0,2)",
+      "setup": {},
+      "expect": {
+        "rows": 7,
+        "columns": 3,
+        "values": ["x", "a", 0.3, "x", "b", 0.1, "x", "", 0.4, "y", "a", 0.2, "y", "b", 0.4, "y", "", 0.6, "Grand Total", "", 1.0]
+      }
+    },
+    {
+      "id": "groupby_percentof_filtered",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"a\";\"b\";\"a\";\"c\"},{1;2;3;4},PERCENTOF,0,1,,{TRUE;TRUE;TRUE;FALSE})",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 2,
+        "values": ["a", 0.6666666666666666, "b", 0.3333333333333333, "Total", 1.0]
+      }
+    },
+    {
+      "id": "groupby_two_param_lambda_rows",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(B2:B7,C2:C7,LAMBDA(x,y,ROWS(x)&\"/\"&ROWS(y)))",
+      "setup": {
+        "B2": "a",
+        "B3": "a",
+        "B4": "b",
+        "B5": "b",
+        "B6": "c",
+        "B7": "c",
+        "C2": 1.0,
+        "C3": 2.0,
+        "C4": 3.0,
+        "C5": 4.0,
+        "C6": 5.0,
+        "C7": 6.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": ["a", "2/6", "b", "2/6", "c", "2/6", "Total", "6/6"]
+      }
+    },
+    {
+      "id": "groupby_correl_bare",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(B2:B7,C2:C7,CORREL)",
+      "setup": {
+        "B2": "a",
+        "B3": "a",
+        "B4": "b",
+        "B5": "b",
+        "B6": "c",
+        "B7": "c",
+        "C2": 1.0,
+        "C3": 2.0,
+        "C4": 3.0,
+        "C5": 4.0,
+        "C6": 5.0,
+        "C7": 6.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": [
+          "a",
+          {
+            "error": "#N/A"
+          },
+          "b",
+          {
+            "error": "#N/A"
+          },
+          "c",
+          {
+            "error": "#N/A"
+          },
+          "Total",
+          1.0
+        ]
+      }
+    },
+    {
+      "id": "groupby_covariance_p_bare",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(B2:B7,C2:C7,COVARIANCE.P)",
+      "setup": {
+        "B2": "a",
+        "B3": "a",
+        "B4": "b",
+        "B5": "b",
+        "B6": "c",
+        "B7": "c",
+        "C2": 1.0,
+        "C3": 2.0,
+        "C4": 3.0,
+        "C5": 4.0,
+        "C6": 5.0,
+        "C7": 6.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": [
+          "a",
+          {
+            "error": "#N/A"
+          },
+          "b",
+          {
+            "error": "#N/A"
+          },
+          "c",
+          {
+            "error": "#N/A"
+          },
+          "Total",
+          2.9166666666666665
+        ]
+      }
+    },
+    {
+      "id": "groupby_percentof_range",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(B2:B7,C2:C7,PERCENTOF)",
+      "setup": {
+        "B2": "a",
+        "B3": "a",
+        "B4": "b",
+        "B5": "b",
+        "B6": "c",
+        "B7": "c",
+        "C2": 1.0,
+        "C3": 2.0,
+        "C4": 3.0,
+        "C5": 4.0,
+        "C6": 5.0,
+        "C7": 6.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 2,
+        "values": ["a", 0.14285714285714285, "b", 0.3333333333333333, "c", 0.5238095238095238, "Total", 1.0]
+      }
+    },
+    {
+      "id": "groupby_correl_two_value_columns",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY(B2:B7,C2:D7,CORREL)",
+      "setup": {
+        "B2": "a",
+        "B3": "a",
+        "B4": "b",
+        "B5": "b",
+        "B6": "c",
+        "B7": "c",
+        "C2": 1.0,
+        "C3": 2.0,
+        "C4": 3.0,
+        "C5": 4.0,
+        "C6": 5.0,
+        "C7": 6.0,
+        "D2": 2.0,
+        "D3": 3.0,
+        "D4": 5.0,
+        "D5": 7.0,
+        "D6": 11.0,
+        "D7": 13.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 3,
+        "values": [
+          "a",
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          "b",
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          "c",
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          "Total",
+          1.0,
+          1.0000000000000002
+        ]
+      }
+    },
+    {
+      "id": "pivotby_bare_sum",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\";\"B\"}, {\"X\";\"Y\"}, {1;2}, SUM, 0, 0, , 0)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 3,
+        "values": ["", "X", "Y", "A", 1.0, "", "B", "", 2.0]
+      }
+    },
+    {
+      "id": "pivotby_lambda_sum",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\";\"B\"}, {\"X\";\"Y\"}, {1;2}, LAMBDA(v, SUM(v)), 0, 0, , 0)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 3,
+        "values": ["", "X", "Y", "A", 1.0, "", "B", "", 2.0]
+      }
+    },
+    {
+      "id": "pivotby_row_sort_order_zero_rejected",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\";\"B\"}, {\"X\";\"Y\"}, {1;2}, SUM, 0, 0, 0, 0)",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "pivotby_unknown_name_error",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\";\"B\"}, {\"X\";\"Y\"}, {1;2}, NOPE_NAME, 0, 0, 0, 0, 0)",
+      "setup": {},
+      "expect": {
+        "error": "#NAME?"
+      }
+    },
+    {
+      "id": "pivotby_field_headers_out_of_range",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\"}, {\"X\"}, {1}, SUM, 5, 0, 0, 0, 0)",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "pivotby_filter_array_length_mismatch",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\";\"B\"}, {\"X\";\"Y\"}, {1;2}, SUM, 0, 0, 0, 0, 0, {TRUE;FALSE;TRUE})",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "pivotby_filter_array_excludes_all",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\";\"B\"}, {\"X\";\"Y\"}, {1;2}, SUM, 0, 0, 0, 0, 0, {FALSE;FALSE})",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "pivotby_multi_col_rows_basic",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\",\"P\";\"B\",\"Q\";\"A\",\"P\"}, {\"X\";\"Y\";\"X\"}, {1;2;3}, SUM, 0)",
+      "setup": {},
+      "expect": {
+        "rows": 4,
+        "columns": 5,
+        "values": ["", "", "X", "Y", "Total", "A", "P", 4.0, "", 4.0, "B", "Q", "", 2.0, 2.0, "Total", "", 4.0, 2.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_multi_col_cols_basic",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\";\"B\";\"A\"}, {\"X\",\"M\";\"Y\",\"N\";\"X\",\"M\"}, {1;2;3}, SUM, 0)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": ["", "X", "Y", "Total", "", "M", "N", "", "A", 4.0, "", 4.0, "B", "", 2.0, 2.0, "Total", 4.0, 2.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_multi_values_basic",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\";\"B\";\"A\"}, {\"X\";\"Y\";\"X\"}, {1,10;2,20;3,30}, SUM, 0)",
+      "setup": {},
+      "expect": {
+        "rows": 4,
+        "columns": 7,
+        "values": [
+          "",
+          "X",
+          "X",
+          "Y",
+          "Y",
+          "Total",
+          "Total",
+          "A",
+          4.0,
+          40.0,
+          "",
+          "",
+          "",
+          "",
+          "B",
+          "",
+          "",
+          2.0,
+          20.0,
+          "",
+          "",
+          "Total",
+          4.0,
+          40.0,
+          2.0,
+          20.0,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "id": "pivotby_multi_all_axes",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\",\"P\";\"B\",\"Q\";\"A\",\"P\"}, {\"X\",\"M\";\"Y\",\"N\";\"X\",\"M\"}, {1,10;2,20;3,30}, SUM, 0)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 8,
+        "values": [
+          "",
+          "",
+          "X",
+          "X",
+          "Y",
+          "Y",
+          "Total",
+          "Total",
+          "",
+          "",
+          "M",
+          "M",
+          "N",
+          "N",
+          "",
+          "",
+          "A",
+          "P",
+          4.0,
+          40.0,
+          "",
+          "",
+          "",
+          "",
+          "B",
+          "Q",
+          "",
+          "",
+          2.0,
+          20.0,
+          "",
+          "",
+          "Total",
+          "",
+          4.0,
+          40.0,
+          2.0,
+          20.0,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "id": "pivotby_multi_with_input_header",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"R1\",\"R2\";\"A\",\"P\";\"B\",\"Q\";\"A\",\"P\"}, {\"C\";\"X\";\"Y\";\"X\"}, {\"V\";1;2;3}, SUM, 3)",
+      "setup": {},
+      "expect": {
+        "rows": 6,
+        "columns": 5,
+        "values": [
+          "",
+          "",
+          "C",
+          "",
+          "",
+          "",
+          "",
+          "X",
+          "Y",
+          "Total",
+          "R1",
+          "R2",
+          "V",
+          "V",
+          "V",
+          "A",
+          "P",
+          4.0,
+          "",
+          4.0,
+          "B",
+          "Q",
+          "",
+          2.0,
+          2.0,
+          "Total",
+          "",
+          4.0,
+          2.0,
+          6.0
+        ]
+      }
+    },
+    {
+      "id": "pivotby_row_subtotal_depth_two",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"A\",\"x\";\"A\",\"y\";\"B\",\"x\"}, {\"X\";\"Y\";\"X\"}, {10;20;30}, SUM, 0, 2)",
+      "setup": {},
+      "expect": {
+        "rows": 7,
+        "columns": 5,
+        "values": [
+          "",
+          "",
+          "X",
+          "Y",
+          "Total",
+          "A",
+          "x",
+          10.0,
+          "",
+          10.0,
+          "A",
+          "y",
+          "",
+          20.0,
+          20.0,
+          "A",
+          "",
+          10.0,
+          20.0,
+          30.0,
+          "B",
+          "x",
+          30.0,
+          "",
+          30.0,
+          "B",
+          "",
+          30.0,
+          "",
+          30.0,
+          "Grand Total",
+          "",
+          40.0,
+          20.0,
+          60.0
+        ]
+      }
+    },
+    {
+      "id": "pivotby_field_headers_auto_header_row",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "x", 1.0, 3.0, 4.0, "y", "", 2.0, 2.0, "Total", 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_field_headers_auto_no_header_row",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A1:A3,B1:B3,C1:C3,SUM)",
+      "setup": {
+        "A1": "x",
+        "B1": "p",
+        "C1": 1.0,
+        "A2": "y",
+        "B2": "q",
+        "C2": 2.0,
+        "A3": "x",
+        "B3": "q",
+        "C3": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "x", 1.0, 3.0, 4.0, "y", "", 2.0, 2.0, "Total", 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_sort_orders_omitted_keys_ascending",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"y\";\"x\";\"y\"},{\"q\";\"p\";\"p\"},{1;2;3},SUM,0,0,,0)",
+      "setup": {},
+      "expect": {
+        "rows": 3,
+        "columns": 3,
+        "values": ["", "p", "q", "x", 2.0, "", "y", 3.0, 1.0]
+      }
+    },
+    {
+      "id": "pivotby_fh0_hdr",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,0)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 5,
+        "columns": 5,
+        "values": ["", "c", "p", "q", "Total", "r", 0.0, "", "", 0.0, "x", "", 1.0, 3.0, 4.0, "y", "", "", 2.0, 2.0, "Total", 0.0, 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_fh0_nohdr",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "x", 1.0, 3.0, 4.0, "y", "", 2.0, 2.0, "Total", 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_fh1_hdr",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,1)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "x", 1.0, 3.0, 4.0, "y", "", 2.0, 2.0, "Total", 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_fh1_nohdr",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,1)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 3,
+        "values": ["", "q", "Total", "x", 3.0, 3.0, "y", 2.0, 2.0, "Total", 5.0, 5.0]
+      }
+    },
+    {
+      "id": "pivotby_fh2_hdr",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,2)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 7,
+        "columns": 5,
+        "values": [
+          "",
+          "Column Field 1",
+          "",
+          "",
+          "",
+          "",
+          "c",
+          "p",
+          "q",
+          "Total",
+          "Row Field 1",
+          "Value 1",
+          "Value 1",
+          "Value 1",
+          "Value 1",
+          "r",
+          0.0,
+          "",
+          "",
+          0.0,
+          "x",
+          "",
+          1.0,
+          3.0,
+          4.0,
+          "y",
+          "",
+          "",
+          2.0,
+          2.0,
+          "Total",
+          0.0,
+          1.0,
+          5.0,
+          6.0
+        ]
+      }
+    },
+    {
+      "id": "pivotby_fh2_nohdr",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,2)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 6,
+        "columns": 4,
+        "values": [
+          "",
+          "Column Field 1",
+          "",
+          "",
+          "",
+          "p",
+          "q",
+          "Total",
+          "Row Field 1",
+          "Value 1",
+          "Value 1",
+          "Value 1",
+          "x",
+          1.0,
+          3.0,
+          4.0,
+          "y",
+          "",
+          2.0,
+          2.0,
+          "Total",
+          1.0,
+          5.0,
+          6.0
+        ]
+      }
+    },
+    {
+      "id": "pivotby_fh3_hdr",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,3)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 6,
+        "columns": 4,
+        "values": ["", "c", "", "", "", "p", "q", "Total", "r", "v", "v", "v", "x", 1.0, 3.0, 4.0, "y", "", 2.0, 2.0, "Total", 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_fh3_nohdr",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,3)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 6,
+        "columns": 3,
+        "values": ["", "p", "", "", "q", "Total", "x", 1.0, 1.0, "x", 3.0, 3.0, "y", 2.0, 2.0, "Total", 5.0, 5.0]
+      }
+    },
+    {
+      "id": "pivotby_lit_fh0",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"x\";\"y\";\"x\"},{\"p\";\"q\";\"q\"},{1;2;3},SUM,0)",
+      "setup": {},
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "x", 1.0, 3.0, 4.0, "y", "", 2.0, 2.0, "Total", 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_rng_fh0",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0)",
+      "setup": {
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "x", 1.0, 3.0, 4.0, "y", "", 2.0, 2.0, "Total", 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_rng_fh0_isblank",
+      "file": "pivotby.golden.json",
+      "formula": "=ISBLANK(INDEX(PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0),1,1))",
+      "setup": {
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "value": false
+      }
+    },
+    {
+      "id": "pivotby_lit_isblank",
+      "file": "pivotby.golden.json",
+      "formula": "=ISBLANK(INDEX(PIVOTBY({\"x\";\"y\";\"x\"},{\"p\";\"q\";\"q\"},{1;2;3},SUM,0),1,1))",
+      "setup": {},
+      "expect": {
+        "value": false
+      }
+    },
+    {
+      "id": "pivotby_rng_type",
+      "file": "pivotby.golden.json",
+      "formula": "=TYPE(INDEX(PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0),1,1))",
+      "setup": {
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "value": 2.0
+      }
+    },
+    {
+      "id": "pivotby_hdr_default_noheader",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A2:A4,B2:B4,C2:C4,SUM)",
+      "setup": {
+        "A1": "r",
+        "B1": "c",
+        "C1": "v",
+        "A2": "x",
+        "B2": "p",
+        "C2": 1.0,
+        "A3": "y",
+        "B3": "q",
+        "C3": 2.0,
+        "A4": "x",
+        "B4": "q",
+        "C4": 3.0
+      },
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "x", 1.0, 3.0, 4.0, "y", "", 2.0, 2.0, "Total", 1.0, 5.0, 6.0]
+      }
+    },
+    {
+      "id": "pivotby_row_sort_order_pos1",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"b\";\"a\";\"c\";\"a\"},{\"p\";\"q\";\"p\";\"q\"},{1;5;3;4},SUM,0,1,1)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "a", "", 9.0, 9.0, "b", 1.0, "", 1.0, "c", 3.0, "", 3.0, "Total", 4.0, 9.0, 13.0]
+      }
+    },
+    {
+      "id": "pivotby_row_sort_order_neg1",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"b\";\"a\";\"c\";\"a\"},{\"p\";\"q\";\"p\";\"q\"},{1;5;3;4},SUM,0,1,-1)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "c", 3.0, "", 3.0, "b", 1.0, "", 1.0, "a", "", 9.0, 9.0, "Total", 4.0, 9.0, 13.0]
+      }
+    },
+    {
+      "id": "pivotby_row_sort_order_pos2",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"b\";\"a\";\"c\";\"a\"},{\"p\";\"q\";\"p\";\"q\"},{1;5;3;4},SUM,0,1,2)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "b", 1.0, "", 1.0, "c", 3.0, "", 3.0, "a", "", 9.0, 9.0, "Total", 4.0, 9.0, 13.0]
+      }
+    },
+    {
+      "id": "pivotby_row_sort_order_neg2",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"b\";\"a\";\"c\";\"a\"},{\"p\";\"q\";\"p\";\"q\"},{1;5;3;4},SUM,0,1,-2)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "a", "", 9.0, 9.0, "c", 3.0, "", 3.0, "b", 1.0, "", 1.0, "Total", 4.0, 9.0, 13.0]
+      }
+    },
+    {
+      "id": "pivotby_row_sort_order_pos3",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"b\";\"a\";\"c\";\"a\"},{\"p\";\"q\";\"p\";\"q\"},{1;5;3;4},SUM,0,1,3)",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "pivotby_row_sort_order_vector",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"x\",\"b\";\"y\",\"a\";\"x\",\"a\";\"y\",\"b\"},{\"p\";\"q\";\"p\";\"q\"},{1;2;3;4},SUM,0,1,{1,-2})",
+      "setup": {},
+      "expect": {
+        "rows": 6,
+        "columns": 5,
+        "values": [
+          "",
+          "",
+          "p",
+          "q",
+          "Total",
+          "x",
+          "b",
+          1.0,
+          "",
+          1.0,
+          "x",
+          "a",
+          3.0,
+          "",
+          3.0,
+          "y",
+          "b",
+          "",
+          4.0,
+          4.0,
+          "y",
+          "a",
+          "",
+          2.0,
+          2.0,
+          "Total",
+          "",
+          4.0,
+          6.0,
+          10.0
+        ]
+      }
+    },
+    {
+      "id": "pivotby_col_sort_order_neg1",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"b\";\"a\";\"c\";\"a\"},{\"p\";\"q\";\"p\";\"q\"},{1;5;3;4},SUM,0,1,,1,-1)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": ["", "q", "p", "Total", "a", 9.0, "", 9.0, "b", "", 1.0, 1.0, "c", "", 3.0, 3.0, "Total", 9.0, 4.0, 13.0]
+      }
+    },
+    {
+      "id": "pivotby_col_sort_order_pos2",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"b\";\"a\";\"c\";\"a\"},{\"p\";\"q\";\"p\";\"q\"},{1;5;3;4},SUM,0,1,,1,2)",
+      "setup": {},
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "a", "", 9.0, 9.0, "b", 1.0, "", 1.0, "c", 3.0, "", 3.0, "Total", 4.0, 9.0, 13.0]
+      }
+    },
+    {
+      "id": "pivotby_percentof_bare",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"a\";\"b\";\"a\"},{\"p\";\"p\";\"q\"},{1;2;3},PERCENTOF)",
+      "setup": {},
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": [
+          "",
+          "p",
+          "q",
+          "Total",
+          "a",
+          0.3333333333333333,
+          1.0,
+          0.6666666666666666,
+          "b",
+          0.6666666666666666,
+          "",
+          0.3333333333333333,
+          "Total",
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "id": "pivotby_percentof_lambda",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY({\"a\";\"b\";\"a\"},{\"p\";\"p\";\"q\"},{1;2;3},LAMBDA(x,y,PERCENTOF(x,y)))",
+      "setup": {},
+      "expect": {
+        "rows": 4,
+        "columns": 4,
+        "values": [
+          "",
+          "p",
+          "q",
+          "Total",
+          "a",
+          0.3333333333333333,
+          1.0,
+          0.6666666666666666,
+          "b",
+          0.6666666666666666,
+          "",
+          0.3333333333333333,
+          "Total",
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "id": "pivotby_correl_bare",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A2:A7,B2:B7,C2:C7,CORREL)",
+      "setup": {
+        "A2": "a",
+        "A3": "a",
+        "A4": "b",
+        "A5": "b",
+        "A6": "c",
+        "A7": "c",
+        "B2": "p",
+        "B3": "q",
+        "B4": "p",
+        "B5": "q",
+        "B6": "p",
+        "B7": "q",
+        "C2": 1.0,
+        "C3": 2.0,
+        "C4": 3.0,
+        "C5": 4.0,
+        "C6": 5.0,
+        "C7": 6.0
+      },
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": [
+          "",
+          "p",
+          "q",
+          "Total",
+          "a",
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          "b",
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          "c",
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          {
+            "error": "#N/A"
+          },
+          "Total",
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "id": "pivotby_two_param_lambda_rows",
+      "file": "pivotby.golden.json",
+      "formula": "=PIVOTBY(A2:A7,B2:B7,C2:C7,LAMBDA(x,y,ROWS(x)&\"/\"&ROWS(y)))",
+      "setup": {
+        "A2": "a",
+        "A3": "a",
+        "A4": "b",
+        "A5": "b",
+        "A6": "c",
+        "A7": "c",
+        "B2": "p",
+        "B3": "q",
+        "B4": "p",
+        "B5": "q",
+        "B6": "p",
+        "B7": "q",
+        "C2": 1.0,
+        "C3": 2.0,
+        "C4": 3.0,
+        "C5": 4.0,
+        "C6": 5.0,
+        "C7": 6.0
+      },
+      "expect": {
+        "rows": 5,
+        "columns": 4,
+        "values": ["", "p", "q", "Total", "a", "1/3", "1/3", "2/6", "b", "1/3", "1/3", "2/6", "c", "1/3", "1/3", "2/6", "Total", "3/3", "3/3", "6/6"]
+      }
+    }
+  ]
+}
