@@ -157,7 +157,12 @@ describe("past the recorded cases", () => {
     assert.equal(new SpreadsheetEngine().calculateWorkbook([main, data])[0]?.data[1]?.[0], 42);
   });
   it("@ of a spilled range reference intersects the range the table spilled into", () => {
-    const sheet = [[{ v: "=SEQUENCE(3)" }, { v: "=@A1#" }, { v: "=SINGLE(A1#)" }], [{ v: null }, { v: "=@A1#" }, { v: null }], [{ v: null }, { v: null }, { v: null }], [{ v: null }, { v: "=@A1#" }, { v: null }]];
+    const sheet = [
+      [{ v: "=SEQUENCE(3)" }, { v: "=@A1#" }, { v: "=SINGLE(A1#)" }],
+      [{ v: null }, { v: "=@A1#" }, { v: null }],
+      [{ v: null }, { v: null }, { v: null }],
+      [{ v: null }, { v: "=@A1#" }, { v: null }],
+    ];
     const grid = new SpreadsheetEngine().calculate({ name: "S", data: sheet }).data;
     assert.deepEqual([grid[0]?.[1], grid[0]?.[2], grid[1]?.[1], grid[3]?.[1]], [1, 1, 2, "#VALUE!"]);
   });
