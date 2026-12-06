@@ -18,6 +18,9 @@ const INDEX_CALL_BEFORE = /(?<![\w.$])INDEX\s*\(\s*$/i;
 const OFFSET_CALL_BEFORE = /(?<![\w.$])OFFSET\s*\(\s*$/i;
 const CLOSES_CALL = /^\s*\)/;
 const WRITTEN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
+const OPENING_RUN = /(?:\(\s*)+$/;
+// The call's own opening bracket, the first of a run of them before the reference.
+const CALL_BRACKETS = 1;
 
 /** A position or step written as a number that is not 0 once truncated, as INDEX and OFFSET read it. */
 const isWrittenStep = (arg: string | undefined): boolean => arg !== undefined && WRITTEN_NUMBER.test(arg) && Math.trunc(Number(arg)) !== 0;
@@ -59,9 +62,23 @@ function offsetMovesOff([rows, cols, height, width]: string[], { byRows }: Whole
   return byRows ? isWrittenStep(cols) && (width ?? "") === "" : isWrittenStep(rows) && (height ?? "") === "";
 }
 
+/** `before` and `after` without the brackets that only group the reference (`ROWS((A:A))`), or null
+ *  when the brackets opened before it do not all close right after it. */
+export function withoutGrouping(before: string, after: string): [string, string] | null {
+  const run = OPENING_RUN.exec(before);
+  const grouping = run ? [...run[0]].filter((char) => char === "(").length - CALL_BRACKETS : 0;
+  if (!run || grouping <= 0) return [before, after];
+  const closing = new RegExp(String.raw`^(?:\s*\)){${grouping}}`);
+  if (!closing.test(after)) return null;
+  return [before.slice(0, run.index + CALL_BRACKETS), after.replace(closing, "")];
+}
+
 /** Whether the reference between `before` and `after`, the formula's text on either side of it, is
  *  answered from the grid's size alone. */
-export function readsGridSize(before: string, after: string, axis: WholeAxis): boolean {
+export function readsGridSize(writtenBefore: string, writtenAfter: string, axis: WholeAxis): boolean {
+  const ungrouped = withoutGrouping(writtenBefore, writtenAfter);
+  if (ungrouped === null) return false;
+  const [before, after] = ungrouped;
   if (SIZE_CALL_BEFORE.test(before)) return CLOSES_CALL.test(after);
   const isIndex = INDEX_CALL_BEFORE.test(before);
   if (!isIndex && !OFFSET_CALL_BEFORE.test(before)) return false;

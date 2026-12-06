@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { laterArguments, readsGridSize, type WholeAxis } from "../../src/engine/gridSizedReading.ts";
+import { laterArguments, readsGridSize, withoutGrouping, type WholeAxis } from "../../src/engine/gridSizedReading.ts";
 import { boundWholeReferences, type ExtentOf } from "../../src/engine/wholeReferences.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -33,9 +33,28 @@ describe("laterArguments", () => {
   });
 });
 
+describe("withoutGrouping", () => {
+  it("takes off brackets that only group the reference, on both sides", () => {
+    assert.deepEqual(withoutGrouping("ROWS((", "))"), ["ROWS(", ")"]);
+    assert.deepEqual(withoutGrouping("INDEX( ( (", ") ),10)"), ["INDEX(", ",10)"]);
+    assert.deepEqual(withoutGrouping("ROWS(", ")"), ["ROWS(", ")"]);
+    assert.deepEqual(withoutGrouping("SUM(1,", ")"), ["SUM(1,", ")"]);
+  });
+
+  it("is null where a bracket opened before the reference does not close right after it", () => {
+    [
+      ["ROWS(((", ")+1)"],
+      ["INDEX((", ",B:B),1)"],
+      ["ROWS((", "+1))"],
+    ].forEach(([before = "", after = ""]) => assert.equal(withoutGrouping(before, after), null, `${before}…${after}`));
+  });
+});
+
 describe("readsGridSize", () => {
   it("reads the sole argument of ROWS, COLUMNS and COUNTBLANK for the grid's size", () => {
     ["ROWS(", "=COLUMNS(", "1+countblank( ", "SUM(ROWS("].forEach((before) => assert.equal(readsGridSize(before, ")", COLUMN), true, before));
+    assert.equal(readsGridSize("ROWS((", "))", COLUMN), true);
+    assert.equal(readsGridSize("INDEX((", "),10)", COLUMN), true);
   });
 
   it("reads INDEX's reference for the grid where the position along its span is written", () => {
@@ -77,7 +96,7 @@ describe("readsGridSize", () => {
       ["ROWS(", "+1)"],
       ["XROWS(", ")"],
       ["A.ROWS(", ")"],
-      ["ROWS((", "))"],
+      ["ROWS((", "),1)"],
       ["INDEX(", ")"],
       ["INDEX(", ",10"],
       ["MYINDEX(", ",10)"],

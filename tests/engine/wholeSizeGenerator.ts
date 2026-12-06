@@ -76,8 +76,15 @@ const PIECES: Piece[] = [
   () => (reference) => `SUM(${reference})`,
 ];
 
+const SHARE_GROUPED = 0.15;
+
+/** The reference, sometimes in brackets that only group it, as `ROWS((A:A))` writes it. */
+function maybeGrouped(random: Random, { whole, full }: Whole): Whole {
+  return random() < SHARE_GROUPED ? { whole: `(${whole})`, full: `(${full})` } : { whole, full };
+}
+
 function piece(random: Random): Whole {
-  const reference = anyWhole(random);
+  const reference = maybeGrouped(random, anyWhole(random));
   const write = pick(random, PIECES)(random);
   return { whole: write(reference.whole), full: write(reference.full) };
 }
