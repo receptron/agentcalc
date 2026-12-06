@@ -117,29 +117,30 @@ describe("complex-number functions", () => {
     ]);
   });
 
-  it("answer a reciprocal whose denominator is past the largest number: subnormal, or 0 below that", () => {
-    // sech(1000+i) is about 5.5E-435 − 8.5E-435i, below the smallest number; the others are mpmath's.
+  it("answer a reciprocal whose denominator is past the largest number: 0 with its sign below the smallest normal number", () => {
+    // sech(1000+i) is about 5.5E-435 − 8.5E-435i; sech(710.5+i) is subnormal, which Excel writes as 0 (COMPLEX(1,0-EXP(-720)) is "1-0i").
     expectAll([
       ['=IMSECH("1000+i")', "0"],
       ['=IMCSCH("-1000+i")', "0"],
       ['=IMSEC("1+1000i")', "0"],
       ['=IMCSC("1-1000i")', "0"],
       ['=IMSECH("700+i")', "1.06544119434148E-304-1.65932634623297E-304i"],
-      ['=IMSECH("710.5+i")', "2.93384674831184E-309-4.56919558877452E-309i"],
-      ['=IMCSCH("-710.5+i")', "-2.93384674831184E-309-4.56919558877452E-309i"],
-      ['=IMSEC("1+710.5i")', "2.93384674831184E-309+4.56919558877452E-309i"],
-      ['=IMCSC("1-710.5i")', "4.56919558877452E-309+2.93384674831184E-309i"],
+      ['=IMSECH("710.5+i")', "0-0i"],
+      ['=IMCSCH("-710.5+i")', "-0-0i"],
+      ['=IMSEC("1+710.5i")', "0+0i"],
+      ['=IMCSC("1-710.5i")', "0+0i"],
     ]);
   });
 
   it("answer the number where a step on the way passes the largest or smallest number (50-digit mpmath, to 15 digits)", () => {
     expectAll([
       ['=IMDIV(1,"1E-308")', "1E+308"],
-      ["=IMDIV(1,COMPLEX(1E-308,1E-308))", "5E+307-5E+307i"],
+      // COMPLEX writes the subnormal 1E-308 as 0, so these divide by 0.
+      ["=IMDIV(1,COMPLEX(1E-308,1E-308))", "#NUM!"],
       ["=IMCSC(1E-308)", "1E+308"],
       ["=IMCSCH(1E-308)", "1E+308"],
       ["=IMCOT(1E-308)", "1E+308"],
-      ["=IMCOT(COMPLEX(1E-308,1E-308))", "5E+307-5E+307i"],
+      ["=IMCOT(COMPLEX(1E-308,1E-308))", "#NUM!"],
       ['=IMCOS("1+710.5i")', "9.95030097923166E+307-1.54966756076966E+308i"],
       ['=IMSIN("1+710.5i")', "1.54966756076966E+308+9.95030097923166E+307i"],
       ['=IMCOSH("710.5+i")', "9.95030097923166E+307+1.54966756076966E+308i"],

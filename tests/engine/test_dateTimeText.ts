@@ -5,7 +5,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { dateTimeArgument, dateTimeValueOf, readingNow } from "../../src/engine/timeText.ts";
+import { dateTimeValueOf, readingNow } from "../../src/engine/timeText.ts";
+import { dateTimeArgument } from "../../src/engine/numericCoercion.ts";
 import { dateToSerial } from "../../src/engine/date-utils.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";

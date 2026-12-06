@@ -6,13 +6,13 @@
 import { roundTo } from "./math-ops";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { snappedWhole } from "./digitCount";
+import { decimalTextValue, fitsValueTextLength } from "./decimalText";
 
 const MAX_DECIMALS = 127;
 // Excel holds 15 significant digits; every digit written past them is 0.
 const SIGNIFICANT_DIGITS = 15;
-const THOUSANDS = /\B(?=(\d{3})+(?!\d))/g;
 const PERCENT_SCALE = 100;
-const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+const THOUSANDS = /\B(?=(\d{3})+(?!\d))/g;
 
 /** FIXED: `number` rounded to `decimals` (half away from zero; negative rounds left of the point),
  *  with thousands commas unless `noCommas`; `decimals` is read as `snappedWhole` reads it. More
@@ -64,10 +64,11 @@ function splitAtDecimal(body: string, decimal: string): [string, string | undefi
  *  read as the point; each trailing % divides by 100. The separators are the first character of
  *  each argument, "" meaning none (only a left-out argument takes "." or ","). #VALUE! for one
  *  separator used as both, two decimal separators, a group one after the decimal, any other
- *  separator, or anything else that is no number. */
+ *  separator, text longer than Excel reads, a number outside its range, or anything else that is
+ *  no number; digits and range as `decimalTextValue` reads them. */
 export function numberValueOf(text: string, decimalSeparator: string, groupSeparator: string): number | SpreadsheetError {
   const [decimal, group] = [decimalSeparator.charAt(0), groupSeparator.charAt(0)];
-  if (decimal !== "" && decimal === group) return VALUE_ERROR;
+  if ((decimal !== "" && decimal === group) || !fitsValueTextLength(text)) return VALUE_ERROR;
   const compact = text.replace(/\s+/g, "");
   const body = compact.replace(/%+$/, "");
   const percents = compact.length - body.length;
@@ -78,6 +79,7 @@ export function numberValueOf(text: string, decimalSeparator: string, groupSepar
   const whole = group === "" ? wholePart : wholePart.split(group).join("");
   if (!NUMBER_PIECE.test(whole) || !NUMBER_PIECE.test(fractionPart ?? "")) return VALUE_ERROR;
   const plain = fractionPart === undefined ? whole : `${whole}.${fractionPart}`;
-  const value = PLAIN_NUMBER.test(plain) ? Number(plain) / PERCENT_SCALE ** percents : NaN;
-  return Number.isFinite(value) ? value : VALUE_ERROR;
+  // A trailing percent divides the number once it is read: `1e309%` is out of range.
+  const value = decimalTextValue(plain);
+  return value === null ? VALUE_ERROR : value / PERCENT_SCALE ** percents;
 }

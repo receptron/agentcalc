@@ -8,7 +8,8 @@
 import { isExcelDate } from "../dayCount";
 import { requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { dateTimeArgument, readingNow } from "../timeText";
+import { dateTimeArgument } from "../numericCoercion";
+import { readingNow } from "../timeText";
 import { numberArg } from "./distribution-args";
 
 export type Answer = number | SpreadsheetError;

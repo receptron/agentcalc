@@ -69,10 +69,10 @@ describe("text a formula cell answers, read through a reference", () => {
   it("is skipped by AVERAGEIF's sum when the numbers' sum overflows", () => {
     const rows = [
       ['="1E307"', "x"],
-      ["1E308", "x"],
-      ["1E308", "x"],
+      ["9E307", "x"],
+      ["9E307", "x"],
     ];
-    assert.equal(valueBelow(rows, '=AVERAGEIF(B1:B3,"x",A1:A3)'), 1e308);
+    assert.equal(valueBelow(rows, '=AVERAGEIF(B1:B3,"x",A1:A3)'), 9e307);
   });
 
   it("drops its pair from the paired statistics", () => {

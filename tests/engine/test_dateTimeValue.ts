@@ -19,6 +19,10 @@ describe("timeValueOf", () => {
     assert.equal(timeValueOf("12:15 PM", US), 12.25 / 24);
     assert.equal(timeValueOf("6 pm", US), 0.75);
     assert.equal(timeValueOf("0:00:00.5", US), 0.5 / 86400);
+    assert.equal(timeValueOf("0 AM", US), 0);
+    assert.equal(timeValueOf("0 PM", US), 0.5);
+    assert.equal(timeValueOf("6 P", US), 0.75);
+    assert.equal(timeValueOf("6:30 pm.", US), 0.7708333333333334);
   });
 
   it("leaves out a date before the time", () => {
@@ -31,7 +35,7 @@ describe("timeValueOf", () => {
     assert.equal(timeValueOf("12:60", US), null);
     assert.equal(timeValueOf("0:00:60", US), null);
     assert.equal(timeValueOf("13:00 PM", US), null);
-    assert.equal(timeValueOf("0 AM", US), null);
+    assert.equal(timeValueOf("1:30PM", US), null);
     assert.equal(timeValueOf("6", US), null);
     assert.equal(timeValueOf("x 06:00", US), null);
     assert.equal(timeValueOf("", US), null);
