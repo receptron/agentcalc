@@ -61,6 +61,9 @@ describe("storedFormula: what it leaves as typed", () => {
     "=_xlfn.xlookup(1,{1},{2})",
     "=1e20",
     "=1e-9",
+    "=1e309",
+    "=1e3E+3",
+    "=1.5.5",
     '="unterminated , x',
     "=SUM(1\n,2)",
   ];

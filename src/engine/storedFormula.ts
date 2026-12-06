@@ -73,11 +73,18 @@ function spacesBeforeCommas(tokens: readonly FormulaToken[]): boolean[] {
   return dropped;
 }
 
-/** A number literal as General writes it (`.5` as `0.5`, `1e3` as `1000`); one General would write in
- *  scientific form is kept as written, as no recorded case shows how Excel writes it. */
-function storedNumber(written: string): string {
-  const general = generalNumberText(Number(written));
-  return general.includes("E") ? written : general;
+/** Whether the token at `at` runs into a word or number beside it (`1e3E+3`, `1.5.5`), so rewriting it would move where tokens split. */
+const touchesWordOrNumber = (tokens: readonly FormulaToken[], at: number): boolean =>
+  [tokens[at - 1], tokens[at + 1]].some((beside) => beside?.kind === "word" || beside?.kind === "number");
+
+/** A number literal as General writes it (`.5` as `0.5`, `1e3` as `1000`); kept as written where General would write
+ *  scientific form (no recorded case shows how Excel writes it), where it is past the largest number, or where it
+ *  touches a word or number. */
+function storedNumber(tokens: readonly FormulaToken[], at: number): string {
+  const written = tokens[at]?.text ?? "";
+  const value = Number(written);
+  const general = generalNumberText(value);
+  return !Number.isFinite(value) || general.includes("E") || touchesWordOrNumber(tokens, at) ? written : general;
 }
 
 const isLeadingPlusBeforeNumber = (tokens: readonly FormulaToken[], at: number): boolean => at === 0 && isOther(tokens[0], "+") && tokens[1]?.kind === "number";
@@ -86,7 +93,7 @@ function storedToken(tokens: readonly FormulaToken[], at: number, workbook: Stor
   const token = tokens[at];
   if (token === undefined || isLeadingPlusBeforeNumber(tokens, at)) return "";
   if (token.kind === "word") return storedWord(tokens, at, workbook, spellings);
-  if (token.kind === "number") return storedNumber(token.text);
+  if (token.kind === "number") return storedNumber(tokens, at);
   return token.kind === "error" ? token.text.toUpperCase() : token.text;
 }
 

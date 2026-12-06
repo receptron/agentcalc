@@ -21,6 +21,7 @@ const NUMBER_SPELLINGS: readonly (readonly string[])[] = [
   ["1000", "1e3", "1E+3", "1000.0"],
   ["0.01", ".01", "0.1e-1", "1E-2"],
   ["2.25", "2.250", "225e-2"],
+  ["1e309", "1e3E+3", "1.5.5", "2.50a"],
 ];
 
 const number = (random: Random): string => pick(random, pick(random, NUMBER_SPELLINGS));
