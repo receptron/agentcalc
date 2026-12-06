@@ -16,6 +16,7 @@ import { unlessReentered } from "./reentryGuard";
 import { computedAnswerPasses, criteriaColumn, fieldColumn, matchingRecords, valueTest, type DatabaseRecord, type RecordTest } from "./database-math";
 import { blankRecordsMeeting, denseDatabase, everyRecord, sparseCriteria, sparseDatabase, type DatabaseTable } from "./databaseTables";
 import { isSoleReference } from "../spillCandidate";
+import { readThroughReference } from "./referencedError";
 import { rowCountOf } from "../sparseRows";
 import type { SparseGrid } from "../sparseCells";
 
@@ -150,11 +151,15 @@ function selected(database: DatabaseTable, column: number | null, { alternatives
   return { records, column, blankMatches: blankRecordsMeeting(listed, alternatives) };
 }
 
+/** The field argument's value, null when it is left out: a reference to a cell holding an error is
+ *  #VALUE! (`DSUM(A1:B3,F1,D1:D2)` with F1 `=1/0`), an error calculated in place is itself. */
+const fieldOf = (arg: string, context: FunctionContext): CellValue | null =>
+  arg.trim() === "" ? null : readThroughReference(context.evaluateFormula(arg), isSoleReference(arg), VALUE_ERROR);
+
 function selection(args: string[], context: FunctionContext): Read<Selection> {
   const database = databaseOf(requiredArg(context, args, DATABASE_ARG), context);
   if (isSpreadsheetErrorValue(database)) return database;
-  const fieldArg = requiredArg(context, args, FIELD_ARG);
-  const column = fieldColumn(database.labels, fieldArg.trim() === "" ? null : context.evaluateFormula(fieldArg));
+  const column = fieldColumn(database.labels, fieldOf(requiredArg(context, args, FIELD_ARG), context));
   if (isSpreadsheetErrorValue(column)) return column;
   const criteria = criteriaAlternatives(database.labels, context, requiredArg(context, args, CRITERIA_ARG));
   return isSpreadsheetErrorValue(criteria) ? criteria : selected(database, column, criteria);

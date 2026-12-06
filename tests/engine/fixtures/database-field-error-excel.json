@@ -1,0 +1,200 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365; recorded alike for en_US), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every recorded D-function given a field argument that refers to an error cell, which the engine answered otherwise before, and the field written as a failing calculation, which passes its error through. A setup error is written as a formula answering it.",
+  "cases": [
+    {
+      "id": "dcounta_field_arg_na_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=DCOUNTA(A1:B4,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "A4": "a",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "B4": 30,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dmax_field_arg_na_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=DMAX(A1:B4,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "A4": "a",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "B4": 30,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dmin_field_arg_na_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=DMIN(A1:B4,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "A4": "a",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "B4": 30,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dproduct_field_arg_na_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=DPRODUCT(A1:B4,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "A4": "a",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "B4": 30,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dstdev_field_arg_na_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=DSTDEV(A1:B4,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "A4": "a",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "B4": 30,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dstdevp_field_arg_na_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=DSTDEVP(A1:B4,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "A4": "a",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "B4": 30,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dvar_field_arg_na_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=DVAR(A1:B4,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "A4": "a",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "B4": 30,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dvarp_field_arg_na_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=DVARP(A1:B4,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "A4": "a",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "B4": 30,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dsum_arg2_error_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=DSUM(A1:B3,F1,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "D1": "k",
+        "D2": "a",
+        "F1": "=1/0"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dsum_arg2_computed_error",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=DSUM(A1:B3,1/0,D1:D2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "k",
+        "A2": "a",
+        "A3": "b",
+        "B1": "v",
+        "B2": 10,
+        "B3": 20,
+        "D1": "k",
+        "D2": "a"
+      },
+      "expect": "#DIV/0!"
+    }
+  ]
+}
