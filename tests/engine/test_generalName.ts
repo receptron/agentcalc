@@ -131,9 +131,9 @@ describe("G/標準 in TEXT's code reader", () => {
   });
 
   it("declines a section a bracket no reader took leaves unread, as for a number section", () => {
-    assert.equal(formatWithPattern(-1234.5, "[赤]G/標準"), null);
-    assert.equal(formatWithPattern(-1234.5, "[赤]General"), null);
-    assert.equal(formatWithPattern(-1234.5, "[赤]0"), null);
+    assert.equal(formatWithPattern(-1234.5, "[h]G/標準"), null);
+    assert.equal(formatWithPattern(-1234.5, "[h]General"), null);
+    assert.equal(formatWithPattern(-1234.5, "[h]0"), null);
   });
 
   it("leaves the other locales' names alone", () => {

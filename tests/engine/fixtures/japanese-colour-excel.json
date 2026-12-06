@@ -1,0 +1,59 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/<locale>/golden (Mac and Windows Excel 365, ja-JP). Every recorded case whose format code holds a Japanese colour name; Mac and Windows record each alike, so each is kept once, under Mac.",
+  "cases": [
+    {
+      "id": "text_color_localized_name_discarded",
+      "file": "text_format.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXT(5, \"[赤]0.00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "5.00"
+    },
+    {
+      "id": "text_color_name_matches_as_prefix",
+      "file": "text_format.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXT(5, \"[水色]0.00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "5.00"
+    },
+    {
+      "id": "text_color_indexed_discarded",
+      "file": "text_format.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXT(5, \"[色12]0.00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "5.00"
+    },
+    {
+      "id": "text_color_indexed_out_of_range_rejected",
+      "file": "text_format.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXT(5, \"[色57]0.00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_color_two_in_one_section_rejected",
+      "file": "text_format.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXT(5, \"[赤][青]0.00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_color_aka",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXT(-5,\"0;[赤]0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "5"
+    }
+  ]
+}
