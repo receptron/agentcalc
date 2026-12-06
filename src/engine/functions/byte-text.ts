@@ -8,7 +8,7 @@ import { functionRegistry, numberArgument, requiredArg, toString, type FunctionD
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { byteLength, bytePositionOf, indexAtByte, leftBytes, midBytes, replaceBytes, rightBytes } from "../byteText";
 import { toFullWidth, toHalfWidth } from "../widthText";
-import { locateSubstring, normalizeCharCount, numberOf, textArg } from "./text";
+import { locateSubstring, normalizeCharCount, numberOf, snappedCharCount, textArg } from "./text";
 import { referenced } from "./workbook-info";
 import { topLeftCell } from "./workbook-info-math";
 
@@ -23,7 +23,7 @@ const endBytesHandler =
   (take: (text: string, count: number) => string): FunctionHandler =>
   (args, context) => {
     const text = textArg(context, args, 0);
-    const count = normalizeCharCount(args.length === 2 ? numberOf(context, args, 1) : DEFAULT_COUNT);
+    const count = snappedCharCount(args.length === 2 ? numberOf(context, args, 1) : DEFAULT_COUNT);
     return isSpreadsheetErrorValue(count) ? count : take(text, count);
   };
 

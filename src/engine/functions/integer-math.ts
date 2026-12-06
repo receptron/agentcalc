@@ -5,6 +5,7 @@
  */
 
 import { atExcelPrecision } from "../math-ops";
+import { snappedWhole } from "../digitCount";
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
 /** The integer part at Excel's 15 significant digits, as TRUNC takes it: 1.999999999999999 is 2. */
@@ -24,9 +25,9 @@ function productOf(from: number, to: number, step: number): number {
   return Array.from({ length: count }, (_, i) => from + i * step).reduce((product, n) => product * n, 1);
 }
 
-/** FACT: n! of the truncated n; a negative n, or one too large for a double, is #NUM!. */
+/** FACT: n! of n read as `snappedWhole` reads it; a negative n, or one too large for a double, is #NUM!. */
 export function factorial(value: number): number | SpreadsheetError {
-  const n = wholePart(value);
+  const n = snappedWhole(value);
   return n < 0 || n > MAX_FACTORIAL_ARG ? NUM_ERROR : productOf(1, n, 1);
 }
 
