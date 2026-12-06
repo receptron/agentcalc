@@ -7,10 +7,9 @@ import { roundTo } from "./math-ops";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { snappedWhole } from "./digitCount";
 import { decimalTextValue, fitsValueTextLength } from "./decimalText";
+import { fifteenDigitsOf } from "./fifteenDigits";
 
 const MAX_DECIMALS = 127;
-// Excel holds 15 significant digits; every digit written past them is 0.
-const SIGNIFICANT_DIGITS = 15;
 const PERCENT_SCALE = 100;
 const THOUSANDS = /\B(?=(\d{3})+(?!\d))/g;
 
@@ -31,9 +30,8 @@ export function fixedText(number: number, decimals: number, noCommas: boolean): 
  *  significant digits and zeros after them, never the binary tail toFixed shows (1.234 to 20
  *  places is 1.23400000000000000000), and never exponent form. */
 function decimalParts(value: number, places: number): [string, string | undefined] {
-  const [mantissa = "0", exponentText = "0"] = value.toExponential(SIGNIFICANT_DIGITS - 1).split("e");
-  const digits = mantissa.replace(".", "").replace(/0+$/, "") || "0";
-  const exponent = value === 0 ? 0 : Number(exponentText);
+  const { digits: kept, exponent } = value === 0 ? { digits: "0", exponent: 0 } : fifteenDigitsOf(value);
+  const digits = kept.replace(/0+$/, "") || "0";
   const whole = exponent >= 0 ? digits.slice(0, exponent + 1).padEnd(exponent + 1, "0") : "0";
   const fraction = exponent >= 0 ? digits.slice(exponent + 1) : "0".repeat(-exponent - 1) + digits;
   return [whole, places === 0 ? undefined : fraction.padEnd(places, "0").slice(0, places)];

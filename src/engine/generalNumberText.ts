@@ -5,9 +5,8 @@
  */
 
 import { SMALLEST_NORMAL } from "./decimalText";
+import { fifteenDigitsOf } from "./fifteenDigits";
 
-// Excel holds 15 significant digits; the digits JavaScript writes past them are not Excel's.
-const SIGNIFICANT_DIGITS = 15;
 // Once the decimal exponent reaches 99 in size, Excel keeps one digit fewer: 1.2345678901235E+99.
 const SHORT_EXPONENT_DIGITS = 14;
 const SHORT_EXPONENT_FROM = 99;
@@ -26,12 +25,6 @@ interface ScientificParts {
   exponent: number;
 }
 
-/** The 15 significant digits and decimal exponent of a finite, positive `magnitude`. */
-function fifteenDigits(magnitude: number): ScientificParts {
-  const [mantissa = "0", exponent = "0"] = magnitude.toExponential(SIGNIFICANT_DIGITS - 1).split("e");
-  return { digits: mantissa.replace(".", ""), exponent: Number(exponent) };
-}
-
 /** 15 digits rounded half up to 14, as Excel rounds its own 15 digits (not the binary value): the
  *  double nearest 1.23456789012345E+99 lies below it, yet Excel writes 1.2345678901235E+99. */
 function fourteenDigits({ digits, exponent }: ScientificParts): ScientificParts {
@@ -43,7 +36,7 @@ const withoutTrailingZeros = ({ digits, exponent }: ScientificParts): Scientific
 
 /** `magnitude`'s digits as Excel keeps them, trailing zeros dropped: 15, or 14 once the exponent reaches 99 in size. */
 function keptParts(magnitude: number): ScientificParts {
-  const parts = fifteenDigits(magnitude);
+  const parts = fifteenDigitsOf(magnitude);
   return withoutTrailingZeros(Math.abs(parts.exponent) >= SHORT_EXPONENT_FROM ? fourteenDigits(parts) : parts);
 }
 
@@ -80,7 +73,7 @@ function coercedText(magnitude: number): string {
 }
 
 function compactText(magnitude: number): string {
-  const parts = withoutTrailingZeros(fifteenDigits(magnitude));
+  const parts = withoutTrailingZeros(fifteenDigitsOf(magnitude));
   const scientific = parts.exponent > LARGEST_COMPACT_EXPONENT || parts.exponent < SMALLEST_COMPACT_EXPONENT;
   return scientific ? scientificText(parts) : decimalText(parts);
 }

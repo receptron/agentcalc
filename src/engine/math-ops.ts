@@ -11,16 +11,25 @@
 import { DIV_ZERO_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { oddRootPower } from "./oddRoot";
 import { loopPower, takesMultiplyLoop } from "./subnormalPower";
+import { fifteenDigitsOf } from "./fifteenDigits";
 
 const DECIMAL_BASE = 10;
 
 const scale = (digits: number): number => Math.pow(DECIMAL_BASE, digits);
 
-// Excel works to 15 significant digits. A product like 1.005 * 100 is
-// 100.49999999999999 in binary, which rounds the wrong way unless it is first
-// read back at that precision, as 100.5.
+// Excel works to 15 significant digits: a computed quotient like 0.3 / 0.1 is
+// 2.9999999999999996 in binary, which truncates the wrong way unless it is first
+// read back at that precision, as 3.
 const EXCEL_SIGNIFICANT_DIGITS = 15;
 export const atExcelPrecision = (value: number): number => Number(value.toPrecision(EXCEL_SIGNIFICANT_DIGITS));
+
+/** `magnitude` (finite, not negative) at the 15 digits Excel keeps, moved `digits` places in decimal:
+ *  1.005 at 2 is 100.5 exactly, where the binary product is 100.49999999999999. */
+function decimalShift(magnitude: number, digits: number): number {
+  if (magnitude === 0) return 0;
+  const kept = fifteenDigitsOf(magnitude);
+  return Number(`${kept.digits[0]}.${kept.digits.slice(1)}e${kept.exponent + digits}`);
+}
 
 /** Round |value| at `digits` decimals with `step` (round, ceil or floor), keeping the sign.
  *  A value that is already a whole number of those units, or too large to scale, has
@@ -31,7 +40,7 @@ const roundMagnitude = (value: number, digits: number, step: (scaled: number) =>
   if (scale(digits) === 0) return 0;
   const scaled = Math.abs(value) * scale(digits);
   if (!Number.isFinite(scaled) || (Number.isInteger(scaled) && scaled !== 0)) return value;
-  return (Math.sign(value) * step(atExcelPrecision(scaled))) / scale(digits);
+  return (Math.sign(value) * step(decimalShift(Math.abs(value), digits))) / scale(digits);
 };
 
 /** The multiple of `significance` that `step` picks for `value`. When `value` is already a
