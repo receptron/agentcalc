@@ -3,6 +3,7 @@
 
 import type { CellCoordinates, ValueOnlyRange } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
+import type { ReadArea } from "./spillProbe";
 import type { SparklineChart } from "./functions/sparkline-math";
 
 /**
@@ -36,6 +37,8 @@ export interface EvaluatorContext {
   /** `A:A` or `1:1` bounded to its sheet's data, as written ones are before a formula is evaluated:
    *  a reference INDIRECT names arrives after that. */
   boundWholeReferences?: ((reference: string) => string) | undefined;
+  /** The area a formula cell answered into; see FunctionContext. */
+  spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
 }
