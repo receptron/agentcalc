@@ -104,11 +104,16 @@ export interface SerialMoment extends CivilDay {
   second: number;
 }
 
+/** The seconds into its day of a serial's time, rounded to the second: 86400 for 23:59:59.6. */
+const roundedSeconds = (serial: number): number => Math.round((serial - Math.floor(serial)) * SECONDS_PER_DAY);
+
+/** The day of a serial read to the second, as DAYS360 and the clock functions read it:
+ *  45000.9999999 is 45001. */
+export const daySerialToTheSecond = (serial: number): number => Math.floor(serial) + Math.floor(roundedSeconds(serial) / SECONDS_PER_DAY);
+
 export function serialMoment(serial: number): SerialMoment {
-  const days = Math.floor(serial);
-  const seconds = Math.round((serial - days) * SECONDS_PER_DAY);
-  const day = days + Math.floor(seconds / SECONDS_PER_DAY);
-  const clock = seconds % SECONDS_PER_DAY;
+  const day = daySerialToTheSecond(serial);
+  const clock = roundedSeconds(serial) % SECONDS_PER_DAY;
   return {
     ...civilFromSerial(day),
     weekday: weekdayOfSerial(day),

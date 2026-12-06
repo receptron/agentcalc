@@ -3,7 +3,9 @@
  * left out) Saturday and Sunday, 2 Sunday and Monday … 7 Friday and Saturday, 11 Sunday alone …
  * 17 Saturday alone — or seven 0s and 1s from Monday, 1 for a day off. Another number is #NUM!, a
  * malformed string #VALUE!. Every day off ("1111111") is read here: NETWORKDAYS.INTL counts 0 over
- * it, and WORKDAY.INTL, for which Microsoft calls it invalid, answers #VALUE!.
+ * it, and WORKDAY.INTL, for which Microsoft calls it invalid, answers #VALUE!. An error as the
+ * weekend is not passed on: Mac Excel 365 answers #NUM! for it in WORKDAY.INTL and #VALUE! in
+ * NETWORKDAYS.INTL, whatever the error.
  */
 
 import { SATURDAY_AND_SUNDAY, type Weekend } from "./date-calendar";
@@ -36,9 +38,14 @@ function weekendOfMask(mask: string): Weekend | null {
   return new Set(off);
 }
 
-/** The weekend `value` names, or the error Excel answers for it. A blank is the default. */
-export function weekendOf(value: CellValue): Weekend | SpreadsheetError {
-  if (isSpreadsheetErrorValue(value)) return value;
+/** The error each .INTL function answers for an error given as its weekend. */
+export const WORKDAY_WEEKEND_ERROR: SpreadsheetError = NUM_ERROR;
+export const NETWORKDAYS_WEEKEND_ERROR: SpreadsheetError = VALUE_ERROR;
+
+/** The weekend `value` names, or the error Excel answers for it (`errorAnswer` for an error value).
+ *  A blank is the default. */
+export function weekendOf(value: CellValue, errorAnswer: SpreadsheetError): Weekend | SpreadsheetError {
+  if (isSpreadsheetErrorValue(value)) return errorAnswer;
   if (value === "" || value === null || value === undefined) return SATURDAY_AND_SUNDAY;
   if (typeof value === "string") {
     const weekend = weekendOfMask(value);

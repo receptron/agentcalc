@@ -6,7 +6,7 @@
  * algorithm Excel is known to use (D. A. Wheeler, "YEARFRAC incompatibilities", 2008).
  */
 
-import { civilFromSerial, dayCountCivil, daysFromCivil, daysInMonth, excelDaysInMonth } from "./serialCalendar";
+import { civilFromSerial, dayCountCivil, daySerialToTheSecond, daysFromCivil, daysInMonth, excelDaysInMonth } from "./serialCalendar";
 import { LAST_SERIAL } from "./date-calendar";
 import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
@@ -31,6 +31,8 @@ export interface Day {
 export const dayOf = (serial: number): Day => dayCountCivil(Math.floor(serial));
 /** The calendar day of a serial as YEARFRAC reads it, as YEAR labels it: 0 is 1900-01-00. */
 const labelledDayOf = (serial: number): Day => civilFromSerial(Math.floor(serial));
+/** The calendar day of a serial as DAYS360 reads it: to the second, labelled as YEAR labels it. */
+const days360DayOf = (serial: number): Day => civilFromSerial(daySerialToTheSecond(serial));
 
 export const isLastOfMonth = ({ year, month, day }: Day): boolean => day === daysInMonth(year, month);
 export const isLastOfFebruary = (date: Day): boolean => date.month === FEBRUARY && isLastOfMonth(date);
@@ -40,11 +42,11 @@ export const isLeapYear = (year: number): boolean => daysInMonth(year, FEBRUARY)
 export const thirtyDayCount = (start: Day, startDay: number, end: Day, endDay: number): number =>
   (end.year - start.year) * DAYS_PER_YEAR_360 + (end.month - start.month) * DAYS_PER_MONTH_30 + (endDay - startDay);
 
-/** DAYS360. US (method FALSE): a start on a month's last day is the 30th; an end on the 31st is
+/** DAYS360, each date read to the second. US (method FALSE): a start on a month's last day is the 30th; an end on the 31st is
  *  the 30th when the start is the 30th, else it stays, which counts as the next month's 1st.
  *  European (method TRUE): a 31st is the 30th at either end. */
 export function days360(start: number, end: number, european: boolean): number {
-  const [from, to] = [dayOf(start), dayOf(end)];
+  const [from, to] = [days360DayOf(start), days360DayOf(end)];
   if (european) return thirtyDayCount(from, Math.min(from.day, DAYS_PER_MONTH_30), to, Math.min(to.day, DAYS_PER_MONTH_30));
   const startDay = from.day === excelDaysInMonth(from.year, from.month) ? DAYS_PER_MONTH_30 : from.day;
   const endDay = to.day === LAST_DAY_31 && startDay >= DAYS_PER_MONTH_30 ? DAYS_PER_MONTH_30 : to.day;

@@ -70,9 +70,8 @@ const datedifHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(startSerial)) return startSerial;
   const endSerial = serialArg(args, context, 1);
   if (isSpreadsheetErrorValue(endSerial)) return endSerial;
-  const unit = toString(context.evaluateFormula(requiredArg(context, args, 2)));
-
-  return computeDatedif(startSerial, endSerial, unit);
+  const unit = context.evaluateFormula(requiredArg(context, args, 2));
+  return isSpreadsheetErrorValue(unit) ? unit : computeDatedif(startSerial, endSerial, toString(unit));
 };
 
 // Register functions

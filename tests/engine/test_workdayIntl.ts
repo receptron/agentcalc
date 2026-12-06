@@ -5,13 +5,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { addWorkdays, countWorkdays, SATURDAY_AND_SUNDAY, type Weekend } from "../../src/engine/date-calendar.ts";
-import { weekendOf } from "../../src/engine/weekendArgument.ts";
+import { NETWORKDAYS_WEEKEND_ERROR, weekendOf as weekendAnswering, WORKDAY_WEEKEND_ERROR } from "../../src/engine/weekendArgument.ts";
 import { dateToSerial } from "../../src/engine/date-utils.ts";
-import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const serialOf = (year: number, month: number, day: number): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+const weekendOf = (value: CellValue): Weekend | SpreadsheetError => weekendAnswering(value, WORKDAY_WEEKEND_ERROR);
 const days = (weekend: Weekend | unknown): number[] => (weekend instanceof Set ? [...weekend].map(Number).toSorted() : []);
 
 describe("weekendOf", () => {
@@ -41,6 +43,15 @@ describe("weekendOf", () => {
     assert.equal(weekendOf("000011"), VALUE_ERROR);
     assert.equal(weekendOf("0000012"), VALUE_ERROR);
     assert.equal(days(weekendOf("1111111")).length, 7);
+  });
+
+  it("answers its function's error for an error as the weekend, whatever the error", () => {
+    [NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR].forEach((error) => {
+      assert.equal(weekendAnswering(error, WORKDAY_WEEKEND_ERROR), NUM_ERROR);
+      assert.equal(weekendAnswering(error, NETWORKDAYS_WEEKEND_ERROR), VALUE_ERROR);
+    });
+    assert.equal(formulaValue("=WORKDAY.INTL(DATE(2024,1,15),5,NA())"), "#NUM!");
+    assert.equal(formulaValue("=NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,12),NA(),{45292,45293})"), "#VALUE!");
   });
 });
 

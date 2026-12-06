@@ -2,87 +2,60 @@
  * DATEDIF — complete elapsed time between two dates, in a chosen unit.
  *
  * Pure: two Excel serials and a unit in, a number (or a formula error value)
- * out. The unit branches each have their own boundary handling (month-end
- * borrowing, year wraparound), which is exactly what makes them worth testing
- * apart from the handler that reads the arguments.
+ * out. Each date's time of day is dropped (0.9999999 is serial 0, as Excel
+ * counts it), so every unit counts whole days on Excel's calendar (serialCalendar.ts).
  */
 
-import { excelDaysInMonth, serialFromCivil, serialMoment, type SerialMoment } from "./serialCalendar";
+import { civilFromSerial, excelDaysInMonth, serialFromCivil, type CivilDay } from "./serialCalendar";
+import { isExcelDate } from "./dayCount";
 import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
-const SECONDS_PER_DAY = 24 * 60 * 60;
-const SECONDS_PER_HOUR = 60 * 60;
-const SECONDS_PER_MINUTE = 60;
 const MONTHS_PER_YEAR = 12;
 
-/** The serial of the day `months` months after `moment`'s, its day clamped to the target month's
- *  length on Excel's calendar, so adding a month to Jan 30 lands on the last day of a shorter month. */
-function monthsOnClamped(moment: SerialMoment, months: number): number {
-  const monthIndex = moment.month - 1 + months;
-  const year = moment.year + Math.floor(monthIndex / MONTHS_PER_YEAR);
-  const month = (((monthIndex % MONTHS_PER_YEAR) + MONTHS_PER_YEAR) % MONTHS_PER_YEAR) + 1;
-  return serialFromCivil(year, month, Math.min(moment.day, excelDaysInMonth(year, month)));
+interface DatedifSpan {
+  startDay: number;
+  endDay: number;
+  start: CivilDay;
+  end: CivilDay;
 }
 
-const dayOfMoment = (moment: SerialMoment): number => serialFromCivil(moment.year, moment.month, moment.day);
-const secondOfDay = (moment: SerialMoment): number => moment.hour * SECONDS_PER_HOUR + moment.minute * SECONDS_PER_MINUTE + moment.second;
+const monthsApart = ({ start, end }: DatedifSpan): number => (end.year - start.year) * MONTHS_PER_YEAR + end.month - start.month;
+const dayNotReached = ({ start, end }: DatedifSpan): boolean => end.day < start.day;
+/** Complete months: back off one when the end has not reached the start's day of the month. */
+const completeMonths = (span: DatedifSpan): number => monthsApart(span) - (dayNotReached(span) ? 1 : 0);
 
-/** "YD": whole days from the start's month and day in the end's year (the year before, when that
- *  falls after the end) to the end, times of day included. */
-function daysIgnoringYears(start: SerialMoment, end: SerialMoment): number {
-  const secondsTo = (year: number): number =>
-    (dayOfMoment(end) - serialFromCivil(year, start.month, start.day)) * SECONDS_PER_DAY + secondOfDay(end) - secondOfDay(start);
-  const sameYear = secondsTo(end.year);
-  return Math.floor((sameYear < 0 ? secondsTo(end.year - 1) : sameYear) / SECONDS_PER_DAY);
+/** The days of the month before `day`'s month, on Excel's calendar. */
+function daysInMonthBefore({ year, month }: CivilDay): number {
+  const previous = month === 1 ? { year: year - 1, month: MONTHS_PER_YEAR } : { year, month: month - 1 };
+  return excelDaysInMonth(previous.year, previous.month);
 }
 
-/** Complete `unit`s between two dates, or `#NUM!` when start is after end or
- *  the unit is not one of Y / M / D / MD / YM / YD. `unit` is matched
- *  case-insensitively. Days are labelled on Excel's calendar (serialCalendar.ts). */
+/** "MD": the end's day minus the start's, plus the days of the month before the end's when that is
+ *  negative. Excel's own rule: it can be negative (31 January to 1 March is -2 in 1901). */
+const daysPastMonths = ({ start, end }: DatedifSpan): number => end.day - start.day + (end.day < start.day ? daysInMonthBefore(end) : 0);
+
+/** "YD": days from the start's month and day in the end's year (the year before, when that falls
+ *  after the end) to the end. */
+function daysIgnoringYears({ start, end, endDay }: DatedifSpan): number {
+  const sameYear = endDay - serialFromCivil(end.year, start.month, start.day);
+  return sameYear < 0 ? endDay - serialFromCivil(end.year - 1, start.month, start.day) : sameYear;
+}
+
+const UNIT_RULES: Readonly<Record<string, (span: DatedifSpan) => number>> = {
+  Y: (span) => Math.floor(completeMonths(span) / MONTHS_PER_YEAR),
+  M: completeMonths,
+  D: ({ startDay, endDay }) => endDay - startDay,
+  MD: daysPastMonths,
+  YM: (span) => ((completeMonths(span) % MONTHS_PER_YEAR) + MONTHS_PER_YEAR) % MONTHS_PER_YEAR,
+  YD: daysIgnoringYears,
+};
+
+/** Complete `unit`s between two dates, matched case-insensitively among Y / M / D / MD / YM / YD.
+ *  #NUM! for another unit, a date outside Excel's dates, or a start whose day is after the end's. */
 export function computeDatedif(startSerial: number, endSerial: number, unit: string): number | SpreadsheetError {
-  if (startSerial > endSerial) return NUM_ERROR;
-
-  const startDate = serialMoment(startSerial);
-  const endDate = serialMoment(endSerial);
-
-  const yearDiff = endDate.year - startDate.year;
-  const monthDiff = endDate.month - startDate.month;
-  const dayDiff = endDate.day - startDate.day;
-
-  switch (unit.toUpperCase()) {
-    case "Y": {
-      // Complete years: back off one if the end has not yet reached the
-      // start's month-and-day within its year.
-      const years = yearDiff;
-      return monthDiff < 0 || (monthDiff === 0 && dayDiff < 0) ? years - 1 : years;
-    }
-
-    case "M": {
-      // Complete months, backing off one when the day-of-month has not been reached.
-      const months = yearDiff * MONTHS_PER_YEAR + monthDiff;
-      return dayDiff < 0 ? months - 1 : months;
-    }
-
-    case "D":
-      return Math.floor(endSerial - startSerial);
-
-    case "MD": {
-      // Days left after the complete months "M" counts, anchored on start plus those months so
-      // start + M months + MD days == end. Whole days only: `end` may carry a time of day.
-      const completeMonths = yearDiff * MONTHS_PER_YEAR + monthDiff - (dayDiff < 0 ? 1 : 0);
-      return dayOfMoment(endDate) - monthsOnClamped(startDate, completeMonths);
-    }
-
-    case "YM": {
-      // Month difference, ignoring years — wraps into 0..11.
-      const ym = dayDiff < 0 ? monthDiff - 1 : monthDiff;
-      return ym < 0 ? ym + MONTHS_PER_YEAR : ym;
-    }
-
-    case "YD":
-      return daysIgnoringYears(startDate, endDate);
-
-    default:
-      return NUM_ERROR;
-  }
+  const rule = UNIT_RULES[unit.toUpperCase()];
+  if (rule === undefined || !isExcelDate(startSerial) || !isExcelDate(endSerial)) return NUM_ERROR;
+  const [startDay, endDay] = [Math.floor(startSerial), Math.floor(endSerial)];
+  if (startDay > endDay) return NUM_ERROR;
+  return rule({ startDay, endDay, start: civilFromSerial(startDay), end: civilFromSerial(endDay) });
 }
