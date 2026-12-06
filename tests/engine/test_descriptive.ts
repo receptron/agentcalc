@@ -44,7 +44,7 @@ describe("Microsoft's worked examples", () => {
     assert.deepEqual(valuesOf(["=QUARTILE.EXC(A1:A11,1)", "=QUARTILE.EXC(A1:A11,3)"], [[6, 7, 15, 36, 39, 40, 41, 42, 43, 47, 49]]), [15, 43]);
   });
 
-  it("RANK.AVG, MODE.SNGL and PROB, whose bounds may come in either order", () => {
+  it("RANK.AVG, MODE.SNGL and PROB, whose lower bound above the upper holds nothing", () => {
     assert.equal(valuesOf(["=RANK.AVG(94,A1:A7)"], [[89, 88, 92, 101, 94, 97, 95]])[0], 4);
     assert.equal(valuesOf(["=MODE.SNGL(A1:A6)"], [[5.6, 4, 4, 3, 2, 4]])[0], 4);
     assert.deepEqual(
@@ -55,7 +55,7 @@ describe("Microsoft's worked examples", () => {
           [0.2, 0.3, 0.1, 0.4],
         ],
       ),
-      [0.1, 0.8, 0.8],
+      [0.1, 0.8, 0],
     );
   });
 

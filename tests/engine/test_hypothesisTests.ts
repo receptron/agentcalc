@@ -112,7 +112,7 @@ describe("argument rules", () => {
     );
   });
 
-  it("CHISQ.TEST answers #NUM! for a negative expected count", () => {
+  it("CHISQ.TEST answers #NUM! for a negative statistic", () => {
     assert.deepEqual(
       valuesOf(
         ["=CHISQ.TEST(A1:A3,B1:B3)"],

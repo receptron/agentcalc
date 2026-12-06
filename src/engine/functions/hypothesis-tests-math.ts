@@ -76,19 +76,18 @@ export interface TableShape {
   columns: number;
 }
 
-/** CHISQ.TEST over the cells where both tables hold a number. An expected 0: #DIV/0!; a negative
- *  expected count, which makes a term of the statistic negative: #NUM!; no such cells: #DIV/0!; a
- *  single cell, which leaves no degrees of freedom: #N/A. */
+/** CHISQ.TEST over the cells where both tables hold a number. An expected 0: #DIV/0!; no such
+ *  cells: #DIV/0!; a single cell, which leaves no degrees of freedom: #N/A. A negative expected
+ *  count is summed like any other; only a statistic that comes out negative is #NUM!. */
 export function chiSquareTest(observed: number[], expected: number[], { rows, columns }: TableShape): Result {
   const degrees = rows > 1 && columns > 1 ? (rows - 1) * (columns - 1) : rows * columns - 1;
   if (degrees === 0) return NA_ERROR;
-  if (expected.some((value) => value < 0)) return NUM_ERROR;
   if (observed.length === 0 || expected.some((value) => value === 0)) return DIV_ZERO_ERROR;
   const statistic = observed.reduce((sum, value, index) => {
     const expectation = expected[index] ?? 0;
     return sum + (value - expectation) ** 2 / expectation;
   }, 0);
-  return Number.isFinite(statistic) ? chiSquareUpper(statistic, degrees) : NUM_ERROR;
+  return Number.isFinite(statistic) && statistic >= 0 ? chiSquareUpper(statistic, degrees) : NUM_ERROR;
 }
 
 // ---------------------------------------------------------------- analysis of variance

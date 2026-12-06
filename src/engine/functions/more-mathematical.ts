@@ -5,7 +5,10 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import type { CellValue } from "../types";
-import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { denseCells, type SparseCells } from "../sparseCells";
+import { firstErrorOf, keptPairs } from "../sparseProducts";
+import { isSoleReference } from "../spillCandidate";
 import { overNumbers, overWholeNumbers } from "./statistical";
 import { numericPairs, type NumericPairs } from "./analysis-math";
 import { allRead, numberArg } from "./table-args";
@@ -91,14 +94,24 @@ const arrayValues = (args: string[], context: FunctionContext, index: number): C
   return (context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]]).flat();
 };
 
-/** Two arrays paired by position: the first error in either is the answer, else the numeric pairs. */
+/** An array argument as its kept places: a range reaching past the sheet read sparsely, else every
+ *  value at its own place. */
+const arrayCells = (args: string[], context: FunctionContext, index: number): SparseCells => {
+  const arg = requiredArg(context, args, index);
+  const sparse = isSoleReference(arg) ? context.getSparseRangeValues?.(arg) : null;
+  return sparse ?? denseCells(arrayValues(args, context, index));
+};
+
+/** Two arrays paired by position: the first error in either is the answer, then arrays of different
+ *  sizes are #N/A, else the numeric pairs. A place the first array does not keep is blank, no pair. */
 const pairedArrays =
   (rule: (pairs: NumericPairs) => number): FunctionHandler =>
   (args, context) => {
-    const [first, second] = [arrayValues(args, context, 0), arrayValues(args, context, 1)];
-    const firstError = [...first, ...second].find(isSpreadsheetErrorValue);
+    const [first, second] = [arrayCells(args, context, 0), arrayCells(args, context, 1)];
+    const firstError = firstErrorOf([first, second]);
     if (firstError !== undefined) return firstError;
-    const pairs = numericPairs(first, second);
+    if (first.size !== second.size) return NA_ERROR;
+    const pairs = numericPairs(...keptPairs(first, second));
     return "ys" in pairs ? finiteAnswer(rule(pairs)) : pairs;
   };
 

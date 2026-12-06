@@ -313,8 +313,8 @@ describe("argument rules", () => {
     assert.deepEqual(refused, ["#NUM!", "#NUM!", "#NUM!", "#NUM!"]);
   });
 
-  it("refuses a probability outside (0, 1), and T.INV.2T(1) is 0", () => {
-    assert.deepEqual(valuesOf(["=T.INV(0,5)", "=T.INV(1,5)", "=T.INV.2T(0,5)", "=T.INV.2T(1.5,5)", "=T.INV.2T(1,5)", "=NORM.INV(0,0,1)", "=NORM.S.INV(1)"]), [
+  it("refuses a probability outside (0, 1), T.INV.2T's outside (0, 2), and T.INV.2T(1) is 0", () => {
+    assert.deepEqual(valuesOf(["=T.INV(0,5)", "=T.INV(1,5)", "=T.INV.2T(0,5)", "=T.INV.2T(2,5)", "=T.INV.2T(1,5)", "=NORM.INV(0,0,1)", "=NORM.S.INV(1)"]), [
       "#NUM!",
       "#NUM!",
       "#NUM!",

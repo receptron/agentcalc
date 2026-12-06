@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { binomialTerm, binomialTermOfSides, deviance, poissonTerm } from "../../src/engine/functions/binomialTerm.ts";
-import { hypergeometricPmf, negativeBinomialPmf } from "../../src/engine/functions/distribution-families-math.ts";
+import { binomialQuantile, hypergeometricPmf, negativeBinomialPmf } from "../../src/engine/functions/distribution-families-math.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -45,7 +45,7 @@ describe("exact references", () => {
     assertClose(hypergeometricPmf(3384, { sampleSize: 6207, successes: 5852, population: 10372 }), 1.8214688905638075e-7, "H(3384; …)");
     assertClose(hypergeometricPmf(50000, { sampleSize: 100000, successes: 100000, population: 200000 }), 0.0035682348513997606, "H(5e4; …)");
     // The two numerator terms are near 1e-165 each, so their product alone would underflow.
-    assert.ok(Number(formulaValue("=HYPGEOM.DIST(2500000950000000,5000000000000000,5000000000000000,10000000000000000,FALSE)")) > 0);
+    assert.ok(hypergeometricPmf(2500000950000000, { sampleSize: 5e15, successes: 5e15, population: 1e16 }) > 0);
     assertClose(poissonTerm(0, 2), 0.1353352832366127, "P(0; 2)");
     assertClose(poissonTerm(2, 5), 0.08422433748856833, "P(2; 5)");
     assertClose(poissonTerm(5763, 6731), 8.476307918608236e-35, "P(5763; 6731)");
@@ -85,8 +85,8 @@ describe("a trial count past what ln Γ can hold", () => {
 
   it("keeps a failure count lost in the rounding of the total", () => {
     // 1E308 + 1 rounds to 1E308, so the total alone would read as no failures.
-    assert.equal(formulaValue("=NEGBINOM.DIST(1,1E308,1,FALSE)"), 0);
-    assert.equal(formulaValue("=NEGBINOM.DIST(0,1E308,1,FALSE)"), 1);
+    assert.equal(negativeBinomialPmf(1, 1e308, 1), 0);
+    assert.equal(negativeBinomialPmf(0, 1e308, 1), 1);
     // s pˢ q with λ = s q: λ e^(−λ) to first order in q.
     const lambda = 1e17 * (1 - 0.9999999999999999);
     assertClose(Number(formulaValue("=NEGBINOM.DIST(1,1E17,0.9999999999999999,FALSE)")), lambda * Math.exp(-lambda), "1 failure beside 1e17", 1e-9);
@@ -96,8 +96,8 @@ describe("a trial count past what ln Γ can hold", () => {
     // The search ends, at the median n/2, though a double there no longer holds every integer.
     assertClose(Number(formulaValue("=BINOM.INV(1E308,0.5,0.5)")), 5e307, "median of 1e308 trials");
     assert.equal(typeof formulaValue("=BINOM.INV(1E17,0.5,0.5)"), "number");
-    assert.equal(formulaValue("=BINOM.INV(1E308,1,0.5)"), 1e308);
-    assert.equal(formulaValue("=BINOM.INV(1E308,0,0.5)"), 0);
+    assert.equal(binomialQuantile(1e308, 1, 0.5), 1e308);
+    assert.equal(binomialQuantile(1e308, 0, 0.5), 0);
   });
 });
 

@@ -1,0 +1,579 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/*/golden (Mac Excel 365 in each recorded locale, Windows Excel 365 ja-JP), and tests/oracle/external/ironcalc/golden (the values Excel saved in IronCalc's xlsx test workbooks). Every recorded distribution case the engine answered otherwise before and now matches: BINOM.INV and NEGBINOM.DIST refusing a probability of 0 or 1, HYPGEOM.DIST past the sample or at the int32 limit, POISSON.DIST refusing a negative count before truncating it, GAMMA.DIST and WEIBULL.DIST densities at 0, overflowing scaled arguments, BETA.INV at p = 1, T.INV.2T past 1, T.DIST's density with 0 degrees of freedom, CHISQ.TEST with negative expected counts, and PROB's bounds. A case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "prob_lower_above_upper",
+      "file": "hypothesis",
+      "formula": "=PROB(A1:A4, B1:B4, 3, 2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "A4": 4,
+        "B1": 0.1,
+        "B2": 0.2,
+        "B3": 0.3,
+        "B4": 0.4
+      },
+      "expect": 0
+    },
+    {
+      "id": "chisq_test_negative_values_allowed",
+      "file": "hypothesis",
+      "formula": "=CHISQ.TEST({-1,-2},{3,-4})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.03737298834065147
+    },
+    {
+      "id": "weibull_pdf_exponential",
+      "file": "distributions_ext",
+      "formula": "=WEIBULL.DIST(0, 1, 1, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "hypgeom_k_exceeds_sample_is_num",
+      "file": "distributions_ext",
+      "formula": "=HYPGEOM.DIST(5, 4, 8, 20, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "beta_inv_p_one_is_num",
+      "file": "distributions_ext",
+      "formula": "=BETA.INV(1, 2, 3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "hypgeom_population_count_at_int32_limit_is_num",
+      "file": "distributions_ext",
+      "formula": "=HYPGEOM.DIST(5, 10, 50, 2147483647, TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "hypgeom_population_count_pmf_at_int32_limit_is_num",
+      "file": "distributions_ext",
+      "formula": "=HYPGEOM.DIST(5, 10, 50, 2147483647, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "hypgeom_sample_count_below_int32_limit",
+      "file": "distributions_ext",
+      "formula": "=HYPGEOM.DIST(2147483646, 10, 50, 100, TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "gamma_dist_pdf_zero_alpha_one",
+      "file": "distributions_ext",
+      "formula": "=GAMMA.DIST(0,1,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "gammadist_pdf_zero_alpha_one",
+      "file": "distributions_ext",
+      "formula": "=GAMMADIST(0,1,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binom_inv_probability_zero_is_num",
+      "file": "distributions_ext",
+      "formula": "=BINOM.INV(10,0,0.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binom_inv_probability_one_is_num",
+      "file": "distributions_ext",
+      "formula": "=BINOM.INV(10,1,0.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binom_inv_probability_omitted_is_num",
+      "file": "distributions_ext",
+      "formula": "=BINOM.INV(10,,0.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "gammadist_zero_a1",
+      "file": "distributions_ext",
+      "formula": "=GAMMA.DIST(0,1,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "overflow_range_02",
+      "file": "distributions_ext",
+      "formula": "=WEIBULL.DIST(VALUE(\"1e+155\"),2,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "overflow_range_03",
+      "file": "distributions_ext",
+      "formula": "=WEIBULL.DIST(VALUE(\"1e+155\"),2,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "overflow_range_04",
+      "file": "distributions_ext",
+      "formula": "=WEIBULL.DIST(VALUE(\"1e+300\"),1.6,0.002,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "overflow_range_08",
+      "file": "distributions_ext",
+      "formula": "=EXPON.DIST(VALUE(\"1e+300\"),VALUE(\"1e+300\"),TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "overflow_range_09",
+      "file": "distributions_ext",
+      "formula": "=GAMMA.DIST(VALUE(\"1e+300\"),1,VALUE(\"1e-300\"),TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "O2",
+      "file": "calc_tests__STATISTICAL__PROB__Sheet1",
+      "formula": "=PROB(L2:L3,M2:M3,N2)",
+      "cell": "O2",
+      "setup": {
+        "N2": 1,
+        "M3": "ho",
+        "M2": "hi",
+        "L3": "ho",
+        "L2": "Hi"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "J12",
+      "file": "calc_tests__STATISTICAL__PROB__Sheet1",
+      "formula": "=PROB($A$2:$A$7,$B$2:$B$7,H12,I12)",
+      "cell": "J12",
+      "setup": {
+        "I12": 2,
+        "H12": 3,
+        "B6": 0.5,
+        "B5": 0.07,
+        "B4": 0.05,
+        "B3": 0.111,
+        "B2": 0.2,
+        "A7": 6,
+        "A6": 5,
+        "A5": 4,
+        "A4": 3,
+        "A3": 2,
+        "A2": 1,
+        "B7": "=1-SUM(B2:B6)"
+      },
+      "expect": 0
+    },
+    {
+      "id": "hypgeomdist_boundary_zero",
+      "file": "stats_compat",
+      "formula": "=HYPGEOMDIST(6, 5, 10, 20)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "tinv_p_out_of_range_is_num",
+      "file": "stats_compat",
+      "formula": "=TINV(1.5, 5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.7266868438004216
+    },
+    {
+      "id": "gammadist_first_arg_array_lifted",
+      "file": "edge_args_batch2",
+      "formula": "=INDEX(GAMMADIST({0,0},1,1,FALSE),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "gammadist_first_arg_numeric_text",
+      "file": "edge_args_batch2",
+      "formula": "=GAMMADIST(\"0\",1,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "gammadist_first_arg_blank_cell",
+      "file": "edge_args_batch2",
+      "formula": "=GAMMADIST(B2,1,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binom_inv_arg2_blank_cell",
+      "file": "argument_shapes_batch3",
+      "formula": "=BINOM.INV(100,B2,0.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binom_inv_arg3_blank_cell",
+      "file": "argument_shapes_batch3",
+      "formula": "=BINOM.INV(100,0.5,B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "beta_inv_first_arg_bool",
+      "file": "edge_args_batch4",
+      "formula": "=BETA.INV(TRUE, 2, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D26",
+      "file": "calc_tests__STATISTICAL__POISSON__POISSON.DIST",
+      "formula": "=POISSON.DIST(A26,B26,C26)",
+      "cell": "D26",
+      "setup": {
+        "C26": true,
+        "B26": 5,
+        "A26": -1e-6
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binom_inv_alpha_zero",
+      "file": "distributions",
+      "formula": "=BINOM.INV(10, 0.3, 0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "negbinom_dist_prob_zero_is_num",
+      "file": "distributions",
+      "formula": "=NEGBINOM.DIST(10, 5, 0, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binom_inv_alpha_one_boundary",
+      "file": "distributions",
+      "formula": "=BINOM.INV(10, 0.3, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "critbinom_alpha_zero",
+      "file": "distributions",
+      "formula": "=CRITBINOM(10, 0.3, 0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "negbinom_dist_prob_one_pmf",
+      "file": "distributions",
+      "formula": "=NEGBINOM.DIST(0, 5, 1, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "negbinomdist_prob_zero_is_num",
+      "file": "distributions",
+      "formula": "=NEGBINOMDIST(10, 5, 0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binominv_p0",
+      "file": "distributions",
+      "formula": "=BINOM.INV(10,0,0.8)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binominv_p1",
+      "file": "distributions",
+      "formula": "=BINOM.INV(10,1,0.8)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binominv_p_blank",
+      "file": "distributions",
+      "formula": "=BINOM.INV(10,A1,0.8)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "binominv_p_omit",
+      "file": "distributions",
+      "formula": "=BINOM.INV(10,,0.8)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "betainv_first_arg_bool",
+      "file": "edge_args_batch1",
+      "formula": "=BETAINV(TRUE, 2, 3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "t_inv_2t_p_above_one_is_num",
+      "file": "t_dist",
+      "formula": "=T.INV.2T(1.5, 10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.6998120613124317
+    },
+    {
+      "id": "t_dist_pdf_df_zero_is_div0",
+      "file": "t_dist",
+      "formula": "=T.DIST(1,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "t_dist_all_omitted_is_div0",
+      "file": "t_dist",
+      "formula": "=T.DIST(,,)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "t_inv_2t_just_above_one",
+      "file": "t_dist",
+      "formula": "=T.INV.2T(1.0000001,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.284989018215513e-7
+    },
+    {
+      "id": "t_inv_2t_above_one",
+      "file": "t_dist",
+      "formula": "=T.INV.2T(1.5,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.6998120613124317
+    },
+    {
+      "id": "tdist_blank",
+      "file": "t_dist",
+      "formula": "=T.DIST(A1,B1,C1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "H8",
+      "file": "calc_tests__STATISTICAL__BETADIST_BETAINV__Sheet1",
+      "formula": "=BETA.INV(G8,B8,C8,E8,F8)",
+      "cell": "H8",
+      "setup": {
+        "F8": 1.2,
+        "E8": 0.234,
+        "C8": 2.5,
+        "B8": 2,
+        "D8": true,
+        "A8": 1.2,
+        "G8": "=BETA.DIST(A8,B8,C8,D8,E8,F8)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "H69",
+      "file": "calc_tests__STATISTICAL__BETADIST_BETAINV__Sheet1",
+      "formula": "=BETA.INV(A69,B69,C69,E69,F69)",
+      "cell": "H69",
+      "setup": {
+        "F69": 1,
+        "E69": 0,
+        "C69": 2,
+        "B69": 1,
+        "A69": 1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D3",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.INV",
+      "formula": "=BINOM.INV(A3,B3,C3)",
+      "cell": "D3",
+      "setup": {
+        "C3": 0,
+        "B3": 0.7,
+        "A3": 10
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D4",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.INV",
+      "formula": "=BINOM.INV(A4,B4,C4)",
+      "cell": "D4",
+      "setup": {
+        "C4": 1,
+        "B4": 0.7,
+        "A4": 10
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D9",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.INV",
+      "formula": "=BINOM.INV(A9,B9,C9)",
+      "cell": "D9",
+      "setup": {
+        "B9": 0.5,
+        "A9": 10
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D25",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.INV",
+      "formula": "=BINOM.INV(A25,B25,C25)",
+      "cell": "D25",
+      "setup": {
+        "C25": 0.8,
+        "B25": 1,
+        "A25": 10
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D44",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.INV",
+      "formula": "=BINOM.INV(A44,B44,C44)",
+      "cell": "D44",
+      "setup": {
+        "C44": 0.8,
+        "B44": true,
+        "A44": 10
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D45",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.INV",
+      "formula": "=BINOM.INV(A45,B45,C45)",
+      "cell": "D45",
+      "setup": {
+        "C45": true,
+        "B45": 0.5,
+        "A45": 10
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E32",
+      "file": "calc_tests__STATISTICAL__BINOM__NEGBINOM.DIST",
+      "formula": "=NEGBINOM.DIST(A32,B32,C32,D32)",
+      "cell": "E32",
+      "setup": {
+        "D32": true,
+        "C32": 0,
+        "B32": 10,
+        "A32": 2
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E33",
+      "file": "calc_tests__STATISTICAL__BINOM__NEGBINOM.DIST",
+      "formula": "=NEGBINOM.DIST(A33,B33,C33,D33)",
+      "cell": "E33",
+      "setup": {
+        "D33": true,
+        "C33": 1,
+        "B33": 10,
+        "A33": 2
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E48",
+      "file": "calc_tests__STATISTICAL__BINOM__NEGBINOM.DIST",
+      "formula": "=NEGBINOM.DIST(A48,B48,C48,D48)",
+      "cell": "E48",
+      "setup": {
+        "D48": true,
+        "B48": 10,
+        "A48": 2
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E52",
+      "file": "calc_tests__STATISTICAL__BINOM__NEGBINOM.DIST",
+      "formula": "=NEGBINOM.DIST(A52,B52,C52,D52)",
+      "cell": "E52",
+      "setup": {
+        "D52": true,
+        "B52": 10,
+        "A52": 2
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E73",
+      "file": "calc_tests__STATISTICAL__BINOM__NEGBINOM.DIST",
+      "formula": "=NEGBINOM.DIST(A73,B73,C73,D73)",
+      "cell": "E73",
+      "setup": {
+        "D73": true,
+        "C73": false,
+        "B73": 8,
+        "A73": 1
+      },
+      "expect": "#NUM!"
+    }
+  ]
+}

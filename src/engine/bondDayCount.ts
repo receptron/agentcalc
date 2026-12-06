@@ -6,6 +6,7 @@
  * last, and stay on a month's last day when maturity is one.
  */
 
+import { actualCouponDayNumber, reportedCouponDate } from "./couponCalendar";
 import { daysFromCivil, daysInMonth, serialFromCivil } from "./serialCalendar";
 import { dayOf, isLastOfFebruary, isLastOfMonth, isLeapYear, thirtyDayCount, type Day } from "./dayCount";
 
@@ -116,8 +117,13 @@ export function couponDays(period: CouponPeriod, frequency: number, basis: numbe
   return (basis === ACTUAL_365 ? DAYS_PER_YEAR_365 : DAYS_PER_YEAR_360) / frequency;
 }
 
-/** COUPDAYBS: the days from the coupon period's start to settlement. */
-export const daysBeforeSettlement = (period: CouponPeriod, settlement: number, basis: number): number => daysBetween(period.previous, settlement, basis);
+/** COUPDAYS's answer: the period's days, a start before Excel's calendar counted by its actual/actual day number. */
+export const couponDaysAnswer = (period: CouponPeriod, frequency: number, basis: number): number =>
+  couponDays({ ...period, previous: actualCouponDayNumber(period.previous) }, frequency, basis);
+
+/** COUPDAYBS: the days from the coupon period's start, as COUPPCD reports it, to settlement. */
+export const daysBeforeSettlement = (period: CouponPeriod, settlement: number, basis: number): number =>
+  daysBetween(reportedCouponDate(period.previous), settlement, basis);
 
 /** COUPDAYSNC: the days from settlement to the next coupon date. On US 30/360 it is the period's
  *  own 30/360 length less the days before settlement. */
