@@ -77,6 +77,14 @@ const numbersHandler =
     return rule(values.filter((value): value is number => typeof value === "number"));
   };
 
+/** DELTA reads its second argument first: `DELTA(1/0,"x")` is the text's #VALUE!, `DELTA("x",1/0)` #DIV/0!. */
+const deltaHandler: FunctionHandler = (args, context) => {
+  const second = strictNumber(args[1] ?? "", context);
+  if (isSpreadsheetErrorValue(second)) return second;
+  const first = strictNumber(args[0] ?? "", context);
+  return isSpreadsheetErrorValue(first) ? first : delta(first, second);
+};
+
 /** A BIT function of two numbers, read as Excel's built-in functions read them (a logical is 1 or 0). */
 const bitsHandler = (rule: (first: number, second: number) => Read<number>): FunctionHandler =>
   numbersHandler(2, ([first = 0, second = 0]) => rule(first, second), ordinaryNumber);
@@ -187,7 +195,7 @@ const OTHER_DEFINITIONS: FunctionDefinition[] = [
   },
   {
     name: "DELTA",
-    handler: numbersHandler(2, ([first = 0, second = 0]) => delta(first, second)),
+    handler: deltaHandler,
     minArgs: 1,
     maxArgs: 2,
     description: "Returns 1 when two numbers are equal, else 0",

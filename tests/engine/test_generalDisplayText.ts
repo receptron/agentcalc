@@ -1,7 +1,9 @@
 // TEXT(x,"General") writes the General display form: decimal in at most 11 characters while that
 // is as near as 6-digit scientific form, scientific otherwise (#577). Excel's answers are the
 // recorded ones in IronCalc's test workbook (github.com/ironcalc/IronCalc,
-// xlsx/tests/calc_tests/TEXT/TEXT.xlsx, sheet NUMBERS, column H). Rerun with GENERAL_DISPLAY_SEED=<seed>.
+// xlsx/tests/calc_tests/TEXT/TEXT.xlsx, sheet NUMBERS, column H), and Mac Excel 365 en-US's in
+// formulon's oracle (value_date_text_locale: general_exponent_98/99/minus_99). Rerun with
+// GENERAL_DISPLAY_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -29,6 +31,13 @@ const RECORDED: readonly [number, string][] = [
   [-1000000000, "-1000000000"],
 ];
 
+// From an exponent of 99 in size, scientific form keeps five digits.
+const RECORDED_PAST_E99: readonly [string, string][] = [
+  ['=TEXT(1.23456789012345E+99,"General")', "1.2346E+99"],
+  ['=TEXT(-1.23456789012345E-99,"General")', "-1.2346E-99"],
+  ['=TEXT(1.23456789012345E+98,"General")', "1.23457E+98"],
+];
+
 describe("generalDisplayText", () => {
   it("answers as Excel recorded", () => RECORDED.forEach(([number, text]) => assert.equal(generalDisplayText(number), text, String(number))));
 
@@ -47,6 +56,8 @@ describe("generalDisplayText", () => {
 });
 
 describe("TEXT's General section", () => {
+  it("answers as Excel recorded past E±99", () => RECORDED_PAST_E99.forEach(([formula, text]) => assert.equal(formulaValue(formula), text, formula)));
+
   it("writes the display form, while & keeps 15 digits", () => {
     assert.equal(formulaValue('=TEXT(1/3,"General")'), "0.333333333");
     assert.equal(formulaValue('=TEXT(-1/3,"General;(General)")'), "(0.333333333)");
@@ -59,25 +70,38 @@ describe("TEXT's General section", () => {
 
 const DISPLAY_WIDTH = 11;
 const SCIENTIFIC_DIGITS = 6;
-const LARGEST_EXPONENT = 300;
+const SHORT_EXPONENT_FROM = 99;
+const LARGEST_EXPONENT = 308;
 const SAMPLES = 3000;
-// Half a unit in the 6th significant digit, with room for the rounding of the comparison itself.
+const NEAR_THRESHOLD = [98, 99, 100] as const;
+// Half a unit in the last kept digit, with room for the rounding of the comparison itself.
 const ROUNDING_ROOM = 1 + 1e-9;
-const halfUnitOfSixthDigit = (number: number): number => 0.5 * 10 ** (Math.floor(Math.log10(number)) - (SCIENTIFIC_DIGITS - 1)) * ROUNDING_ROOM;
 const baseSeed = Number(process.env.GENERAL_DISPLAY_SEED ?? Date.now() % 1_000_000);
 
+const decimalExponent = (number: number): number => Number(number.toExponential(SCIENTIFIC_DIGITS * 2).split("e")[1]);
+/** The significant digits General may keep for `number`: one fewer from an exponent of 99 in size. */
+const keptDigits = (number: number): number => (Math.abs(decimalExponent(number)) >= SHORT_EXPONENT_FROM ? SCIENTIFIC_DIGITS - 1 : SCIENTIFIC_DIGITS);
+const halfUnitOfLastDigit = (number: number): number => 0.5 * 10 ** (decimalExponent(number) - (keptDigits(number) - 1)) * ROUNDING_ROOM;
+
+/** A positive normal number: a random mantissa at any exponent, or one at an exponent beside E±99. */
+function generatedNumber(random: () => number): number {
+  const nearThreshold = random() < 0.5;
+  const size = nearThreshold ? (NEAR_THRESHOLD[Math.floor(random() * NEAR_THRESHOLD.length)] ?? SHORT_EXPONENT_FROM) : Math.floor(random() * LARGEST_EXPONENT);
+  const exponent = random() < 0.5 ? -size : size;
+  return (1 + random() * 9) * 10 ** exponent;
+}
+
 describe(`generated numbers (seed ${baseSeed})`, () => {
-  it("fit the width in decimal form, keep 6 digits in scientific form, lie within half a unit of the 6th significant digit, and mirror their sign", () => {
+  it("fit the width in decimal form, keep 6 digits in scientific form (5 from E±99), lie within half a unit of the last kept digit, and mirror their sign", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: SAMPLES }).forEach(() => {
-      const exponent = Math.floor(random() * 2 * LARGEST_EXPONENT) - LARGEST_EXPONENT;
-      const number = (random() + Number.EPSILON) * 10 ** exponent;
+      const number = generatedNumber(random);
       const text = generalDisplayText(number);
       const context = `seed ${baseSeed}: ${number} as ${text}`;
       const [mantissa = "", writtenExponent] = text.split("E");
       if (writtenExponent === undefined) assert.ok(text.length <= DISPLAY_WIDTH, context);
-      else assert.ok(mantissa.replace(".", "").length <= SCIENTIFIC_DIGITS, context);
-      assert.ok(Math.abs(Number(text) - number) <= halfUnitOfSixthDigit(number), context);
+      else assert.ok(mantissa.replace(".", "").length <= keptDigits(number), context);
+      assert.ok(Math.abs(Number(text) - number) <= halfUnitOfLastDigit(number), context);
       assert.equal(generalDisplayText(-number), `-${text}`, context);
     });
   });

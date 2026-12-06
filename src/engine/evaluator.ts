@@ -24,7 +24,8 @@ import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, answersArray } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
-import { arrayOperands, type ArrayOperand } from "./arrayExpression";
+import { argumentArrayOperands, arrayOperands, type ArrayOperand } from "./arrayExpression";
+import { matchCallOverArray } from "./arrayMatchType";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { dayFirst, numberFromText } from "./numericCoercion";
 import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
@@ -45,6 +46,7 @@ import { isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, ty
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
+import { failureAsValue } from "./argumentFailure";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { spreadUnionArguments } from "./unionArguments";
@@ -54,7 +56,7 @@ import { alikeReferenceOf } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
-import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -155,12 +157,7 @@ function loneReference(operand: string): string | null {
 
 /** What `text` evaluates to, a table included, a failed calculation as its error value. */
 function formulaCaught(text: string, context: EvaluatorContext): FormulaValue {
-  try {
-    return context.evaluateFormula(text);
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
+  return failureAsValue(context.evaluateFormula)(text);
 }
 
 /** The value of `text`, a failed calculation as its error value. */
@@ -291,6 +288,16 @@ function referencedOperands(formula: string, operands: ArrayOperand[], context: 
     const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
     return reference === null ? text : text.slice(0, start) + reference + text.slice(end);
   }, formula);
+}
+
+/** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
+function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
+  return matchCallOverArray({
+    name: funcName,
+    args: parseFunctionArgs(argsStr),
+    liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
+    evaluate: failureAsValue(context.evaluateFormula),
+  });
 }
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
@@ -466,6 +473,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       const lifted = liftedOperands(normalizedFuncName, formula);
       const referenced = referencedOperands(formula, lifted, context);
       if (referenced !== formula) return evaluateFormula(referenced, context);
+      const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
+      if (matchOverArray !== null) return evaluateFormula(matchOverArray, context);
       const liftedValue = lifted.length > 0 ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName)) : null;
       if (liftedValue !== null) return liftedValue;
 
@@ -490,6 +499,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       );
       if (rangeError !== undefined) throw propagatedError(rangeError);
       const readAhead: ReadAhead = new Map();
+      const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
       if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) return VALUE_ERROR;
 
       // Execute function with context. Only a function that says it may answer a table answers one.
@@ -503,9 +513,10 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           getFilledRangeValues: context.getFilledRangeValues,
           getSparseRangeValues: context.getSparseRangeValues,
           countFilledCells: context.countFilledCells,
-          evaluateFormula: readAheadFirst(readAhead, context.evaluateFormula),
-          evaluateValue: context.evaluateValue,
-          evaluateTable: context.evaluateTable,
+          evaluateFormula: readAheadFirst(readAhead, failureAsValue(context.evaluateFormula, failsWhole)),
+          evaluateValue: context.evaluateValue && failureAsValue(context.evaluateValue, failsWhole),
+          evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
+          evaluateOrFail: readAheadFirst(readAhead, context.evaluateFormula),
           getRangeGrid: context.getRangeGrid,
           valueOnlyRange: context.valueOnlyRange,
           isCellEmpty: context.isCellEmpty,

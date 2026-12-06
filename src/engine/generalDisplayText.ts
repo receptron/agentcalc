@@ -7,14 +7,22 @@
 const DISPLAY_WIDTH = 11;
 // In scientific form it keeps at most 6 significant digits: 1.23457E+11.
 const SCIENTIFIC_DIGITS = 6;
+// From an exponent of 99 in size, Excel leaves room for a three-digit exponent and keeps one digit
+// fewer, at E-99 too: 1.2346E+99. Its coercion drops a digit at the same point (generalNumberText.ts).
+const SHORT_EXPONENT_FROM = 99;
 const EXPONENT_DIGITS = 2;
 const TRAILING_FRACTION_ZEROS = /\.?0+$/;
 
 const withoutTrailingZeros = (text: string): string => (text.includes(".") ? text.replace(TRAILING_FRACTION_ZEROS, "") : text);
 
-/** `magnitude` (finite, above 0) in scientific form: `1.23457E+11`, `2.5E-09`. */
+/** The significant digits General keeps for `magnitude` (finite, above 0) in scientific form. Rounding
+ *  across E±99 lands on a power of ten, written alike with either count. */
+const scientificDigits = (magnitude: number): number =>
+  Math.abs(Math.floor(Math.log10(magnitude))) >= SHORT_EXPONENT_FROM ? SCIENTIFIC_DIGITS - 1 : SCIENTIFIC_DIGITS;
+
+/** `magnitude` (finite, above 0) in scientific form: `1.23457E+11`, `2.5E-09`, `1.2346E+99`. */
 function scientificText(magnitude: number): string {
-  const [mantissa = "0", exponentText = "0"] = magnitude.toExponential(SCIENTIFIC_DIGITS - 1).split("e");
+  const [mantissa = "0", exponentText = "0"] = magnitude.toExponential(scientificDigits(magnitude) - 1).split("e");
   const exponent = Number(exponentText);
   const sign = exponent < 0 ? "-" : "+";
   return `${withoutTrailingZeros(mantissa)}E${sign}${String(Math.abs(exponent)).padStart(EXPONENT_DIGITS, "0")}`;
