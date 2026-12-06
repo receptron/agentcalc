@@ -15,7 +15,7 @@ import {
   answersTable,
   tooFewArgumentsError,
 } from "./registry";
-import { FUNCTION_NAME_SOURCE } from "./functionName";
+import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
@@ -487,6 +487,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       continue;
     }
     const [, funcName] = expr.substring(searchIndex).match(CALL_START) ?? [];
+    const nameStart = funcName === undefined ? searchIndex : nameStartBefore(expr, searchIndex);
+    if (nameStart < searchIndex) throw undefinedNameError(expr.slice(nameStart, searchIndex + (funcName ?? "").length));
     if (funcName === undefined || !isCallableName(funcName)) {
       // No more functions found, move to next character
       searchIndex++;
