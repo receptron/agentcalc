@@ -9,6 +9,7 @@ import { isSoleRangeReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { caughtValue } from "./information";
+import { namesOneBlankCell } from "../blankReferenceArgument";
 import { arrayText, encodedUrl, valueText, valueTextFormat, type ValueTextFormat } from "./value-text-math";
 
 const CATEGORY = "Text";
@@ -32,14 +33,20 @@ function formatOf(arg: string | undefined, context: FunctionContext): ValueTextF
   return isSpreadsheetErrorValue(code) ? code : (valueTextFormat(code) ?? VALUE_ERROR);
 }
 
+// A blank cell is nothing to write, in either format (`VALUETOTEXT(B2,1)` is "" where `VALUETOTEXT("",1)` is `""`).
 const valueToTextHandler: FunctionHandler = (args, context) => {
   const format = formatOf(args[1], context);
-  return isSpreadsheetErrorValue(format) ? format : valueText(oneValue(requiredArg(context, args, 0), context), format);
+  if (isSpreadsheetErrorValue(format)) return format;
+  const arg = requiredArg(context, args, 0);
+  return namesOneBlankCell(arg, context.isBlankReference) ? "" : valueText(oneValue(arg, context), format);
 };
 
+// Excel answers #VALUE! for one blank cell, though `ARRAYTOTEXT("")` is "".
 const arrayToTextHandler: FunctionHandler = (args, context) => {
   const format = formatOf(args[1], context);
-  return isSpreadsheetErrorValue(format) ? format : arrayText(tableOf(requiredArg(context, args, 0), context), format);
+  if (isSpreadsheetErrorValue(format)) return format;
+  const arg = requiredArg(context, args, 0);
+  return namesOneBlankCell(arg, context.isBlankReference) ? VALUE_ERROR : arrayText(tableOf(arg, context), format);
 };
 
 const encodeUrlHandler: FunctionHandler = (args, context) => {
