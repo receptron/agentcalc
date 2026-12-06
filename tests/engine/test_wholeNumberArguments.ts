@@ -70,6 +70,13 @@ describe("a whole-number argument", () => {
     ]);
   });
 
+  it("picks a reference's cell by a snapped row, where INDEX ends a range", () => {
+    const rows = [[10], [20], [30]];
+    assert.equal(valueBelow(rows, "=SUM(A1:INDEX(A1:A3,1.9999999))"), 30);
+    assert.equal(valueBelow(rows, "=ROWS(A1:INDEX(A1:A3,2.9999999))"), 3);
+    assert.equal(valueBelow(rows, "=ROWS(A1:INDEX(A1:A3,2.5))"), 2);
+  });
+
   it("names a database field", () => {
     const rows = [
       ["a", "b", "c", "", "a"],
