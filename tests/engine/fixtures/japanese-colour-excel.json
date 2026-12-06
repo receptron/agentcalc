@@ -1,5 +1,5 @@
 {
-  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/<locale>/golden (Mac and Windows Excel 365, ja-JP). Every recorded case whose format code holds a Japanese colour name; Mac and Windows record each alike, so each is kept once, under Mac.",
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/<locale>/golden (Mac and Windows Excel 365, ja-JP). Every recorded case whose format code holds a Japanese colour name, written out or joined into the code; Mac and Windows record each alike, so each is kept once, under Mac.",
   "cases": [
     {
       "id": "text_color_localized_name_discarded",
@@ -54,6 +54,33 @@
       "cell": "Z1",
       "setup": {},
       "expect": "5"
+    },
+    {
+      "id": "text_colors_ja_jp",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(-5,\"0;[\"&{\"黒\",\"青\",\"水\",\"緑\",\"紫\",\"赤\",\"白\",\"黄\"}&\"]0\"),\"x\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "5|5|5|5|5|5|5|5"
+    },
+    {
+      "id": "text_colors_zh_cn",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(-5,\"0;[\"&{\"黑色\",\"蓝色\",\"蓝绿色\",\"绿色\",\"洋红\",\"红色\",\"白色\",\"黄色\"}&\"]0\"),\"x\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "x|x|x|x|x|x|5|5"
+    },
+    {
+      "id": "text_colors_zh_tw",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(-5,\"0;[\"&{\"黑色\",\"藍色\",\"青色\",\"綠色\",\"洋紅\",\"紅色\",\"白色\",\"黃色\"}&\"]0\"),\"x\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "x|x|5|x|x|x|5|x"
     }
   ]
 }
