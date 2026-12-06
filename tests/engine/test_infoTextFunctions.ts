@@ -167,7 +167,7 @@ describe("VALUETOTEXT and ARRAYTOTEXT", () => {
       ['=ARRAYTOTEXT({1,"x";TRUE,2.5})', "1, x, TRUE, 2.5"],
       ["=ARRAYTOTEXT(5,1)", "{5}"],
     ]);
-    assert.equal(valueBelow([[1, ""]], "=ARRAYTOTEXT(A1:B1,1)"), '{1,""}');
+    assert.equal(valueBelow([[1, ""]], "=ARRAYTOTEXT(A1:B1,1)"), "{1,}");
     // Excel's recorded VALUETOTEXT(B2,1) of a blank B2 is empty text, not `""`.
     assert.equal(valueBelow([[""]], "=VALUETOTEXT(A1,1)"), "");
   });

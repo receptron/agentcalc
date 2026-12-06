@@ -22,14 +22,25 @@ import { amountTextValue } from "./amountText";
 // A number written plainly (`-1.5`, `.5`, `2e3`), or with thousands separators in threes (`1,200`).
 const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
 const GROUPED_NUMBER = /^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d*)?(?:[eE][-+]?\d+)?$/;
+// As a formula reads groups: three digits or more after each comma, a first group not all zeros (`1,2345`, `043,472`; not `0,123`).
+const FORMULA_GROUPED_NUMBER = /^[-+]?(?!0+,)\d{1,3}(?:,\d{3,})+(?:\.\d*)?(?:[eE][-+]?\d+)?$/;
 // A percentage (`25%`, `1,200 %`) and a currency amount (`$1,000`, `-$5`): the sign may sit outside the `$`.
 const PERCENTAGE = /^(.*?)\s*%$/;
 const CURRENCY = /^([-+]?)\$(.*)$/;
 
-const wholeNumber = (text: string, percents = 0): number | null => {
-  if (PLAIN_NUMBER.test(text)) return decimalTextValue(text, percents);
-  return GROUPED_NUMBER.test(text) ? decimalTextValue(text.replace(/,/g, ""), percents) : null;
-};
+/** Reads a plain or grouped number, `percents` trailing percents folded in; null when none. */
+type WholeNumberReader = (text: string, percents?: number) => number | null;
+
+/** A reader of plain numbers and numbers grouped as `grouped` allows. */
+const wholeNumberIn =
+  (grouped: RegExp): WholeNumberReader =>
+  (text, percents = 0) => {
+    if (PLAIN_NUMBER.test(text)) return decimalTextValue(text, percents);
+    return grouped.test(text) ? decimalTextValue(text.replace(/,/g, ""), percents) : null;
+  };
+
+const wholeNumber = wholeNumberIn(GROUPED_NUMBER);
+const formulaWholeNumber = wholeNumberIn(FORMULA_GROUPED_NUMBER);
 
 /**
  * Parse a spreadsheet string as a number, or `null` when it holds no number.
@@ -40,23 +51,37 @@ const wholeNumber = (text: string, percents = 0): number | null => {
  * The range and digits are `decimalTextValue`'s.
  */
 export function parseNumericString(value: string): number | null {
-  if (!fitsValueTextLength(value)) return null;
-  const text = value.trim();
+  return fitsValueTextLength(value) ? numericStringValue(value.trim(), wholeNumber) : null;
+}
+
+/** `parseNumericString`'s forms of trimmed `text`, the number in them read by `readWhole`. */
+function numericStringValue(text: string, readWhole: WholeNumberReader): number | null {
   const [, percentage] = text.match(PERCENTAGE) ?? [];
-  if (percentage !== undefined) return wholeNumber(percentage, 1);
+  if (percentage !== undefined) return readWhole(percentage, 1);
   const [, sign, amount] = text.match(CURRENCY) ?? [];
   if (amount !== undefined) {
-    const num = sign !== "" && /^[-+]/.test(amount) ? null : wholeNumber(amount.trim());
+    const num = sign !== "" && /^[-+]/.test(amount) ? null : readWhole(amount.trim());
     return num === null ? null : sign === "-" ? -num : num;
   }
-  return wholeNumber(text);
+  return readWhole(text);
+}
+
+// A sign with spaces after it, then an unsigned number (`- 5`); a tab is no such space.
+const SPACED_SIGN = /^\s*([-+]) +([^-+\s].*)$/s;
+
+/** A plain or grouped number after a sign and spaces, or null. */
+function spacedSignNumber(text: string): number | null {
+  const [, sign, rest = ""] = SPACED_SIGN.exec(text) ?? [];
+  const number = sign === undefined ? null : formulaWholeNumber(rest.trimEnd());
+  return number !== null && sign === "-" ? -number : number;
 }
 
 /** A number as a formula reads text, wider than a cell's typing: `parseNumericString`'s forms, a
- *  percent before the number, and amounts in euros, yen or `US$` (`amountTextValue`). */
+ *  percent before the number, amounts in euros, yen or `US$` (`amountTextValue`), and spaces
+ *  between a sign and the number; groups as `FORMULA_GROUPED_NUMBER` reads them. */
 export function formulaNumberText(value: string): number | null {
   if (!fitsValueTextLength(value)) return null;
-  return parseNumericString(value) ?? amountTextValue(value, wholeNumber);
+  return numericStringValue(value.trim(), formulaWholeNumber) ?? amountTextValue(value, formulaWholeNumber) ?? spacedSignNumber(value);
 }
 
 /**

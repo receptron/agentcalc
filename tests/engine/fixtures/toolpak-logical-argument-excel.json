@@ -1602,6 +1602,14 @@
         "A1": true
       },
       "expect": "#VALUE!"
+    },
+    {
+      "id": "opt_xirr_guess_bool",
+      "file": "xirr_xnpv.golden.json",
+      "formula": "=XIRR({-100,110},{1,400},TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
     }
   ]
 }

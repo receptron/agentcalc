@@ -85,6 +85,13 @@ describe("a ToolPak function in a formula", () => {
     assert.equal(formulaValue("=XIRR(1/0,A1/FALSE,FALSE)"), "#DIV/0!");
   });
 
+  it("reads past an array constant holding no error to a logical after it", () => {
+    assert.equal(formulaValue("=XIRR({-100,110},{1,400},TRUE)"), "#VALUE!");
+    assert.equal(formulaValue("=GCD({4,8},FALSE)"), "#VALUE!");
+    assert.equal(formulaValue("=XIRR({-100,#N/A},{1,400},TRUE)"), "#N/A");
+    assert.equal(formulaValue("=GCD({4,8},2)"), 2);
+  });
+
   it("keeps an earlier error, the logical places and a built-in function's reading of TRUE as 1", () => {
     assert.equal(formulaValue("=EDATE(1/0,TRUE)"), "#DIV/0!");
     assert.equal(formulaValue("=N(WORKDAY.INTL(DATE(2025,1,1),10,TRUE))"), 45672);

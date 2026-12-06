@@ -1,6 +1,7 @@
 // Number text a cell would not take but VALUE and arithmetic read: a percent before the number, and
-// euro, yen and US$ amounts. The generated check: an amount in any of these currencies reads as the
-// amount, a leading percent as a trailing one. Rerun with AMOUNT_TEXT_SEED=<seed>.
+// euro, yen and US$ amounts, and comma groups. The generated checks: an amount in any of these currencies
+// reads as the amount, a leading percent as a trailing one; a comma group of three digits or more reads,
+// after a first group of zeros it does not. Rerun with AMOUNT_TEXT_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -59,8 +60,29 @@ describe("VALUE and arithmetic", () => {
     );
   });
 
+  it("read spaces between a sign and a plain or grouped number, and nothing else after the spaces", () => {
+    assert.equal(parseValueText("- 5"), -5);
+    assert.equal(parseValueText("+  1,234.5"), 1234.5);
+    assert.equal(formulaValue('="- 5"+0'), -5);
+    assert.equal(formulaValue('=VALUE("-　5")'), -5);
+    ["- -5", "- $5", "- 5%", "-  ", "5 -", "-\t5"].forEach((text) => assert.equal(formulaValue(`=VALUE("${text}")`), "#VALUE!", text));
+  });
+
+  it("read a comma group of three digits or more, never a first group of zeros alone", () => {
+    assert.equal(parseValueText("1,2345"), 12345);
+    assert.equal(parseValueText("$12,3456.5"), 123456.5);
+    assert.equal(formulaValue('="1,2345"+0'), 12345);
+    assert.equal(formulaValue('=NUMBERVALUE("1，2345")'), 12345);
+    assert.equal(parseValueText("043,472"), 43472);
+    ["0,123", "00,123", "000,123", "-0,123", "1,23", "1,,234", ",123", "1,234,"].forEach((text) =>
+      assert.equal(formulaValue(`=VALUE("${text}")`), "#VALUE!", text),
+    );
+  });
+
   it("leave a typed cell's reading as it was", () => {
-    ["€5", "5€", "¥5", "US$5", "%5"].forEach((text) => assert.equal(parseNumericString(text), null, text));
+    assert.equal(parseNumericString("0,123"), 123);
+    assert.equal(parseNumericString("1,2345"), null);
+    ["€5", "5€", "¥5", "US$5", "%5", "- 5"].forEach((text) => assert.equal(parseNumericString(text), null, text));
   });
 });
 
@@ -78,6 +100,22 @@ describe(`generated amounts (seed ${baseSeed})`, () => {
       assert.equal(parseValueText(`(${text})`), -amount, text);
       assert.equal(parseValueText(`%${written}`), parseValueText(`${written}%`), written);
       assert.equal(errorCodeOf(parseValueText(`${text}%`)), "#VALUE!", text);
+    });
+  });
+});
+
+describe(`generated comma groups (seed ${baseSeed})`, () => {
+  it("read as their digits when each group after a comma has three or more, and never after a first group of zeros", () => {
+    const random = seededRandom(baseSeed);
+    const digits = (count: number): string => Array.from({ length: count }, () => String(Math.floor(random() * 10))).join("");
+    Array.from({ length: CASES }).forEach(() => {
+      const first = `${1 + Math.floor(random() * 9)}${digits(Math.floor(random() * 3))}`;
+      // At most two groups of five keep the number within Excel's 15 significant digits.
+      const groups = Array.from({ length: 1 + Math.floor(random() * 2) }, () => digits(3 + Math.floor(random() * 3)));
+      const text = [first, ...groups].join(",");
+      assert.equal(parseValueText(text), Number([first, ...groups].join("")), text);
+      assert.equal(errorCodeOf(parseValueText(`${"0".repeat(1 + Math.floor(random() * 3))},${groups.join(",")}`)), "#VALUE!", text);
+      assert.equal(parseNumericString(text), groups.every((group) => group.length === 3) ? Number(text.replace(/,/g, "")) : null, text);
     });
   });
 });

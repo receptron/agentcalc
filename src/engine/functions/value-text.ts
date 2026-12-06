@@ -10,7 +10,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../
 import type { CellArray, CellValue } from "../types";
 import { caughtValue } from "./information";
 import { namesOneBlankCell } from "../blankReferenceArgument";
-import { arrayText, encodedUrl, valueText, valueTextFormat, type ValueTextFormat } from "./value-text-math";
+import { arrayText, encodedUrl, valueText, valueTextFormat, type BlankPlaces, type ValueTextFormat } from "./value-text-math";
 
 const CATEGORY = "Text";
 
@@ -21,6 +21,14 @@ function tableOf(arg: string, context: FunctionContext): CellArray {
   if (isSoleRangeReference(trimmed) && context.getRangeGrid) return context.getRangeGrid(trimmed);
   const value = caughtValue(trimmed, context);
   return isCellArray(value) ? value : [[value]];
+}
+
+/** The blank cells of a sole range reference: the "" places that are not a formula's empty text. */
+function blankPlacesOf(arg: string, context: FunctionContext): BlankPlaces {
+  const trimmed = arg.trim();
+  if (!isSoleRangeReference(trimmed) || !context.getCriteriaRangeCells) return new Set();
+  const { values, emptyText } = context.getCriteriaRangeCells(trimmed);
+  return new Set(values.flatMap((value, place) => (value === "" && !emptyText.has(place) ? [place] : [])));
 }
 
 /** One value: a table's first element, as a function taking one value reads a 1×1 table. */
@@ -46,7 +54,8 @@ const arrayToTextHandler: FunctionHandler = (args, context) => {
   const format = formatOf(args[1], context);
   if (isSpreadsheetErrorValue(format)) return format;
   const arg = requiredArg(context, args, 0);
-  return namesOneBlankCell(arg, context.isBlankReference) ? VALUE_ERROR : arrayText(tableOf(arg, context), format);
+  if (namesOneBlankCell(arg, context.isBlankReference)) return VALUE_ERROR;
+  return arrayText(tableOf(arg, context), format, format === "strict" ? blankPlacesOf(arg, context) : undefined);
 };
 
 const encodeUrlHandler: FunctionHandler = (args, context) => {

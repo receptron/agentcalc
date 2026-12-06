@@ -2,8 +2,11 @@
  * Excel folds text character by character where its lookups match and where a wildcard pattern is
  * read: case, width, hiragana against katakana, small kana and one-character compatibility forms
  * (①, ², Ⅰ) are folded, but a character never becomes two (ß is not ss, ĳ is not ij) and two never
- * become one (ｶﾞ is not ガ). The comparison `=` uses folds further (textCollation.ts).
+ * become one (ｶﾞ is not ガ). A long-vowel or iteration mark after a kana is read as the kana it
+ * stands for (kanaMarks.ts). The comparison `=` uses folds further (textCollation.ts).
  */
+
+import { expandedKanaMarks, largeKana } from "./kanaMarks";
 
 const LAST_C0_BEFORE_TAB = 0x08;
 const FIRST_C0_AFTER_CR = 0x0e;
@@ -20,17 +23,13 @@ const FIRST_HIRAGANA = 0x3041;
 const LAST_HIRAGANA = 0x3096;
 const HIRAGANA_ITERATION_MARK = 0x309d;
 const HIRAGANA_TO_KATAKANA = 0x60;
-// Each small katakana and the large one it folds to.
-const LARGE_KANA = new Map(
-  Array.from("ァアィイゥウェエォオッツャヤュユョヨヮワヵカヶケ".match(/../gu) ?? [], (pair): [string, string] => [pair.charAt(0), pair.charAt(1)]),
-);
 
 /** A kana as Excel compares it: hiragana as katakana, small kana as large; any other character as it is. */
 export function foldedKana(character: string): string {
   const code = character.codePointAt(0) ?? 0;
   const isHiragana = (code >= FIRST_HIRAGANA && code <= LAST_HIRAGANA) || code === HIRAGANA_ITERATION_MARK;
   const katakana = isHiragana ? String.fromCodePoint(code + HIRAGANA_TO_KATAKANA) : character;
-  return LARGE_KANA.get(katakana) ?? katakana;
+  return largeKana(katakana);
 }
 
 const isOneCharacter = (text: string): boolean => Array.from(text).length === 1;
@@ -50,7 +49,7 @@ function foldedCharacter(character: string): string {
 /** The text folded character by character: one character of the composed text gives one, or none
  *  for a control character passed over. */
 export const characterFold = (text: string): string =>
-  Array.from(text.normalize("NFC"))
+  Array.from(expandedKanaMarks(text))
     .filter((character) => !isIgnoredControl(character))
     .map(foldedCharacter)
     .join("");

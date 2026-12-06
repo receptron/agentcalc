@@ -50,12 +50,19 @@ describe("characterFold", () => {
     assert.equal(Array.from(characterFold("ｶﾞßĳ")).length, Array.from("ｶﾞßĳ").length);
   });
 
-  it("keeps accents, distinct kanji, the long-vowel mark and the iteration mark", () => {
+  it("reads a long-vowel or iteration mark after a kana as the kana it stands for", () => {
+    assert.ok(sameFold("かー", "かあ"));
+    assert.ok(sameFold("かゝ", "かか"));
+    assert.ok(sameFold("カヾ", "カガ"));
+    assert.equal(Array.from(characterFold("かーゝ")).length, Array.from("かーゝ").length);
+  });
+
+  it("keeps accents, distinct kanji, and the marks that stand for no kana", () => {
     assert.ok(!sameFold("ä", "a"));
     assert.ok(!sameFold("ё", "е"));
     assert.ok(!sameFold("東京", "東都"));
-    assert.ok(!sameFold("かー", "かあ"));
-    assert.ok(!sameFold("かゝ", "かか"));
+    assert.ok(!sameFold("んー", "んあ"));
+    assert.ok(!sameFold("かヽ", "かか"));
     assert.ok(!sameFold("ﾞ", "゛"), "the half-width voiced mark is the combining one, not the spacing one");
   });
 

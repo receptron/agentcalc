@@ -6,7 +6,7 @@
 import { roundTo } from "./math-ops";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { snappedWhole } from "./digitCount";
-import { decimalTextValue, fitsValueTextLength } from "./decimalText";
+import { fitsValueTextLength } from "./decimalText";
 import { fifteenDigitsOf } from "./fifteenDigits";
 
 const MAX_DECIMALS = 127;
@@ -48,36 +48,64 @@ export function dollarText(number: number, decimals: number): string | Spreadshe
   return formatted < 0 ? `($${amount})` : `$${amount}`;
 }
 
-// What may stand between the separators: digits, a sign and an exponent, never another separator.
-const NUMBER_PIECE = /^[\d+\-eE]*$/;
+/** Reads what is left of NUMBERVALUE's text as VALUE reads text; null when it holds no number. */
+export type ValueTextReader = (text: string) => number | null;
 
-/** `body` split at its decimal separator (none when it is ""), or null for two of them. */
+// Digits of other scripts NUMBERVALUE reads: Arabic-Indic and Thai from zero, Ethiopic from one.
+const DIGIT_RUNS: readonly { first: number; value: number; count: number }[] = [
+  { first: 0x0660, value: 0, count: 10 },
+  { first: 0x0e50, value: 0, count: 10 },
+  { first: 0x1369, value: 1, count: 9 },
+];
+const ASCII_SPACES = /[ \t\n\r\f\v]+/g;
+const TRAILING_PERCENTS = /%+$/;
+
+/** One character as an ASCII digit when it is a digit of the scripts above, else itself. */
+function asciiDigit(character: string): string {
+  const codePoint = character.codePointAt(0) ?? 0;
+  const run = DIGIT_RUNS.find(({ first, count }) => codePoint >= first && codePoint < first + count);
+  return run === undefined ? character : String(run.value + codePoint - run.first);
+}
+
+/** `text` with other scripts' digits as ASCII digits. */
+const asciiDigits = (text: string): string => Array.from(text, asciiDigit).join("");
+
+/** `body` split at its decimal separator, or null for two of them. */
 function splitAtDecimal(body: string, decimal: string): [string, string | undefined] | null {
-  if (decimal === "") return [body, undefined];
   const [whole = "", fraction, ...extra] = body.split(decimal);
   return extra.length > 0 ? null : [whole, fraction];
 }
 
-/** NUMBERVALUE: `text` with spaces gone, its group separators dropped and its decimal separator
- *  read as the point; each trailing % divides by 100. The separators are the first character of
- *  each argument, "" meaning none (only a left-out argument takes "." or ","). #VALUE! for one
- *  separator used as both, two decimal separators, a group one after the decimal, any other
- *  separator, text longer than Excel reads, a number outside its range, or anything else that is
- *  no number; digits and range as `decimalTextValue` reads them. */
-export function numberValueOf(text: string, decimalSeparator: string, groupSeparator: string): number | SpreadsheetError {
-  const [decimal, group] = [decimalSeparator.charAt(0), groupSeparator.charAt(0)];
-  if ((decimal !== "" && decimal === group) || !fitsValueTextLength(text)) return VALUE_ERROR;
-  const compact = text.replace(/\s+/g, "");
-  const body = compact.replace(/%+$/, "");
-  const percents = compact.length - body.length;
-  if (body === "") return percents === 0 ? 0 : VALUE_ERROR;
-  const parts = splitAtDecimal(body, decimal);
-  if (parts === null) return VALUE_ERROR;
+/** The text with its group separators dropped and its decimal separator as `.`, or null for two
+ *  decimal separators or a group one after it. */
+function withPoint(text: string, decimal: string, group: string): string | null {
+  const parts = splitAtDecimal(text, decimal);
+  if (parts === null) return null;
   const [wholePart, fractionPart] = parts;
+  if (fractionPart !== undefined && group !== "" && fractionPart.includes(group)) return null;
   const whole = group === "" ? wholePart : wholePart.split(group).join("");
-  if (!NUMBER_PIECE.test(whole) || !NUMBER_PIECE.test(fractionPart ?? "")) return VALUE_ERROR;
-  const plain = fractionPart === undefined ? whole : `${whole}.${fractionPart}`;
-  // A trailing percent divides the number once it is read: `1e309%` is out of range.
-  const value = decimalTextValue(plain);
-  return value === null ? VALUE_ERROR : value / PERCENT_SCALE ** percents;
+  return fractionPart === undefined ? whole : `${whole}.${fractionPart}`;
+}
+
+/** The number `plain` holds once its trailing ASCII percents are off (each divides by 100): 0 when
+ *  nothing is left, otherwise as `readText` reads it, other scripts' digits as digits. */
+function percentFolded(plain: string, readText: ValueTextReader): number | null {
+  const body = plain.replace(TRAILING_PERCENTS, "");
+  const value = body === "" ? 0 : readText(asciiDigits(body));
+  return value === null ? null : value / PERCENT_SCALE ** (plain.length - body.length);
+}
+
+/** NUMBERVALUE: `text` with ASCII spaces gone, its group separators dropped and its decimal
+ *  separator read as the point, matched as written (a full-width comma is no `,`); trailing ASCII
+ *  percents each divide by 100 and the rest, Arabic-Indic, Thai and Ethiopic digits read as digits,
+ *  is read as VALUE reads text (`readText`, which judges full-width forms and other spaces), nothing
+ *  left being 0. The separators are the first character of each argument. #VALUE! for one separator
+ *  used as both, an empty decimal separator, two decimal separators, a group one after the decimal,
+ *  text longer than Excel reads, or anything VALUE reads as no number. */
+export function numberValueOf(text: string, decimalSeparator: string, groupSeparator: string, readText: ValueTextReader): number | SpreadsheetError {
+  const [decimal, group] = [decimalSeparator.charAt(0), groupSeparator.charAt(0)];
+  if (decimal === "" || decimal === group || !fitsValueTextLength(text)) return VALUE_ERROR;
+  const plain = withPoint(text.replace(ASCII_SPACES, ""), decimal, group);
+  const value = plain === null ? null : percentFolded(plain, readText);
+  return value === null ? VALUE_ERROR : value;
 }
