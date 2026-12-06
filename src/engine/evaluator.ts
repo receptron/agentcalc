@@ -59,6 +59,8 @@ import { alikeReferenceOf } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
+import { withRangeChainsBounded, type ChainSheets } from "./rangeChainBounds";
+import { sameSheetName } from "./sheetNames";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
@@ -443,6 +445,12 @@ function withFunctionValuesWritten(text: string): string {
   return functionValueUsesWritten(called === inlined ? called : lambdaCallsInlined(called), isFunctionValueName);
 }
 
+/** The sheets a range chain completed by a resolved call may name. */
+const chainSheetsOf = (context: EvaluatorContext): ChainSheets => ({
+  own: context.currentSheet ?? null,
+  isSheetName: (name) => context.sheetNames?.some((sheet) => sameSheetName(sheet, name)) ?? false,
+});
+
 export function evaluateFormula(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetNamedOnceAtEnds(writtenFormula);
@@ -450,9 +458,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const referenced = spreadUnionArguments(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), (call) =>
-    chosenAnswer(call, (text) => formulaCaught(text, context)),
-  );
+  const resolved = withRangeChainsBounded(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), chainSheetsOf(context));
+  const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
