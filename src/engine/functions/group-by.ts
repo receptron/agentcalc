@@ -6,6 +6,7 @@
  */
 
 import { FUNCTION_NAME_SOURCE } from "../functionName";
+import { bareName } from "../nameBinding";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NAME_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
@@ -16,11 +17,14 @@ import { optionalNumberArg, tableArg } from "./table-args";
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
-const BARE_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
+const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
 
-/** A function argument naming no function at all is #NAME?, as Excel answers; one that names a function
- *  it cannot call is #VALUE!. */
-const namesNoFunction = (arg: string): boolean => BARE_NAME.test(arg.trim()) && !functionRegistry.hasFunction(arg.trim());
+/** A function argument naming no function at all (`NOPE`, `(NOPE)`) is #NAME?, as Excel answers; one that
+ *  names a function it cannot call is #VALUE!. */
+const namesNoFunction = (arg: string): boolean => {
+  const name = bareName(arg);
+  return name !== null && FUNCTION_NAME.test(name) && !functionRegistry.hasFunction(name);
+};
 
 /** The function argument as an aggregate, or the error Excel answers for it. */
 function aggregateArg(args: string[], context: FunctionContext, index: number): Aggregate | SpreadsheetError {

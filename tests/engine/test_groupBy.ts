@@ -48,6 +48,9 @@ describe("GROUPBY", () => {
       ["Total", 19],
     ]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,NOPE)"), [["#NAME?"]]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(NOPE))"), [["#NAME?"]]);
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,(NOPE))"), [["#NAME?"]]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(SUM))").at(-1), ["Total", 43]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,LAMBDA(x,y,z,x))"), [["#VALUE!"]]);
   });
 
