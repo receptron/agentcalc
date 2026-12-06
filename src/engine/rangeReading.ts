@@ -5,7 +5,7 @@
  */
 import { expandRangeOrCell, rangeOrCellArea } from "./formulaRefs";
 import { areaCells, areaCellsInGrid, areaSize, isAreaInGrid, reachOf, unitedReach, type CellArea, type CellPlace, type GridReach } from "./cellArea";
-import type { SparseCells } from "./sparseCells";
+import type { SparseGrid } from "./sparseCells";
 import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
 import { cellsOf, isCellArray } from "./cellArray";
 import { isSoleReference } from "./spillCandidate";
@@ -73,11 +73,12 @@ function cellReading({ sheetData, read, sourceRows }: AreaSource, { row, col }: 
 
 /** The cells of `area` inside `reach`, read in reading order with a blank one as "", each at its
  *  place in the area. */
-function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): SparseCells {
+function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): SparseGrid {
   const width = area.lastCol - area.firstCol + 1;
   const kept = areaCellsInGrid(area, reach);
   return {
     size: areaSize(area),
+    columns: width,
     places: kept.map(({ row, col }) => (row - area.firstRow) * width + (col - area.firstCol)),
     values: kept.map((place) => {
       const { rawValue, isBlank } = cellReading(source, place);
@@ -194,7 +195,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
    *  the sheet (as written or as calculated) as `getRangeValuesKeepingBlanks` reads it, at its place in
    *  reading order. Null for a range inside the sheet, or anything that is not a reference to a sheet
    *  that exists, which the blank-keeping read takes as it always has. */
-  const getSparseRangeValues = (range: string): SparseCells | null => {
+  const getSparseRangeValues = (range: string): SparseGrid | null => {
     if (answersTable(range)) return null;
     const resolved = resolveSheetData(range);
     const area = resolved ? rangeOrCellArea(resolved.ref) : null;

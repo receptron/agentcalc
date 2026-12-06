@@ -30,13 +30,25 @@ export function refusesTableAnswer(shape: TableShape, ranges: readonly string[],
   return true;
 }
 
-/** Whether the cell's whole formula, a range answered as a table, cannot spill from the cell. Reading
- *  it then fails as answering it would (#REF! for a sheet that does not exist). */
-export function refusesRangeAnswer(range: string, context: EvaluatorContext): boolean {
-  const bounds = parseRangeBounds(range);
-  if (!context.refusesTable || !bounds || !isAreaOnExcelGrid(bounds)) return false;
-  const shape = { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
-  if (!context.refusesTable(shape)) return false;
+/** What asking the sheet for room, and reading a range's cells inside it, needs. */
+type SpillRoomContext = Pick<EvaluatorContext, "refusesTable" | "getFilledRangeValues">;
+
+/** The shape of a range on the sheet, or null for anything else. */
+export function rangeShape(range: string): TableShape | null {
+  const bounds = parseRangeBounds(range.trim());
+  if (!bounds || !isAreaOnExcelGrid(bounds)) return null;
+  return { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
+}
+
+/** The shape turned a quarter: its rows become columns (TRANSPOSE). */
+export const transposedShape = ({ rows, columns }: TableShape): TableShape => ({ rows: columns, columns: rows });
+
+/** Whether the cell's whole formula, a table of `range`'s cells (as `shapeOf` lays them out), cannot
+ *  spill from the cell. Reading the range then fails as answering it would (#REF! for a sheet that
+ *  does not exist). */
+export function refusesRangeAnswer(range: string, context: SpillRoomContext, shapeOf = (shape: TableShape): TableShape => shape): boolean {
+  const shape = context.refusesTable ? rangeShape(range) : null;
+  if (!shape || context.refusesTable?.(shapeOf(shape)) !== true) return false;
   context.getFilledRangeValues?.(range);
   return true;
 }

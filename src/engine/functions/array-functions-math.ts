@@ -27,6 +27,15 @@ export function compareForSort(left: CellValue, right: CellValue, order: number)
   return order * compareCellValues(left, right);
 }
 
+/** #VALUE! when SORT's indexes and orders do not name keys of a table `width` wide (an order other
+ *  than 1 or -1, more orders than indexes, an index outside the table), else null. */
+export function sortKeysError(width: number, indexes: number[], orders: number[]): SpreadsheetError | null {
+  const columns = indexes.map(Math.trunc);
+  const pairedOrders = orders.length === 1 ? columns.map(() => orders[0] ?? ASCENDING) : orders;
+  if (columns.length === 0 || pairedOrders.length !== columns.length || !pairedOrders.every(isOrder)) return VALUE_ERROR;
+  return columns.some((column) => column < 1 || column > width) ? VALUE_ERROR : null;
+}
+
 /** One sort key: the cell each row is ordered by, and the direction. */
 interface SortKey {
   values: CellValue[];
@@ -49,8 +58,7 @@ export function sortTable(table: CellArray, indexes: number[], orders: number[],
   const rows = byColumn ? transpose(table) : table;
   const columns = indexes.map(Math.trunc);
   const pairedOrders = orders.length === 1 ? columns.map(() => orders[0] ?? ASCENDING) : orders;
-  if (columns.length === 0 || pairedOrders.length !== columns.length || !pairedOrders.every(isOrder)) return VALUE_ERROR;
-  if (columns.some((column) => column < 1 || column > widthOf(rows))) return VALUE_ERROR;
+  if (sortKeysError(widthOf(rows), indexes, orders) !== null) return VALUE_ERROR;
   const keys = columns.map((column, key) => ({ values: rows.map((row) => row[column - 1] ?? ""), order: pairedOrders[key] ?? ASCENDING }));
   const sorted = sortedByKeys(rows, keys);
   return byColumn ? transpose(sorted) : sorted;

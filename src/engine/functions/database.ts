@@ -13,6 +13,10 @@ import { computeAverage, sampleStdev, sampleVariance } from "./statistical-math"
 import { populationStdev, populationVariance } from "./analysis-math";
 import { shiftRelativeRows } from "./criteriaShift";
 import { computedAnswerPasses, criteriaColumn, fieldColumn, matchingRecords, valueTest, type DatabaseRecord, type RecordTest } from "./database-math";
+import { blankRecordsMeeting, denseDatabase, everyRecord, sparseCriteria, sparseDatabase, type DatabaseTable } from "./databaseTables";
+import { isSoleReference } from "../spillCandidate";
+import { rowCountOf } from "../sparseRows";
+import type { SparseGrid } from "../sparseCells";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -26,6 +30,24 @@ const MIN_TABLE_ROWS = 2;
 function tableOf(arg: string, context: FunctionContext): Read<CellValue[][]> {
   const grid = context.getRangeGrid?.(arg);
   return grid !== undefined && grid.length >= MIN_TABLE_ROWS ? grid : VALUE_ERROR;
+}
+
+/** A reference reaching past the sheet, read without its blank cells there; null for any other argument. */
+const sparseOf = (arg: string, context: FunctionContext): SparseGrid | null => (isSoleReference(arg) ? (context.getSparseRangeValues?.(arg) ?? null) : null);
+
+/** The database argument as a table, or #VALUE! when it has no record row. */
+function databaseOf(arg: string, context: FunctionContext): Read<DatabaseTable> {
+  const sparse = sparseOf(arg, context);
+  if (sparse) return rowCountOf(sparse) >= MIN_TABLE_ROWS ? sparseDatabase(sparse) : VALUE_ERROR;
+  const grid = tableOf(arg, context);
+  return isSpreadsheetErrorValue(grid) ? grid : denseDatabase(grid);
+}
+
+/** The criteria argument's cells row by row, or #VALUE! when it has no row below its labels. */
+function criteriaTableOf(arg: string, context: FunctionContext): Read<CellValue[][]> {
+  const sparse = sparseOf(arg, context);
+  if (!sparse) return tableOf(arg, context);
+  return rowCountOf(sparse) >= MIN_TABLE_ROWS ? sparseCriteria(sparse) : VALUE_ERROR;
 }
 
 /** The formula a criteria cell holds, or null; found only when the criteria is a range reference. */
@@ -67,71 +89,91 @@ function cellTest(cell: CriteriaCell, labels: CellValue[], criteriaArg: string, 
   return (record) => test(record[field] ?? "");
 }
 
-/** The tests of each criteria row below the labels, or the first error a criteria cell holds. */
-function criteriaAlternatives(labels: CellValue[], context: FunctionContext, criteriaArg: string): Read<RecordTest[][]> {
-  const criteria = tableOf(criteriaArg, context);
+/** The criteria cells below the labels, each with its label and place. */
+const criteriaCells = ([criteriaLabels = [], ...rows]: CellValue[][]): CriteriaCell[][] =>
+  rows.map((cells, rowIndex) => cells.map((value, column) => ({ label: criteriaLabels[column] ?? "", value, row: rowIndex + 1, column })));
+
+/** The tests of each criteria row below the labels, and whether any is computed (it depends on the
+ *  record's place); or the first error a criteria cell holds. */
+function criteriaAlternatives(labels: CellValue[], context: FunctionContext, criteriaArg: string): Read<CriteriaTests> {
+  const criteria = criteriaTableOf(criteriaArg, context);
   if (isSpreadsheetErrorValue(criteria)) return criteria;
-  const [criteriaLabels = [], ...rows] = criteria;
-  const alternatives = rows.map((cells, rowIndex) =>
-    cells.map((value, column) => cellTest({ label: criteriaLabels[column] ?? "", value, row: rowIndex + 1, column }, labels, criteriaArg, context)),
-  );
+  const cells = criteriaCells(criteria);
+  const alternatives = cells.map((row) => row.map((cell) => cellTest(cell, labels, criteriaArg, context)));
   const firstError = alternatives.flat().find(isSpreadsheetErrorValue);
   if (firstError) return firstError;
-  return alternatives.map((tests) => tests.filter((test): test is RecordTest => typeof test === "function"));
+  const hasComputed = (): boolean =>
+    cells.flat().some((cell) => criteriaColumn(labels, cell.label) === null && criteriaFormula(criteriaArg, cell.row, cell.column, context) !== null);
+  return { alternatives: alternatives.map((tests) => tests.filter((test): test is RecordTest => typeof test === "function")), hasComputed };
 }
 
-/** The records that meet the criteria, and the field's column (null when it is left out). */
+interface CriteriaTests {
+  alternatives: RecordTest[][];
+  /** Whether a test is a computed criteria, asked only when blank records go unlisted. */
+  hasComputed: () => boolean;
+}
+
+/** The records that meet the criteria, the field's column (null when it is left out), and how many
+ *  blank records meet them besides, unlisted. */
 interface Selection {
   records: DatabaseRecord[];
   column: number | null;
+  blankMatches: number;
+}
+
+/** The matching records: a computed criteria is tested on every record, blank ones included. */
+function selected(database: DatabaseTable, column: number | null, { alternatives, hasComputed }: CriteriaTests): Selection {
+  const listed = database.blankRecords > 0 && hasComputed() ? { ...database, records: everyRecord(database), blankRecords: 0 } : database;
+  const records = matchingRecords(listed.records, alternatives).map((index) => listed.records[index] ?? []);
+  return { records, column, blankMatches: blankRecordsMeeting(listed, alternatives) };
 }
 
 function selection(args: string[], context: FunctionContext): Read<Selection> {
-  const database = tableOf(requiredArg(context, args, DATABASE_ARG), context);
+  const database = databaseOf(requiredArg(context, args, DATABASE_ARG), context);
   if (isSpreadsheetErrorValue(database)) return database;
-  const [labels = [], ...records] = database;
   const fieldArg = requiredArg(context, args, FIELD_ARG);
-  const column = fieldColumn(labels, fieldArg.trim() === "" ? null : context.evaluateFormula(fieldArg));
+  const column = fieldColumn(database.labels, fieldArg.trim() === "" ? null : context.evaluateFormula(fieldArg));
   if (isSpreadsheetErrorValue(column)) return column;
-  const alternatives = criteriaAlternatives(labels, context, requiredArg(context, args, CRITERIA_ARG));
-  if (isSpreadsheetErrorValue(alternatives)) return alternatives;
-  return { records: matchingRecords(records, alternatives).map((index) => records[index] ?? []), column };
+  const criteria = criteriaAlternatives(database.labels, context, requiredArg(context, args, CRITERIA_ARG));
+  return isSpreadsheetErrorValue(criteria) ? criteria : selected(database, column, criteria);
 }
 
-/** The field's values in the matching records; #VALUE! when the field is left out. */
-function fieldValues(args: string[], context: FunctionContext): Read<CellValue[]> {
-  const selected = selection(args, context);
-  if (isSpreadsheetErrorValue(selected)) return selected;
-  const { records, column } = selected;
-  return column === null ? VALUE_ERROR : records.map((record) => record[column] ?? "");
+/** The field's values in the matching records listed, and how many matching blank records add a
+ *  blank value besides; #VALUE! when the field is left out. */
+function fieldValues(args: string[], context: FunctionContext): Read<{ values: CellValue[]; blankMatches: number }> {
+  const chosen = selection(args, context);
+  if (isSpreadsheetErrorValue(chosen)) return chosen;
+  const { records, column, blankMatches } = chosen;
+  return column === null ? VALUE_ERROR : { values: records.map((record) => record[column] ?? ""), blankMatches };
 }
 
 /** `rule` over the numbers in the field of the matching records; an error there is the answer. */
 const numbersHandler =
   (rule: (numbers: number[]) => FormulaValue): FunctionHandler =>
   (args, context) => {
-    const values = fieldValues(args, context);
-    if (isSpreadsheetErrorValue(values)) return values;
-    const firstError = values.find(isSpreadsheetErrorValue);
-    return firstError ?? rule(values.filter(isRangeNumber).map(Number));
+    const field = fieldValues(args, context);
+    if (isSpreadsheetErrorValue(field)) return field;
+    const firstError = field.values.find(isSpreadsheetErrorValue);
+    return firstError ?? rule(field.values.filter(isRangeNumber).map(Number));
   };
 
 /** DCOUNT / DCOUNTA: the field's cells that `counts` (every matching record when the field is left out). */
 const countHandler =
   (counts: (value: CellValue) => boolean): FunctionHandler =>
   (args, context) => {
-    const selected = selection(args, context);
-    if (isSpreadsheetErrorValue(selected)) return selected;
-    const { records, column } = selected;
-    return column === null ? records.length : records.filter((record) => counts(record[column] ?? "")).length;
+    const chosen = selection(args, context);
+    if (isSpreadsheetErrorValue(chosen)) return chosen;
+    const { records, column, blankMatches } = chosen;
+    return column === null ? records.length + blankMatches : records.filter((record) => counts(record[column] ?? "")).length;
   };
 
 /** DGET: the field's one matching value; #VALUE! when none matches, #NUM! when several do. */
 const getHandler: FunctionHandler = (args, context) => {
-  const values = fieldValues(args, context);
-  if (isSpreadsheetErrorValue(values)) return values;
-  if (values.length === 0) return VALUE_ERROR;
-  return values.length > 1 ? NUM_ERROR : (values[0] ?? "");
+  const field = fieldValues(args, context);
+  if (isSpreadsheetErrorValue(field)) return field;
+  const matches = field.values.length + field.blankMatches;
+  if (matches === 0) return VALUE_ERROR;
+  return matches > 1 ? NUM_ERROR : (field.values[0] ?? "");
 };
 
 const sum = (numbers: number[]): number => numbers.reduce((total, value) => total + value, 0);

@@ -18,6 +18,14 @@ const ifHandler = choosingHandler(ifOutcome, true);
 
 const countsInRange = (value: CellValue): boolean => typeof value === "number" || typeof value === "boolean" || isSpreadsheetErrorValue(value);
 
+/** A reference's cells, a blank one as "": one reaching past the sheet without its blank cells there.
+ *  getRangeGrid raises #REF! for a sheet that does not exist, where the plain reader finds no cells. */
+function referenceValues(reference: string, context: FunctionContext): CellValue[] {
+  const sparse = context.getSparseRangeValues?.(reference);
+  if (sparse) return [...sparse.values];
+  return context.getRangeGrid ? context.getRangeGrid(reference).flat() : blankAwareRangeReader(context)(reference);
+}
+
 /** An AND / OR argument's values: a reference's or a table's numbers, logical values and errors (Excel
  *  skips their text and blanks, a single cell's too), or the argument's one value, read directly
  *  (`directListValues`). */
@@ -27,8 +35,7 @@ function argValues(arg: string, context: FunctionContext): CellValue[] {
   const chosen = chosenOf(text, context);
   if (chosen?.kind === "argument") return argValues(chosen.text, context);
   if (chosen?.kind === "value") return directListValues(chosen.value);
-  // getRangeGrid raises #REF! for a sheet that does not exist, where the plain reader finds no cells.
-  if (isSoleReference(text)) return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
+  if (isSoleReference(text)) return referenceValues(text, context).filter(countsInRange);
   if (!answersTable(text) || !context.evaluateValue) return directListValues(context.evaluateFormula(text));
   const value = context.evaluateValue(text);
   // A name bound to one value (`LET(x,"a",AND(x))`, a MAP element), or a LET whose calculation is one

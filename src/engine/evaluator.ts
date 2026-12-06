@@ -523,6 +523,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           sheetNames: context.sheetNames,
           spillAreaOf: context.spillAreaOf,
           drawSparkline: context.drawSparkline,
+          refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
         }),
       );
       if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);

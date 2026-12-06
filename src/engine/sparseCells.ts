@@ -16,6 +16,11 @@ export interface SparseCells {
   values: readonly CellValue[];
 }
 
+/** A range's cells kept as SparseCells, and how many places each of its rows has. */
+export interface SparseGrid extends SparseCells {
+  columns: number;
+}
+
 /** A range and the test a criteria sets its cells. */
 export interface SparseCondition {
   cells: SparseCells;
