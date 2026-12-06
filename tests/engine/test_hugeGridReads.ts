@@ -1,6 +1,7 @@
 // The table readers over a range written corner to corner over most of the sheet answer at once: the
 // database functions read the rows inside the sheet and count the blank records below them, the matrix
-// functions meet a blank cell past the sheet (#VALUE!), AND / OR / XOR skip the blank cells there, and
+// functions meet a blank cell past the sheet (#VALUE!), AND / OR / XOR skip the blank cells there,
+// SUMPRODUCT and the pairing sums visit only the places holding a cell, and
 // a TRANSPOSE or SORT too large for the sheet answers #SPILL! unbuilt. Before, every cell of the range
 // was listed and the calculation ran out of memory.
 
@@ -142,4 +143,33 @@ describe("TRANSPOSE and SORT too large for the sheet", () => {
     );
   });
   it("a TRANSPOSE nested in a function is not asked about the sheet's room", AT_ONCE, () => assert.equal(answerOf("=ROWS(TRANSPOSE(Sheet2!A1:B3))"), 2));
+});
+
+describe("SUMPRODUCT over a range covering most of the sheet", () => {
+  it("adds the products of the cells inside the sheet: a place past it is blank, a product of 0", AT_ONCE, () => {
+    assert.equal(answerOf("=SUMPRODUCT(Sheet2!B2:XFD1048576,Sheet2!B2:XFD1048576)"), 77);
+    assert.equal(answerOf("=SUMPRODUCT(Sheet2!A1:XFD1048576)"), 15);
+    assert.equal(answerOf("=SUMPRODUCT(Sheet2!B2:B1048576,B2:B1048576)"), 12);
+  });
+  it("answers #VALUE! for tables of different shapes before reading an error cell", AT_ONCE, () => {
+    assert.equal(answerOf("=SUMPRODUCT(Sheet2!A1:XFD1048576,Sheet2!A1:XFD1048575)"), "#VALUE!");
+    assert.equal(answerOf("=SUMPRODUCT(Sheet2!B2:B1048576,Sheet2!B2:B4*2)"), "#VALUE!");
+    assert.equal(answerOf("=SUMPRODUCT(Sheet2!A1:XFD1048576,Sheet2!B1:XFD1048576)", undefined, [["k"], ["=1/0"]]), "#VALUE!");
+  });
+  it("answers the first error cell inside the sheet", AT_ONCE, () =>
+    assert.equal(answerOf("=SUMPRODUCT(Sheet2!A1:XFD1048576)", undefined, [["k"], [1, "=1/0"]]), "#DIV/0!"),
+  );
+  it("still finds a loop through the formula's own cell", AT_ONCE, () => assert.equal(answerOf("=SUMPRODUCT(A1:XFD1048576)"), "#REF!"));
+});
+
+describe("SUMX2MY2, SUMX2PY2 and SUMXMY2 over a range covering most of the sheet", () => {
+  it("add over the pairs with a number on both sides, paired by place in reading order", AT_ONCE, () => {
+    assert.equal(answerOf("=SUMX2PY2(Sheet2!B2:XFD1048576,Sheet2!B2:XFD1048576)"), 154);
+    assert.equal(answerOf("=SUMXMY2(Sheet2!B1:B1048576,Sheet2!C1:C1048576)"), 0);
+    assert.equal(answerOf("=SUMX2MY2(Sheet2!B1:C1048576,Sheet2!B1:E524288)"), 9);
+  });
+  it("answer an error cell first, then #N/A for arrays of different sizes", AT_ONCE, () => {
+    assert.equal(answerOf("=SUMXMY2(Sheet2!A1:XFD1048576,Sheet2!A1:A5)", undefined, [["k"], ["=1/0"]]), "#DIV/0!");
+    assert.equal(answerOf("=SUMXMY2(Sheet2!A1:XFD1048576,Sheet2!A1:A5)"), "#N/A");
+  });
 });

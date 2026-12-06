@@ -1,5 +1,5 @@
-// A range reaching past the sheet is read sparsely by the database functions, the matrix functions and
-// AND / OR / XOR; the same sheets written out with blank cells far enough that every range lies inside
+// A range reaching past the sheet is read sparsely by the database functions, the matrix functions,
+// AND / OR / XOR, SUMPRODUCT and the pairing sums; the same sheets written out with blank cells far enough that every range lies inside
 // them are read whole. Over generated workbooks, every formula must answer alike both ways.
 
 import { describe, it } from "node:test";
