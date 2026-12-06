@@ -1707,6 +1707,265 @@
         "A42": "23:59:60"
       },
       "expect": 0
+    },
+    {
+      "id": "value_euro_suffix_integer",
+      "file": "value_coercion_probes.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"23€\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 23
+    },
+    {
+      "id": "value_euro_suffix_small",
+      "file": "value_coercion_probes.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"12€\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 12
+    },
+    {
+      "id": "value_euro_prefix",
+      "file": "value_coercion_probes.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"€23\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 23
+    },
+    {
+      "id": "value_euro_prefix",
+      "file": "locale_tokens.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"€1234\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1234
+    },
+    {
+      "id": "value_yen_prefix",
+      "file": "locale_tokens.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"¥1234\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1234
+    },
+    {
+      "id": "value_yen_prefix",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"¥1234\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1234
+    },
+    {
+      "id": "value_yen_prefix_thousands",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"¥1,234,567\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1234567
+    },
+    {
+      "id": "value_yen_prefix_with_decimal",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"¥1234.56\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1234.56
+    },
+    {
+      "id": "value_yen_prefix_negative",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"-¥1234\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1234
+    },
+    {
+      "id": "value_fullwidth_digits_with_yen",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"¥２０２４\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2024
+    },
+    {
+      "id": "value_parenthesised_with_yen",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"(¥1234)\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1234
+    },
+    {
+      "id": "value_yen_prefix_integer",
+      "file": "value_coercion_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"¥1,234\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1234
+    },
+    {
+      "id": "value_yen_prefix_decimal",
+      "file": "value_coercion_probes.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"¥23.5\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 23.5
+    },
+    {
+      "id": "currency_us_dollar",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"US$1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "currency_us_dollar_parens",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"(US$1)\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1
+    },
+    {
+      "id": "leading_percent",
+      "file": "text_number_range.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"%5\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.05
+    },
+    {
+      "id": "percent_before_sign",
+      "file": "text_number_range.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"%-5\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.05
+    },
+    {
+      "id": "percent_after_parenthesised_negative",
+      "file": "text_number_range.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"(5)%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.05
+    },
+    {
+      "id": "percent_inside_parentheses",
+      "file": "text_number_range.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"(%5)\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.05
+    },
+    {
+      "id": "B31",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__EXP_SIGN__EXP_SIGN.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=EXP(A31)",
+      "cell": "B31",
+      "setup": {
+        "A31": "=\"€100\""
+      },
+      "expect": 2.6881171418161356e43
+    },
+    {
+      "id": "C31",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__EXP_SIGN__EXP_SIGN.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=SIGN(A31)",
+      "cell": "C31",
+      "setup": {
+        "A31": "=\"€100\""
+      },
+      "expect": 1
+    },
+    {
+      "id": "B49",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__EXP_SIGN__EXP_SIGN.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=EXP(A49)",
+      "cell": "B49",
+      "setup": {
+        "A49": "100€"
+      },
+      "expect": 2.6881171418161356e43
+    },
+    {
+      "id": "C49",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__EXP_SIGN__EXP_SIGN.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=SIGN(A49)",
+      "cell": "C49",
+      "setup": {
+        "A49": "100€"
+      },
+      "expect": 1
+    },
+    {
+      "id": "B54",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__EXP_SIGN__EXP_SIGN.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=EXP(A54)",
+      "cell": "B54",
+      "setup": {
+        "A54": "=\" €100 \""
+      },
+      "expect": 2.6881171418161356e43
+    },
+    {
+      "id": "C54",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__EXP_SIGN__EXP_SIGN.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=SIGN(A54)",
+      "cell": "C54",
+      "setup": {
+        "A54": "=\" €100 \""
+      },
+      "expect": 1
+    },
+    {
+      "id": "I3",
+      "file": "calc_tests__TEXT__T_VALUE_VALUETOTEXT__Sheet1.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=VALUE(H3)",
+      "cell": "I3",
+      "setup": {
+        "H3": "23€"
+      },
+      "expect": 23
+    },
+    {
+      "id": "C9",
+      "file": "calc_tests__TEXT__T_VALUE_VALUETOTEXT__Sheet1.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=VALUE(A9)",
+      "cell": "C9",
+      "setup": {
+        "A9": "12€"
+      },
+      "expect": 12
     }
   ]
 }
