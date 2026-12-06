@@ -9,6 +9,7 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { finiteOrNum, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, degreesOfFreedom, numberArg, numberArgs, numericHandler } from "./distribution-args";
 import { normalCdf, normalDensity } from "./distribution-math";
+import { betaInvDomain, binomInvDomain, exponDomain, gammaDomain, hypergeomDomain, negbinomDomain, poissonDomain, weibullDomain } from "./distribution-domains";
 import { logGamma } from "./special-functions";
 import {
   betaCdf,
@@ -133,41 +134,39 @@ const binomDist = ([rawSuccesses = 0, rawTrials = 0, p = 0]: number[], cumulativ
   return finiteOrNum(cumulative ? binomialCdf(successes, trials, p) : binomialPmf(successes, trials, p));
 };
 
-const binomInv = ([rawTrials = 0, p = 0, alpha = 0]: number[]): Result => {
-  const trials = Math.trunc(rawTrials);
-  return trials < 0 || !isProbability(p) || !isProbability(alpha) ? NUM_ERROR : finiteOrNum(binomialQuantile(trials, p, alpha));
+const binomInv = (values: number[]): Result => {
+  const [rawTrials = 0, p = 0, alpha = 0] = values;
+  return binomInvDomain(values) ?? finiteOrNum(binomialQuantile(Math.trunc(rawTrials), p, alpha));
 };
 
-const poissonDist = ([rawEvents = 0, mean = 0]: number[], cumulative: boolean): Result => {
+const poissonDist = (values: number[], cumulative: boolean): Result => {
+  const [rawEvents = 0, mean = 0] = values;
   const events = Math.trunc(rawEvents);
-  if (events < 0 || mean < 0) return NUM_ERROR;
-  return finiteOrNum(cumulative ? poissonCdf(events, mean) : poissonPmf(events, mean));
+  return poissonDomain(values) ?? finiteOrNum(cumulative ? poissonCdf(events, mean) : poissonPmf(events, mean));
 };
 
-const hypergeomDist = ([rawK = 0, rawSample = 0, rawSuccesses = 0, rawPopulation = 0]: number[], cumulative: boolean): Result => {
-  const [k, sampleSize, successes, population] = [Math.trunc(rawK), Math.trunc(rawSample), Math.trunc(rawSuccesses), Math.trunc(rawPopulation)];
+const hypergeomDist = (values: number[], cumulative: boolean): Result => {
+  const [k = 0, sampleSize = 0, successes = 0, population = 0] = values.map(Math.trunc);
   const draws = { sampleSize, successes, population };
-  if (population <= 0 || sampleSize <= 0 || sampleSize > population || successes <= 0 || successes > population) return NUM_ERROR;
-  if (k < Math.max(0, sampleSize - population + successes) || k > Math.min(sampleSize, successes)) return NUM_ERROR;
-  return finiteOrNum(cumulative ? hypergeometricCdf(k, draws) : hypergeometricPmf(k, draws));
+  return hypergeomDomain(values, cumulative) ?? finiteOrNum(cumulative ? hypergeometricCdf(k, draws) : hypergeometricPmf(k, draws));
 };
 
-const negbinomDist = ([rawFailures = 0, rawSuccesses = 0, p = 0]: number[], cumulative: boolean): Result => {
-  const [failures, successes] = [Math.trunc(rawFailures), Math.trunc(rawSuccesses)];
-  if (failures < 0 || successes < 1 || !isProbability(p)) return NUM_ERROR;
-  return finiteOrNum(cumulative ? negativeBinomialCdf(failures, successes, p) : negativeBinomialPmf(failures, successes, p));
+const negbinomDist = (values: number[], cumulative: boolean): Result => {
+  const [failures = 0, successes = 0] = values.map(Math.trunc);
+  const p = values[2] ?? 0;
+  return negbinomDomain(values) ?? finiteOrNum(cumulative ? negativeBinomialCdf(failures, successes, p) : negativeBinomialPmf(failures, successes, p));
 };
 
 // ---------------------------------------------------------------- continuous
 
-const exponDist = ([x = 0, rate = 0]: number[], cumulative: boolean): Result => {
-  if (x < 0 || rate <= 0) return NUM_ERROR;
-  return cumulative ? exponentialCdf(x, rate) : exponentialDensity(x, rate);
+const exponDist = (values: number[], cumulative: boolean): Result => {
+  const [x = 0, rate = 0] = values;
+  return exponDomain(values) ?? (cumulative ? exponentialCdf(x, rate) : exponentialDensity(x, rate));
 };
 
-const gammaDist = ([x = 0, shape = 0, scale = 0]: number[], cumulative: boolean): Result => {
-  if (x < 0 || shape <= 0 || scale <= 0) return NUM_ERROR;
-  return cumulative ? gammaCdf(x, shape, scale) : gammaDensity(x, shape, scale);
+const gammaDist = (values: number[], cumulative: boolean): Result => {
+  const [x = 0, shape = 0, scale = 0] = values;
+  return gammaDomain(values, cumulative) ?? (cumulative ? gammaCdf(x, shape, scale) : gammaDensity(x, shape, scale));
 };
 
 const gammaInv = ([p = 0, shape = 0, scale = 0]: number[]): Result =>
@@ -175,9 +174,9 @@ const gammaInv = ([p = 0, shape = 0, scale = 0]: number[]): Result =>
 
 const gammaLn = ([x = 0]: number[]): Result => (x <= 0 ? NUM_ERROR : logGamma(x));
 
-const weibullDist = ([x = 0, shape = 0, scale = 0]: number[], cumulative: boolean): Result => {
-  if (x < 0 || shape <= 0 || scale <= 0) return NUM_ERROR;
-  return cumulative ? weibullCdf(x, shape, scale) : weibullDensity(x, shape, scale);
+const weibullDist = (values: number[], cumulative: boolean): Result => {
+  const [x = 0, shape = 0, scale = 0] = values;
+  return weibullDomain(values, cumulative) ?? (cumulative ? weibullCdf(x, shape, scale) : weibullDensity(x, shape, scale));
 };
 
 const lognormDist = ([x = 0, mean = 0, sd = 0]: number[], cumulative: boolean): Result => {
@@ -208,8 +207,7 @@ const betaInvHandler: FunctionHandler = (args, context) => {
   const bounds = betaBounds(args, context, 3);
   if (!Array.isArray(bounds)) return bounds;
   const [[p = 0, alpha = 0, beta = 0], [lower, upper]] = [values, bounds];
-  if (alpha <= 0 || beta <= 0 || p <= 0 || p > 1 || lower >= upper) return NUM_ERROR;
-  return lower + (upper - lower) * betaQuantile(p, alpha, beta);
+  return betaInvDomain(values, bounds) ?? lower + (upper - lower) * betaQuantile(p, alpha, beta);
 };
 
 const fisher = ([x = 0]: number[]): Result => (x <= -1 || x >= 1 ? NUM_ERROR : Math.atanh(x));
