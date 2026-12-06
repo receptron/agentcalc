@@ -47,6 +47,7 @@ import "./odd-bonds";
 import "./french-depreciation";
 import "./lookup";
 import "./reference-calls";
+import "./single";
 import "./address";
 import "./array-functions";
 import "./sheets-arrays";
