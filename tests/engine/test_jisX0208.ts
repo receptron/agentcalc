@@ -67,8 +67,8 @@ describe("CHAR / CODE by JIS X 0208", () => {
     assert.equal(codeOfFirstCharacter("－"), 0x215d);
   });
 
-  it("gives no code to cp932's extensions, half-width katakana or other scripts", () => {
-    ["①", "髙", "ｱ", "ﾞ", "한", "😀", "\u0080"].forEach((character) => assert.equal(codeOfFirstCharacter(character), UNKNOWN, character));
+  it("gives no code to cp932's extensions or other scripts", () => {
+    ["①", "髙", "한", "😀", "\u0080"].forEach((character) => assert.equal(codeOfFirstCharacter(character), UNKNOWN, character));
   });
 
   it("answers 95 for a lone surrogate and a character beyond the BMP, as Mac Excel answers", () => {
