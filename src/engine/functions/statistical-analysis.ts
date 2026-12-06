@@ -35,6 +35,7 @@ import {
   type RangeCondition,
 } from "./analysis-math";
 import { computeAverage } from "./statistical-math";
+import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -60,14 +61,17 @@ export const pairedHandler =
     return "ys" in pairs ? rule(pairs) : pairs;
   };
 
-/** `(range, k)`: the numbers in the range, read first, and then k as a number. */
+/** `(range, k)`: the numbers in the range and k as a number, k first when the range is a reference. */
 export const rankedHandler =
   (rule: (values: number[], k: number) => number | SpreadsheetError): FunctionHandler =>
   (args, context) => {
-    const values = collectNumbersOrError([requiredArg(context, args, 0)], context);
-    if (!Array.isArray(values)) return values;
-    const k = scalarArg(args, context, 1);
-    return typeof k === "number" ? rule(values, k) : k;
+    const data = requiredArg(context, args, 0);
+    const read = inReadOrder(
+      readsTableFirst(data),
+      () => collectNumbersOrError([data], context),
+      () => scalarArg(args, context, 1),
+    );
+    return isSpreadsheetErrorValue(read) ? read : rule(...read);
   };
 
 /** `(number, ref, [order])`: where the number stands among the numbers in ref, ascending when order

@@ -9,6 +9,7 @@
 import { groupThousands } from "./digitGrouping";
 import { fixedText } from "./numberText";
 import { atFifteenDigits, fifteenDigitsOf } from "./fifteenDigits";
+import { writesNoDigits } from "./subnormalText";
 
 type Placeholder = "0" | "#" | "?";
 type Part = "integer" | "decimal" | "exponent";
@@ -106,8 +107,9 @@ function integerDigitsAdjacent(pieces: Piece[]): boolean {
 
 /** The layout of a masked number section, or null for one this does not read: no placeholder, a
  *  fraction, a fill, `@`, a bracket, grouping across text, or an exponent whose mantissa has
- *  more than one integer placeholder and does not start with `#` (engineering form, `##0.0E+0`). */
-export function readNumberLayout(code: string): NumberLayout | null {
+ *  more than one integer placeholder and does not start with `#` (engineering form, `##0.0E+0`),
+ *  unless `anyMantissa`: a number with no digits to place (subnormalText.ts) is written alike either way. */
+export function readNumberLayout(code: string, anyMantissa = false): NumberLayout | null {
   const reading: Reading = { pieces: [], part: "integer", declined: false };
   const cursor = { at: 0 };
   while (cursor.at < code.length) cursor.at = readPiece(code, cursor.at, reading);
@@ -116,7 +118,7 @@ export function readNumberLayout(code: string): NumberLayout | null {
   if (grouping && !integerDigitsAdjacent(pieces)) return null;
   const mantissa = digitsOf(pieces, "integer");
   const isExponent = pieces.some((piece) => piece.kind === "exponent");
-  if (isExponent && (mantissa.length === 0 || (mantissa.length > 1 && mantissa[0] !== "#"))) return null;
+  if (isExponent && (mantissa.length === 0 || (!anyMantissa && mantissa.length > 1 && mantissa[0] !== "#"))) return null;
   const percents = pieces.filter((piece) => piece.kind === "text" && piece.text === "%").length;
   return { pieces, grouping, divisor, percents };
 }
@@ -173,14 +175,16 @@ function writePieces(pieces: Piece[], fills: Fills): string {
     .join("");
 }
 
+type ExponentFills = Pick<Fills, "marker" | "exponent">;
+
 /** `layout` written for a non-negative `value`, with `exponent` as the marker and digits of an
- *  exponent form; null past 127 decimals. */
-function writePlain(layout: NumberLayout, value: number, exponent: Pick<Fills, "marker" | "exponent">): string | null {
+ *  exponent form, and `zeroWhole` as the whole digits of a value below 1; null past 127 decimals. */
+function writePlain(layout: NumberLayout, value: number, exponent: ExponentFills, zeroWhole = ""): string | null {
   const decimals = digitsOf(layout.pieces, "decimal");
   const text = decimals.length > MAX_DECIMALS ? null : fixedText(value, decimals.length, true);
   if (typeof text !== "string") return null;
   const [whole = "", fraction = ""] = text.split(".");
-  const wholeDigits = whole === "0" ? "" : whole;
+  const wholeDigits = whole === "0" ? zeroWhole : whole;
   const placeholders = digitsOf(layout.pieces, "integer");
   const integer = integerFills(placeholders, wholeDigits);
   const point = placeholders.length === 0 ? `${wholeDigits}.` : ".";
@@ -204,24 +208,44 @@ function exponentFor(value: number, step: number, decimals: number): number {
   return rounded >= DECIMAL_BASE ** step ? exponent + step : exponent;
 }
 
+/** The marker (`E+`, `e-`) and the digits `layout` writes for `exponent`. */
+function exponentFills(layout: NumberLayout, exponent: number): ExponentFills {
+  const marker = layout.pieces.find((piece) => piece.kind === "exponent");
+  const showsPlus = marker?.kind === "exponent" && marker.showsPlus;
+  const sign = exponent < 0 ? "-" : showsPlus ? "+" : "";
+  const width = digitsOf(layout.pieces, "exponent").filter((placeholder) => placeholder !== "#").length;
+  const letter = marker?.kind === "exponent" ? marker.letter : "E";
+  return { marker: `${letter}${sign}`, exponent: String(Math.abs(exponent)).padStart(width, "0") };
+}
+
 /** `layout` in exponent form for a non-negative `scaled`, read at its 15 digits first so the
  *  mantissa is rounded from those and not from a shifted binary value. */
 function writeExponentForm(layout: NumberLayout, scaled: number): string | null {
   const value = atFifteenDigits(scaled);
   const step = digitsOf(layout.pieces, "integer").length;
   const exponent = exponentFor(value, step, digitsOf(layout.pieces, "decimal").length);
-  const marker = layout.pieces.find((piece) => piece.kind === "exponent");
-  const showsPlus = marker?.kind === "exponent" && marker.showsPlus;
-  const sign = exponent < 0 ? "-" : showsPlus ? "+" : "";
-  const width = digitsOf(layout.pieces, "exponent").filter((placeholder) => placeholder !== "#").length;
-  const letter = marker?.kind === "exponent" ? marker.letter : "E";
-  const digits = String(Math.abs(exponent)).padStart(width, "0");
-  return writePlain(layout, shifted(value, -exponent), { marker: `${letter}${sign}`, exponent: digits });
+  return writePlain(layout, shifted(value, -exponent), exponentFills(layout, exponent));
 }
+
+/** `layout` in exponent form for a number with no digits: every integer placeholder 0, `#` too, the
+ *  exponent minus their count (`0.00E-01`, `000.00E-03`), as if the zero digits stood after the point. */
+function writeDigitlessExponentForm(layout: NumberLayout): string | null {
+  const step = digitsOf(layout.pieces, "integer").length;
+  return writePlain(layout, 0, exponentFills(layout, -step), "0".repeat(step));
+}
+
+const isExponentLayout = (layout: NumberLayout): boolean => layout.pieces.some((piece) => piece.kind === "exponent");
+
+/** `magnitude` scaled by the layout's percents and commas. */
+const scaledBy = (layout: NumberLayout, magnitude: number): number => (magnitude * PERCENT_SCALE ** layout.percents) / layout.divisor;
+
+/** Whether `layout` writes `magnitude` in exponent form with no digits: its scaled value is subnormal (subnormalText.ts). */
+export const writesDigitlessExponent = (layout: NumberLayout, magnitude: number): boolean =>
+  isExponentLayout(layout) && writesNoDigits(scaledBy(layout, magnitude));
 
 /** `layout` written for `magnitude` (not negative): scaled by its percents and commas first. */
 export function writeNumberLayout(layout: NumberLayout, magnitude: number): string | null {
-  const scaled = (magnitude * PERCENT_SCALE ** layout.percents) / layout.divisor;
-  const isExponentForm = layout.pieces.some((piece) => piece.kind === "exponent");
-  return isExponentForm ? writeExponentForm(layout, scaled) : writePlain(layout, scaled, { marker: "", exponent: "" });
+  const scaled = scaledBy(layout, magnitude);
+  if (!isExponentLayout(layout)) return writePlain(layout, scaled, { marker: "", exponent: "" });
+  return writesNoDigits(scaled) ? writeDigitlessExponentForm(layout) : writeExponentForm(layout, scaled);
 }

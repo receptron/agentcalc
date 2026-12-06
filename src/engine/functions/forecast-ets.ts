@@ -15,6 +15,7 @@ import { detectedSeasonality } from "./etsDetect";
 import { etsStatistic } from "./forecast-ets-stat-math";
 import { forecastAtTarget, intervalAtTarget, seasonLength, targetOnTimeline, type TargetPosition } from "./forecast-ets-target";
 import { numberArg, optionalNumberArg } from "./table-args";
+import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 
 const AUTO_SEASONALITY = 1;
 const MAX_SEASONALITY_ARG = 8784;
@@ -51,13 +52,28 @@ function seriesArg(args: string[], context: FunctionContext, at: number, options
   return isSpreadsheetErrorValue(cells) ? cells : seriesOf(cells, args, context, optionsAt);
 }
 
-/** The series `cells` make, by data_completion and aggregation at `optionsAt` (0 is AVERAGE, as 1 is). */
-function seriesOf(cells: SeriesCells, args: string[], context: FunctionContext, optionsAt: number): PreparedSeries | SpreadsheetError {
+/** data_completion and aggregation. */
+interface SeriesOptions {
+  completion: number;
+  aggregation: number;
+}
+
+/** data_completion and aggregation at `optionsAt`. */
+function seriesOptions(args: string[], context: FunctionContext, optionsAt: number): SeriesOptions | SpreadsheetError {
   const completion = optionArg(args, context, optionsAt, 1, 1);
   if (isSpreadsheetErrorValue(completion)) return completion;
   const aggregation = optionArg(args, context, optionsAt + 1, 0, LAST_AGGREGATION);
-  if (isSpreadsheetErrorValue(aggregation)) return aggregation;
-  return prepareSeries(cells.values, cells.times, completion, Math.max(aggregation, AGGREGATION.average));
+  return isSpreadsheetErrorValue(aggregation) ? aggregation : { completion, aggregation };
+}
+
+/** The series `cells` make by `options` (an aggregation of 0 is AVERAGE, as 1 is). */
+const preparedSeries = (cells: SeriesCells, { completion, aggregation }: SeriesOptions): PreparedSeries | SpreadsheetError =>
+  prepareSeries(cells.values, cells.times, completion, Math.max(aggregation, AGGREGATION.average));
+
+/** The series `cells` make, by data_completion and aggregation at `optionsAt`. */
+function seriesOf(cells: SeriesCells, args: string[], context: FunctionContext, optionsAt: number): PreparedSeries | SpreadsheetError {
+  const options = seriesOptions(args, context, optionsAt);
+  return isSpreadsheetErrorValue(options) ? options : preparedSeries(cells, options);
 }
 
 // A column of forecasts over one series would fit the same model in every cell; fitting is the slow part.
@@ -142,20 +158,47 @@ const seasonalityHandler: FunctionHandler = (args, context) => {
 };
 
 const STAT_SEASONALITY_AT = 3;
+const STAT_TABLES = [0, 1];
 
-/** FORECAST.ETS.STAT: each argument read left to right, its first error the answer; then the fit. */
-const statHandler: FunctionHandler = (args, context) => {
-  const cells = cellsArg(args, context, 0);
-  if (isSpreadsheetErrorValue(cells)) return cells;
+/** FORECAST.ETS.STAT's one-value arguments, read left to right. */
+interface StatOptions extends SeriesOptions {
+  type: number;
+  seasonality: number;
+}
+
+function statOptions(args: string[], context: FunctionContext): StatOptions | SpreadsheetError {
   const type = numberArg(args, context, 2);
   if (isSpreadsheetErrorValue(type)) return type;
   const seasonality = seasonalityArg(args, context, STAT_SEASONALITY_AT);
   if (isSpreadsheetErrorValue(seasonality)) return seasonality;
-  const series = seriesOf(cells, args, context, STAT_SEASONALITY_AT + 1);
+  const options = seriesOptions(args, context, STAT_SEASONALITY_AT + 1);
+  return isSpreadsheetErrorValue(options) ? options : { type, seasonality, ...options };
+}
+
+/** The first error cell of the tables written as values, which Excel evaluates up front. */
+const writtenTableError = (tables: readonly string[], cells: readonly CellValue[][]): SpreadsheetError | undefined =>
+  cells
+    .filter((_, index) => readsTableFirst(tables[index] ?? ""))
+    .flat()
+    .find(isSpreadsheetErrorValue);
+
+/** FORECAST.ETS.STAT: values and timeline of different sizes are #N/A; then their error cells and the one-value
+ *  arguments, these first when either table is a reference (a table written as a value still fails first); then the fit. */
+const statHandler: FunctionHandler = (args, context) => {
+  const tables = STAT_TABLES.map((index) => requiredArg(context, args, index));
+  const [values = [], times = []] = tables.map((table) => cellsOf(table, context));
+  if (values.length !== times.length) return NA_ERROR;
+  const read = inReadOrder(
+    tables.every(readsTableFirst),
+    () => cellsError(values, times) ?? { values, times },
+    () => writtenTableError(tables, [values, times]) ?? statOptions(args, context),
+  );
+  if (isSpreadsheetErrorValue(read)) return read;
+  const [cells, options] = read;
+  const series = preparedSeries(cells, options);
   if (isSpreadsheetErrorValue(series)) return series;
-  const fit = fitWith(series, seasonality);
-  if (isSpreadsheetErrorValue(fit)) return fit;
-  return etsStatistic(type, fit, series.timeline.step);
+  const fit = fitWith(series, options.seasonality);
+  return isSpreadsheetErrorValue(fit) ? fit : etsStatistic(options.type, fit, series.timeline.step);
 };
 
 const SERIES_ARGS = "values over a timeline with a regular step (days, months, quarters or years)";

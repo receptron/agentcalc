@@ -30,7 +30,7 @@ describe("a LAMBDA parameter", () => {
   });
 
   it("is refused when its name is not valid, bracketed or not", () => {
-    ["", "[]", "[A1]", "[r]", "[[y]]", "[y", "y]", "[TRUE]", "1x", "[a b]", `[${OMITTED_ARGUMENT}]`].forEach((written) =>
+    ["", "[]", "[A1]", "[rc]", "[[y]]", "[y", "y]", "[TRUE]", "1x", "[a b]", `[${OMITTED_ARGUMENT}]`].forEach((written) =>
       assert.equal(parameterOf(written), null, written),
     );
   });

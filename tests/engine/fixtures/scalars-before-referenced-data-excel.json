@@ -1,0 +1,254 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: the recorded cases where a one-value argument and a data table of LARGE, SMALL, PERCENTILE, QUARTILE, TRIMMEAN, PERCENTRANK, Z.TEST or FORECAST.ETS.STAT both fail. A setup error is written as a formula answering it.",
+  "cases": [
+    {
+      "id": "ep_small_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=SMALL(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_trimmean_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=TRIMMEAN(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_z_test_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=Z.TEST(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_ztest_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=ZTEST(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_percentile_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PERCENTILE(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_percentile_exc_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PERCENTILE.EXC(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_percentile_inc_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PERCENTILE.INC(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_percentrank_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PERCENTRANK(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_percentrank_exc_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PERCENTRANK.EXC(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_percentrank_inc_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PERCENTRANK.INC(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_quartile_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=QUARTILE(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_quartile_exc_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=QUARTILE.EXC(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_quartile_inc_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=QUARTILE.INC(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_forecast_ets_stat_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=FORECAST.ETS.STAT(H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_forecast_ets_stat_0_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=FORECAST.ETS.STAT(H1,1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_forecast_ets_stat_1_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=FORECAST.ETS.STAT(1,H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_large_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=LARGE(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "rr_trimmean_cell_text_err",
+      "file": "range_raw_order.golden.json",
+      "formula": "=TRIMMEAN(A1,B1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "rr_trimmean_cell_err_text",
+      "file": "range_raw_order.golden.json",
+      "formula": "=TRIMMEAN(B1,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rr_trimmean_lit_text_err",
+      "file": "range_raw_order.golden.json",
+      "formula": "=TRIMMEAN(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rr_trimmean_lit_err_text",
+      "file": "range_raw_order.golden.json",
+      "formula": "=TRIMMEAN(1/0,\"x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "rr_trimmean_range_err_text",
+      "file": "range_raw_order.golden.json",
+      "formula": "=TRIMMEAN(A5:B5,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "A5": 1,
+        "B5": "=1/0"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rr_trimmean_range_text_err",
+      "file": "range_raw_order.golden.json",
+      "formula": "=TRIMMEAN(A4:B4,B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=1/0",
+        "A4": 1,
+        "B4": "x"
+      },
+      "expect": "#DIV/0!"
+    }
+  ]
+}

@@ -3,8 +3,8 @@
  * calculates synchronously, so `^(a+)+$` against many a's and a b freezes the page. The shape behind it:
  * a part repeated more than once whose matches can be split between repeats in more than one way — a
  * piece of varying length in it can take what follows that piece (`(a+)+`, `(\w+\s?)*`, `(.*a){9}`), or
- * two of its alternatives start alike (`(a|ab)+`). A separator the piece cannot take (`(\d+\.)+`)
- * settles where each repeat ends.
+ * two of its alternatives start alike (`(a|ab)+`, or `(?:(?:\d?|,?)a)+`, where both can match nothing). A
+ * separator the piece cannot take (`(\d+\.)+`) settles where each repeat ends.
  */
 
 /** Characters a set is tried against: printable ASCII, the common white space and a few beyond, and
@@ -172,6 +172,19 @@ function alike(sets: CharacterSet[]): boolean {
   });
 }
 
+/** No character: what an alternative that can match nothing starts with, so two such start alike. */
+const NOTHING: CharacterSet = new Set([""]);
+
+/** What each alternative starts with. One that can match nothing also starts with what follows the
+ *  group (`(?:a|)a` splits as `(?:a|aa)` does) and with NOTHING; not in a group that may match nothing
+ *  (`?`, `*`), where a repeat that took nothing is dropped and only what an alternative takes counts. */
+function startsOfAlternatives(alternatives: PatternNode[][], min: number, follow: CharacterSet): CharacterSet[] {
+  return alternatives.map((sequence) => {
+    const first = firstOfSequence(sequence);
+    return min > 0 && sequence.every(nullable) ? union([first, follow, NOTHING]) : first;
+  });
+}
+
 /** Whether a node can end in more than one place: its length varies (`a+`, `a?`, `a{1,3}`) and it can
  *  take what follows it (inside a repeat, the next repeat's start included). */
 const slides = (node: PatternNode, follow: CharacterSet): boolean => consumes(node) && node.min !== node.max && overlaps(charactersOf(node), follow);
@@ -195,8 +208,8 @@ function slidingAt(node: PatternNode, follow: CharacterSet, repeated: boolean): 
   const own = slides(node, follow) ? (repeated ? UNBOUNDED : 1) : 0;
   if (node.kind !== "group" || own === UNBOUNDED) return own;
   const again = node.max > 1;
-  if ((repeated || again) && alike(node.alternatives.map(firstOfSequence))) return UNBOUNDED;
   const inside = again ? union([follow, firstOf(node)]) : follow;
+  if ((repeated || again) && alike(startsOfAlternatives(node.alternatives, node.min, inside))) return UNBOUNDED;
   return node.alternatives.reduce((count, sequence) => count + slidingIn(sequence, inside, repeated || again), own);
 }
 

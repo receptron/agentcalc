@@ -12,6 +12,8 @@ import { referenceBounds } from "./reference-math";
 import { numberArg } from "./distribution-args";
 import { rangeNumbers } from "./statistical";
 import { numericPairs } from "./analysis-math";
+import { allRead } from "./table-args";
+import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import {
   chiSquareTest,
   fTest,
@@ -47,13 +49,16 @@ const twoSamples = (rule: (first: number[], second: number[]) => CellValue): Fun
     ([first = [], second = []]) => rule(first, second),
   );
 
+/** x, then sigma, both before the cells when they are a reference. */
 const zTestHandler: FunctionHandler = (args, context) => {
-  const ranges = readRanges(args, context, 1);
-  if (!Array.isArray(ranges)) return ranges;
-  const x = numberArg(args, context, 1);
-  if (typeof x !== "number") return x;
-  const sigma = args.length > 2 ? numberArg(args, context, 2) : undefined;
-  return typeof sigma === "number" || sigma === undefined ? zTest(rangeNumbers(ranges[0] ?? []), x, sigma) : sigma;
+  const read = inReadOrder(
+    readsTableFirst(requiredArg(context, args, 0)),
+    () => readRanges(args, context, 1),
+    () => allRead([numberArg(args, context, 1), ...(args.length > 2 ? [numberArg(args, context, 2)] : [])]),
+  );
+  if (isSpreadsheetErrorValue(read)) return read;
+  const [[cells = []], [x = 0, sigma]] = read;
+  return zTest(rangeNumbers(cells), x, sigma);
 };
 
 /** The rows and columns of a range argument; anything that is not a reference reads as one row. */
