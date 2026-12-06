@@ -1,0 +1,2750 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365). Every recorded case AGGREGATE's reference-only arguments, its lifted fourth argument, its array form over blank cells, and the nested SUBTOTAL / AGGREGATE cells fix, the engine answering otherwise before.",
+  "cases": [
+    {
+      "id": "aggregate_nested_fn9_opt0",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(9,0,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 3100.0
+    },
+    {
+      "id": "aggregate_nested_fn9_opt1",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(9,1,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 3100.0
+    },
+    {
+      "id": "aggregate_nested_fn9_opt2",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(9,2,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 3100.0
+    },
+    {
+      "id": "aggregate_nested_fn9_opt3",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(9,3,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 3100.0
+    },
+    {
+      "id": "aggregate_nested_fn1_opt0",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(1,0,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 620.0
+    },
+    {
+      "id": "aggregate_nested_fn1_opt1",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(1,1,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 620.0
+    },
+    {
+      "id": "aggregate_nested_fn1_opt2",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(1,2,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 620.0
+    },
+    {
+      "id": "aggregate_nested_fn1_opt3",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(1,3,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 620.0
+    },
+    {
+      "id": "aggregate_nested_small_opt0_k1",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(15,0,A1:A11,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 4.0
+    },
+    {
+      "id": "aggregate_nested_small_opt0_k2",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(15,0,A1:A11,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 32.0
+    },
+    {
+      "id": "aggregate_nested_small_opt1_k1",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(15,1,A1:A11,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 4.0
+    },
+    {
+      "id": "aggregate_nested_small_opt1_k2",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(15,1,A1:A11,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 32.0
+    },
+    {
+      "id": "aggregate_nested_small_opt2_k1",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(15,2,A1:A11,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 4.0
+    },
+    {
+      "id": "aggregate_nested_small_opt2_k2",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(15,2,A1:A11,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 32.0
+    },
+    {
+      "id": "aggregate_nested_small_opt3_k1",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(15,3,A1:A11,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 4.0
+    },
+    {
+      "id": "aggregate_nested_small_opt3_k2",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(15,3,A1:A11,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 32.0
+    },
+    {
+      "id": "aggregate_nested_spill_anchor_opt0",
+      "file": "aggregate.golden.json",
+      "formula": "=AGGREGATE(9,0,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "X10": 512.0,
+        "C1": "=SUBTOTAL(9,X10)+SEQUENCE(3)*0"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "agg9_o4_1_2",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(9,4,1,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg9_o4_A1A3x1",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(9,4,A1:A3*1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg9_o4_B4B6_1",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(9,4,B4:B6,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg9_spill_lit",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(9,4,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1.0,
+        "C2": 3.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg9_text",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(9,4,\"1\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1.0,
+        "C2": 3.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg2_lit",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(2,4,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1.0,
+        "C2": 3.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg3_arr",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(3,4,{1,2})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1.0,
+        "C2": 3.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg4_arr",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(4,4,{1,2})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1.0,
+        "C2": 3.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg9_ref_then_arr",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(9,4,A1,{1,2})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1.0,
+        "C2": 3.0
+      },
+      "expect": [["#VALUE!", "#VALUE!"]]
+    },
+    {
+      "id": "agg14_k_arr",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(14,4,A1:A3,{1,2})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1.0,
+        "C2": 3.0
+      },
+      "expect": [[30.0, 20.0]]
+    },
+    {
+      "id": "agg14_o0_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "9,6,6,#,#,#,5,#,#"
+    },
+    {
+      "id": "agg14_o2_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "9,6,6,#,#,#,5,#,#"
+    },
+    {
+      "id": "agg14_o4_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "9,6,6,#,#,#,5,#,#"
+    },
+    {
+      "id": "agg14_o6_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "9,6,6,#,#,#,5,#,#"
+    },
+    {
+      "id": "agg14_o0_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "9,6.5,6.5,#,#,#,5.75,#,#"
+    },
+    {
+      "id": "agg14_o2_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "9,6.5,6.5,#,#,#,5.75,#,#"
+    },
+    {
+      "id": "agg14_o4_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "9,6.5,6.5,#,#,#,5.75,#,#"
+    },
+    {
+      "id": "agg14_o6_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "9,6.5,6.5,#,#,#,5.75,#,#"
+    },
+    {
+      "id": "agg14_o0_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg14_o2_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "9,5,5,#,#,#,4,#,#"
+    },
+    {
+      "id": "agg14_o4_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg14_o6_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "9,5,5,#,#,#,4,#,#"
+    },
+    {
+      "id": "agg14_o0_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg14_o2_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg14_o4_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg14_o6_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg14_o0_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg14_o2_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg14_o4_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg14_o6_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(14,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o0_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1,1,1,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o2_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1,1,1,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o4_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1,1,1,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o6_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1,1,1,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o0_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "-1.25,0,-1.25,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o2_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "-1.25,0,-1.25,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o4_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "-1.25,0,-1.25,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o6_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "-1.25,0,-1.25,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o0_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg15_o2_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "3,4,3,#,#,#,5,#,#"
+    },
+    {
+      "id": "agg15_o4_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg15_o6_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "3,4,3,#,#,#,5,#,#"
+    },
+    {
+      "id": "agg15_o0_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg15_o2_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg15_o4_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg15_o6_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg15_o0_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o2_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o4_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg15_o6_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(15,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg16_o0_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "9,#,#,3.5,1.75,1,#,#,#"
+    },
+    {
+      "id": "agg16_o2_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "9,#,#,3.5,1.75,1,#,#,#"
+    },
+    {
+      "id": "agg16_o4_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "9,#,#,3.5,1.75,1,#,#,#"
+    },
+    {
+      "id": "agg16_o6_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "9,#,#,3.5,1.75,1,#,#,#"
+    },
+    {
+      "id": "agg16_o0_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "9,#,#,3.75,1.5,-1.25,#,#,#"
+    },
+    {
+      "id": "agg16_o2_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "9,#,#,3.75,1.5,-1.25,#,#,#"
+    },
+    {
+      "id": "agg16_o4_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "9,#,#,3.75,1.5,-1.25,#,#,#"
+    },
+    {
+      "id": "agg16_o6_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "9,#,#,3.75,1.5,-1.25,#,#,#"
+    },
+    {
+      "id": "agg16_o0_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg16_o2_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "9,#,#,4.5,3.75,3,#,#,#"
+    },
+    {
+      "id": "agg16_o4_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg16_o6_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "9,#,#,4.5,3.75,3,#,#,#"
+    },
+    {
+      "id": "agg16_o0_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,7,7,7,#,#,#"
+    },
+    {
+      "id": "agg16_o2_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,7,7,7,#,#,#"
+    },
+    {
+      "id": "agg16_o4_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,7,7,7,#,#,#"
+    },
+    {
+      "id": "agg16_o6_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,#,#,7,7,7,#,#,#"
+    },
+    {
+      "id": "agg16_o0_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,#,#,2,2,2,#,#,#"
+    },
+    {
+      "id": "agg16_o2_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,#,#,2,2,2,#,#,#"
+    },
+    {
+      "id": "agg16_o4_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,#,#,2,2,2,#,#,#"
+    },
+    {
+      "id": "agg16_o6_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(16,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,#,#,2,2,2,#,#,#"
+    },
+    {
+      "id": "agg17_o0_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1.75,3.5,1.75,1,1,1,5.25,#,#"
+    },
+    {
+      "id": "agg17_o2_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1.75,3.5,1.75,1,1,1,5.25,#,#"
+    },
+    {
+      "id": "agg17_o4_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1.75,3.5,1.75,1,1,1,5.25,#,#"
+    },
+    {
+      "id": "agg17_o6_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1.75,3.5,1.75,1,1,1,5.25,#,#"
+    },
+    {
+      "id": "agg17_o0_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "1.5,3.75,1.5,-1.25,-1.25,-1.25,5.9375,#,#"
+    },
+    {
+      "id": "agg17_o2_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "1.5,3.75,1.5,-1.25,-1.25,-1.25,5.9375,#,#"
+    },
+    {
+      "id": "agg17_o4_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "1.5,3.75,1.5,-1.25,-1.25,-1.25,5.9375,#,#"
+    },
+    {
+      "id": "agg17_o6_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "1.5,3.75,1.5,-1.25,-1.25,-1.25,5.9375,#,#"
+    },
+    {
+      "id": "agg17_o0_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg17_o2_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "3.75,4.5,3.75,3,3,3,6,#,#"
+    },
+    {
+      "id": "agg17_o4_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg17_o6_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "3.75,4.5,3.75,3,3,3,6,#,#"
+    },
+    {
+      "id": "agg17_o0_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,7,7,7,7,7,7,#,#"
+    },
+    {
+      "id": "agg17_o2_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,7,7,7,7,7,7,#,#"
+    },
+    {
+      "id": "agg17_o4_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,7,7,7,7,7,7,#,#"
+    },
+    {
+      "id": "agg17_o6_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "7,7,7,7,7,7,7,#,#"
+    },
+    {
+      "id": "agg17_o0_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,2,2,2,2,#,#"
+    },
+    {
+      "id": "agg17_o2_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,2,2,2,2,#,#"
+    },
+    {
+      "id": "agg17_o4_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,2,2,2,2,#,#"
+    },
+    {
+      "id": "agg17_o6_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(17,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,2,2,2,2,#,#"
+    },
+    {
+      "id": "agg18_o0_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "#,#,#,3.5,1.25,#,#,#,#"
+    },
+    {
+      "id": "agg18_o2_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "#,#,#,3.5,1.25,#,#,#,#"
+    },
+    {
+      "id": "agg18_o4_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "#,#,#,3.5,1.25,#,#,#,#"
+    },
+    {
+      "id": "agg18_o6_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "#,#,#,3.5,1.25,#,#,#,#"
+    },
+    {
+      "id": "agg18_o0_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "#,#,#,3.75,0.5,#,#,#,#"
+    },
+    {
+      "id": "agg18_o2_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "#,#,#,3.75,0.5,#,#,#,#"
+    },
+    {
+      "id": "agg18_o4_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "#,#,#,3.75,0.5,#,#,#,#"
+    },
+    {
+      "id": "agg18_o6_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "#,#,#,3.75,0.5,#,#,#,#"
+    },
+    {
+      "id": "agg18_o0_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg18_o2_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,4.5,3.25,#,#,#,#"
+    },
+    {
+      "id": "agg18_o4_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg18_o6_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,4.5,3.25,#,#,#,#"
+    },
+    {
+      "id": "agg18_o0_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "#,#,#,7,#,#,#,#,#"
+    },
+    {
+      "id": "agg18_o2_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "#,#,#,7,#,#,#,#,#"
+    },
+    {
+      "id": "agg18_o4_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "#,#,#,7,#,#,#,#,#"
+    },
+    {
+      "id": "agg18_o6_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "#,#,#,7,#,#,#,#,#"
+    },
+    {
+      "id": "agg18_o0_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "#,#,#,2,2,#,#,#,#"
+    },
+    {
+      "id": "agg18_o2_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "#,#,#,2,2,#,#,#,#"
+    },
+    {
+      "id": "agg18_o4_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "#,#,#,2,2,#,#,#,#"
+    },
+    {
+      "id": "agg18_o6_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(18,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "#,#,#,2,2,#,#,#,#"
+    },
+    {
+      "id": "agg19_o0_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1.25,3.5,1.25,#,#,#,5.75,#,#"
+    },
+    {
+      "id": "agg19_o2_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1.25,3.5,1.25,#,#,#,5.75,#,#"
+    },
+    {
+      "id": "agg19_o4_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1.25,3.5,1.25,#,#,#,5.75,#,#"
+    },
+    {
+      "id": "agg19_o6_k_a",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": 1.0,
+        "A3": 4.0,
+        "A4": 1.0,
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.0
+      },
+      "expect": "1.25,3.5,1.25,#,#,#,5.75,#,#"
+    },
+    {
+      "id": "agg19_o0_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "0.5,3.75,0.5,#,#,#,6.3125,#,#"
+    },
+    {
+      "id": "agg19_o2_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "0.5,3.75,0.5,#,#,#,6.3125,#,#"
+    },
+    {
+      "id": "agg19_o4_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "0.5,3.75,0.5,#,#,#,6.3125,#,#"
+    },
+    {
+      "id": "agg19_o6_k_b",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.5,
+        "A2": -1.25,
+        "A3": 4.0,
+        "A4": 0.0,
+        "A5": 5.75,
+        "A6": 9.0,
+        "A7": 2.0,
+        "A8": 6.5
+      },
+      "expect": "0.5,3.75,0.5,#,#,#,6.3125,#,#"
+    },
+    {
+      "id": "agg19_o0_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg19_o2_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "3.25,4.5,3.25,#,#,#,8,#,#"
+    },
+    {
+      "id": "agg19_o4_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "#,#,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg19_o6_k_g",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 3.0,
+        "A2": "=#DIV/0!",
+        "A3": 4.0,
+        "A4": "=#N/A",
+        "A5": 5.0,
+        "A6": 9.0,
+        "A7": "x",
+        "A8": true
+      },
+      "expect": "3.25,4.5,3.25,#,#,#,8,#,#"
+    },
+    {
+      "id": "agg19_o0_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "#,7,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg19_o2_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "#,7,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg19_o4_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "#,7,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg19_o6_k_d",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 7.0
+      },
+      "expect": "#,7,#,#,#,#,#,#,#"
+    },
+    {
+      "id": "agg19_o0_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,0,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg19_o2_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,2,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg19_o4_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,4,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "agg19_o6_k_e",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=TEXTJOIN(\",\",FALSE,IFERROR(AGGREGATE(19,6,A1:A8,{1,2,1.5,0.5,0.25,0,3,8.5,9}),\"#\"))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2.0,
+        "A2": 2.0,
+        "A3": 2.0,
+        "A4": 2.0
+      },
+      "expect": "2,2,2,#,#,#,2,#,#"
+    },
+    {
+      "id": "percentile_exc_order_2",
+      "file": "aggregate_reference_arguments.golden.json",
+      "formula": "=AGGREGATE(18,0,A1:A8,0.333)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 100.0,
+        "A2": 200.0,
+        "A3": 300.0,
+        "A4": 400.0,
+        "A5": 500.0
+      },
+      "expect": 199.8
+    },
+    {
+      "id": "agg9_o4_array",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=AGGREGATE(9,4,{0.5,-0.4,-0.1})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg9_o4_k50",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=AGGREGATE(9,4,{1,-0.99999999999999911})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg9_o4_k49",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=AGGREGATE(9,4,{1,-0.99999999999999822})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "agg1_array",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=AGGREGATE(1,4,{0.5,-0.4,-0.1})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": 40.0,
+        "A5": 50.0,
+        "A6": 60.0,
+        "A7": 70.0,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "subtotal_nested_candidate_let_wrapped",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(9,A2)",
+      "cell": "Z1",
+      "setup": {
+        "X1": 1.0,
+        "A1": "=SUBTOTAL(9,X1)",
+        "A2": "=LET(x,SUBTOTAL(9,X1),x)"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "subtotal_nested_candidate_lambda_call",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(9,A2)",
+      "cell": "Z1",
+      "setup": {
+        "X1": 1.0,
+        "A1": "=SUBTOTAL(9,X1)",
+        "A2": "=LAMBDA(r,SUBTOTAL(9,r))(X1)"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "subtotal_nested_candidate_sumproduct_offset",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(9,A2)",
+      "cell": "Z1",
+      "setup": {
+        "X1": 1.0,
+        "A1": "=SUBTOTAL(9,X1)",
+        "A2": "=SUMPRODUCT(SUBTOTAL(9,OFFSET(X1,0,0,1,1)))"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "subtotal_nested_candidate_aggregate_0",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(9,A2)",
+      "cell": "Z1",
+      "setup": {
+        "X1": 1.0,
+        "A1": "=SUBTOTAL(9,X1)",
+        "A2": "=AGGREGATE(9,0,X1)"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "subtotal_nested_candidate_aggregate_4",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(9,A2)",
+      "cell": "Z1",
+      "setup": {
+        "X1": 1.0,
+        "A1": "=SUBTOTAL(9,X1)",
+        "A2": "=AGGREGATE(9,4,X1)"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "subtotal_nested_candidate_dead_if_branch",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(9,A2)",
+      "cell": "Z1",
+      "setup": {
+        "X1": 1.0,
+        "A1": "=SUBTOTAL(9,X1)",
+        "A2": "=IF(1,256,AGGREGATE(9,0,X1))"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "subtotal_nested_marker_mask_1",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(1,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 620.0
+    },
+    {
+      "id": "subtotal_nested_marker_mask_9",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(9,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 3100.0
+    },
+    {
+      "id": "subtotal_nested_marker_mask_101",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(101,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 620.0
+    },
+    {
+      "id": "subtotal_nested_marker_mask_109",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(109,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 3100.0
+    },
+    {
+      "id": "subtotal_nested_marker_mask_2",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(2,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "subtotal_nested_marker_mask_3",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(3,A1:A11)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1000.0,
+        "A2": 2000.0,
+        "X1": 1.0,
+        "X2": 2.0,
+        "X3": 4.0,
+        "X4": 8.0,
+        "X5": 16.0,
+        "X8": 128.0,
+        "X9": 256.0,
+        "A3": "=SUBTOTAL(9,X1)",
+        "A4": "=0+SUBTOTAL(9,X2)",
+        "A5": "=X3",
+        "A6": "=LET(x,SUBTOTAL(9,X4),x)",
+        "A7": "=AGGREGATE(9,0,X5)",
+        "A8": "=A3*32",
+        "A9": "=IF(1,64,\"SUBTOTAL(9)\")",
+        "A10": "=IF(TRUE,SUBTOTAL(9,X8),0)",
+        "A11": "=IF(1,256,AGGREGATE(9,0,X9))"
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "subtotal_nested_spill_anchor_9",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(9,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "X10": 512.0,
+        "C1": "=SUBTOTAL(9,X10)+SEQUENCE(3)*0"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "subtotal_nested_spill_anchor_109",
+      "file": "subtotal.golden.json",
+      "formula": "=SUBTOTAL(109,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "X10": 512.0,
+        "C1": "=SUBTOTAL(9,X10)+SEQUENCE(3)*0"
+      },
+      "expect": 0.0
+    }
+  ]
+}

@@ -3,7 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { aggregateFunctionName, aggregateOptions, isNestedTotalFormula, takesArrayAndK } from "../../src/engine/aggregateOptions.ts";
+import { aggregateArgumentKind, liftsFourthArgument, mayAnswerReference, refusesArgument } from "../../src/engine/aggregateArguments.ts";
+import { aggregateFunctionName, aggregateOptions, holdsNestedTotal, takesArrayAndK } from "../../src/engine/aggregateOptions.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -37,12 +38,63 @@ describe("aggregateOptions", () => {
     assert.equal(aggregateOptions(8), null);
     assert.equal(aggregateOptions(-1), null);
   });
+});
 
-  it("tells a nested SUBTOTAL or AGGREGATE", () => {
-    assert.equal(isNestedTotalFormula("=SUBTOTAL(9,A1:A2)"), true);
-    assert.equal(isNestedTotalFormula("=aggregate(9,6,A1)"), true);
-    assert.equal(isNestedTotalFormula("=SUM(A1)"), false);
-    assert.equal(isNestedTotalFormula(null), false);
+describe("holdsNestedTotal", () => {
+  it("tells a formula calling SUBTOTAL or AGGREGATE anywhere, a branch never taken included", () => {
+    [
+      "=SUBTOTAL(9,A1:A2)",
+      "=aggregate(9,6,A1)",
+      "=0+SUBTOTAL(9,X2)",
+      "=LET(x,SUBTOTAL(9,X4),x)",
+      "=IF(1,256,AGGREGATE(9,0,X1))",
+      "=SUMPRODUCT(SUBTOTAL(9,OFFSET(X1,0,0,1,1)))",
+      "=_xlfn.AGGREGATE(9,4,X1)",
+      "= subtotal (9,A1)",
+    ].forEach((formula) => assert.equal(holdsNestedTotal(formula), true, formula));
+  });
+
+  it("is false for a formula only spelling the name, or calling another function", () => {
+    ['=IF(1,64,"SUBTOTAL(9)")', "=SUM(A1)", "=A3*32", "=SUBTOTALS(1)", "=MYAGGREGATE(1)", "='SUBTOTAL(1)'!A1", "=SUBTOTAL", "", "SUBTOTAL"].forEach((formula) =>
+      assert.equal(holdsNestedTotal(formula), false, formula),
+    );
+    assert.equal(holdsNestedTotal(null), false);
+  });
+});
+
+describe("aggregateArgumentKind", () => {
+  it("tells a call or a spill, which may answer a reference, from a value", () => {
+    ["XLOOKUP(1,A1:A3,B1:B3)", "OFFSET(A1,0,0,3)", "A1#", "SUM(A1)*2", "A1:A3 A2:A4", " (A1:A3) B2 "].forEach((text) =>
+      assert.equal(mayAnswerReference(text), true, text),
+    );
+    ["1", '"1"', "TRUE", "{1,2}", "A1:A3*1", '"OFFSET(A1)"', "#N/A", "", "(A1,A3)", " A1 ", "A1 + 2", '"a b"'].forEach((text) =>
+      assert.equal(mayAnswerReference(text), false, text),
+    );
+  });
+
+  it("is a reference when read as areas, undecided for a call or an error, a value otherwise", () => {
+    assert.equal(aggregateArgumentKind("(A1,A3)", "areas"), "reference");
+    assert.equal(aggregateArgumentKind("XLOOKUP(1,A1:A3,B1:B3)", "value"), "undecided");
+    assert.equal(aggregateArgumentKind("1/0", "error"), "undecided");
+    assert.equal(aggregateArgumentKind("{1,2}", "value"), "value");
+    assert.equal(aggregateArgumentKind("A1:A3*1", "value"), "value");
+  });
+
+  it("refuses a value in functions 1–13 only", () => {
+    assert.equal(refusesArgument(9, "value"), true);
+    assert.equal(refusesArgument(13.9, "value"), true);
+    assert.equal(refusesArgument(9, "reference"), false);
+    assert.equal(refusesArgument(9, "undecided"), false);
+    assert.equal(refusesArgument(14, "value"), false);
+  });
+
+  it("lifts a value always, an undecided argument as k only, a reference never", () => {
+    assert.equal(liftsFourthArgument(9, "value"), true);
+    assert.equal(liftsFourthArgument(14, "value"), true);
+    assert.equal(liftsFourthArgument(14, "undecided"), true);
+    assert.equal(liftsFourthArgument(9, "undecided"), false);
+    assert.equal(liftsFourthArgument(14, "reference"), false);
+    assert.equal(liftsFourthArgument(9, "reference"), false);
   });
 });
 
@@ -79,8 +131,32 @@ describe("AGGREGATE in a sheet", () => {
     assert.deepEqual(answers(["=AGGREGATE(14,4,A1:A6,1)"]), ["#DIV/0!"]);
   });
 
-  it("leaves errors out of a calculated array in the reference form too", () => {
-    assert.deepEqual(answers(["=AGGREGATE(9,6,A1:A3*2)", "=AGGREGATE(2,6,A1:A3*2)", "=AGGREGATE(9,4,A1:A3*2)"]), [60, 2, "#DIV/0!"]);
+  it("refuses an argument that is no reference in the reference form", () => {
+    assert.deepEqual(answers(["=AGGREGATE(9,6,A1:A3*2)", "=AGGREGATE(2,4,1)", '=AGGREGATE(9,4,"1")', "=AGGREGATE(4,4,{1,2})", "=AGGREGATE(9,4,A3,TRUE)"]), [
+      "#VALUE!",
+      "#VALUE!",
+      "#VALUE!",
+      "#VALUE!",
+      "#VALUE!",
+    ]);
+  });
+
+  it("takes a reference reached through a call, a union or brackets in the reference form", () => {
+    assert.deepEqual(
+      answers(["=AGGREGATE(9,4,OFFSET(A1,2,0))", "=AGGREGATE(9,4,IF(TRUE,A3))", "=AGGREGATE(9,4,(A1,A3))", "=AGGREGATE(9,4,(A3))"]),
+      [20, 20, 30, 20],
+    );
+  });
+
+  it("leaves out the blank cells of a reference in the array form", () => {
+    assert.deepEqual(answers(["=AGGREGATE(15,6,A1:A9,1)", "=AGGREGATE(18,6,A1:A9,0.5)"]), [-5, 10]);
+  });
+
+  it("answers an array in the fourth argument element by element, refusing each one in the reference form", () => {
+    assert.deepEqual(answers(["=AGGREGATE(14,6,A1:A6,{1;2})", ""]), [20, 10]);
+    assert.deepEqual(answers(["=AGGREGATE(15,6,A1:A6,SEQUENCE(2))", ""]), [-5, 10]);
+    assert.deepEqual(answers(["=AGGREGATE(9,4,A1,{1;2})", ""]), ["#VALUE!", "#VALUE!"]);
+    assert.deepEqual(answers(["=AGGREGATE(9,4,A1,A3:A4)", ""]), ["#DIV/0!", ""]);
   });
 
   it("takes exactly an array and k in the array form", () => {

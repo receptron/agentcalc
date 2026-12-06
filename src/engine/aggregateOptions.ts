@@ -5,6 +5,8 @@
  * hidden rows out, and no row is ever hidden here.
  */
 
+import { formulaTokens, isOther, isWhitespace } from "./formulaTokens";
+
 const FUNCTIONS_BY_NUMBER: Readonly<Record<number, string>> = {
   1: "AVERAGE",
   2: "COUNT",
@@ -49,7 +51,12 @@ export function aggregateOptions(options: number): AggregateOptions | null {
   return { skipNested: whole <= LAST_NESTED_OPTION, skipErrors: ERROR_OPTIONS.has(whole) };
 }
 
-const NESTED_TOTAL = /^=\s*(?:SUBTOTAL|AGGREGATE)\s*\(/i;
+const NESTED_TOTAL_NAME = /^(?:_xlfn\.)?(?:SUBTOTAL|AGGREGATE)$/i;
 
-/** Whether a cell's formula (null for none) is a SUBTOTAL or AGGREGATE that options 0–3 leave out. */
-export const isNestedTotalFormula = (formula: string | null): boolean => formula !== null && NESTED_TOTAL.test(formula);
+/** Whether a cell's formula (null for none) calls SUBTOTAL or AGGREGATE anywhere, a branch never taken
+ *  included, as Excel tells the nested totals SUBTOTAL and options 0–3 leave out; quoted text never counts. */
+export function holdsNestedTotal(formula: string | null): boolean {
+  if (formula === null) return false;
+  const tokens = formulaTokens(formula).filter((token) => !isWhitespace(token));
+  return tokens.some((token, index) => token.kind === "word" && NESTED_TOTAL_NAME.test(token.text) && isOther(tokens[index + 1], "("));
+}
