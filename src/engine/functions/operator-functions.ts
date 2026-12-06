@@ -54,7 +54,8 @@ const uplusHandler: FunctionHandler = (args, context) => {
 
 function register(name: string, arity: number, handler: FunctionHandler): void {
   const [description, example] = DESCRIPTIONS[name] ?? ["", ""];
-  functionRegistry.register({ name, handler, minArgs: arity, maxArgs: arity, description, examples: [example], category: CATEGORY });
+  // An argument written empty is 0 wherever it stands, the last one included (`ADD(1,)` as `ADD(,1)`).
+  functionRegistry.register({ name, handler, minArgs: arity, maxArgs: arity, description, examples: [example], category: CATEGORY, readsTrailingEmpty: true });
 }
 
 BINARY_OPERATOR_FUNCTIONS.forEach((name) => register(name, 2, operatorHandler(2)));

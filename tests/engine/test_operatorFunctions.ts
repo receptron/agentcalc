@@ -83,6 +83,9 @@ describe("the operator functions", () => {
     assert.equal(value("=EQ(D1,0)"), true);
     assert.equal(value("=ADD(D1,1)"), 1);
     assert.equal(value("=ADD(,1)"), 1);
+    assert.equal(value("=ADD(1,)"), 1);
+    assert.equal(value("=ADD(1/0,)"), "#DIV/0!");
+    assert.equal(value("=MINUS(5,)"), 5);
     // -0, as `=-D1` is; a cell shows it as 0.
     assert.ok(value("=UMINUS(D1)") === 0);
   });
