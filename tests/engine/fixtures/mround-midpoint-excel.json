@@ -1,0 +1,1211 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365). Every recorded MROUND case whose quotient lands at, just below or just above a half: those the engine rounded down where Excel rounds up, and those on the other side that Excel rounds down; a case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "mround_decimal_midpoint_6_05",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(6.05,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6
+    },
+    {
+      "id": "mround_decimal_midpoint_7_05",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(7.05,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 7.1000000000000005
+    },
+    {
+      "id": "mround_decimal_midpoint_1_005",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(1.005,0.01)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_decimal_midpoint_0_145",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.145,0.01)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.15
+    },
+    {
+      "id": "mround_decimal_midpoint_neg_6_05",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-6.05,-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -6
+    },
+    {
+      "id": "mround_decimal_midpoint_neg_7_05",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-7.05,-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -7.1000000000000005
+    },
+    {
+      "id": "mround_decimal_midpoint_neg_1_005",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-1.005,-0.01)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1
+    },
+    {
+      "id": "mround_decimal_midpoint_neg_0_145",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-0.145,-0.01)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.15
+    },
+    {
+      "id": "mround_near_half_below",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.49999999999999,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_near_half_above",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.50000000000001,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_offset_b0_d_2neg48",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0+0.5-2^-48,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_offset_b0_d_3x2neg49",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0+0.5-3*2^-49,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_offset_b0_d_2neg47",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0+0.5-2^-47,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_offset_b14_d_2neg48",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(14+0.5-2^-48,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 15
+    },
+    {
+      "id": "mround_midpoint_offset_b14_d_3x2neg49",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(14+0.5-3*2^-49,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14
+    },
+    {
+      "id": "mround_midpoint_offset_b14_d_2neg47",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(14+0.5-2^-47,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14
+    },
+    {
+      "id": "mround_midpoint_offset_b60_d_2neg48",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(60+0.5-2^-48,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 61
+    },
+    {
+      "id": "mround_midpoint_offset_b60_d_3x2neg49",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(60+0.5-3*2^-49,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 60
+    },
+    {
+      "id": "mround_midpoint_offset_b60_d_2neg47",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(60+0.5-2^-47,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 60
+    },
+    {
+      "id": "mround_midpoint_offset_b100_d_2neg48",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(100+0.5-2^-48,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 101
+    },
+    {
+      "id": "mround_midpoint_offset_b100_d_3x2neg49",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(100+0.5-3*2^-49,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 101
+    },
+    {
+      "id": "mround_midpoint_offset_b100_d_2neg47",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(100+0.5-2^-47,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 101
+    },
+    {
+      "id": "mround_midpoint_threshold_b0_d_2neg49",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0+0.5-2^-49,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_threshold_b0_d_2neg46",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0+0.5-2^-46,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_threshold_b14_d_2neg49",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(14+0.5-2^-49,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 15
+    },
+    {
+      "id": "mround_midpoint_threshold_b14_d_2neg46",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(14+0.5-2^-46,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14
+    },
+    {
+      "id": "mround_midpoint_threshold_b60_d_2neg49",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(60+0.5-2^-49,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 61
+    },
+    {
+      "id": "mround_midpoint_threshold_b60_d_2neg46",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(60+0.5-2^-46,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 60
+    },
+    {
+      "id": "mround_midpoint_threshold_b100_d_2neg49",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(100+0.5-2^-49,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 101
+    },
+    {
+      "id": "mround_midpoint_threshold_b100_d_2neg46",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(100+0.5-2^-46,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 100
+    },
+    {
+      "id": "mround_midpoint_above_b14_d_2neg48",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(14+0.5+2^-48,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 15
+    },
+    {
+      "id": "mround_midpoint_above_b60_d_2neg48",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(60+0.5+2^-48,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 61
+    },
+    {
+      "id": "mround_midpoint_above_b100_d_2neg48",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(100+0.5+2^-48,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 101
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k063",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-63*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k064",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-64*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k065",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-65*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k066",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-66*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k067",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-67*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k068",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-68*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k069",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-69*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k070",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-70*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k071",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-71*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k072",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-72*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k073",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-73*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k074",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-74*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k075",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-75*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k076",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-76*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k077",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-77*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k078",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-78*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k079",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-79*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k080",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-80*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k081",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-81*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k082",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-82*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k083",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-83*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k084",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-84*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k085",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-85*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k086",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-86*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k087",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-87*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k088",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-88*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k089",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-89*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-90*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-91*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k092",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-92*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k093",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-93*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k094",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-94*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k095",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-95*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k096",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-96*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_ulp_sweep_k097",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.5-97*2^-54,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m0p1_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((0+0.5-90*2^-54)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m0p1_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((0+0.5-90*2^-54)*0.1),-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.1
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m0p1_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((0+0.5-91*2^-54)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m0p1_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((0+0.5-91*2^-54)*0.1),-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m1_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((0+0.5-90*2^-54)*1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m1_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((0+0.5-90*2^-54)*1),-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m1_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((0+0.5-91*2^-54)*1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m1_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((0+0.5-91*2^-54)*1),-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m10_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((0+0.5-90*2^-54)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 10
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m10_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((0+0.5-90*2^-54)*10),-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -10
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m10_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((0+0.5-91*2^-54)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_scale_b0_m10_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((0+0.5-91*2^-54)*10),-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m0p1_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((14+0.5-90*2^-54)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.4000000000000001
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m0p1_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((14+0.5-90*2^-54)*0.1),-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.4000000000000001
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m0p1_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((14+0.5-91*2^-54)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.4000000000000001
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m0p1_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((14+0.5-91*2^-54)*0.1),-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.4000000000000001
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m1_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((14+0.5-90*2^-54)*1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m1_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((14+0.5-90*2^-54)*1),-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -14
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m1_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((14+0.5-91*2^-54)*1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m1_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((14+0.5-91*2^-54)*1),-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -14
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m10_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((14+0.5-90*2^-54)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 140
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m10_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((14+0.5-90*2^-54)*10),-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -140
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m10_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((14+0.5-91*2^-54)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 140
+    },
+    {
+      "id": "mround_midpoint_scale_b14_m10_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((14+0.5-91*2^-54)*10),-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -140
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m0p1_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((60+0.5-90*2^-54)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m0p1_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((60+0.5-90*2^-54)*0.1),-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -6
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m0p1_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((60+0.5-91*2^-54)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m0p1_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((60+0.5-91*2^-54)*0.1),-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -6
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m1_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((60+0.5-90*2^-54)*1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 60
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m1_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((60+0.5-90*2^-54)*1),-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -60
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m1_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((60+0.5-91*2^-54)*1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 60
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m1_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((60+0.5-91*2^-54)*1),-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -60
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m10_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((60+0.5-90*2^-54)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 600
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m10_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((60+0.5-90*2^-54)*10),-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -600
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m10_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((60+0.5-91*2^-54)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 600
+    },
+    {
+      "id": "mround_midpoint_scale_b60_m10_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((60+0.5-91*2^-54)*10),-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -600
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m0p1_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((100+0.5-90*2^-54)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 10.100000000000001
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m0p1_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((100+0.5-90*2^-54)*0.1),-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -10.100000000000001
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m0p1_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((100+0.5-91*2^-54)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 10.100000000000001
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m0p1_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((100+0.5-91*2^-54)*0.1),-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -10.100000000000001
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m1_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((100+0.5-90*2^-54)*1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 101
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m1_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((100+0.5-90*2^-54)*1),-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -101
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m1_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((100+0.5-91*2^-54)*1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 101
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m1_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((100+0.5-91*2^-54)*1),-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -101
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m10_pos_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((100+0.5-90*2^-54)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1010
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m10_neg_k090",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((100+0.5-90*2^-54)*10),-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1010
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m10_pos_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((100+0.5-91*2^-54)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1010
+    },
+    {
+      "id": "mround_midpoint_scale_b100_m10_neg_k091",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-((100+0.5-91*2^-54)*10),-10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1010
+    },
+    {
+      "id": "mround_quotient_boundary_b0_m01",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((0+0.5-2^-48)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1
+    },
+    {
+      "id": "mround_quotient_boundary_b0_m10",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((0+0.5-2^-48)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 10
+    },
+    {
+      "id": "mround_quotient_boundary_b14_m01",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((14+0.5-2^-48)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "mround_quotient_boundary_b14_m10",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((14+0.5-2^-48)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 150
+    },
+    {
+      "id": "mround_quotient_boundary_b60_m01",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((60+0.5-2^-48)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6.1000000000000005
+    },
+    {
+      "id": "mround_quotient_boundary_b60_m10",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((60+0.5-2^-48)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 610
+    },
+    {
+      "id": "mround_quotient_boundary_b100_m01",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((100+0.5-2^-48)*0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 10.100000000000001
+    },
+    {
+      "id": "mround_quotient_boundary_b100_m10",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND((100+0.5-2^-48)*10,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1010
+    },
+    {
+      "id": "mround_equals_round_6_05",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(6.05,10^-1)=ROUND(6.05,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "mround_equals_round_7_05",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(7.05,10^-1)=ROUND(7.05,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "mround_equals_round_1_005",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(1.005,10^-2)=ROUND(1.005,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "mround_equals_round_0_145",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.145,10^-2)=ROUND(0.145,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "mround_equals_round_neg_6_05",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-6.05,-(10^-1))=ROUND(-6.05,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "mround_equals_round_neg_7_05",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-7.05,-(10^-1))=ROUND(-7.05,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "mround_equals_round_neg_1_005",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-1.005,-(10^-2))=ROUND(-1.005,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "mround_equals_round_neg_0_145",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(-0.145,-(10^-2))=ROUND(-0.145,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "mround_equals_round_near_half_below",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.49999999999999,10^-0)=ROUND(0.49999999999999,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "mround_equals_round_near_half_above",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MROUND(0.50000000000001,10^-0)=ROUND(0.50000000000001,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    }
+  ]
+}
