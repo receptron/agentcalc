@@ -209,6 +209,10 @@ describe("computeIrr", () => {
     assert.ok(closeTo(converged(computeIrr(values, 0.1)), -0.8344533207273395, 1e-9));
   });
 
+  it("answers no rate where the discounted terms overflow", () => {
+    assert.equal(computeIrr([1e308, -1e308, 2], 0.1), NUM_ERROR);
+  });
+
   it("never answers a rate at or below -1", () => {
     const rate = converged(computeIrr([-70, 12, 15], 0.1, false));
     assert.ok(rate > -1);

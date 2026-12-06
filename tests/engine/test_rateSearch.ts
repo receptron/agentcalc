@@ -181,6 +181,14 @@ describe("isRoot and firstRoot", () => {
     assert.equal(isRoot(periodic([0, 1]), terms([0, 1]), 1e12), false);
     assert.equal(
       isRoot(
+        (rate) => ({ value: rate, slope: 1 }),
+        () => Number.POSITIVE_INFINITY,
+        0.1,
+      ),
+      false,
+    );
+    assert.equal(
+      isRoot(
         () => ({ value: 0, slope: 1 }),
         () => 1,
         -1,

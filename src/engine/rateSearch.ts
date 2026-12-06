@@ -109,9 +109,12 @@ export const aboveMinusOne =
   (rate) =>
     rate > -1 ? series(rate) : null;
 
-/** Whether `rate` is a root: above -1, and the series within 1e-8 of the size of its terms there. */
-export const isRoot = (series: Series, terms: (rate: number) => number, rate: number): boolean =>
-  rate > -1 && magnitude(series, rate) <= ROOT_RESIDUAL * terms(rate);
+/** Whether `rate` is a root: above -1, and the series within 1e-8 of the size of its terms there,
+ *  that size finite (terms that overflow leave the series' value meaningless). */
+export function isRoot(series: Series, terms: (rate: number) => number, rate: number): boolean {
+  const size = terms(rate);
+  return rate > -1 && Number.isFinite(size) && magnitude(series, rate) <= ROOT_RESIDUAL * size;
+}
 
 /** The first of the candidate starts that, polished, is a root; null when none is. */
 export function firstRoot(series: Series, terms: (rate: number) => number, candidates: (() => number | null)[]): number | null {
