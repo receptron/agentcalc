@@ -4,11 +4,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cancellationSnapped, mayBeCancelled, snappedAddition } from "../../src/engine/cancellationSnap.ts";
+import { cancellationSnapped, snappedAddition } from "../../src/engine/cancellationSnap.ts";
 import { rootAdditionLeft } from "../../src/engine/rootAddition.ts";
-import { mayBeSnapped, rootSnapped } from "../../src/engine/rootSnap.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { snappedAtRoot } from "../../src/engine/rootSnap.ts";
+import { calculateSheet, functionRegistry, SpreadsheetEngine, type FunctionDefinition } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { generatedCancellingFormula } from "./cancellingFormulas.ts";
@@ -17,7 +16,6 @@ import { pick, seededRandom } from "./seededRandom.ts";
 
 const RESIDUE = 0.5 - 0.4 - 0.1;
 const LEFT = 0.5 - 0.4;
-const TINY = 2 ** -60;
 
 const baseSeed = Number(process.env.SNAP_SEED ?? Date.now() % 1_000_000);
 const FORMULAS = 1000;
@@ -75,7 +73,7 @@ describe("rootAdditionLeft", () => {
   });
 });
 
-describe("cancellationSnapped and mayBeCancelled", () => {
+describe("cancellationSnapped", () => {
   it("snaps a result already added as snappedAddition does", () => {
     assert.equal(cancellationSnapped(LEFT, RESIDUE), 0);
     assert.equal(cancellationSnapped(1, 2 ** -49), 2 ** -49);
@@ -84,48 +82,50 @@ describe("cancellationSnapped and mayBeCancelled", () => {
     assert.ok(Number.isNaN(cancellationSnapped(1, Number.NaN)));
   });
 
-  it("finds a possible cancellation only in a finite non-zero number of at most four significant bits", () => {
-    [RESIDUE, 2, 15, 0.25, -3 * 2 ** -60, 15 * Number.MIN_VALUE, Number.MIN_VALUE, 2 ** 1023].forEach((value) =>
-      assert.ok(mayBeCancelled(value), String(value)),
-    );
-    [0, 17, 31 * 2 ** -60, 0.1, 17 * Number.MIN_VALUE, Infinity, Number.NaN, Number.MAX_VALUE].forEach((value) =>
-      assert.ok(!mayBeCancelled(value), String(value)),
-    );
-  });
-
-  it("finds every result snappedAddition snaps (generated)", () => {
+  it("is snappedAddition over a result already added (generated)", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: PAIRS }, () => generatedValueList(random)).forEach((values) => {
       const [left = 0] = values;
       const right = -left * (1 + pick(random, NUDGES));
-      if (!Object.is(snappedAddition(left, right), left + right)) assert.ok(mayBeCancelled(left + right), `${left} ${right}`);
+      assert.ok(Object.is(cancellationSnapped(left, left + right), snappedAddition(left, right)), `${left} ${right}`);
     });
   });
 });
 
-describe("rootSnapped", () => {
-  it("snaps a number against its left operand's value, and leaves anything else", () => {
-    assert.equal(rootSnapped(RESIDUE, LEFT), 0);
-    assert.equal(rootSnapped(RESIDUE, [[LEFT]]), 0);
-    assert.equal(rootSnapped(RESIDUE, [[LEFT, LEFT]]), RESIDUE);
-    assert.equal(rootSnapped(RESIDUE, "0.1"), RESIDUE);
-    assert.equal(rootSnapped("x", LEFT), "x");
-    assert.deepEqual(rootSnapped(spreadsheetError("#NUM!"), LEFT), spreadsheetError("#NUM!"));
+describe("snappedAtRoot", () => {
+  it("snaps the arithmetic's outermost + or - against its left operand", () => {
+    assert.equal(snappedAtRoot("0.5-0.4-0.1", RESIDUE), 0);
+    assert.equal(snappedAtRoot("(1.0000000000000016)-1", 7 * 2 ** -52), 0);
+    assert.equal(snappedAtRoot("(1.0000000000000018)-1", 8 * 2 ** -52), 8 * 2 ** -52);
+    assert.equal(snappedAtRoot("1--0.5-1.5", 0), 0);
+    assert.equal(snappedAtRoot("__pow(2)(-973)*1.0000000000000009-__pow(2)(-973)", 2 ** -1023), 0);
   });
 
-  it("meets a table element by element, a single value or a one-cell-wide side stretched", () => {
-    assert.deepEqual(rootSnapped([[RESIDUE, 0.5]], [[LEFT, 0.6]]), [[0, 0.5]]);
-    assert.deepEqual(rootSnapped([[RESIDUE], [RESIDUE]], LEFT), [[0], [0]]);
-    assert.deepEqual(rootSnapped([[RESIDUE, RESIDUE]], [[LEFT], [1]]), [[0, 0]]);
-    assert.deepEqual(rootSnapped([[RESIDUE], [RESIDUE]], [[LEFT, 1]]), [[0], [0]]);
-    assert.deepEqual(rootSnapped([[RESIDUE], [RESIDUE], [RESIDUE]], [[LEFT], [TINY]]), [[0], [RESIDUE], [RESIDUE]]);
+  it("keeps the answer when the root is not + or -, or the left operand is not arithmetic it reads", () => {
+    assert.equal(snappedAtRoot("-2.7755575615628914e-17", RESIDUE), RESIDUE);
+    assert.equal(snappedAtRoot("0.5-0.4-0.1+0", RESIDUE), RESIDUE);
+    assert.equal(snappedAtRoot("(0.1)*1", RESIDUE), RESIDUE);
+    assert.equal(snappedAtRoot("x-1", RESIDUE), RESIDUE);
+    assert.equal(snappedAtRoot("", RESIDUE), RESIDUE);
   });
+});
 
-  it("is worth calculating only for an answer holding a possible cancellation", () => {
-    assert.ok(mayBeSnapped(RESIDUE));
-    assert.ok(mayBeSnapped([["x", RESIDUE]]));
-    assert.ok(!mayBeSnapped(0.3));
-    assert.ok(!mayBeSnapped([[0, "a", true]]));
+describe("a cell formula snapped at its root", () => {
+  it("calls each function once", () => {
+    const counter = { calls: 0 };
+    const probe: FunctionDefinition = {
+      name: "PROBE",
+      minArgs: 0,
+      maxArgs: 0,
+      handler: () => {
+        counter.calls += 1;
+        return 0.5;
+      },
+    };
+    const sheet = { name: "S", data: [[{ v: "=PROBE()-0.4-0.1" }]] };
+    const result = functionRegistry.withOverlay(new Map([["PROBE", probe]]), () => calculateSheet(sheet));
+    assert.equal(counter.calls, 1);
+    assert.deepEqual(result.data, [[0]]);
   });
 });
 

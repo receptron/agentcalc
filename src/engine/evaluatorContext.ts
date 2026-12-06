@@ -57,6 +57,9 @@ export interface EvaluatorContext {
    *  whole formula, cannot spill from the cell (spillRefusal.ts). Asked before building the table,
    *  which is then not built: the formula answers #SPILL!. */
   refusesTable?: ((shape: TableShape) => boolean) | undefined;
+  /** Only for a cell's own formula, never a part of it: evaluates a formula standing for the whole one (one
+   *  element of it over arrays) the same way. Its presence makes the outermost `+`/`-` snap a cancellation (rootSnap.ts). */
+  rootEvaluation?: ((formula: string) => FormulaValue) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
 }
