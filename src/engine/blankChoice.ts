@@ -40,7 +40,7 @@ export function soleCell(text: string): string | null {
   return isSoleReference(inner) && !isSoleRangeReference(inner) ? inner : null;
 }
 
-const REFERENCE_CALL = /^(?:INDEX|OFFSET|INDIRECT|TRIMRANGE)\s*\(/i;
+const REFERENCE_CALL = /^(?:INDEX|OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
 
 /** Whether `text`, whole, is an INDEX, OFFSET or INDIRECT call: a call that answers a reference. */
 const isReferenceCall = (text: string): boolean => {

@@ -134,7 +134,10 @@ function singleCallAt(formula: string, blanked: string, at: number, cell: CellCo
 function rewrittenAt(formula: string, blanked: string, at: number, cell: CellCoordinates | undefined): Rewritten | null {
   if (blanked[at] !== "@") return singleCallAt(formula, blanked, at, cell);
   const operandStart = at + (formula.slice(at).match(/^@+\s*/)?.[0].length ?? 1);
-  return operandOfAt(formula, blanked, operandStart, cell);
+  const operand = operandOfAt(formula, blanked, operandStart, cell);
+  // A spilled range reference (`@A1#`) is intersected as the range it names, when it is calculated.
+  if (operand === null || blanked[operand.end] !== "#") return operand;
+  return { end: operand.end + 1, text: `SINGLE(${formula.slice(operandStart, operand.end + 1)})` };
 }
 
 /** `formula`, as written in the cell at `cell`, with each `@` and each SINGLE of a reference read as the
