@@ -44,10 +44,13 @@ const TOOLPAK_FUNCTIONS: ReadonlySet<string> = new Set([
   ...COMPLEX_FUNCTIONS,
 ]);
 
+/** Whether `name` is one of the Analysis ToolPak's functions. */
+export const isToolPakFunction = (name: string): boolean => TOOLPAK_FUNCTIONS.has(name);
+
 /** The place of the first argument written empty that the function named `name` refuses, given the
  *  arguments as written and how many it requires; undefined when it refuses none. */
 export const refusedEmptyArgument = (name: string, args: readonly string[], requiredCount: number): number | undefined => {
-  if (!TOOLPAK_FUNCTIONS.has(name)) return undefined;
+  if (!isToolPakFunction(name)) return undefined;
   const refusing = REFUSING_PLACES[name] ?? requiredCount;
   const leftOut = LEFT_OUT_PLACES[name] ?? [];
   const place = args.findIndex((arg, index) => index < refusing && !leftOut.includes(index) && arg.trim() === "");
