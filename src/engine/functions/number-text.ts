@@ -5,6 +5,7 @@
  */
 
 import { dollarText, fixedText, numberValueOf } from "../numberText";
+import { withinFormattedTextLength } from "../formattedTextLength";
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, numberArg } from "./distribution-args";
@@ -30,14 +31,14 @@ const fixedHandler: FunctionHandler = (args, context) => {
   const decimals = decimalsArg(args, context);
   if (isSpreadsheetErrorValue(decimals)) return decimals;
   const noCommas = args.length > 2 ? booleanArg(args, context, 2) : false;
-  return isSpreadsheetErrorValue(noCommas) ? noCommas : fixedText(number, decimals, noCommas);
+  return isSpreadsheetErrorValue(noCommas) ? noCommas : withinFormattedTextLength(fixedText(number, decimals, noCommas));
 };
 
 const dollarHandler: FunctionHandler = (args, context) => {
   const number = numberArg(args, context, 0);
   if (isSpreadsheetErrorValue(number)) return number;
   const decimals = decimalsArg(args, context);
-  return isSpreadsheetErrorValue(decimals) ? decimals : dollarText(number, decimals);
+  return isSpreadsheetErrorValue(decimals) ? decimals : withinFormattedTextLength(dollarText(number, decimals));
 };
 
 /** NUMBERVALUE's group separator when it is left out: `.` beside a decimal `,`, else `,`. */

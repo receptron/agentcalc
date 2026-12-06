@@ -1,0 +1,77 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365; the same answers are recorded for ja_JP and Windows ja_JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: the recorded cases where FIXED, DOLLAR or TEXT writes a number at or past 255 characters.",
+  "cases": [
+    {
+      "id": "fixed_length_255_ok",
+      "file": "text_format.golden.json",
+      "formula": "=FIXED(VALUE(\"1E+254\"),0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "fixed_length_negative_over",
+      "file": "text_format.golden.json",
+      "formula": "=FIXED(VALUE(\"-1E+254\"),0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "fixed_length_grouped_over",
+      "file": "text_format.golden.json",
+      "formula": "=FIXED(VALUE(\"1E+250\"),0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dollar_length_over",
+      "file": "text_format.golden.json",
+      "formula": "=DOLLAR(VALUE(\"1E+250\"),0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_length_255_ok",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(VALUE(\"1E+254\"),\"0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "text_length_256_negative",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(VALUE(\"-1E+254\"),\"0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_length_beyond_limit",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(VALUE(\"1E+255\"),\"0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_length_decimals_pushes_over",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(VALUE(\"1E+250\"),\"0.0000000\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_length_grouping_pushes_over",
+      "file": "text_format.golden.json",
+      "formula": "=TEXT(VALUE(\"1E+250\"),\"#,##0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    }
+  ]
+}
