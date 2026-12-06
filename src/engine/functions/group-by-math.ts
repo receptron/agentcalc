@@ -12,6 +12,11 @@ import { cellIdentity, compareForSort } from "./array-functions-math";
 export type Aggregate = (values: CellArray, whole: CellArray) => CellValue;
 
 const TOTAL = "Total";
+const GRAND_TOTAL = "Grand Total";
+
+/** The label of GROUPBY's grand total row: Excel says `Grand Total` once subtotal rows are laid out
+ *  beside it, and `Total` when it is the only total. */
+export const grandTotalLabel = (subtotalLevels: number): string => (subtotalLevels > 0 ? GRAND_TOTAL : TOTAL);
 
 /** A group: its key cells and the rows of the data it holds. */
 export interface Group {
@@ -87,7 +92,7 @@ export function groupByTable(keys: CellArray, values: CellArray, included: reado
   const depth = Math.abs(options.totalDepth);
   const subtotalLevels = Math.min(depth, keyWidth) - 1;
   const layout: SubtotalLayout = { keyWidth, levels: subtotalLevels, values, allRows, aggregate, atTop };
-  const grandTotal = depth >= 1 ? [aggregatedRow(keyPrefix([TOTAL], keyWidth), values, allRows, allRows, aggregate)] : [];
+  const grandTotal = depth >= 1 ? [aggregatedRow(keyPrefix([grandTotalLabel(subtotalLevels)], keyWidth), values, allRows, allRows, aggregate)] : [];
   const groupRows = withSubtotals(sorted, 1, layout);
   const body = atTop ? [...grandTotal, ...groupRows] : [...groupRows, ...grandTotal];
   return options.headers ? [options.headers, ...body] : body;

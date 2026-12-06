@@ -6,6 +6,7 @@
  */
 
 import { stripOuterParens } from "../condition";
+import { FUNCTION_NAME_SOURCE } from "../functionName";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
@@ -166,7 +167,7 @@ function elementSource(arg: string, context: FunctionContext, holdings: Holdings
 /** A function argument, called with the texts of its arguments. */
 type Callee = (argumentTexts: string[]) => FormulaValue;
 
-const FUNCTION_NAME = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*$/;
+const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
 
 /** The registered function `text` names, bracketed or not (`SUM`, `(SUM)` as a LAMBDA's argument is written), or null. */
 function functionName(text: string): string | null {

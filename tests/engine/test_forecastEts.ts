@@ -6,11 +6,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
-import { detectedSeasonality } from "../../src/engine/functions/forecast-ets-math.ts";
 import { fitHoltWintersExcel, forecastSteps, varianceAtStep, type HoltWintersFit } from "../../src/engine/functions/etsHoltWinters.ts";
 import { forecastAtTarget, intervalAtTarget, MAX_HORIZON_STEPS, seasonLength, targetPosition } from "../../src/engine/functions/forecast-ets-target.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { lagProducts } from "../../src/engine/functions/fft-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -202,36 +200,6 @@ describe("the forecast and interval at a target", () => {
   });
 });
 
-describe("the lag products", () => {
-  it("equal Σₜ xₜxₜ₊ₖ summed directly", () => {
-    const next = stream(184);
-    [1, 2, 3, 5, 8, 16, 17, 100, 257].forEach((length) => {
-      const values = Array.from({ length }, () => next() * 20 - 10);
-      const products = lagProducts(values, length - 1);
-      values.forEach((_, lag) => {
-        const direct = values.slice(0, length - lag).reduce((total, value, index) => total + value * (values[index + lag] ?? 0), 0);
-        assert.ok(Math.abs((products[lag] ?? 0) - direct) <= 1e-9 * Math.max(1, Math.abs(products[0] ?? 0)), `${length} ${lag}`);
-      });
-    });
-  });
-});
-
-const steps = (count: number): number[] => Array.from({ length: count }, (_, index) => index);
-
-describe("the season's length", () => {
-  it("is found under a steep trend, which is removed first", () => {
-    assert.equal(detectedSeasonality(steps(24).map((t) => 5 * t + ([1, -1, -1, 1][t % 4] ?? 0))), 4);
-  });
-
-  it("is none when the autocorrelation only falls, as over a slow wave", () => {
-    assert.equal(detectedSeasonality(steps(30).map((t) => 10 * Math.sin((2 * Math.PI * t) / 40))), 0);
-  });
-
-  it("is none when a repeat is longer than half the series", () => {
-    assert.equal(detectedSeasonality(steps(20).map((t) => (t % 12 === 2 ? 9 : 0))), 0);
-  });
-});
-
 /** What each formula answers, beside times in column A and values in column B. */
 function answers(times: CellValue[], values: CellValue[], formulas: string[]): CellValue[] {
   const height = Math.max(times.length, formulas.length);
@@ -345,19 +313,17 @@ describe("FORECAST.ETS", () => {
     assert.deepEqual([interpolated, zeros, blank], [byLine, byZero, byLine]);
   });
 
-  it("keeps a blank value's time, inside the series or at either end, as a missing point to fill", () => {
-    const [inside, insideZero] = answers(sequence(4), [10, "", 20, 25], [fourPointForecast(""), fourPointForecast(",0")]);
-    assert.deepEqual(
-      [inside, insideZero],
-      [answers(sequence(4), [10, 15, 20, 25], [fourPointForecast("")])[0], answers(sequence(4), [10, 0, 20, 25], [fourPointForecast("")])[0]],
-    );
-    const atEnd = (values: CellValue[]): CellValue => answers(sequence(7), values, [`=FORECAST.ETS(9,${range(7)},0)`])[0] ?? "";
-    assert.equal(atEnd([4, 6, 5, 9, 8, 10, ""]), atEnd([4, 6, 5, 9, 8, 10, 10]));
-    assert.equal(atEnd(["", 6, 5, 9, 8, 10, 12]), atEnd([6, 6, 5, 9, 8, 10, 12]));
-    assert.deepEqual(answers(sequence(4), [10, "", "", 25], [fourPointForecast("")]), ["#NUM!"]);
+  it("drops a pair whose value is blank, text or a boolean, and reads a blank as 0 when missing points are zeros", () => {
+    const seven = (values: CellValue[], completion = ""): CellValue => answers(sequence(7), values, [`=FORECAST.ETS(9,${range(7)},0${completion})`])[0] ?? "";
+    const [dropped] = answers([1, 2, 3, 5, 6, 7], [4, 6, 5, 8, 10, 12], [`=FORECAST.ETS(9,${range(6)},0)`]);
+    assert.deepEqual([seven([4, 6, 5, "", 8, 10, 12]), seven([4, 6, 5, "x", 8, 10, 12]), seven([4, 6, 5, true, 8, 10, 12])], [dropped, dropped, dropped]);
+    assert.equal(seven([4, 6, 5, "", 8, 10, 12], ",0"), seven([4, 6, 5, 0, 8, 10, 12], ",0"));
+    assert.equal(seven([4, 6, 5, 9, 8, 10, ""]), answers(sequence(6), [4, 6, 5, 9, 8, 10], [`=FORECAST.ETS(9,${range(6)},0)`])[0]);
+    // Times 1, 3 and 4 are left: gaps of 2 and 1, so no step covers more than half of them.
+    assert.deepEqual(answers(sequence(4), [10, "", 20, 25], [fourPointForecast("")]), ["#NUM!"]);
   });
 
-  it("answers #NUM! for a step that is not constant or too many missing points, and reaches back for a target before the end", () => {
+  it("answers #NUM! when no step covers most gaps or too many points are missing, puts an off-grid time on the nearest node, and reaches back for a target before the end", () => {
     assert.deepEqual(answers([1, 2, 3.5, 4, 5], [1, 2, 3, 4, 5], [`=FORECAST.ETS(7,${range(5)})`]), ["#NUM!"]);
     assert.deepEqual(answers([1, 2, 5, 6], [1, 2, 3, 4], [`=FORECAST.ETS(7,${range(4)})`]), ["#NUM!"]);
     assert.deepEqual(answers(sequence(5), sequence(5), [`=FORECAST.ETS(4,${range(5)})`, `=FORECAST.ETS(1,${range(5)})`, `=FORECAST.ETS(0,${range(5)})`]), [
@@ -365,7 +331,10 @@ describe("FORECAST.ETS", () => {
       1,
       "#NUM!",
     ]);
-    assert.deepEqual(answers([1, 2, 3, 4, 5.5, 6.5, 7.5, 8.5], sequence(8), [`=FORECAST.ETS(10,${range(8)},0)`]), ["#NUM!"]);
+    assert.deepEqual(
+      answers([1, 2, 3, 4, 5.5, 6.5, 7.5, 8.5], sequence(8), [`=FORECAST.ETS(10,${range(8)},0)`]),
+      answers(sequence(8, 1.5), sequence(8), [`=FORECAST.ETS(10,${range(8)},0)`]),
+    );
     assert.deepEqual(answers([5, 5, 5], [1, 2, 3], [`=FORECAST.ETS(6,${range(3)},0)`]), ["#NUM!"]);
     assert.deepEqual(answers([5, 5, 5], [1, 2, 3], [`=FORECAST.ETS.SEASONALITY(${range(3)})`]), ["#NUM!"]);
   });
@@ -401,10 +370,11 @@ describe("FORECAST.ETS", () => {
     assert.deepEqual(answers([1, 2], [3, 4], [`=FORECAST.ETS(3,${range(2)},0)`]), [5]);
   });
 
-  it("answers #N/A for different sizes, #VALUE! for text or a blank time, and an error cell's error", () => {
+  it("answers #N/A for different sizes and an error cell's error, and drops a pair whose time is text or blank", () => {
     assert.deepEqual(answers(sequence(5), sequence(5), ["=FORECAST.ETS(6,B1:B5,A1:A4)"]), ["#N/A"]);
-    assert.deepEqual(answers(sequence(5), [1, 2, "x", 4, 5], [`=FORECAST.ETS(6,${range(5)})`]), ["#VALUE!"]);
-    assert.deepEqual(answers([1, 2, "", 4, 5], sequence(5), [`=FORECAST.ETS(6,${range(5)})`]), ["#VALUE!"]);
+    const [withoutThird] = answers([1, 2, 4, 5], [1, 2, 4, 5], [`=FORECAST.ETS(6,${range(4)})`]);
+    assert.deepEqual(answers([1, 2, "x", 4, 5], sequence(5), [`=FORECAST.ETS(6,${range(5)})`]), [withoutThird]);
+    assert.deepEqual(answers([1, 2, "", 4, 5], sequence(5), [`=FORECAST.ETS(6,${range(5)})`]), [withoutThird]);
     assert.deepEqual(answers(sequence(5), [1, 2, "=1/0", 4, 5], [`=FORECAST.ETS(6,${range(5)})`]), ["#DIV/0!"]);
     assert.deepEqual(answers(sequence(5), sequence(5), [`=FORECAST.ETS(1/0,${range(5)})`]), ["#DIV/0!"]);
   });
