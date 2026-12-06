@@ -58,7 +58,6 @@ export const refusedEmptyArgument = (name: string, args: readonly string[], requ
 };
 
 const ZERO = "0";
-const EMPTY_TEXT = '""';
 
 /** What an empty argument in a place of a built-in function reads as, by place, as Excel's recorded
  *  answers show (`=DAYS(,5)` is -5, `=WEEKDAY(10,)` #NUM!). TEXTJOIN reads an empty ignore_empty as
@@ -75,7 +74,6 @@ const EMPTY_PLACE_READINGS: Readonly<Record<string, Readonly<Record<number, stri
   "BINOM.INV": { 1: ZERO },
   "T.DIST": { 0: ZERO, 1: ZERO, 2: "FALSE" },
   TEXTJOIN: { 1: "TRUE" },
-  TEXTSPLIT: { 1: EMPTY_TEXT },
 };
 
 /** The arguments as written, each empty one in a place listed for the function named `name` replaced

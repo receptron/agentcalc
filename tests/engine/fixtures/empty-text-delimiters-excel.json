@@ -1,0 +1,391 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP,win-365-ja_JP}/golden (Excel 365), and its copy of IronCalc's Excel-saved test workbooks (tests/oracle/external/ironcalc/golden). Every recorded case that now matches because TEXTBEFORE/TEXTAFTER take a fractional instance down, count the start of the text as a delimiter with match_end counting back, refuse a written instance or a delimiter that cannot fit the text, and search empty text; because TEXTSPLIT refuses empty text and any empty delimiter; because TEXT writes a negative number in an empty format as '-'; or because ARRAYTOTEXT's strict format writes a blank cell as nothing. A case recorded alike in more than one target is kept once.",
+  "cases": [
+    {
+      "id": "A12",
+      "file": "calc_tests__TEXT__ARRAYTOTEXT__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=ARRAYTOTEXT(A1:B6,1)",
+      "cell": "A12",
+      "setup": {
+        "A6": "I do it exceptionally well.",
+        "A5": "Dying is an art, like everything else.",
+        "B3": true,
+        "A3": -34.67,
+        "B2": false,
+        "A2": 12.56,
+        "B1": 0.1,
+        "A1": 12.0,
+        "A4": "=1/0"
+      },
+      "expect": "{12,0.1;12.56,FALSE;-34.67,TRUE;#DIV/0!,;\"Dying is an art, like everything else.\",;\"I do it exceptionally well.\",}"
+    },
+    {
+      "id": "G16",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A16,B16,C16,D16,E16,F16)",
+      "cell": "G16",
+      "setup": {
+        "F16": "Not found",
+        "E16": 0.0,
+        "D16": 1.0,
+        "C16": -1.6,
+        "B16": "the",
+        "A16": "123 the 456 the 891"
+      },
+      "expect": " 456 the 891"
+    },
+    {
+      "id": "G17",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A17,B17,C17,D17,E17,F17)",
+      "cell": "G17",
+      "setup": {
+        "F17": "Not found",
+        "E17": 0.0,
+        "D17": 1.0,
+        "C17": -1.2,
+        "B17": "the",
+        "A17": "123 the 456 the 891"
+      },
+      "expect": " 456 the 891"
+    },
+    {
+      "id": "G19",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A19,B19,C19,D19,E19,F19)",
+      "cell": "G19",
+      "setup": {
+        "F19": "qwerty",
+        "E19": 0.0,
+        "D19": 1.0,
+        "C19": 1.0,
+        "B19": "deli",
+        "A19": "del"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "G20",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A20,B20,C20,D20,E20,F20)",
+      "cell": "G20",
+      "setup": {
+        "F20": "@",
+        "E20": 0.0,
+        "D20": 1.0,
+        "C20": 1.0,
+        "B20": "Hello Good Morning",
+        "A20": "hi"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "G29",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A29,B29,C29,D29,E29,F29)",
+      "cell": "G29",
+      "setup": {
+        "F29": "Failed",
+        "E29": 1.0,
+        "D29": 1.0,
+        "C29": -1.0,
+        "B29": "Hello",
+        "A29": "123 the 456 the 891"
+      },
+      "expect": "123 the 456 the 891"
+    },
+    {
+      "id": "G41",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A41,B41,C41,D41,E41,F41)",
+      "cell": "G41",
+      "setup": {
+        "F41": "Failed",
+        "E41": true,
+        "D41": 1.0,
+        "C41": -1.0,
+        "B41": "Hello",
+        "A41": "123 the 456 the 891"
+      },
+      "expect": "123 the 456 the 891"
+    },
+    {
+      "id": "I16",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTBEFORE(A16,B16,C16,D16,E16, F16)",
+      "cell": "I16",
+      "setup": {
+        "F16": "Not found",
+        "E16": 0.0,
+        "D16": 1.0,
+        "C16": -1.6,
+        "B16": "the",
+        "A16": "123 the 456 the 891"
+      },
+      "expect": "123 "
+    },
+    {
+      "id": "I17",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTBEFORE(A17,B17,C17,D17,E17, F17)",
+      "cell": "I17",
+      "setup": {
+        "F17": "Not found",
+        "E17": 0.0,
+        "D17": 1.0,
+        "C17": -1.2,
+        "B17": "the",
+        "A17": "123 the 456 the 891"
+      },
+      "expect": "123 "
+    },
+    {
+      "id": "I19",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTBEFORE(A19,B19,C19,D19,E19, F19)",
+      "cell": "I19",
+      "setup": {
+        "F19": "qwerty",
+        "E19": 0.0,
+        "D19": 1.0,
+        "C19": 1.0,
+        "B19": "deli",
+        "A19": "del"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "I20",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTBEFORE(A20,B20,C20,D20,E20, F20)",
+      "cell": "I20",
+      "setup": {
+        "F20": "@",
+        "E20": 0.0,
+        "D20": 1.0,
+        "C20": 1.0,
+        "B20": "Hello Good Morning",
+        "A20": "hi"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "K19",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A19,B19,C19)",
+      "cell": "K19",
+      "setup": {
+        "C19": 1.0,
+        "B19": "deli",
+        "A19": "del"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D2",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet2.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A2,\"- \",-1,,1)",
+      "cell": "D2",
+      "setup": {
+        "A2": "Email - me@example.com"
+      },
+      "expect": "me@example.com"
+    },
+    {
+      "id": "D3",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet2.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTAFTER(A3,\"- \",-1,,1)",
+      "cell": "D3",
+      "setup": {
+        "A3": "you@example.com"
+      },
+      "expect": "you@example.com"
+    },
+    {
+      "id": "F2",
+      "file": "calc_tests__TEXT__TEXTBEFORE_TEXTAFTER__Sheet2.golden.json",
+      "target": "ironcalc",
+      "formula": "=TEXTBEFORE(A2,\"- \",-1,,1)",
+      "cell": "F2",
+      "setup": {
+        "A2": "Email - me@example.com"
+      },
+      "expect": "Email "
+    },
+    {
+      "id": "textbefore_arg1_blank_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXTBEFORE(B2,\"-\",1,0,0,\"NA\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_arg2_blank_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXT(0.5-0.4-0.1,B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-"
+    },
+    {
+      "id": "textsplit_arg1_blank_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXTSPLIT(B2,\",\",\";\",FALSE,0,\"x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "arraytotext_range_all_blanks_strict",
+      "file": "arraytotext.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ARRAYTOTEXT(A1:A2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "{;}"
+    },
+    {
+      "id": "arraytotext_range_mixed_kinds_strict",
+      "file": "arraytotext.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ARRAYTOTEXT(A1:A4,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "name",
+        "A2": 42.0,
+        "A3": true
+      },
+      "expect": "{\"name\";42;TRUE;}"
+    },
+    {
+      "id": "arraytotext_range_with_blank_strict",
+      "file": "arraytotext.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ARRAYTOTEXT(A1:A3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "alpha",
+        "A3": "gamma"
+      },
+      "expect": "{\"alpha\";;\"gamma\"}"
+    },
+    {
+      "id": "textafter_first_arg_blank_cell",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXTAFTER(B2, \"-\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "textafter_empty_delimiter_large_instance",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXTAFTER(\"a-b-c\", \"\", 100)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a-b-c"
+    },
+    {
+      "id": "textafter_match_end_at_end",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXTAFTER(\"abc\", \"-\", -1, 0, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abc"
+    },
+    {
+      "id": "textbefore_empty_delimiter_large_negative_instance",
+      "file": "text.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXTBEFORE(\"a-b-c\", \"\", -100)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a-b-c"
+    },
+    {
+      "id": "tse_col_array_comma_and_empty",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTSPLIT(\"a,b\",{\",\",\"\"})",
+      "cell": "Z1",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_col_array_empty_and_comma",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTSPLIT(\"a,b\",{\"\",\",\"})",
+      "cell": "Z1",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_col_blank_cell_row_comma",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTSPLIT(\"a,b\",B1,\",\")",
+      "cell": "Z1",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_col_comma_row_empty",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTSPLIT(\"a,b\",\",\",\"\")",
+      "cell": "Z1",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tse_col_empty_row_comma",
+      "file": "textsplit_empty_delimiter.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTSPLIT(\"a,b\",\"\",\",\")",
+      "cell": "Z1",
+      "setup": {
+        "B2": "=\"\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "textsplit_empty_text",
+      "file": "value_fix_misc.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTSPLIT(\"\",\",\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    }
+  ]
+}

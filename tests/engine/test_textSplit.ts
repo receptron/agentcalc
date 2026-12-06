@@ -48,15 +48,17 @@ describe("splitText", () => {
     assert.deepEqual(splitText("a;;b", rule({ rowDelimiters: [";"], ignoreEmpty: true })), [["a"], ["b"]]);
   });
 
-  it("is #VALUE! with no delimiter to split at and #CALC! when nothing is left", () => {
+  it("is #VALUE! with no delimiter, an empty one anywhere, or empty text, and #CALC! when nothing is left", () => {
     assert.equal(answer(splitText("abc", rule({ columnDelimiters: [""] }))), "#VALUE!");
     assert.equal(answer(splitText("abc", rule({ columnDelimiters: [] }))), "#VALUE!");
+    assert.equal(answer(splitText("a,b", rule({ columnDelimiters: [",", ""] }))), "#VALUE!");
+    assert.equal(answer(splitText("a,b", rule({ rowDelimiters: [""] }))), "#VALUE!");
+    assert.equal(answer(splitText("", rule({}))), "#VALUE!");
     assert.equal(answer(splitText(",,", rule({ ignoreEmpty: true }))), "#CALC!");
   });
 
-  it("answers a text without a delimiter whole, and empty text as one empty cell", () => {
+  it("answers a text without a delimiter whole", () => {
     assert.deepEqual(splitText("abc", rule({})), [["abc"]]);
-    assert.deepEqual(splitText("", rule({})), [[""]]);
   });
 });
 
@@ -98,6 +100,7 @@ describe(`generated texts (seed ${baseSeed})`, () => {
       const delimiter = pick(random, [",", ";", "--"]);
       const parts = Array.from({ length: 1 + Math.floor(random() * 5) }, () => pick(random, PIECES));
       const text = parts.join(delimiter);
+      if (text === "") return assert.equal(answer(splitText(text, rule({ columnDelimiters: [delimiter] }))), "#VALUE!");
       const kept = splitText(text, rule({ columnDelimiters: [delimiter] }));
       assert.deepEqual(kept, [parts], `seed ${baseSeed}: ${JSON.stringify(text)}`);
       const dropped = splitText(text, rule({ columnDelimiters: [delimiter], ignoreEmpty: true }));
