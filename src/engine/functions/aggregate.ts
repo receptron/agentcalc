@@ -124,6 +124,7 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(functionNumber)) return functionNumber;
   const optionsNumber = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
+  if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const lifted = liftedFourth(functionNumber, args, context);
   if (lifted === null) return aggregateOnce(functionNumber, optionsNumber, args, context);
   const withFourth = (cell: CellValue): string[] => args.map((arg, index) => (index === K_INDEX ? constantElement(cell) : arg));

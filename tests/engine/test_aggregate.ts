@@ -157,6 +157,7 @@ describe("AGGREGATE in a sheet", () => {
     assert.deepEqual(answers(["=AGGREGATE(15,6,A1:A6,SEQUENCE(2))", ""]), [-5, 10]);
     assert.deepEqual(answers(["=AGGREGATE(9,4,A1,{1;2})", ""]), ["#VALUE!", "#VALUE!"]);
     assert.deepEqual(answers(["=AGGREGATE(9,4,A1,A3:A4)", ""]), ["#DIV/0!", ""]);
+    assert.deepEqual(answers(["=AGGREGATE(20,4,A1,{1;2})", "=AGGREGATE(14,8,A1:A6,{1;2})"]), ["#VALUE!", "#VALUE!"]);
   });
 
   it("takes exactly an array and k in the array form", () => {
