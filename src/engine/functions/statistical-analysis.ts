@@ -105,7 +105,15 @@ const conditionsFrom = (args: string[], context: FunctionContext, first: number,
 };
 
 const rangeCondition = ({ read, criteria }: ReadCondition): RangeCondition | null =>
-  "dense" in read ? { range: read.dense.values, matches: criteria.matches, candidates: candidateRows(read.dense, criteria) } : null;
+  "dense" in read
+    ? {
+        range: read.dense.values,
+        matches: criteria.matches,
+        candidates: candidateRows(read.dense, criteria),
+        isEmptyText: read.dense.isEmptyText,
+        matchesEmptyText: criteria.matchesEmptyText,
+      }
+    : null;
 
 /** The conditions with their ranges read whole, or null when one of them is sparse. */
 const denseConditions = (conditions: readonly ReadCondition[]): RangeCondition[] | null => {
@@ -113,7 +121,11 @@ const denseConditions = (conditions: readonly ReadCondition[]): RangeCondition[]
   return dense.every((condition): condition is RangeCondition => condition !== null) ? dense : null;
 };
 
-const sparseCondition = ({ read, criteria }: ReadCondition): SparseCondition => ({ cells: sparseOf(read), matches: criteria.matches });
+const sparseCondition = ({ read, criteria }: ReadCondition): SparseCondition => ({
+  cells: sparseOf(read),
+  matches: criteria.matches,
+  matchesEmptyText: criteria.matchesEmptyText,
+});
 
 /** A matched value that is an error is the answer; one in an unmatched row is not read. */
 const firstErrorOr = (values: CellValue[]): CellValue[] | SpreadsheetError => values.find(isSpreadsheetErrorValue) ?? values;

@@ -1,0 +1,632 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/external/ironcalc/golden (Excel-saved values of IronCalc's test workbooks). Every recorded case where a COUNTIF-family criteria \"<>\" (built as \"<>\"&<a cell holding \"\">) meets a formula answering \"\", which Excel counts as not blank, the engine answering otherwise before. A setup text that a cell here would read as a number, a logical or an error is written as a formula answering that text.",
+  "cases": [
+    {
+      "id": "P10",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($J$2:$J$15, CONCAT(\"<>\",K10))",
+      "cell": "P10",
+      "setup": {
+        "J12": "=\"\"",
+        "J2": 23,
+        "J3": "=\"23\"",
+        "J4": true,
+        "J5": 1,
+        "J6": -23,
+        "J7": "hey",
+        "J8": false,
+        "J9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "P11",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($J$2:$J$15, CONCAT(\"<>\",K11))",
+      "cell": "P11",
+      "setup": {
+        "J12": "=\"\"",
+        "J2": 23,
+        "J3": "=\"23\"",
+        "J4": true,
+        "J5": 1,
+        "J6": -23,
+        "J7": "hey",
+        "J8": false,
+        "J9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "P12",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($J$2:$J$15, CONCAT(\"<>\",K12))",
+      "cell": "P12",
+      "setup": {
+        "J12": "=\"\"",
+        "J2": 23,
+        "J3": "=\"23\"",
+        "J4": true,
+        "J5": 1,
+        "J6": -23,
+        "J7": "hey",
+        "J8": false,
+        "J9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "P13",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($J$2:$J$15, CONCAT(\"<>\",K13))",
+      "cell": "P13",
+      "setup": {
+        "J12": "=\"\"",
+        "J2": 23,
+        "J3": "=\"23\"",
+        "J4": true,
+        "J5": 1,
+        "J6": -23,
+        "J7": "hey",
+        "J8": false,
+        "J9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "P14",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($J$2:$J$15, CONCAT(\"<>\",K14))",
+      "cell": "P14",
+      "setup": {
+        "J12": "=\"\"",
+        "J2": 23,
+        "J3": "=\"23\"",
+        "J4": true,
+        "J5": 1,
+        "J6": -23,
+        "J7": "hey",
+        "J8": false,
+        "J9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "P15",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($J$2:$J$15, CONCAT(\"<>\",K15))",
+      "cell": "P15",
+      "setup": {
+        "J12": "=\"\"",
+        "J2": 23,
+        "J3": "=\"23\"",
+        "J4": true,
+        "J5": 1,
+        "J6": -23,
+        "J7": "hey",
+        "J8": false,
+        "J9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "P16",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($J$2:$J$15, CONCAT(\"<>\",K16))",
+      "cell": "P16",
+      "setup": {
+        "J12": "=\"\"",
+        "J2": 23,
+        "J3": "=\"23\"",
+        "J4": true,
+        "J5": 1,
+        "J6": -23,
+        "J7": "hey",
+        "J8": false,
+        "J9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "P9",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($J$2:$J$15, CONCAT(\"<>\",K9))",
+      "cell": "P9",
+      "setup": {
+        "J12": "=\"\"",
+        "J2": 23,
+        "J3": "=\"23\"",
+        "J4": true,
+        "J5": 1,
+        "J6": -23,
+        "J7": "hey",
+        "J8": false,
+        "J9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "Y5",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($V$2:$V$8, CONCAT(\"<>\", W5))",
+      "cell": "Y5",
+      "setup": {
+        "V2": "=#N/A",
+        "V3": 12,
+        "V4": "=#DIV/0!",
+        "V5": "=\"#N/A\"",
+        "V6": 0,
+        "V7": "=\"\"",
+        "V8": "=\"\"",
+        "W5": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "Y6",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($V$2:$V$8, CONCAT(\"<>\", W6))",
+      "cell": "Y6",
+      "setup": {
+        "V2": "=#N/A",
+        "V3": 12,
+        "V4": "=#DIV/0!",
+        "V5": "=\"#N/A\"",
+        "V6": 0,
+        "V7": "=\"\"",
+        "V8": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "Y7",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($V$2:$V$8, CONCAT(\"<>\", W7))",
+      "cell": "Y7",
+      "setup": {
+        "V2": "=#N/A",
+        "V3": 12,
+        "V4": "=#DIV/0!",
+        "V5": "=\"#N/A\"",
+        "V6": 0,
+        "V7": "=\"\"",
+        "V8": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "Y8",
+      "file": "calc_tests__STATISTICAL__COUNTIFS__Rows2.golden.json",
+      "formula": "=COUNTIFS($V$2:$V$8, CONCAT(\"<>\", W8))",
+      "cell": "Y8",
+      "setup": {
+        "V2": "=#N/A",
+        "V3": 12,
+        "V4": "=#DIV/0!",
+        "V5": "=\"#N/A\"",
+        "V6": 0,
+        "V7": "=\"\"",
+        "V8": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "E28",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$25:$H$25, CONCAT(\"<>\", E26))",
+      "cell": "E28",
+      "setup": {
+        "B25": "=#N/A",
+        "C25": 12,
+        "D25": "=#DIV/0!",
+        "E25": "=\"#N/A\"",
+        "E26": "=\"\"",
+        "F25": 0,
+        "G25": "=\"\"",
+        "H25": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "F28",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$25:$H$25, CONCAT(\"<>\", F26))",
+      "cell": "F28",
+      "setup": {
+        "B25": "=#N/A",
+        "C25": 12,
+        "D25": "=#DIV/0!",
+        "E25": "=\"#N/A\"",
+        "F25": 0,
+        "G25": "=\"\"",
+        "H25": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "G28",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$25:$H$25, CONCAT(\"<>\", G26))",
+      "cell": "G28",
+      "setup": {
+        "B25": "=#N/A",
+        "C25": 12,
+        "D25": "=#DIV/0!",
+        "E25": "=\"#N/A\"",
+        "F25": 0,
+        "G25": "=\"\"",
+        "H25": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "H28",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$25:$H$25, CONCAT(\"<>\", H26))",
+      "cell": "H28",
+      "setup": {
+        "B25": "=#N/A",
+        "C25": 12,
+        "D25": "=#DIV/0!",
+        "E25": "=\"#N/A\"",
+        "F25": 0,
+        "G25": "=\"\"",
+        "H25": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "I7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$1:$O$1, CONCAT(\"<>\",I2))",
+      "cell": "I7",
+      "setup": {
+        "B1": 23,
+        "C1": "=\"23\"",
+        "D1": true,
+        "E1": 1,
+        "F1": -23,
+        "G1": "hey",
+        "H1": false,
+        "I1": 123,
+        "L1": "=\"\""
+      },
+      "expect": 9
+    },
+    {
+      "id": "J7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$1:$O$1, CONCAT(\"<>\",J2))",
+      "cell": "J7",
+      "setup": {
+        "B1": 23,
+        "C1": "=\"23\"",
+        "D1": true,
+        "E1": 1,
+        "F1": -23,
+        "G1": "hey",
+        "H1": false,
+        "I1": 123,
+        "L1": "=\"\""
+      },
+      "expect": 9
+    },
+    {
+      "id": "K7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$1:$O$1, CONCAT(\"<>\",K2))",
+      "cell": "K7",
+      "setup": {
+        "B1": 23,
+        "C1": "=\"23\"",
+        "D1": true,
+        "E1": 1,
+        "F1": -23,
+        "G1": "hey",
+        "H1": false,
+        "I1": 123,
+        "L1": "=\"\""
+      },
+      "expect": 9
+    },
+    {
+      "id": "L7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$1:$O$1, CONCAT(\"<>\",L2))",
+      "cell": "L7",
+      "setup": {
+        "B1": 23,
+        "C1": "=\"23\"",
+        "D1": true,
+        "E1": 1,
+        "F1": -23,
+        "G1": "hey",
+        "H1": false,
+        "I1": 123,
+        "L1": "=\"\""
+      },
+      "expect": 9
+    },
+    {
+      "id": "M7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$1:$O$1, CONCAT(\"<>\",M2))",
+      "cell": "M7",
+      "setup": {
+        "B1": 23,
+        "C1": "=\"23\"",
+        "D1": true,
+        "E1": 1,
+        "F1": -23,
+        "G1": "hey",
+        "H1": false,
+        "I1": 123,
+        "L1": "=\"\""
+      },
+      "expect": 9
+    },
+    {
+      "id": "N7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$1:$O$1, CONCAT(\"<>\",N2))",
+      "cell": "N7",
+      "setup": {
+        "B1": 23,
+        "C1": "=\"23\"",
+        "D1": true,
+        "E1": 1,
+        "F1": -23,
+        "G1": "hey",
+        "H1": false,
+        "I1": 123,
+        "L1": "=\"\""
+      },
+      "expect": 9
+    },
+    {
+      "id": "O7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$1:$O$1, CONCAT(\"<>\",O2))",
+      "cell": "O7",
+      "setup": {
+        "B1": 23,
+        "C1": "=\"23\"",
+        "D1": true,
+        "E1": 1,
+        "F1": -23,
+        "G1": "hey",
+        "H1": false,
+        "I1": 123,
+        "L1": "=\"\""
+      },
+      "expect": 9
+    },
+    {
+      "id": "P7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Columns.golden.json",
+      "formula": "=COUNTIF($B$1:$O$1, CONCAT(\"<>\",P2))",
+      "cell": "P7",
+      "setup": {
+        "B1": 23,
+        "C1": "=\"23\"",
+        "D1": true,
+        "E1": 1,
+        "F1": -23,
+        "G1": "hey",
+        "H1": false,
+        "I1": 123,
+        "L1": "=\"\""
+      },
+      "expect": 9
+    },
+    {
+      "id": "AB5",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($Y$2:$Y$8, CONCAT(\"<>\", Z5))",
+      "cell": "AB5",
+      "setup": {
+        "Y2": "=#N/A",
+        "Y3": 12,
+        "Y4": "=#DIV/0!",
+        "Y5": "=\"#N/A\"",
+        "Y6": 0,
+        "Y7": "=\"\"",
+        "Y8": "=\"\"",
+        "Z5": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "AB6",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($Y$2:$Y$8, CONCAT(\"<>\", Z6))",
+      "cell": "AB6",
+      "setup": {
+        "Y2": "=#N/A",
+        "Y3": 12,
+        "Y4": "=#DIV/0!",
+        "Y5": "=\"#N/A\"",
+        "Y6": 0,
+        "Y7": "=\"\"",
+        "Y8": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "AB7",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($Y$2:$Y$8, CONCAT(\"<>\", Z7))",
+      "cell": "AB7",
+      "setup": {
+        "Y2": "=#N/A",
+        "Y3": 12,
+        "Y4": "=#DIV/0!",
+        "Y5": "=\"#N/A\"",
+        "Y6": 0,
+        "Y7": "=\"\"",
+        "Y8": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "AB8",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($Y$2:$Y$8, CONCAT(\"<>\", Z8))",
+      "cell": "AB8",
+      "setup": {
+        "Y2": "=#N/A",
+        "Y3": 12,
+        "Y4": "=#DIV/0!",
+        "Y5": "=\"#N/A\"",
+        "Y6": 0,
+        "Y7": "=\"\"",
+        "Y8": "=\"\""
+      },
+      "expect": 7
+    },
+    {
+      "id": "M10",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($G$2:$G$15, CONCAT(\"<>\",H10))",
+      "cell": "M10",
+      "setup": {
+        "G12": "=\"\"",
+        "G2": 23,
+        "G3": "=\"23\"",
+        "G4": true,
+        "G5": 1,
+        "G6": -23,
+        "G7": "hey",
+        "G8": false,
+        "G9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "M11",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($G$2:$G$15, CONCAT(\"<>\",H11))",
+      "cell": "M11",
+      "setup": {
+        "G12": "=\"\"",
+        "G2": 23,
+        "G3": "=\"23\"",
+        "G4": true,
+        "G5": 1,
+        "G6": -23,
+        "G7": "hey",
+        "G8": false,
+        "G9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "M12",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($G$2:$G$15, CONCAT(\"<>\",H12))",
+      "cell": "M12",
+      "setup": {
+        "G12": "=\"\"",
+        "G2": 23,
+        "G3": "=\"23\"",
+        "G4": true,
+        "G5": 1,
+        "G6": -23,
+        "G7": "hey",
+        "G8": false,
+        "G9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "M13",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($G$2:$G$15, CONCAT(\"<>\",H13))",
+      "cell": "M13",
+      "setup": {
+        "G12": "=\"\"",
+        "G2": 23,
+        "G3": "=\"23\"",
+        "G4": true,
+        "G5": 1,
+        "G6": -23,
+        "G7": "hey",
+        "G8": false,
+        "G9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "M14",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($G$2:$G$15, CONCAT(\"<>\",H14))",
+      "cell": "M14",
+      "setup": {
+        "G12": "=\"\"",
+        "G2": 23,
+        "G3": "=\"23\"",
+        "G4": true,
+        "G5": 1,
+        "G6": -23,
+        "G7": "hey",
+        "G8": false,
+        "G9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "M15",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($G$2:$G$15, CONCAT(\"<>\",H15))",
+      "cell": "M15",
+      "setup": {
+        "G12": "=\"\"",
+        "G2": 23,
+        "G3": "=\"23\"",
+        "G4": true,
+        "G5": 1,
+        "G6": -23,
+        "G7": "hey",
+        "G8": false,
+        "G9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "M16",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($G$2:$G$15, CONCAT(\"<>\",H16))",
+      "cell": "M16",
+      "setup": {
+        "G12": "=\"\"",
+        "G2": 23,
+        "G3": "=\"23\"",
+        "G4": true,
+        "G5": 1,
+        "G6": -23,
+        "G7": "hey",
+        "G8": false,
+        "G9": 123
+      },
+      "expect": 9
+    },
+    {
+      "id": "M9",
+      "file": "calc_tests__STATISTICAL__COUNTIF__Rows.golden.json",
+      "formula": "=COUNTIF($G$2:$G$15, CONCAT(\"<>\",H9))",
+      "cell": "M9",
+      "setup": {
+        "G12": "=\"\"",
+        "G2": 23,
+        "G3": "=\"23\"",
+        "G4": true,
+        "G5": 1,
+        "G6": -23,
+        "G7": "hey",
+        "G8": false,
+        "G9": 123
+      },
+      "expect": 9
+    }
+  ]
+}
