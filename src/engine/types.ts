@@ -4,6 +4,7 @@
 
 import type { SpreadsheetError } from "./spreadsheet-errors";
 import type { ErrorPosition } from "./errorPositions";
+import type { SparklineCell } from "./sparklineCells";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
  *  formula error is never stored — it only exists as a computed result. */
@@ -37,6 +38,8 @@ export interface CalculatedSheet {
   circularLoops?: CircularCell[][];
   /** The cells whose value is an error, read before display formatting; only on a formatted sheet. */
   errorPositions?: ErrorPosition[];
+  /** The cells SPARKLINE draws a chart in; only on a formatted sheet with one. */
+  sparklines?: SparklineCell[];
 }
 
 /** A cell of a circular reference, on the sheet named. */
