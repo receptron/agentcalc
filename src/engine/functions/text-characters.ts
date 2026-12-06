@@ -5,6 +5,7 @@
  */
 
 import { cellsOf } from "../cellArray";
+import { snappedWhole } from "../digitCount";
 import {
   answersTable,
   blankAwareRangeReader,
@@ -92,7 +93,7 @@ function delimiterSearch(args: string[], context: FunctionContext): Read<Delimit
   if (isSpreadsheetErrorValue(numbers)) return numbers;
   const [instance = 1, matchMode = 0, matchEnd = 0] = numbers;
   if (!isFlag(matchMode) || !isFlag(matchEnd)) return VALUE_ERROR;
-  return { delimiters, instance: Math.trunc(instance), ignoreCase: matchMode === 1, matchEnd: matchEnd === 1 };
+  return { delimiters, instance: snappedWhole(instance), ignoreCase: matchMode === 1, matchEnd: matchEnd === 1 };
 }
 
 /** The optional if_not_found: its value, or #N/A when it is left out. */

@@ -28,7 +28,7 @@ import { isLeftOut, numberArg } from "./table-args";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
-import { snappedToWhole } from "../digitCount";
+import { snappedToWhole, snappedWhole } from "../digitCount";
 
 // Excel reads a lookup's wildcard pattern character by character, XLOOKUP's too, even where every wildcard is escaped.
 const LOOKUP_PATTERN_READING: PatternReading = { fold: characterFold, foldsEveryPattern: true };
@@ -132,7 +132,7 @@ const vlookupHandler: FunctionHandler = (args, context) => {
   const table = lookupTable(tableArg, context);
   if (!table) throw new Error("Invalid table array range");
   const { bounds } = table;
-  const colIndexNum = numberArgument(requiredArg(context, args, 2), context);
+  const colIndexNum = snappedWhole(numberArgument(requiredArg(context, args, 2), context));
   const rangeLookup = args.length === 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : true;
   const matchType = isApproximateMatch(rangeLookup) ? 1 : 0;
 
@@ -155,7 +155,7 @@ const hlookupHandler: FunctionHandler = (args, context) => {
   const table = lookupTable(tableArg, context);
   if (!table) throw new Error("Invalid range format");
   const { bounds } = table;
-  const rowIndexNum = numberArgument(requiredArg(context, args, 2), context);
+  const rowIndexNum = snappedWhole(numberArgument(requiredArg(context, args, 2), context));
   const rangeLookup = args.length === 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : true;
   const matchType = isApproximateMatch(rangeLookup) ? 1 : 0;
 

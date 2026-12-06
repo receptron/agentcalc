@@ -17,6 +17,7 @@ import type { CellValue } from "../types";
 import { textsOf } from "./text-characters";
 import { allRead } from "./table-args";
 import { MAX_TEXT_LENGTH } from "./text-characters-math";
+import { snappedWhole } from "../digitCount";
 
 // A letter or a combining mark. A decomposed accented letter (e + U+0301) is two
 // code points; counting the mark as part of the word stops PROPER from treating
@@ -46,13 +47,20 @@ export const normalizeCharCount = (count: number): number | SpreadsheetError => 
   return Math.trunc(count);
 };
 
-export const takeLeft = (text: string, count: number): string | SpreadsheetError => {
+/** LEFT's, RIGHT's, LEFTB's and RIGHTB's count: refused as `normalizeCharCount` refuses it, then
+ *  read as `snappedWhole` reads it (`LEFT("abcdef",2.9999999)` is "abc"; MID only truncates). */
+export const snappedCharCount = (count: number): number | SpreadsheetError => {
   const chars = normalizeCharCount(count);
+  return isSpreadsheetErrorValue(chars) ? chars : snappedWhole(count);
+};
+
+export const takeLeft = (text: string, count: number): string | SpreadsheetError => {
+  const chars = snappedCharCount(count);
   return isSpreadsheetErrorValue(chars) ? chars : text.substring(0, chars);
 };
 
 export const takeRight = (text: string, count: number): string | SpreadsheetError => {
-  const chars = normalizeCharCount(count);
+  const chars = snappedCharCount(count);
   return isSpreadsheetErrorValue(chars) ? chars : text.substring(text.length - chars);
 };
 

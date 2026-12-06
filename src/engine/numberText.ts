@@ -5,6 +5,7 @@
 
 import { roundTo } from "./math-ops";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
+import { snappedWhole } from "./digitCount";
 
 const MAX_DECIMALS = 127;
 // Excel holds 15 significant digits; every digit written past them is 0.
@@ -14,9 +15,10 @@ const PERCENT_SCALE = 100;
 const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 
 /** FIXED: `number` rounded to `decimals` (half away from zero; negative rounds left of the point),
- *  with thousands commas unless `noCommas`. More than 127 decimals is #VALUE!. */
+ *  with thousands commas unless `noCommas`; `decimals` is read as `snappedWhole` reads it. More
+ *  than 127 decimals is #VALUE!. */
 export function fixedText(number: number, decimals: number, noCommas: boolean): string | SpreadsheetError {
-  const places = Math.trunc(decimals);
+  const places = snappedWhole(decimals);
   if (places > MAX_DECIMALS) return VALUE_ERROR;
   const rounded = roundTo(number, places);
   const [whole, fraction] = decimalParts(Math.abs(rounded), Math.max(places, 0));
@@ -43,7 +45,8 @@ function decimalParts(value: number, places: number): [string, string | undefine
 export function dollarText(number: number, decimals: number): string | SpreadsheetError {
   const amount = fixedText(Math.abs(number), decimals, false);
   if (typeof amount !== "string") return amount;
-  const formatted = Math.trunc(decimals) < 0 ? roundTo(number, Math.trunc(decimals)) : number;
+  const places = snappedWhole(decimals);
+  const formatted = places < 0 ? roundTo(number, places) : number;
   return formatted < 0 ? `($${amount})` : `$${amount}`;
 }
 

@@ -6,6 +6,7 @@
 import { indexToColumn } from "../parser";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../cellArray";
 import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { snappedWhole } from "../digitCount";
 
 // abs_num: 1 both parts absolute, 2 row absolute, 3 column absolute, 4 both relative.
 const ABSOLUTE_ROWS = new Set([1, 2]);
@@ -33,11 +34,12 @@ function r1c1Text(row: number, column: number, absNum: number): string {
   return `${rowText}${ABSOLUTE_COLUMNS.has(absNum) ? `C${column}` : `C[${column}]`}`;
 }
 
-/** ADDRESS: the reference to `row`, `column` (each truncated); #VALUE! off the sheet or for an
- *  abs_num outside 1 to 4. A `sheet` given, even as empty text, is written before a `!`. */
+/** ADDRESS: the reference to `row`, `column` (each below 1 as written is #VALUE!, else read as
+ *  `snappedWhole` reads it); #VALUE! off the sheet or for an abs_num (truncated) outside 1 to 4. A
+ *  `sheet` given, even as empty text, is written before a `!`. */
 export function addressText(row: number, column: number, absNum: number, isA1: boolean, sheet?: string): string | SpreadsheetError {
-  const [r, c, kind] = [Math.trunc(row), Math.trunc(column), Math.trunc(absNum)];
-  const offSheet = r < 1 || c < 1 || r > MAX_TABLE_ROWS || c > MAX_TABLE_COLUMNS;
+  const [r, c, kind] = [snappedWhole(row), snappedWhole(column), Math.trunc(absNum)];
+  const offSheet = row < 1 || column < 1 || r > MAX_TABLE_ROWS || c > MAX_TABLE_COLUMNS;
   if (offSheet || kind < LOWEST_ABS || kind > HIGHEST_ABS) return VALUE_ERROR;
   const cell = isA1 ? a1Text(r, c, kind) : r1c1Text(r, c, kind);
   return sheet === undefined ? cell : `${sheet === "" ? "" : quotedSheetName(sheet)}!${cell}`;
