@@ -66,7 +66,10 @@ const groupsOf = (digits: string): string[] =>
 export function withPlaceUnits(digits: string, system: DoubleByteSystem): string {
   const numerals = numeralsOf(system);
   if (!numerals) return digits;
-  const written = groupsOf(digits.replace(/^0+(?=\d)/, ""))
+  const groups = groupsOf(digits.replace(/^0+(?=\d)/, ""));
+  // Past 京 there is no unit to write: the digits stand one by one rather than lose their place.
+  if (groups.length > numerals.largeUnits.length + 1) return digitByDigit(digits, system);
+  const written = groups
     .map((group, index) => {
       const text = groupText(group, numerals);
       return text === "" || index === 0 ? text : `${text}${numerals.largeUnits[index - 1] ?? ""}`;
@@ -81,6 +84,8 @@ const QUOTED = /"[^"]*"?|\\./g;
 const PLAIN_NUMBER = /^(-?)(\d+)(?:\.(\d+))?$/;
 // General under `[DBNum]` writes every digit of the number to Excel's 15 (`一兆二千…百二十三`), not General's 11 characters.
 const SIGNIFICANT_DIGITS = 15;
+// The largest magnitude recorded under `[DBNum]` General is 1E+15 (`千兆`); past 1E+16 General's own text is kept.
+const LARGEST_PLACE_GENERAL = 1e16;
 
 const isSystem = (value: number): value is DoubleByteSystem => value === 1 || value === 2 || value === 3 || value === 4;
 
@@ -97,6 +102,7 @@ export function fieldNumerals(digits: string, system: DoubleByteSystem): string 
 
 /** The digits General writes a magnitude in under `[DBNum]`, as plain decimal text; null past what plain decimals show. */
 export function generalDigits(magnitude: number): string | null {
+  if (magnitude >= LARGEST_PLACE_GENERAL) return null;
   const text = String(Number(magnitude.toPrecision(SIGNIFICANT_DIGITS)));
   return PLAIN_NUMBER.test(text) ? text : null;
 }

@@ -62,6 +62,13 @@ describe("doubleByteNumerals", () => {
     assert.equal(generalNumerals("1E+21", 1), null);
     assert.equal(generalDigits(1234567890123), "1234567890123");
     assert.equal(generalDigits(1e21), null);
+    assert.equal(generalDigits(1e20), null);
+    assert.equal(generalDigits(1e15), "1000000000000000");
+  });
+
+  it("writes the digits one by one past the largest unit, rather than lose their place", () => {
+    assert.equal(withPlaceUnits("100000000000000000000", 1), "一〇〇〇〇〇〇〇〇〇〇〇〇〇〇〇〇〇〇〇〇");
+    assert.equal(withPlaceUnits("10000000000000000000", 1), "千京");
   });
 
   it("finds the section's DBNum outside quoted text", () => {
