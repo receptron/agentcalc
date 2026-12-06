@@ -1,47 +1,41 @@
 /**
  * FORECAST.ETS, FORECAST.ETS.CONFINT, FORECAST.ETS.SEASONALITY and FORECAST.ETS.STAT: values over a timeline, read as
- * pairs (a blank value is a missing point), made a series one step apart and fitted with additive
- * Holt-Winters as Excel fits it. The rules live in forecast-ets-math.ts, etsHoltWinters.ts and forecast-ets-target.ts.
+ * pairs, made a series on a regular grid and fitted with additive Holt-Winters as Excel fits it. The rules live in
+ * etsSeries.ts, forecast-ets-math.ts, etsHoltWinters.ts and forecast-ets-target.ts.
  */
 
-import { holdsNumber } from "../numericCoercion";
-import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { normalQuantile } from "./distribution-math";
+import { AGGREGATION } from "./etsGrid";
 import { fitHoltWintersExcel, type HoltWintersFit } from "./etsHoltWinters";
-import { aggregationOf, LAST_AGGREGATION, detectedSeasonality, regularSeries, type RegularSeries, type TimedValue } from "./forecast-ets-math";
+import { cellsError, prepareSeries, type PreparedSeries } from "./etsSeries";
+import { detectedSeasonality } from "./forecast-ets-math";
 import { etsStatistic } from "./forecast-ets-stat-math";
-import { forecastAtTarget, intervalAtTarget, seasonLength, targetPosition, type TargetPosition } from "./forecast-ets-target";
+import { forecastAtTarget, intervalAtTarget, seasonLength, targetOnTimeline, type TargetPosition } from "./forecast-ets-target";
 import { numberArg, optionalNumberArg } from "./table-args";
 
 const AUTO_SEASONALITY = 1;
 const MAX_SEASONALITY_ARG = 8784;
 const DEFAULT_CONFIDENCE = 0.95;
 const FIT_CACHE_SIZE = 32;
+const LAST_AGGREGATION = AGGREGATION.sum;
 
 const cellsOf = (arg: string, context: FunctionContext): CellValue[] =>
   (context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]]).flat();
 
-/** One pair: a blank value is null (a missing point the time still places); a blank or non-number time, or a value that
- *  is not a number, is #VALUE!, and an error cell is that error. */
-function pairOf(value: CellValue, time: CellValue): TimedValue | SpreadsheetError {
-  if (isSpreadsheetErrorValue(time)) return time;
-  if (isSpreadsheetErrorValue(value)) return value;
-  if (!holdsNumber(time)) return VALUE_ERROR;
-  if (value === "") return { time: toNumber(time), value: null };
-  return holdsNumber(value) ? { time: toNumber(time), value: toNumber(value) } : VALUE_ERROR;
+/** The values and the timeline cells. */
+interface SeriesCells {
+  values: CellValue[];
+  times: CellValue[];
 }
 
-/** The values and the timeline as pairs; #N/A when they are not the same size. */
-function pairsArg(args: string[], context: FunctionContext, at: number): TimedValue[] | SpreadsheetError {
+/** The cells at `at` and after it; #N/A when they are not the same size, or the first error cell's error. */
+function cellsArg(args: string[], context: FunctionContext, at: number): SeriesCells | SpreadsheetError {
   const values = cellsOf(requiredArg(context, args, at), context);
   const times = cellsOf(requiredArg(context, args, at + 1), context);
-  if (values.length !== times.length) return NA_ERROR;
-  const pairs = values.map((value, index) => pairOf(value, times[index] ?? ""));
-  const error = pairs.find(isSpreadsheetErrorValue);
-  if (error) return error;
-  return pairs.filter((pair): pair is TimedValue => !isSpreadsheetErrorValue(pair));
+  return cellsError(values, times) ?? { values, times };
 }
 
 /** A whole-number option from `low` to `high`, `fallback` when left out; #NUM! otherwise. */
@@ -52,18 +46,18 @@ function optionArg(args: string[], context: FunctionContext, index: number, fall
 }
 
 /** The series the values and timeline at `at` make, by data_completion and aggregation at `optionsAt`. */
-function seriesArg(args: string[], context: FunctionContext, at: number, optionsAt: number): RegularSeries | SpreadsheetError {
-  const pairs = pairsArg(args, context, at);
-  return isSpreadsheetErrorValue(pairs) ? pairs : seriesOf(pairs, args, context, optionsAt);
+function seriesArg(args: string[], context: FunctionContext, at: number, optionsAt: number): PreparedSeries | SpreadsheetError {
+  const cells = cellsArg(args, context, at);
+  return isSpreadsheetErrorValue(cells) ? cells : seriesOf(cells, args, context, optionsAt);
 }
 
-/** The series `pairs` make, by data_completion and aggregation at `optionsAt`. */
-function seriesOf(pairs: TimedValue[], args: string[], context: FunctionContext, optionsAt: number): RegularSeries | SpreadsheetError {
+/** The series `cells` make, by data_completion and aggregation at `optionsAt` (0 is AVERAGE, as 1 is). */
+function seriesOf(cells: SeriesCells, args: string[], context: FunctionContext, optionsAt: number): PreparedSeries | SpreadsheetError {
   const completion = optionArg(args, context, optionsAt, 1, 1);
   if (isSpreadsheetErrorValue(completion)) return completion;
   const aggregation = optionArg(args, context, optionsAt + 1, 0, LAST_AGGREGATION);
   if (isSpreadsheetErrorValue(aggregation)) return aggregation;
-  return regularSeries(pairs, aggregationOf(aggregation), completion === 0);
+  return prepareSeries(cells.values, cells.times, completion, Math.max(aggregation, AGGREGATION.average));
 }
 
 // A column of forecasts over one series would fit the same model in every cell; fitting is the slow part.
@@ -80,7 +74,7 @@ function cachedFit(values: readonly number[], season: number): HoltWintersFit | 
 }
 
 /** The fit of `series`, its seasonality read at `seasonalityAt`. */
-function fitOf(series: RegularSeries, args: string[], context: FunctionContext, seasonalityAt: number): HoltWintersFit | SpreadsheetError {
+function fitOf(series: PreparedSeries, args: string[], context: FunctionContext, seasonalityAt: number): HoltWintersFit | SpreadsheetError {
   const seasonality = seasonalityArg(args, context, seasonalityAt);
   return isSpreadsheetErrorValue(seasonality) ? seasonality : fitWith(series, seasonality);
 }
@@ -90,7 +84,7 @@ const seasonalityArg = (args: string[], context: FunctionContext, at: number): n
   optionArg(args, context, at, AUTO_SEASONALITY, MAX_SEASONALITY_ARG);
 
 /** The fit of `series` with the seasonality argument `seasonality` (1 detects the season's length). */
-const fitWith = (series: RegularSeries, seasonality: number): HoltWintersFit | SpreadsheetError =>
+const fitWith = (series: PreparedSeries, seasonality: number): HoltWintersFit | SpreadsheetError =>
   cachedFit(
     series.values,
     seasonLength(seasonality, series.values.length, () => detectedSeasonality(series.values)),
@@ -103,7 +97,7 @@ function fittedSeries(
   context: FunctionContext,
   seriesAt: number,
   seasonalityAt: number,
-): { fit: HoltWintersFit; series: RegularSeries } | SpreadsheetError {
+): { fit: HoltWintersFit; series: PreparedSeries } | SpreadsheetError {
   const series = seriesArg(args, context, seriesAt, seasonalityAt + 1);
   if (isSpreadsheetErrorValue(series)) return series;
   const fit = fitOf(series, args, context, seasonalityAt);
@@ -121,7 +115,7 @@ function forecastArgs(
   if (isSpreadsheetErrorValue(target)) return target;
   const fitted = fittedSeries(args, context, 1, seasonalityAt);
   if (isSpreadsheetErrorValue(fitted)) return fitted;
-  const position = targetPosition(target, fitted.series.lastTime, fitted.series.step);
+  const position = targetOnTimeline(target, fitted.series.timeline);
   return isSpreadsheetErrorValue(position) ? position : { fit: fitted.fit, length: fitted.series.values.length, target: position };
 }
 
@@ -148,20 +142,20 @@ const STAT_SEASONALITY_AT = 3;
 
 /** FORECAST.ETS.STAT: each argument read left to right, its first error the answer; then the fit. */
 const statHandler: FunctionHandler = (args, context) => {
-  const pairs = pairsArg(args, context, 0);
-  if (isSpreadsheetErrorValue(pairs)) return pairs;
+  const cells = cellsArg(args, context, 0);
+  if (isSpreadsheetErrorValue(cells)) return cells;
   const type = numberArg(args, context, 2);
   if (isSpreadsheetErrorValue(type)) return type;
   const seasonality = seasonalityArg(args, context, STAT_SEASONALITY_AT);
   if (isSpreadsheetErrorValue(seasonality)) return seasonality;
-  const series = seriesOf(pairs, args, context, STAT_SEASONALITY_AT + 1);
+  const series = seriesOf(cells, args, context, STAT_SEASONALITY_AT + 1);
   if (isSpreadsheetErrorValue(series)) return series;
   const fit = fitWith(series, seasonality);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  return etsStatistic(type, fit, series.step);
+  return etsStatistic(type, fit, series.timeline.step);
 };
 
-const SERIES_ARGS = "values over a timeline with a constant step";
+const SERIES_ARGS = "values over a timeline with a regular step (days, months, quarters or years)";
 
 const FORECAST_ETS_FUNCTIONS = [
   {
