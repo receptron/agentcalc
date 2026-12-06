@@ -50,10 +50,13 @@ describe("VALUE and arithmetic", () => {
     assert.equal(parseValueText("(US$1)"), -1);
     assert.equal(formulaValue('="€5"*2'), 10);
     assert.equal(formulaValue('=SIGN("100€")'), 1);
+    assert.equal(parseValueText("$(5%)"), -0.05);
   });
 
   it("are #VALUE! for a sign or a currency clash in brackets", () => {
-    ["(¥-5)", "(%-5)", "$(5)%", "(¥1)%", "(5%)%"].forEach((text) => assert.equal(formulaValue(`=VALUE("${text}")`), "#VALUE!", text));
+    ["(¥-5)", "(%-5)", "$(5)%", "(¥1)%", "(5%)%", "$(€23)", "$(¥123)", "$(US$1)", "$(%5)", "$($5)"].forEach((text) =>
+      assert.equal(formulaValue(`=VALUE("${text}")`), "#VALUE!", text),
+    );
   });
 
   it("leave a typed cell's reading as it was", () => {

@@ -289,6 +289,9 @@ const BRACKETED = /^\s*(\$?)\s*\((.*)\)\s*(%?)\s*$/s;
 // or a `$` when one already stands outside them.
 const SIGNED = /^\s*(?:[$€¥%]|US\$)?\s*[+-]/;
 const CURRENCY_FIRST = /^\s*\$/;
+// After an outer `$` the brackets hold only what a cell reads: no other currency, no leading percent.
+const outerDollarValue = (bracketed: string, percent: string): number | SpreadsheetError =>
+  CURRENCY_FIRST.test(bracketed) || percent !== "" ? VALUE_ERROR : (parseNumericString(bracketed) ?? VALUE_ERROR);
 
 /** Excel VALUE: the WHOLE string must be a number as a formula reads one (`formulaNumberText`:
  *  commas only between groups of three digits, a currency sign, a `%` before or after); trailing
@@ -298,8 +301,8 @@ const CURRENCY_FIRST = /^\s*\$/;
 export const parseValueText = (raw: string): number | SpreadsheetError => {
   const [, outerCurrency = "", bracketed, percent = ""] = BRACKETED.exec(raw) ?? [];
   if (bracketed === undefined) return numericTextValue(raw);
-  const isMalformed = SIGNED.test(bracketed) || BRACKETED.test(bracketed) || (outerCurrency !== "" && (CURRENCY_FIRST.test(bracketed) || percent !== ""));
-  const inner = isMalformed ? VALUE_ERROR : numericTextValue(bracketed + percent);
+  const isMalformed = SIGNED.test(bracketed) || BRACKETED.test(bracketed);
+  const inner = isMalformed ? VALUE_ERROR : outerCurrency !== "" ? outerDollarValue(bracketed, percent) : numericTextValue(bracketed + percent);
   return typeof inner === "number" ? -inner : inner;
 };
 
