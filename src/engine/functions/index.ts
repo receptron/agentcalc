@@ -77,6 +77,7 @@ import "./workbook-info";
 import "./cell-info";
 import "./value-text";
 import "./series-sum";
+import "./table-merge";
 import "./aliases";
 import "./compat-statistics";
 
