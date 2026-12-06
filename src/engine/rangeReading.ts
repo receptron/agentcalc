@@ -221,6 +221,23 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
     return sparseCellsOf(area, { sheetData: resolved.sheetData, read: resolved.read, sourceRows }, reach);
   };
 
+  /** Whether the cell at each place of a range (row and column within it) reads as blank and reading
+   *  it calculates nothing: it lies past the sheet as written and as calculated, and no table still to
+   *  be calculated could spill there. Asked of the sheet as it stands at each call. Null for anything
+   *  that is not a reference to a sheet that exists. */
+  const blankPastSheet = (range: string): ((row: number, col: number) => boolean) | null => {
+    if (answersTable(range)) return null;
+    const resolved = resolveSheetData(range);
+    const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+    if (!resolved || !area) return null;
+    const sourceRows = sourceSheetOf(range) ?? [];
+    return (rowWithin, colWithin) => {
+      const [row, col] = [area.firstRow + rowWithin, area.firstCol + colWithin];
+      const reach = unitedReach(resolved.sheetData, sourceRows);
+      return (row >= reach.rows || col >= reach.rowLength(row)) && !resolved.sheet.spillsPendingReaching(row, col);
+    };
+  };
+
   /** A reference's cells row by row, a blank one as "", or the table a call answers (one value as a
    *  1×1 table). A reference to a sheet that does not exist is #REF!. */
   const getRangeGrid = (range: string): CellValue[][] => {
@@ -299,6 +316,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
     getCriteriaRangeCells,
     getFilledRangeValues,
     getSparseRangeValues,
+    blankPastSheet,
     countFilledCells,
     getRangeGrid,
     valueOnlyRange,

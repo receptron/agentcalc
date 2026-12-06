@@ -98,18 +98,11 @@ function elementValue(formula: string, context: EvaluatorContext): CellValue {
   return isCellArray(value) ? (value[0]?.[0] ?? "") : value;
 }
 
-/** Whether the range's cell at each of its places is blank past the sheet; null when the range lies
- *  inside the sheet or cannot be read so. */
+/** Whether the range's cell at each of its places is blank past the sheet; null when that cannot be
+ *  asked of the range. */
 function blankPlaces(range: string, context: EvaluatorContext): ((row: number, col: number) => boolean) | null {
-  const sparse = readOrNull(() => context.getSparseRangeValues?.(range) ?? null);
-  if (!sparse) return null;
-  const kept = new Set(sparse.places);
-  return (row, col) => !kept.has(row * sparse.columns + col);
-}
-
-function readOrNull<T>(read: () => T | null): T | null {
   try {
-    return read();
+    return context.blankPastSheet?.(range) ?? null;
   } catch (failure) {
     if (isFormulaError(failure)) return null;
     throw failure;
@@ -145,10 +138,11 @@ function sharedElements(
 ): ((row: number, col: number) => CellValue) | null {
   const { rows, columns } = combinedShape(tables.map((table) => table.shape));
   if (rows * columns < SHARED_ELEMENTS_FROM || !elementsAlikeOverBlanks(formula, operands)) return null;
-  const blanks = operands.map(({ kind, text }) => (kind === "range" ? blankPlaces(text, context) : null));
+  const blanksOnce: { blanks?: (((row: number, col: number) => boolean) | null)[] } = {};
   const shared = new Map<string, CellValue>();
   return (row, col) => {
-    const key = sharedElementKey(elementPieces(tables, blanks, row, col));
+    blanksOnce.blanks ??= operands.map(({ kind, text }) => (kind === "range" ? blankPlaces(text, context) : null));
+    const key = sharedElementKey(elementPieces(tables, blanksOnce.blanks, row, col));
     if (key === null) return evaluateAt(row, col);
     const known = shared.get(key);
     if (known !== undefined) return known;
