@@ -35,7 +35,7 @@ import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
 import { emptyArgumentsAsRead, isToolPakFunction, refusedEmptyArgument } from "./emptyArgumentRefusal";
-import { refusesLogicalArgument, type ArgumentReading } from "./toolpakLogicalRefusal";
+import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "./toolpakLogicalRefusal";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
@@ -312,10 +312,19 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
 /** The values of arguments read ahead of a call, by their text, so the call does not evaluate them again. */
 type ReadAhead = Map<string, CellValue>;
 
-/** An argument's value read ahead of the call; a range of cells, or one that may answer otherwise
- *  when evaluated again (a draw), is not read. */
-function argumentReading(arg: string, context: EvaluatorContext, readAhead: ReadAhead): ArgumentReading {
-  if (isSoleRangeReference(arg) || !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name))) return undefined;
+const LOGICAL_LITERAL = /^\s*(TRUE|FALSE)\s*$/i;
+
+/** Whether an argument is read ahead: not a range of cells, nor one that may answer otherwise when
+ *  evaluated again (a draw); in a place taking an array, only one cell or a logical written there,
+ *  since anything else may be a whole array computed for nothing. */
+const readsAhead = (arg: string, arrayPlace: boolean): boolean =>
+  !isSoleRangeReference(arg) &&
+  evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
+  (!arrayPlace || isSoleReference(arg) || LOGICAL_LITERAL.test(arg));
+
+/** An argument's value read ahead of the call, or undefined when it is not read. */
+function argumentReading(arg: string, arrayPlace: boolean, context: EvaluatorContext, readAhead: ReadAhead): ArgumentReading {
+  if (!readsAhead(arg, arrayPlace)) return undefined;
   try {
     const value = context.evaluateFormula(arg);
     readAhead.set(arg.trim(), value);
@@ -328,7 +337,8 @@ function argumentReading(arg: string, context: EvaluatorContext, readAhead: Read
 
 /** Whether an Analysis ToolPak function answers #VALUE! for a logical among its arguments. */
 const refusesLogicalAhead = (name: string, args: readonly string[], context: EvaluatorContext, readAhead: ReadAhead): boolean =>
-  isToolPakFunction(name) && refusesLogicalArgument(name, args.length, (place) => argumentReading(args[place] ?? "", context, readAhead));
+  isToolPakFunction(name) &&
+  refusesLogicalArgument(name, args.length, (place) => argumentReading(args[place] ?? "", takesArrayAt(name, place), context, readAhead));
 
 /** `evaluate`, answering an argument read ahead with the value it was read as. */
 const readAheadFirst =

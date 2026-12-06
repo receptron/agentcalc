@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { refusesLogicalArgument, type ArgumentReading } from "../../src/engine/toolpakLogicalRefusal.ts";
+import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "../../src/engine/toolpakLogicalRefusal.ts";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
@@ -30,7 +30,9 @@ describe("refusesLogicalArgument", () => {
     assert.equal(refuses("WORKDAY.INTL", [45000, 10, true]), false);
     assert.equal(refuses("NETWORKDAYS.INTL", [45000, 46000, false]), false);
     assert.equal(refuses("XNPV", [0.1, TABLE, TABLE]), false);
-    assert.equal(refuses("EDATE", [undefined, "1", null, 2]), false);
+    assert.equal(refuses("EDATE", ["1", 2]), false);
+    assert.equal(refuses("EDATE", [undefined, true]), false);
+    assert.equal(refuses("GCD", [TABLE, true]), true);
     assert.equal(refuses("EDATE", []), false);
     assert.equal(refuses("SUM", [true, 1]), false);
     assert.equal(refuses("edate", [45000, true]), false);
@@ -47,11 +49,38 @@ describe("refusesLogicalArgument", () => {
   });
 });
 
+describe("takesArrayAt", () => {
+  it("names the places taking an array or a range, and every place of a list function", () => {
+    assert.equal(takesArrayAt("XNPV", 1), true);
+    assert.equal(takesArrayAt("XIRR", 0), true);
+    assert.equal(takesArrayAt("WORKDAY", 2), true);
+    assert.equal(takesArrayAt("NETWORKDAYS.INTL", 3), true);
+    assert.equal(takesArrayAt("SERIESSUM", 3), true);
+    assert.equal(takesArrayAt("GCD", 5), true);
+  });
+
+  it("leaves a place taking one value, and other functions", () => {
+    assert.equal(takesArrayAt("XNPV", 0), false);
+    assert.equal(takesArrayAt("XIRR", 2), false);
+    assert.equal(takesArrayAt("WORKDAY", 1), false);
+    assert.equal(takesArrayAt("NETWORKDAYS.INTL", 2), false);
+    assert.equal(takesArrayAt("EDATE", 1), false);
+    assert.equal(takesArrayAt("SUM", 0), false);
+  });
+});
+
 describe("a ToolPak function in a formula", () => {
   it("answers #VALUE! for a logical, written or computed", () => {
     assert.equal(formulaValue("=EDATE(45000,TRUE)"), "#VALUE!");
     assert.equal(formulaValue("=QUOTIENT(5,1=1)"), "#VALUE!");
     assert.equal(formulaValue("=EDATE(TRUE,1/0)"), "#VALUE!");
+    assert.equal(formulaValue("=WORKDAY(1,5,TRUE)"), "#VALUE!");
+  });
+
+  it("does not compute an array place's expression ahead, and an error it may hold still comes first", () => {
+    assert.equal(formulaValue("=N(WORKDAY(1,5,IF(TRUE,{2})))"), formulaValue("=N(WORKDAY(1,5,{2}))"));
+    assert.equal(formulaValue("=GCD(NA()+1,FALSE)"), "#N/A");
+    assert.equal(formulaValue("=XIRR(1/0,A1/FALSE,FALSE)"), "#DIV/0!");
   });
 
   it("keeps an earlier error, the logical places and a built-in function's reading of TRUE as 1", () => {
