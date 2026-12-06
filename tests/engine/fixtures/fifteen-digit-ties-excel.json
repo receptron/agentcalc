@@ -1,0 +1,157 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365; the same answers are recorded for ja_JP and Windows ja_JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: the recorded cases that round a value lying exactly halfway at its 15th significant digit, their neighbours just above the tie, and TEXT's scientific form of all-nines values.",
+  "cases": [
+    {
+      "id": "text_sci_all_nines_15_digits",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(999999999999999,\"0.00000000000000E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "9.99999999999999E+14"
+    },
+    {
+      "id": "text_sci_all_nines_then_8",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(9.99999999999998E+20,\"0.00000000000000E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "9.99999999999998E+20"
+    },
+    {
+      "id": "text_sci_all_nines_near_max",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(9.99999999999999E+307,\"0.00000000000000000E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "9.99999999999999000E+307"
+    },
+    {
+      "id": "text_sci_rounds_up_on_15_digits",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(999999999999999+0.5,\"0.00000000000000E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "9.99999999999999E+14"
+    },
+    {
+      "id": "text_sci_all_nines_short_mantissa",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(999999999999999,\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.00E+15"
+    },
+    {
+      "id": "tie_even_last_digit_sci",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(100000000000000+0.5,\"0.00000000000000E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.00000000000000E+14"
+    },
+    {
+      "id": "tie_odd_last_digit_sci",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(100000000000001+0.5,\"0.00000000000000E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.00000000000001E+14"
+    },
+    {
+      "id": "tie_even_last_digit_concat",
+      "file": "number_text_digits.golden.json",
+      "formula": "=(100000000000000+0.5)&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000000"
+    },
+    {
+      "id": "tie_odd_last_digit_concat",
+      "file": "number_text_digits.golden.json",
+      "formula": "=(100000000000001+0.5)&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000001"
+    },
+    {
+      "id": "tie_all_nines_concat",
+      "file": "number_text_digits.golden.json",
+      "formula": "=(999999999999999+0.5)&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "999999999999999"
+    },
+    {
+      "id": "tie_fixed_format",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(100000000000001+0.5,\"0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000001"
+    },
+    {
+      "id": "above_tie_sci",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(100000000000001+0.5+0.125,\"0.00000000000000E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.00000000000002E+14"
+    },
+    {
+      "id": "round_tie_at_16th_digit",
+      "file": "number_text_digits.golden.json",
+      "formula": "=ROUND(100000000000001+0.5,0)-100000000000001",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "round_above_tie_at_16th_digit",
+      "file": "number_text_digits.golden.json",
+      "formula": "=ROUND(100000000000001+0.625,0)-100000000000001",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "fixed_tie_at_16th_digit",
+      "file": "number_text_digits.golden.json",
+      "formula": "=FIXED(100000000000001+0.5,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000001"
+    },
+    {
+      "id": "fixed_arg2_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=FIXED(100000000000001+0.5,B2,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000001"
+    },
+    {
+      "id": "fixed_arg3_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=FIXED(100000000000001+0.5,0,B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100,000,000,000,001"
+    },
+    {
+      "id": "fixed_arg2_array_lifted",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=INDEX(FIXED(100000000000001+0.5,{0,0},TRUE),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000001"
+    },
+    {
+      "id": "fixed_arg2_negative",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=FIXED(100000000000001+0.5,-0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "100000000000001"
+    }
+  ]
+}
