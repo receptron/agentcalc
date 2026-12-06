@@ -37,12 +37,8 @@ export interface Regression {
 
 const norm = (vector: number[]): number => Math.sqrt(dot(vector, vector));
 
-/** The first error cell, or #VALUE! for a cell that is not a number, or the cells' numbers. */
-function numbersOf(cells: CellValue[]): number[] | SpreadsheetError {
-  const error = cells.find(isSpreadsheetErrorValue);
-  if (error) return error;
-  return cells.every(holdsNumber) ? cells.map(toNumber) : VALUE_ERROR;
-}
+/** The cells' numbers, or #VALUE! for a cell that is not a number, an error cell included (regressionFailure.ts). */
+const numbersOf = (cells: CellValue[]): number[] | SpreadsheetError => (cells.every(holdsNumber) ? cells.map(toNumber) : VALUE_ERROR);
 
 const columnsOf = (grid: CellValue[][]): CellValue[][] => Array.from({ length: grid[0]?.length ?? 0 }, (_, col) => grid.map((row) => row[col] ?? ""));
 
@@ -59,8 +55,8 @@ function xLayout(height: number, width: number, xGrid: CellValue[][]): XLayout |
 
 /** known_y and known_x read as Excel reads them: x of y's own shape is one variable; with y one
  *  column, each column of x is a variable (one row per y); with y one row, each row of x is. x left
- *  out is 1, 2, 3, …. Any other shape of x is #REF!, before its cells are read; an error cell is that
- *  error, other non-numbers #VALUE!. */
+ *  out is 1, 2, 3, …. Any other shape of x is #REF!, before its cells are read; a cell that is not a
+ *  number, an error included, is #VALUE!. */
 export function regressionData(yGrid: CellValue[][], xGrid: CellValue[][] | null): RegressionData | SpreadsheetError {
   const height = yGrid.length;
   const width = yGrid[0]?.length ?? 0;
