@@ -7,7 +7,8 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, REF_ERROR, VALUE_ERR
 import { holdsNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import type { CellValue } from "../types";
-import { mean, slope, sumOfCrossDeviations, sumOfSquaredDeviations, type NumericPairs } from "./analysis-math";
+import { deviationsFrom, mean, meanRemainder, slope, sumOfCrossDeviations, sumOfSquaredDeviations, type NumericPairs } from "./analysis-math";
+import { correctedSumOfSquares } from "./centredDeviations";
 import { pairScaled, pairScaledLine, valueOnLine, type Line } from "./pairScale";
 
 const MIN_STEYX_PAIRS = 3;
@@ -23,8 +24,14 @@ export function forecastLinear(pairs: NumericPairs, x: number): number | Spreads
 const forecastLine = pairScaledLine((pairs: NumericPairs): Line | SpreadsheetError => {
   if (pairs.ys.length === 0) return NA_ERROR;
   const fitted = slope(pairs);
-  return typeof fitted === "number" ? { yCenter: mean(pairs.ys), slope: fitted, xCenter: mean(pairs.xs) } : fitted;
+  return typeof fitted === "number" ? { ...centersOf(pairs), slope: fitted } : fitted;
 });
+
+/** The centers a least-squares line passes through: the means of y and x, with x's rounding kept. */
+function centersOf({ ys, xs }: NumericPairs): Omit<Line, "slope"> {
+  const xCenter = mean(xs);
+  return { yCenter: mean(ys), xCenter, xCenterRemainder: meanRemainder(xs, xCenter) };
+}
 
 /** STEYX: the standard error of the y predicted by the least-squares line. */
 export const standardErrorOfEstimate = pairScaled(standardErrorOf, { yDegree: 1, xDegree: 0 });
@@ -36,9 +43,9 @@ function standardErrorOf(pairs: NumericPairs): number | SpreadsheetError {
   if (count < MIN_STEYX_PAIRS || xSpread === 0) return DIV_ZERO_ERROR;
   // Each residual is summed rather than taken as Syy − Sxy²/Sxx, which cancels to noise for a close fit.
   const fittedSlope = sumOfCrossDeviations(pairs) / xSpread;
-  const [yCenter, xCenter] = [mean(pairs.ys), mean(pairs.xs)];
-  const residuals = pairs.ys.reduce((sum, y, index) => sum + (y - yCenter - fittedSlope * ((pairs.xs[index] ?? xCenter) - xCenter)) ** 2, 0);
-  return Math.sqrt(residuals / (count - 2));
+  const [yDeviations, xDeviations] = [deviationsFrom(pairs.ys, mean(pairs.ys)), deviationsFrom(pairs.xs, mean(pairs.xs))];
+  const residuals = yDeviations.map((yDeviation, index) => yDeviation - fittedSlope * (xDeviations[index] ?? 0));
+  return Math.sqrt(correctedSumOfSquares(residuals) / (count - 2));
 }
 
 /** COVARIANCE.P: the mean product of the deviations, divided by n. */
@@ -77,12 +84,12 @@ export function trendAt(knownYs: CellValue[], knownXs: CellValue[], newX: number
 /** TREND's line with a constant; an x that never varies is dropped, leaving the mean of y. */
 const lineWithConstant = pairScaledLine((pairs: NumericPairs): Line => {
   const xSpread = sumOfSquaredDeviations(pairs.xs);
-  return { yCenter: mean(pairs.ys), slope: xSpread === 0 ? 0 : sumOfCrossDeviations(pairs) / xSpread, xCenter: mean(pairs.xs) };
+  return { ...centersOf(pairs), slope: xSpread === 0 ? 0 : sumOfCrossDeviations(pairs) / xSpread };
 });
 
 /** TREND's line through the origin; only an all-zero x has none, leaving 0. */
 const lineThroughOrigin = pairScaledLine(({ ys, xs }: NumericPairs): Line => {
   const xSquares = xs.reduce((sum, x) => sum + x * x, 0);
   const products = ys.reduce((sum, y, index) => sum + y * (xs[index] ?? 0), 0);
-  return { yCenter: 0, slope: xSquares === 0 ? 0 : products / xSquares, xCenter: 0 };
+  return { yCenter: 0, slope: xSquares === 0 ? 0 : products / xSquares, xCenter: 0, xCenterRemainder: 0 };
 });

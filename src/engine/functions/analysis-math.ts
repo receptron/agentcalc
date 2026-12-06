@@ -8,6 +8,7 @@ import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError
 import { isRangeNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import type { CellValue } from "../types";
+import { correctedSumOfProducts, correctedSumOfSquares } from "./centredDeviations";
 import { overflowSafe } from "./overflowSafe";
 import { pairScaled } from "./pairScale";
 import { sampleMean } from "./sampleMean";
@@ -24,9 +25,16 @@ const QUARTILES_IN_WHOLE = 4;
 
 export const mean = overflowSafe((values: number[]): number => sampleMean(values), 1);
 
+/** Each value less the mean. */
+export const deviationsFrom = (values: readonly number[], center: number): number[] => values.map((value) => value - center);
+
+/** The mean of `values` less `center`, a mean rounded to a double: what the deviations from it average. */
+export const meanRemainder = (values: readonly number[], center: number): number =>
+  values.length === 0 ? 0 : deviationsFrom(values, center).reduce((sum, deviation) => sum + deviation, 0) / values.length;
+
 export const sumOfSquaredDeviations = (values: number[]): number => {
-  const center = mean(values);
-  return values.reduce((sum, value) => sum + (value - center) ** 2, 0);
+  const deviations = deviationsFrom(values, mean(values));
+  return correctedSumOfSquares(deviations);
 };
 
 /**
@@ -44,11 +52,7 @@ export function numericPairs(yValues: CellValue[], xValues: CellValue[]): Numeri
   return { ys: kept.map((pair) => pair.y), xs: kept.map((pair) => pair.x) };
 }
 
-export const sumOfCrossDeviations = ({ ys, xs }: NumericPairs): number => {
-  const yCenter = mean(ys);
-  const xCenter = mean(xs);
-  return ys.reduce((sum, y, index) => sum + (y - yCenter) * ((xs[index] ?? xCenter) - xCenter), 0);
-};
+export const sumOfCrossDeviations = ({ ys, xs }: NumericPairs): number => correctedSumOfProducts(deviationsFrom(ys, mean(ys)), deviationsFrom(xs, mean(xs)));
 
 // The smallest positive double with full precision; below it a product has lost digits or is 0.
 const SMALLEST_NORMAL = 2 ** -1022;
