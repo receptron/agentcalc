@@ -35,9 +35,14 @@ describe("SERIESSUM", () => {
   it("follows POWER's rules for each power, and is #NUM! past the largest double", () => {
     assert.equal(formulaValue("=SERIESSUM(0,-1,1,{1})"), "#DIV/0!");
     assert.equal(formulaValue("=SERIESSUM(0,0,1,{1,2})"), "#NUM!");
-    assert.equal(formulaValue("=SERIESSUM(-8,1/3,1,{1})"), "#NUM!");
     assert.equal(formulaValue("=SERIESSUM(10,300,10,{1,1})"), "#NUM!");
     assert.equal(seriesSum({ x: 3, firstPower: 0, step: 1, coefficients: [] }), 0);
+  });
+
+  it("adds nothing for a power of a negative x that is not whole, taking no odd root (Excel)", () => {
+    assert.equal(formulaValue("=SERIESSUM(-8,1/3,1,{1})"), 0);
+    assert.equal(formulaValue("=SERIESSUM(-2.2,0,0.5,{1;2})"), 1);
+    assert.equal(formulaValue("=SERIESSUM(-2,0,0.5,{1,1,1})"), -1);
   });
 
   it("is evaluated element by element over x, n and m, never over the coefficients", () => {

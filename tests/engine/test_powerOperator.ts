@@ -81,7 +81,8 @@ describe("^ through the engine", () => {
   });
 
   it("reads a cell's value as the base", () => {
-    assert.equal(valueBelow([[-8]], "=A1^(1/3)"), "#NUM!");
+    assert.equal(valueBelow([[-8]], "=A1^(1/3)"), -2);
+    assert.equal(valueBelow([[-8]], "=A1^(1/6)"), "#NUM!");
     assert.equal(valueBelow([[-8]], "=A1^3"), -512);
     assert.equal(valueBelow([[-4]], "=-A1^0.5"), 2);
   });

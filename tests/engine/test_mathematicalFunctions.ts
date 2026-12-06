@@ -99,8 +99,9 @@ describe("modulo — divisor sign and division by zero", () => {
 });
 
 describe("power — negative base domain", () => {
-  it("is #NUM! for a negative base with a non-integer exponent", () => {
-    assert.equal(power(-8, 1 / 3), NUM_ERROR);
+  it("is the real odd root when the exponent is 1/odd, and #NUM! for any other non-integer exponent", () => {
+    assert.equal(power(-8, 1 / 3), -2);
+    assert.equal(power(-8, 2 / 3), NUM_ERROR);
     assert.equal(power(-2, 0.5), NUM_ERROR);
   });
 

@@ -1,0 +1,329 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365) and tests/oracle/external/ironcalc/golden (Excel-saved values of IronCalc's test workbooks). Every recorded case where a negative base raised to an exponent that is 1/odd answers its real odd root, or SERIESSUM adds nothing for a power of a negative x that is not whole, now matches, the engine answering otherwise before; a case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "pow_sub",
+      "file": "arithmetic_cancellation.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=((-8)^(1/3))-(-2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "pow_add",
+      "file": "arithmetic_cancellation.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-8)^(1/3)+2",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "seriessum_negative_base_half_step",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SERIESSUM(-2.2,0,0.5,{1;2})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "seriessum_negative_base_third",
+      "file": "math.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SERIESSUM(-8,1/3,1,{1})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "op_00",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-8)^(1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.9999999999999998
+    },
+    {
+      "id": "fn_00",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-8,1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.9999999999999998
+    },
+    {
+      "id": "op_02",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-8)^(-1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.5000000000000001
+    },
+    {
+      "id": "fn_02",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-8,-1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.5000000000000001
+    },
+    {
+      "id": "op_03",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-27)^(1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.9999999999999996
+    },
+    {
+      "id": "fn_03",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-27,1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.9999999999999996
+    },
+    {
+      "id": "op_04",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-32)^(1/5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.0
+    },
+    {
+      "id": "fn_04",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-32,1/5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.0
+    },
+    {
+      "id": "op_09",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-8)^0.333333333333333",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.9999999999999984
+    },
+    {
+      "id": "fn_09",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-8,0.333333333333333)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.9999999999999984
+    },
+    {
+      "id": "op_13",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-2)^(1/7)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.1040895136738123
+    },
+    {
+      "id": "fn_13",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-2,1/7)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.1040895136738123
+    },
+    {
+      "id": "op_14",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-2)^(1/9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.080059738892306
+    },
+    {
+      "id": "fn_14",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-2,1/9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.080059738892306
+    },
+    {
+      "id": "op_15",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-2)^(1/1001)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0006926945279553
+    },
+    {
+      "id": "fn_15",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-2,1/1001)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0006926945279553
+    },
+    {
+      "id": "op_16",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-2)^(1/1000001)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0000006931467276
+    },
+    {
+      "id": "fn_16",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-2,1/1000001)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0000006931467276
+    },
+    {
+      "id": "op_17",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-2)^(1/99999)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0000069315651443
+    },
+    {
+      "id": "fn_17",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-2,1/99999)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0000069315651443
+    },
+    {
+      "id": "op_22",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-1)^(1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0
+    },
+    {
+      "id": "fn_22",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-1,1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0
+    },
+    {
+      "id": "op_23",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-0.5)^(1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.7937005259840998
+    },
+    {
+      "id": "fn_23",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-0.5,1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.7937005259840998
+    },
+    {
+      "id": "op_28",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-2)^(1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.2599210498948732
+    },
+    {
+      "id": "fn_28",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-2,1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.2599210498948732
+    },
+    {
+      "id": "op_29",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(-1E300)^(1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -9.999999999999825e99
+    },
+    {
+      "id": "fn_29",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(-1E300,1/3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -9.999999999999825e99
+    },
+    {
+      "id": "cancel_a",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=((-8)^(1/3))-(-2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "cancel_b",
+      "file": "power_negative_base.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=((-27)^(1/3))-(-3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "D3",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__POWER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=POWER(-8, 1/3)",
+      "cell": "D3",
+      "setup": {},
+      "expect": -1.9999999999999998
+    },
+    {
+      "id": "F9",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__POWER__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=(-8)^(1/3)",
+      "cell": "F9",
+      "setup": {},
+      "expect": -1.9999999999999998
+    }
+  ]
+}
