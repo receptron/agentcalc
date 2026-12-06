@@ -1,5 +1,6 @@
 // The text functions added in #216 — CHAR, CODE, UNICHAR, UNICODE, CLEAN, REPT, TEXTJOIN,
-// TEXTBEFORE, TEXTAFTER — were #NAME?. CHAR / CODE follow Windows-1252, as Excel for Windows does.
+// TEXTBEFORE, TEXTAFTER — were #NAME?. CHAR / CODE follow Windows-1252, as Excel for Windows does,
+// and JIS X 0208 past it (tests/engine/test_jisX0208.ts).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -36,10 +37,10 @@ describe("characterOfCode / codeOfFirstCharacter (CHAR / CODE)", () => {
     });
   });
 
-  it("is #VALUE! outside 1–255 or for empty text, and 63 for a character the table lacks", () => {
+  it("is #VALUE! for a code neither table holds or for empty text, and 63 for a character they lack", () => {
     [0, 0.5, 256, -1, Number.NaN].forEach((code) => assert.equal(characterOfCode(code), VALUE_ERROR, String(code)));
     assert.equal(codeOfFirstCharacter(""), VALUE_ERROR);
-    assert.equal(codeOfFirstCharacter("あ"), 63);
+    assert.equal(codeOfFirstCharacter("한"), 63);
     assert.equal(codeOfFirstCharacter("\u0080"), 63);
   });
 });
