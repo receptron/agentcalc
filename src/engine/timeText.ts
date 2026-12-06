@@ -17,6 +17,8 @@ import { japaneseDateSerial, japaneseTimeFraction } from "./japaneseDateText";
 import { halfWidthAscii } from "./widthText";
 import { fitsValueTextLength } from "./decimalText";
 import { clockAtEnd } from "./clockText";
+import { monthNameDateSerial } from "./monthNameDate";
+import { refusesSlashDate } from "./slashDateRefusal";
 
 const MS_PER_DAY = 86_400_000;
 
@@ -43,12 +45,13 @@ function monthOfName(name: string): number | null {
   return index === undefined ? null : index + 1;
 }
 
-const ISO_DATE = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/;
+const ISO_DATE = /^(\d{4}) *[-/] *(\d{1,2}) *[-/] *(\d{1,2})$/;
 const NUMERIC_DATE = /^(\d{1,2})[-/](\d{1,2})[-/](\d{2}|\d{4})$/;
 const DAY_NAMED_MONTH = /^(\d{1,2})[-\s]([a-z]{3,9})\.?(?:[-\s,]+(\d{2}|\d{4}))?$/i;
 const NAMED_MONTH_DAY = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?$/i;
 
-/** A date written with its month as a number: year first (ISO), or month and day in the reading's order. */
+/** A date written with its month as a number: year first (ISO, spaces perhaps around the
+ *  separators), or month and day in the reading's order. */
 function numericDate(text: string, { preferDDMMYYYY, currentYear }: DateReading): number | null {
   const [, isoYear = "", isoMonth = "", isoDay = ""] = ISO_DATE.exec(text) ?? [];
   if (isoYear !== "") return serialOfWrittenDay(Number(isoYear), Number(isoMonth), Number(isoDay));
@@ -74,17 +77,20 @@ function namedMonthDate(text: string, { currentYear }: DateReading): number | nu
 const yearlessDate = (text: string, { preferDDMMYYYY, currentYear }: DateReading): number | null =>
   preferDDMMYYYY && /^\d/.test(text) ? null : yearlessDateSerial(text, currentYear);
 
-/** The serial of the date `text` is: DATEVALUE's forms, a year-less one, Japanese text, then a cell's. */
+/** The serial of the date `text` is: DATEVALUE's forms, a year-less one, Japanese text, then a
+ *  cell's; none for a slash date Excel refuses (`refusesSlashDate`). */
 function dateOf(text: string, reading: DateReading): number | null {
-  const named = yearlessDate(text, reading) ?? namedMonthDate(text, reading);
+  if (refusesSlashDate(text, reading.preferDDMMYYYY)) return null;
+  const named = yearlessDate(text, reading) ?? monthNameDateSerial(text) ?? namedMonthDate(text, reading);
   return numericDate(text, reading) ?? named ?? japaneseDateSerial(text, reading.currentYear) ?? dateSerialFromText(text, reading.preferDDMMYYYY);
 }
 
-// A date written in kanji takes no time after it (`2026年1月1日 1:30` is no value).
+// A Japanese date takes no time after it (`2026年1月1日 1:30`, `R8.1.1 1:30` are no value).
 const KANJI_DATE_MARK = /[年月日]/;
 
-/** The serial of the date written before a time, or null when it is none. */
-const dateBeforeTime = (text: string, reading: DateReading): number | null => (KANJI_DATE_MARK.test(text) ? null : dateOf(text, reading));
+/** The serial of the date written beside a time, or null when it is none. */
+const dateBeforeTime = (text: string, reading: DateReading): number | null =>
+  KANJI_DATE_MARK.test(text) || japaneseDateSerial(text, reading.currentYear) !== null ? null : dateOf(text, reading);
 
 const IDEOGRAPHIC_SPACE = "\u3000";
 
@@ -95,13 +101,41 @@ function readableText(text: string): string | null {
   return halfWidthAscii(text).trim();
 }
 
+interface DatedTime {
+  date: number;
+  time: number;
+}
+
 /** The date written before a time (0 when there is none) and the time as a serial; null when
  *  `text` ends in no time, or what stands before it is no date. */
-function datedTime(readable: string, reading: DateReading): { date: number; time: number } | null {
+function timeAtEnd(readable: string, reading: DateReading): DatedTime | null {
   const time = splitTime(readable);
   const date = time === null ? null : time.before === "" ? 0 : dateBeforeTime(time.before, reading);
   return time === null || date === null ? null : { date, time: time.serial };
 }
+
+/** `readable` split after the spaces at `index`: a time alone and the date after it, or a date and
+ *  time and a date after them that is read and left out; null when it is neither. */
+function splitAtDate(readable: string, index: number, reading: DateReading): DatedTime | null {
+  const before = readable.slice(0, index).trimEnd();
+  const timed = timeAtEnd(before, reading);
+  const date = timed === null ? null : dateBeforeTime(readable.slice(index), reading);
+  if (timed === null || date === null) return null;
+  return splitTime(before)?.before === "" ? { date, time: timed.time } : timed;
+}
+
+const SPACES = / +/g;
+
+/** A time followed by a date (`1:30 1/2`, `6 PM 2026/7/7`), or a date and time with a date after
+ *  them left out (`2026/1/1 1:30 1/2`); null when `readable` is neither. */
+function timeBeforeDate(readable: string, reading: DateReading): DatedTime | null {
+  const splits = [...readable.matchAll(SPACES)].map((spaces) => spaces.index + spaces[0].length);
+  return splits.map((index) => splitAtDate(readable, index, reading)).find((found) => found !== null) ?? null;
+}
+
+/** The date beside a time (0 when there is none) and the time as a serial: a time at the end, or
+ *  one before a date; null when `readable` is neither. */
+const datedTime = (readable: string, reading: DateReading): DatedTime | null => timeAtEnd(readable, reading) ?? timeBeforeDate(readable, reading);
 
 /** The text as the readers see it, or null when it is empty or no text they read. */
 function nonEmptyReadable(text: string): string | null {
@@ -137,12 +171,21 @@ export function dateTimeValueOf(text: string, reading: DateReading): number | nu
   return timed === null ? null : timed.date + timed.time;
 }
 
-/** A date alone as VALUE and arithmetic read it: as a cell's text is (`parseDate`), year-less, or
+const HAS_LETTER = /[a-z]/i;
+
+/** A date with its year as VALUE reads it: a month by name (`monthNameDateSerial`), or by number as
+ *  a cell's text is (`parseDate`) but for the slash dates VALUE refuses (`refusesSlashDate`). */
+function valueWrittenDate(readable: string, { preferDDMMYYYY }: DateReading): number | null {
+  if (HAS_LETTER.test(readable)) return monthNameDateSerial(readable);
+  return refusesSlashDate(readable, preferDDMMYYYY) ? null : parseDate(readable, preferDDMMYYYY);
+}
+
+/** A date alone as VALUE and arithmetic read it: with its year (`valueWrittenDate`), year-less, or
  *  Japanese; not DATEVALUE's wider forms (`2026/1`, `2 Jan, 2026`), which VALUE refuses. */
 function valueDateOf(text: string, reading: DateReading): number | null {
   const readable = readableText(text);
   if (readable === null) return null;
-  return parseDate(readable, reading.preferDDMMYYYY) ?? yearlessDate(readable, reading) ?? japaneseDateSerial(readable, reading.currentYear);
+  return valueWrittenDate(readable, reading) ?? yearlessDate(readable, reading) ?? japaneseDateSerial(readable, reading.currentYear);
 }
 
 /** A date, a date and time, or a time alone written as text, as VALUE reads it into one serial;

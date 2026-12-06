@@ -2316,6 +2316,297 @@
       "expect": {
         "error": "#VALUE!"
       }
+    },
+    {
+      "id": "B2",
+      "file": "calc_tests__DATE_AND_TIME__DATEVALUE_issue_1380__DATEVALUE.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=DATEVALUE(A2)",
+      "cell": "B2",
+      "setup": {
+        "A2": "2026 - 01 - 01"
+      },
+      "expect": 46023
+    },
+    {
+      "id": "datevalue_era_h_abbrev",
+      "file": "datevalue_timevalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DATEVALUE(\"H31.4.30\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 43585
+    },
+    {
+      "id": "datevalue_era_r_abbrev",
+      "file": "datevalue_timevalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DATEVALUE(\"R6.4.1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 45383
+    },
+    {
+      "id": "datevalue_era_s_abbrev",
+      "file": "datevalue_timevalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DATEVALUE(\"S64.1.7\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 32515
+    },
+    {
+      "id": "datevalue_spaced_hyphens",
+      "file": "datevalue_timevalue.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DATEVALUE(\"2026 - 01 - 01\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 46023
+    },
+    {
+      "id": "timevalue_hour_pm_then_date",
+      "file": "datevalue_timevalue.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=TIMEVALUE(\"6 PM 2026/7/7\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.75
+    },
+    {
+      "id": "value_slash_date_dmy",
+      "file": "value_coercion_probes.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"31/12/2023\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "era_letter",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=IFERROR(LET(v,VALUE(\"R8.1.2\"),IF(YEAR(v)=YEAR(TODAY()),\"cy\",YEAR(v))&\"-\"&MONTH(v)&\"-\"&DAY(v)&\"+\"&ROUND(MOD(v,1)*1440,3)),\"err\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "cy-1-2+0"
+    },
+    {
+      "id": "mixed_denominator_3",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1 12/345\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0347826086956522
+    },
+    {
+      "id": "mixed_grouped_whole",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1,000 1/2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1000.5
+    },
+    {
+      "id": "mixed_numerator_3",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1 100/1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 101
+    },
+    {
+      "id": "mixed_yen",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"¥1 1/2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "time_pair",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=IFERROR(LET(v,VALUE(\"1:30 1/2\"),IF(YEAR(v)=YEAR(TODAY()),\"cy\",YEAR(v))&\"-\"&MONTH(v)&\"-\"&DAY(v)&\"+\"&ROUND(MOD(v,1)*1440,3)),\"err\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "cy-1-2+90"
+    },
+    {
+      "id": "triple_13_2_2026",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=IFERROR(LET(v,VALUE(\"13/2/2026\"),IF(YEAR(v)=YEAR(TODAY()),\"cy\",YEAR(v))&\"-\"&MONTH(v)&\"-\"&DAY(v)&\"+\"&ROUND(MOD(v,1)*1440,3)),\"err\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "err"
+    },
+    {
+      "id": "coerce_mixed_fraction",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=\"1 1/2\"+0",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "criteria_mixed_fraction",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COUNTIF(B1,\"1 1/2\")",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.5
+      },
+      "expect": 1
+    },
+    {
+      "id": "datetime_ignored_numeric_tail",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"2026/1/1 1:30 1/2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 46023.0625
+    },
+    {
+      "id": "datetime_tab_rejected",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"2026/1/1\"&CHAR(9)&\"1:30\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "datetime_time_then_mmm",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1:30 Aug 1\")-DATE(YEAR(TODAY()),8,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0625
+    },
+    {
+      "id": "day_mmm_year_mixed_separators",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1-Jan 2026\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 46023
+    },
+    {
+      "id": "era_letter_slash",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"R8/1/1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 46023
+    },
+    {
+      "id": "era_meiji_letter_form",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"M45.7.29\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4594
+    },
+    {
+      "id": "kanji_day_leading_zeros",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"2026年001月0001日\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 46023
+    },
+    {
+      "id": "mixed_fraction_five_digits_leading_zeros",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1 00001/2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "mixed_fraction_large_whole",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"99999999999999 1/2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 99999999999999.5
+    },
+    {
+      "id": "mixed_fraction_parts_at_32767",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1 32767/32767\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "mmm_attached_day_comma_year",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"Jan1, 2026\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 46023
+    },
+    {
+      "id": "mmm_day_blank_comma_year",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"Jan 1 , 2026\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 46023
+    },
+    {
+      "id": "mmm_day_comma_two_digit_year",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"Jan 1, 29\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 47119
+    },
+    {
+      "id": "mmm_day_year_no_comma_rejected",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"Jan 1 2026\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "triple_leading_zero_year_rejected",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1/2/0026\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
     }
   ]
 }

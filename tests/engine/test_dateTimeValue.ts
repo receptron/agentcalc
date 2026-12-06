@@ -102,6 +102,46 @@ describe("dateValueOf", () => {
   });
 });
 
+describe("dates and times in either order", () => {
+  it("reads a time before a date", () => {
+    assert.equal(timeValueOf("6 PM 2026/7/7", US), 0.75);
+    assert.equal(dateValueOf("6 PM 2026/7/7", US), dateValueOf("2026/7/7", US));
+    assert.equal(dateValueOf("1:30 Aug 1", US), dateValueOf("Aug 1", US));
+    assert.equal(timeValueOf("1:30 1/2", US), 0.0625);
+  });
+
+  it("reads and leaves out a date after a date and time", () => {
+    assert.equal(timeValueOf("2026/1/1 1:30 1/2", US), 0.0625);
+    assert.equal(dateValueOf("2026/1/1 1:30 1/2", US), dateValueOf("2026/1/1", US));
+  });
+
+  it("is null for a tab between date and time, a second time, or what is no date after the time", () => {
+    ["2026/1/1\t1:30", "1:30 1:30", "1:30 0004", "2026/1/2 1:30 0004", "2026/1/2 1:30 1.5", "1:30 1/2 1/2", "1:30 2026年1月1日", "1:30 R8.1.1"].forEach(
+      (text) => {
+        assert.equal(timeValueOf(text, US), null, text);
+        assert.equal(dateValueOf(text, US), null, text);
+      },
+    );
+  });
+});
+
+describe("written dates DATEVALUE reads", () => {
+  it("allows spaces around a year-first date's separators", () => {
+    assert.equal(dateValueOf("2026 - 01 - 01", US), dateValueOf("2026-01-01", US));
+    assert.equal(dateValueOf("2026 / 1 / 1", US), dateValueOf("2026/1/1", US));
+  });
+
+  it("reads month names with a comma before the year", () => {
+    ["Jan1, 2026", "Jan 1 , 2026", "1-Jan 2026"].forEach((text) => assert.equal(dateValueOf(text, US), dateValueOf("2026-01-01", US), text));
+    assert.equal(dateValueOf("Jan 1, 29", US), dateValueOf("2029-01-01", US));
+  });
+
+  it("refuses a long-year slash date with a first number past 12 when reading month first, or a year below 1900", () => {
+    ["13/2/2026", "31/12/2023", "1/2/0026", "13/2/2026 1:30"].forEach((text) => assert.equal(dateValueOf(text, US), null, text));
+    assert.equal(dateValueOf("13/2/2026", DAY_FIRST), dateValueOf("2026-02-13", US));
+  });
+});
+
 describe("DATEVALUE and TIMEVALUE through the engine", () => {
   it("read a literal as written", () => {
     assert.equal(formulaValue('=DATEVALUE("2020-01-02")'), JAN_2_2020);

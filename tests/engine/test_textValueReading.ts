@@ -13,6 +13,7 @@ import { halfWidthAscii } from "../../src/engine/widthText.ts";
 import { formulaNumberText, parseNumericString, valueOfText } from "../../src/engine/numericCoercion.ts";
 import { numberValueOf } from "../../src/engine/numberText.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { seededRandom } from "./seededRandom.ts";
 
 const YEAR = 2026;
 const day = (year: number, month: number, date: number): number | null => serialOfWrittenDay(year, month, date);
@@ -166,12 +167,38 @@ describe("japaneseDateSerial", () => {
   it("reads a year, month and day, or a month and day in the current year", () => {
     assert.equal(japaneseDateSerial("2024年1月1日", YEAR), 45292);
     assert.equal(japaneseDateSerial("1月2日", YEAR), day(YEAR, 1, 2));
+    assert.equal(japaneseDateSerial("2026年001月0001日", YEAR), day(2026, 1, 1));
+  });
+
+  it("reads an era by its letter, with dots or slashes", () => {
+    assert.equal(japaneseDateSerial("R6.4.1", YEAR), 45383);
+    assert.equal(japaneseDateSerial("H31.4.30", YEAR), 43585);
+    assert.equal(japaneseDateSerial("S64.1.7", YEAR), 32515);
+    assert.equal(japaneseDateSerial("M45.7.29", YEAR), 4594);
+    assert.equal(japaneseDateSerial("T15/12/25", YEAR), 9856);
+    assert.equal(japaneseDateSerial("R8/1/1", YEAR), day(2026, 1, 1));
   });
 
   it("refuses year 0, 元, a year before 1900, a day the month lacks, and other forms", () => {
-    ["令和0年5月1日", "令和元年5月1日", "明治32年12月31日", "令和6年2月30日", "令和6.4.1", "令和6/4/1", "2024年03月15", "13月1日", "R8.1.2", "", "1月"].forEach(
-      (text) => assert.equal(japaneseDateSerial(text, YEAR), null, JSON.stringify(text)),
-    );
+    [
+      "令和0年5月1日",
+      "令和元年5月1日",
+      "明治32年12月31日",
+      "令和6年2月30日",
+      "令和6.4.1",
+      "令和6/4/1",
+      "2024年03月15",
+      "13月1日",
+      "",
+      "1月",
+      "R100.1.1",
+      "M6.1.1",
+      "R8.1/1",
+      "r8.1.1",
+      "X8.1.1",
+      "R8-1-1",
+      "R8.1.1 1:30",
+    ].forEach((text) => assert.equal(japaneseDateSerial(text, YEAR), null, JSON.stringify(text)));
   });
 });
 
@@ -196,5 +223,77 @@ describe("writtenYear", () => {
     assert.equal(writtenYear("0", YEAR), 2000);
     assert.equal(writtenYear("2026", YEAR), 2026);
     assert.equal(writtenYear("", YEAR), YEAR);
+  });
+});
+
+describe("VALUE's written dates and mixed fractions", () => {
+  it("reads a mixed fraction as a formula reads text, and not as a cell does", () => {
+    assert.equal(formulaNumberText("1 1/2"), 1.5);
+    assert.equal(formulaNumberText("1,000 1/2"), 1000.5);
+    assert.equal(formulaNumberText("-1 1/2"), -1.5);
+    assert.equal(formulaNumberText("¥1 1/2"), 1.5);
+    assert.equal(formulaNumberText("$1 1/2"), 1.5);
+    assert.equal(formulaNumberText("1 1/2%"), null);
+    assert.equal(formulaNumberText("1 0/0"), null);
+    assert.equal(parseNumericString("1 1/2"), null);
+  });
+
+  it("reads month-name dates only with the comma before the year", () => {
+    assert.equal(valueOfText("Jan1, 2026", US), day(2026, 1, 1));
+    assert.equal(valueOfText("1-Jan 2026", US), day(2026, 1, 1));
+    assert.equal(valueOfText("Jan 1, 29", US), day(2029, 1, 1));
+    assert.equal(valueOfText("Jan 1 2026", US), null);
+    assert.equal(valueOfText("2 Jan, 2026", US), null);
+  });
+
+  it("refuses long-year slash dates both Excel readings refuse", () => {
+    ["13/2/2026", "31/12/2023", "1/2/0026"].forEach((text) => assert.equal(valueOfText(text, US), null, text));
+    assert.equal(valueOfText("1/2/2026", US), day(2026, 1, 2));
+    assert.equal(valueOfText("13/2/2026", { preferDDMMYYYY: true, currentYear: YEAR }), day(2026, 2, 13));
+  });
+
+  it("reads a time before a date, and leaves out a date after a date and time", () => {
+    assert.equal(valueOfText("1:30 1/2", US), (day(YEAR, 1, 2) ?? 0) + 0.0625);
+    assert.equal(valueOfText("2026/1/1 1:30 1/2", US), (day(2026, 1, 1) ?? 0) + 0.0625);
+    assert.equal(valueOfText("2026/1/1\t1:30", US), null);
+  });
+});
+
+const ORDER_SEED = Number(process.env.DATE_TIME_ORDER_SEED ?? Date.now() % 100000);
+const ORDER_CASES = 1000;
+
+describe(`a time reads the same before a date as after it (seed ${ORDER_SEED})`, () => {
+  const random = seededRandom(ORDER_SEED);
+  const pick = <T>(choices: T[]): T => choices[Math.floor(random() * choices.length)] ?? choices[0]!;
+  const dates = [
+    "1/2",
+    "12/31",
+    "Jan 2",
+    "2 Jan",
+    "Aug 1",
+    "2026/1/2",
+    "2026-1-2",
+    "1/2/2026",
+    "Jan 2, 2026",
+    "1-Jan-2026",
+    "13/1",
+    "2/30",
+    "1/2/0026",
+    "13/2/2026",
+  ];
+  const times = ["1:30", "6 PM", "1:30 PM", "23:59:59", "25:00", "1:30.5", "12 AM", "0:00:00.5"];
+  it("in VALUE, DATEVALUE and TIMEVALUE", () => {
+    Array.from({ length: ORDER_CASES }).forEach(() => {
+      const [date, time] = [pick(dates), pick(times)];
+      assert.equal(valueOfText(`${time} ${date}`, US), valueOfText(`${date} ${time}`, US), `${time} ${date}`);
+    });
+  });
+
+  it("and a date after a date and time is left out when it is a date", () => {
+    Array.from({ length: ORDER_CASES }).forEach(() => {
+      const [date, time, tail] = [pick(dates.slice(0, 10)), pick(times), pick(dates)];
+      const expected = valueOfText(tail, US) === null ? null : valueOfText(`${date} ${time}`, US);
+      assert.equal(valueOfText(`${date} ${time} ${tail}`, US), expected, `${date} ${time} ${tail}`);
+    });
   });
 });

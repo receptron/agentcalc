@@ -8,8 +8,9 @@ import { numberFromText } from "../numericCoercion";
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError, type SpreadsheetErrorCode } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
-/** An argument as the information functions see it: a value, a blank cell, or a table. */
-export type InspectedValue = { kind: "value"; value: CellValue } | { kind: "blank" } | { kind: "table" };
+/** An argument as the information functions see it: a value, a blank cell, a table, or a function (a LAMBDA, or
+ *  a function's name, written without a call). */
+export type InspectedValue = { kind: "value"; value: CellValue } | { kind: "blank" } | { kind: "table" } | { kind: "function" };
 
 const valueOf = (inspected: InspectedValue): CellValue | undefined => (inspected.kind === "value" ? inspected.value : undefined);
 
@@ -33,7 +34,7 @@ export const isErrorOtherThanNotAvailable = (inspected: InspectedValue): boolean
  *  number and a logical value are #VALUE!; a blank cell is 0; an error is itself. */
 export function hasParity(inspected: InspectedValue, remainder: 0 | 1, preferDDMMYYYY: boolean): boolean | SpreadsheetError {
   if (inspected.kind === "blank") return remainder === 0;
-  if (inspected.kind === "table") return VALUE_ERROR;
+  if (inspected.kind === "table" || inspected.kind === "function") return VALUE_ERROR;
   const { value } = inspected;
   if (isSpreadsheetErrorValue(value)) return value;
   const number = typeof value === "number" ? value : typeof value === "string" ? numberFromText(value, preferDDMMYYYY) : null;
@@ -60,10 +61,12 @@ const TYPE_TEXT = 2;
 const TYPE_LOGICAL = 4;
 const TYPE_ERROR = 16;
 export const TYPE_OF_ARRAY = 64;
+const TYPE_FUNCTION = 128;
 
-/** TYPE: 1 a number (a blank cell too), 2 text, 4 a logical value, 16 an error, 64 a table. */
+/** TYPE: 1 a number (a blank cell too), 2 text, 4 a logical value, 16 an error, 64 a table, 128 a function. */
 export function typeNumber(inspected: InspectedValue): number {
   if (inspected.kind === "table") return TYPE_OF_ARRAY;
+  if (inspected.kind === "function") return TYPE_FUNCTION;
   if (inspected.kind === "blank") return TYPE_NUMBER;
   const { value } = inspected;
   if (isSpreadsheetErrorValue(value)) return TYPE_ERROR;
