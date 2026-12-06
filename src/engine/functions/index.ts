@@ -16,6 +16,7 @@ import "./series-fill";
 import "./binning";
 import "./outliers";
 import "./table-profile";
+import "./table-reshape";
 import "./forecast-ets";
 import "./distributions";
 import "./distribution-families";
