@@ -89,6 +89,17 @@ describe("groupOrder", () => {
     assert.deepEqual(groupOrder([{ key: ["a"] }, { key: ["A"] }], plan([1], 1, 1)), [0, 1]);
   });
 
+  it("puts a group with an error anywhere in its key last, under a value sort too", () => {
+    const valued: OrderedGroup[] = [
+      { key: [DIV_ZERO_ERROR], value: 1 },
+      { key: ["b"], value: 100 },
+    ];
+    assert.deepEqual(groupOrder(valued, plan([2], 1, 1)), [1, 0]);
+    assert.deepEqual(groupOrder(valued, plan([-2], 1, 1)), [1, 0]);
+    const inner: OrderedGroup[] = [{ key: ["a", DIV_ZERO_ERROR] }, { key: ["b", "x"] }];
+    assert.deepEqual(groupOrder(inner, plan([1], 2, 1)), [1, 0]);
+  });
+
   it("orders a single key column the same whatever it is given (generated)", () => {
     const seed = Number(process.env.GROUP_SEED ?? Date.now() % SEED_RANGE);
     console.log(`groupOrder seed ${seed} (rerun with GROUP_SEED=${seed})`);

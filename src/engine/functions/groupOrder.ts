@@ -8,6 +8,7 @@
  * adapted to this engine's groups.
  */
 
+import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { cellIdentity, compareForSort } from "./array-functions-math";
 
@@ -67,11 +68,16 @@ const outerDifference = (left: OrderedGroup, right: OrderedGroup, length: number
 
 const ascendingKeys = (plan: GroupSortPlan): number[] => plan.keyOrders.map(() => ASCENDING);
 
+/** A group whose key holds an error goes after every other, whatever the direction. */
+const byErrorKey = (left: OrderedGroup, right: OrderedGroup): number =>
+  Number(left.key.some(isSpreadsheetErrorValue)) - Number(right.key.some(isSpreadsheetErrorValue));
+
 /** The groups' positions in the order the plan puts them; ties keep their order. */
 export function groupOrder(groups: readonly OrderedGroup[], plan: GroupSortPlan): number[] {
-  const compare = (left: OrderedGroup, right: OrderedGroup): number =>
+  const byPlan = (left: OrderedGroup, right: OrderedGroup): number =>
     plan.valueColumn === null
       ? byKeys(left, right, plan.keyOrders)
       : byOuterLevels(left, right, plan) || compareForSort(left.value ?? "", right.value ?? "", plan.valueOrder) || byKeys(left, right, ascendingKeys(plan));
+  const compare = (left: OrderedGroup, right: OrderedGroup): number => byErrorKey(left, right) || byPlan(left, right);
   return groups.map((_, index) => index).toSorted((left, right) => compare(groups[left] ?? { key: [] }, groups[right] ?? { key: [] }));
 }
