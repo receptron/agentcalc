@@ -5,11 +5,10 @@
  * is written like. Pure.
  */
 
-import { plainCode, splitFormatSections } from "./formatSections";
+import { isGeneralName, plainCode, splitFormatSections } from "./formatSections";
 import { parseDatePattern, type DateToken } from "./textDateFormat";
 
 const GENERAL_CODE = "G";
-const GENERAL = /^general$/i;
 const COLOUR = /\[(black|blue|cyan|green|magenta|red|white|yellow|color\d+)\]/i;
 // What writes text and no digits: quoted text, an escaped character, the width of one (`_)`), a fill (`*-`).
 const WRITTEN_TEXT = /"[^"]*"|\\.|_.|\*./g;
@@ -67,7 +66,7 @@ function sectionCode(section: string): string {
 /** The code CELL("format") answers for `format`, General when there is none. */
 export function cellFormatCode(format: string | undefined): string {
   const positive = (splitFormatSections(format ?? "")[0] ?? "").trim();
-  const code = positive === "" || GENERAL.test(positive) ? GENERAL_CODE : sectionCode(positive);
+  const code = positive === "" || isGeneralName(positive) ? GENERAL_CODE : sectionCode(positive);
   return `${code}${negativeInColour(format) ? "-" : ""}${positiveInBrackets(format) ? "()" : ""}`;
 }
 

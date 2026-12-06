@@ -5,7 +5,7 @@
  * a digit, a placeholder or a date part. Pure: the code in, a yes or no out.
  */
 
-import { maskLiterals, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
+import { GENERAL_NAME, maskLiterals, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 import { parseDatePattern } from "./textDateFormat";
 import { readFractionLayout } from "./fractionLayout";
 
@@ -20,7 +20,7 @@ const DOUBLE_BYTE_DIGITS = /^DBNum[1-4]$/i;
 // Quoted text, an escaped character, and the character after `_` or `*`: none of it is code.
 const NOT_CODE = /"[^"]*"?|\\.|[_*]./gu;
 const BRACKET = /\[([^\]]*)\]/g;
-const GENERAL_WORD = /general/gi;
+const GENERAL_WORDS = new RegExp(GENERAL_NAME.source, "gi");
 // A letter some locale reads as a date or era code, or the Chinese meridiem: a `/` beside one may be a date's.
 const DATE_LETTER = /[abdeghmnrsy]|上午\/下午/i;
 const TEXT_SECTION_CODE = /[0-9#?ymdhs]/i;
@@ -61,7 +61,7 @@ const isUnreadForeignGeneral = (code: string, section: string): boolean => FOREI
 /** `n` anywhere outside `General`, a General in another language no date reading takes, or a misplaced separator. */
 function refusesNumberSection(section: string): boolean {
   const code = bareCode(section);
-  if (/n/i.test(code.replace(GENERAL_WORD, "")) || isUnreadForeignGeneral(code, section)) return true;
+  if (/n/i.test(code.replace(GENERAL_WORDS, "")) || isUnreadForeignGeneral(code, section)) return true;
   return refusesSeparator(code, maskLiterals(section).masked);
 }
 
