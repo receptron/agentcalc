@@ -3,7 +3,7 @@
  * select, where, group by, pivot, order by, limit, offset, label.
  */
 
-import { serialFromCivil } from "../serialCalendar";
+import { isExcelCalendarDay, serialFromCivil } from "../serialCalendar";
 import { failQuery, tokenize, type QueryToken } from "./queryTokens";
 
 export type QueryValue = number | string | boolean | null;
@@ -121,12 +121,10 @@ function selectItem(cursor: Cursor): SelectItem {
 
 const DATE_LITERAL = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
 
-/** The serial of a `date 'yyyy-mm-dd'` literal; fails for a day the calendar does not have. */
+/** The serial of a `date 'yyyy-mm-dd'` literal; fails for a day Excel's calendar does not have. */
 export function dateSerial(text: string): number {
-  const [, year, month, day] = DATE_LITERAL.exec(text) ?? failQuery("a date is written yyyy-mm-dd");
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  const exists = date.getUTCFullYear() === Number(year) && date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day);
-  return exists ? serialFromCivil(Number(year), Number(month), Number(day)) : failQuery("no such date");
+  const [, y = 0, m = 0, d = 0] = (DATE_LITERAL.exec(text) ?? failQuery("a date is written yyyy-mm-dd")).map(Number);
+  return isExcelCalendarDay(y, m, d) ? serialFromCivil(y, m, d) : failQuery("no such date");
 }
 
 /** The value of a literal token: a number, quoted text, true or false. */
