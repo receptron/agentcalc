@@ -325,9 +325,11 @@ function openSheet(
   };
 
   /** A candidate's answer placed in the grid: a table spills and its top-left cell is the anchor's
-   *  value, or the anchor is #SPILL! when a cell it needs is taken. */
-  const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean): CellValue => {
+   *  value, or the anchor is #SPILL! when a cell it needs is taken, or when `refusal` says before it
+   *  was built why it could not spill. */
+  const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean, refusal: string | null): CellValue => {
     reach.set(workbookKey(anchor.row, anchor.col), reachOfAnswer(anchor, []));
+    if (refusal !== null) return refusedPlacement(anchor, formulaText, refusal);
     if (!isCellArray(value)) return value;
     const width = value.reduce((widest, row) => Math.max(widest, row.length), 0);
     if (anchor.row + value.length > MAX_TABLE_ROWS || anchor.col + width > MAX_TABLE_COLUMNS) return refusedPlacement(anchor, formulaText, PAST_THE_EDGE);
@@ -475,10 +477,7 @@ function openSheet(
       const written = withIntersectionsResolved(readAsExcel(formulaText.substring(1)), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col });
-      const result =
-        refusal === null
-          ? placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart)
-          : refusedPlacement({ row, col }, formulaText, refusal);
+      const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;
       return result;
     } catch (error) {

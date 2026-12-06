@@ -108,4 +108,21 @@ describe("a table answer too large for the sheet", () => {
     );
   });
   it("still finds a loop through the formula's own cell", AT_ONCE, () => assert.equal(answerOf("=1+A1:D1048576"), "#REF!"));
+  it("is known to reach no further than its cell, so the cells are calculated in the order they were", AT_ONCE, () => {
+    // The next pass reads each table's reach to decide which tables a read calculates early.
+    const [first] = new SpreadsheetEngine().calculateWorkbook([
+      sheet("Sheet1", [
+        ["=E3:B5", null, null, "=Sheet1!A3:XFD3"],
+        [null, null, null, '=COUNTIF(C2:E7,">=1")'],
+      ]),
+    ]);
+    assert.deepEqual(
+      first?.errors.map(({ cell, error }) => [cell.row, cell.col, error]),
+      [
+        [0, 0, "Spill range is not blank"],
+        [0, 3, "Spill range goes past the edge of the sheet"],
+        [1, 3, "Circular reference: the cell is part of a loop"],
+      ],
+    );
+  });
 });
