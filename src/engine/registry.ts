@@ -46,6 +46,8 @@ export interface FunctionContext {
   getRangeValues: RangeGetter;
   getRangeValuesRaw?: RawRangeGetter | undefined;
   getRangeValuesKeepingBlanks?: RawRangeGetter | undefined;
+  /** A range's cells that are not blank, in reading order, read as `getRangeValuesKeepingBlanks` reads them. */
+  getFilledRangeValues?: RawRangeGetter | undefined;
   /** How many cells of a range hold something, a formula's "" included (COUNTA). */
   countFilledCells?: ((range: string) => number) | undefined;
   evaluateFormula: (formula: string) => CellValue;

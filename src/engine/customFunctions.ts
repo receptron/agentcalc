@@ -24,7 +24,8 @@ import { functionRegistry, answersTable, type FunctionContext, type FunctionDefi
 // they are loaded would answer that none exist.
 import "./functions";
 import { checkedSpecs, functionSource, specsOf, type CustomFunctionProblem, type CustomFunctionSpec } from "./customFunctionSpecs";
-import { expandRangeOrCell } from "./formulaRefs";
+import { rangeOrCellArea } from "./formulaRefs";
+import { areaCells, areaSize } from "./cellArea";
 import { indexToColumn } from "./parser";
 import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
@@ -330,8 +331,9 @@ const cellsReader = (context: FunctionContext) => context.getRangeValuesKeepingB
 function rangeRows(reference: string, context: FunctionContext): JsonCell[][] | SpreadsheetError {
   const bang = reference.lastIndexOf("!");
   const sheetPrefix = bang >= 0 ? reference.slice(0, bang + 1) : "";
-  const coords = expandRangeOrCell(reference.slice(bang + 1)) ?? [];
-  if (coords.length > MAX_ARGUMENT_CELLS) return VALUE_ERROR;
+  const area = rangeOrCellArea(reference.slice(bang + 1));
+  if (area && areaSize(area) > MAX_ARGUMENT_CELLS) return VALUE_ERROR;
+  const coords = area ? areaCells(area) : [];
   const read = cellsReader(context);
   const rows = new Map<number, JsonCell[]>();
   for (const { row, col } of coords) {

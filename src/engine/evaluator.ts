@@ -442,6 +442,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           getRangeValues: context.getRangeValues,
           getRangeValuesRaw: context.getRangeValuesRaw,
           getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
+          getFilledRangeValues: context.getFilledRangeValues,
           countFilledCells: context.countFilledCells,
           evaluateFormula: context.evaluateFormula,
           evaluateValue: context.evaluateValue,

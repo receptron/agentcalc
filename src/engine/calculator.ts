@@ -668,13 +668,15 @@ function openSheet(
     return resolved.sheet.answeredArea(coord.row, coord.col);
   };
 
-  const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange } = rangeReaders({
-    resolveSheetData,
-    sourceSheetOf,
-    evaluateValue: (formula) => evaluateValue(formula),
-    readsAreTraced: () => trace.recording,
-    undoneProbes: journal.undoneProbes,
-  });
+  const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, getFilledRangeValues, countFilledCells, getRangeGrid, valueOnlyRange } = rangeReaders(
+    {
+      resolveSheetData,
+      sourceSheetOf,
+      evaluateValue: (formula) => evaluateValue(formula),
+      readsAreTraced: () => trace.recording,
+      undoneProbes: journal.undoneProbes,
+    },
+  );
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
   // the one a table stands for (scalarOf).
@@ -684,6 +686,7 @@ function openSheet(
       getRangeValues,
       getRangeValuesRaw,
       getRangeValuesKeepingBlanks,
+      getFilledRangeValues,
       countFilledCells,
       evaluateFormula,
       evaluateValue,

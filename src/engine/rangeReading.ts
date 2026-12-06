@@ -3,7 +3,8 @@
  * cells are filled, and its cells row by row. A range on a sheet that does not exist is #REF!, as a
  * single cell there is.
  */
-import { expandRangeOrCell } from "./formulaRefs";
+import { expandRangeOrCell, rangeOrCellArea } from "./formulaRefs";
+import { areaCells, areaCellsInGrid, isAreaInGrid, reachOf, unitedReach, type CellArea } from "./cellArea";
 import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
 import { cellsOf, isCellArray } from "./cellArray";
 import { isSoleReference } from "./spillCandidate";
@@ -18,18 +19,18 @@ import type { ValueOnlyRange } from "./registry";
 import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
 
-/** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`). */
+/** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`, or
+ *  left out with `skipBlanks`). */
 export interface RangeReadOptions {
   numericOnly: boolean;
   keepBlanks?: boolean;
+  skipBlanks?: boolean;
 }
 
 /** Before a range is read, the spills that could reach any of its cells: those reaching its
  *  bottom-right corner, since a table spills right and down. */
-function ensureSpillsCovering(sheet: OpenSheet, coords: readonly CellCoordinates[]): void {
-  const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
-  const from = coords.reduce((near, { row, col }) => ({ row: Math.min(near.row, row), col: Math.min(near.col, col) }), corner);
-  if (corner.row >= 0) sheet.ensureSpillsReaching(corner.row, corner.col, from);
+function ensureSpillsCovering(sheet: OpenSheet, { firstRow, lastRow, firstCol, lastCol }: CellArea): void {
+  if (lastRow >= 0) sheet.ensureSpillsReaching(lastRow, lastCol, { row: firstRow, col: firstCol });
 }
 
 /** Cells read in reading order, put back into the rows they came from. */
@@ -94,11 +95,14 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
     if (!resolved) throw invalidRefError(range);
     const { sheetData, ref: rangeRef, read, sheet: owner } = resolved;
 
-    const coords = expandRangeOrCell(rangeRef);
-    if (!coords) return [];
-    ensureSpillsCovering(owner, coords);
+    const area = rangeOrCellArea(rangeRef);
+    if (!area) return [];
+    ensureSpillsCovering(owner, area);
 
     const sourceRows = sourceSheetOf(range);
+    // A read that skips blank cells visits only the part of a huge range inside the sheet.
+    const skipsBlanks = rangeOptions.numericOnly || rangeOptions.skipBlanks === true;
+    const coords = skipsBlanks ? areaCellsInGrid(area, unitedReach(sheetData, sourceRows ?? [])) : areaCells(area);
     const values: CellValue[] = [];
     for (const { row, col } of coords) {
       const gridRow = row >= 0 ? sheetData[row] : undefined;
@@ -123,7 +127,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
       } else {
         // A calculated error has no `v`, so isEmptyCell would call it blank; it is a value.
         const isBlank = !fromFormula && isEmptyCell(cell) && !isSpreadsheetErrorValue(cell);
-        values.push(rangeOptions.keepBlanks && isBlank ? "" : rawValue);
+        if (!(rangeOptions.skipBlanks && isBlank)) values.push(rangeOptions.keepBlanks && isBlank ? "" : rawValue);
       }
     }
     return values;
@@ -139,6 +143,9 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
   // criteria or a pairing cannot tell from a stored 0.
   const getRangeValuesKeepingBlanks = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false, keepBlanks: true });
 
+  // The cells that are not blank, in reading order: an aggregate skips a blank cell anyway.
+  const getFilledRangeValues = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false, skipBlanks: true });
+
   // The cells of a range that hold something — a value or a formula, even one answering "" —
   // which is what COUNTA counts. It reads the cells as written: in the calculated grid a
   // formula that answered "" already looks blank.
@@ -146,12 +153,12 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
   const countFilledCells = (range: string): number => {
     const resolved = resolveSheetData(range);
     if (!resolved) throw invalidRefError(range);
-    const coords = expandRangeOrCell(resolved.ref);
-    if (!coords) return 0;
+    const area = rangeOrCellArea(resolved.ref);
+    if (!area) return 0;
     const source = sourceSheetOf(range);
     if (!source) return 0;
-    ensureSpillsCovering(resolved.sheet, coords);
-    return coords.filter(({ row, col }) => {
+    ensureSpillsCovering(resolved.sheet, area);
+    return areaCellsInGrid(area, unitedReach(resolved.sheetData, source)).filter(({ row, col }) => {
       const cell = source[row]?.[col];
       return (cell !== undefined && !isEmptyCell(cell)) || resolved.sheet.isSpilled(row, col);
     }).length;
@@ -177,12 +184,12 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
   const valueOnlyEntries = new Map<string, ValueOnlyEntry | null>();
 
   const valueOnlyEntryOf = (range: string, resolved: ResolvedSheetRef): ValueOnlyEntry | null => {
-    const coords = expandRangeOrCell(resolved.ref);
+    const area = rangeOrCellArea(resolved.ref);
     const sourceRows = sourceSheetOf(range);
-    if (!coords || !sourceRows) return null;
-    const inGrid = ({ row, col }: CellCoordinates): boolean => col < (resolved.sheetData[row]?.length ?? 0);
+    if (!area || !sourceRows || !isAreaInGrid(area, reachOf(resolved.sheetData))) return null;
+    const coords = areaCells(area);
     const sourceAt = ({ row, col }: CellCoordinates): unknown => sourceRows[row]?.[col];
-    if (!coords.every((coord) => inGrid(coord) && (isStoredValueSource(sourceAt(coord)) || isFormulaSource(sourceAt(coord))))) return null;
+    if (!coords.every((coord) => isStoredValueSource(sourceAt(coord)) || isFormulaSource(sourceAt(coord)))) return null;
     const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
     return { corner, formulaCells: coords.filter((coord) => isFormulaSource(sourceAt(coord))) };
   };
@@ -228,5 +235,5 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
     return { values: cells, index: () => (read.index ??= exactMatchIndex(cells)), criteria: () => (read.criteria ??= criteriaIndex(cells)) };
   };
 
-  return { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange };
+  return { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, getFilledRangeValues, countFilledCells, getRangeGrid, valueOnlyRange };
 }
