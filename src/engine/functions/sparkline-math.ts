@@ -107,16 +107,21 @@ export function sparklineOptions(table: CellArray): SparklineOptions | Spreadshe
   }, DEFAULT_SPARKLINE_OPTIONS);
 }
 
-/** The number a data cell is drawn as, or null where it is left out. A blank cell reads as "". */
-function pointOf(cell: CellValue, options: SparklineOptions): number | null {
+/** Whether the data cell at (row, col) is blank: a reference's cell holding nothing, not a formula answering "". */
+export type BlankCell = (row: number, col: number) => boolean;
+
+/** The number a data cell is drawn as, or null where it is left out. */
+function pointOf(cell: CellValue, blank: boolean, options: SparklineOptions): number | null {
   if (typeof cell === "number") return Number.isFinite(cell) ? cell : null;
-  if (cell === "") return options.empty === "zero" ? 0 : null;
+  if (blank) return options.empty === "zero" ? 0 : null;
   return options.nan === "convert" ? 0 : null;
 }
 
 /** The series the data draws, read row by row. */
-export const sparklineValues = (data: CellArray, options: SparklineOptions): number[] =>
-  data.flat().flatMap((cell) => {
-    const point = pointOf(cell, options);
-    return point === null ? [] : [point];
-  });
+export const sparklineValues = (data: CellArray, options: SparklineOptions, isBlank: BlankCell): number[] =>
+  data.flatMap((cells, row) =>
+    cells.flatMap((cell, col) => {
+      const point = pointOf(cell, cell === "" && isBlank(row, col), options);
+      return point === null ? [] : [point];
+    }),
+  );

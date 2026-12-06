@@ -121,12 +121,74 @@ describe("sparklineValues", () => {
     [1, "", "x"],
     [true, NA_ERROR, -2.5],
   ];
-  it("numbers row by row; blanks and other cells left out by default", () => assert.deepEqual(sparklineValues(data, DEFAULT_SPARKLINE_OPTIONS), [1, -2.5]));
-  it("empty zero draws a blank as 0", () => assert.deepEqual(sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, empty: "zero" }), [1, 0, -2.5]));
+  const blankAt = (row: number, col: number): boolean => row === 0 && col === 1;
+  it("numbers row by row; blanks and other cells left out by default", () =>
+    assert.deepEqual(sparklineValues(data, DEFAULT_SPARKLINE_OPTIONS, blankAt), [1, -2.5]));
+  it("empty zero draws a blank as 0", () => assert.deepEqual(sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, empty: "zero" }, blankAt), [1, 0, -2.5]));
   it("nan convert draws text, a flag and an error as 0", () =>
-    assert.deepEqual(sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, nan: "convert" }), [1, 0, 0, 0, -2.5]));
-  it("both", () => assert.deepEqual(sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, empty: "zero", nan: "convert" }), [1, 0, 0, 0, 0, -2.5]));
-  it("no data is no series", () => assert.deepEqual(sparklineValues([], DEFAULT_SPARKLINE_OPTIONS), []));
+    assert.deepEqual(sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, nan: "convert" }, blankAt), [1, 0, 0, 0, -2.5]));
+  it("both", () => assert.deepEqual(sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, empty: "zero", nan: "convert" }, blankAt), [1, 0, 0, 0, 0, -2.5]));
+  it("an empty text that is not a blank cell is text", () => {
+    assert.deepEqual(
+      sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, empty: "zero" }, () => false),
+      [1, -2.5],
+    );
+    assert.deepEqual(
+      sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, nan: "convert" }, () => false),
+      [1, 0, 0, 0, 0, -2.5],
+    );
+  });
+  it("only an empty text is ever asked about", () => {
+    const asked: [number, number][] = [];
+    sparklineValues(data, DEFAULT_SPARKLINE_OPTIONS, (row, col) => {
+      asked.push([row, col]);
+      return true;
+    });
+    assert.deepEqual(asked, [[0, 1]]);
+  });
+  it("no data is no series", () =>
+    assert.deepEqual(
+      sparklineValues([], DEFAULT_SPARKLINE_OPTIONS, () => true),
+      [],
+    ));
+});
+
+describe("blank cells and empty text in the data", () => {
+  const valuesOf = (rows: (string | number)[][]): number[][] | undefined => calculated(rows).sparklines?.map(({ chart }) => chart.values);
+  it("a blank cell of a reference follows empty", () =>
+    assert.deepEqual(valuesOf([[1, "", 3, '=SPARKLINE(A1:C1,{"empty","zero"})', "=SPARKLINE(A1:C1)"]]), [
+      [1, 0, 3],
+      [1, 3],
+    ]));
+  it("a formula answering empty text follows nan, as Sheets reads it", () =>
+    assert.deepEqual(valuesOf([[1, '=""', 3, '=SPARKLINE(A1:C1,{"empty","zero"})', '=SPARKLINE(A1:C1,{"nan","convert"})']]), [
+      [1, 3],
+      [1, 0, 3],
+    ]));
+  it("empty text in an array follows nan", () =>
+    assert.deepEqual(valuesOf([['=SPARKLINE({1,"",3},{"empty","zero"})', '=SPARKLINE({1,"",3},{"nan","convert"})']]), [
+      [1, 3],
+      [1, 0, 3],
+    ]));
+  it("a range written on another sheet, absolute, or end first", () => {
+    const engine = new SpreadsheetEngine();
+    const other = { name: "Other", data: [[{ v: 1 }, { v: "" }, { v: 3 }]] };
+    const main = {
+      name: "Main",
+      data: [
+        [{ v: '=SPARKLINE(Other!A1:C1,{"empty","zero"})' }, { v: '=SPARKLINE($E$2:$G$2,{"empty","zero"})' }, { v: '=SPARKLINE(G2:E2,{"empty","zero"})' }],
+        [{ v: "" }, { v: "" }, { v: "" }, { v: "" }, { v: 1 }, { v: "" }, { v: 3 }],
+      ],
+    };
+    assert.deepEqual(
+      engine.calculate(main, [main, other]).sparklines?.map(({ chart }) => chart.values),
+      [
+        [1, 0, 3],
+        [1, 0, 3],
+        [1, 0, 3],
+      ],
+    );
+  });
 });
 
 describe("the value other formulas read", () => {

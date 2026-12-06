@@ -4,10 +4,25 @@
  * the chart goes to the calculation through `drawSparkline`, which the View draws from.
  */
 
-import { functionRegistry, type FunctionHandler } from "../registry";
+import { referenceBounds, referenceText } from "../referenceArithmetic";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { DEFAULT_SPARKLINE_OPTIONS, sparklineOptions, sparklineValues } from "./sparkline-math";
+import { DEFAULT_SPARKLINE_OPTIONS, sparklineOptions, sparklineValues, type BlankCell } from "./sparkline-math";
 import { cellGrid, isLeftOut } from "./table-args";
+
+const NOTHING_BLANK: BlankCell = () => false;
+
+/** Which data cells are blank: only a reference has blank cells; an array's or a call's "" is text, as in Sheets. */
+function blankCellsOf(arg: string, context: FunctionContext): BlankCell {
+  const bounds = isSoleReference(arg) ? referenceBounds(arg) : null;
+  const isCellEmpty = context.isCellEmpty;
+  if (!bounds || !isCellEmpty) return NOTHING_BLANK;
+  return (row, col) => {
+    const [cellRow, cellCol] = [bounds.startRow + row, bounds.startCol + col];
+    return isCellEmpty(referenceText({ ...bounds, startRow: cellRow, endRow: cellRow, startCol: cellCol, endCol: cellCol }));
+  };
+}
 
 const sparklineHandler: FunctionHandler = (args, context) => {
   const data = cellGrid(args, context, 0);
@@ -15,7 +30,8 @@ const sparklineHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(lone)) return lone;
   const options = isLeftOut(args, 1) ? DEFAULT_SPARKLINE_OPTIONS : sparklineOptions(cellGrid(args, context, 1));
   if (isSpreadsheetErrorValue(options)) return options;
-  context.drawSparkline?.({ options, values: sparklineValues(data, options) });
+  const blank = blankCellsOf(requiredArg(context, args, 0).trim(), context);
+  context.drawSparkline?.({ options, values: sparklineValues(data, options, blank) });
   return "";
 };
 
