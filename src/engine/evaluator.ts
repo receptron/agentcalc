@@ -34,7 +34,8 @@ import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
-import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { emptyArgumentsAsRead, isToolPakFunction, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { refusesLogicalArgument, type ArgumentReading } from "./toolpakLogicalRefusal";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
@@ -308,6 +309,22 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
   }
 }
 
+/** An argument's value read ahead of the call; a range of cells, or one that may answer otherwise
+ *  when evaluated again (a draw), is not read. */
+function argumentReading(arg: string, context: EvaluatorContext): ArgumentReading {
+  if (isSoleRangeReference(arg) || !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name))) return undefined;
+  try {
+    return context.evaluateFormula(arg);
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
+}
+
+/** Whether an Analysis ToolPak function answers #VALUE! for a logical among its arguments. */
+const refusesLogicalAhead = (name: string, args: readonly string[], context: EvaluatorContext): boolean =>
+  isToolPakFunction(name) && refusesLogicalArgument(name, args.length, (place) => argumentReading(args[place] ?? "", context));
+
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
@@ -433,6 +450,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
         (arg) => computedRangeError(arg, reading),
       );
       if (rangeError !== undefined) throw propagatedError(rangeError);
+      if (refusesLogicalAhead(normalizedFuncName, args, context)) return VALUE_ERROR;
 
       // Execute function with context. Only a function that says it may answer a table answers one.
       const result = finiteAnswer(

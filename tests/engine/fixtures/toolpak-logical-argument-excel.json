@@ -1,0 +1,1571 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365) and tests/oracle/external/ironcalc/golden (Excel-saved values of IronCalc's test workbooks). Every recorded case where an Analysis ToolPak function given a logical answers #VALUE!, the engine answering otherwise before.",
+  "cases": [
+    {
+      "id": "seriessum_arg3_boolean_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=SERIESSUM(2,0,B1,{1;1})",
+      "cell": "Z1",
+      "setup": {
+        "B1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C41",
+      "file": "calc_tests__DATE_AND_TIME__EDATE__Sheet1.golden.json",
+      "formula": "=EDATE(A41,B41)",
+      "cell": "C41",
+      "setup": {
+        "A41": "=TRUE",
+        "B41": 1.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C42",
+      "file": "calc_tests__DATE_AND_TIME__EDATE__Sheet1.golden.json",
+      "formula": "=EDATE(A42,B42)",
+      "cell": "C42",
+      "setup": {
+        "A42": "=DATE(1987,11,30)",
+        "B42": "=TRUE"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C11",
+      "file": "calc_tests__DATE_AND_TIME__EOMONTH__Sheet1.golden.json",
+      "formula": "=EOMONTH(A11,B11)",
+      "cell": "C11",
+      "setup": {
+        "A11": "=DATE(2023,3,2)",
+        "B11": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C12",
+      "file": "calc_tests__DATE_AND_TIME__EOMONTH__Sheet1.golden.json",
+      "formula": "=EOMONTH(A12,B12)",
+      "cell": "C12",
+      "setup": {
+        "A12": "=DATE(2023,3,2)",
+        "B12": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C50",
+      "file": "calc_tests__DATE_AND_TIME__EOMONTH__Sheet1.golden.json",
+      "formula": "=EOMONTH(A50,B50)",
+      "cell": "C50",
+      "setup": {
+        "A50": true,
+        "B50": 1.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C33",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS(B33,A33)",
+      "cell": "C33",
+      "setup": {
+        "A33": true,
+        "B33": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C34",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS(B34,A34)",
+      "cell": "C34",
+      "setup": {
+        "A34": true,
+        "B34": "=DATE(1900,3,1)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C35",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS(B35,A35)",
+      "cell": "C35",
+      "setup": {
+        "A35": false,
+        "B35": "=DATE(1900,3,1)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C36",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS(B36,A36)",
+      "cell": "C36",
+      "setup": {
+        "A36": "=DATE(1900,3,1)",
+        "B36": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C37",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS(B37,A37)",
+      "cell": "C37",
+      "setup": {
+        "A37": "=DATE(1900,3,1)",
+        "B37": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D33",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS.INTL(B33,A33)",
+      "cell": "D33",
+      "setup": {
+        "A33": true,
+        "B33": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D34",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS.INTL(B34,A34)",
+      "cell": "D34",
+      "setup": {
+        "A34": true,
+        "B34": "=DATE(1900,3,1)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D35",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS.INTL(B35,A35)",
+      "cell": "D35",
+      "setup": {
+        "A35": false,
+        "B35": "=DATE(1900,3,1)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D36",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS.INTL(B36,A36)",
+      "cell": "D36",
+      "setup": {
+        "A36": "=DATE(1900,3,1)",
+        "B36": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D37",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS.INTL(B37,A37)",
+      "cell": "D37",
+      "setup": {
+        "A37": "=DATE(1900,3,1)",
+        "B37": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "H26",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS(DATE(2025,1,1),DATE(2026,1,1),K26)",
+      "cell": "H26",
+      "setup": {
+        "K26": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "I26",
+      "file": "calc_tests__DATE_AND_TIME__NETWORKDAYS_NETWORKDAYS.INTL__Sheet1.golden.json",
+      "formula": "=NETWORKDAYS.INTL(DATE(2025,1,1),DATE(2026,12,31),J26,K26)",
+      "cell": "I26",
+      "setup": {
+        "J26": 1.0,
+        "K26": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C24",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY(A24,B24)",
+      "cell": "C24",
+      "setup": {
+        "A24": true,
+        "B24": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C25",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY(A25,B25)",
+      "cell": "C25",
+      "setup": {
+        "A25": true,
+        "B25": 10.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C26",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY(A26,B26)",
+      "cell": "C26",
+      "setup": {
+        "A26": false,
+        "B26": 10.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C27",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY(A27,B27)",
+      "cell": "C27",
+      "setup": {
+        "A27": "=DATE(2025,12,13)",
+        "B27": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C28",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY(A28,B28)",
+      "cell": "C28",
+      "setup": {
+        "A28": "=DATE(2025,12,13)",
+        "B28": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D24",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY.INTL(A24,B24)",
+      "cell": "D24",
+      "setup": {
+        "A24": true,
+        "B24": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D25",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY.INTL(A25,B25)",
+      "cell": "D25",
+      "setup": {
+        "A25": true,
+        "B25": 10.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D26",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY.INTL(A26,B26)",
+      "cell": "D26",
+      "setup": {
+        "A26": false,
+        "B26": 10.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D27",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY.INTL(A27,B27)",
+      "cell": "D27",
+      "setup": {
+        "A27": "=DATE(2025,12,13)",
+        "B27": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D28",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY.INTL(A28,B28)",
+      "cell": "D28",
+      "setup": {
+        "A28": "=DATE(2025,12,13)",
+        "B28": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "H34",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY(DATE(2025,1,10),10,K34)",
+      "cell": "H34",
+      "setup": {
+        "K34": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "I34",
+      "file": "calc_tests__DATE_AND_TIME__WORKDAY_WORKDAY.INTL__Sheet1.golden.json",
+      "formula": "=WORKDAY.INTL(DATE(2025,1,10),10,J34,K34)",
+      "cell": "I34",
+      "setup": {
+        "J34": 1.0,
+        "K34": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "G8",
+      "file": "calc_tests__DATE_AND_TIME__YEARFRAC_DATEDIF__YEARFRAC_DATEDIF.golden.json",
+      "formula": "=YEARFRAC($B$3,$A$3,H8)",
+      "cell": "G8",
+      "setup": {
+        "A3": "=DATE(2024,12,31)",
+        "B3": "=DATE(2024,1,1)",
+        "H8": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "G27",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMIPMT(A27,B27,C27,D27,E27,F27)",
+      "cell": "G27",
+      "setup": {
+        "A27": 0.01,
+        "B27": 36.0,
+        "C27": 8000.0,
+        "D27": true,
+        "E27": 10.0,
+        "F27": 0.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "G28",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMIPMT(A28,B28,C28,D28,E28,F28)",
+      "cell": "G28",
+      "setup": {
+        "A28": 0.0083,
+        "B28": 36.0,
+        "C28": 8000.0,
+        "D28": 3.0,
+        "E28": 10.0,
+        "F28": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "H27",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A27,B27,C27,D27,E27,F27)",
+      "cell": "H27",
+      "setup": {
+        "A27": 0.01,
+        "B27": 36.0,
+        "C27": 8000.0,
+        "D27": true,
+        "E27": 10.0,
+        "F27": 0.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "H28",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A28,B28,C28,D28,E28,F28)",
+      "cell": "H28",
+      "setup": {
+        "A28": 0.0083,
+        "B28": 36.0,
+        "C28": 8000.0,
+        "D28": 3.0,
+        "E28": 10.0,
+        "F28": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C20",
+      "file": "calc_tests__FINANCIAL__NOMINAL_EFFECT__Sheet1.golden.json",
+      "formula": "=NOMINAL(A20,B20)",
+      "cell": "C20",
+      "setup": {
+        "A20": 10.0,
+        "B20": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C21",
+      "file": "calc_tests__FINANCIAL__NOMINAL_EFFECT__Sheet1.golden.json",
+      "formula": "=NOMINAL(A21,B21)",
+      "cell": "C21",
+      "setup": {
+        "A21": false,
+        "B21": 2.9
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D20",
+      "file": "calc_tests__FINANCIAL__NOMINAL_EFFECT__Sheet1.golden.json",
+      "formula": "=EFFECT(A20,B20)",
+      "cell": "D20",
+      "setup": {
+        "A20": 10.0,
+        "B20": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D21",
+      "file": "calc_tests__FINANCIAL__NOMINAL_EFFECT__Sheet1.golden.json",
+      "formula": "=EFFECT(A21,B21)",
+      "cell": "D21",
+      "setup": {
+        "A21": false,
+        "B21": 2.9
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E20",
+      "file": "calc_tests__FINANCIAL__NOMINAL_EFFECT__Sheet1.golden.json",
+      "formula": "=NOMINAL(D20,B20)",
+      "cell": "E20",
+      "setup": {
+        "A20": 10.0,
+        "B20": true,
+        "D20": "=EFFECT(A20,B20)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E21",
+      "file": "calc_tests__FINANCIAL__NOMINAL_EFFECT__Sheet1.golden.json",
+      "formula": "=NOMINAL(D21,B21)",
+      "cell": "E21",
+      "setup": {
+        "A21": false,
+        "B21": 2.9,
+        "D21": "=EFFECT(A21,B21)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "F20",
+      "file": "calc_tests__FINANCIAL__NOMINAL_EFFECT__Sheet1.golden.json",
+      "formula": "=EFFECT(C20,B20)",
+      "cell": "F20",
+      "setup": {
+        "A20": 10.0,
+        "B20": true,
+        "C20": "=NOMINAL(A20,B20)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "F21",
+      "file": "calc_tests__FINANCIAL__NOMINAL_EFFECT__Sheet1.golden.json",
+      "formula": "=EFFECT(C21,B21)",
+      "cell": "F21",
+      "setup": {
+        "A21": false,
+        "B21": 2.9,
+        "C21": "=NOMINAL(A21,B21)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D12",
+      "file": "calc_tests__FINANCIAL__TBILLs__Sheet1.golden.json",
+      "formula": "=TBILLEQ(A12,B12,C12)",
+      "cell": "D12",
+      "setup": {
+        "A12": true,
+        "B12": 45731.0,
+        "C12": 0.5
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D17",
+      "file": "calc_tests__FINANCIAL__TBILLs__Sheet1.golden.json",
+      "formula": "=TBILLEQ(A17,B17,C17)",
+      "cell": "D17",
+      "setup": {
+        "A17": 45366.0,
+        "B17": 45731.0,
+        "C17": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "L12",
+      "file": "calc_tests__FINANCIAL__TBILLs__Sheet1.golden.json",
+      "formula": "=(360-365*C12/D12)/C12",
+      "cell": "L12",
+      "setup": {
+        "A12": true,
+        "B12": 45731.0,
+        "C12": 0.5,
+        "D12": "=TBILLEQ(A12,B12,C12)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "L17",
+      "file": "calc_tests__FINANCIAL__TBILLs__Sheet1.golden.json",
+      "formula": "=(360-365*C17/D17)/C17",
+      "cell": "L17",
+      "setup": {
+        "A17": 45366.0,
+        "B17": 45731.0,
+        "C17": true,
+        "D17": "=TBILLEQ(A17,B17,C17)"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "N12",
+      "file": "calc_tests__FINANCIAL__TBILLs__Sheet1.golden.json",
+      "formula": "=TBILLPRICE(A12,B12,C12)",
+      "cell": "N12",
+      "setup": {
+        "A12": true,
+        "B12": 45731.0,
+        "C12": 0.5
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "N17",
+      "file": "calc_tests__FINANCIAL__TBILLs__Sheet1.golden.json",
+      "formula": "=TBILLPRICE(A17,B17,C17)",
+      "cell": "N17",
+      "setup": {
+        "A17": 45366.0,
+        "B17": 45731.0,
+        "C17": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "R12",
+      "file": "calc_tests__FINANCIAL__TBILLs__Sheet1.golden.json",
+      "formula": "=TBILLYIELD(A12,B12,Q12)",
+      "cell": "R12",
+      "setup": {
+        "A12": true,
+        "B12": 45731.0,
+        "Q12": 2000.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D39",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__MOD_QUOTIENT__DATEVALUE.golden.json",
+      "formula": "=QUOTIENT(A39,B39)",
+      "cell": "D39",
+      "setup": {
+        "A39": true,
+        "B39": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D40",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__MOD_QUOTIENT__DATEVALUE.golden.json",
+      "formula": "=QUOTIENT(A40,B40)",
+      "cell": "D40",
+      "setup": {
+        "A40": false,
+        "B40": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C51",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__MROUND_TRUNC_INT__MROUND.golden.json",
+      "formula": "=MROUND(A51,B51)",
+      "cell": "C51",
+      "setup": {
+        "A51": true,
+        "B51": 2.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C52",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__MROUND_TRUNC_INT__MROUND.golden.json",
+      "formula": "=MROUND(A52,B52)",
+      "cell": "C52",
+      "setup": {
+        "A52": 2.0,
+        "B52": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C53",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__MROUND_TRUNC_INT__MROUND.golden.json",
+      "formula": "=MROUND(A53,B53)",
+      "cell": "C53",
+      "setup": {
+        "A53": false,
+        "B53": 2.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C54",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__MROUND_TRUNC_INT__MROUND.golden.json",
+      "formula": "=MROUND(A54,B54)",
+      "cell": "C54",
+      "setup": {
+        "A54": 2.0,
+        "B54": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C55",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__MROUND_TRUNC_INT__MROUND.golden.json",
+      "formula": "=MROUND(A55,B55)",
+      "cell": "C55",
+      "setup": {
+        "A55": true,
+        "B55": false
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C56",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__MROUND_TRUNC_INT__MROUND.golden.json",
+      "formula": "=MROUND(A56,B56)",
+      "cell": "C56",
+      "setup": {
+        "A56": false,
+        "B56": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "F7",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__SERIESSUM__Sheet1.golden.json",
+      "formula": "=SERIESSUM(TRUE,B7,C7,D9:D14)",
+      "cell": "F7",
+      "setup": {
+        "B7": 0.0,
+        "C7": 1.0,
+        "D10": 1.0,
+        "D11": "=1/2",
+        "D12": "=1/6",
+        "D13": "=1/FACT(4)",
+        "D14": "=1/FACT(5)",
+        "D9": 1.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "G7",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__SERIESSUM__Sheet1.golden.json",
+      "formula": "=SERIESSUM(G6,B7,C7,D9:D14)",
+      "cell": "G7",
+      "setup": {
+        "B7": 0.0,
+        "C7": 1.0,
+        "D10": 1.0,
+        "D11": "=1/2",
+        "D12": "=1/6",
+        "D13": "=1/FACT(4)",
+        "D14": "=1/FACT(5)",
+        "D9": 1.0,
+        "G6": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C11",
+      "file": "calc_tests__TEXT__DOLLARs__Sheet1.golden.json",
+      "formula": "=DOLLARFR(A11,B11)",
+      "cell": "C11",
+      "setup": {
+        "A11": true,
+        "B11": 2.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C12",
+      "file": "calc_tests__TEXT__DOLLARs__Sheet1.golden.json",
+      "formula": "=DOLLARFR(A12,B12)",
+      "cell": "C12",
+      "setup": {
+        "A12": 2.0,
+        "B12": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D11",
+      "file": "calc_tests__TEXT__DOLLARs__Sheet1.golden.json",
+      "formula": "=DOLLARDE(A11,B11)",
+      "cell": "D11",
+      "setup": {
+        "A11": true,
+        "B11": 2.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D12",
+      "file": "calc_tests__TEXT__DOLLARs__Sheet1.golden.json",
+      "formula": "=DOLLARDE(A12,B12)",
+      "cell": "D12",
+      "setup": {
+        "A12": 2.0,
+        "B12": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_edate_bool",
+      "file": "datetime.golden.json",
+      "formula": "=EDATE(10,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_eomonth_bool",
+      "file": "datetime.golden.json",
+      "formula": "=EOMONTH(10,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_eomonth_boolcell",
+      "file": "datetime.golden.json",
+      "formula": "=EOMONTH(10,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_networkdays_bool",
+      "file": "datetime.golden.json",
+      "formula": "=NETWORKDAYS(1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "edate_bool_cell",
+      "file": "datetime.golden.json",
+      "formula": "=EDATE(10,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=TRUE"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "edate_bool_months",
+      "file": "datetime.golden.json",
+      "formula": "=EDATE(1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "edate_bool_start",
+      "file": "datetime.golden.json",
+      "formula": "=EDATE(TRUE,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eomonth_bool",
+      "file": "datetime.golden.json",
+      "formula": "=EOMONTH(TRUE,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "networkdays_bool_cell",
+      "file": "datetime.golden.json",
+      "formula": "=NETWORKDAYS(1,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=TRUE"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "networkdays_bool_start",
+      "file": "datetime.golden.json",
+      "formula": "=NETWORKDAYS(TRUE,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "networkdays_intl_bool_start",
+      "file": "datetime.golden.json",
+      "formula": "=NETWORKDAYS.INTL(TRUE,5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "weeknum_bool_date",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKNUM(TRUE,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "weeknum_bool_return_type",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKNUM(10,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "weeknum_bool_serial",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKNUM(TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "weeknum_bool_serial_cell",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKNUM(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=TRUE"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "weeknum_bool_type",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKNUM(DATE(2025,3,1),TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "workday_bool_days",
+      "file": "datetime.golden.json",
+      "formula": "=WORKDAY(1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "workday_bool_holidays",
+      "file": "datetime.golden.json",
+      "formula": "=WORKDAY(1,5,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "workday_bool_holidays_cell",
+      "file": "datetime.golden.json",
+      "formula": "=WORKDAY(1,5,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=TRUE"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "workday_bool_start",
+      "file": "datetime.golden.json",
+      "formula": "=WORKDAY(TRUE,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "workday_intl_bool_start",
+      "file": "datetime.golden.json",
+      "formula": "=WORKDAY.INTL(TRUE,5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "yearfrac_bool_basis",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(1,10,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "yearfrac_bool_basis_cell",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(1,10,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=TRUE"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "yearfrac_bool_basis_m",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(DATE(2024,1,1),DATE(2025,1,1),TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "yearfrac_bool_start",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(TRUE,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "yearfrac_bools",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(FALSE,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eomonth_true_month_offset",
+      "file": "datetime_bounds.golden.json",
+      "formula": "=EOMONTH(DATE(2024,1,1),TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eomonth_true_month_offset",
+      "file": "datetime_bounds_1904.golden.json",
+      "formula": "=EOMONTH(DATE(2024,1,1),TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "amorlinc_first_arg_bool",
+      "file": "edge_args_batch1.golden.json",
+      "formula": "=AMORLINC(TRUE, DATE(2008,8,19), DATE(2008,12,31), 300, 1, 0.15, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "cumipmt_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=CUMIPMT(TRUE, 60, 25000, 1, 60, 0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "cumprinc_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=CUMPRINC(TRUE, 60, 25000, 1, 60, 0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dollarfr_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=DOLLARFR(TRUE, 16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "intrate_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=INTRATE(TRUE, DATE(2008,5,15), 1000000, 1014420, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "oddfyield_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=ODDFYIELD(TRUE,DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0575,84.50,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "oddlprice_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=ODDLPRICE(TRUE,DATE(2008,6,15),DATE(2007,10,15),0.0375,0.0405,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "oddlyield_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=ODDLYIELD(TRUE,DATE(2008,6,15),DATE(2007,12,24),0.0375,99.875,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "pricedisc_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=PRICEDISC(TRUE, DATE(2018,3,1), 0.0525, 100, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "received_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=RECEIVED(TRUE, DATE(2008,5,15), 1000000, 0.0575, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tbillyield_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "formula": "=TBILLYIELD(TRUE, DATE(2008,6,1), 98.45)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "duration_first_arg_bool",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=DURATION(TRUE,DATE(2016,1,1),0.08,0.09,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "mduration_first_arg_bool",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=MDURATION(TRUE,DATE(2016,1,1),0.08,0.09,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "oddfprice_first_arg_bool",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=ODDFPRICE(TRUE,DATE(2021,3,1),DATE(2007,10,15),DATE(2008,3,1),0.0785,0.0625,100,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "price_first_arg_bool",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=PRICE(TRUE,DATE(2017,11,15),0.0575,0.065,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "yield_first_arg_bool",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=YIELD(TRUE,DATE(2016,11,15),0.0575,95.04287,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "accrint_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "formula": "=ACCRINT(TRUE,DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "amordegrc_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "formula": "=AMORDEGRC(TRUE, DATE(2008,8,19), DATE(2008,12,31), 300, 1, 0.15, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "pricemat_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "formula": "=PRICEMAT(TRUE, DATE(2008,4,13), DATE(2007,11,11), 0.061, 0.061, 0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "tbilleq_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "formula": "=TBILLEQ(TRUE, DATE(2008,6,1), 0.0914)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "yieldmat_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "formula": "=YIELDMAT(TRUE, DATE(2008,11,3), DATE(2007,11,8), 0.0625, 100.0123, 0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_cumipmt_bool",
+      "file": "financial.golden.json",
+      "formula": "=CUMIPMT(TRUE,10,1000,1,1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_cumprinc_bool",
+      "file": "financial.golden.json",
+      "formula": "=CUMPRINC(0.1,10,1000,1,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_accrint_bool",
+      "file": "financial_accrual.golden.json",
+      "formula": "=ACCRINT(TRUE,DATE(2024,1,15),DATE(2030,1,15),0.1,1000,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_amorlinc_bool",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORLINC(TRUE,DATE(2024,1,15),DATE(2030,1,15),100,1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_accrintm_bool",
+      "file": "financial_accrual.golden.json",
+      "formula": "=ACCRINTM(TRUE,40000,0.1,1000)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_accrintm_boolcell",
+      "file": "financial_accrual.golden.json",
+      "formula": "=ACCRINTM(A1,40000,0.1,1000)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_coupdaybs_bool",
+      "file": "financial_coupon.golden.json",
+      "formula": "=COUPDAYBS(TRUE,DATE(2030,1,15),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_coupdays_bool",
+      "file": "financial_coupon.golden.json",
+      "formula": "=COUPDAYS(TRUE,DATE(2030,1,15),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_coupncd_bool",
+      "file": "financial_coupon.golden.json",
+      "formula": "=COUPNCD(TRUE,DATE(2030,1,15),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_couppcd_bool",
+      "file": "financial_coupon.golden.json",
+      "formula": "=COUPPCD(TRUE,DATE(2030,1,15),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_coupnum_bool",
+      "file": "financial_coupon.golden.json",
+      "formula": "=COUPNUM(TRUE,40000,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_coupnum_boolcell",
+      "file": "financial_coupon.golden.json",
+      "formula": "=COUPNUM(A1,40000,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_duration_bool",
+      "file": "financial_dcc.golden.json",
+      "formula": "=DURATION(TRUE,DATE(2030,1,15),0.05,0.06,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_mduration_bool",
+      "file": "financial_dcc.golden.json",
+      "formula": "=MDURATION(TRUE,DATE(2030,1,15),0.05,0.06,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_oddfprice_bool",
+      "file": "financial_dcc.golden.json",
+      "formula": "=ODDFPRICE(TRUE,DATE(2030,1,15),DATE(2024,1,15),DATE(2024,1,15)+200,0.05,0.06,100,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_price_bool",
+      "file": "financial_dcc.golden.json",
+      "formula": "=PRICE(TRUE,DATE(2030,1,15),0.05,0.06,100,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_yield_bool",
+      "file": "financial_dcc.golden.json",
+      "formula": "=YIELD(TRUE,DATE(2030,1,15),0.05,95,100,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_dollarfr_bool",
+      "file": "financial_ext.golden.json",
+      "formula": "=DOLLARFR(TRUE,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_fvschedule_bool",
+      "file": "financial_ext.golden.json",
+      "formula": "=FVSCHEDULE(TRUE,{0.1})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_dollarde_bool",
+      "file": "financial_ext.golden.json",
+      "formula": "=DOLLARDE(TRUE,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_dollarde_boolcell",
+      "file": "financial_ext.golden.json",
+      "formula": "=DOLLARDE(A1,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_effect_bool",
+      "file": "financial_ext.golden.json",
+      "formula": "=EFFECT(TRUE,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_effect_boolcell",
+      "file": "financial_ext.golden.json",
+      "formula": "=EFFECT(A1,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_nominal_bool",
+      "file": "financial_ext.golden.json",
+      "formula": "=NOMINAL(TRUE,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_nominal_boolcell",
+      "file": "financial_ext.golden.json",
+      "formula": "=NOMINAL(A1,2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_intrate_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=INTRATE(TRUE,DATE(2030,1,15),1000,1100)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_pricedisc_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=PRICEDISC(TRUE,DATE(2030,1,15),0.05,100)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_pricemat_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=PRICEMAT(TRUE,DATE(2030,1,15),DATE(2024,1,15),0.05,0.06)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_received_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=RECEIVED(TRUE,DATE(2030,1,15),1000,0.05)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_tbilleq_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=TBILLEQ(TRUE,100,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_tbillyield_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=TBILLYIELD(TRUE,100,98)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "a4_yieldmat_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=YIELDMAT(TRUE,DATE(2030,1,15),DATE(2024,1,15),0.05,95)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_disc_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=DISC(TRUE,40000,97,100)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_disc_boolcell",
+      "file": "financial_rates.golden.json",
+      "formula": "=DISC(A1,40000,97,100)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_tbillprice_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=TBILLPRICE(TRUE,100,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_tbillprice_boolcell",
+      "file": "financial_rates.golden.json",
+      "formula": "=TBILLPRICE(A1,100,0.1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_yielddisc_bool",
+      "file": "financial_rates.golden.json",
+      "formula": "=YIELDDISC(TRUE,40000,97,100)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_yielddisc_boolcell",
+      "file": "financial_rates.golden.json",
+      "formula": "=YIELDDISC(A1,40000,97,100)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_mround_bool",
+      "file": "math.golden.json",
+      "formula": "=MROUND(TRUE,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_mround_boolcell",
+      "file": "math.golden.json",
+      "formula": "=MROUND(A1,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_randbetween_bool",
+      "file": "math.golden.json",
+      "formula": "=RANDBETWEEN(TRUE,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_randbetween_boolcell",
+      "file": "math.golden.json",
+      "formula": "=RANDBETWEEN(A1,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_seriessum_bool",
+      "file": "math.golden.json",
+      "formula": "=SERIESSUM(TRUE,1,1,{1})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_seriessum_boolcell",
+      "file": "math.golden.json",
+      "formula": "=SERIESSUM(A1,1,1,{1})",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_quotient_bool",
+      "file": "math_trig2.golden.json",
+      "formula": "=QUOTIENT(TRUE,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_quotient_boolcell",
+      "file": "math_trig2.golden.json",
+      "formula": "=QUOTIENT(A1,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "opt_quotient_arr_bool",
+      "file": "math_trig2.golden.json",
+      "formula": "=QUOTIENT({TRUE},1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_xnpv_bool",
+      "file": "xirr_xnpv.golden.json",
+      "formula": "=XNPV(TRUE,{1,2},{1,2})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_xnpv_boolcell",
+      "file": "xirr_xnpv.golden.json",
+      "formula": "=XNPV(A1,{1,2},{1,2})",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    }
+  ]
+}
