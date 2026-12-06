@@ -189,7 +189,7 @@ const countsAsNumber =
     !isScalar || typeof toScalarNumber(value, preferDDMMYYYY) === "number";
 
 const countHandler: FunctionHandler = (args, context) =>
-  collectArgumentValues(args, context, context.getRangeValues).filter(countsAsNumber(dayFirst(context))).length;
+  collectArgumentValues(args, context, context.getRangeNumbersKeepingBlanks ?? context.getRangeValues).filter(countsAsNumber(dayFirst(context))).length;
 
 const medianHandler = overNumbers(computeMedian);
 

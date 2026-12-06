@@ -7,7 +7,7 @@
 import { displayFormatOf, formatCellForDisplay, type WrittenCell } from "./cellFormatting";
 import { spillAreasOf } from "./spillAreas";
 import { dateDecision, type DateDecision } from "./dateDisplay";
-import { evaluateFormula as evaluateFormulaFn } from "./evaluator";
+import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
 import { parseSingleCellRef } from "./formulaRefs";
 import type {
   SheetData,
@@ -677,6 +677,8 @@ function openSheet(
 
   const {
     getRangeValues,
+    getRangeNumbersKeepingBlanks,
+    getCalledTableKeepingBlanks,
     getRangeValuesRaw,
     getRangeValuesKeepingBlanks,
     getCriteriaRangeCells,
@@ -689,6 +691,7 @@ function openSheet(
     resolveSheetData,
     sourceSheetOf,
     evaluateValue: (formula) => evaluateValue(formula),
+    evaluateKeepingBlanks: (formula) => evaluateKeepingBlanks(formula),
     readsAreTraced: () => trace.recording,
     undoneProbes: journal.undoneProbes,
   });
@@ -706,6 +709,9 @@ function openSheet(
     evaluateFormula,
     evaluateValue,
     evaluateTable,
+    evaluateKeepingBlanks,
+    getCalledTableKeepingBlanks,
+    getRangeNumbersKeepingBlanks,
     getRangeGrid,
     valueOnlyRange,
     preferDDMMYYYY,
@@ -726,6 +732,7 @@ function openSheet(
   // the one a table stands for (scalarOf).
   const evaluateValue = (formula: string): FormulaValue => evaluateFormulaFn(formula, evaluationContext());
   const evaluateTable = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
+  const evaluateKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, evaluationContext());
 
   // The cells holding something a table would have to spill over: written ones, and spilled ones.
   const takenCells = (): CellCoordinates[] => [

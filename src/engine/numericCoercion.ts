@@ -19,6 +19,7 @@ import { decimalTextValue, fitsValueTextLength } from "./decimalText";
 import { halfWidthAscii } from "./widthText";
 import { amountTextValue } from "./amountText";
 import { mixedFractionValue } from "./mixedFraction";
+import { isBlankElement } from "./blankElement";
 
 // A number written plainly (`-1.5`, `.5`, `2e3`), or with thousands separators in threes (`1,200`).
 const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
@@ -109,6 +110,7 @@ export function holdsNumber(value: CellValue): boolean {
 export function toScalarNumber(value: CellValue, preferDDMMYYYY: boolean): number | SpreadsheetError {
   if (typeof value === "number") return value;
   if (typeof value === "boolean") return value ? 1 : 0;
+  if (isBlankElement(value)) return 0;
   if (typeof value !== "string") return value;
   return numberFromText(value, preferDDMMYYYY) ?? VALUE_ERROR;
 }
