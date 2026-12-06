@@ -5,7 +5,8 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { renderOperand } from "../expressionText";
-import { errorCodeOf } from "../spreadsheet-errors";
+import { cellErrorCode, isTypedCell } from "../cellError";
+import { isSoleReference } from "../spillCandidate";
 import { valueOrError } from "./table-args";
 import { BINARY_OPERATOR_FUNCTIONS, UNARY_OPERATOR_FUNCTIONS, operatorExpression } from "./operator-functions-math";
 
@@ -29,13 +30,14 @@ const DESCRIPTIONS: Readonly<Record<string, [string, string]>> = {
 };
 
 /** An argument as an operand: a lone reference to a blank cell stays itself, so a comparison reads it
- *  as blank (`EQ(A1, "")`), one written empty is 0, an error is written as its literal so the operator
- *  decides which error wins, and anything else is its value. */
+ *  as blank (`EQ(A1, "")`), one written empty is 0, an error (a typed `#N/A` cell's included, not text
+ *  spelling one) is written as its literal so the operator decides which error wins, and anything else is its value. */
 function operandOf(arg: string, context: FunctionContext): string {
   if (arg.trim() === "") return "0";
   if (context.isBlankReference?.(arg) === true) return arg.trim();
   const value = valueOrError(arg, context);
-  return errorCodeOf(value) ?? renderOperand(value);
+  const reference = isSoleReference(arg) ? arg.trim() : null;
+  return cellErrorCode(value, isTypedCell(reference, context)) ?? renderOperand(value);
 }
 
 const operatorHandler =
