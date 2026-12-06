@@ -23,7 +23,10 @@ describe("blankCellsOf", () => {
   });
   it("marks nothing in an empty read", () => assert.deepEqual(blankCellsOf({ values: [], emptyText: new Set() }), []));
   it("leaves a place holding a formula or a spill unmarked", () => {
-    assert.deepEqual(blankCellsOf({ values: ["", "", 1], emptyText: new Set() }, (place) => place === 0), [false, true, false]);
+    assert.deepEqual(
+      blankCellsOf({ values: ["", "", 1], emptyText: new Set() }, (place) => place === 0),
+      [false, true, false],
+    );
   });
   it("leaves an error and a space-free text alone", () => {
     assert.deepEqual(blankCellsOf({ values: [NA_ERROR, " ", "x"], emptyText: new Set() }), [false, false, false]);
