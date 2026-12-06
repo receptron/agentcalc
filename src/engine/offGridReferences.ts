@@ -61,6 +61,9 @@ function isOffGrid(tokens: readonly FormulaToken[], index: number, isName: (name
   return pastGrid && !namesSheet(tokens, index) && !isName(token.text.toUpperCase());
 }
 
+// Knowing no names, `isOffGrid` finds every token it finds knowing some, so finding none settles a formula.
+const NO_NAMES = (): boolean => false;
+
 /** What a reference run reaching past the grid answers, read left to right as Excel reads it: #NAME? for the part past
  *  the grid, or an error literal written before it (`Sheet2!#REF!:0`); null for a run on the grid. */
 function answerOfRun(tokens: readonly FormulaToken[], [first, last]: [number, number], isName: (name: string) => boolean): string | null {
@@ -77,6 +80,7 @@ export function withOffGridReferencesAsNames(
   isFunctionName: (name: string) => boolean = () => false,
   tokens: readonly FormulaToken[] = formulaTokens(body, SPREADSHEET_ERRORS),
 ): string {
+  if (!tokens.some((_, index) => isOffGrid(tokens, index, NO_NAMES))) return body;
   const binding: { names?: Set<string> } = {};
   const boundHere = (): Set<string> => (binding.names ??= boundNames(tokens.filter((token) => !isWhitespace(token))));
   const isName = (name: string): boolean => isFunctionName(name) || boundHere().has(name);

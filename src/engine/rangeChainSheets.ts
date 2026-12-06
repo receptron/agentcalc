@@ -37,6 +37,12 @@ function partsOf(run: readonly FormulaToken[]): ChainPart[] | null {
   return parts.every((part): part is ChainPart => part !== null) ? parts : null;
 }
 
+/** Whether a part after a run's first names a sheet; a chain without one is left as written. */
+function namesSheetAfterFirstPart(run: readonly FormulaToken[]): boolean {
+  const colon = run.findIndex((token) => isOther(token, ":"));
+  return colon !== -1 && run.slice(colon).some((token) => isOther(token, "!"));
+}
+
 /** The sheet name as the workbook would read it: a quoted name without its quotes, a doubled quote as one. */
 const unquoted = (written: string): string => (written.startsWith("'") ? written.slice(1, -1).replaceAll("''", "'") : written);
 
@@ -60,11 +66,12 @@ function chainOnOneSheet(parts: readonly ChainPart[], isSheetName: (name: string
 /** `body` (a formula without its `=`) with each range chain that names a sheet after its first part written with
  *  that sheet once at its front; `isSheetName` tells a span of sheets (`Jan:Mar!A1`) from a chain. */
 export function withRangeChainsOnOneSheet(body: string, isSheetName: (name: string) => boolean, read?: readonly FormulaToken[]): string {
-  if (!body.includes("!")) return body;
+  if (!body.includes("!") || !body.includes(":")) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
   const replacements = new Map<number, { last: number; text: string }>();
   referenceRuns(tokens).forEach(([first, last]) => {
-    const parts = partsOf(tokens.slice(first, last + 1));
+    const run = tokens.slice(first, last + 1);
+    const parts = namesSheetAfterFirstPart(run) ? partsOf(run) : null;
     const text = parts === null ? null : chainOnOneSheet(parts, isSheetName);
     if (text !== null) replacements.set(first, { last, text });
   });
