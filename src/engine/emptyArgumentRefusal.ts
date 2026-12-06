@@ -1,6 +1,7 @@
 // Excel's Analysis ToolPak functions (once an add-in) answer #N/A for an argument written empty,
 // `=EDATE(1,)` or `=COMPLEX(,1)`, where a built-in function reads it as a blank. Which places refuse
-// one is data: a function's required places, or as many leading places as it names here.
+// one is data: a function's required places, or as many leading places as it names here. A built-in
+// function's place reads an empty argument as the value written there, also data: `EMPTY_PLACE_READINGS`.
 
 /** Every place refuses an empty argument: each one of a list function (`=GCD(,2)`) is a value. */
 const EVERY_PLACE = Number.POSITIVE_INFINITY;
@@ -51,4 +52,32 @@ export const refusedEmptyArgument = (name: string, args: readonly string[], requ
   const leftOut = LEFT_OUT_PLACES[name] ?? [];
   const place = args.findIndex((arg, index) => index < refusing && !leftOut.includes(index) && arg.trim() === "");
   return place === -1 ? undefined : place;
+};
+
+const ZERO = "0";
+const EMPTY_TEXT = '""';
+
+/** What an empty argument in a place of a built-in function reads as, by place, as Excel's recorded
+ *  answers show (`=DAYS(,5)` is -5, `=WEEKDAY(10,)` #NUM!). TEXTJOIN reads an empty ignore_empty as
+ *  TRUE: `=TEXTJOIN(",",,"a","","b")` is "a,b". */
+const EMPTY_PLACE_READINGS: Readonly<Record<string, Readonly<Record<number, string>>>> = {
+  DAYS: { 0: ZERO, 1: ZERO },
+  DAYS360: { 0: ZERO },
+  DATEDIF: { 0: ZERO, 1: ZERO },
+  WEEKDAY: { 0: ZERO, 1: ZERO },
+  RANK: { 0: ZERO },
+  LARGE: { 1: ZERO },
+  QUARTILE: { 1: ZERO },
+  TRIMMEAN: { 1: ZERO },
+  "BINOM.INV": { 1: ZERO },
+  "T.DIST": { 0: ZERO, 1: ZERO, 2: "FALSE" },
+  TEXTJOIN: { 1: "TRUE" },
+  TEXTSPLIT: { 1: EMPTY_TEXT },
+};
+
+/** The arguments as written, each empty one in a place listed for the function named `name` replaced
+ *  by the value that place reads it as. */
+export const emptyArgumentsAsRead = (name: string, args: readonly string[]): string[] => {
+  const readings = EMPTY_PLACE_READINGS[name] ?? {};
+  return args.map((arg, index) => (arg.trim() === "" ? (readings[index] ?? arg) : arg));
 };
