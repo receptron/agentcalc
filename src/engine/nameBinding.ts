@@ -8,12 +8,20 @@
 
 import { isEscapedAt } from "./escapes";
 import { isValidName, OMITTED_ARGUMENT } from "./boundNames";
+import { stripOuterParens } from "./condition";
+import { acceptsArgumentCount, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_.]*/;
 const IDENTIFIER_BEFORE = /[A-Za-z0-9_.$!'"]/;
 
-/** A LAMBDA written as text: its parameter names and its body. */
+/** A LAMBDA written as text: its parameters and its body. */
 export interface Lambda {
+  params: Parameter[];
+  body: string;
+}
+
+/** A LAMBDA as written, its parameters not yet read. */
+export interface WrittenLambda {
   params: string[];
   body: string;
 }
@@ -72,7 +80,7 @@ export function splitArguments(inner: string): string[] {
 }
 
 /** The LAMBDA `text` is and nothing more, whatever its parameters are named, or null. */
-export function writtenLambda(text: string): Lambda | null {
+export function writtenLambda(text: string): WrittenLambda | null {
   const trimmed = text.trim();
   const match = /^LAMBDA\s*\(/i.exec(trimmed);
   if (!match) return null;
@@ -84,13 +92,22 @@ export function writtenLambda(text: string): Lambda | null {
 }
 
 /** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(r, r)`). */
-export const hasInvalidParameter = (text: string): boolean => !(writtenLambda(text)?.params.every(isValidName) ?? true);
+export const hasInvalidParameter = (text: string): boolean => !(writtenLambda(text)?.params.every(isValidParameter) ?? true);
 
-/** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names. */
+const isParameter = (parameter: Parameter | null): parameter is Parameter => parameter !== null;
+
+/** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names, `[name]` for an optional one. */
 export function parseLambda(text: string): Lambda | null {
   const lambda = writtenLambda(text);
-  return lambda !== null && lambda.params.every(isValidName) ? lambda : null;
+  const params = lambda?.params.map(parameterOf) ?? [];
+  return lambda !== null && params.every(isParameter) ? { params, body: lambda.body } : null;
 }
+
+/** A call's text for a LAMBDA's body: bracketed, unless it is a LAMBDA, which brackets would keep from being called. */
+const asCalledText = (body: string): string => {
+  const lone = stripOuterParens(body);
+  return writtenLambda(lone) === null ? `(${body})` : lone;
+};
 
 const sameName = (left: string, right: string): boolean => left.toUpperCase() === right.toUpperCase();
 
@@ -99,18 +116,21 @@ const sameName = (left: string, right: string): boolean => left.toUpperCase() ==
 const givenArguments = (lambda: Lambda, argumentTexts: string[]): string[] =>
   lambda.params.length === 0 && argumentTexts.length === 1 && argumentTexts[0] === "" ? [] : argumentTexts;
 
-// A LAMBDA called with more or fewer arguments than it has parameters is #VALUE! where the call is
-// written, so IFERROR around it still answers, as in Excel.
+// A LAMBDA called with more arguments than it has parameters, or fewer with a required one left out, is
+// #VALUE! where the call is written, so IFERROR around it still answers, as in Excel.
 const WRONG_ARGUMENT_COUNT = "#VALUE!";
 
-/** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, or null when
- *  the arguments do not match the parameters one for one. */
+/** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
+ *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
 function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
   const argumentTexts = givenArguments(lambda, writtenArguments);
-  if (argumentTexts.length !== lambda.params.length) return null;
-  const bindings = lambda.params.map((name, index): Binding => ({ name, text: `(${argumentTexts[index] || OMITTED_ARGUMENT})` }));
-  return `(${substituteNames(lambda.body, bindings)})`;
+  if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
+  const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: `(${argumentTexts[index] || OMITTED_ARGUMENT})` }));
+  return asCalledText(substituteNames(lambda.body, bindings));
 }
+
+/** The name a LET or LAMBDA argument in a name's position binds (`[y]` binds y). */
+const boundNameOf = (arg: string): string => parameterOf(arg)?.name ?? arg;
 
 /** The arguments of a nested LET or LAMBDA with `binding` written in, up to where it binds the name again. */
 function nestedBindingArguments(callName: string, args: string[], binding: Binding): string[] {
@@ -118,7 +138,7 @@ function nestedBindingArguments(callName: string, args: string[], binding: Bindi
   const rebinds = (index: number): boolean => {
     const arg = args[index] ?? "";
     const isNamePosition = isLambda ? index < args.length - 1 : index % 2 === 0 && index < args.length - 1;
-    return isNamePosition && sameName(arg, binding.name);
+    return isNamePosition && sameName(boundNameOf(arg), binding.name);
   };
   const firstRebinding = args.findIndex((_, index) => rebinds(index));
   return args.map((arg, index) => {
@@ -161,7 +181,7 @@ export const bareName = (text: string): string | null => {
  *  by (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`), or the identifier as it was. */
 function writtenUse(identifier: string, isCall: boolean, after: string, binding: Binding): string {
   if (!sameName(identifier, binding.name) || after.startsWith("!")) return identifier;
-  if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params, binding.lambda.body].join(", ")})`;
+  if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params.map(writtenParameter), binding.lambda.body].join(", ")})`;
   if (!isCall) return binding.text;
   const called = bareName(binding.text);
   return called !== null && isValidName(called) ? called : identifier;
@@ -204,16 +224,37 @@ function nextLambda(text: string, from: number): number {
   return findOutsideQuotes(text, from, (index) => !IDENTIFIER_BEFORE.test(text[index - 1] ?? "") && /^LAMBDA\s*\(/i.test(text.slice(index)));
 }
 
+/** Whether the bracket opening at `open` groups an expression, rather than holding a call's arguments. */
+const isGroupingBracket = (text: string, open: number): boolean => !/[A-Za-z0-9_.$!'")\]]\s*$/.test(text.slice(0, open));
+
+/** `text` with each grouping bracket that holds nothing but a LAMBDA and is called written without it:
+ *  `(LAMBDA(x, x))(1)` is `LAMBDA(x, x)(1)`. */
+export function unbracketCalledLambdas(text: string): string {
+  const state = { text, from: 0 };
+  for (;;) {
+    const open = findOutsideQuotes(state.text, state.from, (index) => state.text[index] === "(" && isGroupingBracket(state.text, index));
+    if (open === -1) return state.text;
+    const end = endOfBracket(state.text, open);
+    const inner = stripOuterParens(state.text.slice(open, end));
+    const called = state.text[end] === "(" && writtenLambda(inner) !== null;
+    state.text = called ? state.text.slice(0, open) + inner + state.text.slice(end) : state.text;
+    state.from = called ? open : open + 1;
+  }
+}
+
 /** `text` with every `LAMBDA(…)(…)` call replaced by the LAMBDA's body over the arguments, or by
- *  #VALUE! when its arguments do not match its parameters. A LAMBDA not called is left as written. */
-export function inlineLambdaCalls(text: string, from = 0): string {
+ *  #VALUE! when it does not take those arguments. A LAMBDA not called is left as written; brackets
+ *  around a LAMBDA, and a LAMBDA a call answers, do not keep it from being called. */
+export const inlineLambdaCalls = (text: string): string => inlinedFrom(unbracketCalledLambdas(text), 0);
+
+function inlinedFrom(text: string, from: number): string {
   const start = nextLambda(text, from);
   if (start === -1) return text;
   const open = text.indexOf("(", start);
   const close = endOfBracket(text, open);
   const lambda = parseLambda(text.slice(start, close));
-  if (text[close] !== "(" || !lambda) return inlineLambdaCalls(text, open + 1);
+  if (text[close] !== "(" || !lambda) return inlinedFrom(text, open + 1);
   const end = endOfBracket(text, close);
   const inlined = inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1)));
-  return inlineLambdaCalls(text.slice(0, start) + (inlined ?? WRONG_ARGUMENT_COUNT) + text.slice(end), start);
+  return inlinedFrom(text.slice(0, start) + (inlined ?? WRONG_ARGUMENT_COUNT) + text.slice(end), start);
 }

@@ -41,7 +41,7 @@ describe("writing a name into a formula", () => {
   });
 
   it("inlines a call of a name bound to a LAMBDA, and writes the LAMBDA where the name is only used", () => {
-    const binding = { name: "f", lambda: { params: ["v"], body: "v*10" } };
+    const binding = { name: "f", lambda: { params: [{ name: "v", optional: false }], body: "v*10" } };
     assert.equal(substituteName("f(3)+1", binding), "((3)*10)+1");
     assert.equal(substituteName("MAP(A1:A3, f)", binding), "MAP(A1:A3, LAMBDA(v, v*10))");
   });
@@ -66,7 +66,13 @@ describe("writing a name into a formula", () => {
   });
 
   it("reads a LAMBDA, and inlines one called where it is written", () => {
-    assert.deepEqual(parseLambda(" lambda(a, b, a+b) "), { params: ["a", "b"], body: "a+b" });
+    assert.deepEqual(parseLambda(" lambda(a, b, a+b) "), {
+      params: [
+        { name: "a", optional: false },
+        { name: "b", optional: false },
+      ],
+      body: "a+b",
+    });
     ["LAMBDA(1, 2)", "LAMBDA()", "LAMBDA(x, x)+1", "SUM(x)"].forEach((text) => assert.equal(parseLambda(text), null, text));
     assert.equal(inlineLambdaCalls("LAMBDA(x, x*2)(3)+1"), "((3)*2)+1");
     assert.equal(inlineLambdaCalls('"LAMBDA(x, x)(1)"'), '"LAMBDA(x, x)(1)"');

@@ -1,0 +1,85 @@
+{
+  "source": "Excel for Mac 365 (en_US), recorded by formulon",
+  "cases": [
+    {
+      "id": "lambda_nested_currying",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LAMBDA(x, LAMBDA(y, x+y))(3)(4)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 7
+    },
+    {
+      "id": "isomitted_argument_omitted",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LAMBDA(x, [y], IF(ISOMITTED(y), x, x+y))(5)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "isomitted_in_nested_lambda",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LAMBDA(x, [y], IF(ISOMITTED(y), x, x+y))(5,10)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 15
+    },
+    {
+      "id": "let_lambda_helper_omitted_arg_isblank",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, ISBLANK(b)), f(3, ))",
+      "cell": "A1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "isomitted_argument_present",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(x, ISOMITTED(x)), f(5))",
+      "cell": "A1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "let_lambda_helper_omitted_arg_isomitted",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, ISOMITTED(b)), f(3, ))",
+      "cell": "A1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "let_lambda_helper_isomitted_when_supplied",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, ISOMITTED(b)), f(3, 4))",
+      "cell": "A1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "let_lambda_helper_default_via_isomitted",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, a * 10 + IF(ISOMITTED(b), 7, b)), f(3))",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "lambda_iife_single_param",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LAMBDA(x, x+1)(5)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 6
+    },
+    {
+      "id": "lambda_iife_multi_param",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LAMBDA(x, y, x+y)(3, 4)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 7
+    }
+  ]
+}
