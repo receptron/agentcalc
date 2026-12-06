@@ -5,7 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellArray, CellValue } from "../../src/engine/types.ts";
-import { groupByTable, pivotTable } from "../../src/engine/functions/group-by-math.ts";
+import { groupByTable } from "../../src/engine/functions/group-by-math.ts";
+import { pivotTable } from "../../src/engine/functions/pivotLayout.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const alone = (formula: string): CellValue[][] => spilledBeside(formula, [[""]]);
@@ -138,12 +139,9 @@ describe("the rule — which values are the whole", () => {
 
   it("in PIVOTBY, the cell's column, and all included rows for the Total column", () => {
     const columns = [["p"], ["p"], ["q"], ["q"]];
-    const table = pivotTable(keys, columns, values, [true, true, true, true], partOfWhole, {
-      rowTotals: 1,
-      columnTotals: 1,
-      rowSortOrder: [1],
-      columnSortOrder: [1],
-    });
+    const ascending = { keyOrders: [1], valueColumn: null, valueOrder: 1 };
+    const data = { rowKeys: keys, columnKeys: columns, values, included: [true, true, true, true], aggregate: partOfWhole };
+    const table = pivotTable(data, { rowDepth: 1, columnDepth: 1, rowPlan: ascending, columnPlan: ascending, labels: null });
     assert.deepEqual(table, [
       ["", "p", "q", "Total"],
       ["a", "1/3", "4/12", "5/15"],
