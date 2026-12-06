@@ -5,8 +5,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { partsOfSerial } from "../../src/engine/serialParts.ts";
-import { dateToSerial } from "../../src/engine/date-utils.ts";
+import { partsOfSerial, type SerialParts } from "../../src/engine/serialParts.ts";
+import { serialFromCivil } from "../../src/engine/serialCalendar.ts";
 import { LAST_SERIAL } from "../../src/engine/date-calendar.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
@@ -44,19 +44,33 @@ describe("the functions", () => {
 
 const baseSeed = Number(process.env.SERIALPARTS_SEED ?? Date.now() % 1_000_000);
 const SECONDS_PER_DAY = 86400;
+const HALF_SECOND_IN_DAYS = 0.5 / SECONDS_PER_DAY + 1e-9;
+/** The first serial past 1900-03-01's noon; serials below it are Excel's, a day off the real calendar. */
+const PAST_FIRST_MARCH = 62;
+
+/** The parts put back together as DATE and TIME would, on Excel's calendar (1900-02-29 is 60). */
+const rebuiltSerial = (parts: SerialParts): number =>
+  serialFromCivil(parts.year, parts.month, parts.day) + (parts.hour * 3600 + parts.minute * 60 + parts.second) / SECONDS_PER_DAY;
+
+/** Whether a serial's parts put back together give the serial, to the second, and the clock is in range. */
+const roundTrips = (serial: number): boolean => {
+  const parts = partsOfSerial(serial);
+  if (isSpreadsheetErrorValue(parts)) return false;
+  return Math.abs(rebuiltSerial(parts) - serial) <= HALF_SECOND_IN_DAYS && parts.hour < 24 && parts.minute < 60 && parts.second < 60;
+};
+
+describe("parts put back together below 1900-03-01", () => {
+  it("give the serial, Excel's 1900-02-29 included", () => {
+    Array.from({ length: PAST_FIRST_MARCH * 2 }, (_, index) => index / 2).forEach((serial) => assert.ok(roundTrips(serial), String(serial)));
+  });
+});
 
 describe(`parts put back together (seed ${baseSeed})`, () => {
   it("give the serial, to the second", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: 2000 }).forEach(() => {
       const serial = random() * LAST_SERIAL;
-      const parts = partsOfSerial(serial);
-      assert.equal(isSpreadsheetErrorValue(parts), false, `seed ${baseSeed}: ${serial}`);
-      if (isSpreadsheetErrorValue(parts)) return;
-      const rebuilt =
-        dateToSerial(new Date(Date.UTC(parts.year, parts.month - 1, parts.day))) + (parts.hour * 3600 + parts.minute * 60 + parts.second) / SECONDS_PER_DAY;
-      assert.ok(Math.abs(rebuilt - serial) <= 0.5 / SECONDS_PER_DAY + 1e-9, `seed ${baseSeed}: ${serial}`);
-      assert.ok(parts.hour < 24 && parts.minute < 60 && parts.second < 60, `seed ${baseSeed}: ${serial}`);
+      assert.ok(roundTrips(serial), `seed ${baseSeed}: ${serial}`);
     });
   });
 });
