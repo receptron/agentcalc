@@ -3,6 +3,8 @@
 
 import type { CellCoordinates, ValueOnlyRange } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
+import type { SparseCells } from "./sparseCells";
+import type { TableShape } from "./arrayExpression";
 import type { ReadArea } from "./spillProbe";
 import type { SparklineChart } from "./functions/sparkline-math";
 
@@ -15,6 +17,7 @@ export interface EvaluatorContext {
   getRangeValuesRaw?: ((range: string) => CellValue[]) | undefined;
   getRangeValuesKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
   getFilledRangeValues?: ((range: string) => CellValue[]) | undefined;
+  getSparseRangeValues?: ((range: string) => SparseCells | null) | undefined;
   countFilledCells?: ((range: string) => number) | undefined;
   evaluateFormula: (formula: string) => CellValue;
   /** A formula's value, a table included; see FunctionContext. */
@@ -42,6 +45,10 @@ export interface EvaluatorContext {
   boundWholeReferences?: ((reference: string) => string) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
+  /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the
+   *  whole formula, cannot spill from the cell (spillRefusal.ts). Asked before building the table,
+   *  which is then not built: the formula answers #SPILL!. */
+  refusesTable?: ((shape: TableShape) => boolean) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
 }

@@ -5,6 +5,7 @@
  */
 
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankCount } from "../sparseCells";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -52,9 +53,13 @@ const probabilityHandler: FunctionHandler = (args, context) => {
   return typeof upper === "number" ? probability(pairs, lower, upper) : upper;
 };
 
-/** COUNTBLANK: the cells of a range that hold nothing, a formula that answered "" included. */
-const countBlankHandler: FunctionHandler = (args, context) =>
-  blankAwareRangeReader(context)(requiredArg(context, args, 0)).filter((value) => value === "").length;
+/** COUNTBLANK: the cells of a range that hold nothing, a formula that answered "" included. The blank
+ *  cells of a range reaching past the sheet are counted without being listed. */
+const countBlankHandler: FunctionHandler = (args, context) => {
+  const range = requiredArg(context, args, 0);
+  const sparse = context.getSparseRangeValues?.(range);
+  return sparse ? blankCount(sparse) : blankAwareRangeReader(context)(range).filter((value) => value === "").length;
+};
 
 /** One collected value as AVERAGEA, MAXA and MINA count it: in a range, text counts as 0 and a
  *  logical value as 1 or 0, and a blank is skipped; written as an argument, it is read as SUM

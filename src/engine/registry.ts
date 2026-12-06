@@ -15,6 +15,7 @@ import { compareText } from "./textCollation";
 import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher } from "./textFold";
 import type { ExactMatchIndex } from "./exactMatchIndex";
 import type { CriteriaIndex, EqualityCriteria } from "./criteriaIndex";
+import type { SparseCells } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
@@ -48,6 +49,9 @@ export interface FunctionContext {
   getRangeValuesKeepingBlanks?: RawRangeGetter | undefined;
   /** A range's cells that are not blank, in reading order, read as `getRangeValuesKeepingBlanks` reads them. */
   getFilledRangeValues?: RawRangeGetter | undefined;
+  /** A reference reaching past the sheet, its blank cells there left out (see sparseCells.ts); null
+   *  for any other argument, which `getRangeValuesKeepingBlanks` reads. */
+  getSparseRangeValues?: ((range: string) => SparseCells | null) | undefined;
   /** How many cells of a range hold something, a formula's "" included (COUNTA). */
   countFilledCells?: ((range: string) => number) | undefined;
   evaluateFormula: (formula: string) => CellValue;

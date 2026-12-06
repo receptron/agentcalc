@@ -4,8 +4,18 @@
  * analysis-math.ts; this file reads the ranges and registers the names.
  */
 
-import { blankAwareRangeReader, criteriaMatchArg, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
-import { candidateRows, readCriteriaRange } from "./criteriaRows";
+import {
+  blankAwareRangeReader,
+  criteriaMatchArg,
+  functionRegistry,
+  requiredArg,
+  toNumber,
+  type CriteriaMatch,
+  type FunctionContext,
+  type FunctionHandler,
+} from "../registry";
+import { candidateRows, readCriteriaCells, readCriteriaRange, sparseOf, type CriteriaRead } from "./criteriaRows";
+import { cellAt, countMeetingAll, placesMeetingAll, type SparseCells, type SparseCondition } from "../sparseCells";
 import { collectNumbersOrError, overNumbers } from "./statistical";
 import {
   correlation,
@@ -75,43 +85,82 @@ export const rankingHandler =
 
 const rankHandler = rankingHandler(rankOf);
 
+/** How a criteria range is read: whole (`wholeRead`), or sparse where it reaches past the sheet. */
+type CriteriaReader = (context: FunctionContext, range: string) => CriteriaRead;
+const wholeRead: CriteriaReader = (context, range) => ({ dense: readCriteriaRange(context, range) });
+
+interface ReadCondition {
+  read: CriteriaRead;
+  criteria: CriteriaMatch;
+}
+
 /** The `range, criteria` pairs starting at `first`, or the first error a
  *  criteria evaluated to. A range without its criteria is an arity error,
  *  raised by `requiredArg`. */
-const conditionsFrom = (args: string[], context: FunctionContext, first: number): RangeCondition[] | SpreadsheetError => {
+const conditionsFrom = (args: string[], context: FunctionContext, first: number, reader: CriteriaReader): ReadCondition[] | SpreadsheetError => {
   const pairStarts = Array.from({ length: Math.ceil((args.length - first) / 2) }, (_, index) => first + index * 2);
   const conditions = pairStarts.map((start) => ({
-    range: readCriteriaRange(context, requiredArg(context, args, start)),
+    read: reader(context, requiredArg(context, args, start)),
     criteria: criteriaMatchArg(context, args, start + 1),
   }));
   const firstError = conditions.map(({ criteria }) => criteria).find(isSpreadsheetErrorValue);
   if (firstError) return firstError;
-  return conditions.flatMap(({ range, criteria }) =>
-    isSpreadsheetErrorValue(criteria) ? [] : [{ range: range.values, matches: criteria.matches, candidates: candidateRows(range, criteria) }],
-  );
+  return conditions.flatMap(({ read, criteria }) => (isSpreadsheetErrorValue(criteria) ? [] : [{ read, criteria }]));
 };
 
-/** The rows of the value range (argument 0) that meet every condition after it. */
-export const matchedValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => {
-  const values = readCriteriaRange(context, requiredArg(context, args, 0)).values;
-  const conditions = conditionsFrom(args, context, 1);
-  if (!Array.isArray(conditions)) return conditions;
-  const matched = rowsMeetingAll(values.length, conditions);
-  if (!Array.isArray(matched)) return matched;
-  const matchedRows = matched.map((row) => values[row] ?? "");
-  // A matched value that is an error is the answer; one in an unmatched row is not read.
-  return matchedRows.find(isSpreadsheetErrorValue) ?? matchedRows;
+const rangeCondition = ({ read, criteria }: ReadCondition): RangeCondition | null =>
+  "dense" in read ? { range: read.dense.values, matches: criteria.matches, candidates: candidateRows(read.dense, criteria) } : null;
+
+/** The conditions with their ranges read whole, or null when one of them is sparse. */
+const denseConditions = (conditions: readonly ReadCondition[]): RangeCondition[] | null => {
+  const dense = conditions.map(rangeCondition);
+  return dense.every((condition): condition is RangeCondition => condition !== null) ? dense : null;
 };
+
+const sparseCondition = ({ read, criteria }: ReadCondition): SparseCondition => ({ cells: sparseOf(read), matches: criteria.matches });
+
+/** A matched value that is an error is the answer; one in an unmatched row is not read. */
+const firstErrorOr = (values: CellValue[]): CellValue[] | SpreadsheetError => values.find(isSpreadsheetErrorValue) ?? values;
+
+/** The cells of `values` in the rows meeting every condition, row by row. */
+function denseMatched(values: readonly CellValue[], conditions: readonly RangeCondition[]): CellValue[] | SpreadsheetError {
+  const matched = rowsMeetingAll(values.length, conditions);
+  return Array.isArray(matched) ? firstErrorOr(matched.map((row) => values[row] ?? "")) : matched;
+}
+
+/** The kept cells of `values` at the places meeting every condition: a blank place adds no value. */
+function sparseMatched(values: SparseCells, conditions: readonly SparseCondition[]): CellValue[] | SpreadsheetError {
+  const matched = placesMeetingAll(values.size, values.places, conditions);
+  return Array.isArray(matched) ? firstErrorOr(matched.map(cellAt(values))) : matched;
+}
+
+/** The rows of the value range (argument 0) that meet every condition after it, each range read with `reader`. */
+const matchedValuesWith =
+  (reader: CriteriaReader) =>
+  (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => {
+    const values = reader(context, requiredArg(context, args, 0));
+    const conditions = conditionsFrom(args, context, 1, reader);
+    if (!Array.isArray(conditions)) return conditions;
+    const dense = "dense" in values ? denseConditions(conditions) : null;
+    return dense && "dense" in values ? denseMatched(values.dense.values, dense) : sparseMatched(sparseOf(values), conditions.map(sparseCondition));
+  };
+
+/** The values of the value range (argument 0) in the rows that meet every condition after it, a blank one included. */
+export const matchedValues = matchedValuesWith(wholeRead);
+
+/** The matched values as `matchedValues` finds them, but with a range reaching past the sheet read
+ *  sparse, so the blank cells there are left out: what an aggregate that skips blanks reads. */
+const matchedFilledValues = matchedValuesWith(readCriteriaCells);
 
 const sumifsHandler: FunctionHandler = (args, context) => {
-  const values = matchedValues(args, context);
+  const values = matchedFilledValues(args, context);
   return Array.isArray(values) ? values.filter(isRangeNumber).reduce((sum: number, value) => sum + toNumber(value), 0) : values;
 };
 
 // AVERAGEIFS skips a matched cell that holds no number rather than counting it
 // as 0, and answers #DIV/0! when nothing is left to average.
 const averageifsHandler: FunctionHandler = (args, context) => {
-  const values = matchedValues(args, context);
+  const values = matchedFilledValues(args, context);
   if (!Array.isArray(values)) return values;
   const numbers = values.filter(isRangeNumber).map(toNumber);
   return computeAverage(numbers);
@@ -121,16 +170,18 @@ const averageifsHandler: FunctionHandler = (args, context) => {
 const extremeIfsHandler =
   (pick: (left: number, right: number) => number): FunctionHandler =>
   (args, context) => {
-    const values = matchedValues(args, context);
+    const values = matchedFilledValues(args, context);
     if (!Array.isArray(values)) return values;
     const numbers = values.filter(isRangeNumber).map(toNumber);
     return numbers.length > 0 ? numbers.reduce((extreme, value) => pick(extreme, value)) : 0;
   };
 
 const countifsHandler: FunctionHandler = (args, context) => {
-  const conditions = conditionsFrom(args, context, 0);
+  const conditions = conditionsFrom(args, context, 0, readCriteriaCells);
   if (!Array.isArray(conditions)) return conditions;
-  const matched = rowsMeetingAll(conditions[0]?.range.length ?? 0, conditions);
+  const dense = denseConditions(conditions);
+  if (!dense) return countMeetingAll(conditions.map(sparseCondition));
+  const matched = rowsMeetingAll(dense[0]?.range.length ?? 0, dense);
   return Array.isArray(matched) ? matched.length : matched;
 };
 
