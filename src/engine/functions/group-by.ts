@@ -144,6 +144,26 @@ function pivotOptions(args: string[], context: FunctionContext, widths: number[]
   return { rowDepth, columnDepth, rowPlan, columnPlan, labels };
 }
 
+/** PIVOTBY's answer once its tables, field_headers and function are read. */
+function pivotAnswer(args: string[], context: FunctionContext, tables: CellArray[], mode: number, aggregate: Aggregate): CellArray | SpreadsheetError {
+  const hasHeaders = mode === 1 || mode === 3;
+  const parts = tables.map((table) => split(table, hasHeaders));
+  const widths = parts.map((part) => part.data[0]?.length ?? 0);
+  const labels = pivotLabels(
+    mode,
+    parts.map((part) => part.header),
+    widths,
+  );
+  const options = pivotOptions(args, context, widths, labels);
+  const included = includedRows(args, context, 9, parts[0]?.data.length ?? 0, hasHeaders);
+  const relativeTo = onlyZeroArg(args, context, 10);
+  if (isSpreadsheetErrorValue(options) || isSpreadsheetErrorValue(included) || relativeTo) {
+    return [options, included, relativeTo].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
+  }
+  const [rowKeys = [], columnKeys = [], values = []] = parts.map((part) => part.data);
+  return pivotTable({ rowKeys, columnKeys, values, included, aggregate }, options);
+}
+
 // PIVOTBY(row_fields, col_fields, values, function, [field_headers], [row_total_depth], [row_sort_order],
 // [col_total_depth], [col_sort_order], [filter_array], [relative_to])
 const pivotByHandler: FunctionHandler = (args, context) => {
@@ -153,26 +173,7 @@ const pivotByHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const mode = headerMode(args, context, 4, tables[2] ?? []);
   if (isSpreadsheetErrorValue(mode)) return mode;
-  const hasHeaders = mode === 1 || mode === 3;
-  const [rowKeys, columnKeys, values] = tables.map((table) => split(table, hasHeaders));
-  const widths = [rowKeys, columnKeys, values].map((table) => table?.data[0]?.length ?? 0);
-  const options = pivotOptions(
-    args,
-    context,
-    widths,
-    pivotLabels(
-      mode,
-      [rowKeys, columnKeys, values].map((table) => table?.header ?? []),
-      widths,
-    ),
-  );
-  const included = includedRows(args, context, 9, rowKeys?.data.length ?? 0, hasHeaders);
-  const relativeTo = onlyZeroArg(args, context, 10);
-  if (isSpreadsheetErrorValue(options) || isSpreadsheetErrorValue(included) || relativeTo) {
-    return [options, included, relativeTo].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
-  }
-  const data = { rowKeys: rowKeys?.data ?? [], columnKeys: columnKeys?.data ?? [], values: values?.data ?? [], included, aggregate };
-  return pivotTable(data, options);
+  return pivotAnswer(args, context, tables, mode, aggregate);
 };
 
 const GROUP_FUNCTIONS = [

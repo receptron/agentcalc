@@ -85,7 +85,12 @@ export function pivotTable(data: PivotData, options: PivotOptions): CellArray {
     grand,
     options.columnDepth,
   );
-  const pivot: Pivot = {
+  const pivot = pivotOf(data, options, rows, columns);
+  return [...headerRows(pivot), ...rows.map((node) => bodyRow(node, pivot))];
+}
+
+function pivotOf(data: PivotData, options: PivotOptions, rows: AxisNode[], columns: AxisNode[]): Pivot {
+  return {
     data,
     rowWidth: width(data.rowKeys),
     columnWidth: width(data.columnKeys),
@@ -97,7 +102,6 @@ export function pivotTable(data: PivotData, options: PivotOptions): CellArray {
     rowTotalLabel: grandTotalLabel(Math.abs(options.rowDepth) - 1),
     columnTotalLabel: grandTotalLabel(Math.abs(options.columnDepth) - 1),
   };
-  return [...headerRows(pivot), ...rows.map((node) => bodyRow(node, pivot))];
 }
 
 /** The rows above the body: field names when shown, then the column keys. */
