@@ -120,9 +120,12 @@ function formOf(random: Random, pool: readonly string[]): Form {
 
 const written = (name: string, forms: readonly Form[]): string => `=${name}(${forms.map(({ text }) => text).join(",")})`;
 const lengthAlong = (forms: readonly Form[], size: (form: Form) => number): number => Math.max(...forms.map(size));
+const PAST_THE_END = "#N/A";
 const elementIndex = (index: number, size: number): number => (size === 1 ? 0 : index < size ? index : -1);
 
-/** The element-by-element answer: each element the call with each array's element there, #N/A past one's end. */
+/** The element-by-element answer: each element the call with each array's element there. Past the end of a
+ *  shorter array the call is given #N/A in that place, as Excel gives it: its recorded
+ *  `COUNTIFS(C1:C2,{1;2},C1:C2,{"<>x";"<>x";"<>x"})` counts C2's #N/A in the third element. */
 function elementwise(name: string, forms: readonly Form[]): CellValue[][] {
   const rows = lengthAlong(forms, ({ cells }) => cells.length);
   const columns = lengthAlong(forms, ({ cells }) => cells[0]?.length ?? 1);
@@ -132,17 +135,9 @@ function elementwise(name: string, forms: readonly Form[]): CellValue[][] {
 function elementAt(name: string, forms: readonly Form[], row: number, col: number): CellValue {
   const pieces = forms.map(({ cells }) => {
     const [r, c] = [elementIndex(row, cells.length), elementIndex(col, cells[0]?.length ?? 1)];
-    return r < 0 || c < 0 ? null : (cells[r]?.[c] ?? null);
+    return scalar(r < 0 || c < 0 ? PAST_THE_END : (cells[r]?.[c] ?? PAST_THE_END));
   });
-  if (pieces.some((piece) => piece === null)) return "#N/A";
-  return (
-    answerOf(
-      written(
-        name,
-        pieces.map((piece) => scalar(piece ?? "")),
-      ),
-    )[0]?.[0] ?? ""
-  );
+  return answerOf(written(name, pieces))[0]?.[0] ?? "";
 }
 
 const CALLS = 120;
