@@ -12,6 +12,12 @@ const PALETTE_SIZE = 56;
 // `[DBNum1]`–`[DBNum4]` choose the numerals a section writes (doubleByteNumerals.ts) and write nothing themselves.
 const DOUBLE_BYTE_NUMERALS = /^DBNum[1-4]$/i;
 export const GENERAL = "General";
+// General's names: `General`, and ja-JP's `G/標準`, which reads as General with or without a `[DBNum]`.
+export const GENERAL_NAME = /General|G\/標準/i;
+const WHOLE_GENERAL_NAME = new RegExp(`^(?:${GENERAL_NAME.source})$`, "i");
+
+/** Whether `code` is a General name and nothing else. */
+export const isGeneralName = (code: string): boolean => WHOLE_GENERAL_NAME.test(code);
 // A condition, `[>=1000]`: it chooses a section and writes nothing (see chooseSection).
 const CONDITION = /^(<=|>=|<>|<|>|=)\s*([+-]?(?:\d+\.?\d*|\.\d+))$/;
 const CONDITIONED_SECTIONS = 2;

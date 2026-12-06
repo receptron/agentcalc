@@ -11,7 +11,7 @@
 
 import {
   chooseSection,
-  GENERAL,
+  GENERAL_NAME,
   type ChosenSection,
   isOnlyLiterals,
   maskLiterals,
@@ -27,10 +27,9 @@ import { textLetterRun } from "./formatCodeLetters";
 import { inNumerals, numeralDigits } from "./numeralSystems";
 import { digitByDigit, doubleByteSystemOf, generalDigits, generalNumerals, type DoubleByteSystem } from "./doubleByteNumerals";
 
-const GENERAL_WORD = new RegExp(GENERAL, "i");
-// ja-JP's General. Without a `[DBNum]` it keeps the engine's own fallback (the number as it stands).
-const DOUBLE_BYTE_GENERAL_WORD = new RegExp(`${GENERAL}|G/標準`, "i");
 const NONZERO_DIGIT = /[1-9]/;
+// A bracket no reader took (`[赤]`, `[色3]`) leaves a General section unread, as it leaves a number section.
+const UNREAD_BRACKET = /\[/;
 // What a section without placeholders may hold besides letters to be text: a placeholder, `@`, a
 // fraction's `/`, the scaling `%` `,` `.`, a bracket left unread, or a code letter makes it something else.
 const CODE_CHARACTER = /[0#?@/%,.[\]\p{L}]/u;
@@ -72,18 +71,12 @@ const generalText = (magnitude: number, system: DoubleByteSystem | null): string
   return written ?? generalDisplayText(magnitude);
 };
 
-/** The General word a section holds (`G/標準` counts only under a `[DBNum]`), or null. */
-const generalWordOf = (masked: string, section: ChosenSection): RegExp | null => {
-  const word = doubleByteSystemOf(section.code) === null ? GENERAL_WORD : DOUBLE_BYTE_GENERAL_WORD;
-  return word.test(masked) ? word : null;
-};
-
-/** A section holding `General`: the number as the General display writes it, in the section's text;
+/** A section holding a General name: the number as the General display writes it, in the section's text;
  *  a number with no digits (subnormalText.ts) as 0, without a sign. */
-const generalSection = (masked: string, section: ChosenSection, word: RegExp): string => {
+const generalSection = (masked: string, section: ChosenSection): string => {
   const magnitude = writesNoDigits(Math.abs(section.value)) ? 0 : Math.abs(section.value);
   const sign = section.showsSign && section.value < 0 && magnitude !== 0 ? "-" : "";
-  return masked.replace(word, `${sign}${generalText(magnitude, doubleByteSystemOf(section.code))}`);
+  return masked.replace(GENERAL_NAME, `${sign}${generalText(magnitude, doubleByteSystemOf(section.code))}`);
 };
 
 /** The minus a section's written number takes. It follows the ROUNDED digits: -0.001 under "0.00"
@@ -118,8 +111,7 @@ export const formatWithPattern = (value: number, pattern: string): string | null
   if (isOnlyLiterals(masked)) return restoreLiterals(masked, literals);
   // Letters that are no code: a number the section shows with its sign gets the minus (`TEXT(-5,"x")` is `-x`).
   if (isTextLetters(masked)) return restoreLiterals(`${section.showsSign && section.value < 0 ? "-" : ""}${masked}`, literals);
-  const generalWord = generalWordOf(masked, section);
-  if (generalWord) return restoreLiterals(generalSection(masked, section, generalWord), literals);
+  if (GENERAL_NAME.test(masked)) return UNREAD_BRACKET.test(masked) ? null : restoreLiterals(generalSection(masked, section), literals);
   const written = writtenNumber(masked, Math.abs(section.value));
   if (written === null || written.text === null) return null;
   const sign = numberSign(section, written.text, written.signsZeroDigits);

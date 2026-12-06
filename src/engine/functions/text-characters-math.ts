@@ -1,9 +1,10 @@
 /**
- * CHAR, CODE, UNICHAR, UNICODE, CLEAN and REPT. CHAR and CODE number characters as Excel for
+ * CHAR, CODE, UNICHAR, UNICODE, CLEAN and REPT. CHAR and CODE number characters 1–255 as Excel for
  * Windows does, by the Windows-1252 table: it agrees with Unicode except at 128–159, where it holds
- * € ‚ ƒ „ … and the like.
+ * € ‚ ƒ „ … and the like. Past that table they number by JIS X 0208, as ja-JP Excel does.
  */
 
+import { jisTable } from "../jisX0208Runtime";
 import { NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
 /** The longest text a cell holds in Excel; a longer answer is #VALUE!. */
@@ -45,21 +46,28 @@ const WINDOWS_1252_HIGH: Readonly<Record<number, number>> = {
 };
 const CODE_OF_CODE_POINT = new Map(Object.entries(WINDOWS_1252_HIGH).map(([code, point]) => [point, Number(code)]));
 
-/** CHAR: the character numbered `value` (truncated) in Windows-1252; outside 1–255 #VALUE!. */
+/** CHAR: the character numbered `value` (truncated) in Windows-1252 for 1–255, else in JIS X 0208;
+ *  #VALUE! for a number neither table holds. */
 export function characterOfCode(value: number): string | SpreadsheetError {
   const code = Math.trunc(value);
-  if (!(code >= 1 && code <= MAX_CHAR_CODE)) return VALUE_ERROR;
-  return String.fromCodePoint(WINDOWS_1252_HIGH[code] ?? code);
+  if (code >= 1 && code <= MAX_CHAR_CODE) return String.fromCodePoint(WINDOWS_1252_HIGH[code] ?? code);
+  return jisTable().characterOfCode.get(code) ?? VALUE_ERROR;
 }
 
-/** CODE: the Windows-1252 number of the first character; 63 for one the table lacks, #VALUE! for "". */
+/** The Windows-1252 number of a code point, or undefined where the table lacks it. */
+function windows1252Code(point: number): number | undefined {
+  const mapped = CODE_OF_CODE_POINT.get(point);
+  if (mapped !== undefined) return mapped;
+  return point <= MAX_CHAR_CODE && WINDOWS_1252_HIGH[point] === undefined ? point : undefined;
+}
+
+/** CODE: the first character's Windows-1252 number, else its JIS X 0208 code; 63 for one neither
+ *  table holds, #VALUE! for "". */
 export function codeOfFirstCharacter(text: string): number | SpreadsheetError {
   const point = text.codePointAt(0);
   if (point === undefined) return VALUE_ERROR;
-  const mapped = CODE_OF_CODE_POINT.get(point);
-  if (mapped !== undefined) return mapped;
-  const isOwnCode = point <= MAX_CHAR_CODE && WINDOWS_1252_HIGH[point] === undefined;
-  return isOwnCode ? point : UNKNOWN_CHARACTER_CODE;
+  const jisCode = (): number => jisTable().codeOfCharacter.get(String.fromCodePoint(point)) ?? UNKNOWN_CHARACTER_CODE;
+  return windows1252Code(point) ?? jisCode();
 }
 
 /** UNICHAR: the character at a code point; 0 or past U+10FFFF is #VALUE!, and a surrogate (half of
