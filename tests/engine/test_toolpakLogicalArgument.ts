@@ -22,6 +22,8 @@ describe("refusesLogicalArgument", () => {
     assert.equal(refuses("ACCRINT", [true, 1, 2, 0.05, 1000, 2, 0, true]), true);
     assert.equal(refuses("WORKDAY.INTL", [45000, true, 1]), true);
     assert.equal(refuses("GCD", [4, 2, false]), true);
+    assert.equal(refuses("FACTDOUBLE", [true]), true);
+    assert.equal(refuses("SQRTPI", [false]), true);
   });
 
   it("answers an earlier error, accepts a logical place, a table, text, and leaves other functions alone", () => {
