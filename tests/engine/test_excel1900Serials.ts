@@ -20,12 +20,7 @@ const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/excel-1900-s
 const RECORDED_CASES: RecordedCase[] =
   typeof parsed === "object" && parsed !== null && "cases" in parsed && Array.isArray(parsed.cases) ? parsed.cases.filter(isRecordedCase) : [];
 
-const MD_RULE = 'DATEDIF "MD" counts from the start moved on by whole months; Excel subtracts the days of the month before the end, for every year';
-const NOT_YET: Record<string, string> = {
-  datedif_md_1900_jan31_mar1: MD_RULE,
-  datedif_md_1900_jan30_mar1: MD_RULE,
-  datedif_md_1900_jan31_mar2: MD_RULE,
-};
+const NOT_YET: Record<string, string> = {};
 const TOLERANCE = 1e-9;
 
 const matchesExcel = (recorded: RecordedCase): boolean => {

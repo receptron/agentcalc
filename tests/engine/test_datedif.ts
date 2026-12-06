@@ -1,20 +1,17 @@
 // DATEDIF's per-unit elapsed-time math. Each unit has its own boundary handling
 // — complete years/months back off when the day-of-month has not been reached,
-// MD is the day remainder after the complete months (always non-negative), YD
-// wraps into the end's year — and a wrong branch returns a plausible number
-// rather than an error.
-//
-// Inputs are Excel serials, so tests build them from a known date via a helper
-// rather than hardcoding the serial arithmetic (that is covered in
-// test_dateUtils.ts).
+// MD is Excel's day remainder (negative when the start's day outruns the month
+// before the end's), YD wraps into the end's year — and a wrong branch returns a
+// plausible number rather than an error. Every date counts as its whole day.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { computeDatedif } from "../../src/engine/datedif.ts";
-import { dateToSerial } from "../../src/engine/date-utils.ts";
+import { serialFromCivil } from "../../src/engine/serialCalendar.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { formulaValue } from "./formulaAnswers.ts";
 
-const serial = (year: number, month: number, day: number) => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+const serial = serialFromCivil;
 const diff = (start: [number, number, number], end: [number, number, number], unit: string) => computeDatedif(serial(...start), serial(...end), unit);
 
 describe("computeDatedif — Y (complete years)", () => {
@@ -64,22 +61,49 @@ describe("computeDatedif — MD (day-of-month diff, months ignored)", () => {
     assert.equal(diff([2023, 1, 15], [2023, 3, 10], "MD"), 23);
   });
 
-  // The day remainder is anchored on start-plus-complete-months, so it is never
-  // negative even when the start day outruns the month before `end`. Jan 30 →
-  // Mar 1 has one complete month (clamped to Feb 28/29), leaving one day — where
-  // the old borrow-the-previous-month math returned -1 (#2414).
-  it("stays non-negative when the start day outruns the preceding month", () => {
-    assert.equal(diff([2023, 1, 30], [2023, 3, 1], "MD"), 1, "Jan 30 + 1 month → Feb 28, then 1 day");
-    assert.equal(diff([2024, 1, 30], [2024, 3, 1], "MD"), 1, "leap year: Jan 30 + 1 month → Feb 29, then 1 day");
+  // Excel's own rule, which Microsoft's page warns about: the end's day minus the start's, plus the
+  // days of the month before the end's when that is negative (formulon's Mac 365 recordings).
+  it("goes negative when the start's day outruns the month before the end's, as Excel does", () => {
+    assert.equal(diff([2023, 1, 30], [2023, 3, 1], "MD"), -1, "1 - 30 + 28");
+    assert.equal(diff([2024, 1, 30], [2024, 3, 1], "MD"), 0, "1 - 30 + 29");
+    assert.equal(diff([1901, 1, 31], [1901, 3, 1], "MD"), -2);
+    assert.equal(diff([1900, 1, 31], [1900, 3, 1], "MD"), -1, "Excel's February 1900 has 29 days");
+    assert.equal(diff([2023, 12, 31], [2024, 1, 1], "MD"), 1, "the month before January is December");
   });
 
-  // The remainder counts whole days: a datetime serial's time-of-day must not
-  // change the result (an 18:00 fraction on `end` once rounded MD up to 2).
   it("ignores the time-of-day of a datetime serial", () => {
-    const start = serial(2023, 1, 30);
-    const end = serial(2023, 3, 1);
-    assert.equal(computeDatedif(start, end + 0.75, "MD"), 1, "end at 18:00 still yields 1");
-    assert.equal(computeDatedif(start + 0.75, end + 0.25, "MD"), 1, "start and end times both ignored");
+    const start = serial(2023, 1, 10);
+    const end = serial(2023, 3, 25);
+    assert.equal(computeDatedif(start, end + 0.75, "MD"), 15, "end at 18:00");
+    assert.equal(computeDatedif(start + 0.75, end + 0.25, "MD"), 15, "start and end times both ignored");
+  });
+});
+
+describe("computeDatedif — whole days, each date's time dropped", () => {
+  it("drops a time however near the next day", () => {
+    assert.equal(computeDatedif(0.9999999, 10, "D"), 10);
+    assert.equal(computeDatedif(serial(2025, 1, 1) + 0.9999999, serial(2025, 1, 3), "D"), 2);
+    assert.equal(computeDatedif(serial(2024, 1, 31) + 0.9999999, serial(2024, 2, 29), "M"), 0);
+  });
+
+  it("drops the times before ordering and counting", () => {
+    const [nine, ten] = [serial(2025, 1, 9), serial(2025, 1, 10)];
+    assert.equal(computeDatedif(ten + 20.5 / 24, ten + 16.5 / 24, "D"), 0, "later time on the same day");
+    assert.equal(computeDatedif(nine + 23 / 24, ten + 1 / 24, "D"), 1);
+    assert.equal(computeDatedif(ten + 20.5 / 24, ten + 16.5 / 24, "YD"), 0);
+  });
+
+  it("is #NUM! for a date outside Excel's dates", () => {
+    assert.equal(computeDatedif(-50, 50, "D"), NUM_ERROR);
+    assert.equal(computeDatedif(1, Number.NaN, "D"), NUM_ERROR);
+  });
+});
+
+describe("DATEDIF's unit", () => {
+  it("is the answer when it is an error, after the dates' errors", () => {
+    assert.equal(formulaValue("=DATEDIF(DATE(2020,3,15),DATE(2024,7,1),NA())"), formulaValue("=NA()"));
+    assert.equal(formulaValue("=DATEDIF(DATE(2024,1,1),DATE(2024,12,31),1/0)"), formulaValue("=1/0"));
+    assert.equal(formulaValue("=DATEDIF(1/0,1,NA())"), formulaValue("=1/0"));
   });
 });
 
