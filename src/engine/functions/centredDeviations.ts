@@ -1,6 +1,7 @@
 /**
- * Each value less its sample's mean, for statistics that weigh deviations unevenly (skewness,
- * kurtosis), where a mean off by its rounding biases every deviation the same way.
+ * Deviations from a sample's mean, and sums of their squares and products, for values far from 0
+ * against their spread: there the mean is rounded to a double, and a mean off by its rounding biases
+ * every deviation the same way (skewness, kurtosis) and adds to every sum (variance, regression).
  */
 
 import { sampleMean } from "./sampleMean";
@@ -13,3 +14,20 @@ export function deviationsFromMean(values: readonly number[]): number[] {
   const remainder = firstPass.reduce((sum, deviation) => sum + deviation, 0) / values.length;
   return firstPass.map((deviation) => deviation - remainder);
 }
+
+const sumOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
+
+/**
+ * Σ(a − ā)(b − b̄) from deviations `left` and `right` taken about means rounded to a double: their sum of
+ * products less (Σleft·Σright)/n, which is what the rounding of the means added (Chan, Golub and
+ * LeVeque's corrected two-pass). For data near 0 against its spread the correction is below the sum's
+ * last digit and the sum stays exactly as it was.
+ */
+export function correctedSumOfProducts(left: readonly number[], right: readonly number[]): number {
+  const products = left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
+  return left.length === 0 ? products : products - (sumOf(left) * sumOf(right)) / left.length;
+}
+
+/** Σ(d − d̄)² of deviations, by the same correction; never below 0, which the correction's own rounding
+ *  could otherwise reach for values that barely vary. */
+export const correctedSumOfSquares = (deviations: readonly number[]): number => Math.max(0, correctedSumOfProducts(deviations, deviations));
