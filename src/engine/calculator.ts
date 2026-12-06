@@ -32,6 +32,7 @@ import { withSheetSpansWritten } from "./threeDReferences";
 import { CALL_NAMES, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
+import { spillCandidateText, withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
 import { classifyThrownError, invalidRefError } from "./formulaError";
@@ -278,7 +279,7 @@ function openSheet(
   const spillCandidates: CellCoordinates[] = data.flatMap((dataRow, row) =>
     dataRow.flatMap((_, col) => {
       const formula = formulaAt(row, col);
-      return formula !== null && arrayOperands(withUppercaseReferences(formula.substring(1)), CALL_NAMES).length > 0 ? [{ row, col }] : [];
+      return formula !== null && arrayOperands(spillCandidateText(withUppercaseReferences(formula.substring(1))), CALL_NAMES).length > 0 ? [{ row, col }] : [];
     }),
   );
   // Each spilled cell, by its key, with the cell it spilled from.
@@ -298,6 +299,14 @@ function openSheet(
   // already spilled there keeps a table out.
   const isSpillTargetTaken = (row: number, col: number): boolean => !isEmptyCell(data[row]?.[col]) || spilledCells.has(`${row},${col}`);
 
+  // The tables that could not spill, by their cell's key: a spilled range reference to one is #REF!.
+  const unspilledTables = new Set<string>();
+  const unspilled = ({ row, col }: CellCoordinates): CellValue => {
+    unspilledTables.add(`${row},${col}`);
+    journal.note(() => unspilledTables.delete(`${row},${col}`));
+    return SPILL_ERROR;
+  };
+
   /** A candidate's answer placed in the grid: a table spills and its top-left cell is the anchor's
    *  value, or the anchor is #SPILL! when a cell it needs is taken. */
   const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean): CellValue => {
@@ -306,12 +315,12 @@ function openSheet(
     const width = value.reduce((widest, row) => Math.max(widest, row.length), 0);
     if (anchor.row + value.length > MAX_TABLE_ROWS || anchor.col + width > MAX_TABLE_COLUMNS) {
       reportError({ cell: anchor, formula: formulaText, error: "Spill range goes past the edge of the sheet", type: "unknown" });
-      return SPILL_ERROR;
+      return unspilled(anchor);
     }
     const targets = spillTargets(anchor, value);
     if (targets.some(({ row, col }) => isSpillTargetTaken(row, col))) {
       reportError({ cell: anchor, formula: formulaText, error: "Spill range is not blank", type: "unknown" });
-      return SPILL_ERROR;
+      return unspilled(anchor);
     }
     targets.forEach(({ row, col, value: cellValue }) => {
       writeCalculated(row, col, cellValue);
@@ -443,7 +452,7 @@ function openSheet(
     try {
       // drop the leading "="; the literals are read as Excel writes them
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(formulaText.substring(1))), sheetNames);
-      const value = evaluateValue(internalLiterals(boundWholeReferences(body, extentOf)));
+      const value = evaluateValue(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))));
       const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart);
       cells[col] = result;
       return result;
@@ -605,6 +614,16 @@ function openSheet(
     return isRecord(source) && typeof source["f"] === "string" ? source["f"] : null;
   };
 
+  /** The area the formula at a one-cell reference answered into, calculating it first (OpenSheet.answeredArea);
+   *  null for a value, a blank, or a reference that is not one cell. */
+  const spillAreaOf = (ref: string): ReadArea | null => {
+    const resolved = cellFormula(ref) === null ? null : resolveSheetData(ref);
+    const coord = resolved ? parseSingleCellRef(resolved.ref) : null;
+    if (!resolved || !coord) return null;
+    getCellValue(ref);
+    return resolved.sheet.answeredArea(coord.row, coord.col);
+  };
+
   const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange } = rangeReaders({
     resolveSheetData,
     sourceSheetOf,
@@ -632,6 +651,7 @@ function openSheet(
       cellFormat,
       sheetNames,
       boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
+      spillAreaOf,
     });
   const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
 
@@ -693,6 +713,7 @@ function openSheet(
     spillsPendingReaching,
     isSpilled: (row, col) => spilledCells.has(`${row},${col}`),
     extent: sheetExtent,
+    answeredArea: (row, col) => (unspilledTables.has(`${row},${col}`) ? null : (reach.get(workbookKey(row, col)) ?? null)),
     settleDeferredTables,
   };
   // Opened before anything is calculated, so a sheet that reads this one back finds it here.
