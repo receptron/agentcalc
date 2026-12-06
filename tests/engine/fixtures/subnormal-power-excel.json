@@ -1,0 +1,104 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/*/golden (Mac and Windows Excel 365). Every recorded case where an integer power or PRODUCT flushes a subnormal result to 0 (or a negative power's flushed magnitude makes it #DIV/0!) now matches, the engine answering otherwise before; a case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "pow_negative_integer_divides_and_flushes",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(2^-1023))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "pow_negative_underflowing_magnitude_div0",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(1E-200)^-2",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "pow_negative_square_has_no_exception",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(1E-160)^-2",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "caret_square_flushes",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(2^-530)^2*2^600*2^474",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "power_square_flushes",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=POWER(2^-530,2)*2^600*2^474",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "caret_square_by_value_flushes",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(2^-530)^(1+1)*2^600*2^474",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "integer_power_loop_flushes",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=(2^-354)^3*2^600*2^474",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "integer_power_below_dbl_min_flushed",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(0.5^1023))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "integer_power_loop_limit",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(EXP(-720/4294967294)^4294967294>0,1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "seriessum_uses_flushing_power",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(SERIESSUM(2^-530,2,0,{1})))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "product_args",
+      "file": "subnormal_flush.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(PRODUCT(1E-300,1E-10)))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    }
+  ]
+}

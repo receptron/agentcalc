@@ -76,13 +76,25 @@ function parseSigned(cursor: Cursor): number {
 }
 
 // Excel's error for a power with no real, finite answer, thrown as its code; a negative base's real
-// odd root is an answer.
+// odd root is an answer. An integer power below 2^32-1 in magnitude is a loop of multiplies that flush
+// a subnormal to 0, a negative one the reciprocal of the magnitude power, so a magnitude below the
+// smallest normal is #DIV/0!.
 function excelPower(base: number, exponent: number): number {
   if (base === 0 && exponent < 0) throw new Error("#DIV/0!");
   if (base === 0 && exponent === 0) throw new Error("#NUM!");
+  if (Number.isInteger(exponent) && Math.abs(exponent) < LOOP_EXPONENT_LIMIT) return loopedPower(base, exponent);
   const result = base < 0 && !Number.isInteger(exponent) ? (oddRootPower(base, exponent) ?? Number.NaN) : base ** exponent;
   if (!Number.isFinite(result)) throw new Error("#NUM!");
   return result;
+}
+
+const SMALLEST_NORMAL = 2 ** -1022;
+const LOOP_EXPONENT_LIMIT = 2 ** 32 - 1;
+function loopedPower(base: number, exponent: number): number {
+  if (exponent < 0 && Math.abs(base ** -exponent) < SMALLEST_NORMAL) throw new Error("#DIV/0!");
+  const result = base ** exponent;
+  if (!Number.isFinite(result)) throw new Error("#NUM!");
+  return Math.abs(result) < SMALLEST_NORMAL ? 0 : result;
 }
 
 function parsePower(cursor: Cursor): number {
