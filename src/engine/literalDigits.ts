@@ -1,6 +1,6 @@
 /**
- * A number written in a formula as Excel reads it: like number text (`decimalTextValue`), the first
- * 15 significant digits kept and the rest dropped. Pure.
+ * A number written in a formula or typed into a cell as Excel reads it: like number text
+ * (`decimalTextValue`), the first 15 significant digits kept and the rest dropped. Pure.
  */
 
 import { decimalTextValue } from "./decimalText";
@@ -25,6 +25,14 @@ export function literalAsRead(numberText: string): string {
   if (significantDigitCount(numberText) <= SIGNIFICANT_DIGITS) return numberText;
   const value = decimalTextValue(numberText);
   return value === null ? numberText : String(value);
+}
+
+const SIGN = /^[-+]?/;
+
+/** A number typed into a cell (`-1234567890123456`, `1.5E3`), read as a literal is: past 15 significant digits, cut to 15. */
+export function typedNumberValue(numberText: string): number {
+  const sign = SIGN.exec(numberText)?.[0] ?? "";
+  return Number(sign + literalAsRead(numberText.slice(sign.length)));
 }
 
 /** `tokens` with each number token past 15 significant digits read as Excel reads it; the same array when none is. */
