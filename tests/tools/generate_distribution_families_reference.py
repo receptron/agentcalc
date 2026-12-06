@@ -171,8 +171,9 @@ for a, b in [("0.5", "0.5"), ("1", "3"), ("2", "5"), ("8", "10"), ("30", "2")]:
         add(f"=BETA.INV({p},{a},{b})", bisect_unit(lambda x: beta_cdf(x, mpf(a), mpf(b)), mpf(p)))
 
 # p near 1, the quantile of the double the formula's text reads as: there 1 − p is ill-conditioned.
+# Each p is written in 15 significant digits, all a formula's literal keeps.
 for a, b in [("0.1", "10"), ("2", "5"), ("8", "10")]:
-    for p in [0.999999, 1 - 1e-12, 0.9999999999985646]:
+    for p in [0.999999, 1 - 1e-12, 0.999999999998564]:
         add(f"=BETA.INV({p!r},{a},{b})", bisect_unit(lambda x: -beta_cdf(1 - x, mpf(b), mpf(a)), -(1 - mpf(p))))
 
 for m, s in [("0", "1"), ("3.5", "1.2"), ("-1", "0.3")]:
