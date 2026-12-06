@@ -1,0 +1,23 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-en_US, mac-365-ja_JP and win-365-ja_JP/golden (Excel 365). Every recorded case that now matches because SORT puts a blank cell of the sorted range after every value, shown as 0. A case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "sort_raw_range_direct",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SORT(A1:A3)",
+      "cell": "Z1",
+      "setup": { "A1": 2, "A3": 1 },
+      "expect": [[1], [2], [0]]
+    },
+    {
+      "id": "sort_trimrange_direct",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SORT(TRIMRANGE(A1:A3))",
+      "cell": "Z1",
+      "setup": { "A1": 2, "A3": 1 },
+      "expect": [[1], [2], [0]]
+    }
+  ]
+}

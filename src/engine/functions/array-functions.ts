@@ -5,7 +5,7 @@
  * The rules live in array-functions-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { answersTable, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { CALC_ERROR, SPILL_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { TableShape } from "../arrayExpression";
 import { rangeShape, refusesRangeAnswer, transposedShape } from "../hugeTableAnswer";
@@ -37,9 +37,15 @@ import {
   constrainTo,
   transpose,
   uniqueTable,
+  type BlankRows,
   type ByArray,
 } from "./array-functions-math";
 import { snappedToWhole } from "../digitCount";
+import { rowsOfRange } from "../cellArray";
+import { isSoleRangeReference } from "../spillCandidate";
+import { blankCellsOf } from "./sortBlanks";
+import { referenceBounds, referenceText } from "../referenceArithmetic";
+import type { RangeBounds } from "../formulaRefs";
 
 const MAX_ARGS = 255;
 const ASCENDING = 1;
@@ -91,6 +97,26 @@ function hugeSortAnswer(shape: TableShape, { indexes, orders, byColumn }: SortKe
   return context.refusesTable?.(shape) === true ? SPILL_ERROR : null;
 }
 
+/** Which cells of a table argument are blank, row by row, when it is a range the table is read from;
+ *  none for any other argument. */
+function blankRowsArg(args: string[], context: FunctionContext, index: number): BlankRows {
+  const arg = args[index]?.trim() ?? "";
+  const readCells = context.getCriteriaRangeCells;
+  const bounds = isSoleRangeReference(arg) && !answersTable(arg) ? referenceBounds(arg) : null;
+  if (!readCells || !bounds || !context.getRangeValuesRaw) return [];
+  const rows = rowsOfRange(arg, (range) => blankCellsOf(readCells(range), (place) => isAnsweredPlace(bounds, place, context)));
+  return rows?.map((row) => row.map((cell) => cell === true)) ?? [];
+}
+
+/** Whether the cell at `place` (in reading order) of a range holds something: a value, a formula, or a
+ *  table's spill, on any sheet. */
+function isAnsweredPlace(bounds: RangeBounds, place: number, context: FunctionContext): boolean {
+  const width = Math.abs(bounds.endCol - bounds.startCol) + 1;
+  const [row, col] = [Math.min(bounds.startRow, bounds.endRow) + Math.floor(place / width), Math.min(bounds.startCol, bounds.endCol) + (place % width)];
+  const cell = referenceText({ sheetPrefix: bounds.sheetPrefix, startRow: row, endRow: row, startCol: col, endCol: col });
+  return (context.countFilledCells?.(cell) ?? 0) > 0;
+}
+
 /** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
 const sortHandler: FunctionHandler = (args, context) => {
   const huge = hugeSortedRange(requiredArg(context, args, 0), context);
@@ -98,7 +124,7 @@ const sortHandler: FunctionHandler = (args, context) => {
   const keys = sortKeysArg(args, context);
   if (isSpreadsheetErrorValue(keys)) return keys;
   const decided = huge === null ? null : hugeSortAnswer(huge, keys, context);
-  return decided ?? sortTable(table ?? tableArg(args, context, 0), keys.indexes, keys.orders, keys.byColumn);
+  return decided ?? sortTable(table ?? tableArg(args, context, 0), keys.indexes, keys.orders, keys.byColumn, blankRowsArg(args, context, 0));
 };
 
 /** SORTBY(array, by_array1, [order1], by_array2, [order2], …). */
@@ -108,7 +134,7 @@ const sortByHandler: FunctionHandler = (args, context) => {
   const keys = pairStarts.map((start): Read<ByArray> => {
     const key = tableArg(args, context, start);
     const order = optionalNumberArg(args, context, start + 1, ASCENDING);
-    return typeof order === "number" ? { table: key, order } : order;
+    return typeof order === "number" ? { table: key, order, blankRows: blankRowsArg(args, context, start) } : order;
   });
   const read = allRead(keys);
   return Array.isArray(read) ? sortTableBy(table, read) : read;
@@ -202,7 +228,7 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
     handler: sortHandler,
     minArgs: 1,
     maxArgs: 4,
-    description: "Sorts a range by one of its columns (or rows), ascending (1) or descending (-1); spills",
+    description: "Sorts a range by one of its columns (or rows), ascending (1) or descending (-1), a blank cell last; spills",
     examples: ["SORT(A2:C20)", "SORT(A2:C20, 3, -1)"],
     category: LOOKUP,
     asksSpillRoom: true,
@@ -212,7 +238,7 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
     handler: sortByHandler,
     minArgs: 2,
     maxArgs: MAX_ARGS,
-    description: "Sorts a range by other ranges of the same height, each ascending (1) or descending (-1); spills",
+    description: "Sorts a range by other ranges of the same height, each ascending (1) or descending (-1), a blank key cell last; spills",
     examples: ["SORTBY(A2:B20, C2:C20, -1)"],
     category: LOOKUP,
   },

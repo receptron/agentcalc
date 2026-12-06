@@ -9,6 +9,7 @@ import { compareCellValues } from "../textComparison";
 import { collationIdentity } from "../textCollation";
 import type { CellArray, CellValue } from "../types";
 import { fitsInSheet } from "../cellArray";
+import { blankOrder, transposedFlags } from "./sortBlanks";
 
 type TableResult = CellArray | SpreadsheetError;
 
@@ -36,38 +37,58 @@ export function sortKeysError(width: number, indexes: number[], orders: number[]
   return columns.some((column) => column < 1 || column > width) ? VALUE_ERROR : null;
 }
 
-/** One sort key: the cell each row is ordered by, and the direction. */
+/** One sort key: the cell each row is ordered by, whether that cell is blank, and the direction. */
 interface SortKey {
   values: CellValue[];
+  blanks: readonly boolean[];
   order: number;
 }
 
 const isOrder = (order: number): boolean => order === ASCENDING || order === DESCENDING;
 
+/** How one key orders two rows: a blank cell last, then by value. */
+const keyOrder = ({ values, blanks, order }: SortKey, left: number, right: number): number =>
+  blankOrder(blanks[left] === true, blanks[right] === true) || compareForSort(values[left] ?? "", values[right] ?? "", order);
+
 /** The rows reordered by the keys in turn, ties kept in their original order (the sort is stable). */
 function sortedByKeys(rows: CellArray, keys: SortKey[]): CellArray {
   const positions = rows.map((_, index) => index);
-  const byKeys = (left: number, right: number): number =>
-    keys.reduce((decided, { values, order }) => decided || compareForSort(values[left] ?? "", values[right] ?? "", order), 0);
+  const byKeys = (left: number, right: number): number => keys.reduce((decided, key) => decided || keyOrder(key, left, right), 0);
   return positions.toSorted(byKeys).map((index) => rows[index] ?? []);
 }
 
-/** SORT: by each of the `indexes`-th columns (1-based) in turn, or rows when `byColumn`. One order
- *  serves every key; otherwise there is one order a key. Anything out of range is #VALUE!. */
-export function sortTable(table: CellArray, indexes: number[], orders: number[], byColumn: boolean): TableResult {
+/** Which cells of a table are blank, row by row; a table read from no range has none. */
+export type BlankRows = readonly (readonly boolean[])[];
+
+/** SORT: by each of the `indexes`-th columns (1-based) in turn, or rows when `byColumn`, a blank cell
+ *  last. One order serves every key; otherwise there is one order a key. Anything out of range is #VALUE!. */
+export function sortTable(table: CellArray, indexes: number[], orders: number[], byColumn: boolean, blankRows: BlankRows = []): TableResult {
   const rows = byColumn ? transpose(table) : table;
+  const blanks = byColumn ? transposedFlags(blankRows) : blankRows;
   const columns = indexes.map(Math.trunc);
   const pairedOrders = orders.length === 1 ? columns.map(() => orders[0] ?? ASCENDING) : orders;
   if (sortKeysError(widthOf(rows), indexes, orders) !== null) return VALUE_ERROR;
-  const keys = columns.map((column, key) => ({ values: rows.map((row) => row[column - 1] ?? ""), order: pairedOrders[key] ?? ASCENDING }));
+  const keys = columns.map((column, key) => ({
+    values: rows.map((row) => row[column - 1] ?? ""),
+    blanks: rows.map((_, row) => blanks[row]?.[column - 1] === true),
+    order: pairedOrders[key] ?? ASCENDING,
+  }));
   const sorted = sortedByKeys(rows, keys);
   return byColumn ? transpose(sorted) : sorted;
 }
 
-/** A SORTBY key as written: a column of one value per row, or a row of one per column. */
+/** A SORTBY key as written: a column of one value per row, or a row of one per column, with which of
+ *  its cells are blank. */
 export interface ByArray {
   table: CellArray;
   order: number;
+  blankRows?: BlankRows;
+}
+
+/** A SORTBY key's cells and their blankness, down its column when `tall`, else along its row. */
+function byArrayKey({ table: key, order, blankRows = [] }: ByArray, tall: boolean): SortKey {
+  if (!tall) return { values: key[0] ?? [], blanks: (key[0] ?? []).map((_, col) => blankRows[0]?.[col] === true), order };
+  return { values: key.map((row) => row[0] ?? ""), blanks: key.map((_, row) => blankRows[row]?.[0] === true), order };
 }
 
 /** SORTBY: by each key in turn. All keys are columns as tall as the table (its rows are sorted) or
@@ -77,7 +98,7 @@ export function sortTableBy(table: CellArray, byArrays: ByArray[]): TableResult 
   const tall = byArrays.every(({ table: key }) => widthOf(key) === 1 && key.length === table.length);
   const wide = byArrays.every(({ table: key }) => key.length === 1 && widthOf(key) === widthOf(table));
   if (!tall && !wide) return VALUE_ERROR;
-  const keys = byArrays.map(({ table: key, order }) => ({ values: tall ? key.map((row) => row[0] ?? "") : (key[0] ?? []), order }));
+  const keys = byArrays.map((byArray) => byArrayKey(byArray, tall));
   return tall ? sortedByKeys(table, keys) : transpose(sortedByKeys(transpose(table), keys));
 }
 

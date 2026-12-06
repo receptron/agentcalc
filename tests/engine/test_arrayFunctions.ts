@@ -22,8 +22,8 @@ const NAMES = ["b", "A", "c", "a", "", 3, true];
 const NUMBERS = [2, 1, 3, 1, 5, 4, 0];
 
 describe("SORT and SORTBY", () => {
-  it("orders numbers, then text without regard to case, then logical values, a blank as 0", () => {
-    assert.deepEqual(spilled("=SORT(A1:A7)", [NAMES]), [[0], [3], ["A"], ["a"], ["b"], ["c"], [true]]);
+  it("orders numbers, then text without regard to case, then logical values, a blank last shown as 0", () => {
+    assert.deepEqual(spilled("=SORT(A1:A7)", [NAMES]), [[3], ["A"], ["a"], ["b"], ["c"], [true], [0]]);
   });
 
   it("sorts by the column asked for, descending with -1, ties kept in order", () => {
