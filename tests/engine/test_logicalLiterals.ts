@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "../../src/engine/logicalLiterals.ts";
+import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "../../src/engine/logicalLiterals.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import type { SpreadsheetCell } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -46,6 +46,42 @@ function valuesOf(cells: SpreadsheetCell[], formulas: string[]): unknown[] {
   return formulas.map((_, index) => cellAt(grid, index + 1, 0));
 }
 
+describe("booleanOperandsAsNumbers", () => {
+  it("writes a boolean beside an arithmetic operator, a sign included, as its number", () => {
+    assert.equal(booleanOperandsAsNumbers('false/false<>"x"'), '(0)/(0)<>"x"');
+    assert.equal(booleanOperandsAsNumbers("true+true>true"), "(1)+(1)>true");
+    assert.equal(booleanOperandsAsNumbers("0/-false&3"), "0/-(0)&3");
+    assert.equal(booleanOperandsAsNumbers("1=-true"), "1=-(1)");
+    assert.equal(booleanOperandsAsNumbers("( true )^2"), "( (1) )^2");
+    assert.equal(booleanOperandsAsNumbers('"a"&(false)*2'), '"a"&((0))*2');
+  });
+
+  it("leaves a boolean beside & or a comparison, alone, in quotes, or part of a longer name", () => {
+    [
+      "true",
+      "(false)",
+      "true&1",
+      'true<>"x"',
+      "1=true",
+      '"true"+1',
+      '"a+true"',
+      "truex+1",
+      "1+xtrue",
+      "true(1)+1",
+      "S.true+1",
+      "$true+1",
+      "1+((true)=1)",
+    ].forEach((expr) => assert.equal(booleanOperandsAsNumbers(expr), expr, expr));
+  });
+
+  it("handles empty, quote-only and unclosed input", () => {
+    assert.equal(booleanOperandsAsNumbers(""), "");
+    assert.equal(booleanOperandsAsNumbers('""'), '""');
+    assert.equal(booleanOperandsAsNumbers('"+true'), '"+true');
+    assert.equal(booleanOperandsAsNumbers(String.raw`"\"+true"+false`), String.raw`"\"+true"+(0)`);
+  });
+});
+
 describe("TRUE and FALSE in a formula", () => {
   it("answers the formulas of #91 as Excel does", () => {
     assert.deepEqual(valuesOf([], ["=FALSE&2", '=TRUE&"a"', "=TRUE+1", "=true&2"]), ["FALSE2", "TRUEa", 2, "TRUE2"]);
@@ -58,6 +94,11 @@ describe("TRUE and FALSE in a formula", () => {
 
   it("reads TRUE as 1 in arithmetic and keeps it logical alone or in brackets", () => {
     assert.deepEqual(valuesOf([], ["=TRUE*2", "=-TRUE", "=1+TRUE*2", "=TRUE+TRUE", "=(FALSE)", "=FALSE/1", "=TRUE/FALSE"]), [2, -1, 3, 2, false, 0, "#DIV/0!"]);
+  });
+
+  it("reads TRUE as 1 in arithmetic beside a comparison or a join, written or in a cell", () => {
+    const formulas = ['=FALSE/FALSE<>"x"', '=FALSE+1<>"x"', "=TRUE+TRUE>TRUE", "=1/FALSE=1", "=FALSE/FALSE<>1", "=0/-FALSE&3", "=A1+A1>A1", '=A1/B1<>"x"'];
+    assert.deepEqual(valuesOf([{ v: true }, { v: false }], formulas), ["#DIV/0!", true, false, "#DIV/0!", "#DIV/0!", "#DIV/0!", false, "#DIV/0!"]);
   });
 
   it("writes a logical value as TRUE or FALSE in text", () => {

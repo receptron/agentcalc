@@ -55,7 +55,7 @@ import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
-import { booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
+import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import {
   endOfStringLiteral,
@@ -671,11 +671,11 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const [firstErroredRef] = erroredRefs;
   if (firstErroredRef) throw failureAt(expressionWithRefs, firstErroredRef.start, propagatedError(firstErroredRef.code), context);
 
-  // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!.
+  // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!. TRUE / FALSE there are 1 / 0.
   const readNumber = (text: string): number | null => numberFromText(text, dayFirst(context));
   const numericText = textOperandsAsNumbers(expr, readNumber);
   if (isSpreadsheetErrorValue(numericText)) throw failureAt(expr, nonNumericTextAt(expr, readNumber), propagatedError(numericText.code), context);
-  expr = numericText;
+  expr = booleanOperandsAsNumbers(numericText);
 
   // Replace ^ with ** for exponentiation
   expr = caretToPow(expr);
