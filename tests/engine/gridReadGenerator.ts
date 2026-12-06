@@ -1,5 +1,5 @@
 // Generated workbooks whose formulas read ranges through the table readers — the database functions,
-// TRANSPOSE, SORT, the matrix functions, AND / OR / XOR — over ranges that sometimes stay inside the
+// TRANSPOSE, SORT, the matrix functions, AND / OR / XOR, SUMPRODUCT and the pairing sums — over ranges that sometimes stay inside the
 // sheet's data and sometimes reach past it, where the range is read sparsely. `paddedWorkbook` writes
 // the same sheets out with blank cells far enough that every range lies inside them, which takes the
 // dense read: the two must answer alike.
@@ -58,6 +58,35 @@ function labelledRange(random: Random): string {
   return `${prefix}A1:${columnLetter(between(random, 0, MAX_RANGE_COLUMN - 1))}${between(random, 2, MAX_RANGE_ROW)}`;
 }
 
+/** A range of `text`'s shape (or turned, for an array paired by size alone) with another top-left corner. */
+function sameShapeRange(random: Random, text: string, turned = false): string {
+  const [first = "A1", last = "A1"] = text.replace(/^Sheet2!/, "").split(":");
+  const corner = (cell: string): [number, number] => [Number(cell.slice(1)), cell.codePointAt(0) ?? A_CODE];
+  const [[top, left], [bottom, right]] = [corner(first), corner(last)];
+  const [height, width] = [Math.abs(bottom - top), Math.abs(right - left)];
+  const [rows, columns] = turned ? [width, height] : [height, width];
+  // Kept inside the padded sheet, so the padded read is dense.
+  const [newTop, newLeft] = [between(random, 1, Math.max(1, MAX_RANGE_ROW - rows)), between(random, 0, Math.max(0, MAX_RANGE_COLUMN - 1 - columns))];
+  return `${pick(random, SHEET_PREFIXES)}${columnLetter(newLeft)}${newTop}:${columnLetter(newLeft + columns)}${newTop + rows}`;
+}
+
+const PAIR_NAMES = ["SUMX2MY2", "SUMX2PY2", "SUMXMY2"];
+
+function productCall(random: Random): string {
+  const first = range(random);
+  const shapes = [
+    () => `=SUMPRODUCT(${first},${sameShapeRange(random, first)})`,
+    () => `=SUMPRODUCT(${first})`,
+    () => `=SUMPRODUCT(${first},${sameShapeRange(random, first)},${sameShapeRange(random, first)})`,
+    () => `=SUMPRODUCT(${first},${range(random)})`,
+    () => `=SUMPRODUCT(${first},${pick(random, [first, sameShapeRange(random, first)])}*2)`,
+    () => `=SUMPRODUCT(${first},${pick(random, ["SEQUENCE(2,2)", "{1,2;3,4}", "5"])})`,
+    () => `=${pick(random, PAIR_NAMES)}(${first},${sameShapeRange(random, first, random() < 0.3)})`,
+    () => `=${pick(random, PAIR_NAMES)}(${first},${pick(random, [range(random), "{1,2,3}", "SEQUENCE(2,2)"])})`,
+  ];
+  return pick(random, shapes)();
+}
+
 const tableRange = (random: Random): string => (random() < LABELLED_SHARE ? labelledRange(random) : range(random));
 
 function databaseCall(random: Random): string {
@@ -109,7 +138,7 @@ export function gridReadWorkbook(random: Random, shape: WorkbookShape = PLAIN_SH
     const row = between(random, 0, MAX_RANGE_ROW + 1);
     // A turned table near the right edge may not fit.
     if (random() < EDGE_SHARE) return place(first, row, NEAR_EDGE_COLUMN, { v: `=TRANSPOSE(${range(random)})` });
-    const formula = random() < shape.databaseShare ? databaseCall(random) : tableCall(random);
+    const formula = random() < shape.databaseShare ? databaseCall(random) : pick(random, [tableCall, productCall])(random);
     place(first, row, between(random, 0, MAX_RANGE_COLUMN + 2), { v: formula });
   });
   return sheets;
@@ -132,7 +161,11 @@ export function formulaPlaces(sheets: GeneratedSheet[]): [number, number][] {
   const data = sheets[0]?.data ?? [];
   return data.flatMap((cells, row) =>
     cells.flatMap((cell, col): [number, number][] =>
-      typeof cell === "object" && cell !== null && /^=(D[A-Z]+|TRANSPOSE|SORT|SUM|MMULT|MINVERSE|MDETERM|AND|OR|XOR)\(/.test(cell.v) ? [[row, col]] : [],
+      typeof cell === "object" &&
+      cell !== null &&
+      /^=(D[A-Z]+|TRANSPOSE|SORT|SUM|SUMPRODUCT|SUMX2MY2|SUMX2PY2|SUMXMY2|MMULT|MINVERSE|MDETERM|AND|OR|XOR)\(/.test(cell.v)
+        ? [[row, col]]
+        : [],
     ),
   );
 }

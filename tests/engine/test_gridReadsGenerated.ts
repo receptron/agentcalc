@@ -1,7 +1,8 @@
-// A range reaching past the sheet is read sparsely by the database functions, the matrix functions and
-// AND / OR / XOR; the same sheets written out with blank cells far enough that every range lies inside
-// them are read whole. Over generated workbooks, every formula must answer alike both ways, and every
-// workbook must finish, a database function whose computed criteria calculate its own formula included.
+// A range reaching past the sheet is read sparsely by the database functions, the matrix functions,
+// AND / OR / XOR, SUMPRODUCT and the pairing sums; the same sheets written out with blank cells far
+// enough that every range lies inside them are read whole. Over generated workbooks, every formula must
+// answer alike both ways, and every workbook must finish, a database function whose computed criteria
+// calculate its own formula included.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
