@@ -1,0 +1,116 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365; the same answers are recorded for every other locale target and Windows ja_JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every recorded case where SUM, AVERAGEA, SUBTOTAL or AGGREGATE answers 0 because its final addition cancels, the engine answering the residue before.",
+  "cases": [
+    {
+      "id": "s_big",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=SUM(1E15,0.3,-1E15)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "B1": "=0.5-0.4-0.1"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "sum_final_step_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=SUM(1.3,1E16,-1E16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "sum_array_final_step_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=SUM({1.3,1E16,-1E16})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "sum_7ulp_of_partial",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=SUM(2^53,7*2,-(2^53))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "sum_range_trailing_blank_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=SUM(A1:A4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.3,
+        "A2": 1e16,
+        "A3": -1e16,
+        "A4": ""
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "sum_range_trailing_text_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=SUM(A1:A4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.3,
+        "A2": 1e16,
+        "A3": -1e16,
+        "A4": "x"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "sum_range_blank_second_arg_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=SUM(A1:A3,B1:B3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.3,
+        "A2": 1e16,
+        "A3": -1e16
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "subtotal_final_step_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=SUBTOTAL(9,A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.3,
+        "A2": 1e16,
+        "A3": -1e16
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "aggregate_final_step_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=AGGREGATE(9,6,A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.3,
+        "A2": 1e16,
+        "A3": -1e16
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "averagea_final_step_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=AVERAGEA(A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.3,
+        "A2": 1e16,
+        "A3": -1e16
+      },
+      "expect": 0.0
+    }
+  ]
+}

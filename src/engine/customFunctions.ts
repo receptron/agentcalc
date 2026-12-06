@@ -31,6 +31,7 @@ import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError 
 import type { CellValue, FormulaValue } from "./types";
 import { fitsInSheet, normalizedValue } from "./cellArray";
 import { afterSteps } from "./stepBudget";
+import { isBlankElement } from "./blankElement";
 
 /** Loading a function may run this many QuickJS interrupt checks (a fixed count of instructions
  *  each). A body that only defines its function needs none; one that closes its function early and
@@ -303,6 +304,7 @@ type ArgumentValue = JsonCell | JsonCell[][] | SpreadsheetError;
 /** A cell value as the function sees it: a blank is null, an error stops the call. */
 const toJsonCell = (value: CellValue): JsonCell | SpreadsheetError => {
   if (isSpreadsheetErrorValue(value)) return value;
+  if (isBlankElement(value)) return 0;
   return value === "" ? null : value;
 };
 

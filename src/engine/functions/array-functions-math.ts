@@ -46,9 +46,11 @@ interface SortKey {
 
 const isOrder = (order: number): boolean => order === ASCENDING || order === DESCENDING;
 
-/** How one key orders two rows: a blank cell last, then by value. */
-const keyOrder = ({ values, blanks, order }: SortKey, left: number, right: number): number =>
-  blankOrder(blanks[left] === true, blanks[right] === true) || compareForSort(values[left] ?? "", values[right] ?? "", order);
+/** How one key orders two rows: a blank cell last, two blank ones alike, then by value. */
+function keyOrder({ values, blanks, order }: SortKey, left: number, right: number): number {
+  const [leftBlank, rightBlank] = [blanks[left] === true, blanks[right] === true];
+  return leftBlank || rightBlank ? blankOrder(leftBlank, rightBlank) : compareForSort(values[left] ?? "", values[right] ?? "", order);
+}
 
 /** The rows reordered by the keys in turn, ties kept in their original order (the sort is stable). */
 function sortedByKeys(rows: CellArray, keys: SortKey[]): CellArray {

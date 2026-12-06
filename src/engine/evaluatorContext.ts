@@ -25,6 +25,12 @@ export interface EvaluatorContext {
   evaluateFormula: (formula: string) => CellValue;
   /** A formula's value, a table included; see FunctionContext. */
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
+  /** A formula's value with an array's blank elements kept; see FunctionContext. */
+  evaluateKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
+  /** The table a call answers, its blank elements kept; see FunctionContext. */
+  getCalledTableKeepingBlanks?: ((call: string) => CellValue[][]) | undefined;
+  /** A range's or a call's numbers, a call's blank elements left out; see FunctionContext. */
+  getRangeNumbersKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
   /** A formula's value with a one-cell array kept as one; see FunctionContext. */
   evaluateTable?: ((formula: string) => FormulaValue) | undefined;
   /** Only for the whole formula `evaluateTable` reads: a one-cell answer that is an array in Excel

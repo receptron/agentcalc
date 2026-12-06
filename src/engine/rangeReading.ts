@@ -116,6 +116,8 @@ export interface RangeReadingSources {
   /** The rows of the sheet a reference names, as written. */
   sourceSheetOf: (ref: string) => SpreadsheetCell[][] | undefined;
   evaluateValue: (formula: string) => FormulaValue;
+  /** A formula's value with its blank elements kept (blankElement.ts). */
+  evaluateKeepingBlanks: (formula: string) => FormulaValue;
   /** Whether each cell read is noted for finding loops, which a kept read would skip. */
   readsAreTraced: () => boolean;
   /** The calculation's count of undone probes (`ProbeJournal.undoneProbes`). */
@@ -123,7 +125,7 @@ export interface RangeReadingSources {
 }
 
 /** The range reads a formula's context offers, over the sheet `sources` describes. */
-export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, readsAreTraced, undoneProbes }: RangeReadingSources) {
+export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, evaluateKeepingBlanks, readsAreTraced, undoneProbes }: RangeReadingSources) {
   // The cells of a table a call answers where a range is read (`SUM(SORT(A1:A9))`), kept as a
   // range's would be: the numeric read keeps only numbers.
   const calledRangeValues = (call: string, rangeOptions: RangeReadOptions): CellValue[] => {
@@ -169,6 +171,16 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
 
   // Helper to get numeric-only range values (legacy behavior)
   const getRangeValues = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: true });
+
+  // The numeric read, a call's blank elements left out rather than read as 0 (COUNT).
+  const getRangeNumbersKeepingBlanks = (range: string): CellValue[] =>
+    answersTable(range) ? cellsOf(evaluateKeepingBlanks(range)).filter((value) => value !== "" && isRangeNumber(value)) : getRangeValues(range);
+
+  // The table a call answers, one value as a 1×1 table, its blank elements kept.
+  const getCalledTableKeepingBlanks = (call: string): CellValue[][] => {
+    const value = evaluateKeepingBlanks(call);
+    return isCellArray(value) ? value : [[value]];
+  };
 
   // Helper to get raw range values including text
   const getRangeValuesRaw = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false });
@@ -311,6 +323,8 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
 
   return {
     getRangeValues,
+    getRangeNumbersKeepingBlanks,
+    getCalledTableKeepingBlanks,
     getRangeValuesRaw,
     getRangeValuesKeepingBlanks,
     getCriteriaRangeCells,

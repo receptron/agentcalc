@@ -248,7 +248,7 @@ describe("VALUE's written dates and mixed fractions", () => {
 
   it("refuses long-year slash dates both Excel readings refuse", () => {
     ["13/2/2026", "31/12/2023", "1/2/0026"].forEach((text) => assert.equal(valueOfText(text, US), null, text));
-    assert.equal(valueOfText("1/2/2026", US), day(2026, 1, 2));
+    assert.equal(valueOfText("1/2/2026", US), null, "month/day/year, as Mac ja-JP Excel refuses it");
     assert.equal(valueOfText("13/2/2026", { preferDDMMYYYY: true, currentYear: YEAR }), day(2026, 2, 13));
   });
 

@@ -74,27 +74,27 @@ describe("VLOOKUP column bounds", () => {
   });
 });
 
-// Excel treats an out-of-range index as an argument error, evaluated before the
-// key is searched for. Validating it after the match let a missing key mask it as
-// #N/A, so a typo'd index looked like "value not in the table" (Codex review).
-describe("an out-of-range index outranks a missing key", () => {
-  it("is #REF! for VLOOKUP with a missing key and an index past the table", () => {
-    assert.equal(table('=VLOOKUP("zz",A1:B2,9,FALSE)'), "#REF!");
+// Excel searches before it reads the index: a missing key is #N/A whatever the index holds. Recorded
+// for an index past a one-cell table (`VLOOKUP(2,A2,2,FALSE)` is #N/A) and an error index
+// (`HLOOKUP(2,B1:D3,A1,FALSE)` with A1 #VALUE! is #N/A); an index outside a wider table follows.
+describe("a missing key outranks the index", () => {
+  it("is #N/A for VLOOKUP with a missing key and an index past the table", () => {
+    assert.equal(table('=VLOOKUP("zz",A1:B2,9,FALSE)'), "#N/A");
   });
 
-  it("is #VALUE! for VLOOKUP with a missing key and a zero or negative index", () => {
-    assert.equal(table('=VLOOKUP("zz",A1:B2,0,FALSE)'), "#VALUE!");
-    assert.equal(table('=VLOOKUP("zz",A1:B2,-1,FALSE)'), "#VALUE!");
+  it("is #N/A for VLOOKUP with a missing key and a zero or negative index", () => {
+    assert.equal(table('=VLOOKUP("zz",A1:B2,0,FALSE)'), "#N/A");
+    assert.equal(table('=VLOOKUP("zz",A1:B2,-1,FALSE)'), "#N/A");
   });
 
-  it("is #REF! for HLOOKUP with a missing key and an index past the table", () => {
-    assert.equal(table('=HLOOKUP("zz",A1:B2,9,FALSE)'), "#REF!");
+  it("is #N/A for HLOOKUP with a missing key and an index past the table", () => {
+    assert.equal(table('=HLOOKUP("zz",A1:B2,9,FALSE)'), "#N/A");
   });
 
   // The approximate path reaches #N/A by a different route (no candidate <= the
   // key) rather than by an absent exact match, so it needs its own case.
-  it("is #REF! on the approximate path when the key is below every candidate", () => {
-    assert.equal(table("=VLOOKUP(0,A1:B2,9,TRUE)"), "#REF!");
+  it("is #N/A on the approximate path when the key is below every candidate", () => {
+    assert.equal(table("=VLOOKUP(0,A1:B2,9,TRUE)"), "#N/A");
   });
 });
 
@@ -116,8 +116,8 @@ describe("single-line tables still reject index 0", () => {
     assert.equal(oneColumn('=VLOOKUP("b",A1:A2,1,FALSE)'), "b");
   });
 
-  it("is #VALUE! when the key is missing too, not #N/A", () => {
-    assert.equal(oneColumn('=VLOOKUP("zz",A1:A2,0,FALSE)'), "#VALUE!");
+  it("is #N/A when the key is missing too: the search comes first", () => {
+    assert.equal(oneColumn('=VLOOKUP("zz",A1:A2,0,FALSE)'), "#N/A");
   });
 
   it("still reports #N/A for a missing key with a valid index", () => {

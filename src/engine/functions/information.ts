@@ -5,13 +5,14 @@
 
 import { classifyThrownError } from "../formulaError";
 import { isCellArray } from "../cellArray";
+import { isBlankElement } from "../blankElement";
 import { parseArrayConstant } from "../arrayExpression";
 import { functionRegistry, isFunctionValueName, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isFunctionValueText } from "../functionValues";
 import { dayFirst } from "../numericCoercion";
 import { isOmittedText } from "../lambdaParameters";
 import { NA_ERROR, spreadsheetError } from "../spreadsheet-errors";
-import type { FormulaValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 import {
   asNumberOrZero,
   asTextOrEmpty,
@@ -50,7 +51,12 @@ interface ArgumentReading {
   oneCellIsTable: boolean;
 }
 
-const valueReading = (context: FunctionContext): ArgumentReading => ({ read: context.evaluateValue ?? context.evaluateFormula, oneCellIsTable: false });
+/** An array's blank element is read as a blank cell is (`ISBLANK(INDEX(SORT(A1:A3),3,1))` with A2 blank is
+ *  TRUE, as Excel records; ISNUMBER of it FALSE). */
+const valueReading = (context: FunctionContext): ArgumentReading => ({
+  read: context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula,
+  oneCellIsTable: false,
+});
 
 /** The one argument, read without letting an error in it become the answer. */
 function inspectedArg(args: string[], context: FunctionContext, { read, oneCellIsTable }: ArgumentReading = valueReading(context)): InspectedValue {
@@ -59,10 +65,13 @@ function inspectedArg(args: string[], context: FunctionContext, { read, oneCellI
   if (isOmittedText(arg) || context.isBlankReference?.(arg) === true) return { kind: "blank" };
   if (isFunctionValueText(arg, isFunctionValueName)) return { kind: "function" };
   const value = caughtReading(arg, read);
-  if (!isCellArray(value)) return { kind: "value", value };
+  if (!isCellArray(value)) return inspectedCell(value);
   const [only] = value.length === 1 && value[0]?.length === 1 && !oneCellIsTable ? value[0] : [];
-  return only === undefined ? { kind: "table" } : { kind: "value", value: only };
+  return only === undefined ? { kind: "table" } : inspectedCell(only);
 }
+
+/** One value as inspected: an array's blank element, which these functions' read keeps, is blank. */
+const inspectedCell = (value: CellValue): InspectedValue => (isBlankElement(value) ? { kind: "blank" } : { kind: "value", value });
 
 /** TYPE: an array is 64 even with one element (`TYPE({1})`, `TYPE(SEQUENCE(1))`), so the argument
  *  is read with a one-cell array kept whole. */

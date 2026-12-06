@@ -1,0 +1,194 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365 ja-JP; win-365-ja_JP records the same answers for every case here). Every recorded case where CODE or CHAR numbers a character by JIS X 0208 now matches, the engine answering otherwise before.",
+  "cases": [
+    {
+      "id": "char_dbcs_hira_a",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CHAR(9250)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "あ"
+    },
+    {
+      "id": "char_dbcs_kanji_ichi",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CHAR(CODE(\"一\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "一"
+    },
+    {
+      "id": "char_dbcs_kata_a",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CHAR(9507)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ィ"
+    },
+    {
+      "id": "code_chinese_only",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"鎬\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 28462
+    },
+    {
+      "id": "code_first_char_only",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"あいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9250
+    },
+    {
+      "id": "code_fullwidth_A",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"Ａ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9025
+    },
+    {
+      "id": "code_fullwidth_space",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"　\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 8481
+    },
+    {
+      "id": "code_fullwidth_zero",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"０\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9008
+    },
+    {
+      "id": "code_hira_a",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"あ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9250
+    },
+    {
+      "id": "code_hira_n",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"ん\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9331
+    },
+    {
+      "id": "code_jp_comma",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"、\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 8482
+    },
+    {
+      "id": "code_jp_open_kakko",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"「\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 8534
+    },
+    {
+      "id": "code_jp_period",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"。\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 8483
+    },
+    {
+      "id": "code_jp_yen_fullwidth",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"￥\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 8559
+    },
+    {
+      "id": "code_kanji_ichi",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"一\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 12396
+    },
+    {
+      "id": "code_kanji_kanji",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"漢\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 13377
+    },
+    {
+      "id": "code_kata_a",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"ア\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9506
+    },
+    {
+      "id": "code_kata_vu",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"ヴ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9588
+    },
+    {
+      "id": "round_trip_char_code_hira",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CHAR(CODE(\"あ\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "あ"
+    },
+    {
+      "id": "round_trip_char_code_kata",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CHAR(CODE(\"ア\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ア"
+    },
+    {
+      "id": "code_hiragana_first",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"あいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9250
+    }
+  ]
+}

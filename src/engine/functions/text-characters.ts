@@ -141,8 +141,8 @@ const definition = (name: string, handler: FunctionHandler, arity: [number, numb
 });
 
 [
-  definition("CHAR", ofNumber(characterOfCode), [1, 1], "Returns the character with a code from 1 to 255 (Windows-1252)", "CHAR(65)"),
-  definition("CODE", ofText(codeOfFirstCharacter), [1, 1], "Returns the code (Windows-1252) of the first character", 'CODE("A")'),
+  definition("CHAR", ofNumber(characterOfCode), [1, 1], "Returns the character with a code: 1 to 255 by Windows-1252, then JIS X 0208", "CHAR(65)"),
+  definition("CODE", ofText(codeOfFirstCharacter), [1, 1], "Returns the code (Windows-1252, then JIS X 0208) of the first character", 'CODE("A")'),
   definition("UNICHAR", ofNumber(characterOfCodePoint), [1, 1], "Returns the Unicode character with a code point", "UNICHAR(9731)"),
   definition("UNICODE", ofText(codePointOfFirstCharacter), [1, 1], "Returns the Unicode code point of the first character", 'UNICODE("€")'),
   definition("CLEAN", ofText(withoutControlCharacters), [1, 1], "Removes the control characters 0–31 from text", "CLEAN(A1)"),

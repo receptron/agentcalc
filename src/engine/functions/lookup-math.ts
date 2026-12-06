@@ -9,6 +9,7 @@ import { compareText } from "../textCollation";
 import { lookupTextKey, type LookupTextRule } from "../lookupTextKey";
 import { FOREIGN, approximateSearch, descendingScan, sortedSearch } from "./lookupSearch";
 import { errorTypeNumber } from "./information-math";
+import { isBlankElement } from "../blankElement";
 
 /** The order the lookups sort by within one kind: numbers as numbers, two texts without regard to
  *  case (as the exact match compares them), FALSE before TRUE. Values of different kinds are never
@@ -105,7 +106,7 @@ export function binarySearchIndex(values: readonly LookupCell[], target: LookupC
 export function isApproximateMatch(rangeLookup: CellValue): boolean {
   if (typeof rangeLookup === "boolean") return rangeLookup;
   if (typeof rangeLookup === "number") return rangeLookup !== 0;
-  if (isSpreadsheetErrorValue(rangeLookup)) return false;
+  if (isSpreadsheetErrorValue(rangeLookup) || isBlankElement(rangeLookup)) return false;
   const normalized = rangeLookup.trim().toUpperCase();
   return normalized === "TRUE" || normalized === "1";
 }

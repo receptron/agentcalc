@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { EXCEL_ROWS } from "../../src/engine/excelGrid.ts";
+import { EXCEL_COLUMNS, EXCEL_ROWS } from "../../src/engine/excelGrid.ts";
 import { cellAt } from "./cellAccess.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { pairedFormula, pairedSheets } from "./wholeReferenceGenerator.ts";
@@ -39,8 +39,8 @@ describe("whole references to sheets of different heights", () => {
     );
   });
 
-  it("leave a lone whole reference bounded by its own sheet", () => {
-    assert.deepEqual(valuesOn([TALL, SHORT], ["=ROWS(Q!A:A)", "=COLUMNS(P!1:1)", "=SUM(Q!A:A)"]), [3, 2, 60]);
+  it("give a whole reference read for its size the grid's size, and its cells its own sheet's", () => {
+    assert.deepEqual(valuesOn([TALL, SHORT], ["=ROWS(Q!A:A)", "=COLUMNS(P!1:1)", "=SUM(Q!A:A)"]), [EXCEL_ROWS, EXCEL_COLUMNS, 60]);
   });
 });
 

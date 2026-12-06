@@ -10,7 +10,7 @@ import { dayFirst } from "../numericCoercion";
 import { aFamilyNumbers, type ArrayTextReading, type ValueSource } from "../aFamilyReading";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { computeAverage, sampleVariance } from "./statistical-math";
+import { computeSnappedAverage, sampleVariance } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { populationVariance } from "./analysis-math";
 import { collectArgumentValues, collectNumbersOrError, overNumbers, type ArgumentValue } from "./statistical";
@@ -98,7 +98,7 @@ const overValuesCountingText =
     return firstError ?? rule(read.filter((value): value is number => typeof value === "number"));
   };
 
-const averageA = (values: number[]): CellValue => computeAverage(values);
+const averageA = (values: number[]): CellValue => computeSnappedAverage(values);
 
 /** A spread over the values the A functions count, as its square root when `asDeviation`. */
 const spreadCountingText = (variance: (values: number[]) => number | SpreadsheetError, asDeviation: boolean): FunctionHandler =>

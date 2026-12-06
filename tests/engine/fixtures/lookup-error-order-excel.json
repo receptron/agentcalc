@@ -1,0 +1,417 @@
+{
+  "source": "Excel's recorded answers: formulon tests/oracle (commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e) Mac Excel 365 ja-JP error_args_lookup_shape, error_pair_2, error_pair_4 and en-US match_scalar_lookup_array (recorded alike for ja-JP), and the IronCalc HVLOOKUP workbooks: every recorded VLOOKUP, HLOOKUP or MATCH case the engine answered otherwise before, with the recorded cases that guard the other side (an error written as the index is calculated before the search; an error in range_lookup passes through; a missing key is #N/A). A setup error is written as a formula answering it.",
+  "cases": [
+    {
+      "id": "vlookup_p2_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(2,A1,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "vlookup_p2_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(2,A2,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "vlookup_p2_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(2,A3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "vlookup_p3_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(2,B1:C3,A1,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "C1": 2,
+        "C2": 3,
+        "C3": 7
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "vlookup_p3_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(2,B1:C3,A2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "C1": 2,
+        "C2": 3,
+        "C3": 7
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "vlookup_p3_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(2,B1:C3,A3,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "C1": 2,
+        "C2": 3,
+        "C3": 7
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "hlookup_p2_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=HLOOKUP(2,A1,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "hlookup_p2_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=HLOOKUP(2,A2,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "hlookup_p2_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=HLOOKUP(2,A3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "hlookup_p3_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=HLOOKUP(2,B1:D3,A1,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "D1": 3,
+        "D2": 5,
+        "D3": 8
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "hlookup_p3_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=HLOOKUP(2,B1:D3,A3,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "D1": 3,
+        "D2": 5,
+        "D3": 8
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "match_p3_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=MATCH(2,B1:B3,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "match_p3_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=MATCH(2,B1:B3,A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "match_p3_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=MATCH(2,B1:B3,A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "vlookup_p4_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(2,B1:C3,2,A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "C1": 2,
+        "C2": 3,
+        "C3": 7
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "hlookup_control",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=HLOOKUP(2,B1:D3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "D1": 3,
+        "D2": 5,
+        "D3": 8
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "ep_hlookup_1_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=HLOOKUP(1,H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "ep_vlookup_1_2",
+      "file": "error_pair_4.golden.json",
+      "formula": "=VLOOKUP(1,H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "text_literal_equal",
+      "file": "match_scalar_lookup_array.golden.json",
+      "formula": "=MATCH(\"c3\",\"c3\",0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_computed_equal",
+      "file": "match_scalar_lookup_array.golden.json",
+      "formula": "=MATCH(\"c3\",\"c\"&\"3\",0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_from_cell_concat_approximate",
+      "file": "match_scalar_lookup_array.golden.json",
+      "formula": "=MATCH(\"c3\",A3&\"\",1)",
+      "cell": "Z1",
+      "setup": {
+        "A3": "c3"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "number_literal_equal",
+      "file": "match_scalar_lookup_array.golden.json",
+      "formula": "=MATCH(1,1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "logical_computed_equal",
+      "file": "match_scalar_lookup_array.golden.json",
+      "formula": "=MATCH(TRUE,1=1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "N10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__VLOOKUP.golden.json",
+      "formula": "=VLOOKUP(M10,$C$1:$G$6, 1/0)",
+      "cell": "Z1",
+      "setup": {
+        "C1": "Albacete",
+        "C2": "Aranda",
+        "C3": "Berlin",
+        "C4": "Madrid",
+        "C5": "Zimbawe",
+        "D1": 1,
+        "D2": 2,
+        "D3": 3,
+        "D4": 4,
+        "D5": 5,
+        "E1": "banana",
+        "E2": "alca",
+        "E3": "apple",
+        "E4": "orange",
+        "E5": "done"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "N12",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__VLOOKUP.golden.json",
+      "formula": "=VLOOKUP(M12,3, 1)",
+      "cell": "Z1",
+      "setup": {
+        "M12": "Aranda"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "N13",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__VLOOKUP.golden.json",
+      "formula": "=VLOOKUP(M13,\"Nothing\", 1)",
+      "cell": "Z1",
+      "setup": {
+        "M13": "Aranda"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "N14",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__VLOOKUP.golden.json",
+      "formula": "=VLOOKUP(M14,TRUE, 1)",
+      "cell": "Z1",
+      "setup": {
+        "M14": "Aranda"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "N10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__HLOOKUP.golden.json",
+      "formula": "=HLOOKUP(M10,$C$1:$G$6, 1/0)",
+      "cell": "Z1",
+      "setup": {
+        "C1": "Albacete",
+        "C2": 1,
+        "C3": "banana",
+        "D1": "Aranda",
+        "D2": 2,
+        "D3": "alca",
+        "E1": "Berlin",
+        "E2": 3,
+        "E3": "apple",
+        "F1": "Madrid",
+        "F2": 4,
+        "F3": "orange",
+        "G1": "Zimbawe",
+        "G2": 5,
+        "G3": "done"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "N12",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__HLOOKUP.golden.json",
+      "formula": "=HLOOKUP(M12,3, 1)",
+      "cell": "Z1",
+      "setup": {
+        "M12": "Aranda"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "N13",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__HLOOKUP.golden.json",
+      "formula": "=HLOOKUP(M13,\"Nothing\", 1)",
+      "cell": "Z1",
+      "setup": {
+        "M13": "Aranda"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "N14",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__HLOOKUP.golden.json",
+      "formula": "=HLOOKUP(M14,TRUE, 1)",
+      "cell": "Z1",
+      "setup": {
+        "M14": "Aranda"
+      },
+      "expect": "#N/A"
+    }
+  ]
+}
