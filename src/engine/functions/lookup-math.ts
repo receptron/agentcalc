@@ -6,6 +6,7 @@
 import type { CellValue } from "../types";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { compareText } from "../textCollation";
+import { lookupTextKey, type LookupTextRule } from "../lookupTextKey";
 
 /** The order the lookups sort by within one kind: numbers as numbers, two texts without regard to
  *  case (as the exact match compares them), FALSE before TRUE. Values of different kinds are never
@@ -68,7 +69,7 @@ export function isApproximateMatch(rangeLookup: CellValue): boolean {
   return normalized === "TRUE" || normalized === "1";
 }
 
-/** An exact match as the lookups find one: two texts without regard to case (accents still count),
- *  as Excel compares them; anything else as loosely as before (`"10"` matches 10). */
-export const isSameLookupValue = (item: CellValue, lookupValue: CellValue): boolean =>
-  typeof item === "string" && typeof lookupValue === "string" ? compareText(item, lookupValue) === 0 : item == lookupValue;
+/** An exact match as the lookups find one: two texts as `rule` compares them; anything else as
+ *  loosely as before (`"10"` matches 10). */
+export const isSameLookupValue = (item: CellValue, lookupValue: CellValue, rule: LookupTextRule): boolean =>
+  typeof item === "string" && typeof lookupValue === "string" ? lookupTextKey(item, rule) === lookupTextKey(lookupValue, rule) : item == lookupValue;

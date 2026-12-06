@@ -21,6 +21,9 @@ import type {
   FormulaValue,
 } from "./types";
 import { isCellArray, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, scalarOf } from "./cellArray";
+import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
+import { formulaTokens } from "./formulaTokens";
+import { withOffGridReferencesAsNames } from "./offGridReferences";
 import { arrayOperands } from "./arrayExpression";
 import { spillTargets } from "./spillTargets";
 import { isObj, isRecord } from "./guards";
@@ -29,16 +32,17 @@ import { parseNumericString } from "./numericCoercion";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
+import { withRangeChainsOnOneSheet } from "./rangeChainSheets";
 import { withSheetSpansWritten } from "./threeDReferences";
-import { CALL_NAMES, type CellCoordinates } from "./registry";
+import { CALL_NAMES, functionRegistry, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
 import { withIntersectionsResolved } from "./implicitIntersection";
 import { spillCandidateText, withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
-import { classifyThrownError, invalidRefError } from "./formulaError";
-import { isSpreadsheetErrorValue, REF_ERROR, SPILL_ERROR, spreadsheetError } from "./spreadsheet-errors";
+import { classifyThrownError, invalidRefError, refusedSyntaxError } from "./formulaError";
+import { isSpreadsheetErrorValue, REF_ERROR, SPILL_ERROR, SPREADSHEET_ERRORS, spreadsheetError } from "./spreadsheet-errors";
 import type { CellPosition, CellReader, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
 import { preprocessDates, sheetsDateSource } from "./sheetPreparation";
 import { isFormulaSource, rangeReaders } from "./rangeReading";
@@ -433,6 +437,16 @@ function openSheet(
     return { rows: calculated.length, columns: calculated.reduce((longest, row) => Math.max(longest, row.length), 0) };
   };
 
+  /** A cell formula's body as Excel reads it: refused (#ERROR!) where an operator or separator is out of place,
+   *  a range chain on the sheet one of its parts names, and a reference past the grid as `#NAME?`. */
+  const readAsExcel = (formulaBody: string): string => {
+    const tokens = formulaTokens(formulaBody, SPREADSHEET_ERRORS);
+    if (!operatorsAndSeparatorsInPlace(formulaBody, tokens)) throw refusedSyntaxError();
+    const chained = withRangeChainsOnOneSheet(formulaBody, (name) => sheetNameMatching(sheetNames, name) !== null, tokens);
+    const chainedTokens = chained === formulaBody ? tokens : formulaTokens(chained, SPREADSHEET_ERRORS);
+    return withOffGridReferencesAsNames(chained, (name) => functionRegistry.hasFunction(name), chainedTokens);
+  };
+
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
   // error value in the cell — never a swallowed bare string/number (#2359).
@@ -456,7 +470,7 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const written = withIntersectionsResolved(formulaText.substring(1), { row, col });
+      const written = withIntersectionsResolved(readAsExcel(formulaText.substring(1)), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const value = evaluateValue(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))));
       const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart);

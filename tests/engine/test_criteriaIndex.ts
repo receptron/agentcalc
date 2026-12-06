@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { CASELESS_RANGES, criteriaIndex, isCaseless, textShape } from "../../src/engine/criteriaIndex.ts";
+import { criteriaIndex } from "../../src/engine/criteriaIndex.ts";
 import { equalityCriteria, parseCriteria } from "../../src/engine/registry.ts";
 import { calculateWorkbook } from "../../src/engine/index.ts";
 import type { SheetData } from "../../src/engine/types.ts";
@@ -12,8 +12,6 @@ const SEED = Number(process.env["CRITERIA_INDEX_SEED"] ?? 559);
 const RUNS = 400;
 const MAX_CELLS = 40;
 const CRITERIA_PER_RUN = 25;
-const LAST_CODE_POINT = 0x10ffff;
-const SURROGATES = [0xd800, 0xdfff] as const;
 
 const everyRow = (size: number): number[] => Array.from({ length: size }, (_, row) => row);
 
@@ -46,26 +44,6 @@ describe(`criteriaIndex against a scan of every row (seed ${SEED})`, () => {
   });
 });
 
-describe("caseless characters", () => {
-  const caselessClass = new RegExp(`[${CASELESS_RANGES.map(([first, last]) => `\\u{${first.toString(16)}}-\\u{${last.toString(16)}}`).join("")}]`, "iu");
-  const isSurrogate = (codePoint: number): boolean => codePoint >= SURROGATES[0] && codePoint <= SURROGATES[1];
-
-  it("are matched, ignoring case, by no character outside them", () => {
-    const strays = everyRow(LAST_CODE_POINT + 1)
-      .filter((codePoint) => !isSurrogate(codePoint))
-      .map((codePoint) => String.fromCodePoint(codePoint))
-      .filter((character) => caselessClass.test(character) && !isCaseless(character));
-    assert.deepEqual(strays, []);
-  });
-
-  it("have no lowercase or uppercase form other than themselves", () => {
-    const cased = CASELESS_RANGES.flatMap(([first, last]) => everyRow(last - first + 1).map((offset) => String.fromCodePoint(first + offset))).filter(
-      (character) => character.toLowerCase() !== character || character.toUpperCase() !== character,
-    );
-    assert.deepEqual(cased, []);
-  });
-});
-
 describe("criteriaIndex", () => {
   const cells = ["apple", "APPLE", "K", "k", "りんご", "リンゴ", 5, "5", " 5", "5%", "straße", "STRASSE"];
   const index = criteriaIndex(cells);
@@ -74,11 +52,13 @@ describe("criteriaIndex", () => {
     return equality ? index.candidates(equality) : undefined;
   };
 
-  it("files ASCII text by its lowercase, and tests every other text of the same shape", () => {
+  it("files text by the key compareText compares it by: case, kana and ß folded", () => {
     assert.deepEqual(rowsFor("Apple"), [0, 1]);
     assert.deepEqual(rowsFor("k"), [2, 3]);
     assert.deepEqual(rowsFor("K"), [2, 3]);
-    assert.deepEqual(rowsFor("リンゴ"), [5]);
+    assert.deepEqual(rowsFor("リンゴ"), [4, 5]);
+    assert.deepEqual(rowsFor("ﾘﾝｺﾞ"), [4, 5]);
+    assert.deepEqual(rowsFor("strasse"), [10, 11]);
   });
 
   it("adds the cells that hold the criteria's number", () => {
@@ -92,11 +72,6 @@ describe("criteriaIndex", () => {
     assert.equal(rowsFor(">5"), undefined);
     assert.equal(rowsFor("<>5"), undefined);
     assert.equal(rowsFor("="), undefined);
-  });
-
-  it("shapes a text by its caseless characters, one place per code point", () => {
-    assert.equal(textShape("東京a1"), "東京￿1");
-    assert.equal(textShape("😀"), "￿");
   });
 });
 

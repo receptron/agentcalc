@@ -15,6 +15,7 @@
  */
 
 import { columnToIndex } from "./parser.js";
+import { isAreaOnExcelGrid } from "./excelGrid";
 import { REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 export interface CellCoord {
@@ -75,6 +76,7 @@ export function expandRange(rangeStr: string): CellCoord[] {
   const endpoints = parseRangeEndpoints(rangeStr.replace(/\$/g, ""));
   if (!endpoints) return [];
   const { start, end } = endpoints;
+  if (!isAreaOnExcelGrid({ startRow: start.rowNumber, endRow: end.rowNumber, startCol: start.col, endCol: end.col })) return [];
   const cells: CellCoord[] = [];
   for (let row = start.rowNumber - 1; row <= end.rowNumber - 1; row++) {
     for (let col = start.col; col <= end.col; col++) {

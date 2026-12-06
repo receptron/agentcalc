@@ -11,6 +11,7 @@ import { stripOuterParens } from "./condition";
 import { isSoleReference } from "./spillCandidate";
 import { functionRegistry, numberOrError } from "./registry";
 import { dayFirst } from "./numericCoercion";
+import { snappedToWhole } from "./digitCount";
 import { evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
@@ -28,6 +29,7 @@ import { positionOutsideError, resolveIndexArea, type IndexArea, type RangeBound
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
+import { reachesPastGrid } from "./offGridReferences";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -149,7 +151,7 @@ function namedByText(text: string, isA1: boolean, context: EvaluatorContext): st
   if (whole !== undefined) return whole === null ? REF_ERROR : boundedWhole(whole, context);
   const bounds = indirectBounds(text, isA1, context.currentCell);
   if (bounds) return referenceText(bounds);
-  return isA1 && text === text.trim() && isSoleReference(text) ? text : REF_ERROR;
+  return isA1 && text === text.trim() && isSoleReference(text) && !reachesPastGrid(text) ? text : REF_ERROR;
 }
 
 const TRIMRANGE_ARGS = { min: 1, max: 3 };
@@ -270,9 +272,10 @@ function indexReference(args: string[], context: EvaluatorContext, pick: IndexPi
   const error = [first, second].find(isSpreadsheetErrorValue);
   if (error) return error;
   const oneRow = bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol;
-  const [row, column] = second === undefined && oneRow ? [1, first] : [first, second ?? 1];
-  const area = resolveIndexArea(bounds, Number(row), Number(column));
-  if (!area) return positionOutsideError(Math.min(Number(row), Number(column)), "index");
+  const [written, writtenColumn] = second === undefined && oneRow ? [1, first] : [first, second ?? 1];
+  const [row, column] = [snappedToWhole(Number(written)), snappedToWhole(Number(writtenColumn))];
+  const area = resolveIndexArea(bounds, row, column);
+  if (!area) return positionOutsideError(Math.min(row, column), "index");
   return pickedReference(bounds.sheetPrefix, area, pick);
 }
 

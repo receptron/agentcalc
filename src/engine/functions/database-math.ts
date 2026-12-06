@@ -6,6 +6,7 @@
 import { parseCriteria } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { snappedWhole } from "../digitCount";
 
 /** One record of the database, its cells in column order. */
 export type DatabaseRecord = CellValue[];
@@ -19,12 +20,12 @@ const COMPARISON_START = /^[<>=]/;
 const sameLabel = (label: CellValue, name: string): boolean => String(label).toLowerCase() === name.toLowerCase();
 
 /** The column of `labels` that `field` names: a label, matched without case, or a 1-based column
- *  number (truncated). Null when the field is left out; #VALUE! when it names no column. */
+ *  number (read as `snappedWhole` reads it). Null when the field is left out; #VALUE! when it names no column. */
 export function fieldColumn(labels: CellValue[], field: CellValue | null): number | null | SpreadsheetError {
   if (field === null) return null;
   if (isSpreadsheetErrorValue(field)) return field;
   if (typeof field === "number") {
-    const column = Math.trunc(field) - 1;
+    const column = snappedWhole(field) - 1;
     return column >= 0 && column < labels.length ? column : VALUE_ERROR;
   }
   if (typeof field !== "string" || field === "") return VALUE_ERROR;

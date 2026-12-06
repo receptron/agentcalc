@@ -1,11 +1,11 @@
 /**
  * Where an exact-match lookup finds a value, answered from an index of the cells rather than by
- * scanning them. It answers what the lookups' scan answers: two texts are equal as compareText
- * finds them (case ignored, accents counted), and anything else is equal as JavaScript's loose
- * `==` finds it, so `"10"` matches 10 and `""` matches 0.
+ * scanning them. It answers what the lookups' scan answers: two texts are equal as the lookup's text
+ * rule finds them, and anything else is equal as JavaScript's loose `==` finds it, so `"10"`
+ * matches 10 and `""` matches 0.
  */
 import type { CellValue } from "./types";
-import { collationIdentity } from "./textCollation";
+import { lookupTextKey, type LookupTextRule } from "./lookupTextKey";
 
 /** Where the first and the last cell holding one key sit. */
 interface Span {
@@ -17,7 +17,7 @@ interface Span {
 export interface ExactMatchIndex {
   /** The position a scan finds from the first cell (1) or the last (-1), -1 for none; undefined when
    *  the value is not one the index answers (a wildcard text, a logical value, an error), to scan. */
-  position: (lookupValue: CellValue, direction: 1 | -1) => number | undefined;
+  position: (lookupValue: CellValue, direction: 1 | -1, rule: LookupTextRule) => number | undefined;
 }
 
 /** The cells an index is built over: texts and numbers only. */
@@ -41,9 +41,18 @@ function nearest(spans: readonly (Span | undefined)[], direction: 1 | -1): numbe
   return direction === 1 ? Math.min(...found.map((span) => span.first)) : Math.max(...found.map((span) => span.last));
 }
 
-/** The index of `cells`, each a text or a number. */
+/** Where each text sits, keyed as `rule` compares texts. */
+function textSpans(cells: readonly (string | number)[], rule: LookupTextRule): Map<string | number, Span> {
+  const spans = new Map<string | number, Span>();
+  cells.forEach((cell, position) => {
+    if (typeof cell === "string") noteSpan(spans, lookupTextKey(cell, rule), position);
+  });
+  return spans;
+}
+
+/** The index of `cells`, each a text or a number. Texts are keyed for a rule when it is first asked. */
 export function exactMatchIndex(cells: readonly (string | number)[]): ExactMatchIndex {
-  const texts = new Map<string | number, Span>();
+  const textsByRule = new Map<LookupTextRule, Map<string | number, Span>>();
   const numbers = new Map<string | number, Span>();
   const numericTexts = new Map<string | number, Span>();
   cells.forEach((cell, position) => {
@@ -51,16 +60,22 @@ export function exactMatchIndex(cells: readonly (string | number)[]): ExactMatch
       if (!Number.isNaN(cell)) noteSpan(numbers, cell, position);
       return;
     }
-    noteSpan(texts, collationIdentity(cell), position);
     const asNumber = looseNumber(cell);
     if (!Number.isNaN(asNumber)) noteSpan(numericTexts, asNumber, position);
   });
+  const texts = (rule: LookupTextRule): Map<string | number, Span> => {
+    const known = textsByRule.get(rule);
+    if (known) return known;
+    const made = textSpans(cells, rule);
+    textsByRule.set(rule, made);
+    return made;
+  };
 
-  const position = (lookupValue: CellValue, direction: 1 | -1): number | undefined => {
+  const position = (lookupValue: CellValue, direction: 1 | -1, rule: LookupTextRule): number | undefined => {
     if (typeof lookupValue === "string") {
       if (usesWildcards(lookupValue)) return undefined;
       const asNumber = looseNumber(lookupValue);
-      return nearest([texts.get(collationIdentity(lookupValue)), Number.isNaN(asNumber) ? undefined : numbers.get(asNumber)], direction);
+      return nearest([texts(rule).get(lookupTextKey(lookupValue, rule)), Number.isNaN(asNumber) ? undefined : numbers.get(asNumber)], direction);
     }
     if (typeof lookupValue === "number") {
       return Number.isNaN(lookupValue) ? -1 : nearest([numbers.get(lookupValue), numericTexts.get(lookupValue)], direction);

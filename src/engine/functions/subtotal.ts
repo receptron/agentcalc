@@ -7,7 +7,7 @@
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
-import { answerOverNothing, isSubtotalFormula, namesCell, rangesWithout, subtotalFunctionName } from "../subtotalRanges";
+import { answerOverNothing, isSubtotalFormula, namesCell, rangesWithout, subtotalFunctionName, writtenReferences } from "../subtotalRanges";
 import { numberArg } from "./distribution-args";
 
 // Excel takes up to 254 references.
@@ -22,7 +22,7 @@ const subtotalHandler: FunctionHandler = (args, context) => {
   const here = context.currentCell;
   const isOwnCell = (ref: string): boolean => here !== undefined && namesCell(ref, context.currentSheet, here.row, here.col);
   const isSkipped = (ref: string): boolean => !isOwnCell(ref) && isSubtotalFormula(context.cellFormula?.(ref) ?? null);
-  const refs = args.slice(1).flatMap((arg) => (isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : [arg]));
+  const refs = writtenReferences(args.slice(1)).flatMap((arg) => (isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : [arg]));
   return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });
 };
 

@@ -51,7 +51,7 @@ describe("compareText", () => {
 
   it("puts other scripts after ASCII, by code point", () => {
     assert.ok(compareText("z", "あ") < 0);
-    assert.ok(compareText("あ", "ア") < 0);
+    assert.ok(compareText("ア", "イ") < 0);
     assert.ok(compareText("ア", "日") < 0);
   });
 
@@ -61,10 +61,17 @@ describe("compareText", () => {
     assert.ok(compareText("\n", "\r") < 0);
   });
 
-  it("ignores the other control characters, as ICU does", () => {
-    assert.equal(compareText("a\u0001", "a"), 0);
-    assert.equal(compareText("a\u007f", "a"), 0);
+  it("ignores the other control characters inside a text, as Excel does", () => {
+    assert.equal(compareText("a\u0001b", "ab"), 0);
+    assert.equal(compareText("a\u007fb", "ab"), 0);
     assert.ok(compareText("\u0000b", "a") > 0);
+  });
+
+  it("counts a run of them that ends a text, as one unit before every character", () => {
+    assert.ok(compareText("a\u0001", "a") > 0);
+    assert.ok(compareText("a\u007f", "a") > 0);
+    assert.equal(compareText("a\u0001\u0002", "a\u00ad"), 0);
+    assert.ok(compareText("a\u0001", "a\t") < 0);
   });
 
   it("compares a character outside the BMP by its code point", () => {
@@ -79,8 +86,102 @@ describe("compareText", () => {
   });
 });
 
+describe("compareText on Japanese text, as Excel compares it", () => {
+  it("finds hiragana and katakana, either width, small and large kana equal", () => {
+    assert.equal(compareText("あ", "ア"), 0);
+    assert.equal(compareText("ｶ", "カ"), 0);
+    assert.equal(compareText("ぁ", "あ"), 0);
+    assert.equal(compareText("っ", "ツ"), 0);
+    assert.equal(compareText("ゔ", "ヴ"), 0);
+    assert.equal(compareText("りんご", "ﾘﾝｺﾞ"), 0);
+  });
+
+  it("finds a half-width voiced kana equal to the composed one, however it is written", () => {
+    assert.equal(compareText("ｶﾞ", "ガ"), 0);
+    assert.equal(compareText("ﾊﾟ", "パ"), 0);
+    assert.equal(compareText("カ\u3099", "ガ"), 0);
+  });
+
+  it("keeps voiced and unvoiced kana, and different kanji, apart", () => {
+    assert.ok(compareText("カ", "ガ") < 0);
+    assert.ok(compareText("ハ", "パ") < 0);
+    assert.notEqual(compareText("東京", "東都"), 0);
+    assert.notEqual(compareText("日", "曰"), 0);
+    assert.notEqual(compareText("中", "仲"), 0);
+  });
+
+  it("sorts the long-vowel and iteration marks after symbols and before every kana", () => {
+    assert.ok(compareText("かー", "かあ") < 0);
+    assert.ok(compareText("カー", "カア") < 0);
+    assert.ok(compareText("かゝ", "かか") < 0);
+    assert.ok(compareText("かゞ", "かが") < 0);
+    assert.ok(compareText("んー", "ん") > 0, "the mark is still a character");
+    assert.ok(compareText("中ー", "中") > 0);
+    assert.ok(compareText("かー", "か") > 0);
+  });
+
+  it("folds the ideographic space as a space", () => {
+    assert.equal(compareText("　", " "), 0);
+    assert.ok(compareText("a　b", "ab") < 0);
+  });
+});
+
+describe("compareText on compatibility forms, as Excel compares them", () => {
+  it("folds full-width, circled, superscript and roman forms, and ligatures", () => {
+    assert.equal(compareText("Ａ", "a"), 0);
+    assert.equal(compareText("１", "1"), 0);
+    assert.equal(compareText("①", "1"), 0);
+    assert.equal(compareText("²", "2"), 0);
+    assert.equal(compareText("Ⅰ", "i"), 0);
+    assert.equal(compareText("ĳ", "ij"), 0);
+  });
+
+  it("reads ß as ss and the final sigma as σ, but keeps æ and accents", () => {
+    assert.equal(compareText("straße", "strasse"), 0);
+    assert.ok(compareText("straße", "strasze") < 0);
+    assert.equal(compareText("ς", "σ"), 0);
+    assert.notEqual(compareText("æ", "ae"), 0);
+    assert.notEqual(compareText("ä", "a"), 0);
+  });
+
+  it("ignores the soft hyphen and the zero-width space inside a text", () => {
+    assert.equal(compareText("a\u00adb", "ab"), 0);
+    assert.equal(compareText("a\u200bb", "ab"), 0);
+    assert.ok(compareText("a\u200b", "a") > 0);
+  });
+
+  it("orders compatibility jamo with the syllables they spell", () => {
+    assert.ok(compareText("ㄱ", "가") < 0);
+    assert.ok(compareText("각", "가ㄱ") > 0);
+  });
+});
+
 const ASCII_PRINTABLE = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index));
 const ACCENTED = ["é", "É", "è", "ä", "Ö", "ñ", "ç"];
+// Each form Excel folds away and what it compares as.
+const FOLDED_FORMS: Readonly<Record<string, string>> = Object.fromEntries([
+  ["あ", "ア"],
+  ["ぁ", "ア"],
+  ["ｱ", "ア"],
+  ["ｧ", "ア"],
+  ["ｶﾞ", "ガ"],
+  ["ﾊﾟ", "パ"],
+  ["っ", "ツ"],
+  ["ゃ", "ヤ"],
+  ["ゔ", "ヴ"],
+  ["Ａ", "a"],
+  ["１", "1"],
+  ["①", "1"],
+  ["²", "2"],
+  ["Ⅰ", "i"],
+  ["ĳ", "ij"],
+  ["ß", "ss"],
+  ["ς", "σ"],
+  ["　", " "],
+  ["\u00ad", ""],
+  ["\u200b", ""],
+]);
+const JAPANESE = Array.from("あぁかがぱアァカガパｱｧｶｶﾞﾊﾟっつッツゃやャヤゔヴ日本東京中");
 const COMBINING_MARKS = Array.from({ length: 0x70 }, (_, index) => String.fromCodePoint(0x300 + index));
 const baseSeed = Number(process.env.COLLATION_SEED ?? Date.now() % 1_000_000);
 const GENERATED_PAIRS = 3000;
@@ -142,9 +243,34 @@ describe(`compareText over generated text (seed ${baseSeed})`, () => {
     });
   });
 
+  it("finds Japanese text equal exactly when this runtime's Intl.Collator('ja') does, at accent strength", () => {
+    // ICU's Japanese tailoring sets kana type, width and size apart at the strength accent sensitivity
+    // ignores, and voicing at the one it keeps. The long-vowel and iteration marks are left out: ICU
+    // reads them as the vowel before them, which Excel does not.
+    const icu = new Intl.Collator("ja", { sensitivity: "accent" });
+    const random = seededRandom(baseSeed + 5);
+    Array.from({ length: GENERATED_PAIRS }).forEach(() => {
+      const [left, right] = [generatedText(random, JAPANESE), generatedText(random, JAPANESE)];
+      assert.equal(compareText(left, right) === 0, icu.compare(left, right) === 0, `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`);
+    });
+  });
+
+  it("compares a text as it compares the text with each folded form written as what it folds to", () => {
+    const random = seededRandom(baseSeed + 6);
+    const pieces = [...ASCII_PRINTABLE, ...ACCENTED, "日", "カ", ...Object.keys(FOLDED_FORMS), ...Object.keys(FOLDED_FORMS)];
+    const folded = (parts: readonly string[]): string => parts.map((part) => FOLDED_FORMS[part] ?? part).join("");
+    Array.from({ length: GENERATED_PAIRS }).forEach(() => {
+      const [left, right] = [0, 1].map(() => Array.from({ length: Math.floor(random() * 5) }, () => pick(random, pieces)));
+      const [leftText, rightText] = [(left ?? []).join(""), (right ?? []).join("")];
+      if (/[\u00ad\u200b]$/u.test(leftText) || /[\u00ad\u200b]$/u.test(rightText)) return;
+      const label = `seed ${baseSeed}: ${JSON.stringify(leftText)} vs ${JSON.stringify(rightText)}`;
+      assert.equal(sign(compareText(leftText, rightText)), sign(compareText(folded(left ?? []), folded(right ?? []))), label);
+    });
+  });
+
   it("sorts consistently: every neighbour in a sorted list is in order", () => {
     const random = seededRandom(baseSeed + 2);
-    const alphabet = [...ASCII_PRINTABLE, ...ACCENTED, "あ", "日"];
+    const alphabet = [...ASCII_PRINTABLE, ...ACCENTED, ...JAPANESE, "ー", "ゝ", "ß", "①", "\u0001"];
     const sorted = Array.from({ length: 300 }, () => generatedText(random, alphabet)).toSorted(compareText);
     sorted
       .slice(1)

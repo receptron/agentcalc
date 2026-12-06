@@ -96,7 +96,7 @@ export function orderedGroups(groups: Group[], plan: GroupSortPlan, keyWidth: nu
   return groupOrder(toOrder, plan).map((index) => groups[index] ?? NO_GROUP);
 }
 
-const prefixIdentity = (key: CellValue[], length: number): string => JSON.stringify(key.slice(0, length).map(cellIdentity));
+export const prefixIdentity = (key: CellValue[], length: number): string => JSON.stringify(key.slice(0, length).map(cellIdentity));
 
 /** For each distinct first `length` keys, the aggregate over its groups' rows. */
 function prefixAggregates(groups: Group[], length: number, aggregateOf: (rows: readonly number[]) => CellValue): Map<string, CellValue> {

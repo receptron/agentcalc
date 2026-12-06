@@ -24,6 +24,7 @@ import { weekendOf } from "../weekendArgument";
 import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
 import { dateTimeArgument, readingNow } from "../timeText";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { snappedWhole } from "../digitCount";
 
 type ArgumentReader = (args: string[], context: FunctionContext, index: number) => number | SpreadsheetError;
 
@@ -52,7 +53,7 @@ const withReturnType =
     const values = numbersOrError([dateArg(args, context, 0), args.length > 1 ? numberArg(args, context, 1) : 1]);
     if (isSpreadsheetErrorValue(values)) return values;
     const [serial = 0, returnType = 1] = values;
-    return rule(serial, returnType);
+    return rule(serial, snappedWhole(returnType));
   };
 
 const isoWeekHandler: FunctionHandler = (args, context) => {

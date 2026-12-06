@@ -2,22 +2,23 @@
  * Comparing text the way Excel sorts it, without depending on the runtime's ICU: the browser
  * and the server both calculate a sheet, and a collation that varies with the ICU build could
  * answer one comparison two ways. Case is ignored and accents count, as in Intl.Collator("en",
- * { sensitivity: "accent" }), whose order on ASCII this reproduces.
+ * { sensitivity: "accent" }), whose order on ASCII this reproduces. As in Excel, width, hiragana
+ * against katakana, small kana and compatibility forms (①, ², ĳ) are folded too.
  */
+import { foldedKana, isIgnoredControl } from "./textFold";
 
 // ICU's English order for printable ASCII with letters folded to lower case: punctuation and
 // symbols, then digits, then letters. Measured from Intl.Collator("en").
 const ASCII_ORDER = "\t\n\u000b\u000c\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz";
 const AFTER_ASCII = ASCII_ORDER.length;
-const LAST_C0_BEFORE_TAB = 0x08;
-const FIRST_C0_AFTER_CR = 0x0e;
-const LAST_C0 = 0x1f;
-const DELETE = 0x7f;
+const SOFT_HYPHEN = 0xad;
+const ZERO_WIDTH_SPACE = 0x200b;
 
-/** The C0 controls and DEL that are not in the table; ICU ignores them, and so does this. */
+/** The controls not in the table, the soft hyphen and the zero-width space: Excel ignores them
+ *  inside a text. */
 function isIgnorable(character: string): boolean {
   const code = character.codePointAt(0) ?? 0;
-  return code <= LAST_C0_BEFORE_TAB || (code >= FIRST_C0_AFTER_CR && code <= LAST_C0) || code === DELETE;
+  return isIgnoredControl(character) || code === SOFT_HYPHEN || code === ZERO_WIDTH_SPACE;
 }
 const COMBINING_MARK = /^[\u0300-\u036f]$/u;
 
@@ -89,11 +90,39 @@ interface CollationKey {
   readonly accents: readonly (readonly number[])[];
 }
 
+interface KeyBuilder {
+  primary: number[];
+  accents: number[][];
+}
+
+// Excel sorts the long-vowel mark and the iteration mark after the other symbols and before every
+// kana (`"かー"<"かあ"`, `"かゝ"<"かか"`), so they weigh just under the first katakana.
+const FIRST_KATAKANA = 0x30a1;
+const BEFORE_KANA = new Map([
+  ["ー", AFTER_ASCII + FIRST_KATAKANA - 0.75],
+  ["ヽ", AFTER_ASCII + FIRST_KATAKANA - 0.5],
+]);
+// A run of ignorable characters that ends a text still counts, as one unit that sorts before every
+// character: `"a"&UNICHAR(1)` is greater than "a" and less than "ab".
+const TRAILING_IGNORABLE_WEIGHT = -1;
+
 function characterWeight(base: string): number {
   const place = ASCII_ORDER.indexOf(base);
   if (place >= 0) return place;
   // Anything outside the table sorts after it, by its code point.
-  return AFTER_ASCII + (base.codePointAt(0) ?? 0);
+  return BEFORE_KANA.get(base) ?? AFTER_ASCII + (base.codePointAt(0) ?? 0);
+}
+
+const EXPANDED = new Map([
+  ["ß", "ss"],
+  ["ς", "σ"],
+]);
+
+/** A base character as Excel compares it: lower case, hiragana as katakana, small kana as large,
+ *  ß as ss and the final sigma as σ. One character may become two. */
+function foldedBase(character: string): string {
+  const kana = foldedKana(character.toLowerCase());
+  return EXPANDED.get(kana) ?? kana;
 }
 
 // Lookups and sorts compare the same texts over and over; a key depends on its text alone, so it
@@ -110,25 +139,36 @@ function collationKey(text: string): CollationKey {
   return made;
 }
 
+/** One decomposed character added to the key: a combining mark to the accents of the base before
+ *  it, any other character as the base characters it folds to. */
+function addCharacter(key: KeyBuilder, character: string): void {
+  const accentsSoFar = key.accents.at(-1);
+  if (COMBINING_MARK.test(character) && accentsSoFar !== undefined) {
+    const rank = MARK_RANK.get(character) ?? IGNORABLE_MARK_RANK;
+    if (rank !== IGNORABLE_MARK_RANK) accentsSoFar.push(rank);
+    return;
+  }
+  Array.from(foldedBase(character)).forEach((base) => {
+    key.primary.push(characterWeight(base));
+    key.accents.push([]);
+  });
+}
+
 function madeCollationKey(text: string): CollationKey {
-  // The whole text is decomposed first, so a composed é and an e followed by U+0301 are the same
-  // base letter and accent. Each base character then takes the combining marks after it.
-  const primary: number[] = [];
-  const accents: number[][] = [];
-  Array.from(text.normalize("NFD"))
+  // The whole text is decomposed first, compatibility forms included, so a composed é and an e
+  // followed by U+0301 are the same base letter and accent, and ｶﾞ is ガ.
+  const key: KeyBuilder = { primary: [], accents: [] };
+  const characters = Array.from(text.normalize("NFKD"));
+  characters
     .filter((character) => !isIgnorable(character))
     .map(asLetter)
-    .forEach((character) => {
-      const accentsSoFar = accents.at(-1);
-      if (COMBINING_MARK.test(character) && accentsSoFar !== undefined) {
-        const rank = MARK_RANK.get(character) ?? IGNORABLE_MARK_RANK;
-        if (rank !== IGNORABLE_MARK_RANK) accentsSoFar.push(rank);
-        return;
-      }
-      primary.push(characterWeight(character.toLowerCase()));
-      accents.push([]);
-    });
-  return { primary, accents };
+    .forEach((character) => addCharacter(key, character));
+  const last = characters.at(-1);
+  if (last !== undefined && isIgnorable(last)) {
+    key.primary.push(TRAILING_IGNORABLE_WEIGHT);
+    key.accents.push([]);
+  }
+  return key;
 }
 
 function compareSequences<T extends number | string>(left: readonly T[], right: readonly T[]): number {
@@ -145,10 +185,10 @@ function compareAccents(left: readonly (readonly number[])[], right: readonly (r
   return left.reduce((decided, accents, index) => decided || compareSequences(accents, right[index] ?? []), 0);
 }
 
-/** Negative, zero or positive as `left` sorts before, with or after `right`. */
 /** A string two texts share exactly when compareText finds them equal, to group equal texts by. */
 export const collationIdentity = (text: string): string => JSON.stringify(collationKey(text));
 
+/** Negative, zero or positive as `left` sorts before, with or after `right`. */
 export function compareText(left: string, right: string): number {
   const [leftKey, rightKey] = [collationKey(left), collationKey(right)];
   return compareSequences(leftKey.primary, rightKey.primary) || compareAccents(leftKey.accents, rightKey.accents);

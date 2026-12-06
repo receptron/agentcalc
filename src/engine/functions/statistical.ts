@@ -17,7 +17,8 @@ import {
 } from "../registry";
 import { computeAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
@@ -72,10 +73,16 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
 }
 
+const EMPTY_ARGUMENT_VALUES: Readonly<Record<EmptyListReading, ArgumentValue[]>> = {
+  zero: [{ value: 0, isScalar: true }],
+  valueError: [{ value: VALUE_ERROR, isScalar: true }],
+  leftOut: [],
+};
+
 export const collectArgumentValues = (args: string[], context: FunctionContext, readRange: RangeGetter): ArgumentValue[] =>
   args.flatMap((rawArg) => {
     const arg = rawArg?.trim();
-    return arg ? argumentValues(arg, context, readRange) : [];
+    return arg ? argumentValues(arg, context, readRange) : EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)];
   });
 
 /** The numbers an aggregate reads from its arguments, or the first error among them in argument
@@ -202,7 +209,7 @@ const countaOf = (arg: string, context: FunctionContext): number => {
 const countaHandler: FunctionHandler = (args, context) =>
   args.reduce((count, rawArg) => {
     const arg = rawArg?.trim();
-    return arg ? count + countaOf(arg, context) : count;
+    return arg ? count + countaOf(arg, context) : count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
   }, 0);
 
 const countifHandler: FunctionHandler = (args, context) => {
