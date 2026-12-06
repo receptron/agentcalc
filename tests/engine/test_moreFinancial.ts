@@ -49,17 +49,7 @@ describe("VDB", () => {
   });
 
   it("answers #NUM! for what it refuses", () => {
-    const refused: Partial<VdbArguments>[] = [
-      { cost: -1 },
-      { cost: 0, salvage: 0 },
-      { salvage: -1 },
-      { salvage: 2500 },
-      { life: 0 },
-      { start: -1 },
-      { start: 2, end: 1 },
-      { end: 11 },
-      { factor: 0 },
-    ];
+    const refused: Partial<VdbArguments>[] = [{ cost: -1 }, { salvage: -1 }, { life: 0 }, { start: -1 }, { start: 2, end: 1 }, { end: 11 }, { factor: -1 }];
     refused.forEach((overrides) => assert.equal(vdb(overrides), NUM_ERROR, JSON.stringify(overrides)));
   });
 

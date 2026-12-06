@@ -36,7 +36,7 @@ describe("decliningBalance", () => {
     assert.equal(decliningBalance(1000, 100, 10, 0), NUM_ERROR);
     assert.equal(decliningBalance(1000, 100, 10, 1, 13), NUM_ERROR);
     assert.equal(decliningBalance(-1, 100, 10, 1), NUM_ERROR);
-    assert.equal(decliningBalance(0, 0, 10, 1), DIV_ZERO_ERROR);
+    assert.equal(decliningBalance(0, 0, 10, 1), 0);
   });
 });
 
@@ -57,7 +57,7 @@ describe("doubleDecliningBalance", () => {
     assert.equal(doubleDecliningBalance(1000, 100, 5, 6), NUM_ERROR);
     assert.equal(doubleDecliningBalance(1000, 100, 5, 0), NUM_ERROR);
     assert.equal(doubleDecliningBalance(1000, 100, 5, 1, 0), NUM_ERROR);
-    assert.equal(doubleDecliningBalance(0, 0, 10, 1), NUM_ERROR);
+    assert.equal(doubleDecliningBalance(0, 0, 10, 1), 0);
     assert.equal(doubleDecliningBalance(1000, 0, 10, 1), 200);
   });
 

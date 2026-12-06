@@ -2,23 +2,26 @@
  * CUMIPMT, CUMPRINC, MIRR, XNPV and XIRR. The rules live in cashFlowMath.ts; this file reads the
  * arguments. MIRR reads its values as IRR does (numbers only). XNPV and XIRR pair each value with
  * its date, so their cells are read as they are: an error is the answer, anything but a number
- * #VALUE!.
+ * #VALUE!, except that XNPV answers #NUM! for a value that is no number, a blank one included.
  */
 
 import { cellsOf } from "../cellArray";
-import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr } from "../cashFlowMath";
-import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { datedCashFlows } from "../cashFlowCells";
+import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr, xnpvRateRefused } from "../cashFlowMath";
+import { blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSoleReference } from "../spillCandidate";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
 import { numberArg, numberArgs } from "./distribution-args";
 
-/** Every cell an argument stands for, as numbers: its first error, or #VALUE! for anything else. */
-function numbersOf(arg: string, context: FunctionContext): number[] | SpreadsheetError {
-  const value = context.evaluateValue ? context.evaluateValue(arg) : context.evaluateFormula(arg);
-  const cells = cellsOf(value);
-  const error = cells.find(isSpreadsheetErrorValue);
-  if (error) return error;
-  return cells.every((cell) => typeof cell === "number") ? cells.filter((cell): cell is number => typeof cell === "number") : VALUE_ERROR;
+/** Every cell an argument stands for, a blank read as 0. */
+function cellsOfArgument(arg: string, context: FunctionContext): CellValue[] {
+  return cellsOf(context.evaluateValue ? context.evaluateValue(arg) : context.evaluateFormula(arg));
 }
+
+/** Every cell an argument stands for, a blank cell of a reference read as "". */
+const cellsKeepingBlanks = (arg: string, context: FunctionContext): CellValue[] =>
+  isSoleReference(arg) ? blankAwareRangeReader(context)(arg) : cellsOfArgument(arg, context);
 
 const cumulativeHandler =
   (rule: typeof cumulativeInterest): FunctionHandler =>
@@ -37,23 +40,37 @@ const mirrHandler: FunctionHandler = (args, context) => {
   return modifiedIrr(values, financeRate, reinvestRate);
 };
 
-/** XNPV / XIRR's values and dates, or the first error among them. */
-function valuesAndDates(args: string[], context: FunctionContext, valuesIndex: number): { values: number[]; dates: number[] } | SpreadsheetError {
-  const values = numbersOf(requiredArg(context, args, valuesIndex), context);
+interface DatedFlows {
+  values: number[];
+  dates: number[];
+}
+
+type ValuesReader = (arg: string, context: FunctionContext) => number[] | SpreadsheetError;
+
+/** XNPV's values: a blank or any other cell that is no number is #NUM!. */
+const xnpvValues: ValuesReader = (arg, context) => datedCashFlows(cellsKeepingBlanks(arg, context), NUM_ERROR);
+
+/** XIRR's values: a blank is 0, any other cell that is no number #VALUE!. */
+const xirrValues: ValuesReader = (arg, context) => datedCashFlows(cellsOfArgument(arg, context), VALUE_ERROR);
+
+/** XNPV / XIRR's values, read by `readValues`, and dates, or the first error among them. */
+function valuesAndDates(args: string[], context: FunctionContext, valuesIndex: number, readValues: ValuesReader): DatedFlows | SpreadsheetError {
+  const values = readValues(requiredArg(context, args, valuesIndex), context);
   if (isSpreadsheetErrorValue(values)) return values;
-  const dates = numbersOf(requiredArg(context, args, valuesIndex + 1), context);
+  const dates = datedCashFlows(cellsOfArgument(requiredArg(context, args, valuesIndex + 1), context), VALUE_ERROR);
   return isSpreadsheetErrorValue(dates) ? dates : { values, dates };
 }
 
 const xnpvHandler: FunctionHandler = (args, context) => {
   const rate = numberArg(args, context, 0);
   if (isSpreadsheetErrorValue(rate)) return rate;
-  const flows = valuesAndDates(args, context, 1);
+  if (xnpvRateRefused(rate)) return NUM_ERROR;
+  const flows = valuesAndDates(args, context, 1, xnpvValues);
   return isSpreadsheetErrorValue(flows) ? flows : datedNpv(rate, flows.values, flows.dates);
 };
 
 const xirrHandler: FunctionHandler = (args, context) => {
-  const flows = valuesAndDates(args, context, 0);
+  const flows = valuesAndDates(args, context, 0, xirrValues);
   if (isSpreadsheetErrorValue(flows)) return flows;
   const guess = args.length > 2 ? numberArg(args, context, 2) : undefined;
   if (isSpreadsheetErrorValue(guess)) return guess;

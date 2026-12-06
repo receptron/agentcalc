@@ -1,0 +1,1599 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP golden (Mac Excel 365), and tests/oracle/external/ironcalc/golden (the values Excel saved in IronCalc's xlsx test workbooks). Every recorded case of the financial functions' domain limits (PMT, PV, NPER, FV, IPMT, PPMT, CUMIPMT, CUMPRINC, XNPV, XIRR's dates, DB, DDB, VDB, NPV, AMORDEGRC) the engine answered otherwise before.",
+  "cases": [
+    {
+      "id": "pv_underflowed_discount_is_div0",
+      "file": "financial.golden.json",
+      "formula": "=PV(-0.99, 1000, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ddb_zero_cost",
+      "file": "financial.golden.json",
+      "formula": "=DDB(0,0,5,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "db_whole_year_rule_07",
+      "file": "financial.golden.json",
+      "formula": "=DB(135229.88,42371.69,5,0.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 27992.58516
+    },
+    {
+      "id": "db_whole_year_rule_08",
+      "file": "financial.golden.json",
+      "formula": "=DB(135229.88,42371.69,5,0.5,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2332.7154299999997
+    },
+    {
+      "id": "db_whole_year_rule_16",
+      "file": "financial.golden.json",
+      "formula": "=DB(973279.0,25039.99,0.5,1,9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 60951.41488518749
+    },
+    {
+      "id": "db_whole_year_rule_21",
+      "file": "financial.golden.json",
+      "formula": "=DB(973279.0,25039.99,0.5,0.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 972305.721
+    },
+    {
+      "id": "db_whole_year_rule_23",
+      "file": "financial.golden.json",
+      "formula": "=DB(973279.0,25039.99,0.5,1.5,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 547104.2753851876
+    },
+    {
+      "id": "db_whole_year_rule_36",
+      "file": "financial.golden.json",
+      "formula": "=DB(571661.46,8813.79,12.5,0.5,9)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 121763.89097999998
+    },
+    {
+      "id": "db_whole_year_rule_40",
+      "file": "financial.golden.json",
+      "formula": "=DB(100000,10000,2.5,3,6)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 8373.880200000001
+    },
+    {
+      "id": "db_whole_year_rule_42",
+      "file": "financial.golden.json",
+      "formula": "=DB(100000,10000,1.2,2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 50332.331249999996
+    },
+    {
+      "id": "db_whole_year_rule_44",
+      "file": "financial.golden.json",
+      "formula": "=DB(0,10000,3,1,12)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "db_whole_year_rule_47",
+      "file": "financial.golden.json",
+      "formula": "=DB(100000,10000,4294967296,1,12)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ddb_first_arg_blank_cell",
+      "file": "edge_args_batch5.golden.json",
+      "formula": "=DDB(B2, 1000, 5, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "db_first_arg_blank_cell",
+      "file": "edge_args_batch5.golden.json",
+      "formula": "=DB(B2, 1000, 5, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "xnpv_arg1_blank_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=XNPV(B2,{-6330.59;3480.01;1130.15;3587.31},{44205;45070;46123;46186})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "xnpv_arg1_zero",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=XNPV(0,{-6330.59;3480.01;1130.15;3587.31},{44205;45070;46123;46186})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "xnpv_arg1_negative",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=XNPV(-0.2036,{-6330.59;3480.01;1130.15;3587.31},{44205;45070;46123;46186})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "xnpv_zero_rate",
+      "file": "xirr_xnpv.golden.json",
+      "formula": "=XNPV(0, A1:A5, B1:B5)",
+      "cell": "Z1",
+      "setup": {
+        "A1": -10000,
+        "A2": 2750,
+        "A3": 4250,
+        "A4": 3250,
+        "A5": 2750,
+        "B1": 39448,
+        "B2": 39508,
+        "B3": 39751,
+        "B4": 39859,
+        "B5": 39904
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "xnpv_negative_rate",
+      "file": "xirr_xnpv.golden.json",
+      "formula": "=XNPV(-0.05, A1:A2, B1:B2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": -1000,
+        "A2": 1100,
+        "B1": 39448,
+        "B2": 39813
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "xnpv_blank_in_values_is_zero",
+      "file": "xirr_xnpv.golden.json",
+      "formula": "=XNPV(0.05, A1:A3, B1:B3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": -1000,
+        "A3": 1100,
+        "B1": 39448,
+        "B2": 39600,
+        "B3": 39813
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "xnpv_text_in_values_is_value",
+      "file": "xirr_xnpv.golden.json",
+      "formula": "=XNPV(0.05, A1:A3, B1:B3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": -1000,
+        "A2": "x",
+        "A3": 1100,
+        "B1": 39448,
+        "B2": 39600,
+        "B3": 39813
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "vdb_first_arg_bool",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=VDB(TRUE, 300, 10*365, 0, 1, 2, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -299
+    },
+    {
+      "id": "vdb_first_arg_blank_cell",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=VDB(B2, 300, 10*365, 0, 1, 2, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -300
+    },
+    {
+      "id": "vdb_factor_zero_is_num",
+      "file": "financial_accrual.golden.json",
+      "formula": "=VDB(2400, 300, 10, 0, 5, 0, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1050
+    },
+    {
+      "id": "vdb_salvage_gt_cost_is_num",
+      "file": "financial_accrual.golden.json",
+      "formula": "=VDB(300, 2400, 10, 0, 5, 2, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2100
+    },
+    {
+      "id": "amordegrc_zero_rate_is_num",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(2400, DATE(2008,8,19), DATE(2008,12,31), 300, 1, 0, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "amordegrc_cell_19",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,43831,1000.00,3,0.25,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "amordegrc_cell_20",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,43831,1000.00,3,0.25,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "amordegrc_cell_21",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,43831,1000.00,3,0.25,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "amordegrc_cell_40",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,44196,1000,0,0.2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3989
+    },
+    {
+      "id": "amordegrc_cell_42",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,44196,1000,1,0.2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2404
+    },
+    {
+      "id": "amordegrc_cell_44",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,44196,1000,2,0.2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1443
+    },
+    {
+      "id": "amordegrc_cell_46",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,44196,1000,3,0.2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1082
+    },
+    {
+      "id": "amordegrc_cell_48",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,44196,1000,4,0.2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1082
+    },
+    {
+      "id": "amordegrc_cell_49",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,43831,1000,4,0.2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "amordegrc_cell_50",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(10000,43831,43831,1000,3,0.25,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "amordegrc_cell_51",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(135229.88,36475,36711,42371.69,2,0.467,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "amordegrc_cell_52",
+      "file": "financial_accrual.golden.json",
+      "formula": "=AMORDEGRC(135229.88,36475,36856,42371.69,2,0.453,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "G17",
+      "file": "calc_tests__FINANCIAL__IPMT_PPMT__Sheet1.golden.json",
+      "formula": "=IPMT(A17,B17,C17,D17,E17,F17)",
+      "cell": "G17",
+      "setup": {
+        "F17": 1,
+        "E17": 10,
+        "D17": 8000,
+        "C17": 3,
+        "B17": 3.9,
+        "A17": 0.1
+      },
+      "expect": -26.866364667656377
+    },
+    {
+      "id": "H17",
+      "file": "calc_tests__FINANCIAL__IPMT_PPMT__Sheet1.golden.json",
+      "formula": "=IPMT(A17,B17,C17,D17)",
+      "cell": "H17",
+      "setup": {
+        "D17": 8000,
+        "C17": 3,
+        "B17": 3.9,
+        "A17": 0.1
+      },
+      "expect": -30.51485756246893
+    },
+    {
+      "id": "I17",
+      "file": "calc_tests__FINANCIAL__IPMT_PPMT__Sheet1.golden.json",
+      "formula": "=PPMT(A17,B17,C17,D17,E17,F17)",
+      "cell": "I17",
+      "setup": {
+        "F17": 1,
+        "E17": 10,
+        "D17": 8000,
+        "C17": 3,
+        "B17": 3.9,
+        "A17": 0.1
+      },
+      "expect": -2900.351432640776
+    },
+    {
+      "id": "J17",
+      "file": "calc_tests__FINANCIAL__IPMT_PPMT__Sheet1.golden.json",
+      "formula": "=PPMT(A17,B17,C17,D17)",
+      "cell": "J17",
+      "setup": {
+        "D17": 8000,
+        "C17": 3,
+        "B17": 3.9,
+        "A17": 0.1
+      },
+      "expect": -3186.4035714405527
+    },
+    {
+      "id": "F8",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A8,B8,C8,D8,E8)",
+      "cell": "F8",
+      "setup": {
+        "E8": 1,
+        "D8": 300,
+        "C8": 100,
+        "B8": 5,
+        "A8": -3
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G8",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A8,B8,C8)",
+      "cell": "G8",
+      "setup": {
+        "C8": 100,
+        "B8": 5,
+        "A8": -3
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "J8",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A8,B8,F8,D8,E8)",
+      "cell": "J8",
+      "setup": {
+        "E8": 1,
+        "D8": 300,
+        "C8": 100,
+        "B8": 5,
+        "A8": -3,
+        "F8": "=PMT(A8,B8,C8,D8,E8)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "K8",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A8,B8,G8)",
+      "cell": "K8",
+      "setup": {
+        "C8": 100,
+        "B8": 5,
+        "A8": -3,
+        "G8": "=PMT(A8,B8,C8)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "M8",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A8,B8,G8)",
+      "cell": "M8",
+      "setup": {
+        "C8": 100,
+        "B8": 5,
+        "A8": -3,
+        "G8": "=PMT(A8,B8,C8)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F17",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A17,B17,C17,D17,E17)",
+      "cell": "F17",
+      "setup": {
+        "E17": 1,
+        "D17": 300,
+        "C17": 100,
+        "B17": 0,
+        "A17": 0.02
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G17",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A17,B17,C17)",
+      "cell": "G17",
+      "setup": {
+        "C17": 100,
+        "B17": 0,
+        "A17": 0.02
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "H17",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=NPER(A17,F17,C17,D17,E17)",
+      "cell": "H17",
+      "setup": {
+        "E17": 1,
+        "D17": 300,
+        "C17": 100,
+        "B17": 0,
+        "A17": 0.02,
+        "F17": "=PMT(A17,B17,C17,D17,E17)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "I17",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=NPER(A17,G17,C17)",
+      "cell": "I17",
+      "setup": {
+        "C17": 100,
+        "B17": 0,
+        "A17": 0.02,
+        "G17": "=PMT(A17,B17,C17)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "J17",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A17,B17,F17,D17,E17)",
+      "cell": "J17",
+      "setup": {
+        "E17": 1,
+        "D17": 300,
+        "C17": 100,
+        "B17": 0,
+        "A17": 0.02,
+        "F17": "=PMT(A17,B17,C17,D17,E17)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "K17",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A17,B17,G17)",
+      "cell": "K17",
+      "setup": {
+        "C17": 100,
+        "B17": 0,
+        "A17": 0.02,
+        "G17": "=PMT(A17,B17,C17)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "L17",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=FV(A17,I17,F17,C17,E17)",
+      "cell": "L17",
+      "setup": {
+        "E17": 1,
+        "C17": 100,
+        "D17": 300,
+        "B17": 0,
+        "A17": 0.02,
+        "F17": "=PMT(A17,B17,C17,D17,E17)",
+        "I17": "=NPER(A17,G17,C17)",
+        "G17": "=PMT(A17,B17,C17)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "M17",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A17,B17,G17)",
+      "cell": "M17",
+      "setup": {
+        "C17": 100,
+        "B17": 0,
+        "A17": 0.02,
+        "G17": "=PMT(A17,B17,C17)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F24",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A24,B24,C24,D24,E24)",
+      "cell": "F24",
+      "setup": {
+        "E24": 1,
+        "D24": 300,
+        "C24": -100,
+        "B24": 1,
+        "A24": -1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G24",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A24,B24,C24)",
+      "cell": "G24",
+      "setup": {
+        "C24": -100,
+        "B24": 1,
+        "A24": -1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "H24",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=NPER(A24,F24,C24,D24,E24)",
+      "cell": "H24",
+      "setup": {
+        "E24": 1,
+        "D24": 300,
+        "C24": -100,
+        "B24": 1,
+        "A24": -1,
+        "F24": "=PMT(A24,B24,C24,D24,E24)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "I24",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=NPER(A24,G24,C24)",
+      "cell": "I24",
+      "setup": {
+        "C24": -100,
+        "B24": 1,
+        "A24": -1,
+        "G24": "=PMT(A24,B24,C24)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "J24",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A24,B24,F24,D24,E24)",
+      "cell": "J24",
+      "setup": {
+        "E24": 1,
+        "D24": 300,
+        "C24": -100,
+        "B24": 1,
+        "A24": -1,
+        "F24": "=PMT(A24,B24,C24,D24,E24)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "K24",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A24,B24,G24)",
+      "cell": "K24",
+      "setup": {
+        "C24": -100,
+        "B24": 1,
+        "A24": -1,
+        "G24": "=PMT(A24,B24,C24)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "L24",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=FV(A24,I24,F24,C24,E24)",
+      "cell": "L24",
+      "setup": {
+        "E24": 1,
+        "C24": -100,
+        "D24": 300,
+        "B24": 1,
+        "A24": -1,
+        "F24": "=PMT(A24,B24,C24,D24,E24)",
+        "I24": "=NPER(A24,G24,C24)",
+        "G24": "=PMT(A24,B24,C24)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "M24",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A24,B24,G24)",
+      "cell": "M24",
+      "setup": {
+        "C24": -100,
+        "B24": 1,
+        "A24": -1,
+        "G24": "=PMT(A24,B24,C24)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F29",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A29,B29,C29,D29,E29)",
+      "cell": "F29",
+      "setup": {
+        "E29": 1,
+        "D29": 10,
+        "C29": -150,
+        "B29": 0,
+        "A29": 0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G29",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A29,B29,C29)",
+      "cell": "G29",
+      "setup": {
+        "C29": -150,
+        "B29": 0,
+        "A29": 0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "H29",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=NPER(A29,F29,C29,D29,E29)",
+      "cell": "H29",
+      "setup": {
+        "E29": 1,
+        "D29": 10,
+        "C29": -150,
+        "B29": 0,
+        "A29": 0,
+        "F29": "=PMT(A29,B29,C29,D29,E29)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "I29",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=NPER(A29,G29,C29)",
+      "cell": "I29",
+      "setup": {
+        "C29": -150,
+        "B29": 0,
+        "A29": 0,
+        "G29": "=PMT(A29,B29,C29)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "J29",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A29,B29,F29,D29,E29)",
+      "cell": "J29",
+      "setup": {
+        "E29": 1,
+        "D29": 10,
+        "C29": -150,
+        "B29": 0,
+        "A29": 0,
+        "F29": "=PMT(A29,B29,C29,D29,E29)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "K29",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A29,B29,G29)",
+      "cell": "K29",
+      "setup": {
+        "C29": -150,
+        "B29": 0,
+        "A29": 0,
+        "G29": "=PMT(A29,B29,C29)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "L29",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=FV(A29,I29,F29,C29,E29)",
+      "cell": "L29",
+      "setup": {
+        "E29": 1,
+        "C29": -150,
+        "D29": 10,
+        "B29": 0,
+        "A29": 0,
+        "F29": "=PMT(A29,B29,C29,D29,E29)",
+        "I29": "=NPER(A29,G29,C29)",
+        "G29": "=PMT(A29,B29,C29)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "M29",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A29,B29,G29)",
+      "cell": "M29",
+      "setup": {
+        "C29": -150,
+        "B29": 0,
+        "A29": 0,
+        "G29": "=PMT(A29,B29,C29)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F30",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A30,B30,C30,D30,E30)",
+      "cell": "F30",
+      "setup": {
+        "E30": 1,
+        "D30": 10,
+        "C30": -150,
+        "B30": 0,
+        "A30": 0.5
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G30",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PMT(A30,B30,C30)",
+      "cell": "G30",
+      "setup": {
+        "C30": -150,
+        "B30": 0,
+        "A30": 0.5
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "H30",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=NPER(A30,F30,C30,D30,E30)",
+      "cell": "H30",
+      "setup": {
+        "E30": 1,
+        "D30": 10,
+        "C30": -150,
+        "B30": 0,
+        "A30": 0.5,
+        "F30": "=PMT(A30,B30,C30,D30,E30)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "I30",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=NPER(A30,G30,C30)",
+      "cell": "I30",
+      "setup": {
+        "C30": -150,
+        "B30": 0,
+        "A30": 0.5,
+        "G30": "=PMT(A30,B30,C30)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "J30",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A30,B30,F30,D30,E30)",
+      "cell": "J30",
+      "setup": {
+        "E30": 1,
+        "D30": 10,
+        "C30": -150,
+        "B30": 0,
+        "A30": 0.5,
+        "F30": "=PMT(A30,B30,C30,D30,E30)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "K30",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A30,B30,G30)",
+      "cell": "K30",
+      "setup": {
+        "C30": -150,
+        "B30": 0,
+        "A30": 0.5,
+        "G30": "=PMT(A30,B30,C30)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "L30",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=FV(A30,I30,F30,C30,E30)",
+      "cell": "L30",
+      "setup": {
+        "E30": 1,
+        "C30": -150,
+        "D30": 10,
+        "B30": 0,
+        "A30": 0.5,
+        "F30": "=PMT(A30,B30,C30,D30,E30)",
+        "I30": "=NPER(A30,G30,C30)",
+        "G30": "=PMT(A30,B30,C30)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "M30",
+      "file": "calc_tests__FINANCIAL__PMT__Sheet1.golden.json",
+      "formula": "=PV(A30,B30,G30)",
+      "cell": "M30",
+      "setup": {
+        "C30": -150,
+        "B30": 0,
+        "A30": 0.5,
+        "G30": "=PMT(A30,B30,C30)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "K3",
+      "file": "calc_tests__FINANCIAL__NPV__Sheet1.golden.json",
+      "formula": "=NPV(A3,B3,C3,D3,E3:G3)",
+      "cell": "K3",
+      "setup": {
+        "G3": 20,
+        "F3": 10,
+        "C3": 20,
+        "B3": 10,
+        "A3": 0.1
+      },
+      "expect": 46.793251827060985
+    },
+    {
+      "id": "K9",
+      "file": "calc_tests__FINANCIAL__NPV__Sheet1.golden.json",
+      "formula": "=NPV(A9,B9,C9,D9,E9:G9)",
+      "cell": "K9",
+      "setup": {
+        "G9": 14,
+        "F9": 12,
+        "E9": 10,
+        "D9": 14,
+        "C9": 12,
+        "A9": 0.02,
+        "B9": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "L9",
+      "file": "calc_tests__FINANCIAL__NPV__Sheet1.golden.json",
+      "formula": "=NPV(A9,B9,C9,D9)",
+      "cell": "L9",
+      "setup": {
+        "D9": 14,
+        "C9": 12,
+        "A9": 0.02,
+        "B9": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "N9",
+      "file": "calc_tests__FINANCIAL__NPV__Sheet1.golden.json",
+      "formula": "=NPV(A9,B9:G9)",
+      "cell": "N9",
+      "setup": {
+        "G9": 14,
+        "F9": 12,
+        "E9": 10,
+        "D9": 14,
+        "C9": 12,
+        "A9": 0.02,
+        "B9": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "Q7",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XNPV(O7,A7:F7,H7:M7)",
+      "cell": "Q7",
+      "setup": {
+        "M7": 45139,
+        "L7": 45108,
+        "K7": 45078,
+        "J7": 45017,
+        "I7": 44986,
+        "H7": 44958,
+        "F7": 5,
+        "E7": 5,
+        "C7": 5,
+        "B7": 5,
+        "A7": 20,
+        "O7": 0.1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q8",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XNPV(O8,A8:F8,H8:M8)",
+      "cell": "Q8",
+      "setup": {
+        "M8": 45139,
+        "L8": 45108,
+        "K8": 45078,
+        "J8": 45017,
+        "I8": 44986,
+        "H8": 44958,
+        "F8": 5,
+        "E8": 5,
+        "D8": "hello",
+        "C8": 15,
+        "B8": 12,
+        "A8": -70,
+        "O8": 0.1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q9",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XNPV(O9,A9:F9,H9:M9)",
+      "cell": "Q9",
+      "setup": {
+        "M9": 45139,
+        "L9": 45108,
+        "K9": 45078,
+        "J9": 45017,
+        "I9": 44986,
+        "H9": 44958,
+        "F9": 5,
+        "E9": 6,
+        "D9": true,
+        "C9": 5,
+        "B9": 8,
+        "A9": -20,
+        "O9": 0.1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q11",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XNPV(O11,A11:F11,H11:M11)",
+      "cell": "Q11",
+      "setup": {
+        "M11": 5,
+        "L11": 4,
+        "K11": 3,
+        "J11": 2,
+        "I11": 1,
+        "H11": -100,
+        "F11": 8,
+        "E11": 8,
+        "D11": 8,
+        "C11": 8,
+        "B11": 8,
+        "A11": -20,
+        "O11": 0.1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "R11",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XIRR(A11:F11,H11:M11)",
+      "cell": "R11",
+      "setup": {
+        "M11": 5,
+        "L11": 4,
+        "K11": 3,
+        "J11": 2,
+        "I11": 1,
+        "H11": -100,
+        "F11": 8,
+        "E11": 8,
+        "D11": 8,
+        "C11": 8,
+        "B11": 8,
+        "A11": -20
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q13",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XNPV(O13,A13:F13,H13:M13)",
+      "cell": "Q13",
+      "setup": {
+        "M13": 45139,
+        "L13": 45108,
+        "K13": 45078,
+        "J13": 45017,
+        "I13": 44986,
+        "H13": 44958,
+        "F13": 5,
+        "E13": 6,
+        "D13": 5,
+        "C13": 10,
+        "B13": 100,
+        "A13": -400,
+        "O13": -0.4
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q14",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XNPV(O14,A14:F14,H14:M14)",
+      "cell": "Q14",
+      "setup": {
+        "M14": 45139,
+        "L14": 45108,
+        "K14": 45078,
+        "J14": 45017,
+        "I14": 44986,
+        "H14": 44958,
+        "F14": 5,
+        "E14": 20,
+        "D14": 10,
+        "C14": 30,
+        "B14": 23,
+        "A14": -100,
+        "O14": -0.3
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q20",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XNPV(O20,A20:F20,H20:M20)",
+      "cell": "Q20",
+      "setup": {
+        "M20": 46179,
+        "L20": 45782,
+        "K20": 45386,
+        "J20": 45353,
+        "I20": 45323,
+        "H20": 45292,
+        "F20": 5,
+        "C20": 5,
+        "B20": 5,
+        "A20": -20,
+        "O20": 1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G30",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DB(A30,B30,C30,D30,E30)",
+      "cell": "G30",
+      "setup": {
+        "E30": 2,
+        "D30": 1,
+        "C30": 4,
+        "B30": 10,
+        "A30": 0
+      },
+      "expect": 0
+    },
+    {
+      "id": "H30",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DDB(A30,B30,C30,D30,F30)",
+      "cell": "H30",
+      "setup": {
+        "F30": 2,
+        "D30": 1,
+        "C30": 4,
+        "B30": 10,
+        "A30": 0
+      },
+      "expect": 0
+    },
+    {
+      "id": "G32",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DB(A32,B32,C32,D32,E32)",
+      "cell": "G32",
+      "setup": {
+        "E32": 2,
+        "D32": 1,
+        "C32": 4,
+        "B32": 10,
+        "A32": false
+      },
+      "expect": 0
+    },
+    {
+      "id": "H32",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DDB(A32,B32,C32,D32,F32)",
+      "cell": "H32",
+      "setup": {
+        "F32": 2,
+        "D32": 1,
+        "C32": 4,
+        "B32": 10,
+        "A32": false
+      },
+      "expect": 0
+    },
+    {
+      "id": "G33",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DB(A33,B33,C33,D33,E33)",
+      "cell": "G33",
+      "setup": {
+        "E33": 2,
+        "D33": 1,
+        "C33": 4,
+        "B33": true,
+        "A33": 0
+      },
+      "expect": 0
+    },
+    {
+      "id": "H33",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DDB(A33,B33,C33,D33,F33)",
+      "cell": "H33",
+      "setup": {
+        "F33": 2,
+        "D33": 1,
+        "C33": 4,
+        "B33": true,
+        "A33": 0
+      },
+      "expect": 0
+    },
+    {
+      "id": "G34",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DB(A34,B34,C34,D34,E34)",
+      "cell": "G34",
+      "setup": {
+        "E34": 2,
+        "D34": 1,
+        "C34": 4,
+        "B34": 1,
+        "A34": 0
+      },
+      "expect": 0
+    },
+    {
+      "id": "H34",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DDB(A34,B34,C34,D34,F34)",
+      "cell": "H34",
+      "setup": {
+        "F34": 2,
+        "D34": 1,
+        "C34": 4,
+        "B34": 1,
+        "A34": 0
+      },
+      "expect": 0
+    },
+    {
+      "id": "G40",
+      "file": "calc_tests__FINANCIAL__DB_DDB__Sheet1.golden.json",
+      "formula": "=DB(A40,B40,C40,D40,E40)",
+      "cell": "G40",
+      "setup": {
+        "E40": 12.7,
+        "D40": 2,
+        "C40": 4,
+        "B40": 10,
+        "A40": 45
+      },
+      "expect": 9.676395
+    },
+    {
+      "id": "H6",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A6,B6,C6,D6,E6,F6)",
+      "cell": "H6",
+      "setup": {
+        "F6": 1,
+        "E6": 8.53,
+        "D6": 1.2,
+        "C6": 8000,
+        "A6": 0.01,
+        "B6": "=3*12"
+      },
+      "expect": -1339.6579298169904
+    },
+    {
+      "id": "G7",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMIPMT(A7,B7,C7,D7,E7,F7)",
+      "cell": "G7",
+      "setup": {
+        "F7": 1,
+        "E7": 9.667,
+        "D7": 2.7,
+        "C7": 18000,
+        "A7": 0.8,
+        "B7": "=3*12"
+      },
+      "expect": -55999.99877582575
+    },
+    {
+      "id": "H7",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A7,B7,C7,D7,E7,F7)",
+      "cell": "H7",
+      "setup": {
+        "F7": 1,
+        "E7": 9.667,
+        "D7": 2.7,
+        "C7": 18000,
+        "A7": 0.8,
+        "B7": "=3*12"
+      },
+      "expect": -0.0012603466877548824
+    },
+    {
+      "id": "H10",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A10,B10,C10,D10,E10,F10)",
+      "cell": "H10",
+      "setup": {
+        "F10": 1,
+        "E10": 10,
+        "D10": 1.5,
+        "C10": 8000,
+        "A10": 0.1,
+        "B10": "=3*12"
+      },
+      "expect": -363.1764634420559
+    },
+    {
+      "id": "H12",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A12,B12,C12,D12,E12,F12)",
+      "cell": "H12",
+      "setup": {
+        "F12": 1,
+        "E12": 10,
+        "D12": 1.9,
+        "C12": 8000,
+        "B12": 30,
+        "A12": 0.1
+      },
+      "expect": -660.4240902144005
+    },
+    {
+      "id": "G15",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMIPMT(A15,B15,C15,D15,E15,F15)",
+      "cell": "G15",
+      "setup": {
+        "F15": 1,
+        "E15": 10,
+        "D15": 3,
+        "C15": 8000,
+        "B15": 29.9,
+        "A15": 0.1
+      },
+      "expect": -5557.470043410287
+    },
+    {
+      "id": "H15",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A15,B15,C15,D15,E15,F15)",
+      "cell": "H15",
+      "setup": {
+        "F15": 1,
+        "E15": 10,
+        "D15": 3,
+        "C15": 8000,
+        "B15": 29.9,
+        "A15": 0.1
+      },
+      "expect": -618.008757727844
+    },
+    {
+      "id": "G16",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMIPMT(A16,B16,C16,D16,E16,F16)",
+      "cell": "G16",
+      "setup": {
+        "F16": 1,
+        "E16": 10,
+        "D16": 3,
+        "C16": 8000,
+        "B16": 30.34,
+        "A16": 0.1
+      },
+      "expect": -5568.806241932207
+    },
+    {
+      "id": "H16",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A16,B16,C16,D16,E16,F16)",
+      "cell": "H16",
+      "setup": {
+        "F16": 1,
+        "E16": 10,
+        "D16": 3,
+        "C16": 8000,
+        "B16": 30.34,
+        "A16": 0.1
+      },
+      "expect": -591.136668916254
+    },
+    {
+      "id": "G18",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMIPMT(A18,B18,C18,D18,E18,F18)",
+      "cell": "G18",
+      "setup": {
+        "F18": 1,
+        "E18": 5,
+        "D18": 5.1,
+        "C18": 8000,
+        "B18": 12,
+        "A18": 0.3
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "H18",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A18,B18,C18,D18,E18,F18)",
+      "cell": "H18",
+      "setup": {
+        "F18": 1,
+        "E18": 5,
+        "D18": 5.1,
+        "C18": 8000,
+        "B18": 12,
+        "A18": 0.3
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G23",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMIPMT(A23,B23,C23,D23,E23,F23)",
+      "cell": "G23",
+      "setup": {
+        "F23": 1.2,
+        "E23": 10,
+        "D23": 3,
+        "C23": 8000,
+        "B23": 36,
+        "A23": 0.01
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "H23",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A23,B23,C23,D23,E23,F23)",
+      "cell": "H23",
+      "setup": {
+        "F23": 1.2,
+        "E23": 10,
+        "D23": 3,
+        "C23": 8000,
+        "B23": 36,
+        "A23": 0.01
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G24",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMIPMT(A24,B24,C24,D24,E24,F24)",
+      "cell": "G24",
+      "setup": {
+        "F24": 0.7,
+        "E24": 10,
+        "D24": 3,
+        "C24": 8000,
+        "B24": 36,
+        "A24": 0.01
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "H24",
+      "file": "calc_tests__FINANCIAL__CUMPRINC_CUMIPMT__Sheet1.golden.json",
+      "formula": "=CUMPRINC(A24,B24,C24,D24,E24,F24)",
+      "cell": "H24",
+      "setup": {
+        "F24": 0.7,
+        "E24": 10,
+        "D24": 3,
+        "C24": 8000,
+        "B24": 36,
+        "A24": 0.01
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q7",
+      "file": "calc_tests__FINANCIAL__XNPV__Sheet1.golden.json",
+      "formula": "=XNPV(O7,A7:F7,H7:M7)",
+      "cell": "Q7",
+      "setup": {
+        "M7": 45139,
+        "L7": 45108,
+        "K7": 45078,
+        "J7": 45017,
+        "I7": 44986,
+        "H7": 44958,
+        "F7": 5,
+        "E7": 5,
+        "C7": 5,
+        "B7": 5,
+        "A7": 20,
+        "O7": 0.1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q8",
+      "file": "calc_tests__FINANCIAL__XNPV__Sheet1.golden.json",
+      "formula": "=XNPV(O8,A8:F8,H8:M8)",
+      "cell": "Q8",
+      "setup": {
+        "M8": 45139,
+        "L8": 45108,
+        "K8": 45078,
+        "J8": 45017,
+        "I8": 44986,
+        "H8": 44958,
+        "F8": 5,
+        "E8": 5,
+        "D8": "hello",
+        "C8": 15,
+        "B8": 12,
+        "A8": -70,
+        "O8": 0.1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q9",
+      "file": "calc_tests__FINANCIAL__XNPV__Sheet1.golden.json",
+      "formula": "=XNPV(O9,A9:F9,H9:M9)",
+      "cell": "Q9",
+      "setup": {
+        "M9": 45139,
+        "L9": 45108,
+        "K9": 45078,
+        "J9": 45017,
+        "I9": 44986,
+        "H9": 44958,
+        "F9": 5,
+        "E9": 6,
+        "D9": true,
+        "C9": 5,
+        "B9": 8,
+        "A9": -20,
+        "O9": 0.1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "Q11",
+      "file": "calc_tests__FINANCIAL__XNPV__Sheet1.golden.json",
+      "formula": "=XNPV(O11,A11:F11,H11:M11)",
+      "cell": "Q11",
+      "setup": {
+        "M11": 5,
+        "L11": 4,
+        "K11": 3,
+        "J11": 2,
+        "I11": 1,
+        "H11": -100,
+        "F11": 8,
+        "E11": 8,
+        "D11": 8,
+        "C11": 8,
+        "B11": 8,
+        "A11": -20,
+        "O11": 0.1
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "R11",
+      "file": "calc_tests__FINANCIAL__XNPV__Sheet1.golden.json",
+      "formula": "=XIRR(A11:F11,H11:M11)",
+      "cell": "R11",
+      "setup": {
+        "M11": 5,
+        "L11": 4,
+        "K11": 3,
+        "J11": 2,
+        "I11": 1,
+        "H11": -100,
+        "F11": 8,
+        "E11": 8,
+        "D11": 8,
+        "C11": 8,
+        "B11": 8,
+        "A11": -20
+      },
+      "expect": "#NUM!"
+    }
+  ]
+}

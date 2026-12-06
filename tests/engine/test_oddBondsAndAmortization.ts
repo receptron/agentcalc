@@ -126,8 +126,9 @@ describe("errors", () => {
     assert.equal(formulaValue("=AMORLINC(2400,DATE(2008,12,31),DATE(2008,12,31),300,1,15%,1)"), "#NUM!", "purchase at the first period's end");
     assert.equal(formulaValue("=AMORLINC(300,DATE(2008,8,19),DATE(2008,12,31),300,1,15%,1)"), "#NUM!", "salvage at cost");
     assert.equal(formulaValue(`=AMORLINC(${asset},-1,15%,1)`), "#NUM!");
-    assert.equal(formulaValue(`=AMORDEGRC(${asset},1,40%,1)`), "#NUM!", "life 2.5");
-    assert.equal(formulaValue(`=AMORDEGRC(${asset},1,22%,1)`), "#NUM!", "life 4.5");
+    assert.equal(formulaValue(`=AMORDEGRC(${asset},1,60%,1)`), "#NUM!", "life 1.7");
+    assert.equal(typeof formulaValue(`=AMORDEGRC(${asset},1,40%,1)`), "number", "life 2.5, 3 rounded up");
+    assert.equal(typeof formulaValue(`=AMORDEGRC(${asset},1,22%,1)`), "number", "life 4.5");
     assert.equal(typeof formulaValue(`=AMORDEGRC(${asset},1,28%,1)`), "number", "life 3.6");
   });
 
