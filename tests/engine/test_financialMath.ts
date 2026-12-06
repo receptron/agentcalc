@@ -209,8 +209,13 @@ describe("computeIrr", () => {
     assert.ok(closeTo(converged(computeIrr(values, 0.1)), -0.8344533207273395, 1e-9));
   });
 
-  it("answers no rate where the discounted terms overflow", () => {
-    assert.equal(computeIrr([1e308, -1e308, 2], 0.1), NUM_ERROR);
+  it("judges a root against its terms without their total overflowing near the largest double", () => {
+    assert.equal(computeIrr([-1e308, 1e308], 0), 0);
+    assert.ok(Math.abs(converged(computeIrr([1e308, -1e308, 2], 0.1))) < 1e-15);
+  });
+
+  it("answers a root within a billionth of -1, where 1 + rate keeps few significant digits", () => {
+    assert.ok(Math.abs(converged(computeIrr([-9042558.88, 0.03], 1)) - (0.03 / 9042558.88 - 1)) < 1e-15);
   });
 
   it("never answers a rate at or below -1", () => {

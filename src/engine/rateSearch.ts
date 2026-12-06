@@ -109,21 +109,27 @@ export const aboveMinusOne =
   (rate) =>
     rate > -1 ? series(rate) : null;
 
-/** Whether `rate` is a root: above -1, and the series within 1e-8 of the size of its terms there,
- *  that size finite (terms that overflow leave the series' value meaningless). */
-export function isRoot(series: Series, terms: (rate: number) => number, rate: number): boolean {
-  const size = terms(rate);
-  return rate > -1 && Number.isFinite(size) && magnitude(series, rate) <= ROOT_RESIDUAL * size;
+/** The magnitudes of the terms a series adds up at a rate. */
+export type TermSizes = (rate: number) => number[];
+
+/** Whether `rate` is a root: above -1, every term finite (an overflowing term leaves the series'
+ *  value meaningless), and the series within 1e-8 of the terms' total. Both sides are divided by the
+ *  largest term so that terms near the largest double compare without the total overflowing. */
+export function isRoot(series: Series, termSizes: TermSizes, rate: number): boolean {
+  const sizes = termSizes(rate);
+  const largest = Math.max(0, ...sizes);
+  const scaledTotal = sizes.reduce((total, size) => total + size / largest, 0);
+  return rate > -1 && Number.isFinite(largest) && magnitude(series, rate) / largest <= ROOT_RESIDUAL * scaledTotal;
 }
 
 /** The first of the candidate starts that, polished, is a root; null when none is. */
-export function firstRoot(series: Series, terms: (rate: number) => number, candidates: (() => number | null)[]): number | null {
+export function firstRoot(series: Series, termSizes: TermSizes, candidates: (() => number | null)[]): number | null {
   return candidates.reduce<number | null>((found, candidate) => {
     if (found !== null) return found;
     const start = candidate();
     if (start === null) return null;
     const root = polishedRoot(series, start);
-    return isRoot(series, terms, root) ? root : null;
+    return isRoot(series, termSizes, root) ? root : null;
   }, null);
 }
 

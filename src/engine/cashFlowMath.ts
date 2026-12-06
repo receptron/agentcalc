@@ -117,11 +117,11 @@ const datedRootSeries =
     return Number.isFinite(npv) && Number.isFinite(dnpv) ? { value: npv, slope: dnpv } : null;
   };
 
-/** The size of the discounted terms XNPV adds up. */
-const datedTerms =
+/** The sizes of the discounted terms XNPV adds up. */
+const datedTermSizes =
   (values: number[], years: number[]) =>
-  (rate: number): number =>
-    values.reduce((sum, value, index) => sum + Math.abs(value) / (1 + rate) ** (years[index] ?? 0), 0);
+  (rate: number): number[] =>
+    values.map((value, index) => Math.abs(value) / (1 + rate) ** (years[index] ?? 0));
 
 /** The series as Excel's XIRR search reads it: the first value, and the later values discounted in
  *  listed order, failing on a discount factor that is not finite or is 0. */
@@ -159,5 +159,5 @@ export function datedIrr(values: number[], dates: number[], guess = XIRR_DEFAULT
   const laterSum = values.slice(1).reduce((sum, value) => value + sum, 0);
   const start = guess === 0 ? XIRR_ZERO_GUESS : guess;
   const candidates = [() => datedBisection(datedResidual(values, years), laterSum, start), datedNewton(series, years, guess)];
-  return firstRoot(series, datedTerms(values, years), candidates) ?? NUM_ERROR;
+  return firstRoot(series, datedTermSizes(values, years), candidates) ?? NUM_ERROR;
 }

@@ -25,7 +25,7 @@ const periodic =
     const slope = values.reduce((sum, amount, period) => sum - (period * amount) / (1 + rate) ** (period + 1), 0);
     return Number.isFinite(value) && Number.isFinite(slope) ? { value, slope } : null;
   };
-const terms = (values: number[]) => (rate: number) => values.reduce((sum, amount, period) => sum + Math.abs(amount) / (1 + rate) ** period, 0);
+const terms = (values: number[]) => (rate: number) => values.map((amount, period) => Math.abs(amount) / (1 + rate) ** period);
 
 const DAYS_PER_YEAR = 365;
 /** XIRR's later values discounted at a rate, as Excel's search reads them. */
@@ -182,7 +182,7 @@ describe("isRoot and firstRoot", () => {
     assert.equal(
       isRoot(
         (rate) => ({ value: rate, slope: 1 }),
-        () => Number.POSITIVE_INFINITY,
+        () => [1, Number.POSITIVE_INFINITY],
         0.1,
       ),
       false,
@@ -190,7 +190,7 @@ describe("isRoot and firstRoot", () => {
     assert.equal(
       isRoot(
         () => ({ value: 0, slope: 1 }),
-        () => 1,
+        () => [1],
         -1,
       ),
       false,
@@ -198,7 +198,7 @@ describe("isRoot and firstRoot", () => {
     assert.equal(
       isRoot(
         () => null,
-        () => 1,
+        () => [1],
         0.1,
       ),
       false,

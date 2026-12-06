@@ -103,11 +103,11 @@ const discountedSeries =
     return Number.isFinite(value) && Number.isFinite(slope) ? { value, slope } : null;
   };
 
-/** The size of the discounted terms the present value adds up. */
-const discountedTerms =
+/** The sizes of the discounted terms the present value adds up. */
+const discountedTermSizes =
   (values: number[]) =>
-  (rate: number): number =>
-    values.reduce((sum, amount, period) => sum + Math.abs(amount) / Math.pow(1 + rate, period), 0);
+  (rate: number): number[] =>
+    values.map((amount, period) => Math.abs(amount) / Math.pow(1 + rate, period));
 
 /** IRR's residual as Excel's search sees it, in u = -rate / (1 + rate): each value divided by a
  *  factor that is multiplied by 1 / (1 + u) once per period. */
@@ -148,5 +148,5 @@ export function computeIrr(values: number[], guess: number, guessGiven = true): 
   if (!values.some((value) => value > 0) || !values.some((value) => value < 0)) return NUM_ERROR;
   const series = discountedSeries(values);
   const candidates = [() => irrSearch(values, guess, guessGiven), () => newtonRoot(series, guess)];
-  return firstRoot(series, discountedTerms(values), candidates) ?? NUM_ERROR;
+  return firstRoot(series, discountedTermSizes(values), candidates) ?? NUM_ERROR;
 }
