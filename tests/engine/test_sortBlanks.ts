@@ -22,6 +22,9 @@ describe("blankCellsOf", () => {
     assert.deepEqual(blankCellsOf({ values: [1, "", "", "a", 0, false], emptyText: new Set([2]) }), [false, true, false, false, false, false]);
   });
   it("marks nothing in an empty read", () => assert.deepEqual(blankCellsOf({ values: [], emptyText: new Set() }), []));
+  it("leaves a place holding a formula or a spill unmarked", () => {
+    assert.deepEqual(blankCellsOf({ values: ["", "", 1], emptyText: new Set() }, (place) => place === 0), [false, true, false]);
+  });
   it("leaves an error and a space-free text alone", () => {
     assert.deepEqual(blankCellsOf({ values: [NA_ERROR, " ", "x"], emptyText: new Set() }), [false, false, false]);
   });
@@ -109,6 +112,15 @@ describe("sortTableBy with blank cells", () => {
   });
 });
 
+describe("SORT over cells that only read as empty", () => {
+  it("does not move a cell a table spilled into, which keeps its old reading", () => {
+    assert.deepEqual(spilled([['=HSTACK(2,"","a")', "", ""]], "=SORT(A1:C1,1,1,TRUE)", 1, COLUMNS), [[0, 2, "a"]]);
+  });
+  it("sorts a formula's empty text as text, a blank last", () => {
+    assert.deepEqual(spilled([[2], ['=IF(TRUE,"")'], [""], ["a"]], "=SORT(A1:A4)", 4, 1), [[2], [""], ["a"], [0]]);
+  });
+});
+
 describe("blank cells sorted, against Excel's recorded answers", () => {
   recordedCases("blank-sorts-last-excel.json").forEach((recorded) => {
     it(`${recorded.file} ${recorded.id}: ${recorded.formula}`, () => assertRecordedCase(recorded));
@@ -154,7 +166,7 @@ function expectedSort(sheet: Written[][], keys: Key[]): CellValue[][] {
 }
 
 /** What `formula`, beside the sheet, spills over `height` rows and `width` columns. */
-function spilled(sheet: Written[][], formula: string, height: number, width: number): CellValue[][] {
+function spilled(sheet: readonly (readonly Written[])[], formula: string, height: number, width: number): CellValue[][] {
   const data = Array.from({ length: ROWS + SHEET_PADDING }, (_, row) =>
     Array.from({ length: COLUMNS + SHEET_PADDING }, (_cell, col) => ({ v: sheet[row]?.[col] ?? "" })),
   );

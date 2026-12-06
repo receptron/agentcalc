@@ -34,6 +34,8 @@ import { snappedToWhole } from "../digitCount";
 import { rowsOfRange } from "../cellArray";
 import { isSoleRangeReference } from "../spillCandidate";
 import { blankCellsOf } from "./sortBlanks";
+import { referenceBounds, referenceText } from "../referenceArithmetic";
+import type { RangeBounds } from "../formulaRefs";
 
 const MAX_ARGS = 255;
 const ASCENDING = 1;
@@ -90,9 +92,18 @@ function hugeSortAnswer(shape: TableShape, { indexes, orders, byColumn }: SortKe
 function blankRowsArg(args: string[], context: FunctionContext, index: number): BlankRows {
   const arg = args[index]?.trim() ?? "";
   const readCells = context.getCriteriaRangeCells;
-  if (!readCells || !isSoleRangeReference(arg) || answersTable(arg) || !context.getRangeValuesRaw) return [];
-  const rows = rowsOfRange(arg, (range) => blankCellsOf(readCells(range)));
+  const bounds = isSoleRangeReference(arg) && !answersTable(arg) ? referenceBounds(arg) : null;
+  if (!readCells || !bounds || !context.getRangeValuesRaw) return [];
+  const rows = rowsOfRange(arg, (range) => blankCellsOf(readCells(range), (place) => isAnsweredPlace(bounds, place, context)));
   return rows?.map((row) => row.map((cell) => cell === true)) ?? [];
+}
+
+/** Whether the cell at `place` (in reading order) of a range holds a formula or a table's spill. */
+function isAnsweredPlace(bounds: RangeBounds, place: number, context: FunctionContext): boolean {
+  const width = Math.abs(bounds.endCol - bounds.startCol) + 1;
+  const [row, col] = [Math.min(bounds.startRow, bounds.endRow) + Math.floor(place / width), Math.min(bounds.startCol, bounds.endCol) + (place % width)];
+  const cell = referenceText({ sheetPrefix: bounds.sheetPrefix, startRow: row, endRow: row, startCol: col, endCol: col });
+  return (context.answeringFormula?.(cell) ?? null) !== null;
 }
 
 /** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
