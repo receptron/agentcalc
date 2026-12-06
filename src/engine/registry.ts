@@ -288,6 +288,7 @@ const ENGINEERING_ELEMENTWISE = [
 // `IF(A1:A3>0,"Y","N")`), Excel evaluates them element by element and they answer a table.
 const ELEMENTWISE_FUNCTIONS = new Set([
   "NOT",
+  "ISBETWEEN",
   "ABS",
   "ROUND",
   "ROUNDUP",
@@ -524,6 +525,8 @@ const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
   MATCH: [0, 2],
   XMATCH: [0, 2, 3],
   XLOOKUP: [0],
+  "FORECAST.ETS": [0],
+  "FORECAST.ETS.CONFINT": [0],
   INDEX: [1, 2],
   COUNTIF: [1],
   SUMIF: [1],

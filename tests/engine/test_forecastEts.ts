@@ -386,3 +386,48 @@ describe("FORECAST.ETS", () => {
     assert.deepEqual(sheet?.data[12]?.slice(0, 2), [28, 42]);
   });
 });
+
+describe("an array or range of targets", () => {
+  const times = sequence(12);
+  const values = times.map((t) => 10 + 0.8 * t + [0, 2, -1, 1][t % 4]);
+  const series = `${range(12)},0`;
+
+  it("answers each target as the call with that target alone answers, in the targets' shape", () => {
+    const [first, second, alone, columns, rows, interval, intervalAlone] = answers(times, values, [
+      `=INDEX(FORECAST.ETS({13,14.5},${series}),1)`,
+      `=INDEX(FORECAST.ETS({13,14.5},${series}),2)`,
+      `=FORECAST.ETS(14.5,${series})`,
+      `=COLUMNS(FORECAST.ETS({13,14.5,16},${series}))`,
+      `=ROWS(FORECAST.ETS({13;14.5;16},${series}))`,
+      `=INDEX(FORECAST.ETS.CONFINT({13;14.5},${range(12)},0.9,0),2)`,
+      `=FORECAST.ETS.CONFINT(14.5,${range(12)},0.9,0)`,
+    ]);
+    assert.deepEqual(answers(times, values, [`=FORECAST.ETS(13,${series})`]), [first]);
+    assert.equal(second, alone);
+    assert.equal(columns, 3);
+    assert.equal(rows, 3);
+    assert.equal(interval, intervalAlone);
+  });
+
+  it("reads a range of targets cell by cell", () => {
+    const [fromRange, alone] = answers([...times, 13, 14.5], values, [`=INDEX(FORECAST.ETS(A13:A14,${series}),2)`, `=FORECAST.ETS(14.5,${series})`]);
+    assert.equal(fromRange, alone);
+  });
+
+  it("answers a target's own error ahead of the series', element by element", () => {
+    const [badTarget, badSeries, bothBad, badConfidence, targetBeforeConfidence, oneTargetBeforeConfidence] = answers(times, values, [
+      `=INDEX(FORECAST.ETS({13,"x"},${series}),2)`,
+      `=INDEX(FORECAST.ETS({13,14},B1:B12,A1:A11,0),1)`,
+      `=INDEX(FORECAST.ETS({"x",14},B1:B12,A1:A11,0),1)`,
+      `=INDEX(FORECAST.ETS.CONFINT({"x",14},${range(12)},2,0),2)`,
+      `=INDEX(FORECAST.ETS.CONFINT({"x",14},${range(12)},2,0),1)`,
+      `=FORECAST.ETS.CONFINT("x",${range(12)},2,0)`,
+    ]);
+    assert.equal(badTarget, "#VALUE!");
+    assert.equal(badSeries, "#N/A");
+    assert.equal(bothBad, "#VALUE!");
+    assert.equal(badConfidence, "#NUM!");
+    assert.equal(targetBeforeConfidence, "#VALUE!");
+    assert.equal(oneTargetBeforeConfidence, "#VALUE!");
+  });
+});
