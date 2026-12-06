@@ -61,7 +61,7 @@ describe("combinations / permutations", () => {
     assert.equal(permutations(5, 0), 1);
   });
 
-  it("is #NUM! for a negative argument or k past n", () => {
+  it("is #NUM! for a negative argument, k past n, or n Excel does not hold in 32 bits", () => {
     [combinations, permutations].forEach((rule) => {
       assert.equal(rule(3, 5), NUM_ERROR);
       assert.equal(rule(-1, 0), NUM_ERROR);
@@ -69,8 +69,9 @@ describe("combinations / permutations", () => {
     });
     assert.equal(combinations(2000, 1000), NUM_ERROR);
     assert.equal(permutations(0, 0), NUM_ERROR);
-    assert.equal(permutations(1e16, 0), 1);
-    assert.equal(permutations(Number.MAX_SAFE_INTEGER, 0), 1);
+    assert.equal(permutations(1e16, 0), NUM_ERROR);
+    assert.equal(permutations(2147483646, 0), 1);
+    assert.equal(combinations(2147483647, 0), NUM_ERROR);
     assert.equal(permutations(0.9, 0), NUM_ERROR);
     assert.equal(combinations(0, 0), 1);
   });
@@ -79,7 +80,7 @@ describe("combinations / permutations", () => {
     assert.equal(doubleFactorial(Number.MAX_SAFE_INTEGER), NUM_ERROR);
     assert.equal(permutations(Number.MAX_SAFE_INTEGER, 1e15), NUM_ERROR);
     assert.equal(combinations(Number.MAX_SAFE_INTEGER, 1e15), NUM_ERROR);
-    assert.equal(permutations(Number.MAX_SAFE_INTEGER, 1), 9007199254740990); // 15 significant digits, as Excel keeps
+    assert.equal(permutations(2147483646, 1), 2147483646);
     assert.equal(combinations(1e9, 2), 499999999500000000);
   });
 });

@@ -1,12 +1,14 @@
 // GAMMA, PERMUTATIONA and BINOM.DIST.RANGE (#335), against Microsoft's examples.
 // The generated checks: Γ(x+1) = x·Γ(x); Γ(x)·Γ(1−x) = π/sin(πx); BINOM.DIST.RANGE is the difference
-// of two cumulative BINOM.DIST values. Rerun with GAMMARANGE_SEED=<seed>.
+// of two cumulative BINOM.DIST values; PERMUTATIONA is the exact power. Rerun with GAMMARANGE_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { binomialRange, gammaOf, permutationsWithRepetition } from "../../src/engine/functions/gamma-range-math.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+
+const baseSeed = Number(process.env.GAMMARANGE_SEED ?? Date.now() % 1_000_000);
 
 const close = (actual: unknown, expected: number, tolerance = 1e-3): void =>
   assert.ok(Math.abs(Number(actual) - expected) <= tolerance, `${String(actual)} vs ${expected}`);
@@ -38,7 +40,18 @@ describe("PERMUTATIONA", () => {
     assert.equal(permutationsWithRepetition(3.9, 2.9), 9);
     assert.equal(permutationsWithRepetition(0, 0), 1);
     assert.equal(String(permutationsWithRepetition(-1, 2)), "#NUM!");
-    assert.equal(String(permutationsWithRepetition(0, 1)), "#NUM!");
+    assert.equal(permutationsWithRepetition(0, 3), 0);
+    assert.equal(String(permutationsWithRepetition(2147483647, 1)), "#NUM!");
+  });
+
+  it("is the exact power rounded once", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: 300 }).forEach(() => {
+      const [number, chosen] = [Math.floor(random() * 1000), Math.floor(random() * 120)];
+      const exact = Number(BigInt(number) ** BigInt(chosen));
+      const expected = Number.isFinite(exact) ? exact : "#NUM!";
+      assert.equal(String(permutationsWithRepetition(number, chosen)), String(expected), `seed ${baseSeed}: ${number}, ${chosen}`);
+    });
   });
 });
 
@@ -68,8 +81,6 @@ describe("BINOM.DIST.RANGE", () => {
     );
   });
 });
-
-const baseSeed = Number(process.env.GAMMARANGE_SEED ?? Date.now() % 1_000_000);
 
 describe(`identities (seed ${baseSeed})`, () => {
   const random = seededRandom(baseSeed);

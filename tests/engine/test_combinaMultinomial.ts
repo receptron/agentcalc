@@ -20,9 +20,15 @@ describe("COMBINA", () => {
     assert.equal(combinationsWithRepetition(5, 0), 1);
   });
 
-  it("is #NUM! for a negative, chosen past number, or an answer past the largest double", () => {
-    ["=COMBINA(-1,0)", "=COMBINA(3,-1)", "=COMBINA(2,3)", "=COMBINA(1E10,1E10)", "=COMBINA(1.7976931348623157E308,1.7976931348623157E308)"].forEach((formula) =>
-      assert.equal(formulaValue(formula), "#NUM!", formula),
+  it("chooses more than there are, as Excel does, but none from nothing", () => {
+    assert.equal(formulaValue("=COMBINA(3,5)"), 21);
+    assert.equal(formulaValue("=COMBINA(TRUE,200)"), 1);
+    assert.equal(formulaValue("=COMBINA(0,3)"), "#NUM!");
+  });
+
+  it("is #NUM! for a negative, a count Excel does not hold in 32 bits, or an answer past the largest double", () => {
+    ["=COMBINA(-1,0)", "=COMBINA(3,-1)", "=COMBINA(2147483646,2)", "=COMBINA(1E10,1E10)", "=COMBINA(1.7976931348623157E308,1.7976931348623157E308)"].forEach(
+      (formula) => assert.equal(formulaValue(formula), "#NUM!", formula),
     );
     assert.equal(formulaValue('=COMBINA("a",1)'), "#VALUE!");
   });
@@ -71,7 +77,7 @@ describe("MULTINOMIAL", () => {
     assert.equal(formulaValue("=MULTINOMIAL(1E308,1)"), 1e308);
     assert.equal(formulaValue("=MULTINOMIAL(1.7976931348623157E308)"), 1);
     assert.equal(formulaValue("=MULTINOMIAL(1.7976931348623157E308,0)"), 1);
-    assert.equal(formulaValue("=COMBIN(1.7976931348623157E308,0)"), 1);
+    assert.equal(formulaValue("=COMBIN(1.7976931348623157E308,0)"), "#NUM!");
     assert.equal(formulaValue('=MULTINOMIAL("a",1)'), "#VALUE!");
   });
 });
@@ -88,7 +94,7 @@ describe(`identities (seed ${baseSeed})`, () => {
     Array.from({ length: 200 }).forEach(() => {
       const [a, b, c] = [whole(30), whole(30), whole(30)];
       const message = `seed ${baseSeed}: ${a}, ${b}, ${c}`;
-      if (a >= b) assert.equal(combinationsWithRepetition(a, b), b === 0 ? 1 : formulaValue(`=COMBIN(${a + b - 1},${b})`), message);
+      assert.equal(String(combinationsWithRepetition(a, b)), String(b === 0 ? 1 : formulaValue(`=COMBIN(${a + b - 1},${b})`)), message);
       assert.equal(multinomial([a, b]), formulaValue(`=COMBIN(${a + b},${a})`), message);
       const split = Number(multinomial([a + b, c])) * Number(multinomial([a, b]));
       assert.ok(Math.abs(Number(multinomial([a, b, c])) - split) <= split * RELATIVE_TOLERANCE, message);

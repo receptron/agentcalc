@@ -39,10 +39,16 @@ export function doubleFactorial(value: number): number | SpreadsheetError {
   return Number.isFinite(product) ? product : NUM_ERROR;
 }
 
-/** The truncated (n, k) of COMBIN / PERMUT, or #NUM! for a negative one or k past n. */
+// Excel reads a count as a 32-bit integer: one at the largest (2^31−1) or past it is #NUM!.
+const FIRST_UNCOUNTED = 2 ** 31 - 1;
+
+/** Whether a truncated count of objects is one Excel counts: from 0 up to below 2^31−1. */
+export const isCountable = (whole: number): boolean => whole >= 0 && whole < FIRST_UNCOUNTED;
+
+/** The truncated (n, k) of COMBIN / PERMUT, or #NUM! for an uncountable n, a negative k or k past n. */
 const chooseArgs = (n: number, k: number): [number, number] | SpreadsheetError => {
   const [whole, chosen] = [wholePart(n), wholePart(k)];
-  return whole < 0 || chosen < 0 || chosen > whole ? NUM_ERROR : [whole, chosen];
+  return !isCountable(whole) || chosen < 0 || chosen > whole ? NUM_ERROR : [whole, chosen];
 };
 
 /** PERMUT: n!/(n−k)!, the ordered ways to choose k of n; Excel wants n ≥ 1 here, unlike COMBIN. */
@@ -81,13 +87,20 @@ export function combinations(n: number, k: number): number | SpreadsheetError {
   return Array.isArray(args) ? nearestDouble(exactCombinations(...args)) : args;
 }
 
-/** COMBINA: the ways to choose k of n with repetition, COMBIN(n+k−1, k); Excel wants n ≥ k ≥ 0. */
+/** COMBINA: the ways to choose k of n with repetition, COMBIN(n+k−1, k), k past n included; n = 0
+ *  with k > 0 is #NUM! there, as k passes n+k−1. */
 export function combinationsWithRepetition(n: number, k: number): number | SpreadsheetError {
-  const args = chooseArgs(n, k);
-  if (!Array.isArray(args)) return args;
-  const [whole, chosen] = args;
+  const [whole, chosen] = [wholePart(n), wholePart(k)];
+  if (!isCountable(whole) || chosen < 0) return NUM_ERROR;
   // COMBIN(n−1, 0) is 1 for every n, n = 0 included, where chooseArgs would refuse −1.
   return chosen === 0 ? 1 : combinations(whole + chosen - 1, chosen);
+}
+
+/** base^exponent of a whole base and exponent ≥ 0, exact before it is rounded once to a double. */
+export function exactPower(base: number, exponent: number): number | SpreadsheetError {
+  // 0^k and 1^k never grow; a base of 2 or more passes the largest double within that many factors.
+  if (base <= 1) return base ** exponent;
+  return exponent > MAX_FINITE_FACTORS ? NUM_ERROR : nearestDouble(BigInt(base) ** BigInt(exponent));
 }
 
 /** MULTINOMIAL: (Σn)!/Πn!, the exact product of COMBIN(running total + n, n), rounded once. */
