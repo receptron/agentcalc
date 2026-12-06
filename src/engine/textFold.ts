@@ -73,7 +73,7 @@ const literalSource = (literal: readonly string[], fold: (text: string) => strin
 
 /** The pattern as a regular expression's source over folded text: each literal run folded, `*` any
  *  run of characters and `?` one. */
-function patternSource(pattern: string, fold: (text: string) => string): string {
+export function patternSource(pattern: string, fold: (text: string) => string): string {
   const parts: string[] = [];
   const literal: string[] = [];
   Array.from(pattern.matchAll(PATTERN_TOKEN)).forEach(([token, escaped]) => {
