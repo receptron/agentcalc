@@ -1566,6 +1566,42 @@
         "A1": true
       },
       "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_factdouble_bool",
+      "file": "math_combinatorics.golden.json",
+      "formula": "=FACTDOUBLE(TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_factdouble_boolcell",
+      "file": "math_combinatorics.golden.json",
+      "formula": "=FACTDOUBLE(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_sqrtpi_bool",
+      "file": "math_combinatorics.golden.json",
+      "formula": "=SQRTPI(TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "atp_sqrtpi_boolcell",
+      "file": "math_combinatorics.golden.json",
+      "formula": "=SQRTPI(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": "#VALUE!"
     }
   ]
 }
