@@ -75,10 +75,17 @@ export function fUpper(x: number, d1: number, d2: number): number {
 
 export function fDensity(x: number, d1: number, d2: number): number {
   if (x === 0) return d1 === 2 ? 1 : d1 < 2 ? Infinity : 0;
+  const ratio = d2 / d1 / x;
+  if (ratio < 1) return fDensityPastRatio(x, ratio, d1, d2);
   const total = d1 * x + d2;
-  // The smaller side is passed, as the mirrored beta: the larger would round to 1 and lose the other.
-  const density = d1 * x > d2 ? betaDensity(d2 / total, d2 / 2, d1 / 2) : betaDensity((d1 * x) / total, d1 / 2, d2 / 2);
-  return density * (d1 / total) * (d2 / total);
+  return betaDensity((d1 * x) / total, d1 / 2, d2 / 2) * (d1 / total) * (d2 / total);
+}
+
+// Past d1·x = d2 the smaller side d2 / (d1·x + d2) goes to the mirrored beta: the larger would round to
+// 1, and it is written through d2 / (d1·x), which cannot overflow as d1·x can.
+function fDensityPastRatio(x: number, ratio: number, d1: number, d2: number): number {
+  const smaller = ratio / (1 + ratio);
+  return (betaDensity(smaller, d2 / 2, d1 / 2) * smaller) / (x * (1 + ratio));
 }
 
 export const fQuantile = (p: number, d1: number, d2: number): number => (p === 0 ? 0 : invertIncreasing((x) => fCdf(x, d1, d2), p, 0, 2));

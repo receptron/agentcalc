@@ -182,6 +182,11 @@ describe("argument rules", () => {
     assert.ok(isClose(scaled, Number(unit) / 2), String(scaled));
   });
 
+  it("answers 0 for F.DIST's density where d1·x overflows, never an error", () => {
+    // mpmath puts both below the smallest double.
+    assert.deepEqual(valuesOf(["=F.DIST(1E308,2,1,FALSE)", "=F.DIST(1E300,10000000000,1,FALSE)"]), [0, 0]);
+  });
+
   it("passes an error argument through, the cumulative flag included", () => {
     assert.deepEqual(valuesOf(["=CHISQ.DIST(1/0,2,TRUE)", "=BINOM.DIST(1,3,0.5,1/0)", "=BETA.DIST(0.5,2,3,TRUE,1/0)"]), ["#DIV/0!", "#DIV/0!", "#DIV/0!"]);
   });
