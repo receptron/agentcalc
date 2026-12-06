@@ -1,5 +1,6 @@
 /**
- * The error an arithmetic expression fails with, operator by operator, as Excel calculates it.
+ * An arithmetic expression calculated operator by operator, as Excel calculates it: the error it
+ * fails with, or its number with each product and quotient below the smallest normal number flushed to 0.
  *
  * The evaluator runs an expression as JavaScript, which overflows to Infinity and gives NaN without
  * saying where. Excel answers each operator in turn, left operand first: a division by zero is
@@ -11,6 +12,7 @@
  */
 
 import { power } from "./math-ops";
+import { flushedSubnormal } from "./subnormalFlush";
 import { POWER_CALL } from "./powerOperator";
 import { DIV_ZERO_ERROR, NUM_ERROR, SpreadsheetError, isSpreadsheetErrorValue } from "./spreadsheet-errors";
 
@@ -26,18 +28,24 @@ class Unreadable extends Error {}
 const NUMBER_AT = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
 const SPACES_AT = / */y;
 
-/** The first error `expr` fails with, or null when it has none or is not an expression read here. */
-export function arithmeticError(expr: string): SpreadsheetError | null {
+/** What `expr` answers operator by operator, Excel's way: the first error it fails with, or its
+ *  number with each `*` and `/` result flushed; null when it is not an expression read here. */
+export function arithmeticOutcome(expr: string): Outcome | null {
   const cursor: Cursor = { text: expr, at: 0 };
   try {
     const outcome = sum(cursor);
     skipSpaces(cursor);
-    if (cursor.at !== expr.length) return null;
-    return isSpreadsheetErrorValue(outcome) ? outcome : null;
+    return cursor.at === expr.length ? outcome : null;
   } catch (error) {
     if (error instanceof Unreadable) return null;
     throw error;
   }
+}
+
+/** The first error `expr` fails with, or null when it has none or is not an expression read here. */
+export function arithmeticError(expr: string): SpreadsheetError | null {
+  const outcome = arithmeticOutcome(expr);
+  return isSpreadsheetErrorValue(outcome) ? outcome : null;
 }
 
 function skipSpaces(cursor: Cursor): void {
@@ -64,7 +72,8 @@ function applied(operator: string, left: Outcome, right: Outcome): Outcome {
   if (isSpreadsheetErrorValue(left)) return left;
   if (isSpreadsheetErrorValue(right)) return right;
   if (operator === "/" && right === 0) return DIV_ZERO_ERROR;
-  const result = operator === "+" ? left + right : operator === "-" ? left - right : operator === "*" ? left * right : left / right;
+  const result =
+    operator === "+" ? left + right : operator === "-" ? left - right : operator === "*" ? flushedSubnormal(left * right) : flushedSubnormal(left / right);
   return Number.isFinite(result) ? result : NUM_ERROR;
 }
 

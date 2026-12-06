@@ -123,6 +123,19 @@ describe("base conversions", () => {
   });
 });
 
+const BITS_FIELD = 48;
+const LONGEST_SHIFT = 53;
+
+/** Excel's BITLSHIFT of `value` by `shift` places: 0 stays 0; past 53 places #NUM!; a left shift past the
+ *  48-bit field leaves 0; otherwise the shifted value, #NUM! when it leaves the field. */
+function excelShift(value: bigint, shift: number): number | string {
+  if (value === 0n) return 0;
+  if (Math.abs(shift) > LONGEST_SHIFT) return "#NUM!";
+  if (shift > BITS_FIELD) return 0;
+  const shifted = shift >= 0 ? value << BigInt(shift) : value >> BigInt(-shift);
+  return shifted < 1n << BigInt(BITS_FIELD) ? Number(shifted) : "#NUM!";
+}
+
 describe("bit operations", () => {
   it("answer Microsoft's examples", () => {
     expectAll([
@@ -137,7 +150,7 @@ describe("bit operations", () => {
     ]);
   });
 
-  it("are #NUM! outside 0 to 2^48−1, for a fraction, or a shift past 53; #VALUE! for text or a logical value", () => {
+  it("are #NUM! outside 0 to 2^48−1, for a fraction, or a shift past 53; #VALUE! for text", () => {
     expectAll([
       ["=BITAND(-1,1)", "#NUM!"],
       ["=BITAND(1.5,1)", "#NUM!"],
@@ -148,7 +161,34 @@ describe("bit operations", () => {
       ["=BITLSHIFT(2^47,1)", "#NUM!"],
       ["=BITRSHIFT(2^47,53)", 0],
       ['=BITAND("a",1)', "#VALUE!"],
-      ["=BITAND(TRUE,1)", "#VALUE!"],
+      ['=BITAND("",1)', "#VALUE!"],
+    ]);
+  });
+
+  it("read a logical as 1 or 0, written or from a cell, and a blank cell as 0 (Excel's built-in reading)", () => {
+    expectAll([
+      ["=BITAND(TRUE,1)", 1],
+      ["=BITOR(FALSE,2)", 2],
+      ["=BITXOR(TRUE,TRUE)", 0],
+      ["=BITLSHIFT(TRUE,8)", 256],
+      ["=BITRSHIFT(256,TRUE)", 128],
+    ]);
+    assert.equal(valueBelow([[true], [4]], "=BITOR(A1,A2)"), 5);
+    assert.equal(valueBelow([[""], [4]], "=BITOR(A1,A2)"), 4);
+    assert.equal(valueBelow([['=""'], ["=NA()"]], "=BITAND(A1,A2)"), "#VALUE!");
+  });
+
+  it("shift 0 to 0 by any amount, and leave 0 for a left shift past the 48-bit field (Excel)", () => {
+    expectAll([
+      ["=BITLSHIFT(0,60)", 0],
+      ["=BITRSHIFT(0,-1000)", 0],
+      ["=BITLSHIFT(1,48)", "#NUM!"],
+      ["=BITLSHIFT(1,49)", 0],
+      ["=BITLSHIFT(2^48-1,53)", 0],
+      ["=BITRSHIFT(1,-53)", 0],
+      ["=BITLSHIFT(1,54)", "#NUM!"],
+      ["=BITLSHIFT(-1,0)", "#NUM!"],
+      ["=BITLSHIFT(0.5,60)", "#NUM!"],
     ]);
   });
 });
@@ -277,16 +317,22 @@ describe(`generated (seed ${baseSeed})`, () => {
 
   it("the bit operations agree with BigInt", () => {
     const random = seededRandom(baseSeed + 2);
-    const bitsValue = (): number => Math.floor(random() * 2 ** 48);
-    Array.from({ length: 100 }).forEach(() => {
-      const [left, right, shift] = [bitsValue(), bitsValue(), Math.floor(random() * 107) - 53];
+    const bitsValue = (): number => (random() < 0.1 ? 0 : Math.floor(random() * 2 ** Math.ceil(random() * 48)));
+    Array.from({ length: 200 }).forEach(() => {
+      const [left, right, shift] = [bitsValue(), bitsValue(), Math.floor(random() * 121) - 60];
       const [a, b] = [BigInt(left), BigInt(right)];
       assert.equal(formulaValue(`=BITAND(${left},${right})`), Number(a & b), `seed ${baseSeed}: BITAND(${left},${right})`);
       assert.equal(formulaValue(`=BITOR(${left},${right})`), Number(a | b), `seed ${baseSeed}: BITOR(${left},${right})`);
       assert.equal(formulaValue(`=BITXOR(${left},${right})`), Number(a ^ b), `seed ${baseSeed}: BITXOR(${left},${right})`);
-      const shifted = shift >= 0 ? a << BigInt(shift) : a >> BigInt(-shift);
-      const expected = shifted <= BigInt(2 ** 48 - 1) ? Number(shifted) : "#NUM!";
-      assert.equal(formulaValue(`=BITLSHIFT(${left},${shift})`), expected, `seed ${baseSeed}: BITLSHIFT(${left},${shift})`);
+      assert.equal(formulaValue(`=BITLSHIFT(${left},${shift})`), excelShift(a, shift), `seed ${baseSeed}: BITLSHIFT(${left},${shift})`);
+      assert.equal(formulaValue(`=BITRSHIFT(${left},${-shift})`), excelShift(a, shift), `seed ${baseSeed}: BITRSHIFT(${left},${-shift})`);
+      [true, false].forEach((logical) => {
+        assert.equal(
+          formulaValue(`=BITXOR(${String(logical).toUpperCase()},${right})`),
+          Number(BigInt(Number(logical)) ^ b),
+          `seed ${baseSeed}: BITXOR(${String(logical)},${right})`,
+        );
+      });
     });
   });
 

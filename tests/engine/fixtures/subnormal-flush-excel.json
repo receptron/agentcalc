@@ -1,0 +1,68 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/*/golden (Mac and Windows Excel 365). Every recorded case where a product, quotient or percent below the smallest normal number is 0 now matches, the engine answering otherwise before; a case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "div_by_one",
+      "file": "subnormal_flush.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(EXP(-720)/1))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "div_to_subnormal",
+      "file": "subnormal_flush.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(1E-300/1E10))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mul_by_minus_one",
+      "file": "subnormal_flush.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(EXP(-720)*-1))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mul_by_one",
+      "file": "subnormal_flush.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(EXP(-720)*1))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mul_literals",
+      "file": "subnormal_flush.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(1E-300*1E-10))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "mul_of_normals",
+      "file": "subnormal_flush.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(EXP(-700)*EXP(-20)))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "percent_flushes",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS((1E-307)%))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    }
+  ]
+}

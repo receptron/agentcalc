@@ -44,7 +44,8 @@ export function writeInRadix(value: number, radix: Radix, places: number | null)
   return digits.length > width ? NUM_ERROR : digits.padStart(width, "0");
 }
 
-const LARGEST_BITS_VALUE = 2 ** 48 - 1;
+const BITS_FIELD = 48;
+const LARGEST_BITS_VALUE = 2 ** BITS_FIELD - 1;
 const LONGEST_SHIFT = 53;
 
 /** Whether `value` is a whole number from 0 to 2^48 − 1, as the bit functions take. */
@@ -65,10 +66,14 @@ export function bitwise(operation: BitOperation, left: number, right: number): n
 }
 
 /** `value` shifted left by `shift` bits (right for a negative shift), the shift truncated. #NUM!
- *  unless `value` is a bit value, the shift at most 53 either way, and the answer a bit value. */
+ *  unless `value` is a bit value, the shift at most 53 either way, and the answer a bit value. As in
+ *  Excel, 0 shifts to 0 by any amount, and a left shift past the 48-bit field leaves 0, not #NUM!. */
 export function shiftedLeft(value: number, shift: number): number | SpreadsheetError {
   const bits = Math.trunc(shift);
-  if (!isBitsValue(value) || Math.abs(bits) > LONGEST_SHIFT) return NUM_ERROR;
+  if (!isBitsValue(value)) return NUM_ERROR;
+  if (value === 0) return 0;
+  if (Math.abs(bits) > LONGEST_SHIFT) return NUM_ERROR;
+  if (bits > BITS_FIELD) return 0;
   const shifted = bits >= 0 ? BigInt(value) << BigInt(bits) : BigInt(value) >> BigInt(-bits);
   const answer = Number(shifted);
   return answer <= LARGEST_BITS_VALUE ? answer : NUM_ERROR;
