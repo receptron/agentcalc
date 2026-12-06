@@ -24,6 +24,11 @@ export interface CriteriaCells {
   emptyText: ReadonlySet<number>;
 }
 
+/** A range's cells kept as SparseCells, and how many places each of its rows has. */
+export interface SparseGrid extends SparseCells {
+  columns: number;
+}
+
 /** A range and the test a criteria sets its cells: `matches` reads "" as a blank cell, and a place
  *  holding a formula's empty text is answered by `matchesEmptyText`. */
 export interface SparseCondition {

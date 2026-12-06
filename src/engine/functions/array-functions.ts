@@ -5,8 +5,11 @@
  * The rules live in array-functions-math.ts.
  */
 
-import { functionRegistry, type FunctionHandler } from "../registry";
-import { CALC_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { CALC_ERROR, SPILL_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import type { TableShape } from "../arrayExpression";
+import { rangeShape, refusesRangeAnswer, transposedShape } from "../hugeTableAnswer";
+import { isHugeTable } from "../spillRefusal";
 import type { CellArray, FormulaValue } from "../types";
 import { allRead, booleanArg, numberArg, optionalCountArg, optionalNumberArg, optionalNumbersArg, placedTableArg, tableArg, type Read } from "./table-args";
 import {
@@ -15,6 +18,7 @@ import {
   chooseRows,
   dropFrom,
   sequence,
+  sortKeysError,
   sortTable,
   sortTableBy,
   stackHorizontally,
@@ -43,15 +47,48 @@ function ifEmptyAnswer(ifEmpty: CellArray): FormulaValue {
   return only ?? ifEmpty;
 }
 
-/** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
-const sortHandler: FunctionHandler = (args, context) => {
-  const table = tableArg(args, context, 0);
+/** SORT's keys: which columns (rows when `byColumn`) it sorts by, and in which direction. */
+interface SortKeys {
+  indexes: number[];
+  orders: number[];
+  byColumn: boolean;
+}
+
+function sortKeysArg(args: string[], context: FunctionContext): Read<SortKeys> {
   const lists = allRead([optionalNumbersArg(args, context, 1, 1), optionalNumbersArg(args, context, 2, ASCENDING)]);
   if (!Array.isArray(lists)) return lists;
   const byColumn = booleanArg(args, context, 3);
   if (typeof byColumn !== "boolean") return byColumn;
   const [indexes = [1], orders = [ASCENDING]] = lists;
-  return sortTable(table, indexes, orders, byColumn);
+  return { indexes, orders, byColumn };
+}
+
+/** The shape of a range with more cells than a table may hold, sorted as the cell's whole formula:
+ *  its cells inside the sheet are read (failing as reading the table would), and the table is built
+ *  only once the sheet is known to have room. Null for any other argument. */
+function hugeSortedRange(arg: string, context: FunctionContext): TableShape | null {
+  const shape = context.refusesTable ? rangeShape(arg) : null;
+  if (!shape || !isHugeTable(shape)) return null;
+  context.getFilledRangeValues?.(arg);
+  return shape;
+}
+
+/** A huge SORT's answer before its table is built: #VALUE! for a key it does not have, #SPILL! when
+ *  the sheet has no room; null when the table is to be built. */
+function hugeSortAnswer(shape: TableShape, { indexes, orders, byColumn }: SortKeys, context: FunctionContext): SpreadsheetError | null {
+  const keysError = sortKeysError(byColumn ? shape.rows : shape.columns, indexes, orders);
+  if (keysError) return keysError;
+  return context.refusesTable?.(shape) === true ? SPILL_ERROR : null;
+}
+
+/** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
+const sortHandler: FunctionHandler = (args, context) => {
+  const huge = hugeSortedRange(requiredArg(context, args, 0), context);
+  const table = huge === null ? tableArg(args, context, 0) : null;
+  const keys = sortKeysArg(args, context);
+  if (isSpreadsheetErrorValue(keys)) return keys;
+  const decided = huge === null ? null : hugeSortAnswer(huge, keys, context);
+  return decided ?? sortTable(table ?? tableArg(args, context, 0), keys.indexes, keys.orders, keys.byColumn);
 };
 
 /** SORTBY(array, by_array1, [order1], by_array2, [order2], …). */
@@ -88,9 +125,10 @@ const sequenceHandler: FunctionHandler = (args, context) => {
   return sequence(snappedToWhole(rows), snappedToWhole(columns), start, step);
 };
 
-const transposeHandler: FunctionHandler = (args, context) => {
-  return transpose(tableArg(args, context, 0));
-};
+/** TRANSPOSE(array): a range too large for the sheet once turned, as the cell's whole formula, is
+ *  #SPILL! unbuilt. */
+const transposeHandler: FunctionHandler = (args, context) =>
+  refusesRangeAnswer(requiredArg(context, args, 0), context, transposedShape) ? SPILL_ERROR : transpose(tableArg(args, context, 0));
 
 /** CHOOSEROWS / CHOOSECOLS(array, num1, …). */
 const chooseHandler =
@@ -125,6 +163,7 @@ interface ArrayFunction {
   description: string;
   examples: string[];
   category: string;
+  asksSpillRoom?: boolean;
 }
 
 const LOOKUP = "Lookup & Reference";
@@ -148,6 +187,7 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
     description: "Sorts a range by one of its columns (or rows), ascending (1) or descending (-1); spills",
     examples: ["SORT(A2:C20)", "SORT(A2:C20, 3, -1)"],
     category: LOOKUP,
+    asksSpillRoom: true,
   },
   {
     name: "SORTBY",
@@ -184,6 +224,7 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
     description: "Turns a range's rows into columns; spills",
     examples: ["TRANSPOSE(A1:C2)"],
     category: LOOKUP,
+    asksSpillRoom: true,
   },
   {
     name: "CHOOSECOLS",

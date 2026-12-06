@@ -17,7 +17,7 @@ import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher }
 import { blankReadings, CRITERIA_OPERATOR } from "./criteriaBlank";
 import type { ExactMatchIndex } from "./exactMatchIndex";
 import type { CriteriaIndex, EqualityCriteria } from "./criteriaIndex";
-import type { CriteriaCells, SparseCells } from "./sparseCells";
+import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
 import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
 import { valueCriteria, valueCriteriaMatcher } from "./criteriaValue";
@@ -25,6 +25,7 @@ import { FORMULA_ERROR_VALUES, isFormulaError, propagatedError } from "./formula
 import { isSoleReference } from "./spillCandidate";
 import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
 import type { ErrorElements } from "./arrayEvaluation";
+import type { TableShape } from "./arrayExpression";
 import { parseFunctionArgs } from "./expressionText";
 import { generalNumberText } from "./generalNumberText";
 import { switchCases } from "./functions/choose-math";
@@ -57,7 +58,7 @@ export interface FunctionContext {
   getCriteriaRangeCells?: ((range: string) => CriteriaCells) | undefined;
   /** A reference reaching past the sheet, its blank cells there left out (see sparseCells.ts); null
    *  for any other argument, which `getRangeValuesKeepingBlanks` reads. */
-  getSparseRangeValues?: ((range: string) => SparseCells | null) | undefined;
+  getSparseRangeValues?: ((range: string) => SparseGrid | null) | undefined;
   /** How many cells of a range hold something, a formula's "" included (COUNTA). */
   countFilledCells?: ((range: string) => number) | undefined;
   /** An argument's value, a calculation that fails answered as its error value. */
@@ -101,6 +102,10 @@ export interface FunctionContext {
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
+  /** Only for a call that is the cell's whole formula, of a function that `asksSpillRoom`: whether a
+   *  table of this shape cannot spill from the cell, asked before building it (spillRefusal.ts). When
+   *  it cannot, the cell answers #SPILL! whatever the call answers. */
+  refusesTable?: ((shape: TableShape) => boolean) | undefined;
 }
 
 export interface CellCoordinates {
@@ -175,6 +180,9 @@ export interface FunctionDefinition {
   /** For a function that spills only for some arguments: whether this call (its whole text) may
    *  answer a table. Any other call is read as one value inside an expression, as before. */
   answersTableFor?: (call: string) => boolean;
+  /** Told the shape of table the cell has room for (FunctionContext.refusesTable), when the call is
+   *  the cell's whole formula, so a table too large for the sheet need not be built. */
+  asksSpillRoom?: boolean;
 }
 
 // The distributions, their inverses and the counting functions take one number (or flag) in every

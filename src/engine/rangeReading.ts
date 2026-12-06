@@ -5,7 +5,7 @@
  */
 import { expandRangeOrCell, rangeOrCellArea } from "./formulaRefs";
 import { areaCells, areaCellsInGrid, areaSize, isAreaInGrid, reachOf, unitedReach, type CellArea, type CellPlace, type GridReach } from "./cellArea";
-import type { CriteriaCells, SparseCells } from "./sparseCells";
+import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
 import { cellsOf, isCellArray } from "./cellArray";
 import { isSoleReference } from "./spillCandidate";
@@ -79,13 +79,14 @@ const holdsEmptyText = (reading: { rawValue: CellValue; isBlank: boolean } | und
 
 /** The cells of `area` inside `reach`, read in reading order with a blank one as "", each at its
  *  place in the area, and the places holding a formula's empty text. */
-function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): SparseCells {
+function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): SparseGrid {
   const width = area.lastCol - area.firstCol + 1;
   const kept = areaCellsInGrid(area, reach);
   const places = kept.map(({ row, col }) => (row - area.firstRow) * width + (col - area.firstCol));
   const readings = kept.map((place) => cellReading(source, place));
   return {
     size: areaSize(area),
+    columns: width,
     places,
     values: readings.map(({ rawValue, isBlank }) => (isBlank ? "" : rawValue)),
     emptyText: new Set(places.filter((_place, index) => holdsEmptyText(readings[index]))),
@@ -208,7 +209,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
    *  the sheet (as written or as calculated) as `getRangeValuesKeepingBlanks` reads it, at its place in
    *  reading order. Null for a range inside the sheet, or anything that is not a reference to a sheet
    *  that exists, which the blank-keeping read takes as it always has. */
-  const getSparseRangeValues = (range: string): SparseCells | null => {
+  const getSparseRangeValues = (range: string): SparseGrid | null => {
     if (answersTable(range)) return null;
     const resolved = resolveSheetData(range);
     const area = resolved ? rangeOrCellArea(resolved.ref) : null;
