@@ -39,7 +39,7 @@ import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "./to
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
-import { arithmeticError } from "./arithmeticOrder";
+import { arithmeticOutcome } from "./arithmeticOrder";
 import { errorCodeOf, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -74,18 +74,19 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutReferenceBrackets } from "./bracketedReference";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 
-/** The error an arithmetic expression fails with operator by operator (`=1/0+(-1)^0.5` is
- *  #DIV/0!, `=1E300*1E300` #NUM!), or `fallback` when it is not one arithmeticError reads. */
-function orderedFailure(jsExpr: string, fallback: FormulaError | null): FormulaError | null {
-  const failure = arithmeticError(jsExpr);
-  if (failure === null) return fallback;
-  return failure.code === "#DIV/0!" ? divZeroError() : propagatedError(failure.code);
+/** What an arithmetic expression answers operator by operator (`=1/0+(-1)^0.5` is #DIV/0!,
+ *  `=1E300*1E300` #NUM!, `=EXP(-720)*1` 0), or `fallback` when it is not one arithmeticOutcome reads. */
+function orderedAnswer(jsExpr: string, fallback: number | FormulaError): number {
+  const outcome = arithmeticOutcome(jsExpr) ?? fallback;
+  if (typeof outcome === "number") return outcome;
+  if (isFormulaError(outcome)) throw outcome;
+  throw outcome.code === "#DIV/0!" ? divZeroError() : propagatedError(outcome.code);
 }
 
 /** Run `new Function` on an expression the callers have already gated with a
  *  character allowlist. A JS parse/eval failure becomes #ERROR! — a genuinely
  *  broken formula that used to be swallowed into a bare string (#2359). A number
- *  answer is checked operator by operator, which JavaScript's Infinity and NaN do
+ *  answer is taken operator by operator, which JavaScript's Infinity and NaN do
  *  not tell apart: a division by zero is #DIV/0!, an overflow #NUM!, the first one met wins. */
 function evalValidatedExpression(jsExpr: string): CellValue {
   let result: unknown;
@@ -93,14 +94,10 @@ function evalValidatedExpression(jsExpr: string): CellValue {
     // eslint-disable -- sonarjs/code-eval
     result = new Function(POWER_CALL, JOIN_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator, joinOperator);
   } catch (error) {
-    if (isFormulaError(error)) throw orderedFailure(jsExpr, error) ?? error;
+    if (isFormulaError(error)) return withoutNegativeZero(orderedAnswer(jsExpr, error));
     throw unknownError();
   }
-  if (typeof result === "number") {
-    const failure = orderedFailure(jsExpr, Number.isFinite(result) ? null : divZeroError());
-    if (failure !== null) throw failure;
-    return withoutNegativeZero(result);
-  }
+  if (typeof result === "number") return withoutNegativeZero(orderedAnswer(jsExpr, Number.isFinite(result) ? result : divZeroError()));
   if (typeof result === "string" || typeof result === "boolean") return result;
   throw unknownError();
 }

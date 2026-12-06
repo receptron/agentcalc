@@ -1,5 +1,6 @@
 // Arithmetic fails operator by operator, as Excel calculates it: the left operand's error first, a
-// division by zero #DIV/0!, a result too large for a number #NUM!. The generated check builds an
+// division by zero #DIV/0!, a result too large for a number #NUM!, a product or quotient below the
+// smallest normal number 0. The generated check builds an
 // expression tree, writes it as a formula, and compares the engine with the tree calculated directly.
 // Rerun with ARITHMETIC_SEED=<seed>.
 
@@ -65,7 +66,8 @@ describe("a formula", () => {
 type Tree = { number: string } | { negated: Tree } | { operator: string; left: Tree; right: Tree };
 type Outcome = number | SpreadsheetError;
 
-const NUMBERS = ["0", "1", "2", "-1", "0.5", "3", "10", "400", "1E200", "1E300", "1E308", "1E-300", "-2", "0.1"];
+const NUMBERS = ["0", "1", "2", "-1", "0.5", "3", "10", "400", "1E200", "1E300", "1E308", "1E-300", "-2", "0.1", "1E-10", "1E-160", "2.5E-308"];
+const SMALLEST_NORMAL = 2 ** -1022;
 const OPERATORS = ["+", "-", "*", "/", "^"];
 const DEPTH = 4;
 const LEAF_CHANCE = 0.3;
@@ -89,7 +91,8 @@ function operated(operator: string, left: number, right: number): Outcome {
   if (operator === "^") return power(left, right);
   if (operator === "/" && right === 0) return DIV_ZERO_ERROR;
   const answers: Record<string, number> = { "+": left + right, "-": left - right, "*": left * right, "/": left / right };
-  const result = answers[operator] ?? Number.NaN;
+  const unflushed = answers[operator] ?? Number.NaN;
+  const result = (operator === "*" || operator === "/") && Math.abs(unflushed) < SMALLEST_NORMAL ? 0 : unflushed;
   return Number.isFinite(result) ? result : NUM_ERROR;
 }
 
