@@ -32,6 +32,7 @@ import { withSheetSpansWritten } from "./threeDReferences";
 import { CALL_NAMES, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
+import { withIntersectionsResolved } from "./implicitIntersection";
 import { spillCandidateText, withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
@@ -281,7 +282,8 @@ function openSheet(
   const spillCandidates: CellCoordinates[] = data.flatMap((dataRow, row) =>
     dataRow.flatMap((_, col) => {
       const formula = formulaAt(row, col);
-      return formula !== null && arrayOperands(spillCandidateText(withUppercaseReferences(formula.substring(1))), CALL_NAMES).length > 0 ? [{ row, col }] : [];
+      const written = formula === null ? null : withIntersectionsResolved(formula.substring(1), { row, col });
+      return written !== null && arrayOperands(spillCandidateText(withUppercaseReferences(written)), CALL_NAMES).length > 0 ? [{ row, col }] : [];
     }),
   );
   // Each spilled cell, by its key, with the cell it spilled from.
@@ -453,7 +455,8 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(formulaText.substring(1))), sheetNames);
+      const written = withIntersectionsResolved(formulaText.substring(1), { row, col });
+      const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const value = evaluateValue(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))));
       const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart);
       cells[col] = result;
