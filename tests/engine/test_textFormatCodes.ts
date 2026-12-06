@@ -37,7 +37,7 @@ describe("refusesFormatCode", () => {
     ["0;[Rot]0", "[Purple]0", "[Color57]0", "[色57]0.00", "[赤][青]0", "[Red][Blue]0", "[u]", "[ч]", "[€EUR]0.00"].forEach((code) =>
       assert.equal(refusesFormatCode(code), true, code),
     );
-    ["n", "h:nn", "Standard", "G/通用格式", "[DBNum1]G/표준"].forEach((code) => assert.equal(refusesFormatCode(code), true, code));
+    ["n", "h:nn", "Standard", "[DBNum1]G/표준"].forEach((code) => assert.equal(refusesFormatCode(code), true, code));
     ["x/x", "/", "0/", "Д/ММ/ГГГГ", "0.0 ?/?", "#.##0 ?/?", "0:0", ":0", '"x":0'].forEach((code) => assert.equal(refusesFormatCode(code), true, code));
   });
 
@@ -118,9 +118,9 @@ describe("TEXT with these codes", () => {
     assert.equal(formulaValue('=TEXT(42,"")'), "");
   });
 
-  it("keeps the codes the locales disagree on as before", () => {
-    assert.equal(formulaValue('=TEXT(45383,"aaaa")'), "45383");
-    assert.equal(formulaValue('=TEXT(45383,"e")'), "45383");
+  it("reads the era and weekday codes as ja-JP, and keeps [DBNum] as before", () => {
+    assert.equal(formulaValue('=TEXT(45383,"aaaa")'), "月曜日");
+    assert.equal(formulaValue('=TEXT(45383,"e")'), "6");
     assert.equal(formulaValue('=TEXT(1234,"[DBNum1]0")'), "1234");
   });
 
