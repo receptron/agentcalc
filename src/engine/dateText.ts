@@ -6,9 +6,6 @@
 
 import { parseDate, serialFromParts } from "./date-parser";
 import { MONTH_NAMES_FULL, MONTH_NAMES_SHORT } from "./date-utils";
-import { toScalarNumber } from "./numericCoercion";
-import type { SpreadsheetError } from "./spreadsheet-errors";
-import type { CellValue } from "./types";
 
 // A month without a day is that month's first day: `2025-01`, `2025/01`, `Jan 2025`, `2025年1月`.
 const FIRST_DAY = 1;
@@ -40,11 +37,4 @@ function monthText(text: string): number | null {
 export function dateSerialFromText(text: string, preferDDMMYYYY = false): number | null {
   const trimmed = text.trim();
   return parseDate(trimmed, preferDDMMYYYY) ?? monthText(trimmed);
-}
-
-/** A date function's argument: a date written as text is that date; anything else is read as a
- *  number, with text that is neither a date nor a number #VALUE!. */
-export function dateArgument(value: CellValue, preferDDMMYYYY = false): number | SpreadsheetError {
-  const serial = typeof value === "string" ? dateSerialFromText(value, preferDDMMYYYY) : null;
-  return serial ?? toScalarNumber(value, preferDDMMYYYY);
 }

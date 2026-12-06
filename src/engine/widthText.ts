@@ -46,6 +46,13 @@ function halfWidth(character: string): string {
 
 export const toHalfWidth = (text: string): string => Array.from(text, halfWidth).join("");
 
+const FULL_WIDTH_FORM = /[\uff01-\uff5e\u3000]/;
+
+/** `text` with only its full-width ASCII and ideographic spaces in half width, as Excel's ja-JP
+ *  reading of a number, a date or a time sees them; katakana and everything else kept. */
+export const halfWidthAscii = (text: string): string =>
+  FULL_WIDTH_FORM.test(text) ? Array.from(text, (character) => (FULL_WIDTH_FORM.test(character) ? halfWidth(character) : character)).join("") : text;
+
 /** One character in full width, as DBCS writes it. */
 function fullWidth(character: string): string {
   if (character === " ") return IDEOGRAPHIC_SPACE;

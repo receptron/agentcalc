@@ -5,7 +5,8 @@
  */
 
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
-import { dateTimeArgument, readingNow } from "../timeText";
+import { dateTimeArgument } from "../numericCoercion";
+import { readingNow } from "../timeText";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { computeDatedif } from "../datedif";
 import { dateToSerial } from "../date-utils";

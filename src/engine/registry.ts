@@ -9,7 +9,8 @@ import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { emptyListReading } from "./emptyListArgument";
 import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
-import { dayFirst, holdsNumber, parseNumericString, toScalarNumber } from "./numericCoercion";
+import { dayFirst, holdsNumber, parseNumericString, toScalarNumber, valueOfText } from "./numericCoercion";
+import { readingNow } from "./timeText";
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher } from "./textFold";
@@ -845,9 +846,10 @@ const orderedText =
     !UNSETTLED_TEXT.test(criteriaText) && typeof value === "string" && value !== "" && test(compareText(value, criteriaText));
 
 /** The number a criteria compares against: a date's serial (cells hold dates as serials), else
- *  the number the text holds, read the way a cell's is (`"5%"` is 0.05, `"1,200"` is 1200). */
+ *  the number the text holds, read as VALUE reads it (`"5%"` is 0.05, `"1,200"` is 1200, `"1/2"`
+ *  this year's January 2, `"12:00"` 0.5). */
 function criteriaNumber(text: string, preferDDMMYYYY: boolean): number {
-  return parseDate(text, preferDDMMYYYY) ?? parseNumericString(text) ?? NaN;
+  return parseDate(text, preferDDMMYYYY) ?? valueOfText(text, readingNow(preferDDMMYYYY)) ?? NaN;
 }
 
 /** A value matches when its text matches the criteria (as compareText compares, with

@@ -4,7 +4,8 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { dateTimeArgument, readingNow } from "../timeText";
+import { dateTimeArgument } from "../numericCoercion";
+import { readingNow } from "../timeText";
 import { days360, isExcelDate, yearFraction } from "../dayCount";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, numberArg } from "./distribution-args";

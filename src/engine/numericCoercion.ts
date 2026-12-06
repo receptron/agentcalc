@@ -13,7 +13,10 @@
 
 import type { CellValue } from "./types";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
-import { parseDate } from "./date-parser";
+import { dateSerialFromText } from "./dateText";
+import { dateTimeValueOf, readingNow, serialOfValueText, type DateReading } from "./timeText";
+import { decimalTextValue, fitsValueTextLength } from "./decimalText";
+import { halfWidthAscii } from "./widthText";
 
 // A number written plainly (`-1.5`, `.5`, `2e3`), or with thousands separators in threes (`1,200`).
 const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
@@ -22,11 +25,9 @@ const GROUPED_NUMBER = /^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d*)?(?:[eE][-+]?\d+)?$/;
 const PERCENTAGE = /^(.*?)\s*%$/;
 const CURRENCY = /^([-+]?)\$(.*)$/;
 
-const finiteOrNull = (num: number): number | null => (Number.isFinite(num) ? num : null);
-
-const wholeNumber = (text: string): number | null => {
-  if (PLAIN_NUMBER.test(text)) return finiteOrNull(Number(text));
-  return GROUPED_NUMBER.test(text) ? finiteOrNull(Number(text.replace(/,/g, ""))) : null;
+const wholeNumber = (text: string, percents = 0): number | null => {
+  if (PLAIN_NUMBER.test(text)) return decimalTextValue(text, percents);
+  return GROUPED_NUMBER.test(text) ? decimalTextValue(text.replace(/,/g, ""), percents) : null;
 };
 
 /**
@@ -35,14 +36,13 @@ const wholeNumber = (text: string): number | null => {
  * The WHOLE text must be the number — a percentage, a currency amount, a thousands-separated value
  * or a plain one, as Excel reads what is typed into a cell. Text that merely starts with one
  * (`2023-01`, `12abc`, `5% off`) or holds a comma (`Tokyo, Japan`) is text, not its leading digits.
+ * The range and digits are `decimalTextValue`'s.
  */
 export function parseNumericString(value: string): number | null {
+  if (!fitsValueTextLength(value)) return null;
   const text = value.trim();
   const [, percentage] = text.match(PERCENTAGE) ?? [];
-  if (percentage !== undefined) {
-    const num = wholeNumber(percentage);
-    return num === null ? null : num / 100;
-  }
+  if (percentage !== undefined) return wholeNumber(percentage, 1);
   const [, sign, amount] = text.match(CURRENCY) ?? [];
   if (amount !== undefined) {
     const num = sign !== "" && /^[-+]/.test(amount) ? null : wholeNumber(amount.trim());
@@ -81,11 +81,19 @@ export const dayFirst = (reading: { preferDDMMYYYY?: boolean }): boolean => read
 
 /**
  * The number text stands for where a number is needed, as Excel reads it: a number, spaces around
- * it allowed, or a date with nothing around it (`--"2020-01-01"` is 43831, `SIGN(" 2024-01-10 ")`
- * #VALUE!); null for any other text.
+ * it allowed, or a date, a time or both with no space before them (`--"2020-01-01"` is 43831,
+ * `="6 PM"+0` 0.75, `SIGN(" 2024-01-10")` #VALUE!); null for any other text. A date without its
+ * year falls in the current one.
  */
 export function numberFromText(text: string, preferDDMMYYYY: boolean): number | null {
-  return parseNumericString(text) ?? (text === text.trim() ? parseDate(text, preferDDMMYYYY) : null);
+  return valueOfText(text, readingNow(preferDDMMYYYY));
+}
+
+/** `numberFromText` with the reading of dates given: the year a year-less date falls in. Full-width
+ *  letters, digits and signs read as their ASCII forms here, as Excel's ja-JP reading takes them,
+ *  though a cell typed with them stays text. */
+export function valueOfText(text: string, reading: DateReading): number | null {
+  return parseNumericString(halfWidthAscii(text)) ?? (text === text.trimStart() ? serialOfValueText(text, reading) : null);
 }
 
 /**
@@ -95,4 +103,18 @@ export function numberFromText(text: string, preferDDMMYYYY: boolean): number | 
  */
 export function isRangeNumber(value: CellValue): boolean {
   return typeof value === "number" && !isNaN(value);
+}
+
+/** A date function's argument: a date written as text is that date; anything else is read as a
+ *  number, with text that is neither a date nor a number #VALUE!. */
+function dateArgument(value: CellValue, preferDDMMYYYY = false): number | SpreadsheetError {
+  const serial = typeof value === "string" ? dateSerialFromText(value, preferDDMMYYYY) : null;
+  return serial ?? toScalarNumber(value, preferDDMMYYYY);
+}
+
+/** A date or time function's argument: a date written as text is that date, a date and time or a
+ *  time alone is that serial, and anything else reads as a number does (#VALUE! for other text). */
+export function dateTimeArgument(value: CellValue, reading: DateReading): number | SpreadsheetError {
+  if (typeof value !== "string") return dateArgument(value, reading.preferDDMMYYYY);
+  return dateSerialFromText(value, reading.preferDDMMYYYY) ?? dateTimeValueOf(value, reading) ?? dateArgument(value, reading.preferDDMMYYYY);
 }

@@ -79,17 +79,18 @@ describe("a date in quotes looked up among date cells", () => {
 });
 
 describe("numberFromText", () => {
-  it("reads a number, spaces around it allowed, and a date with nothing around it", () => {
+  it("reads a number, spaces around it allowed, and a date with no space before it", () => {
     assert.equal(numberFromText("12", false), 12);
     assert.equal(numberFromText(" 10 ", false), 10);
     assert.equal(numberFromText("25%", false), 0.25);
     assert.equal(numberFromText("2024-01-10", false), SERIAL_2024_01_10);
     assert.equal(numberFromText("1/2/2024", false), numberFromText("2024-01-02", false));
     assert.equal(numberFromText("1/2/2024", true), numberFromText("2024-02-01", false));
+    assert.equal(numberFromText("2024-01-10 ", false), SERIAL_2024_01_10);
   });
 
-  it("is null for other text, a date with spaces around it, and empty text", () => {
-    ["", " ", "abc", " 2024-01-10 ", "2024-01-10 ", "2024-13-40", "12abc", "Tokyo, Japan"].forEach((text) =>
+  it("is null for other text, a date with a space before it, and empty text", () => {
+    ["", " ", "abc", " 2024-01-10 ", " 2024-01-10", "2024-13-40", "12abc", "Tokyo, Japan"].forEach((text) =>
       assert.equal(numberFromText(text, false), null, JSON.stringify(text)),
     );
   });

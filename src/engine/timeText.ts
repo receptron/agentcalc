@@ -1,16 +1,22 @@
 /**
- * Text that holds a date, a time of day, or both: what DATEVALUE and TIMEVALUE read. A time is
- * `h:mm`, `h:mm:ss` (seconds may have a fraction) or `h AM`, with AM / PM in any case; an hour runs
- * 0–23 without AM / PM and 1–12 with it, minutes and seconds 0–59. A date is read as Microsoft's
- * DATEVALUE page describes — through 9999-12-31, a month by its name or number, the year left out
- * meaning the current one (`5-JUL`) — and otherwise as a cell's text is (`dateSerialFromText`).
+ * Text that holds a date, a time of day, or both: what DATEVALUE, TIMEVALUE and VALUE read. A time
+ * is `h:mm`, `h:mm:ss` (seconds may have a fraction) or `h AM`; AM / PM, or just A / P, in any case
+ * after a space, a dot after it allowed; an hour runs 0–23 without AM / PM and 0–12 with it (`0 PM`
+ * is noon), minutes and seconds 0–59; or `8時30分` (`japaneseTimeFraction`). A date is read as
+ * Microsoft's DATEVALUE page describes — through 9999-12-31, a month by its name or number, the year
+ * left out meaning the current one (`5-JUL`, `yearlessDateSerial`) — as Japanese text
+ * (`japaneseDateSerial`), and otherwise as a cell's text is (`dateSerialFromText`). Full-width
+ * letters and digits read as their ASCII forms.
  */
 
-import { dateArgument, dateSerialFromText } from "./dateText";
-import type { SpreadsheetError } from "./spreadsheet-errors";
-import type { CellValue } from "./types";
+import { dateSerialFromText } from "./dateText";
+import { parseDate } from "./date-parser";
 import { MONTH_NAMES_FULL, MONTH_NAMES_SHORT } from "./date-utils";
-import { isExcelCalendarDay, serialFromCivil } from "./serialCalendar";
+import { serialOfWrittenDay, writtenYear } from "./writtenDateParts";
+import { yearlessDateSerial } from "./yearlessDate";
+import { japaneseDateSerial, japaneseTimeFraction } from "./japaneseDateText";
+import { halfWidthAscii } from "./widthText";
+import { fitsValueTextLength } from "./decimalText";
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -20,7 +26,7 @@ const LAST_HOUR = 23;
 const LAST_MINUTE = 59;
 
 // The time at the end of the text, and what stands before it.
-const TIME_AT_END = /(?:^|\s)(\d{1,2})(?::(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?)?\s*([ap]m)?$/i;
+const TIME_AT_END = /(?:^|\s)(\d{1,2})(?::(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?)?(?:\s+([ap])m?(?:\s*\.)?)?$/i;
 
 interface Clock {
   hour: number;
@@ -32,8 +38,8 @@ interface Clock {
 /** The hour on a 24-hour clock, or null when it is out of range. */
 function hourOfDay({ hour, meridiem }: Clock): number | null {
   if (meridiem === undefined) return hour <= LAST_HOUR ? hour : null;
-  if (hour < 1 || hour > HOURS_PER_HALF_DAY) return null;
-  const isAfternoon = meridiem.toLowerCase() === "pm";
+  if (hour > HOURS_PER_HALF_DAY) return null;
+  const isAfternoon = meridiem.toLowerCase() === "p";
   return (hour % HOURS_PER_HALF_DAY) + (isAfternoon ? HOURS_PER_HALF_DAY : 0);
 }
 
@@ -45,8 +51,10 @@ function fractionOf(clock: Clock): number | null {
 }
 
 /** The time at the end of `text` and the text before it, or null when it ends in no time. A bare
- *  number is no time: it needs a `:` or AM / PM. */
+ *  number is no time: it needs a `:` or AM / PM. A Japanese time stands alone. */
 function splitTime(text: string): { fraction: number; before: string } | null {
+  const japanese = japaneseTimeFraction(text);
+  if (japanese !== null) return { fraction: japanese, before: "" };
   const match = TIME_AT_END.exec(text);
   const [whole, hour, minute, second, meridiem] = match ?? [];
   if (match === null || whole === undefined || hour === undefined) return null;
@@ -55,31 +63,13 @@ function splitTime(text: string): { fraction: number; before: string } | null {
   return fraction === null ? null : { fraction, before: text.slice(0, match.index).trim() };
 }
 
-const FIRST_YEAR = 1900;
-const LAST_YEAR = 9999;
 const MONTHS_PER_YEAR = 12;
-const TWO_DIGIT_YEARS = 100;
-// Excel reads a two-digit year 00–29 as 2000–2029 and 30–99 as 1930–1999.
-const TWO_DIGIT_CENTURY_PIVOT = 30;
 
 export interface DateReading {
   preferDDMMYYYY: boolean;
   /** The year a date written without one stands in. */
   currentYear: number;
 }
-
-/** The serial of a day of Excel's calendar from 1900 through 9999, or null for a day it does not have. */
-function serialOfDay(year: number, month: number, day: number): number | null {
-  if (year < FIRST_YEAR || year > LAST_YEAR || !isExcelCalendarDay(year, month, day)) return null;
-  return serialFromCivil(year, month, day);
-}
-
-const fullYear = (written: string, currentYear: number): number => {
-  if (written === "") return currentYear;
-  const year = Number(written);
-  if (written.length > 2 || year >= TWO_DIGIT_YEARS) return year;
-  return year < TWO_DIGIT_CENTURY_PIVOT ? 2000 + year : FIRST_YEAR + year;
-};
 
 function monthOfName(name: string): number | null {
   const lower = name.toLowerCase();
@@ -95,12 +85,12 @@ const NAMED_MONTH_DAY = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?$/i;
 /** A date written with its month as a number: year first (ISO), or month and day in the reading's order. */
 function numericDate(text: string, { preferDDMMYYYY, currentYear }: DateReading): number | null {
   const [, isoYear = "", isoMonth = "", isoDay = ""] = ISO_DATE.exec(text) ?? [];
-  if (isoYear !== "") return serialOfDay(Number(isoYear), Number(isoMonth), Number(isoDay));
+  if (isoYear !== "") return serialOfWrittenDay(Number(isoYear), Number(isoMonth), Number(isoDay));
   const [, first = "", second = "", year = ""] = NUMERIC_DATE.exec(text) ?? [];
   if (first === "") return null;
   const dayFirst = Number(first) > MONTHS_PER_YEAR || (preferDDMMYYYY && Number(second) <= MONTHS_PER_YEAR);
   const [month, day] = dayFirst ? [second, first] : [first, second];
-  return serialOfDay(fullYear(year, currentYear), Number(month), Number(day));
+  return serialOfWrittenDay(writtenYear(year, currentYear), Number(month), Number(day));
 }
 
 /** A date written with its month by name, the year perhaps left out: `22-June-2000`, `5-JUL`, `Jul 5, 2000`. */
@@ -109,29 +99,52 @@ function namedMonthDate(text: string, { currentYear }: DateReading): number | nu
   const [, otherName = "", otherDay = "", otherYear = ""] = day === "" ? (NAMED_MONTH_DAY.exec(text) ?? []) : [];
   const month = monthOfName(day === "" ? otherName : monthName);
   if (month === null) return null;
-  return day === "" ? serialOfDay(fullYear(otherYear, currentYear), month, Number(otherDay)) : serialOfDay(fullYear(year, currentYear), month, Number(day));
+  return day === ""
+    ? serialOfWrittenDay(writtenYear(otherYear, currentYear), month, Number(otherDay))
+    : serialOfWrittenDay(writtenYear(year, currentYear), month, Number(day));
 }
 
-/** The serial of the date `text` is, by DATEVALUE's forms first and then a cell's. */
+/** A year-less date: a month and day by number in the month-first reading only, by name in either. */
+const yearlessDate = (text: string, { preferDDMMYYYY, currentYear }: DateReading): number | null =>
+  preferDDMMYYYY && /^\d/.test(text) ? null : yearlessDateSerial(text, currentYear);
+
+/** The serial of the date `text` is: DATEVALUE's forms, a year-less one, Japanese text, then a cell's. */
 function dateOf(text: string, reading: DateReading): number | null {
-  return numericDate(text, reading) ?? namedMonthDate(text, reading) ?? dateSerialFromText(text, reading.preferDDMMYYYY);
+  const named = yearlessDate(text, reading) ?? namedMonthDate(text, reading);
+  return numericDate(text, reading) ?? named ?? japaneseDateSerial(text, reading.currentYear) ?? dateSerialFromText(text, reading.preferDDMMYYYY);
+}
+
+// A date written in kanji takes no time after it (`2026年1月1日 1:30` is no value).
+const KANJI_DATE_MARK = /[年月日]/;
+
+/** The serial of the date written before a time, or null when it is none. */
+const dateBeforeTime = (text: string, reading: DateReading): number | null => (KANJI_DATE_MARK.test(text) ? null : dateOf(text, reading));
+
+const IDEOGRAPHIC_SPACE = "\u3000";
+
+/** `text` as the date and time reader sees it, full-width forms in ASCII and spaces trimmed; null
+ *  for text too long, or one opening with an ideographic space, which Excel reads as no value. */
+function readableText(text: string): string | null {
+  if (!fitsValueTextLength(text) || text.startsWith(IDEOGRAPHIC_SPACE)) return null;
+  return halfWidthAscii(text).trim();
 }
 
 /** DATEVALUE: the serial of the date `text` holds, a time after it left out; null when none. */
 export function dateValueOf(text: string, reading: DateReading): number | null {
-  const trimmed = text.trim();
-  const dateText = splitTime(trimmed)?.before ?? trimmed;
-  if (dateText === "") return null;
-  const serial = dateOf(dateText, reading);
+  const readable = readableText(text);
+  if (readable === null || readable === "") return null;
+  const time = splitTime(readable);
+  const serial = time === null ? dateOf(readable, reading) : time.before === "" ? null : dateBeforeTime(time.before, reading);
   return serial === null ? null : Math.floor(serial);
 }
 
 /** TIMEVALUE: the fraction of a day of the time `text` holds, a date before it left out; null
  *  when it holds no time, or what stands before the time is no date. */
 export function timeValueOf(text: string, reading: DateReading): number | null {
-  const time = splitTime(text.trim());
+  const readable = readableText(text);
+  const time = readable === null ? null : splitTime(readable);
   if (time === null) return null;
-  return time.before === "" || dateOf(time.before, reading) !== null ? time.fraction : null;
+  return time.before === "" || dateBeforeTime(time.before, reading) !== null ? time.fraction : null;
 }
 
 /** A date and time written as text, as one serial: a time alone (`12:45`), or after a date
@@ -141,12 +154,17 @@ export function dateTimeValueOf(text: string, reading: DateReading): number | nu
   return time === null ? null : (dateValueOf(text, reading) ?? 0) + time;
 }
 
+/** A date alone as VALUE and arithmetic read it: as a cell's text is (`parseDate`), year-less, or
+ *  Japanese; not DATEVALUE's wider forms (`2026/1`, `2 Jan, 2026`), which VALUE refuses. */
+function valueDateOf(text: string, reading: DateReading): number | null {
+  const readable = readableText(text);
+  if (readable === null) return null;
+  return parseDate(readable, reading.preferDDMMYYYY) ?? yearlessDate(readable, reading) ?? japaneseDateSerial(readable, reading.currentYear);
+}
+
+/** A date, a date and time, or a time alone written as text, as VALUE reads it into one serial;
+ *  null when it is none. */
+export const serialOfValueText = (text: string, reading: DateReading): number | null => dateTimeValueOf(text, reading) ?? valueDateOf(text, reading);
+
 /** How dates are read now: day-first or not, and the year a date written without one falls in. */
 export const readingNow = (preferDDMMYYYY = false, now: Date = new Date()): DateReading => ({ preferDDMMYYYY, currentYear: now.getFullYear() });
-
-/** A date or time function's argument: a date written as text is that date, a date and time or a
- *  time alone is that serial, and anything else reads as a number does (#VALUE! for other text). */
-export function dateTimeArgument(value: CellValue, reading: DateReading): number | SpreadsheetError {
-  if (typeof value !== "string") return dateArgument(value, reading.preferDDMMYYYY);
-  return dateSerialFromText(value, reading.preferDDMMYYYY) ?? dateTimeValueOf(value, reading) ?? dateArgument(value, reading.preferDDMMYYYY);
-}
