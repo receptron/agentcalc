@@ -94,18 +94,14 @@ interface ReadCondition {
   criteria: CriteriaMatch;
 }
 
-/** The `range, criteria` pairs starting at `first`, or the first error a
- *  criteria evaluated to. A range without its criteria is an arity error,
- *  raised by `requiredArg`. */
-const conditionsFrom = (args: string[], context: FunctionContext, first: number, reader: CriteriaReader): ReadCondition[] | SpreadsheetError => {
+/** The `range, criteria` pairs starting at `first`. A range without its criteria is an arity
+ *  error, raised by `requiredArg`. */
+const conditionsFrom = (args: string[], context: FunctionContext, first: number, reader: CriteriaReader): ReadCondition[] => {
   const pairStarts = Array.from({ length: Math.ceil((args.length - first) / 2) }, (_, index) => first + index * 2);
-  const conditions = pairStarts.map((start) => ({
+  return pairStarts.map((start) => ({
     read: reader(context, requiredArg(context, args, start)),
     criteria: criteriaMatchArg(context, args, start + 1),
   }));
-  const firstError = conditions.map(({ criteria }) => criteria).find(isSpreadsheetErrorValue);
-  if (firstError) return firstError;
-  return conditions.flatMap(({ read, criteria }) => (isSpreadsheetErrorValue(criteria) ? [] : [{ read, criteria }]));
 };
 
 const rangeCondition = ({ read, criteria }: ReadCondition): RangeCondition | null =>
@@ -140,7 +136,6 @@ const matchedValuesWith =
   (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => {
     const values = reader(context, requiredArg(context, args, 0));
     const conditions = conditionsFrom(args, context, 1, reader);
-    if (!Array.isArray(conditions)) return conditions;
     const dense = "dense" in values ? denseConditions(conditions) : null;
     return dense && "dense" in values ? denseMatched(values.dense.values, dense) : sparseMatched(sparseOf(values), conditions.map(sparseCondition));
   };

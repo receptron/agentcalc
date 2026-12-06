@@ -164,8 +164,8 @@ describe("COUNTUNIQUEIFS", () => {
     assert.equal(valueBelow(STUDENTS, '=COUNTUNIQUEIFS(B1:C2,B1:C2,">0")'), 4);
   });
 
-  it("is a criterion's error, and fails without a criterion as SUMIFS does", () => {
-    assert.equal(valueBelow(STUDENTS, "=COUNTUNIQUEIFS(C1:C5,B1:B5,NA())"), "#N/A");
+  it("reads a criterion's error and fails without a criterion as SUMIFS does", () => {
+    assert.equal(valueBelow(STUDENTS, "=COUNTUNIQUEIFS(C1:C5,B1:B5,NA())"), valueBelow(STUDENTS, "=SUMIFS(C1:C5,B1:B5,NA())"));
     assert.equal(valueBelow(STUDENTS, "=COUNTUNIQUEIFS(C1:C5,B1:B5)"), valueBelow(STUDENTS, "=SUMIFS(C1:C5,B1:B5)"));
   });
 });

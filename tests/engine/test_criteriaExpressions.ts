@@ -69,14 +69,16 @@ describe("criteria written as a date", () => {
 });
 
 describe("a criteria that evaluates to an error", () => {
-  it("propagates the error instead of counting nothing", () => {
-    [
-      "=COUNTIF(A1:A3,1/0)",
-      "=SUMIF(A1:A3,1/0)",
-      "=AVERAGEIF(A1:A3,1/0)",
-      "=COUNTIFS(A1:A3,1/0)",
-      "=SUMIFS(A1:A3,A1:A3,1/0)",
-      "=AVERAGEIFS(A1:A3,A1:A3,1/0)",
-    ].forEach((formula) => assert.equal(evaluate(formula), "#DIV/0!", formula));
+  it("matches the cells holding that error, as Excel does, rather than answering it", () => {
+    assert.equal(evaluate("=COUNTIF(A1:A3,1/0)"), 0);
+    assert.equal(evaluate("=SUMIF(A1:A3,1/0)"), 0);
+    assert.equal(evaluate("=COUNTIFS(A1:A3,1/0)"), 0);
+    assert.equal(evaluate("=SUMIFS(A1:A3,A1:A3,1/0)"), 0);
+    assert.equal(evaluate('=COUNTIF(A1:A3,"<>"&(1/0))'), 0);
+  });
+
+  it("leaves AVERAGEIF and AVERAGEIFS with nothing to average", () => {
+    assert.equal(evaluate("=AVERAGEIF(A1:A3,1/0)"), "#DIV/0!");
+    assert.equal(evaluate("=AVERAGEIFS(A1:A3,A1:A3,1/0)"), "#DIV/0!");
   });
 });

@@ -219,7 +219,6 @@ const countaHandler: FunctionHandler = (args, context) =>
 const countifHandler: FunctionHandler = (args, context) => {
   const range = readCriteriaCells(context, requiredArg(context, args, 0));
   const criteria = criteriaMatchArg(context, args, 1);
-  if (isSpreadsheetErrorValue(criteria)) return criteria;
   return "sparse" in range ? countMeetingAll([{ cells: range.sparse, matches: criteria.matches }]) : rowsMatching(range.dense, criteria).length;
 };
 
@@ -275,7 +274,6 @@ const aggregateMatchedRows = (matchedRows: readonly number[], valueAt: (row: num
 
 const sumifHandler: FunctionHandler = (args, context) => {
   const { criteriaRange, valueRange, criteria } = readConditionalRanges(args, context);
-  if (isSpreadsheetErrorValue(criteria)) return criteria;
   const { rows, valueAt } = matchedRowValues(criteriaRange, valueRange, criteria);
   const { sum, error } = aggregateMatchedRows(rows, valueAt);
   return error ?? sum;
@@ -287,7 +285,6 @@ const matchedAddends = (matchedRows: readonly number[], valueAt: (row: number) =
 
 const averageifHandler: FunctionHandler = (args, context) => {
   const { criteriaRange, valueRange, criteria } = readConditionalRanges(args, context);
-  if (isSpreadsheetErrorValue(criteria)) return criteria;
   const { rows, valueAt } = matchedRowValues(criteriaRange, valueRange, criteria);
   const { count, error } = aggregateMatchedRows(rows, valueAt);
   if (error) return error;

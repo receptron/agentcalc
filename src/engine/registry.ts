@@ -18,8 +18,9 @@ import type { ExactMatchIndex } from "./exactMatchIndex";
 import type { CriteriaIndex, EqualityCriteria } from "./criteriaIndex";
 import type { SparseCells } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
-import { propagatedError } from "./formulaError";
+import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
+import { valueCriteria, valueCriteriaMatcher } from "./criteriaValue";
+import { FORMULA_ERROR_VALUES, isFormulaError, propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
 import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
 import type { ErrorElements } from "./arrayEvaluation";
@@ -780,6 +781,8 @@ function writtenTextMatcher(pattern: string): (text: string) => boolean {
   return (text) => regex.test(text);
 }
 
+const UNREADABLE_FORMULA = FORMULA_ERROR_VALUES.unknown;
+
 /** A criteria's leading comparison operator and what it compares against. */
 const CRITERIA_OPERATOR = /^([><=!]+)(.+)$/;
 
@@ -881,22 +884,32 @@ export interface CriteriaMatch {
   equality: EqualityCriteria | null;
 }
 
-/** The matcher and equality for the criteria argument at `index`, or the error it evaluated to. */
-export function criteriaMatchArg(context: FunctionContext, args: string[], index: number): CriteriaMatch | SpreadsheetError {
-  const criteria = context.evaluateFormula(requiredArg(context, args, index));
-  if (isSpreadsheetErrorValue(criteria)) return criteria;
-  // A logical criteria matches logical cells only, not the text "TRUE".
-  if (typeof criteria === "boolean") return { matches: (value) => value === criteria, equality: null };
+/** What a criteria argument evaluates to, an error raised on the way included (`"<>"&B1` with B1
+ *  #N/A is #N/A). A formula that cannot be read (#ERROR!) still fails the call. */
+function criteriaValueOf(context: FunctionContext, arg: string): CellValue {
+  try {
+    return context.evaluateFormula(arg);
+  } catch (failure) {
+    if (isFormulaError(failure) && failure.display !== UNREADABLE_FORMULA) return spreadsheetError(failure.display);
+    throw failure;
+  }
+}
+
+/** The matcher and equality for the criteria argument at `index`. A criteria that is or names a
+ *  logical or an error matches the cells holding it (`valueCriteria`), so an error is not the answer. */
+export function criteriaMatchArg(context: FunctionContext, args: string[], index: number): CriteriaMatch {
+  const criteria = criteriaValueOf(context, requiredArg(context, args, index));
+  const value = valueCriteria(criteria);
+  if (value) return { matches: valueCriteriaMatcher(value), equality: null };
   const text = String(criteria);
   return { matches: parseCriteria(text, context.preferDDMMYYYY), equality: equalityCriteria(text, context.preferDDMMYYYY) };
 }
 
-/** The matcher for the criteria argument at `index`, or the error it evaluated to.
+/** The matcher for the criteria argument at `index`.
  *
  *  A criteria is an expression like any other argument: `">=2"`, `C1`, `">="&C1`. Reading its
  *  source text instead matched `C1` against the letters "C1", so a criteria held in a cell or
  *  built with `&` matched nothing and the function answered a silent 0. */
-export function criteriaArg(context: FunctionContext, args: string[], index: number): ((value: CellValue) => boolean) | SpreadsheetError {
-  const criteria = criteriaMatchArg(context, args, index);
-  return isSpreadsheetErrorValue(criteria) ? criteria : criteria.matches;
+export function criteriaArg(context: FunctionContext, args: string[], index: number): (value: CellValue) => boolean {
+  return criteriaMatchArg(context, args, index).matches;
 }

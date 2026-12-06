@@ -23,9 +23,14 @@ describe("an undefined name", () => {
   });
 
   it("is #NAME? as an argument, where it used to be #VALUE! or its text", () => {
-    ["=SUM(foo,1)", '=CONCAT(foo,"x")', "=IF(TRUE,foo,0)", "=COUNTIF(A1:A2,foo)", "=LET(x,1,foo)", "=LAMBDA(v,v+1)(foo)"].forEach((formula) =>
+    ["=SUM(foo,1)", '=CONCAT(foo,"x")', "=IF(TRUE,foo,0)", "=LET(x,1,foo)", "=LAMBDA(v,v+1)(foo)"].forEach((formula) =>
       assert.equal(valueBelow(ROWS, formula), "#NAME?", formula),
     );
+  });
+
+  it("is a #NAME? criteria, which counts the #NAME? cells as any error criteria counts its own", () => {
+    assert.equal(valueBelow(ROWS, "=COUNTIF(A1:A2,foo)"), 0);
+    assert.equal(valueBelow([[3], ["=foo"]], "=COUNTIF(A1:A2,foo)"), 1);
   });
 
   it("leaves bound names, logical values, numbers in exponent form and text as they were", () => {

@@ -230,8 +230,8 @@ describe("MAXIFS and MINIFS", () => {
     );
   });
 
-  it("pass an error in a criteria through", () => {
-    assert.deepEqual(valuesOf(["=MAXIFS(B1:B5,A1:A5,1/0)"], [regions, sales]), ["#DIV/0!"]);
+  it("match the cells holding a criteria's error, as Excel does, rather than answering it", () => {
+    assert.deepEqual(valuesOf(["=MAXIFS(B1:B5,A1:A5,1/0)"], [regions, sales]), [0]);
   });
 });
 
