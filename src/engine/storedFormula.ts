@@ -6,7 +6,7 @@
  */
 
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
-import { generalNumberText } from "./generalNumberText";
+import { compactNumberText } from "./generalNumberText";
 import { sheetNameMatching } from "./sheetNames";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
@@ -79,14 +79,14 @@ function spacesBeforeCommas(tokens: readonly FormulaToken[]): boolean[] {
 const touchesWordOrNumber = (tokens: readonly FormulaToken[], at: number): boolean =>
   [tokens[at - 1], tokens[at + 1]].some((beside) => beside?.kind === "word" || beside?.kind === "number");
 
-/** A number literal as General writes it (`.5` as `0.5`, `1e3` as `1000`); kept as written where General would write
- *  scientific form (no recorded case shows how Excel writes it), where it is past the largest number, or where it
+/** A number literal in compact form (`.5` as `0.5`, `1e3` as `1000`); kept as written where that form would be
+ *  scientific (no recorded case shows how Excel writes it), where it is past the largest number, or where it
  *  touches a word or number. */
 function storedNumber(tokens: readonly FormulaToken[], at: number): string {
   const written = tokens[at]?.text ?? "";
   const value = Number(written);
-  const general = generalNumberText(value);
-  return !Number.isFinite(value) || general.includes("E") || touchesWordOrNumber(tokens, at) ? written : general;
+  const compact = compactNumberText(value);
+  return !Number.isFinite(value) || compact.includes("E") || touchesWordOrNumber(tokens, at) ? written : compact;
 }
 
 const isLeadingPlusBeforeNumber = (tokens: readonly FormulaToken[], at: number): boolean => at === 0 && isOther(tokens[0], "+") && tokens[1]?.kind === "number";
