@@ -135,13 +135,22 @@ export function leastCommonMultiple(values: number[]): number | SpreadsheetError
 export const quotient = (numerator: number, denominator: number): number | SpreadsheetError =>
   denominator === 0 ? DIV_ZERO_ERROR : Math.trunc(atExcelPrecision(numerator / denominator));
 
+// Excel counts a quotient this close below a half as the half (MROUND(0.145,0.01) rounds up), but not one
+// further below (MROUND(6.05,0.1) rounds down); its recorded answers bracket the value tightly.
+const HALF_STEP_TOLERANCE = 5e-15;
+const HALF = 0.5;
+
+/** The whole number of steps nearest a non-negative quotient, a half (or just under, by the tolerance) rounding up. */
+export function nearestWholeStep(quotient: number): number {
+  const whole = Math.floor(quotient);
+  return quotient - whole >= HALF - HALF_STEP_TOLERANCE ? whole + 1 : whole;
+}
+
 /** MROUND: the nearest multiple, a half away from zero; a zero multiple is 0, opposite signs #NUM!. */
 export function roundToMultiple(value: number, multiple: number): number | SpreadsheetError {
   if (multiple === 0 || value === 0) return 0;
   if (Math.sign(value) !== Math.sign(multiple)) return NUM_ERROR;
-  // The quotient as computed, not at 15 digits: Excel's own MROUND(6.05,0.1) is 6.0, the quotient
-  // landing just below the half (60.49999999999999).
-  const steps = Math.round(Math.abs(value) / Math.abs(multiple));
+  const steps = nearestWholeStep(Math.abs(value) / Math.abs(multiple));
   return Math.sign(value) * atExcelPrecision(steps * Math.abs(multiple));
 }
 
