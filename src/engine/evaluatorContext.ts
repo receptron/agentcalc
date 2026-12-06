@@ -22,6 +22,11 @@ export interface EvaluatorContext {
   evaluateFormula: (formula: string) => CellValue;
   /** A formula's value, a table included; see FunctionContext. */
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
+  /** A formula's value with a one-cell array kept as one; see FunctionContext. */
+  evaluateTable?: ((formula: string) => FormulaValue) | undefined;
+  /** Only for the whole formula `evaluateTable` reads: a one-cell answer that is an array in Excel
+   *  stays a table (oneCellTables.ts). */
+  keepsOneCellTable?: boolean | undefined;
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
   /** A range of stored values only, with its index; see FunctionContext. */
   valueOnlyRange?: ((range: string) => ValueOnlyRange | null) | undefined;

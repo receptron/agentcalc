@@ -7,7 +7,7 @@
 
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { CALC_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import type { CellArray } from "../types";
+import type { CellArray, FormulaValue } from "../types";
 import { allRead, booleanArg, numberArg, optionalCountArg, optionalNumberArg, optionalNumbersArg, placedTableArg, tableArg, type Read } from "./table-args";
 import {
   chooseColumns,
@@ -34,8 +34,14 @@ const ASCENDING = 1;
 const filterHandler: FunctionHandler = (args, context) => {
   const kept = filterTable(tableArg(args, context, 0), tableArg(args, context, 1));
   if (kept !== null) return kept;
-  return (args[2]?.trim() ?? "") === "" ? CALC_ERROR : tableArg(args, context, 2);
+  return (args[2]?.trim() ?? "") === "" ? CALC_ERROR : ifEmptyAnswer(tableArg(args, context, 2));
 };
+
+/** if_empty as FILTER answers it: one value as that value, not a one-element array (`TYPE` reads 2 for "x"). */
+function ifEmptyAnswer(ifEmpty: CellArray): FormulaValue {
+  const [only] = ifEmpty.length === 1 && ifEmpty[0]?.length === 1 ? ifEmpty[0] : [];
+  return only ?? ifEmpty;
+}
 
 /** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
 const sortHandler: FunctionHandler = (args, context) => {

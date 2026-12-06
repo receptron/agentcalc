@@ -1,0 +1,178 @@
+// TYPE of a one-element array is 64, as Excel answers it: the rule in oneCellTables.ts, Excel's
+// recorded answers (tests/engine/fixtures/one-cell-array-type-excel.json), and generated formulas.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { calculateSheet, type SheetData } from "../../src/engine/index.ts";
+import { answerKeepingOneCell, answersArray } from "../../src/engine/oneCellTables.ts";
+import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+const [TYPE_NUMBER, TYPE_TEXT, TYPE_LOGICAL, TYPE_ERROR, TYPE_OF_ARRAY] = [1, 2, 4, 16, 64];
+
+describe("oneCellTables: when a one-cell answer stays a table", () => {
+  it("knows the functions that always answer an array, in any case", () => {
+    ["SEQUENCE", "regexextract", "Sort", "FILTER", "TRANSPOSE", "MMULT", "TEXTSPLIT", "MAP"].forEach((name) => assert.equal(answersArray(name), true, name));
+  });
+
+  it("leaves out functions that may answer a reference or one value, and unknown names", () => {
+    ["INDEX", "XLOOKUP", "OFFSET", "INDIRECT", "TAKE", "DROP", "CHOOSEROWS", "ROW", "COLUMN", "IF", "LET", "SUM", "", "NOPE"].forEach((name) =>
+      assert.equal(answersArray(name), false, name),
+    );
+  });
+
+  it("keeps a one-cell table only when asked to", () => {
+    assert.deepEqual(answerKeepingOneCell([[1]], true), [[1]]);
+    assert.equal(answerKeepingOneCell([[1]], false), 1);
+    assert.equal(answerKeepingOneCell([[NA_ERROR]], true), NA_ERROR);
+  });
+
+  it("holds every other value as the calculator does, whether asked or not", () => {
+    [true, false].forEach((keeps) => {
+      assert.equal(answerKeepingOneCell(5, keeps), 5);
+      assert.equal(answerKeepingOneCell("", keeps), "");
+      assert.equal(answerKeepingOneCell([], keeps), VALUE_ERROR);
+      assert.equal(answerKeepingOneCell([[]], keeps), VALUE_ERROR);
+      assert.deepEqual(answerKeepingOneCell([[1, 2]], keeps), [[1, 2]]);
+      assert.deepEqual(answerKeepingOneCell([[1, 2], [3]], keeps), [
+        [1, 2],
+        [3, NA_ERROR],
+      ]);
+    });
+  });
+});
+
+describe("TYPE of a one-element array", () => {
+  it("is 64 for an array a function, an expression or a lifted call answers", () => {
+    [
+      "=TYPE(SEQUENCE(1))",
+      "=TYPE({1}+1)",
+      "=TYPE(ABS({1}))",
+      "=TYPE(SEQUENCE(1)*2)",
+      "=TYPE(SORT({3}))",
+      "=TYPE(IF({1},2,3))",
+      '=TYPE(SEQUENCE(1)&"a")',
+    ].forEach((formula) => assert.equal(formulaValue(formula), TYPE_OF_ARRAY, formula));
+  });
+
+  it("is the value's type for one value, a one-cell reference, and an answer that may be a reference", () => {
+    const cases: [string, number][] = [
+      ["=TYPE(1+1)", TYPE_NUMBER],
+      ["=TYPE(B9:B9)", TYPE_NUMBER],
+      ["=TYPE(B9:B9*2)", TYPE_NUMBER],
+      ["=TYPE(SUM(SEQUENCE(1)))", TYPE_NUMBER],
+      ["=TYPE(INDEX(SEQUENCE(3),1,1))", TYPE_NUMBER],
+      ["=TYPE(XLOOKUP(1,{1},{2}))", TYPE_NUMBER],
+      ['=TYPE(REGEXEXTRACT("abc","b",0))', TYPE_TEXT],
+      ["=TYPE(FILTER({1;2},{0;0}))", TYPE_ERROR],
+      ['=TYPE(FILTER({1},{0},"x"))', TYPE_TEXT],
+      ["=TYPE(FILTER({1},{0},1))", TYPE_NUMBER],
+      ["=TYPE(FILTER({1},{0},NA()))", TYPE_ERROR],
+      ["=TYPE(SEQUENCE(0))", TYPE_ERROR],
+      ["=TYPE(EXPAND(1/0,1))", TYPE_ERROR],
+      ["=TYPE(MAP({1},LAMBDA(v,1/0)))", TYPE_ERROR],
+    ];
+    cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
+  });
+
+  it("leaves the cell showing a one-cell answer its value", () => {
+    assert.equal(formulaValue("=SEQUENCE(1)"), 1);
+    assert.equal(formulaValue("={1}+1"), 2);
+    assert.equal(formulaValue("=ROWS(SEQUENCE(1))"), 1);
+    assert.equal(formulaValue("=ISNUMBER(SEQUENCE(1))"), true);
+  });
+});
+
+describe("TYPE against Excel's recorded answers", () => {
+  recordedCases("one-cell-array-type-excel.json").forEach((recorded) => {
+    it(`${recorded.file} ${recorded.id}: ${recorded.formula}`, () => assertRecordedCase(recorded));
+  });
+});
+
+type Written = string | number | boolean;
+
+// Generated formulas over the operand kinds the rule tells apart.
+const ATOMS = ["1", "-2", '"abc"', "TRUE", "A1", "A2", "A3", "A1:A1", "A1:A3", "{1}", "{1,2}", '{"x"}', "1/0", "NA()", "C9"];
+const ARRAY_CALLS = (x: string): string[] => [
+  "SEQUENCE(1)",
+  "SEQUENCE(2)",
+  `SEQUENCE(1,1,${x})`,
+  'REGEXEXTRACT("abc","b",1)',
+  'REGEXEXTRACT("abc","b",0)',
+  `SORT(${x})`,
+  `FILTER(${x},TRUE)`,
+  `TRANSPOSE(${x})`,
+  `TOCOL(${x})`,
+  "MUNIT(1)",
+  'TEXTSPLIT("a",",")',
+];
+const OTHER_CALLS = (x: string): string[] => [
+  `INDEX(${x},1,1)`,
+  `XLOOKUP(1,{1},${x})`,
+  `TAKE(${x},1)`,
+  `SUM(${x})`,
+  `ABS(${x})`,
+  `LEN(${x})`,
+  `IF(${x},1,0)`,
+  `LET(v,${x},v)`,
+  `CHOOSE(1,${x})`,
+];
+const NON_ARRAY_HEADS = new Set(["INDEX", "XLOOKUP", "TAKE", "SUM", "LET", "CHOOSE"]);
+const OPERATORS = ["+", "*", "&", "=", "-"];
+const DEPTH = 3;
+const COUNT = 400;
+const SEED = 719;
+
+function generated(random: Random, depth: number): string {
+  if (depth === 0 || random() < 0.25) return pick(random, ATOMS);
+  const roll = random();
+  if (roll < 0.35) return pick(random, ARRAY_CALLS(generated(random, depth - 1)));
+  if (roll < 0.7) return pick(random, OTHER_CALLS(generated(random, depth - 1)));
+  return `${generated(random, depth - 1)}${pick(random, OPERATORS)}${generated(random, depth - 1)}`;
+}
+
+/** `=TYPE(X)` and `=X` side by side, with room for `=X` to spill: TYPE's answer and the cells X shows. */
+function typeAndShown(expression: string): { type: CellValue; shown: CellValue[] } {
+  const row = (first: Written): { v: Written }[] => [{ v: first }, { v: "" }, { v: "" }, { v: "" }];
+  const data = [row(5), row("t"), row(""), row(`=TYPE(${expression})`), row(`=${expression}`), row(""), row("")];
+  const sheet: SheetData = { name: "S", data };
+  const calculated = calculateSheet(sheet, [sheet], { skipFormatting: true }).data;
+  const shown = [calculated[4]?.[0], calculated[4]?.[1], calculated[5]?.[0]].map((cell) => cell ?? "");
+  return { type: calculated[3]?.[0] ?? "", shown };
+}
+
+/** The TYPE answers a shown value allows: a cell showing nothing holds a blank or empty text. */
+const typesOfShown = (value: CellValue): number[] => {
+  if (value === "") return [TYPE_NUMBER, TYPE_TEXT];
+  if (isSpreadsheetErrorValue(value)) return [TYPE_ERROR];
+  if (typeof value === "string") return [TYPE_TEXT];
+  return [typeof value === "boolean" ? TYPE_LOGICAL : TYPE_NUMBER];
+};
+
+const wholeCallHead = (expression: string): string | null => {
+  const head = /^([A-Z.]+)\(/.exec(expression)?.[1];
+  return head !== undefined && expression.endsWith(")") && !/\)[^)]*\(/.test(expression.slice(head.length)) ? head : null;
+};
+const hasArraySource = (expression: string): boolean =>
+  expression.includes("{") || ARRAY_CALLS("").some((call) => expression.includes(call.slice(0, call.indexOf("(") + 1)));
+
+describe("TYPE over generated formulas", () => {
+  it(`agrees with the value shown unless the answer is an array (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    Array.from({ length: COUNT }, () => generated(random, DEPTH)).forEach((expression) => {
+      const { type, shown } = typeAndShown(expression);
+      const [first, right, below] = shown;
+      const isOneCell = right === "" && below === "";
+      if (type !== TYPE_OF_ARRAY) {
+        assert.ok(typesOfShown(first ?? "").includes(Number(type)), `${expression}: TYPE ${String(type)}, shown ${JSON.stringify(first)}`);
+        return;
+      }
+      if (!isOneCell) return;
+      assert.ok(hasArraySource(expression), `64 with no array in ${expression}`);
+      assert.ok(!NON_ARRAY_HEADS.has(wholeCallHead(expression) ?? ""), `64 from a call that may answer a reference: ${expression}`);
+    });
+  });
+});
