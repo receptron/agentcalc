@@ -445,13 +445,19 @@ describe("an array or range of targets", () => {
   });
 
   it("answers a target's own error ahead of the series', element by element", () => {
-    const [badTarget, badSeries, bothBad] = answers(times, values, [
+    const [badTarget, badSeries, bothBad, badConfidence, targetBeforeConfidence, oneTargetBeforeConfidence] = answers(times, values, [
       `=INDEX(FORECAST.ETS({13,"x"},${series}),2)`,
       `=INDEX(FORECAST.ETS({13,14},B1:B12,A1:A11,0),1)`,
       `=INDEX(FORECAST.ETS({"x",14},B1:B12,A1:A11,0),1)`,
+      `=INDEX(FORECAST.ETS.CONFINT({"x",14},${range(12)},2,0),2)`,
+      `=INDEX(FORECAST.ETS.CONFINT({"x",14},${range(12)},2,0),1)`,
+      `=FORECAST.ETS.CONFINT("x",${range(12)},2,0)`,
     ]);
     assert.equal(badTarget, "#VALUE!");
     assert.equal(badSeries, "#N/A");
     assert.equal(bothBad, "#VALUE!");
+    assert.equal(badConfidence, "#NUM!");
+    assert.equal(targetBeforeConfidence, "#VALUE!");
+    assert.equal(oneTargetBeforeConfidence, "#VALUE!");
   });
 });
