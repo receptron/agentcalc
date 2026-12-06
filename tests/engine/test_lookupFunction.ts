@@ -81,7 +81,7 @@ describe("LOOKUP", () => {
     assert.equal(valueBelow(ROWS, "=SUM(LOOKUP({1,3},A1:A4,C1:C4))"), 40);
   });
 
-  it("reads a blank cell as 0, as VLOOKUP and MATCH do, in both vectors", () => {
+  it("passes over a blank cell in the searched vector, and answers a blank answer cell as 0", () => {
     assert.equal(
       valueBelow(
         [
@@ -91,7 +91,18 @@ describe("LOOKUP", () => {
         ],
         "=LOOKUP(1,A1:A3,B1:B3)",
       ),
-      10,
+      "#N/A",
+    );
+    assert.equal(
+      valueBelow(
+        [
+          ["", 10],
+          [1, 20],
+          [3, 30],
+        ],
+        "=LOOKUP(2,A1:A3,B1:B3)",
+      ),
+      20,
     );
     assert.equal(
       valueBelow(

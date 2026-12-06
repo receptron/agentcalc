@@ -87,14 +87,19 @@ const POOLS: CellValue[][] = [
 ];
 const ALL: CellValue[] = [...POOLS.flat(), NA];
 
-/** The scan the lookups always did over values of one kind: stop at the first past the target. */
-const scanOfOneKind = (values: CellValue[], target: CellValue, order: 1 | -1): number => {
+/** Over values of one kind sorted by `order`: ascending, the last at or below the target; descending,
+ *  the first equal to it, else the last above it. */
+const sortedAnswerOfOneKind = (values: CellValue[], target: CellValue, order: 1 | -1): number => {
+  if (order === -1) {
+    const equal = values.findIndex((value) => compareLookupValues(value, target) === 0);
+    if (equal !== -1) return equal;
+  }
   const stop = values.findIndex((value) => compareLookupValues(value, target) * order > 0);
   return (stop === -1 ? values.length : stop) - 1;
 };
 
 describe(`generated (seed ${baseSeed})`, () => {
-  it("is the scan over the target's kind alone, and the old scan when all are of that kind", () => {
+  it("over values sorted within the target's kind, finds what that kind alone finds; other kinds are passed over", () => {
     const random = seededRandom(baseSeed);
     const pick = <T>(from: T[]): T => {
       const chosen = from[Math.floor(random() * from.length)];
@@ -106,13 +111,17 @@ describe(`generated (seed ${baseSeed})`, () => {
       const target = pick(pool);
       const order = pick<1 | -1>([1, -1]);
       const mixed = random() < 0.5;
-      const values = Array.from({ length: Math.floor(random() * 8) }, () => (mixed && random() < 0.4 ? pick(ALL) : pick(pool)));
+      const ofKind = Array.from({ length: Math.floor(random() * 8) }, () => pick(pool)).sort((left, right) => compareLookupValues(left, right) * order);
+      const others = ALL.filter((value) => typeof value !== typeof target);
+      const values = ofKind.flatMap((value) => (mixed && random() < 0.4 ? [pick(others), value] : [value]));
       const positions = values.flatMap((value, index) => (typeof value === typeof target ? [index] : []));
-      const ofKind = positions.map((index) => values[index] ?? "");
-      const expected = positions[scanOfOneKind(ofKind, target, order)] ?? -1;
+      const expected = positions[sortedAnswerOfOneKind(ofKind, target, order)] ?? -1;
       const message = `seed ${baseSeed}: ${JSON.stringify(values)} ${String(target)} ${order}`;
-      assert.equal(approximateMatchIndex(values, target, order), expected, message);
-      if (!mixed) assert.equal(approximateMatchIndex(values, target, order), scanOfOneKind(values, target, order), message);
+      const found = approximateMatchIndex(values, target, order);
+      // Equal values split by another kind's are separate runs; the search may settle on either.
+      const settlesOnEqual = expected !== -1 && compareLookupValues(values[expected] ?? "", target) === 0;
+      if (settlesOnEqual) assert.equal(compareLookupValues(values[found] ?? "", target), 0, message);
+      else assert.equal(found, expected, message);
     });
   });
 });

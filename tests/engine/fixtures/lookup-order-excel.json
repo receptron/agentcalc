@@ -1,0 +1,4586 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365) and tests/oracle/external/ironcalc/golden (Excel-saved values of IronCalc's test workbooks). Every recorded case a lookup (MATCH, XMATCH, XLOOKUP, VLOOKUP, HLOOKUP, LOOKUP) now answers as Excel does, the engine answering otherwise before: an error lookup value, XLOOKUP's if_not_found read only on a miss, Excel's binary searches, the order across kinds, match mode 3, blank cells and logical values; a case recorded alike in en-US and ja-JP is kept once.",
+  "cases": [
+    {
+      "id": "N8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__HLOOKUP.golden.json",
+      "formula": "=HLOOKUP(M8,$C$1:$G$6, 1)",
+      "cell": "N8",
+      "setup": {
+        "C1": "Albacete",
+        "C2": 1.0,
+        "C3": "banana",
+        "D1": "Aranda",
+        "D2": 2.0,
+        "D3": "alca",
+        "E1": "Berlin",
+        "E2": 3.0,
+        "E3": "apple",
+        "F1": "Madrid",
+        "F2": 4.0,
+        "F3": "orange",
+        "G1": "Zimbawe",
+        "G2": 5.0,
+        "G3": "done",
+        "M8": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "O8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__HLOOKUP.golden.json",
+      "formula": "=HLOOKUP(M8,$C$1:$G$6, 3)",
+      "cell": "O8",
+      "setup": {
+        "C1": "Albacete",
+        "C2": 1.0,
+        "C3": "banana",
+        "D1": "Aranda",
+        "D2": 2.0,
+        "D3": "alca",
+        "E1": "Berlin",
+        "E2": 3.0,
+        "E3": "apple",
+        "F1": "Madrid",
+        "F2": 4.0,
+        "F3": "orange",
+        "G1": "Zimbawe",
+        "G2": 5.0,
+        "G3": "done",
+        "M8": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "Q8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__HLOOKUP.golden.json",
+      "formula": "=HLOOKUP(M8,$C$1:$G$6, 1, TRUE)",
+      "cell": "Q8",
+      "setup": {
+        "C1": "Albacete",
+        "C2": 1.0,
+        "C3": "banana",
+        "D1": "Aranda",
+        "D2": 2.0,
+        "D3": "alca",
+        "E1": "Berlin",
+        "E2": 3.0,
+        "E3": "apple",
+        "F1": "Madrid",
+        "F2": 4.0,
+        "F3": "orange",
+        "G1": "Zimbawe",
+        "G2": 5.0,
+        "G3": "done",
+        "M8": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "N8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__VLOOKUP.golden.json",
+      "formula": "=VLOOKUP(M8,$C$1:$G$6, 1)",
+      "cell": "N8",
+      "setup": {
+        "C1": "Albacete",
+        "C2": "Aranda",
+        "C3": "Berlin",
+        "C4": "Madrid",
+        "C5": "Zimbawe",
+        "D1": 1.0,
+        "D2": 2.0,
+        "D3": 3.0,
+        "D4": 4.0,
+        "D5": 5.0,
+        "E1": "banana",
+        "E2": "alca",
+        "E3": "apple",
+        "E4": "orange",
+        "E5": "done",
+        "M8": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "O8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__VLOOKUP.golden.json",
+      "formula": "=VLOOKUP(M8,$C$1:$G$6, 3)",
+      "cell": "O8",
+      "setup": {
+        "C1": "Albacete",
+        "C2": "Aranda",
+        "C3": "Berlin",
+        "C4": "Madrid",
+        "C5": "Zimbawe",
+        "D1": 1.0,
+        "D2": 2.0,
+        "D3": 3.0,
+        "D4": 4.0,
+        "D5": 5.0,
+        "E1": "banana",
+        "E2": "alca",
+        "E3": "apple",
+        "E4": "orange",
+        "E5": "done",
+        "M8": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "O9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__VLOOKUP.golden.json",
+      "formula": "=VLOOKUP(M9,$C$1:$G$6, 3)",
+      "cell": "O9",
+      "setup": {
+        "C1": "Albacete",
+        "C2": "Aranda",
+        "C3": "Berlin",
+        "C4": "Madrid",
+        "C5": "Zimbawe",
+        "D1": 1.0,
+        "D2": 2.0,
+        "D3": 3.0,
+        "D4": 4.0,
+        "D5": 5.0,
+        "E1": "banana",
+        "E2": "alca",
+        "E3": "apple",
+        "E4": "orange",
+        "E5": "done"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "C19",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__MATCH__Sheet1.golden.json",
+      "formula": "=MATCH(B19,$A$12:$A$19,0)",
+      "cell": "C19",
+      "setup": {
+        "A12": "Patata",
+        "A13": "ata",
+        "A14": "Mulata",
+        "A15": "Question?"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "C20",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__MATCH__Sheet1.golden.json",
+      "formula": "=MATCH(B20,$A$12:$A$20,0)",
+      "cell": "C20",
+      "setup": {
+        "A12": "Patata",
+        "A13": "ata",
+        "A14": "Mulata",
+        "A15": "Question?",
+        "A20": 0.0,
+        "B20": 0.0
+      },
+      "expect": 9.0
+    },
+    {
+      "id": "C24",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__MATCH__Sheet1.golden.json",
+      "formula": "=MATCH(B24,A24:A25,0)",
+      "cell": "C24",
+      "setup": {
+        "A25": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "C28",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__MATCH__Sheet1.golden.json",
+      "formula": "=MATCH(B28,A28:A29,0)",
+      "cell": "C28",
+      "setup": {
+        "A29": 1.0,
+        "B28": 0.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "G28",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__MATCH__Sheet1.golden.json",
+      "formula": "=MATCH(F28,E28:E29,0)",
+      "cell": "G28",
+      "setup": {
+        "E28": "FALSE",
+        "E29": 0.0,
+        "F28": false
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E22",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D22,$A$17:$A$21,$B$17:$B$21,,,2)",
+      "cell": "E22",
+      "setup": {
+        "A17": 2.0,
+        "A18": 3.0,
+        "A19": 4.0,
+        "A20": 5.0,
+        "A21": 6.0,
+        "B17": "a",
+        "B18": "b",
+        "B19": "c",
+        "B20": "d",
+        "B21": "e",
+        "D22": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E23",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D23,$A$17:$A$21,$B$17:$B$21,,,2)",
+      "cell": "E23",
+      "setup": {
+        "A17": 2.0,
+        "A18": 3.0,
+        "A19": 4.0,
+        "A20": 5.0,
+        "A21": 6.0,
+        "B17": "a",
+        "B18": "b",
+        "B19": "c",
+        "B20": "d",
+        "B21": "e",
+        "D23": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E24",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D24,$A$17:$A$21,$B$17:$B$21,,,2)",
+      "cell": "E24",
+      "setup": {
+        "A17": 2.0,
+        "A18": 3.0,
+        "A19": 4.0,
+        "A20": 5.0,
+        "A21": 6.0,
+        "B17": "a",
+        "B18": "b",
+        "B19": "c",
+        "B20": "d",
+        "B21": "e",
+        "D24": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E25",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D25,$A$17:$A$21,$B$17:$B$21,,,2)",
+      "cell": "E25",
+      "setup": {
+        "A17": 2.0,
+        "A18": 3.0,
+        "A19": 4.0,
+        "A20": 5.0,
+        "A21": 6.0,
+        "B17": "a",
+        "B18": "b",
+        "B19": "c",
+        "B20": "d",
+        "B21": "e",
+        "D25": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D10,$A$4:$A$8,$B$4:$B$8,,,-1)",
+      "cell": "F10",
+      "setup": {
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "D10": 2.4
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F11",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D11,$A$4:$A$8,$B$4:$B$8,,,-1)",
+      "cell": "F11",
+      "setup": {
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "D11": "qwerty"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F22",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D22,$A$17:$A$21,$B$17:$B$21,,,2)",
+      "cell": "F22",
+      "setup": {
+        "A17": 2.0,
+        "A18": 3.0,
+        "A19": 4.0,
+        "A20": 5.0,
+        "A21": 6.0,
+        "B17": "a",
+        "B18": "b",
+        "B19": "c",
+        "B20": "d",
+        "B21": "e",
+        "D22": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F23",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D23,$A$17:$A$21,$B$17:$B$21,,,2)",
+      "cell": "F23",
+      "setup": {
+        "A17": 2.0,
+        "A18": 3.0,
+        "A19": 4.0,
+        "A20": 5.0,
+        "A21": 6.0,
+        "B17": "a",
+        "B18": "b",
+        "B19": "c",
+        "B20": "d",
+        "B21": "e",
+        "D23": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F24",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D24,$A$17:$A$21,$B$17:$B$21,,,2)",
+      "cell": "F24",
+      "setup": {
+        "A17": 2.0,
+        "A18": 3.0,
+        "A19": 4.0,
+        "A20": 5.0,
+        "A21": 6.0,
+        "B17": "a",
+        "B18": "b",
+        "B19": "c",
+        "B20": "d",
+        "B21": "e",
+        "D24": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F25",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D25,$A$17:$A$21,$B$17:$B$21,,,2)",
+      "cell": "F25",
+      "setup": {
+        "A17": 2.0,
+        "A18": 3.0,
+        "A19": 4.0,
+        "A20": 5.0,
+        "A21": 6.0,
+        "B17": "a",
+        "B18": "b",
+        "B19": "c",
+        "B20": "d",
+        "B21": "e",
+        "D25": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D8,$A$4:$A$8,$B$4:$B$8,,,-1)",
+      "cell": "F8",
+      "setup": {
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "D8": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ExactMatch.golden.json",
+      "formula": "=XLOOKUP(D9,$A$4:$A$8,$B$4:$B$8,,,-1)",
+      "cell": "F9",
+      "setup": {
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "D9": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "G5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(G4,$B$1:$F$1,$B$2:$F$2,,1,2)",
+      "cell": "G5",
+      "setup": {
+        "B1": 2.0,
+        "B2": "a",
+        "C1": 3.0,
+        "C2": "b",
+        "D1": 4.0,
+        "D2": "c",
+        "E1": 5.0,
+        "E2": "d",
+        "F1": 6.0,
+        "F2": "e",
+        "G4": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "G9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(G8,$B$2:$F$2,$B$1:$F$1,,1,2)",
+      "cell": "G9",
+      "setup": {
+        "B1": 2.0,
+        "B2": "a",
+        "C1": 3.0,
+        "C2": "b",
+        "D1": 4.0,
+        "D2": "c",
+        "E1": 5.0,
+        "E2": "d",
+        "F1": 6.0,
+        "F2": "e",
+        "G8": 12.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "H9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(H8,$B$2:$F$2,$B$1:$F$1,,1,2)",
+      "cell": "H9",
+      "setup": {
+        "B1": 2.0,
+        "B2": "a",
+        "C1": 3.0,
+        "C2": "b",
+        "D1": 4.0,
+        "D2": "c",
+        "E1": 5.0,
+        "E2": "d",
+        "F1": 6.0,
+        "F2": "e",
+        "H8": true
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(I4,$B$1:$F$1,$B$2:$F$2,,1,2)",
+      "cell": "I5",
+      "setup": {
+        "B1": 2.0,
+        "B2": "a",
+        "C1": 3.0,
+        "C2": "b",
+        "D1": 4.0,
+        "D2": "c",
+        "E1": 5.0,
+        "E2": "d",
+        "F1": 6.0,
+        "F2": "e",
+        "I4": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(I8,$B$2:$F$2,$B$1:$F$1,,1,2)",
+      "cell": "I9",
+      "setup": {
+        "B1": 2.0,
+        "B2": "a",
+        "C1": 3.0,
+        "C2": "b",
+        "D1": 4.0,
+        "D2": "c",
+        "E1": 5.0,
+        "E2": "d",
+        "F1": 6.0,
+        "F2": "e",
+        "I8": false
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "J5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(J4,$B$1:$F$1,$B$2:$F$2,,1,2)",
+      "cell": "J5",
+      "setup": {
+        "B1": 2.0,
+        "B2": "a",
+        "C1": 3.0,
+        "C2": "b",
+        "D1": 4.0,
+        "D2": "c",
+        "E1": 5.0,
+        "E2": "d",
+        "F1": 6.0,
+        "F2": "e",
+        "J4": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "J9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(J8,$B$2:$F$2,$B$1:$F$1,,1,2)",
+      "cell": "J9",
+      "setup": {
+        "B1": 2.0,
+        "B2": "a",
+        "C1": 3.0,
+        "C2": "b",
+        "D1": 4.0,
+        "D2": "c",
+        "E1": 5.0,
+        "E2": "d",
+        "F1": 6.0,
+        "F2": "e",
+        "J8": 123.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "K5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(K4,$B$1:$F$1,$B$2:$F$2,,1,2)",
+      "cell": "K5",
+      "setup": {
+        "B1": 2.0,
+        "B2": "a",
+        "C1": 3.0,
+        "C2": "b",
+        "D1": 4.0,
+        "D2": "c",
+        "E1": 5.0,
+        "E2": "d",
+        "F1": 6.0,
+        "F2": "e",
+        "K4": true
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "V5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(V4,$Q$1:$U$1,$Q$2:$U$2,,1,-2)",
+      "cell": "V5",
+      "setup": {
+        "Q1": 6.0,
+        "Q2": "e",
+        "R1": 5.0,
+        "R2": "d",
+        "S1": 4.0,
+        "S2": "c",
+        "T1": 3.0,
+        "T2": "b",
+        "U1": 2.0,
+        "U2": "a",
+        "V4": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "V9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(V8,$Q$2:$U$2,$Q$1:$U$1,,1,-2)",
+      "cell": "V9",
+      "setup": {
+        "Q1": 6.0,
+        "Q2": "e",
+        "R1": 5.0,
+        "R2": "d",
+        "S1": 4.0,
+        "S2": "c",
+        "T1": 3.0,
+        "T2": "b",
+        "U1": 2.0,
+        "U2": "a",
+        "V8": 12.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "W9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(W8,$Q$2:$U$2,$Q$1:$U$1,,1,-2)",
+      "cell": "W9",
+      "setup": {
+        "Q1": 6.0,
+        "Q2": "e",
+        "R1": 5.0,
+        "R2": "d",
+        "S1": 4.0,
+        "S2": "c",
+        "T1": 3.0,
+        "T2": "b",
+        "U1": 2.0,
+        "U2": "a",
+        "W8": true
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "X5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(X4,$Q$1:$U$1,$Q$2:$U$2,,1,-2)",
+      "cell": "X5",
+      "setup": {
+        "Q1": 6.0,
+        "Q2": "e",
+        "R1": 5.0,
+        "R2": "d",
+        "S1": 4.0,
+        "S2": "c",
+        "T1": 3.0,
+        "T2": "b",
+        "U1": 2.0,
+        "U2": "a",
+        "X4": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "X9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(X8,$Q$2:$U$2,$Q$1:$U$1,,1,-2)",
+      "cell": "X9",
+      "setup": {
+        "Q1": 6.0,
+        "Q2": "e",
+        "R1": 5.0,
+        "R2": "d",
+        "S1": 4.0,
+        "S2": "c",
+        "T1": 3.0,
+        "T2": "b",
+        "U1": 2.0,
+        "U2": "a",
+        "X8": false
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "Y5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(Y4,$Q$1:$U$1,$Q$2:$U$2,,1,-2)",
+      "cell": "Y5",
+      "setup": {
+        "Q1": 6.0,
+        "Q2": "e",
+        "R1": 5.0,
+        "R2": "d",
+        "S1": 4.0,
+        "S2": "c",
+        "T1": 3.0,
+        "T2": "b",
+        "U1": 2.0,
+        "U2": "a",
+        "Y4": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "Y9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(Y8,$Q$2:$U$2,$Q$1:$U$1,,1,-2)",
+      "cell": "Y9",
+      "setup": {
+        "Q1": 6.0,
+        "Q2": "e",
+        "R1": 5.0,
+        "R2": "d",
+        "S1": 4.0,
+        "S2": "c",
+        "T1": 3.0,
+        "T2": "b",
+        "U1": 2.0,
+        "U2": "a",
+        "Y8": 123.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "Z5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__LargerRows.golden.json",
+      "formula": "=XLOOKUP(Z4,$Q$1:$U$1,$Q$2:$U$2,,1,-2)",
+      "cell": "Z5",
+      "setup": {
+        "Q1": 6.0,
+        "Q2": "e",
+        "R1": 5.0,
+        "R2": "d",
+        "S1": 4.0,
+        "S2": "c",
+        "T1": 3.0,
+        "T2": "b",
+        "U1": 2.0,
+        "U2": "a",
+        "Z4": true
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "M4",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L4,$I$1:$I$13,$J$1:$J$13,,-1,-2)",
+      "cell": "M4",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L4": 5.0
+      },
+      "expect": "h"
+    },
+    {
+      "id": "M5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L5,$I$1:$I$13,$J$1:$J$13,,-1,-2)",
+      "cell": "M5",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L5": 5.0
+      },
+      "expect": "h"
+    },
+    {
+      "id": "M6",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L6,$I$1:$I$13,$J$1:$J$13,,-1,-2)",
+      "cell": "M6",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L6": 7.0
+      },
+      "expect": "d"
+    },
+    {
+      "id": "M7",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L7,$I$1:$I$13,$J$1:$J$13,,-1,-2)",
+      "cell": "M7",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L7": 7.0
+      },
+      "expect": "d"
+    },
+    {
+      "id": "N10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L10,$I$1:$I$13,$J$1:$J$13,,1,-2)",
+      "cell": "N10",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L10": 4.8
+      },
+      "expect": "h"
+    },
+    {
+      "id": "N4",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L4,$I$1:$I$13,$J$1:$J$13,,1,-2)",
+      "cell": "N4",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L4": 5.0
+      },
+      "expect": "h"
+    },
+    {
+      "id": "N5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L5,$I$1:$I$13,$J$1:$J$13,,1,-2)",
+      "cell": "N5",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L5": 5.0
+      },
+      "expect": "h"
+    },
+    {
+      "id": "N6",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L6,$I$1:$I$13,$J$1:$J$13,,1,-2)",
+      "cell": "N6",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L6": 7.0
+      },
+      "expect": "d"
+    },
+    {
+      "id": "N7",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L7,$I$1:$I$13,$J$1:$J$13,,1,-2)",
+      "cell": "N7",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L7": 7.0
+      },
+      "expect": "d"
+    },
+    {
+      "id": "N9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__MultipleElements.golden.json",
+      "formula": "=XLOOKUP(L9,$I$1:$I$13,$J$1:$J$13,,1,-2)",
+      "cell": "N9",
+      "setup": {
+        "I1": 9.0,
+        "I10": 4.0,
+        "I11": 3.0,
+        "I12": 2.0,
+        "I13": 1.0,
+        "I2": 8.0,
+        "I3": 7.0,
+        "I4": 7.0,
+        "I5": 7.0,
+        "I6": 6.0,
+        "I7": 5.0,
+        "I8": 5.0,
+        "I9": 5.0,
+        "J1": "aa",
+        "J10": "i",
+        "J11": "j",
+        "J12": "k",
+        "J13": "l",
+        "J2": "a",
+        "J3": "b",
+        "J4": "c",
+        "J5": "d",
+        "J6": "e",
+        "J7": "f",
+        "J8": "g",
+        "J9": "h",
+        "L9": 6.8
+      },
+      "expect": "d"
+    },
+    {
+      "id": "E10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D10,$A$4:$A$10,$B$4:$B$10,,1)",
+      "cell": "E10",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D10": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "E11",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D11,$A$4:$A$10,$B$4:$B$10,,1)",
+      "cell": "E11",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D11": "qwerty"
+      },
+      "expect": "f"
+    },
+    {
+      "id": "E24",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D24,$A$19:$A$23,$B$19:$B$23,,1,2)",
+      "cell": "E24",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "D24": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E26",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D26,$A$19:$A$23,$B$19:$B$23,,1,2)",
+      "cell": "E26",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "D26": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E27",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D27,$A$19:$A$23,$B$19:$B$23,,1,2)",
+      "cell": "E27",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "D27": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E28",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D28,$A$19:$A$23,$B$19:$B$23,,1,2)",
+      "cell": "E28",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "D28": true
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E39",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D39,$A$34:$A$38,$B$34:$B$38,,1,-2)",
+      "cell": "E39",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "D39": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E41",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D41,$A$34:$A$38,$B$34:$B$38,,1,-2)",
+      "cell": "E41",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "D41": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E42",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D42,$A$34:$A$38,$B$34:$B$38,,1,-2)",
+      "cell": "E42",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "D42": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E43",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D43,$A$34:$A$38,$B$34:$B$38,,1,-2)",
+      "cell": "E43",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "D43": true
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D8,$A$4:$A$10,$B$4:$B$10,,1)",
+      "cell": "E8",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D8": 10.0
+      },
+      "expect": "g"
+    },
+    {
+      "id": "E9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D9,$A$4:$A$10,$B$4:$B$10,,1)",
+      "cell": "E9",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D9": 1.0
+      },
+      "expect": "a"
+    },
+    {
+      "id": "F10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D10,$A$4:$A$10,$B$4:$B$10,,1,-1)",
+      "cell": "F10",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D10": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "F11",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D11,$A$4:$A$10,$B$4:$B$10,,1,-1)",
+      "cell": "F11",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D11": "qwerty"
+      },
+      "expect": "f"
+    },
+    {
+      "id": "F8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D8,$A$4:$A$10,$B$4:$B$10,,1,-1)",
+      "cell": "F8",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D8": 10.0
+      },
+      "expect": "g"
+    },
+    {
+      "id": "F9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D9,$A$4:$A$10,$B$4:$B$10,,1,-1)",
+      "cell": "F9",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D9": 1.0
+      },
+      "expect": "a"
+    },
+    {
+      "id": "G10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D10,$A$4:$A$10,$B$4:$B$10, \"Not found\", 1)",
+      "cell": "G10",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D10": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "G11",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D11,$A$4:$A$10,$B$4:$B$10, \"Not found\", 1)",
+      "cell": "G11",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D11": "qwerty"
+      },
+      "expect": "f"
+    },
+    {
+      "id": "G8",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D8,$A$4:$A$10,$B$4:$B$10, \"Not found\", 1)",
+      "cell": "G8",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D8": 10.0
+      },
+      "expect": "g"
+    },
+    {
+      "id": "G9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(D9,$A$4:$A$10,$B$4:$B$10, \"Not found\", 1)",
+      "cell": "G9",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D9": 1.0
+      },
+      "expect": "a"
+    },
+    {
+      "id": "I24",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H24,$B$19:$B$23,$A$19:$A$23,,1,2)",
+      "cell": "I24",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "H24": 12.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "I25",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H25,$B$19:$B$23,$A$19:$A$23,,1,2)",
+      "cell": "I25",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "H25": true
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I26",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H26,$B$19:$B$23,$A$19:$A$23,,1,2)",
+      "cell": "I26",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "H26": false
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I27",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H27,$B$19:$B$23,$A$19:$A$23,,1,2)",
+      "cell": "I27",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "H27": 123.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "I39",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H39,$B$34:$B$38,$A$34:$A$38,,1,-2)",
+      "cell": "I39",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H39": 12.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "I40",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H40,$B$34:$B$38,$A$34:$A$38,,1,-2)",
+      "cell": "I40",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H40": true
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I41",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H41,$B$34:$B$38,$A$34:$A$38,,1,-2)",
+      "cell": "I41",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H41": false
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I42",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H42,$B$34:$B$38,$A$34:$A$38,,1,-2)",
+      "cell": "I42",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H42": 123.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "J40",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnLarger.golden.json",
+      "formula": "=XLOOKUP(H39,$B$34:$B$38,$A$34:$A$38,\"-\",1,-2)",
+      "cell": "J40",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H39": 12.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "E10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D10,$A$4:$A$10,$B$4:$B$10,,-1)",
+      "cell": "E10",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D10": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "E13",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D13,$A$4:$A$10,$B$4:$B$10,,-1)",
+      "cell": "E13",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D13": false
+      },
+      "expect": "g"
+    },
+    {
+      "id": "E20",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D20,$A$19:$A$23,$B$19:$B$23,,-1,2)",
+      "cell": "E20",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "D20": 1.8
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E25",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D25,$A$19:$A$23,$B$19:$B$23,,-1,2)",
+      "cell": "E25",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "D25": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E27",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D27,$A$19:$A$23,$B$19:$B$23,,-1,2)",
+      "cell": "E27",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "D27": "a"
+      },
+      "expect": "e"
+    },
+    {
+      "id": "E28",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D28,$A$19:$A$23,$B$19:$B$23,,-1,2)",
+      "cell": "E28",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "D28": true
+      },
+      "expect": "e"
+    },
+    {
+      "id": "E35",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D35,$A$34:$A$38,$B$34:$B$38,,-1,-2)",
+      "cell": "E35",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "D35": 1.8
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E40",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D40,$A$34:$A$38,$B$34:$B$38,,-1,-2)",
+      "cell": "E40",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "D40": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E42",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D42,$A$34:$A$38,$B$34:$B$38,,-1,-2)",
+      "cell": "E42",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "D42": "a"
+      },
+      "expect": "e"
+    },
+    {
+      "id": "E43",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D43,$A$34:$A$38,$B$34:$B$38,,-1,-2)",
+      "cell": "E43",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "D43": true
+      },
+      "expect": "e"
+    },
+    {
+      "id": "E5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D5,$A$4:$A$10,$B$4:$B$10,,-1)",
+      "cell": "E5",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D5": 1.8
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "E9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D9,$A$4:$A$10,$B$4:$B$10,,-1)",
+      "cell": "E9",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D9": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D10,$A$4:$A$10,$B$4:$B$10,,-1,-1)",
+      "cell": "F10",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D10": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "F13",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D13,$A$4:$A$10,$B$4:$B$10,,-1,-1)",
+      "cell": "F13",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D13": false
+      },
+      "expect": "g"
+    },
+    {
+      "id": "F5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D5,$A$4:$A$10,$B$4:$B$10,,-1,-1)",
+      "cell": "F5",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D5": 1.8
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D9,$A$4:$A$10,$B$4:$B$10,,-1,-1)",
+      "cell": "F9",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D9": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "G10",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D10,$A$4:$A$10,$B$4:$B$10, \"Not found\", -1)",
+      "cell": "G10",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D10": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "G13",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D13,$A$4:$A$10,$B$4:$B$10, \"Not found\", -1)",
+      "cell": "G13",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D13": false
+      },
+      "expect": "g"
+    },
+    {
+      "id": "G9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(D9,$A$4:$A$10,$B$4:$B$10, \"Not found\", -1)",
+      "cell": "G9",
+      "setup": {
+        "A10": "ala",
+        "A4": 2.0,
+        "A5": 5.0,
+        "A6": 4.0,
+        "A7": 5.0,
+        "A8": 3.0,
+        "A9": true,
+        "B10": "g",
+        "B4": "a",
+        "B5": "b",
+        "B6": "c",
+        "B7": "d",
+        "B8": "e",
+        "B9": "f",
+        "D9": 1.0
+      },
+      "expect": "Not found"
+    },
+    {
+      "id": "I24",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(H24,$B$19:$B$23,$A$19:$A$23,,-1,2)",
+      "cell": "I24",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "H24": 12.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I25",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(H25,$B$19:$B$23,$A$19:$A$23,,-1,2)",
+      "cell": "I25",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "H25": true
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "I26",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(H26,$B$19:$B$23,$A$19:$A$23,,-1,2)",
+      "cell": "I26",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "H26": false
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "I27",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(H27,$B$19:$B$23,$A$19:$A$23,,-1,2)",
+      "cell": "I27",
+      "setup": {
+        "A19": 2.0,
+        "A20": 3.0,
+        "A21": 4.0,
+        "A22": 5.0,
+        "A23": 6.0,
+        "B19": "a",
+        "B20": "b",
+        "B21": "c",
+        "B22": "d",
+        "B23": "e",
+        "H27": 123.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I39",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(H39,$B$34:$B$38,$A$34:$A$38,,-1,-2)",
+      "cell": "I39",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H39": 12.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I40",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(H40,$B$34:$B$38,$A$34:$A$38,,-1,-2)",
+      "cell": "I40",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H40": true
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "I41",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(H41,$B$34:$B$38,$A$34:$A$38,,-1,-2)",
+      "cell": "I41",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H41": false
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "I42",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__ReturnSmaller.golden.json",
+      "formula": "=XLOOKUP(H42,$B$34:$B$38,$A$34:$A$38,,-1,-2)",
+      "cell": "I42",
+      "setup": {
+        "A34": 6.0,
+        "A35": 5.0,
+        "A36": 4.0,
+        "A37": 3.0,
+        "A38": 2.0,
+        "B34": "e",
+        "B35": "d",
+        "B36": "c",
+        "B37": "b",
+        "B38": "a",
+        "H42": 123.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "H6",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(H4,$D$1:$H$1,$D$2:$H$2,,,-1)",
+      "cell": "H6",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 5.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 3.0,
+        "H2": "e",
+        "H4": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I18",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(I17,$D$14:$H$14,$D$15:$H$15,,,2)",
+      "cell": "I18",
+      "setup": {
+        "D14": 2.0,
+        "D15": "a",
+        "E14": 3.0,
+        "E15": "b",
+        "F14": 4.0,
+        "F15": "c",
+        "G14": 5.0,
+        "G15": "d",
+        "H14": 6.0,
+        "H15": "e",
+        "I17": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I19",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(I17,$D$14:$H$14,$D$15:$H$15,,,2)",
+      "cell": "I19",
+      "setup": {
+        "D14": 2.0,
+        "D15": "a",
+        "E14": 3.0,
+        "E15": "b",
+        "F14": 4.0,
+        "F15": "c",
+        "G14": 5.0,
+        "G15": "d",
+        "H14": 6.0,
+        "H15": "e",
+        "I17": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I6",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(I4,$D$1:$H$1,$D$2:$H$2,,,-1)",
+      "cell": "I6",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 5.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 3.0,
+        "H2": "e",
+        "I4": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "J18",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(J17,$D$14:$H$14,$D$15:$H$15,,,2)",
+      "cell": "J18",
+      "setup": {
+        "D14": 2.0,
+        "D15": "a",
+        "E14": 3.0,
+        "E15": "b",
+        "F14": 4.0,
+        "F15": "c",
+        "G14": 5.0,
+        "G15": "d",
+        "H14": 6.0,
+        "H15": "e",
+        "J17": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "J19",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(J17,$D$14:$H$14,$D$15:$H$15,,,2)",
+      "cell": "J19",
+      "setup": {
+        "D14": 2.0,
+        "D15": "a",
+        "E14": 3.0,
+        "E15": "b",
+        "F14": 4.0,
+        "F15": "c",
+        "G14": 5.0,
+        "G15": "d",
+        "H14": 6.0,
+        "H15": "e",
+        "J17": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "J6",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(J4,$D$1:$H$1,$D$2:$H$2,,,-1)",
+      "cell": "J6",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 5.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 3.0,
+        "H2": "e",
+        "J4": 2.4
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "K18",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(K17,$D$14:$H$14,$D$15:$H$15,,,2)",
+      "cell": "K18",
+      "setup": {
+        "D14": 2.0,
+        "D15": "a",
+        "E14": 3.0,
+        "E15": "b",
+        "F14": 4.0,
+        "F15": "c",
+        "G14": 5.0,
+        "G15": "d",
+        "H14": 6.0,
+        "H15": "e",
+        "K17": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "K19",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(K17,$D$14:$H$14,$D$15:$H$15,,,2)",
+      "cell": "K19",
+      "setup": {
+        "D14": 2.0,
+        "D15": "a",
+        "E14": 3.0,
+        "E15": "b",
+        "F14": 4.0,
+        "F15": "c",
+        "G14": 5.0,
+        "G15": "d",
+        "H14": 6.0,
+        "H15": "e",
+        "K17": 10.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "K6",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(K4,$D$1:$H$1,$D$2:$H$2,,,-1)",
+      "cell": "K6",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 5.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 3.0,
+        "H2": "e",
+        "K4": "qwerty"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "L18",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(L17,$D$14:$H$14,$D$15:$H$15,,,2)",
+      "cell": "L18",
+      "setup": {
+        "D14": 2.0,
+        "D15": "a",
+        "E14": 3.0,
+        "E15": "b",
+        "F14": 4.0,
+        "F15": "c",
+        "G14": 5.0,
+        "G15": "d",
+        "H14": 6.0,
+        "H15": "e",
+        "L17": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "L19",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__RowArray.golden.json",
+      "formula": "=XLOOKUP(L17,$D$14:$H$14,$D$15:$H$15,,,2)",
+      "cell": "L19",
+      "setup": {
+        "D14": 2.0,
+        "D15": "a",
+        "E14": 3.0,
+        "E15": "b",
+        "F14": 4.0,
+        "F15": "c",
+        "G14": 5.0,
+        "G15": "d",
+        "H14": 6.0,
+        "H15": "e",
+        "L17": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "AA5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(AA4,$S$1:$W$1,$S$2:$W$2,,-1,-2)",
+      "cell": "AA5",
+      "setup": {
+        "AA4": "a",
+        "S1": 6.0,
+        "S2": "e",
+        "T1": 5.0,
+        "T2": "d",
+        "U1": 4.0,
+        "U2": "c",
+        "V1": 3.0,
+        "V2": "b",
+        "W1": 2.0,
+        "W2": "a"
+      },
+      "expect": "e"
+    },
+    {
+      "id": "AA9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(AA8,$S$2:$W$2,$S$1:$W$1,,-1,-2)",
+      "cell": "AA9",
+      "setup": {
+        "AA8": 123.0,
+        "S1": 6.0,
+        "S2": "e",
+        "T1": 5.0,
+        "T2": "d",
+        "U1": 4.0,
+        "U2": "c",
+        "V1": 3.0,
+        "V2": "b",
+        "W1": 2.0,
+        "W2": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "AB5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(AB4,$S$1:$W$1,$S$2:$W$2,,-1,-2)",
+      "cell": "AB5",
+      "setup": {
+        "AB4": true,
+        "S1": 6.0,
+        "S2": "e",
+        "T1": 5.0,
+        "T2": "d",
+        "U1": 4.0,
+        "U2": "c",
+        "V1": 3.0,
+        "V2": "b",
+        "W1": 2.0,
+        "W2": "a"
+      },
+      "expect": "e"
+    },
+    {
+      "id": "E5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(E4,$D$1:$H$1,$D$2:$H$2,,-1,2)",
+      "cell": "E5",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 3.0,
+        "E2": "b",
+        "E4": 1.8,
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 6.0,
+        "H2": "e"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "I9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(I8,$D$2:$H$2,$D$1:$H$1,,-1,2)",
+      "cell": "I9",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 3.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 6.0,
+        "H2": "e",
+        "I8": 12.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "J5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(J4,$D$1:$H$1,$D$2:$H$2,,-1,2)",
+      "cell": "J5",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 3.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 6.0,
+        "H2": "e",
+        "J4": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "J9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(J8,$D$2:$H$2,$D$1:$H$1,,-1,2)",
+      "cell": "J9",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 3.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 6.0,
+        "H2": "e",
+        "J8": true
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "K9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(K8,$D$2:$H$2,$D$1:$H$1,,-1,2)",
+      "cell": "K9",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 3.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 6.0,
+        "H2": "e",
+        "K8": false
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "L5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(L4,$D$1:$H$1,$D$2:$H$2,,-1,2)",
+      "cell": "L5",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 3.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 6.0,
+        "H2": "e",
+        "L4": "a"
+      },
+      "expect": "e"
+    },
+    {
+      "id": "L9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(L8,$D$2:$H$2,$D$1:$H$1,,-1,2)",
+      "cell": "L9",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 3.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 6.0,
+        "H2": "e",
+        "L8": 123.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "M5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(M4,$D$1:$H$1,$D$2:$H$2,,-1,2)",
+      "cell": "M5",
+      "setup": {
+        "D1": 2.0,
+        "D2": "a",
+        "E1": 3.0,
+        "E2": "b",
+        "F1": 4.0,
+        "F2": "c",
+        "G1": 5.0,
+        "G2": "d",
+        "H1": 6.0,
+        "H2": "e",
+        "M4": true
+      },
+      "expect": "e"
+    },
+    {
+      "id": "T5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(T4,$S$1:$W$1,$S$2:$W$2,,-1,-2)",
+      "cell": "T5",
+      "setup": {
+        "S1": 6.0,
+        "S2": "e",
+        "T1": 5.0,
+        "T2": "d",
+        "T4": 1.8,
+        "U1": 4.0,
+        "U2": "c",
+        "V1": 3.0,
+        "V2": "b",
+        "W1": 2.0,
+        "W2": "a"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "X9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(X8,$S$2:$W$2,$S$1:$W$1,,-1,-2)",
+      "cell": "X9",
+      "setup": {
+        "S1": 6.0,
+        "S2": "e",
+        "T1": 5.0,
+        "T2": "d",
+        "U1": 4.0,
+        "U2": "c",
+        "V1": 3.0,
+        "V2": "b",
+        "W1": 2.0,
+        "W2": "a",
+        "X8": 12.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "Y5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(Y4,$S$1:$W$1,$S$2:$W$2,,-1,-2)",
+      "cell": "Y5",
+      "setup": {
+        "S1": 6.0,
+        "S2": "e",
+        "T1": 5.0,
+        "T2": "d",
+        "U1": 4.0,
+        "U2": "c",
+        "V1": 3.0,
+        "V2": "b",
+        "W1": 2.0,
+        "W2": "a",
+        "Y4": 1.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "Y9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(Y8,$S$2:$W$2,$S$1:$W$1,,-1,-2)",
+      "cell": "Y9",
+      "setup": {
+        "S1": 6.0,
+        "S2": "e",
+        "T1": 5.0,
+        "T2": "d",
+        "U1": 4.0,
+        "U2": "c",
+        "V1": 3.0,
+        "V2": "b",
+        "W1": 2.0,
+        "W2": "a",
+        "Y8": true
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "Z9",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__SmallerRow.golden.json",
+      "formula": "=XLOOKUP(Z8,$S$2:$W$2,$S$1:$W$1,,-1,-2)",
+      "cell": "Z9",
+      "setup": {
+        "S1": 6.0,
+        "S2": "e",
+        "T1": 5.0,
+        "T2": "d",
+        "U1": 4.0,
+        "U2": "c",
+        "V1": 3.0,
+        "V2": "b",
+        "W1": 2.0,
+        "W2": "a",
+        "Z8": false
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "D5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__WilcardRows.golden.json",
+      "formula": "=XLOOKUP(D4,$B$1:$J$1,$B$2:$J$2,,2)",
+      "cell": "D5",
+      "setup": {
+        "B1": "Green",
+        "B2": 123.0,
+        "C1": "Blue",
+        "C2": 1234.0,
+        "D1": "Oreo",
+        "D2": 321.0,
+        "D4": "??day",
+        "E1": "Barb",
+        "E2": 12.0,
+        "F1": "Tuesday",
+        "F2": 2.0,
+        "G1": "Friday",
+        "G2": "Yay!"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "D6",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__WilcardRows.golden.json",
+      "formula": "=XLOOKUP(D4,$B$1:$J$1,$B$2:$J$2,,2, -1)",
+      "cell": "D6",
+      "setup": {
+        "B1": "Green",
+        "B2": 123.0,
+        "C1": "Blue",
+        "C2": 1234.0,
+        "D1": "Oreo",
+        "D2": 321.0,
+        "D4": "??day",
+        "E1": "Barb",
+        "E2": 12.0,
+        "F1": "Tuesday",
+        "F2": 2.0,
+        "G1": "Friday",
+        "G2": "Yay!"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "M5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__WilcardRows.golden.json",
+      "formula": "=XLOOKUP(M4,M1:T1,M2:T2,,2,2)",
+      "cell": "M5",
+      "setup": {
+        "M1": "Abra",
+        "M2": 1.0,
+        "M4": "Abra",
+        "N1": "Bra",
+        "N2": 2.0,
+        "O1": "Cada",
+        "O2": 3.0,
+        "P1": "Fun",
+        "P2": 4.0,
+        "Q1": "Dan",
+        "Q2": 5.0,
+        "T1": "Dan",
+        "T2": 1.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "T5",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__WilcardRows.golden.json",
+      "formula": "=XLOOKUP(T4,T1:U1,T2:U2,,2,-2)",
+      "cell": "T5",
+      "setup": {
+        "T1": "Dan",
+        "T2": 1.0,
+        "T4": "Dan",
+        "U1": "Fun",
+        "U2": 2.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E13",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__Wildcards.golden.json",
+      "formula": "=XLOOKUP(D13,A13:A20,B13:B20,,2,2)",
+      "cell": "E13",
+      "setup": {
+        "A13": "Abra",
+        "A14": "Bra",
+        "A15": "Cada",
+        "A16": "Fun",
+        "A17": "Dan",
+        "A20": "Dan",
+        "B13": 1.0,
+        "B14": 2.0,
+        "B15": 3.0,
+        "B16": 4.0,
+        "B17": 5.0,
+        "B20": 1.0,
+        "D13": "Abra"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E20",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__Wildcards.golden.json",
+      "formula": "=XLOOKUP(D20,A20:A21,B20:B21,,2,-2)",
+      "cell": "E20",
+      "setup": {
+        "A20": "Dan",
+        "A21": "Fun",
+        "B20": 1.0,
+        "B21": 2.0,
+        "D20": "Dan"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E4",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__Wildcards.golden.json",
+      "formula": "=XLOOKUP(D4,$A$2:$A$10,$B$2:$B$10,,2)",
+      "cell": "E4",
+      "setup": {
+        "A2": "Green",
+        "A3": "Blue",
+        "A4": "Oreo",
+        "A5": "Barb",
+        "A6": "Tuesday",
+        "A7": "Friday",
+        "B2": 123.0,
+        "B3": 1234.0,
+        "B4": 321.0,
+        "B5": 12.0,
+        "B6": 2.0,
+        "B7": "Yay!",
+        "D4": "??day"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "F4",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XLOOKUP__Wildcards.golden.json",
+      "formula": "=XLOOKUP(D4,$A$2:$A$10,$B$2:$B$10,,2, -1)",
+      "cell": "F4",
+      "setup": {
+        "A2": "Green",
+        "A3": "Blue",
+        "A4": "Oreo",
+        "A5": "Barb",
+        "A6": "Tuesday",
+        "A7": "Friday",
+        "B2": 123.0,
+        "B3": 1234.0,
+        "B4": 321.0,
+        "B5": 12.0,
+        "B6": 2.0,
+        "B7": "Yay!",
+        "D4": "??day"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "B14",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XMATCH__Sheet1.golden.json",
+      "formula": "=XMATCH(42,A14:A15,3)",
+      "cell": "B14",
+      "setup": {
+        "A14": "apple",
+        "A15": "bannana"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "D6",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XMATCH__Sheet1.golden.json",
+      "formula": "=XMATCH(\"[A-Z][a-z]+y\",A2:A9,3,1)",
+      "cell": "D6",
+      "setup": {
+        "A2": "Albania",
+        "A3": "Indonesia",
+        "A4": "India",
+        "A5": "Germany",
+        "A6": "Spain",
+        "A7": "Venezuela",
+        "A8": "Italy",
+        "A9": "Francialy"
+      },
+      "expect": 4.0
+    },
+    {
+      "id": "D7",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__XMATCH__Sheet1.golden.json",
+      "formula": "=XMATCH(\"[A-Z][a-z]+y\",A2:A9,3,-1)",
+      "cell": "D7",
+      "setup": {
+        "A2": "Albania",
+        "A3": "Indonesia",
+        "A4": "India",
+        "A5": "Germany",
+        "A6": "Spain",
+        "A7": "Venezuela",
+        "A8": "Italy",
+        "A9": "Francialy"
+      },
+      "expect": 8.0
+    },
+    {
+      "id": "err_cells_a10_lookup_75",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(75,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(75,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 80.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 30.0
+    },
+    {
+      "id": "err_cells_a10_lookup_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(80,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(80,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 80.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 80.0
+    },
+    {
+      "id": "err_cells_a10_match1_75",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(75,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(75,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 80.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 3.0
+    },
+    {
+      "id": "err_cells_a10_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 80.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "err_cells_a11_lookup_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(80,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(80,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 90.0,
+        "A8": 80.0
+      },
+      "expect": 80.0
+    },
+    {
+      "id": "err_cells_a11_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 90.0,
+        "A8": 80.0
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "err_cells_a12_lookup_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(80,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(80,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 70.0,
+        "A6": 70.0,
+        "A7": 80.0,
+        "A8": 50.0
+      },
+      "expect": 80.0
+    },
+    {
+      "id": "err_cells_a12_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 70.0,
+        "A6": 70.0,
+        "A7": 80.0,
+        "A8": 50.0
+      },
+      "expect": 7.0
+    },
+    {
+      "id": "err_cells_a1_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 80.0,
+        "A8": 90.0
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "err_cells_a2_lookup_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(80,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(80,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 80.0
+    },
+    {
+      "id": "err_cells_a2_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "err_cells_a3_lookup_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(80,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(80,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 80.0,
+        "A7": 80.0,
+        "A8": 50.0
+      },
+      "expect": 80.0
+    },
+    {
+      "id": "err_cells_a3_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 80.0,
+        "A7": 80.0,
+        "A8": 50.0
+      },
+      "expect": 7.0
+    },
+    {
+      "id": "err_cells_a5_lookup_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(80,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(80,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#DIV/0!",
+        "A5": "=#N/A",
+        "A6": 80.0,
+        "A7": 70.0,
+        "A8": 60.0
+      },
+      "expect": 80.0
+    },
+    {
+      "id": "err_cells_a5_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#DIV/0!",
+        "A5": "=#N/A",
+        "A6": 80.0,
+        "A7": 70.0,
+        "A8": 60.0
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "err_cells_a6_lookup_75",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(75,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(75,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#N/A",
+        "A3": 20.0,
+        "A4": 30.0,
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 50.0
+    },
+    {
+      "id": "err_cells_a6_match1_75",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(75,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(75,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#N/A",
+        "A3": 20.0,
+        "A4": 30.0,
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 8.0
+    },
+    {
+      "id": "err_cells_a7_lookup_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(80,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(80,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 80.0,
+        "A8": 70.0
+      },
+      "expect": 80.0
+    },
+    {
+      "id": "err_cells_a7_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 80.0,
+        "A6": 70.0,
+        "A7": 80.0,
+        "A8": 70.0
+      },
+      "expect": 5.0
+    },
+    {
+      "id": "err_cells_a8_lookup_75",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(75,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(75,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 70.0,
+        "A6": 80.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 50.0
+    },
+    {
+      "id": "err_cells_a8_match1_75",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(75,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(75,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 70.0,
+        "A6": 80.0,
+        "A7": 60.0,
+        "A8": 50.0
+      },
+      "expect": 8.0
+    },
+    {
+      "id": "err_cells_a9_lookup_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(LOOKUP(80,A1:A8),\"#\"&ERROR.TYPE(LOOKUP(80,A1:A8)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 70.0,
+        "A6": 80.0,
+        "A7": 80.0,
+        "A8": 50.0
+      },
+      "expect": 80.0
+    },
+    {
+      "id": "err_cells_a9_match1_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(80,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(80,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "A3": 30.0,
+        "A4": "=#N/A",
+        "A5": 70.0,
+        "A6": 80.0,
+        "A7": 80.0,
+        "A8": 50.0
+      },
+      "expect": 7.0
+    },
+    {
+      "id": "err_cells_desc_vlookup",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(MATCH(45,A1:A8,1),\"#\"&ERROR.TYPE(MATCH(45,A1:A8,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 80.0,
+        "A2": 70.0,
+        "A3": 60.0,
+        "A4": "=#N/A",
+        "A5": 40.0,
+        "A6": 30.0,
+        "A7": 20.0,
+        "A8": 10.0
+      },
+      "expect": 8.0
+    },
+    {
+      "id": "err_cells_err1_xlookup_next_larger",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XLOOKUP(95,A1:A8,A1:A8,\"nf\",1,1),\"#\"&ERROR.TYPE(XLOOKUP(95,A1:A8,A1:A8,\"nf\",1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#VALUE!",
+        "A3": 30.0,
+        "A4": "=#DIV/0!",
+        "A5": 50.0,
+        "A6": "=#N/A",
+        "A7": 60.0,
+        "A8": 70.0
+      },
+      "expect": "#2"
+    },
+    {
+      "id": "err_cells_err1_xmatch_80_m1",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(80,A1:A8,1,1),\"#\"&ERROR.TYPE(XMATCH(80,A1:A8,1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#VALUE!",
+        "A3": 30.0,
+        "A4": "=#DIV/0!",
+        "A5": 50.0,
+        "A6": "=#N/A",
+        "A7": 60.0,
+        "A8": 70.0
+      },
+      "expect": 4.0
+    },
+    {
+      "id": "err_cells_err1_xmatch_95_m1",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(95,A1:A8,1,1),\"#\"&ERROR.TYPE(XMATCH(95,A1:A8,1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#VALUE!",
+        "A3": 30.0,
+        "A4": "=#DIV/0!",
+        "A5": 50.0,
+        "A6": "=#N/A",
+        "A7": 60.0,
+        "A8": 70.0
+      },
+      "expect": 4.0
+    },
+    {
+      "id": "err_cells_err1_xmatch_binary_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(80,A1:A8,1,2),\"#\"&ERROR.TYPE(XMATCH(80,A1:A8,1,2)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#VALUE!",
+        "A3": 30.0,
+        "A4": "=#DIV/0!",
+        "A5": 50.0,
+        "A6": "=#N/A",
+        "A7": 60.0,
+        "A8": 70.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "err_cells_err2_xlookup_next_larger",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XLOOKUP(95,A1:A8,A1:A8,\"nf\",1,1),\"#\"&ERROR.TYPE(XLOOKUP(95,A1:A8,A1:A8,\"nf\",1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=#N/A",
+        "A2": "=#NUM!",
+        "A3": "=#NAME?",
+        "A4": "=#REF!",
+        "A5": "=#VALUE!",
+        "A6": "=#DIV/0!",
+        "A7": "=#NULL!",
+        "A8": 10.0
+      },
+      "expect": "#1"
+    },
+    {
+      "id": "err_cells_err2_xmatch_80_m1",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(80,A1:A8,1,1),\"#\"&ERROR.TYPE(XMATCH(80,A1:A8,1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=#N/A",
+        "A2": "=#NUM!",
+        "A3": "=#NAME?",
+        "A4": "=#REF!",
+        "A5": "=#VALUE!",
+        "A6": "=#DIV/0!",
+        "A7": "=#NULL!",
+        "A8": 10.0
+      },
+      "expect": 7.0
+    },
+    {
+      "id": "err_cells_err2_xmatch_95_m1",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(95,A1:A8,1,1),\"#\"&ERROR.TYPE(XMATCH(95,A1:A8,1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=#N/A",
+        "A2": "=#NUM!",
+        "A3": "=#NAME?",
+        "A4": "=#REF!",
+        "A5": "=#VALUE!",
+        "A6": "=#DIV/0!",
+        "A7": "=#NULL!",
+        "A8": 10.0
+      },
+      "expect": 7.0
+    },
+    {
+      "id": "err_cells_err2_xmatch_binary_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(80,A1:A8,1,2),\"#\"&ERROR.TYPE(XMATCH(80,A1:A8,1,2)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=#N/A",
+        "A2": "=#NUM!",
+        "A3": "=#NAME?",
+        "A4": "=#REF!",
+        "A5": "=#VALUE!",
+        "A6": "=#DIV/0!",
+        "A7": "=#NULL!",
+        "A8": 10.0
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "err_cells_err3_xlookup_next_larger",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XLOOKUP(95,A1:A8,A1:A8,\"nf\",1,1),\"#\"&ERROR.TYPE(XLOOKUP(95,A1:A8,A1:A8,\"nf\",1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#NULL!",
+        "A3": "=#DIV/0!",
+        "A4": "=#VALUE!",
+        "A5": "=#REF!",
+        "A6": "=#NAME?",
+        "A7": "=#NUM!",
+        "A8": "=#N/A"
+      },
+      "expect": "#1"
+    },
+    {
+      "id": "err_cells_err3_xmatch_80_m1",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(80,A1:A8,1,1),\"#\"&ERROR.TYPE(XMATCH(80,A1:A8,1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#NULL!",
+        "A3": "=#DIV/0!",
+        "A4": "=#VALUE!",
+        "A5": "=#REF!",
+        "A6": "=#NAME?",
+        "A7": "=#NUM!",
+        "A8": "=#N/A"
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "err_cells_err3_xmatch_95_m1",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(95,A1:A8,1,1),\"#\"&ERROR.TYPE(XMATCH(95,A1:A8,1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#NULL!",
+        "A3": "=#DIV/0!",
+        "A4": "=#VALUE!",
+        "A5": "=#REF!",
+        "A6": "=#NAME?",
+        "A7": "=#NUM!",
+        "A8": "=#N/A"
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "err_cells_err3_xmatch_binary_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(80,A1:A8,1,2),\"#\"&ERROR.TYPE(XMATCH(80,A1:A8,1,2)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": "=#NULL!",
+        "A3": "=#DIV/0!",
+        "A4": "=#VALUE!",
+        "A5": "=#REF!",
+        "A6": "=#NAME?",
+        "A7": "=#NUM!",
+        "A8": "=#N/A"
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "err_cells_err4_xlookup_next_larger",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XLOOKUP(95,A1:A8,A1:A8,\"nf\",1,1),\"#\"&ERROR.TYPE(XLOOKUP(95,A1:A8,A1:A8,\"nf\",1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=#NUM!",
+        "A2": 10.0,
+        "A3": "=#VALUE!",
+        "A4": 20.0,
+        "A5": "=#N/A",
+        "A6": 30.0,
+        "A7": "=#DIV/0!",
+        "A8": 40.0
+      },
+      "expect": "#2"
+    },
+    {
+      "id": "err_cells_err4_xmatch_80_m1",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(80,A1:A8,1,1),\"#\"&ERROR.TYPE(XMATCH(80,A1:A8,1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=#NUM!",
+        "A2": 10.0,
+        "A3": "=#VALUE!",
+        "A4": 20.0,
+        "A5": "=#N/A",
+        "A6": 30.0,
+        "A7": "=#DIV/0!",
+        "A8": 40.0
+      },
+      "expect": 7.0
+    },
+    {
+      "id": "err_cells_err4_xmatch_95_m1",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(95,A1:A8,1,1),\"#\"&ERROR.TYPE(XMATCH(95,A1:A8,1,1)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=#NUM!",
+        "A2": 10.0,
+        "A3": "=#VALUE!",
+        "A4": 20.0,
+        "A5": "=#N/A",
+        "A6": 30.0,
+        "A7": "=#DIV/0!",
+        "A8": 40.0
+      },
+      "expect": 7.0
+    },
+    {
+      "id": "err_cells_err4_xmatch_binary_80",
+      "file": "lookup.golden.json",
+      "formula": "=IFERROR(XMATCH(80,A1:A8,1,2),\"#\"&ERROR.TYPE(XMATCH(80,A1:A8,1,2)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=#NUM!",
+        "A2": 10.0,
+        "A3": "=#VALUE!",
+        "A4": 20.0,
+        "A5": "=#N/A",
+        "A6": 30.0,
+        "A7": "=#DIV/0!",
+        "A8": 40.0
+      },
+      "expect": 7.0
+    },
+    {
+      "id": "hlookup_array_invalid_row_precedence",
+      "file": "lookup.golden.json",
+      "formula": "=HLOOKUP(A1:A2,D1:F2,3,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": "=1/0",
+        "D1": 10.0,
+        "D2": 100.0,
+        "E1": 20.0,
+        "E2": 200.0,
+        "F1": 30.0,
+        "F2": 300.0
+      },
+      "expect": [["#REF!"], ["#DIV/0!"]]
+    },
+    {
+      "id": "hlookup_array_vertical_exact_mixed",
+      "file": "lookup.golden.json",
+      "formula": "=HLOOKUP(A1:A3,D1:F2,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": 99.0,
+        "A3": "=1/0",
+        "D1": 10.0,
+        "D2": "ten",
+        "E1": 20.0,
+        "E2": "twenty",
+        "F1": 30.0,
+        "F2": "thirty"
+      },
+      "expect": [["twenty"], ["#N/A"], ["#DIV/0!"]]
+    },
+    {
+      "id": "match_array_vertical_exact_mixed",
+      "file": "lookup.golden.json",
+      "formula": "=MATCH(A1:A3,D1:D3,0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": 99.0,
+        "A3": "=1/0",
+        "D1": 10.0,
+        "D2": 20.0,
+        "D3": 30.0
+      },
+      "expect": [[2.0], ["#N/A"], ["#DIV/0!"]]
+    },
+    {
+      "id": "match_blank_value_skips_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=MATCH(D1,A1:A3,0)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "match_error_lookup_value",
+      "file": "lookup.golden.json",
+      "formula": "=MATCH(#REF!,A1:A2,0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "match_unsorted_with_approx",
+      "file": "lookup.golden.json",
+      "formula": "=MATCH(15,A1:A3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 30.0,
+        "A2": 10.0,
+        "A3": 20.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "pf_match_type",
+      "file": "lookup.golden.json",
+      "formula": "=MATCH(2,{1,2,3},0.9999999)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "vlookup_approx_blank_value_skips_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(D1,A1:B3,2,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "vlookup_approx_unsorted",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(15,A1:B3,2,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 30.0,
+        "A2": 10.0,
+        "A3": 20.0,
+        "B1": "x",
+        "B2": "y",
+        "B3": "z"
+      },
+      "expect": "y"
+    },
+    {
+      "id": "vlookup_array_invalid_col_precedence",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(A1:A2,D1:E2,3,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": "=1/0",
+        "D1": 10.0,
+        "D2": 20.0,
+        "E1": 100.0,
+        "E2": 200.0
+      },
+      "expect": [["#REF!"], ["#DIV/0!"]]
+    },
+    {
+      "id": "vlookup_array_vertical_exact_mixed",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(A1:A3,D1:E3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": 99.0,
+        "A3": "=1/0",
+        "D1": 10.0,
+        "D2": 20.0,
+        "D3": 30.0,
+        "E1": "ten",
+        "E2": "twenty",
+        "E3": "thirty"
+      },
+      "expect": [["twenty"], ["#N/A"], ["#DIV/0!"]]
+    },
+    {
+      "id": "vlookup_blank_value_skips_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(D1,A1:B3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "vlookup_empty_text_skips_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(\"\",A1:B3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "vlookup_omitted_value_skips_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(,A1:B3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "vlookup_zero_skips_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(0,A1:B3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "xlookup_array_all_hits_keeps_fallback_lazy",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(A1:A2,D1:D2,E1:E2,1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10.0,
+        "A2": 20.0,
+        "D1": 10.0,
+        "D2": 20.0,
+        "E1": 100.0,
+        "E2": 200.0
+      },
+      "expect": [[100.0], [200.0]]
+    },
+    {
+      "id": "xlookup_array_horizontal_multicolumn",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(A1:C1,E1:E3,F1:H3,\"missing\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "B1": 99.0,
+        "C1": "=NA()",
+        "E1": 10.0,
+        "E2": 20.0,
+        "E3": 30.0,
+        "F1": 101.0,
+        "F2": 201.0,
+        "F3": 301.0,
+        "G1": 102.0,
+        "G2": 202.0,
+        "G3": 302.0,
+        "H1": 103.0,
+        "H2": 203.0,
+        "H3": 303.0
+      },
+      "expect": [[201.0, "missing", "#N/A"]]
+    },
+    {
+      "id": "xlookup_array_horizontal_multirow",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(A1:C1,E1:G1,E2:G4,\"missing\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "B1": 99.0,
+        "C1": "=NA()",
+        "E1": 10.0,
+        "E2": 101.0,
+        "E3": 102.0,
+        "E4": 103.0,
+        "F1": 20.0,
+        "F2": 201.0,
+        "F3": 202.0,
+        "F4": 203.0,
+        "G1": 30.0,
+        "G2": 301.0,
+        "G3": 302.0,
+        "G4": 303.0
+      },
+      "expect": [[201.0, "missing", "#N/A"]]
+    },
+    {
+      "id": "xlookup_array_vertical_multicolumn",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(A1:A3,D1:D3,E1:G3,\"missing\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": 99.0,
+        "A3": "=NA()",
+        "D1": 10.0,
+        "D2": 20.0,
+        "D3": 30.0,
+        "E1": 101.0,
+        "E2": 201.0,
+        "E3": 301.0,
+        "F1": 102.0,
+        "F2": 202.0,
+        "F3": 302.0,
+        "G1": 103.0,
+        "G2": 203.0,
+        "G3": 303.0
+      },
+      "expect": [[201.0], ["missing"], ["#N/A"]]
+    },
+    {
+      "id": "xlookup_array_vertical_multirow",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(A1:A3,E1:G1,E2:G4,\"missing\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": 99.0,
+        "A3": "=NA()",
+        "E1": 10.0,
+        "E2": 101.0,
+        "E3": 102.0,
+        "E4": 103.0,
+        "F1": 20.0,
+        "F2": 201.0,
+        "F3": 202.0,
+        "F4": 203.0,
+        "G1": 30.0,
+        "G2": 301.0,
+        "G3": 302.0,
+        "G4": 303.0
+      },
+      "expect": [[201.0], ["missing"], ["#N/A"]]
+    },
+    {
+      "id": "xlookup_array_vertical_scalar_mixed",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(A1:A3,D1:D3,E1:E3,1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": 99.0,
+        "A3": "=NA()",
+        "D1": 10.0,
+        "D2": 20.0,
+        "D3": 30.0,
+        "E1": "ten",
+        "E2": "twenty",
+        "E3": "thirty"
+      },
+      "expect": [["twenty"], ["#DIV/0!"], ["#N/A"]]
+    },
+    {
+      "id": "xlookup_blank_value_skips_zero_key",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(D1,A1:A3,B1:B3,,0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.0,
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "xlookup_larger_blank_value_finds_none",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(D1,A1:A3,B1:B3,,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.0,
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "xlookup_larger_zero_passes_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(0,A1:A3,B1:B3,,1)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": 10.0
+    },
+    {
+      "id": "xlookup_smaller_blank_value_takes_largest",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(D1,A1:A3,B1:B3,,-1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"\"",
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": 30.0
+    },
+    {
+      "id": "xlookup_zero_skips_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=XLOOKUP(0,A1:A3,B1:B3,,0)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "xmatch_array_horizontal_mixed",
+      "file": "lookup.golden.json",
+      "formula": "=XMATCH(A1:C1,E1:E3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 30.0,
+        "B1": 99.0,
+        "C1": "=1/0",
+        "E1": 10.0,
+        "E2": 20.0,
+        "E3": 30.0
+      },
+      "expect": [[3.0, "#N/A", "#DIV/0!"]]
+    },
+    {
+      "id": "xmatch_array_vertical_mixed",
+      "file": "lookup.golden.json",
+      "formula": "=XMATCH(A1:A3,D1:D3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 20.0,
+        "A2": 99.0,
+        "A3": "=1/0",
+        "D1": 10.0,
+        "D2": 20.0,
+        "D3": 30.0
+      },
+      "expect": [[2.0], ["#N/A"], ["#DIV/0!"]]
+    },
+    {
+      "id": "xmatch_larger_boolean_finds_blank_key",
+      "file": "lookup.golden.json",
+      "formula": "=XMATCH(TRUE,A1,1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "xmatch_smaller_blank_value_passes_boolean",
+      "file": "lookup.golden.json",
+      "formula": "=XMATCH(D1,A1,-1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "xmatch_smaller_blank_value_passes_error",
+      "file": "lookup.golden.json",
+      "formula": "=XMATCH(D1,A1,-1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=NA()"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "xmatch_smaller_blank_value_takes_largest",
+      "file": "lookup.golden.json",
+      "formula": "=XMATCH(D1,A1:A3,-1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"0\"",
+        "A2": 7.0,
+        "A3": "x",
+        "B1": 20.0,
+        "B2": 10.0,
+        "B3": 30.0
+      },
+      "expect": 3.0
+    },
+    {
+      "id": "anchored",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XMATCH(\"^a.c$\",A1:A2,3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "xabcx",
+        "A2": "abc"
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "bool_cell",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XMATCH(\"TRUE\",A1:A2,3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": true,
+        "A2": "TRUE"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "case_sens",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XMATCH(\"abc\",A1:A2,3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "ABC",
+        "A2": "abc"
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "empty_pattern",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XMATCH(\"\",A1:A2,3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a",
+        "A2": "b"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "number_cell",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XMATCH(\"12\",A1:A2,3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 123.0,
+        "A2": "x123"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "number_lookup",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XMATCH(42,A1:A2,3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "A2": "42"
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "partial_first",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XMATCH(\"a.c\",A1:A2,3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "xabcx",
+        "A2": "abc"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "reverse",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XMATCH(\"b\",A1:A2,3,-1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "abc",
+        "A2": "abc"
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "xlookup_none",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XLOOKUP(\"z\",A1:A2,B1:B2,,3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "A2": "y",
+        "B1": 1.0,
+        "B2": 2.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "xlookup_partial",
+      "file": "lookup_regex_mode.golden.json",
+      "formula": "=XLOOKUP(\"a.c\",A1:A2,B1:B2,\"none\",3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "xabcx",
+        "A2": "abc",
+        "B1": 1.0,
+        "B2": 2.0
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "hlookup_p1_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=HLOOKUP(A3,B1:D3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "hlookup_p1_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=HLOOKUP(A1,B1:D3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "match_p1_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=MATCH(A3,B1:B3,0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "match_p1_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=MATCH(A1,B1:B3,0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "vlookup_p1_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(A3,B1:C3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "vlookup_p1_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=VLOOKUP(A1,B1:C3,2,FALSE)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ep_hlookup_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=HLOOKUP(H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_hlookup_0_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=HLOOKUP(H1,1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_match_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=MATCH(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_vlookup_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=VLOOKUP(H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_vlookup_0_2",
+      "file": "error_pair_4.golden.json",
+      "formula": "=VLOOKUP(H1,1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_xlookup_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=XLOOKUP(H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_xlookup_0_2",
+      "file": "error_pair_4.golden.json",
+      "formula": "=XLOOKUP(H1,1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_xmatch_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=XMATCH(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    }
+  ]
+}

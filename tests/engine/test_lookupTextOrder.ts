@@ -81,11 +81,15 @@ describe("isNearerOnSide", () => {
     assert.equal(isNearerOnSide("A", "b", "a", -1), false);
   });
 
-  it("refuses an item of another kind than the target", () => {
+  it("orders the kinds as XLOOKUP does: numbers, texts, logicals, errors, blanks", () => {
     assert.equal(isNearerOnSide("1", 2, undefined, -1), false);
-    assert.equal(isNearerOnSide(1, "b", undefined, -1), false);
+    assert.equal(isNearerOnSide("1", 2, undefined, 1), true);
+    assert.equal(isNearerOnSide(1, "b", undefined, -1), true);
     assert.equal(isNearerOnSide(true, 2, undefined, -1), false);
+    assert.equal(isNearerOnSide(true, "b", undefined, 1), true);
     assert.equal(isNearerOnSide("", "b", undefined, -1), true);
+    assert.equal(isNearerOnSide(null, true, undefined, 1), true);
+    assert.equal(isNearerOnSide("z", 2, 3, 1), false);
   });
 });
 
@@ -95,7 +99,8 @@ describe("approximate lookups over logical values", () => {
     assert.equal(compareLookupValues(true, true), 0);
     assert.equal(isNearerOnSide(false, true, undefined, -1), true);
     assert.equal(isNearerOnSide(true, false, undefined, 1), true);
-    assert.equal(isNearerOnSide(1, true, undefined, -1), false);
+    assert.equal(isNearerOnSide(1, true, undefined, -1), true);
+    assert.equal(isNearerOnSide(1, true, false, -1), false);
   });
 
   it("find the next smaller or larger logical value", () => {
