@@ -1,0 +1,773 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365). Every case of coupon_calendar_floor (a previous coupon date before 1900-01-01, with the 1900-07-01 maturity as the control) and the bond functions of edge_args_batch4 whose settlement is a blank cell (serial 0); a case recorded alike in en-US and ja-JP is kept once.",
+  "cases": [
+    {
+      "id": "couppcd_before_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,6,15),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "couppcd_before_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,6,15),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "couppcd_before_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,6,15),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "couppcd_before_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,6,15),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "couppcd_before_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,6,15),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "couppcd_before_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,6,15),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "couppcd_before_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,6,15),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "couppcd_control_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,7,1),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "couppcd_control_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,7,1),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "couppcd_control_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,7,1),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "couppcd_control_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,7,1),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "couppcd_control_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,7,1),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "couppcd_control_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,7,1),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "couppcd_control_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPPCD(1,DATE(1900,7,1),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupncd_before_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,6,15),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 167
+    },
+    {
+      "id": "coupncd_before_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,6,15),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 167
+    },
+    {
+      "id": "coupncd_before_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,6,15),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 167
+    },
+    {
+      "id": "coupncd_before_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,6,15),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 167
+    },
+    {
+      "id": "coupncd_before_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,6,15),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 167
+    },
+    {
+      "id": "coupncd_before_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,6,15),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 167
+    },
+    {
+      "id": "coupncd_before_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,6,15),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 75
+    },
+    {
+      "id": "coupncd_control_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,7,1),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 183
+    },
+    {
+      "id": "coupncd_control_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,7,1),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 183
+    },
+    {
+      "id": "coupncd_control_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,7,1),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 183
+    },
+    {
+      "id": "coupncd_control_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,7,1),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 183
+    },
+    {
+      "id": "coupncd_control_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,7,1),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 183
+    },
+    {
+      "id": "coupncd_control_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,7,1),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 183
+    },
+    {
+      "id": "coupncd_control_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNCD(1,DATE(1900,7,1),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 92
+    },
+    {
+      "id": "coupnum_before_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,6,15),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "coupnum_before_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,6,15),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "coupnum_before_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,6,15),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "coupnum_before_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,6,15),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "coupnum_before_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,6,15),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "coupnum_before_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,6,15),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "coupnum_before_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,6,15),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "coupnum_control_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,7,1),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupnum_control_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,7,1),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupnum_control_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,7,1),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupnum_control_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,7,1),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupnum_control_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,7,1),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupnum_control_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,7,1),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "coupnum_control_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPNUM(1,DATE(1900,7,1),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "coupdaybs_before_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,6,15),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupdaybs_before_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,6,15),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupdaybs_before_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,6,15),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupdaybs_before_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,6,15),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupdaybs_before_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,6,15),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupdaybs_before_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,6,15),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupdaybs_before_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,6,15),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupdaybs_control_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,7,1),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "coupdaybs_control_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,7,1),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "coupdaybs_control_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,7,1),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "coupdaybs_control_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,7,1),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "coupdaybs_control_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,7,1),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "coupdaybs_control_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,7,1),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "coupdaybs_control_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYBS(1,DATE(1900,7,1),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "coupdays_before_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,6,15),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdays_before_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,6,15),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 182
+    },
+    {
+      "id": "coupdays_before_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,6,15),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdays_before_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,6,15),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 182.5
+    },
+    {
+      "id": "coupdays_before_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,6,15),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdays_before_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,6,15),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 360
+    },
+    {
+      "id": "coupdays_before_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,6,15),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 90
+    },
+    {
+      "id": "coupdays_control_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,7,1),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdays_control_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,7,1),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 182
+    },
+    {
+      "id": "coupdays_control_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,7,1),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdays_control_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,7,1),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 182.5
+    },
+    {
+      "id": "coupdays_control_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,7,1),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdays_control_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,7,1),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 360
+    },
+    {
+      "id": "coupdays_control_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYS(1,DATE(1900,7,1),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 90
+    },
+    {
+      "id": "coupdaysnc_before_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,6,15),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 164
+    },
+    {
+      "id": "coupdaysnc_before_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,6,15),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 166
+    },
+    {
+      "id": "coupdaysnc_before_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,6,15),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 166
+    },
+    {
+      "id": "coupdaysnc_before_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,6,15),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 166
+    },
+    {
+      "id": "coupdaysnc_before_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,6,15),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 164
+    },
+    {
+      "id": "coupdaysnc_before_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,6,15),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 164
+    },
+    {
+      "id": "coupdaysnc_before_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,6,15),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 74
+    },
+    {
+      "id": "coupdaysnc_control_f2_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,7,1),2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdaysnc_control_f2_b1",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,7,1),2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 182
+    },
+    {
+      "id": "coupdaysnc_control_f2_b2",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,7,1),2,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 182
+    },
+    {
+      "id": "coupdaysnc_control_f2_b3",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,7,1),2,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 182
+    },
+    {
+      "id": "coupdaysnc_control_f2_b4",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,7,1),2,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdaysnc_control_f1_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,7,1),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 180
+    },
+    {
+      "id": "coupdaysnc_control_f4_b0",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=COUPDAYSNC(1,DATE(1900,7,1),4,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 90
+    },
+    {
+      "id": "price_before",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=PRICE(1,DATE(1900,6,15),0.0575,0.065,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "price_control",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=PRICE(1,DATE(1900,7,1),0.0575,0.065,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 99.63680387409201
+    },
+    {
+      "id": "yield_before",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=YIELD(1,DATE(1900,6,15),0.0575,95.04287,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "yield_control",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=YIELD(1,DATE(1900,7,1),0.0575,95.04287,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.16481257352603126
+    },
+    {
+      "id": "duration_before",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=DURATION(1,DATE(1900,6,15),0.08,0.09,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "duration_control",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=DURATION(1,DATE(1900,7,1),0.08,0.09,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.5
+    },
+    {
+      "id": "mduration_before",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=MDURATION(1,DATE(1900,6,15),0.08,0.09,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "mduration_control",
+      "file": "coupon_calendar_floor.golden.json",
+      "formula": "=MDURATION(1,DATE(1900,7,1),0.08,0.09,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.47846889952153115
+    },
+    {
+      "id": "duration_first_arg_blank_cell",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=DURATION(B2,DATE(2016,1,1),0.08,0.09,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "mduration_first_arg_blank_cell",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=MDURATION(B2,DATE(2016,1,1),0.08,0.09,2,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "yield_first_arg_blank_cell",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=YIELD(B2,DATE(2016,11,15),0.0575,95.04287,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "price_first_arg_blank_cell",
+      "file": "edge_args_batch4.golden.json",
+      "formula": "=PRICE(B2,DATE(2017,11,15),0.0575,0.065,100,2,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    }
+  ]
+}

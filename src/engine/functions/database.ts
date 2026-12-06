@@ -12,6 +12,7 @@ import type { CellValue, FormulaValue } from "../types";
 import { computeAverage, sampleStdev, sampleVariance } from "./statistical-math";
 import { populationStdev, populationVariance } from "./analysis-math";
 import { shiftRelativeRows } from "./criteriaShift";
+import { unlessReentered } from "./reentryGuard";
 import { computedAnswerPasses, criteriaColumn, fieldColumn, matchingRecords, valueTest, type DatabaseRecord, type RecordTest } from "./database-math";
 import { blankRecordsMeeting, denseDatabase, everyRecord, sparseCriteria, sparseDatabase, type DatabaseTable } from "./databaseTables";
 import { isSoleReference } from "../spillCandidate";
@@ -50,25 +51,6 @@ function criteriaTableOf(arg: string, context: FunctionContext): Read<CellValue[
   return rowCountOf(sparse) >= MIN_TABLE_ROWS ? sparseCriteria(sparse) : VALUE_ERROR;
 }
 
-/** The formula a criteria cell holds, or null; found only when the criteria is a range reference. */
-function criteriaFormula(criteriaArg: string, row: number, column: number, context: FunctionContext): string | null {
-  const bounds = parseRangeBounds(criteriaArg.trim());
-  if (bounds === null) return null;
-  return context.cellFormula?.(`${bounds.sheetPrefix}${indexToColumn(bounds.startCol + column)}${bounds.startRow + row}`) ?? null;
-}
-
-/** A computed criteria formula calculated for the record at `index`; a failure lets it through never. */
-function computedTest(formula: string, criteriaArg: string, context: FunctionContext): RecordTest {
-  const sheetPrefix = parseRangeBounds(criteriaArg.trim())?.sheetPrefix ?? "";
-  return (_record, index) => {
-    try {
-      return computedAnswerPasses(context.evaluateFormula(shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix)));
-    } catch {
-      return false;
-    }
-  };
-}
-
 interface CriteriaCell {
   label: CellValue;
   value: CellValue;
@@ -76,12 +58,52 @@ interface CriteriaCell {
   column: number;
 }
 
+/** A criteria cell's reference, on the sheet the criteria argument names; null when the criteria is no range reference. */
+function criteriaCellRef(criteriaArg: string, row: number, column: number): string | null {
+  const bounds = parseRangeBounds(criteriaArg.trim());
+  return bounds === null ? null : `${bounds.sheetPrefix}${indexToColumn(bounds.startCol + column)}${bounds.startRow + row}`;
+}
+
+/** The formula a criteria cell holds, or null; found only when the criteria is a range reference. */
+function criteriaFormula(criteriaArg: string, row: number, column: number, context: FunctionContext): string | null {
+  const ref = criteriaCellRef(criteriaArg, row, column);
+  return ref === null ? null : (context.cellFormula?.(ref) ?? null);
+}
+
+/** The criteria cells whose formula is being calculated for a record, by `criteriaCellKey`. */
+const criteriaCellsBeingCalculated = new Set<string>();
+
+/** A criteria cell across the workbook, as written: a reference without a sheet is on the calculating
+ *  cell's. Another spelling of the same cell costs one more level before the same text meets itself. */
+const criteriaCellKey = (ref: string, context: FunctionContext): string => (ref.includes("!") ? ref : `${context.currentSheet ?? ""}!${ref}`);
+
+/** A computed criteria formula calculated for the record at `index`; a failure lets it through never.
+ *  Reached again while it is being calculated, it is a circular read, which reads 0. */
+function computedTest(formula: string, cell: CriteriaCell, criteriaArg: string, context: FunctionContext): RecordTest {
+  const sheetPrefix = parseRangeBounds(criteriaArg.trim())?.sheetPrefix ?? "";
+  const key = criteriaCellKey(criteriaCellRef(criteriaArg, cell.row, cell.column) ?? "", context);
+  const calculate = (index: number): boolean =>
+    computedAnswerPasses(context.evaluateFormula(shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix)));
+  return (_record, index) => {
+    try {
+      return unlessReentered(
+        criteriaCellsBeingCalculated,
+        key,
+        () => calculate(index),
+        () => false,
+      );
+    } catch {
+      return false;
+    }
+  };
+}
+
 /** The test one criteria cell sets, null for none, or the error it holds. */
 function cellTest(cell: CriteriaCell, labels: CellValue[], criteriaArg: string, context: FunctionContext): Read<RecordTest | null> {
   const field = criteriaColumn(labels, cell.label);
   if (field === null) {
     const formula = criteriaFormula(criteriaArg, cell.row, cell.column, context);
-    if (formula !== null) return computedTest(formula, criteriaArg, context);
+    if (formula !== null) return computedTest(formula, cell, criteriaArg, context);
     return cell.value === "" ? null : () => computedAnswerPasses(cell.value);
   }
   const test = valueTest(cell.value, context.preferDDMMYYYY === true);
