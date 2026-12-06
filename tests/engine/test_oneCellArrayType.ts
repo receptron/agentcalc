@@ -68,6 +68,9 @@ describe("TYPE of a one-element array", () => {
       ["=TYPE(XLOOKUP(1,{1},{2}))", TYPE_NUMBER],
       ['=TYPE(REGEXEXTRACT("abc","b",0))', TYPE_TEXT],
       ["=TYPE(FILTER({1;2},{0;0}))", TYPE_ERROR],
+      ['=TYPE(FILTER({1},{0},"x"))', TYPE_TEXT],
+      ["=TYPE(FILTER({1},{0},1))", TYPE_NUMBER],
+      ["=TYPE(FILTER({1},{0},NA()))", TYPE_ERROR],
       ["=TYPE(SEQUENCE(0))", TYPE_ERROR],
     ];
     cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
