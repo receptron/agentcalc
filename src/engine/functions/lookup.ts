@@ -15,7 +15,7 @@ import {
   type FunctionContext,
 } from "../registry";
 import { indexToColumn } from "../parser";
-import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, type RangeBounds } from "../formulaRefs";
+import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, tableShape, type RangeBounds } from "../formulaRefs";
 import {
   approximateMatchIndex,
   binarySearchIndex,
@@ -39,6 +39,7 @@ import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
 import { snappedToWhole, snappedWhole } from "../digitCount";
+import { indexPositions, type IndexPositions } from "../indexPositions";
 import { readThroughReference } from "./referencedError";
 import { writtenTableAnswer } from "./lookupWrittenTable";
 
@@ -249,15 +250,13 @@ const matchHandler: FunctionHandler = (args, context) => {
 };
 
 /** INDEX's row and column positions, each read as a number (text that is not one is #VALUE!, an
- *  error itself). With the column left out, a one-row range reads its one position as the column
- *  (INDEX(A1:C1,2) is B1); any other range as the row, in column 1. */
-function indexPositions(args: string[], context: FunctionContext, bounds: RangeBounds): { rowNum: number; colNum: number } | SpreadsheetError {
+ *  error itself), as `indexPositions` places them in the table. */
+function indexedPositions(args: string[], context: FunctionContext, bounds: RangeBounds): IndexPositions | SpreadsheetError {
   const first = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(first)) return first;
-  const row = snappedToWhole(first);
-  if (args.length < 3) return bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol ? { rowNum: 1, colNum: row } : { rowNum: row, colNum: 1 };
-  const second = numberArg(args, context, 2);
-  return isSpreadsheetErrorValue(second) ? second : { rowNum: row, colNum: snappedToWhole(second) };
+  const second = args.length < 3 ? undefined : numberArg(args, context, 2);
+  if (isSpreadsheetErrorValue(second)) return second;
+  return indexPositions(tableShape(bounds), snappedToWhole(first), second === undefined ? undefined : snappedToWhole(second));
 }
 
 /** The area INDEX reads: area_num's area of a union (the first when left out), or #VALUE! below 1 and
@@ -281,7 +280,7 @@ const indexHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(area)) return area;
   const table = lookupTable(area, context);
   if (!table) throw new Error("Invalid range format");
-  const positions = indexPositions(args, context, table.bounds);
+  const positions = indexedPositions(args, context, table.bounds);
   if (isSpreadsheetErrorValue(positions)) return positions;
   const picked = resolveIndexArea(table.bounds, positions.rowNum, positions.colNum);
   if (!picked) return positionOutsideError(Math.min(positions.rowNum, positions.colNum), "index");
@@ -544,7 +543,7 @@ functionRegistry.register({
   maxArgs: 4,
   spills: true,
   description:
-    "Returns the value of an element in a table or an array, selected by the row and column number indexes; 0 picks the whole row or column, which spills. Given a union such as (A1:B3,D1:E3), area_num picks the area",
+    "Returns the value of an element in a table or an array, selected by the row and column number indexes; 0 picks the whole row or column, which spills, as one index does on a table of several rows and columns (the whole row). Given a union such as (A1:B3,D1:E3), area_num picks the area",
   examples: ["INDEX(A1:B5, 2, 2)", "INDEX(A1:A10, 5)", "INDEX((A1:B3, D1:E3), 1, 2, 2)"],
   category: "Lookup & Reference",
 });
