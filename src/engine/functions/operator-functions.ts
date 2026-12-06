@@ -5,9 +5,8 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { renderOperand } from "../expressionText";
-import { errorCodeOf, spreadsheetError } from "../spreadsheet-errors";
-import { isFormulaError } from "../formulaError";
-import type { CellValue } from "../types";
+import { errorCodeOf } from "../spreadsheet-errors";
+import { valueOrError } from "./table-args";
 import { BINARY_OPERATOR_FUNCTIONS, UNARY_OPERATOR_FUNCTIONS, operatorExpression } from "./operator-functions-math";
 
 const CATEGORY = "Operator";
@@ -37,16 +36,6 @@ function operandOf(arg: string, context: FunctionContext): string {
   if (context.isBlankReference?.(arg) === true) return arg.trim();
   const value = valueOrError(arg, context);
   return errorCodeOf(value) ?? renderOperand(value);
-}
-
-/** An argument's value, a failure it raises (`1/0`) read as its error value, as other functions read one. */
-function valueOrError(arg: string, context: FunctionContext): CellValue {
-  try {
-    return context.evaluateFormula(arg);
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
 }
 
 const operatorHandler =

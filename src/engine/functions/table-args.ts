@@ -33,7 +33,7 @@ export const placedTableArg = (args: string[], context: FunctionContext, index: 
   tableArgReading(args, context, index, (arg) => valueOrError(arg, context));
 
 /** The value of `arg`, a calculation that fails (`1/0` throws where `NA()` answers) as its error value. */
-function valueOrError(arg: string, context: FunctionContext): CellValue {
+export function valueOrError(arg: string, context: FunctionContext): CellValue {
   try {
     return context.evaluateFormula(arg);
   } catch (failure) {
