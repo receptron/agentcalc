@@ -10,6 +10,7 @@ import { booleanArg, degreesOfFreedom, numberArg, numberArgs, numericHandler } f
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { rangeNumbers } from "./statistical";
+import { tDistDomain, tInvTwoTailedDomain } from "./distribution-domains";
 import { numericPairs } from "./analysis-math";
 import {
   normalCdf,
@@ -41,9 +42,8 @@ const tDist: FunctionHandler = (args, context) => {
   const [x = 0, rawDf = 0] = values;
   const cumulative = booleanArg(args, context, 2);
   if (typeof cumulative !== "boolean") return cumulative;
-  const df = degreesOfFreedom(rawDf);
-  if (df === null) return NUM_ERROR;
-  return cumulative ? studentCdf(x, df) : studentDensity(x, df);
+  const df = Math.trunc(rawDf);
+  return tDistDomain(values, cumulative) ?? (cumulative ? studentCdf(x, df) : studentDensity(x, df));
 };
 
 const tDistTwoTailed = ([x = 0, rawDf = 0]: number[]): Result => {
@@ -61,10 +61,12 @@ const tInv = ([p = 0, rawDf = 0]: number[]): Result => {
   return df === null || !isOpenProbability(p) ? NUM_ERROR : studentQuantile(p, df);
 };
 
-// Two-tailed: the t whose two tails together hold p; p = 1 leaves an upper tail of ½, at t = 0.
-const tInvTwoTailed = ([p = 0, rawDf = 0]: number[]): Result => {
-  const df = degreesOfFreedom(rawDf);
-  return df === null || p <= 0 || p > 1 ? NUM_ERROR : studentUpperQuantile(p / 2, df);
+// Two-tailed: the t whose two tails together hold p; p = 1 leaves an upper tail of ½, at t = 0, and
+// a p past 1 gives the negative t whose upper tail is p/2.
+const tInvTwoTailed = (values: number[]): Result => {
+  const [p = 0, rawDf = 0] = values;
+  const df = Math.trunc(rawDf);
+  return tInvTwoTailedDomain(values) ?? (p <= 1 ? studentUpperQuantile(p / 2, df) : -studentUpperQuantile(1 - p / 2, df));
 };
 
 // ---------------------------------------------------------------- t-test

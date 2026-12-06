@@ -110,12 +110,7 @@ const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/empty-scalar
 const RECORDED_CASES: RecordedCase[] =
   typeof parsed === "object" && parsed !== null && "cases" in parsed && Array.isArray(parsed.cases) ? parsed.cases.filter(isRecordedCase) : [];
 
-const ZERO_PROBABILITY = "BINOM.INV answers 0 for a probability of 0; Excel #NUM! (=BINOM.INV(10,0,0.8) is recorded #NUM!)";
-const NOT_YET: Record<string, string> = {
-  binominv_p_omit: ZERO_PROBABILITY,
-  binom_inv_probability_omitted_is_num: ZERO_PROBABILITY,
-  t_dist_all_omitted_is_div0: "T.DIST answers #NUM! for 0 degrees of freedom uncumulated; Excel #DIV/0! (=T.DIST(1,0,FALSE))",
-};
+const NOT_YET: Record<string, string> = {};
 
 const GRID_SIZE = 6;
 const FORMULA_ROW = GRID_SIZE - 1;
