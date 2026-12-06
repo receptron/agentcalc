@@ -1,8 +1,7 @@
 /**
  * Where an exact-match lookup finds a value, answered from an index of the cells rather than by
  * scanning them. It answers what the lookups' scan answers: two texts are equal as the lookup's text
- * rule finds them, and anything else is equal as JavaScript's loose `==` finds it, so `"10"`
- * matches 10 and `""` matches 0.
+ * rule finds them, and a number only equals the same number, never a text (`"10"` does not match 10).
  */
 import type { CellValue } from "./types";
 import { lookupTextKey, type LookupTextRule } from "./lookupTextKey";
@@ -31,9 +30,6 @@ function noteSpan(spans: Map<string | number, Span>, key: string | number, posit
   else spans.set(key, { first: position, last: position });
 }
 
-// A text loosely equals a number when it reads as that number (`" 10 "`, `"1e1"`, `""` as 0).
-const looseNumber = (text: string): number => Number(text);
-
 /** The nearest of the spans' ends: the earliest first cell from the start, the latest last cell from the end. */
 function nearest(spans: readonly (Span | undefined)[], direction: 1 | -1): number {
   const found = spans.filter((span): span is Span => span !== undefined);
@@ -50,36 +46,30 @@ function textSpans(cells: readonly (string | number)[], rule: LookupTextRule): M
   return spans;
 }
 
+/** Where each number sits. */
+function numberSpans(cells: readonly (string | number)[]): Map<string | number, Span> {
+  const spans = new Map<string | number, Span>();
+  cells.forEach((cell, position) => {
+    if (typeof cell === "number" && !Number.isNaN(cell)) noteSpan(spans, cell, position);
+  });
+  return spans;
+}
+
 /** The index of `cells`, each a text or a number. Texts are keyed for a rule when it is first asked. */
 export function exactMatchIndex(cells: readonly (string | number)[]): ExactMatchIndex {
   const textsByRule = new Map<LookupTextRule, Map<string | number, Span>>();
-  const numbers = new Map<string | number, Span>();
-  const numericTexts = new Map<string | number, Span>();
-  cells.forEach((cell, position) => {
-    if (typeof cell === "number") {
-      if (!Number.isNaN(cell)) noteSpan(numbers, cell, position);
-      return;
-    }
-    const asNumber = looseNumber(cell);
-    if (!Number.isNaN(asNumber)) noteSpan(numericTexts, asNumber, position);
-  });
+  const numbers = numberSpans(cells);
   const texts = (rule: LookupTextRule): Map<string | number, Span> => {
-    const known = textsByRule.get(rule);
-    if (known) return known;
-    const made = textSpans(cells, rule);
+    const made = textsByRule.get(rule) ?? textSpans(cells, rule);
     textsByRule.set(rule, made);
     return made;
   };
 
   const position = (lookupValue: CellValue, direction: 1 | -1, rule: LookupTextRule): number | undefined => {
     if (typeof lookupValue === "string") {
-      if (usesWildcards(lookupValue)) return undefined;
-      const asNumber = looseNumber(lookupValue);
-      return nearest([texts(rule).get(lookupTextKey(lookupValue, rule)), Number.isNaN(asNumber) ? undefined : numbers.get(asNumber)], direction);
+      return usesWildcards(lookupValue) ? undefined : nearest([texts(rule).get(lookupTextKey(lookupValue, rule))], direction);
     }
-    if (typeof lookupValue === "number") {
-      return Number.isNaN(lookupValue) ? -1 : nearest([numbers.get(lookupValue), numericTexts.get(lookupValue)], direction);
-    }
+    if (typeof lookupValue === "number") return Number.isNaN(lookupValue) ? -1 : nearest([numbers.get(lookupValue)], direction);
     return undefined;
   };
   return { position };

@@ -1,0 +1,37 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US/golden/lookup.golden.json (Mac Excel 365, recorded alike in ja-JP) and tests/oracle/external/ironcalc/golden/calc_tests__LOOKUP_AND_REFERENCE__MATCH__Sheet1.golden.json (Excel-saved values of IronCalc's test workbook). Every recorded case where an exact-match lookup meets a number and a text that reads as it, or MATCH is given an array of lookup values and a match type other than -1, 0 and 1. IronCalc's A33 and B37 hold the text 13, which a cell here keeps as text only when a formula answers it, so they are written as =\"13\".",
+  "cases": [
+    {
+      "id": "vlookup_blank_value_skips_text_zero_key",
+      "file": "lookup.golden.json",
+      "formula": "=VLOOKUP(D1,A1:B3,2,FALSE)",
+      "cell": "Z1",
+      "setup": { "A1": "=\"0\"", "A2": 7, "A3": "x", "B1": 20, "B2": 10, "B3": 30 },
+      "expect": "#N/A"
+    },
+    {
+      "id": "match_array_invalid_match_type_precedence",
+      "file": "lookup.golden.json",
+      "formula": "=MATCH(A1:A2,D1:D3,2)",
+      "cell": "Z1",
+      "setup": { "A1": 20, "A2": "=1/0", "D1": 10, "D2": 20, "D3": 30 },
+      "expect": [[2], ["#DIV/0!"]]
+    },
+    {
+      "id": "C33",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__MATCH__Sheet1.golden.json",
+      "formula": "=MATCH(B33,A33:A34,0)",
+      "cell": "C33",
+      "setup": { "A33": "=\"13\"", "A34": 1, "B33": 13 },
+      "expect": "#N/A"
+    },
+    {
+      "id": "C37",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__MATCH__Sheet1.golden.json",
+      "formula": "=MATCH(B37,A37:A38,0)",
+      "cell": "C37",
+      "setup": { "A37": 13, "A38": 1, "B37": "=\"13\"" },
+      "expect": "#N/A"
+    }
+  ]
+}
