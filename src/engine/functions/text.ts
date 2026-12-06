@@ -20,6 +20,7 @@ import type { CellValue } from "../types";
 import { textsOf } from "./text-characters";
 import { allRead } from "./table-args";
 import { MAX_TEXT_LENGTH } from "./text-characters-math";
+import { withinFormattedTextLength } from "../formattedTextLength";
 import { snappedWhole } from "../digitCount";
 import {
   caseMappedInsideBmp,
@@ -287,7 +288,7 @@ const textHandler: FunctionHandler = (args, context) => {
   if (refusesFormatCode(format)) return VALUE_ERROR;
   if (typeof value === "string") return textThroughFormat(value, format);
   if (typeof value !== "number") return toString(value);
-  return formatAsText(value, format) ?? toString(value);
+  return withinFormattedTextLength(formatAsText(value, format) ?? toString(value));
 };
 
 // Accounting's negative: the number in brackets, `(1,234.50)`, `($5)`, `$(5)` or `¥(5)`; a percent may follow them, `(5)%`.

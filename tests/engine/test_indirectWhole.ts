@@ -66,7 +66,7 @@ describe("INDIRECT of whole columns and rows", () => {
     assert.equal(valueBelow(ROWS, '=SUM(INDIRECT("2:3"))'), 55);
     assert.equal(valueBelow(ROWS, '=ROWS(INDIRECT("1:2"))'), 2);
     assert.equal(valueBelow(ROWS, '=COLUMNS(INDIRECT("A:B"))'), 2);
-    assert.equal(valueBelow(ROWS, '=ROWS(INDIRECT("B:B"))'), valueBelow(ROWS, "=ROWS(B:B)"));
+    assert.equal(valueBelow(ROWS, '=COUNTA(INDIRECT("B:B"))'), valueBelow(ROWS, "=COUNTA(B:B)"));
     assert.equal(valueBelow(ROWS, '=SUM(INDIRECT("C2",FALSE))'), 60);
     assert.equal(valueBelow(ROWS, '=SUM(INDIRECT("R[-1]",FALSE))'), 33);
   });

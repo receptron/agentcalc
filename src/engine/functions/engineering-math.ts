@@ -4,7 +4,7 @@
  * error function. Pure: values in, a value or an error out.
  */
 
-import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
 /** A radix the conversions write in, and how many bits its 10 characters hold. */
 export interface Radix {
@@ -32,12 +32,19 @@ export function readInRadix(text: string, radix: Radix): number | SpreadsheetErr
 /** Whether `value` fits `radix`'s signed range. */
 const fitsRadix = (value: number, radix: Radix): boolean => value >= -halfSpanOf(radix) && value < halfSpanOf(radix);
 
+/** The width `places` asks for, truncated; null when it is left out, #NUM! below 1 or above 10. */
+export function placesWidth(places: number | null): number | null | SpreadsheetError {
+  if (places === null) return null;
+  const width = Math.trunc(places);
+  return width < 1 || width > MOST_CHARACTERS ? NUM_ERROR : width;
+}
+
 /** `value` (a whole number) written in `radix`: a negative one in 10 characters of two's complement,
  *  whatever valid `places` says; otherwise its digits padded to `places`. #NUM! when the value does
  *  not fit, `places` (truncated) is below 1 or above 10, or a positive value needs more. */
 export function writeInRadix(value: number, radix: Radix, places: number | null): string | SpreadsheetError {
-  const width = places === null ? null : Math.trunc(places);
-  if (!fitsRadix(value, radix) || (width !== null && (width < 1 || width > MOST_CHARACTERS))) return NUM_ERROR;
+  const width = placesWidth(places);
+  if (!fitsRadix(value, radix) || isSpreadsheetErrorValue(width)) return NUM_ERROR;
   if (value < 0) return (value + spanOf(radix)).toString(radix.base).toUpperCase();
   const digits = value.toString(radix.base).toUpperCase();
   if (width === null) return digits;
