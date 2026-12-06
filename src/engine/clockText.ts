@@ -1,7 +1,7 @@
 /**
  * A clock time written at the end of text, as Excel's VALUE, DATEVALUE and TIMEVALUE read it, in
  * milliseconds. `h:mm`, `h:mm:ss` (the seconds may have a fraction), `h:` (an hour), `m:ss.f`
- * (minutes and seconds) or `h AM`; spaces may stand around a colon, and a `-` may follow a time
+ * (minutes and seconds) or `h AM`, after a space or nothing; spaces may stand around a colon, and a `-` may follow a time
  * without AM / PM. One field may pass its range (an hour past 23, a minute or second past 59, so
  * `25:00` is a day and an hour); two may not, and none may with AM / PM, where the hour runs 0–12.
  * An hour has up to four digits; a field of three or four digits must be at least 100. A fraction
@@ -21,8 +21,8 @@ const LEAST_LONG_FIELD = 100;
 const FRACTION_DIGITS = 4;
 const ROUNDING_STEP = 10;
 
-// first field, `:` second field (perhaps empty), `:` third field, `.fraction`, AM / PM, a trailing `-`.
-const CLOCK_AT_END = /(?:^|\s)(\d{1,4})(?:\s*:\s*(\d{0,2})(?:\s*:\s*(\d{1,2}))?(?:\.(\d+))?)?(?:\s+([ap])m?(?:\s*\.)?|(\s*-))?$/i;
+// a space before (a tab is no separator), first field, `:` second field (perhaps empty), `:` third field, `.fraction`, AM / PM, a trailing `-`.
+const CLOCK_AT_END = /(?:^| )(\d{1,4})(?:\s*:\s*(\d{0,2})(?:\s*:\s*(\d{1,2}))?(?:\.(\d+))?)?(?:\s+([ap])m?(?:\s*\.)?|(\s*-))?$/i;
 
 interface ClockFields {
   hour: string;

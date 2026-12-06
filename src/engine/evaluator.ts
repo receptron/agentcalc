@@ -10,6 +10,7 @@ import {
   errorElementsFor,
   handedArguments,
   isCallableName,
+  isFunctionValueName,
   liftedOperands,
   answersChosenArgument,
   answersTable,
@@ -43,13 +44,14 @@ import { divZeroError, unknownError, nameError, propagatedError, isFormulaError,
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
 import { arithmeticOutcome } from "./arithmeticOrder";
-import { isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { errorAnsweredAt } from "./errorOrder";
 import { failureAsValue } from "./argumentFailure";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
+import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
@@ -432,10 +434,21 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
  * @param context - Evaluation context with cell/range accessors
  * @returns Evaluated result (number or string)
  */
+const lambdaCallsInlined = (text: string): string => (/lambda/i.test(text) ? inlineLambdaCalls(text) : text);
+
+/** `text` with its LAMBDA calls inlined and its function values written as the rules in functionValues.ts read them. */
+function withFunctionValuesWritten(text: string): string {
+  const inlined = lambdaCallsInlined(text);
+  const called = calledValuesWritten(inlined, isFunctionValueName);
+  return functionValueUsesWritten(called === inlined ? called : lambdaCallsInlined(called), isFunctionValueName);
+}
+
 export function evaluateFormula(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetNamedOnceAtEnds(writtenFormula);
-  const inlined = /lambda/i.test(sheetOnce) ? inlineLambdaCalls(sheetOnce) : sheetOnce;
+  const inlined = withFunctionValuesWritten(sheetOnce);
+  // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
+  if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   const referenced = spreadUnionArguments(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), (call) =>
     chosenAnswer(call, (text) => formulaCaught(text, context)),

@@ -9,7 +9,9 @@ const LOGICAL = /^(?:true|false)$/i;
 /** The calls the engine writes for a bound name: a value held for it, and a LAMBDA parameter left out. */
 export const HELD_VALUE = "LET.VALUE";
 export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
-const ENGINE_NAMES = new Set([HELD_VALUE, OMITTED_ARGUMENT.replace("()", "")]);
+/** The call the engine writes for a call of a value that is no function. */
+export const CALLED_VALUE = "LAMBDA.CALLED";
+export const ENGINE_NAMES: ReadonlySet<string> = new Set([HELD_VALUE, OMITTED_ARGUMENT.replace("()", ""), CALLED_VALUE]);
 
 /** Whether `name` may be bound: letters, digits, `_` and `.`, starting with a letter or `_`, and not a cell
  *  reference in A1 or R1C1 notation, a logical value, or a call the engine writes. */

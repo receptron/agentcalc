@@ -115,6 +115,33 @@ const generators: ((random: () => number) => number)[] = [
   (random) => signed(random, 2 ** 53 + Math.floor((random() - 0.5) * NEAR_SAFE_INTEGER_SPREAD)),
 ];
 
+/** `magnitude` (finite, above 0) as `whole / 2^halvings` with `whole` an integer, by exact doublings. */
+function dyadic(magnitude: number): { whole: bigint; halvings: bigint } {
+  const doubled = { value: magnitude, halvings: 0n };
+  while (!Number.isInteger(doubled.value)) {
+    doubled.value *= 2;
+    doubled.halvings += 1n;
+  }
+  return { whole: BigInt(doubled.value), halvings: doubled.halvings };
+}
+
+/** Whether `number` lies exactly halfway between two 15-digit decimals: its 16-digit form ends in 5 and is exact. */
+function isExactTie(number: number): boolean {
+  const [mantissa = "0", exponent = "0"] = Math.abs(number).toExponential(SIGNIFICANT_DIGITS).split("e");
+  if (!mantissa.endsWith("5")) return false;
+  const sixteen = BigInt(mantissa.replace(".", ""));
+  const power = Number(exponent) - SIGNIFICANT_DIGITS;
+  const { whole, halvings } = dyadic(Math.abs(number));
+  return power >= 0 ? halvings === 0n && whole === sixteen * 10n ** BigInt(power) : whole * 10n ** BigInt(-power) === sixteen * 2n ** halvings;
+}
+
+/** `number` to 15 digits, an exact tie keeping the lower ones as Excel does (#778). */
+function fifteenDigitValue(number: number): number {
+  if (!isExactTie(number)) return Number(number.toPrecision(SIGNIFICANT_DIGITS));
+  const [mantissa = "0", exponent = "0"] = number.toExponential(SIGNIFICANT_DIGITS).split("e");
+  return Number(`${mantissa.slice(0, -1)}e${exponent}`);
+}
+
 const fifteenDigitExponent = (number: number): number => Number(number.toExponential(SIGNIFICANT_DIGITS - 1).split("e")[1]);
 
 /** The digits Excel keeps for `number`: 15, or 14 once its 15-digit exponent reaches 99 in size. */
@@ -122,7 +149,7 @@ const keptDigits = (number: number): number => (Math.abs(fifteenDigitExponent(nu
 
 /** The value Excel writes: `number` to 15 digits, and those 15 rounded half up to 14 past E±99. */
 function writtenValue(number: number): number {
-  if (keptDigits(number) === SIGNIFICANT_DIGITS) return Number(number.toPrecision(SIGNIFICANT_DIGITS));
+  if (keptDigits(number) === SIGNIFICANT_DIGITS) return fifteenDigitValue(number);
   const [mantissa = "0"] = Math.abs(number)
     .toExponential(SIGNIFICANT_DIGITS - 1)
     .split("e");
@@ -183,7 +210,7 @@ describe(`complex numbers' compact form keeps 15 digits, decimal from 1E-06 to b
       if (!Number.isFinite(number) || Math.abs(number) < SMALLEST_NORMAL) return;
       const text = compactNumberText(number);
       const context = `seed ${baseSeed}: ${number} as ${text}`;
-      assert.equal(Number(text), Number(number.toPrecision(SIGNIFICANT_DIGITS)), context);
+      assert.equal(Number(text), fifteenDigitValue(number), context);
       const exponent = fifteenDigitExponent(number);
       const scientific = exponent > LARGEST_COMPACT_EXPONENT || exponent < SMALLEST_COMPACT_EXPONENT;
       assert.equal(SCIENTIFIC.test(text), scientific, context);

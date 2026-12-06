@@ -8,6 +8,7 @@
 
 import { groupThousands } from "./digitGrouping";
 import { fixedText } from "./numberText";
+import { atFifteenDigits, fifteenDigitsOf } from "./fifteenDigits";
 
 type Placeholder = "0" | "#" | "?";
 type Part = "integer" | "decimal" | "exponent";
@@ -194,16 +195,19 @@ function shifted(value: number, power: number): number {
 }
 
 /** The exponent that leaves `step` integer digits (a multiple of `step` in engineering form),
- *  moved up when rounding the mantissa to `decimals` carries it to the next power. */
+ *  moved up when rounding the mantissa to `decimals` carries it to the next power. Taken from the
+ *  decimal digits, not log10, which is 15 for 999999999999999. */
 function exponentFor(value: number, step: number, decimals: number): number {
   if (value === 0) return 0;
-  const estimate = Math.floor(Math.floor(Math.log10(value)) / step) * step;
-  const exponent = shifted(value, -estimate) >= DECIMAL_BASE ** step ? estimate + step : estimate;
+  const exponent = Math.floor(fifteenDigitsOf(value).exponent / step) * step;
   const rounded = Number(fixedText(shifted(value, -exponent), decimals, true));
   return rounded >= DECIMAL_BASE ** step ? exponent + step : exponent;
 }
 
-function writeExponentForm(layout: NumberLayout, value: number): string | null {
+/** `layout` in exponent form for a non-negative `scaled`, read at its 15 digits first so the
+ *  mantissa is rounded from those and not from a shifted binary value. */
+function writeExponentForm(layout: NumberLayout, scaled: number): string | null {
+  const value = atFifteenDigits(scaled);
   const step = digitsOf(layout.pieces, "integer").length;
   const exponent = exponentFor(value, step, digitsOf(layout.pieces, "decimal").length);
   const marker = layout.pieces.find((piece) => piece.kind === "exponent");

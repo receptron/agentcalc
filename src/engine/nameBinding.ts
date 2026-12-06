@@ -162,11 +162,27 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
     );
     return { replacement: inlined ?? WRONG_ARGUMENT_COUNT, end };
   }
+  const calledText =
+    "text" in binding && sameName(name, binding.name) && !holdsCallableName(binding.text)
+      ? calledBoundText(
+          binding.text,
+          args.map((arg) => substituteName(arg, binding)),
+        )
+      : null;
+  if (calledText !== null) return { replacement: calledText, end };
   if (sameName(name, "LET") || sameName(name, "LAMBDA")) {
     return { replacement: `${text.slice(start, open + 1)}${nestedBindingArguments(name, args, binding).join(", ")})`, end };
   }
   return null;
 }
+
+const LAMBDA_WRITTEN = /(?<![A-Za-z0-9_.])LAMBDA\s*\(/i;
+
+/** What a call of a name bound to `text` (not a function's name) is written as: the bracketed text called, which the
+ *  evaluator reads (a reference called is #REF!, a value #VALUE!). Null leaves the call as written when both the text
+ *  and an argument hold a LAMBDA: a LAMBDA handed itself (`g(g, n+1)`) would be inlined without end. */
+const calledBoundText = (text: string, argumentTexts: string[]): string | null =>
+  LAMBDA_WRITTEN.test(text) && argumentTexts.some((arg) => LAMBDA_WRITTEN.test(arg)) ? null : `(${text})(${argumentTexts.join(", ")})`;
 
 /** A bare name, bracketed or not (`SUM`, `(SUM)`): what a name bound to a function's name is written as. */
 const BARE_NAME = /^(?:\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)|([A-Za-z_][A-Za-z0-9_.]*))$/;
@@ -177,14 +193,19 @@ export const bareName = (text: string): string | null => {
   return match?.[1] ?? match?.[2] ?? null;
 };
 
+/** Whether `text` is a name a call of the name bound to it calls instead (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`). */
+const holdsCallableName = (text: string): boolean => {
+  const called = bareName(text);
+  return called !== null && isValidName(called);
+};
+
 /** A use of `identifier` with `binding` written in: the bound text, the name a bound function's name is called
  *  by (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`), or the identifier as it was. */
 function writtenUse(identifier: string, isCall: boolean, after: string, binding: Binding): string {
   if (!sameName(identifier, binding.name) || after.startsWith("!")) return identifier;
   if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params.map(writtenParameter), binding.lambda.body].join(", ")})`;
   if (!isCall) return binding.text;
-  const called = bareName(binding.text);
-  return called !== null && isValidName(called) ? called : identifier;
+  return holdsCallableName(binding.text) ? (bareName(binding.text) ?? identifier) : identifier;
 }
 
 /** `text` with `binding` written in. */
