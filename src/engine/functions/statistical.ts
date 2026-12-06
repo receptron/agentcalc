@@ -8,7 +8,7 @@ import {
   blankAwareRangeReader,
   requiredArg,
   toNumber,
-  criteriaArg,
+  criteriaMatchArg,
   answersTable,
   rawRangeReader,
   type FunctionContext,
@@ -25,6 +25,7 @@ import { chosenOf } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { wholeNumbersOrError } from "./wholeNumberReading";
+import { readCriteriaRange, rowsMatching } from "./criteriaRows";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -205,9 +206,9 @@ const countaHandler: FunctionHandler = (args, context) =>
   }, 0);
 
 const countifHandler: FunctionHandler = (args, context) => {
-  const values = blankAwareRangeReader(context)(requiredArg(context, args, 0));
-  const matches = criteriaArg(context, args, 1);
-  return typeof matches === "function" ? values.filter(matches).length : matches;
+  const range = readCriteriaRange(context, requiredArg(context, args, 0));
+  const criteria = criteriaMatchArg(context, args, 1);
+  return isSpreadsheetErrorValue(criteria) ? criteria : rowsMatching(range, criteria).length;
 };
 
 /** The criteria range, the matcher and the value range SUMIF and AVERAGEIF both
@@ -216,13 +217,12 @@ const countifHandler: FunctionHandler = (args, context) => {
  *  blank would pull a later row's number into an earlier match (#2358). */
 const readConditionalRanges = (args: string[], context: FunctionContext) => {
   const criteriaRef = requiredArg(context, args, 0);
-  const readRaw = blankAwareRangeReader(context);
   // A value range of another size is read from its top-left cell over the criteria range's size.
   const valueRef = args.length === 3 ? alignedValueRange(requiredArg(context, args, 2), criteriaRef) : criteriaRef;
   return {
-    criteriaRange: readRaw(criteriaRef),
-    valueRange: readRaw(valueRef),
-    matches: criteriaArg(context, args, 1),
+    criteriaRange: readCriteriaRange(context, criteriaRef),
+    valueRange: readCriteriaRange(context, valueRef).values,
+    criteria: criteriaMatchArg(context, args, 1),
   };
 };
 
@@ -233,40 +233,40 @@ interface MatchedTotals {
   error?: SpreadsheetError;
 }
 
-/** Sum the values whose row in `criteriaRange` matches, and count the matched values that are
- *  numbers. The two ranges stay row-aligned, so a matched row with no number adds 0 to the sum
- *  and nothing to the count: SUMIF and AVERAGEIF skip a blank or text value, numeric text included, as Excel does. An error in an
- *  unmatched row, or in the criteria range, is not read. */
-const aggregateMatchedRows = (criteriaRange: CellValue[], valueRange: CellValue[], matches: (value: CellValue) => boolean): MatchedTotals => {
+/** Sum the values in the matched rows, and count the matched values that are numbers. The two
+ *  ranges stay row-aligned, so a matched row with no number adds 0 to the sum and nothing to the
+ *  count: SUMIF and AVERAGEIF skip a blank or text value, numeric text included, as Excel does. An
+ *  error in an unmatched row, or in the criteria range, is not read. */
+const aggregateMatchedRows = (matchedRows: readonly number[], valueRange: readonly CellValue[]): MatchedTotals => {
   const none: MatchedTotals = { sum: 0, count: 0 };
-  return criteriaRange.reduce((totals, criteriaValue, index) => {
-    if (!matches(criteriaValue)) return totals;
-    const value = valueRange[index] ?? "";
+  return matchedRows.reduce((totals, row) => {
+    const value = valueRange[row] ?? "";
     if (isSpreadsheetErrorValue(value)) return { ...totals, error: totals.error ?? value };
     return isRangeNumber(value) ? { ...totals, sum: totals.sum + toNumber(value), count: totals.count + 1 } : totals;
   }, none);
 };
 
 const sumifHandler: FunctionHandler = (args, context) => {
-  const { criteriaRange, valueRange, matches } = readConditionalRanges(args, context);
-  if (typeof matches !== "function") return matches;
-  const { sum, error } = aggregateMatchedRows(criteriaRange, valueRange, matches);
+  const { criteriaRange, valueRange, criteria } = readConditionalRanges(args, context);
+  if (isSpreadsheetErrorValue(criteria)) return criteria;
+  const { sum, error } = aggregateMatchedRows(rowsMatching(criteriaRange, criteria), valueRange);
   return error ?? sum;
 };
 
 /** The numbers of the matched rows, in row order: what AVERAGEIF adds up. */
-const matchedAddends = (criteriaRange: CellValue[], valueRange: CellValue[], matches: (value: CellValue) => boolean): number[] =>
-  criteriaRange.flatMap((criteriaValue, index) => (matches(criteriaValue) ? rangeNumbers([valueRange[index] ?? ""]) : []));
+const matchedAddends = (matchedRows: readonly number[], valueRange: readonly CellValue[]): number[] =>
+  matchedRows.flatMap((row) => rangeNumbers([valueRange[row] ?? ""]));
 
 const averageifHandler: FunctionHandler = (args, context) => {
-  const { criteriaRange, valueRange, matches } = readConditionalRanges(args, context);
-  if (typeof matches !== "function") return matches;
-  const { count, error } = aggregateMatchedRows(criteriaRange, valueRange, matches);
+  const { criteriaRange, valueRange, criteria } = readConditionalRanges(args, context);
+  if (isSpreadsheetErrorValue(criteria)) return criteria;
+  const matchedRows = rowsMatching(criteriaRange, criteria);
+  const { count, error } = aggregateMatchedRows(matchedRows, valueRange);
   if (error) return error;
   // Excel returns #DIV/0! when no cell matches (the average of nothing is
   // undefined), rather than a silent 0.
   if (count === 0) return DIV_ZERO_ERROR;
-  return overflowSafe(sampleMean, 1)(matchedAddends(criteriaRange, valueRange, matches));
+  return overflowSafe(sampleMean, 1)(matchedAddends(matchedRows, valueRange));
 };
 
 // Register all statistical functions

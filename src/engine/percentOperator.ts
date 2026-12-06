@@ -2,7 +2,7 @@
  * Excel's postfix `%` (`=A1*10%`) → a division by 100 the evaluator can run.
  *
  * Each `%` outside a string literal divides the operand right before it: a number, a reference,
- * a name, a bracketed group or a call. The division is bracketed, because `%` binds tighter than
+ * a name, a string literal, a bracketed group or a call. The division is bracketed, because `%` binds tighter than
  * every other operator (`=2^50%` is 2^0.5, `=-50%` is -0.5).
  */
 
@@ -64,6 +64,8 @@ export function percentOperandStart(text: string): number {
   // An error value is one operand, though its `#`, `/` and `!` are no name characters: `=#N/A%`.
   const error = errorStartBefore(plain.slice(0, end));
   if (error !== -1) return error;
+  // A string literal is one operand too: `="7"%` is 0.07.
+  if (last === '"') return plain.lastIndexOf('"', end - 2);
   if (last === ")") {
     const open = openingBracketOf(plain, end - 1);
     return open === -1 ? -1 : startOfNameBefore(plain, open);

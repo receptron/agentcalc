@@ -12,6 +12,7 @@ import { dayFirst, holdsNumber, parseNumericString, toScalarNumber } from "./num
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import type { ExactMatchIndex } from "./exactMatchIndex";
+import type { CriteriaIndex, EqualityCriteria } from "./criteriaIndex";
 import type { ReadArea } from "./spillProbe";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
@@ -27,10 +28,12 @@ export type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
 export type RawRangeGetter = (range: string) => CellValue[];
 
-/** A range of stored values only: its cells in reading order, and their exact-match index. */
+/** A range of stored values only: its cells in reading order, their exact-match index, and their
+ *  index for equality criteria. */
 export interface ValueOnlyRange {
   values: readonly CellValue[];
   index: () => ExactMatchIndex;
+  criteria: () => CriteriaIndex;
 }
 
 export interface FunctionContext {
@@ -751,6 +754,9 @@ function textMatcher(pattern: string): (text: string) => boolean {
   return (text) => regex.test(text);
 }
 
+/** A criteria's leading comparison operator and what it compares against. */
+const CRITERIA_OPERATOR = /^([><=!]+)(.+)$/;
+
 /**
  * Helper to parse criteria for conditional functions like COUNTIF, SUMIF
  * Returns a comparison function that tests if a value matches the criteria
@@ -762,9 +768,7 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false): (value:
   if (criteria === "=") return (v) => String(v) === "";
   if (criteria === "<>") return (v) => String(v) !== "";
 
-  // Check for comparison operators
-  // eslint-disable -- sonarjs/slow-regex
-  const [, op, value] = criteria.match(/^([><=!]+)(.+)$/) ?? [];
+  const [, op, value] = criteria.match(CRITERIA_OPERATOR) ?? [];
   if (op !== undefined && value !== undefined) {
     // The number after an operator may stand apart from it (`">= 5"`).
     const numValue = criteriaNumber(value.trim(), preferDDMMYYYY);
@@ -835,15 +839,37 @@ function matchesTextOrNumber(criteria: string, preferDDMMYYYY: boolean): (value:
   return (value) => (typeof value !== "number" && matchesText(String(value))) || (hasNumber && holdsNumber(value) && toNumber(value) === numCriteria);
 }
 
+/** The text and number an equality criteria (`"apple"`, `"5"`, `"=5"`) compares, as parseCriteria
+ *  reads it; null for any other criteria. */
+export function equalityCriteria(criteria: string, preferDDMMYYYY = false): EqualityCriteria | null {
+  if (criteria === "=" || criteria === "<>") return null;
+  const [, op, value] = criteria.match(CRITERIA_OPERATOR) ?? [];
+  if (op === undefined || value === undefined) return { text: criteria, number: criteriaNumber(criteria, preferDDMMYYYY) };
+  return op === "=" || op === "==" ? { text: value, number: criteriaNumber(value, preferDDMMYYYY) } : null;
+}
+
+/** A criteria argument's matcher, and the equality it tests where it is one (null otherwise). */
+export interface CriteriaMatch {
+  matches: (value: CellValue) => boolean;
+  equality: EqualityCriteria | null;
+}
+
+/** The matcher and equality for the criteria argument at `index`, or the error it evaluated to. */
+export function criteriaMatchArg(context: FunctionContext, args: string[], index: number): CriteriaMatch | SpreadsheetError {
+  const criteria = context.evaluateFormula(requiredArg(context, args, index));
+  if (isSpreadsheetErrorValue(criteria)) return criteria;
+  // A logical criteria matches logical cells only, not the text "TRUE".
+  if (typeof criteria === "boolean") return { matches: (value) => value === criteria, equality: null };
+  const text = String(criteria);
+  return { matches: parseCriteria(text, context.preferDDMMYYYY), equality: equalityCriteria(text, context.preferDDMMYYYY) };
+}
+
 /** The matcher for the criteria argument at `index`, or the error it evaluated to.
  *
  *  A criteria is an expression like any other argument: `">=2"`, `C1`, `">="&C1`. Reading its
  *  source text instead matched `C1` against the letters "C1", so a criteria held in a cell or
  *  built with `&` matched nothing and the function answered a silent 0. */
 export function criteriaArg(context: FunctionContext, args: string[], index: number): ((value: CellValue) => boolean) | SpreadsheetError {
-  const criteria = context.evaluateFormula(requiredArg(context, args, index));
-  if (isSpreadsheetErrorValue(criteria)) return criteria;
-  // A logical criteria matches logical cells only, not the text "TRUE".
-  if (typeof criteria === "boolean") return (value) => value === criteria;
-  return parseCriteria(String(criteria), context.preferDDMMYYYY);
+  const criteria = criteriaMatchArg(context, args, index);
+  return isSpreadsheetErrorValue(criteria) ? criteria : criteria.matches;
 }
