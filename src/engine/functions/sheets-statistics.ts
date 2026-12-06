@@ -3,8 +3,18 @@
  * sheets-statistics-math.ts; MARGINOFERROR is Google's own definition over CONFIDENCE.T.
  */
 
-import { answersTable, flagArgument, functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSoleRangeReference } from "../spillCandidate";
+import {
+  answersTable,
+  blankAwareRangeReader,
+  flagArgument,
+  functionRegistry,
+  numberArgument,
+  requiredArg,
+  type FunctionContext,
+  type FunctionHandler,
+} from "../registry";
+import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
+import { rowsOfRange } from "../cellArray";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
@@ -31,11 +41,21 @@ const isBetweenHandler: FunctionHandler = (args, context) => {
   return isBetween(value ?? 0, { lower: lower ?? 0, upper: upper ?? 0, lowerInclusive, upperInclusive });
 };
 
-/** One AVERAGE.WEIGHTED argument as a table: a range's or an array's cells, or one value written
+/** A reference's cells with a blank read as "", so its pair is left out rather than counted as 0;
+ *  null for an argument that is not a reference. */
+function referenceCells(arg: string, context: FunctionContext): CellArray | null {
+  if (isSoleRangeReference(arg)) return rowsOfRange(arg, blankAwareRangeReader(context));
+  if (!isSoleReference(arg)) return null;
+  return [[context.isBlankReference?.(arg) === true ? "" : context.evaluateFormula(arg)]];
+}
+
+/** One AVERAGE.WEIGHTED argument as a table: a reference's or an array's cells, or one value written
  *  directly, read as a number (`"5"` is 5, other text #VALUE!). */
 function weightedTable(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
   const arg = requiredArg(context, args, index);
-  if (answersTable(arg) || isSoleRangeReference(arg)) return tableArg(args, context, index);
+  const cells = referenceCells(arg, context);
+  if (cells !== null) return cells;
+  if (answersTable(arg)) return tableArg(args, context, index);
   const number = toScalarNumber(context.evaluateFormula(arg), dayFirst(context));
   return isSpreadsheetErrorValue(number) ? number : [[number]];
 }

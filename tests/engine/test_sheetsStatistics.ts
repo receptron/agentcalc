@@ -135,6 +135,33 @@ describe("AVERAGE.WEIGHTED", () => {
     assert.equal(formulaValue("=AVERAGE.WEIGHTED(1, 2, 3)"), "#ERROR!");
   });
 
+  it("reads a reference, one cell or more, leaving out a pair whose cell is text, logical or blank", () => {
+    const rows = [["x", 1, true, "", 2]];
+    assert.equal(valueBelow(rows, "=AVERAGE.WEIGHTED(A1, B1)"), "#DIV/0!");
+    assert.equal(valueBelow(rows, "=AVERAGE.WEIGHTED(B1, C1)"), "#DIV/0!");
+    assert.equal(valueBelow(rows, "=AVERAGE.WEIGHTED(D1, B1, E1, B1)"), 2);
+    assert.equal(
+      valueBelow(
+        [
+          ["", 1],
+          [2, 1],
+        ],
+        "=AVERAGE.WEIGHTED(A1:A2, B1:B2)",
+      ),
+      2,
+    );
+    assert.equal(
+      valueBelow(
+        [
+          [1, ""],
+          [2, 1],
+        ],
+        "=AVERAGE.WEIGHTED(A1:A2, B1:B2)",
+      ),
+      2,
+    );
+  });
+
   it("is SUMPRODUCT over the weights' total, for generated numbers", () => {
     const seed = Number(process.env.AVERAGE_WEIGHTED_SEED ?? Date.now() % 1_000_000);
     const random = seededRandom(seed);
