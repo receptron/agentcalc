@@ -8,6 +8,7 @@
  */
 
 import { formatNumber } from "./formatter";
+import { dateFormat, impliedFormatOf } from "./impliedFormat";
 import { isRecord } from "./guards";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, SpreadsheetCell, StoredCellValue } from "./types";
@@ -25,15 +26,31 @@ const isSpreadsheetCell = (value: unknown): value is SpreadsheetCell => isRecord
 export const isLikelyDateSerial = (value: CellValue): boolean =>
   typeof value === "number" && Number.isInteger(value) && value >= DATE_SERIAL_MIN && value <= DATE_SERIAL_MAX;
 
+/** A cell as written: its number format ("" for none) and its formula (null for a value). */
+export interface WrittenCell {
+  format: string;
+  formula: string | null;
+}
+
 /**
- * Resolve the display value of one cell from its original definition and its
- * calculated value.
- *
- * - A formula error renders as its code, so the cell still reads `#NUM!`.
- * - Explicit format code wins (currency, percentage, date, ...).
- * - A formula whose number is a date by origin (`showsDate`, see dateDisplay.ts) and lands in
- *   the date-serial window auto-formats as a date.
- * - Everything else (text, plain numbers, empty) passes through unchanged.
+ * The format a cell's number shows in, or null to show it as it is:
+ * - an explicit format code wins (currency, percentage, date, ...);
+ * - then the format a formula's leading call carries (see impliedFormat.ts);
+ * - then a date, for a formula whose number is a date by origin (`showsDate`, see dateDisplay.ts)
+ *   and lands in the date-serial window.
+ */
+export function displayFormatOf(cell: WrittenCell, value: number, showsDate: boolean, preferDDMMYYYY: boolean): string | null {
+  if (cell.format !== "") return cell.format;
+  if (cell.formula === null) return null;
+  const implied = impliedFormatOf(cell.formula.replace(/^=/, ""), preferDDMMYYYY);
+  if (implied !== null) return implied;
+  return showsDate && isLikelyDateSerial(value) ? dateFormat(preferDDMMYYYY) : null;
+}
+
+/**
+ * Resolve the display value of one cell from its original definition and its calculated value.
+ * A formula error renders as its code, so the cell still reads `#NUM!`; a number shows in its
+ * `displayFormatOf`; everything else (text, empty) passes through unchanged.
  *
  * The result is always a STORED value: this is the boundary where a computed
  * error becomes the text a cell shows and a workbook serializes.
@@ -45,16 +62,8 @@ export const formatCellForDisplay = (originalCell: unknown, calculatedValue: Cel
   if (!isSpreadsheetCell(originalCell) || typeof calculatedValue !== "number") {
     return calculatedValue;
   }
-
-  const explicitFormat = typeof originalCell.f === "string" ? originalCell.f : "";
-  if (explicitFormat) {
-    return formatNumber(calculatedValue, explicitFormat);
-  }
-
-  const isFormula = typeof originalCell.v === "string" && originalCell.v.startsWith("=");
-  if (isFormula && showsDate && isLikelyDateSerial(calculatedValue)) {
-    return formatNumber(calculatedValue, preferDDMMYYYY ? "DD/MM/YYYY" : "MM/DD/YYYY");
-  }
-
-  return calculatedValue;
+  const format = typeof originalCell.f === "string" ? originalCell.f : "";
+  const formula = typeof originalCell.v === "string" && originalCell.v.startsWith("=") ? originalCell.v : null;
+  const shownFormat = displayFormatOf({ format, formula }, calculatedValue, showsDate, preferDDMMYYYY);
+  return shownFormat === null ? calculatedValue : formatNumber(calculatedValue, shownFormat);
 };

@@ -65,6 +65,7 @@ import "./reshape";
 import "./subtotal";
 import "./aggregate";
 import "./information";
+import "./conversion";
 // After every function it renames.
 import "./gamma-range";
 import "./engineering";

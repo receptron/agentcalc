@@ -12,6 +12,8 @@ import { withUppercaseReferences } from "./referenceCase";
 
 // The functions whose answer is a date serial. NOW is left out: it carries a time of day.
 const DATE_FUNCTIONS: ReadonlySet<string> = new Set(["DATE", "TODAY", "EDATE", "EOMONTH", "WORKDAY", "WORKDAY.INTL"]);
+// Google Sheets' TO_PURE_NUMBER answers a number "with all formatting removed": never a date, whatever it reads.
+const PLAIN_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(["TO_PURE_NUMBER"]);
 
 // A call at the start of the formula, past any opening brackets, signs and spaces.
 const LEADING_CALL = new RegExp(`^[\\s(+-]*(${FUNCTION_NAME_SOURCE})\\s*\\(`, "i");
@@ -31,6 +33,12 @@ export type DateSource = (ref: string, sheet: string) => DateCell | null;
 export function leadingCall(body: string): string | null {
   const name = LEADING_CALL.exec(body)?.[1];
   return name === undefined ? null : name.toUpperCase();
+}
+
+/** Whether a formula body (without its `=`) starts with a function whose answer is a date serial. */
+export function startsWithDateFunction(body: string): boolean {
+  const called = leadingCall(body);
+  return called !== null && DATE_FUNCTIONS.has(called);
 }
 
 /** Decides whether a formula (with its leading `=`), written on a sheet, shows a date. */
@@ -66,8 +74,9 @@ export function dateDecision(source: DateSource): DateDecision {
   };
   const decide: DateDecision = (formula, sheet) => {
     const body = withUppercaseReferences(formula.replace(/^=/, ""));
+    if (startsWithDateFunction(body)) return true;
     const called = leadingCall(body);
-    if (called !== null && DATE_FUNCTIONS.has(called)) return true;
+    if (called !== null && PLAIN_NUMBER_FUNCTIONS.has(called)) return false;
     const referenced = firstReferenced(body, sheet, source);
     return referenced !== null && cellShowsDate(referenced.cell, referenced.key);
   };

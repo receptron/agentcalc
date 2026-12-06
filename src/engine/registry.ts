@@ -66,6 +66,8 @@ export interface FunctionContext {
   cellFormula?: ((ref: string) => string | null) | undefined;
   /** The number format a referenced cell is written with, or null for none (CELL). */
   cellFormat?: ((ref: string) => string | null) | undefined;
+  /** The format a number shows in at a referenced cell, as the display pass decides it, or null for none (TO_TEXT). */
+  shownFormatAt?: ((ref: string, value: number) => string | null) | undefined;
   /** The workbook's sheets, in order (SHEET, SHEETS). */
   sheetNames?: readonly string[] | undefined;
   /** The area the formula at a one-cell reference answered into, calculated first: its own cell, or the
@@ -298,6 +300,13 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "TRUNC",
   "MOD",
   "SQRT",
+  // Google Sheets' conversion functions, which take one value in each argument.
+  "TO_DATE",
+  "TO_DOLLARS",
+  "TO_PERCENT",
+  "TO_PURE_NUMBER",
+  "TO_TEXT",
+  "EPOCHTODATE",
   "POWER",
   "EXP",
   "LN",

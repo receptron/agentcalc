@@ -444,6 +444,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           currentSheet: context.currentSheet,
           cellFormula: context.cellFormula,
           cellFormat: context.cellFormat,
+          shownFormatAt: context.shownFormatAt,
           sheetNames: context.sheetNames,
           spillAreaOf: context.spillAreaOf,
           drawSparkline: context.drawSparkline,
