@@ -1,0 +1,2766 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every case of collation.golden.json and collation_functions.golden.json",
+  "cases": [
+    {
+      "id": "col_latin_a_b",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"<\"b\",\"LT\",IF(\"a\"=\"b\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_latin_case",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"<\"A\",\"LT\",IF(\"a\"=\"A\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_latin_case_vs_next",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"A\"<\"b\",\"LT\",IF(\"A\"=\"b\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_digit_2_10",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"2\"<\"10\",\"LT\",IF(\"2\"=\"10\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_digit_vs_latin",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"9\"<\"a\",\"LT\",IF(\"9\"=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_accent_a_acute",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"<\"á\",\"LT\",IF(\"a\"=\"á\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_accent_acute_vs_b",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"á\"<\"b\",\"LT\",IF(\"á\"=\"b\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_accent_diaeresis_vs_b",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ä\"<\"b\",\"LT\",IF(\"ä\"=\"b\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_accent_nz_enye",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ñ\"<\"nz\",\"LT\",IF(\"ñ\"=\"nz\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_accent_fr_cote",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"coté\"<\"côte\",\"LT\",IF(\"coté\"=\"côte\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_accent_de_umlaut_exp",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ä\"<\"ae\",\"LT\",IF(\"ä\"=\"ae\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_accent_de_umlaut_ctx",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"äz\"<\"aea\",\"LT\",IF(\"äz\"=\"aea\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_greek_alpha_beta",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"α\"<\"β\",\"LT\",IF(\"α\"=\"β\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_greek_final_sigma",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ς\"<\"σ\",\"LT\",IF(\"ς\"=\"σ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_greek_vs_latin",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"α\"<\"a\",\"LT\",IF(\"α\"=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_cyrillic_a_b",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"а\"<\"б\",\"LT\",IF(\"а\"=\"б\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_cyrillic_vs_latin",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"а\"<\"a\",\"LT\",IF(\"а\"=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_cyrillic_yo",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"е\"<\"ё\",\"LT\",IF(\"е\"=\"ё\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_cyrillic_yo_case",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ё\"<\"Ё\",\"LT\",IF(\"ё\"=\"Ё\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_thai_ko_kho",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ก\"<\"ข\",\"LT\",IF(\"ก\"=\"ข\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_thai_vs_latin",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ก\"<\"a\",\"LT\",IF(\"ก\"=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_hangul_ga_na",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"가\"<\"나\",\"LT\",IF(\"가\"=\"나\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_hangul_jamo_vs_syllable",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ㄱ\"<\"가\",\"LT\",IF(\"ㄱ\"=\"가\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_hangul_vs_latin",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"가\"<\"a\",\"LT\",IF(\"가\"=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_kana_hira_kata",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"あ\"<\"ア\",\"LT\",IF(\"あ\"=\"ア\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_kana_hira_order",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"あ\"<\"い\",\"LT\",IF(\"あ\"=\"い\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_kana_voiced",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"か\"<\"が\",\"LT\",IF(\"か\"=\"が\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_kana_voiced_vs_next",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"が\"<\"き\",\"LT\",IF(\"が\"=\"き\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_kana_halfwidth_kata",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ｶ\"<\"カ\",\"LT\",IF(\"ｶ\"=\"カ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_kana_small",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ぁ\"<\"あ\",\"LT\",IF(\"ぁ\"=\"あ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_kana_vs_greek",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"あ\"<\"α\",\"LT\",IF(\"あ\"=\"α\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_kana_vs_kanji",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"あ\"<\"亜\",\"LT\",IF(\"あ\"=\"亜\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_kanji_a_ichi",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"亜\"<\"一\",\"LT\",IF(\"亜\"=\"一\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_kanji_chinese_order",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"阿\"<\"愛\",\"LT\",IF(\"阿\"=\"愛\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_kanji_vs_latin",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"中\"<\"a\",\"LT\",IF(\"中\"=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_fullwidth_latin_upper",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"Ａ\"<\"A\",\"LT\",IF(\"Ａ\"=\"A\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_fullwidth_latin_lower",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ａ\"<\"A\",\"LT\",IF(\"ａ\"=\"A\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_fullwidth_digit",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"１\"<\"1\",\"LT\",IF(\"１\"=\"1\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_fullwidth_space",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"　\"<\" \",\"LT\",IF(\"　\"=\" \",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_symbol_bang_hash",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"!\"<\"#\",\"LT\",IF(\"!\"=\"#\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_symbol_vs_digit",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"!\"<\"0\",\"LT\",IF(\"!\"=\"0\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_symbol_space_vs_a",
+      "file": "collation.golden.json",
+      "formula": "=IF(\" \"<\"a\",\"LT\",IF(\" \"=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_symbol_euro_pound",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"€\"<\"£\",\"LT\",IF(\"€\"=\"£\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_symbol_star_arrow",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"★\"<\"→\",\"LT\",IF(\"★\"=\"→\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_symbol_trademark",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"™\"<\"T\",\"LT\",IF(\"™\"=\"T\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_digit_circled",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"①\"<\"1\",\"LT\",IF(\"①\"=\"1\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_digit_superscript",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"²\"<\"2\",\"LT\",IF(\"²\"=\"2\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_digit_roman",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"Ⅰ\"<\"i\",\"LT\",IF(\"Ⅰ\"=\"i\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_digit_half",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"½\"<\"1\",\"LT\",IF(\"½\"=\"1\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r1_sharp_s",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ß\"<\"ss\",\"LT\",IF(\"ß\"=\"ss\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r1_ij_lig",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ĳ\"<\"ij\",\"LT\",IF(\"ĳ\"=\"ij\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r1_ae_lig",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"æ\"<\"ae\",\"LT\",IF(\"æ\"=\"ae\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r1_oe_lig",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"œ\"<\"oe\",\"LT\",IF(\"œ\"=\"oe\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r1_strasse_ss",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"straße\"<\"strasse\",\"LT\",IF(\"straße\"=\"strasse\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r1_strasse_sz",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"straße\"<\"strasze\",\"LT\",IF(\"straße\"=\"strasze\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r2_halfwidth_voiced",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ｶﾞ\"<\"ガ\",\"LT\",IF(\"ｶﾞ\"=\"ガ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r2_halfwidth_voiced_vs_base",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ｶﾞ\"<\"ｶ\",\"LT\",IF(\"ｶﾞ\"=\"ｶ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r2_halfwidth_semivoiced",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ﾊﾟ\"<\"パ\",\"LT\",IF(\"ﾊﾟ\"=\"パ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r2_halfwidth_voiced_composed",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ｶ\"&UNICHAR(65438)<\"ガ\",\"LT\",IF(\"ｶ\"&UNICHAR(65438)=\"ガ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r3_choon_hira",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"かー\"<\"かあ\",\"LT\",IF(\"かー\"=\"かあ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r3_choon_kata",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"カー\"<\"カア\",\"LT\",IF(\"カー\"=\"カア\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r3_choon_after_n",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"んー\"<\"ん\",\"LT\",IF(\"んー\"=\"ん\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r3_choon_after_latin",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"aー\"<\"a\",\"LT\",IF(\"aー\"=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r3_choon_after_kanji",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"中ー\"<\"中\",\"LT\",IF(\"中ー\"=\"中\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r3_iter_hira",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"かゝ\"<\"かか\",\"LT\",IF(\"かゝ\"=\"かか\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r3_iter_voiced_base",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"がゝ\"<\"がか\",\"LT\",IF(\"がゝ\"=\"がか\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r3_iter_voiced_mark",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"かゞ\"<\"かが\",\"LT\",IF(\"かゞ\"=\"かが\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r3_iter_kata_after_hira",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"かヽ\"<\"かか\",\"LT\",IF(\"かヽ\"=\"かか\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r3_iter_kata",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"カヽ\"<\"カカ\",\"LT\",IF(\"カヽ\"=\"カカ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r4_thai_prefix_vowel",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"เก\"<\"กา\",\"LT\",IF(\"เก\"=\"กา\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r4_thai_prefix_vs_base",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"เก\"<\"ก\",\"LT\",IF(\"เก\"=\"ก\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r4_thai_prefix_non_consonant",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"เ\"&\"1\"<\"เ\"&\"a\",\"LT\",IF(\"เ\"&\"1\"=\"เ\"&\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r4_thai_prefix_alone",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"เ\"<\"ก\",\"LT\",IF(\"เ\"=\"ก\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r5_control_mid",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(1)&\"b\"<\"ab\",\"LT\",IF(\"a\"&UNICHAR(1)&\"b\"=\"ab\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r5_zwsp_mid",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(8203)&\"b\"<\"ab\",\"LT\",IF(\"a\"&UNICHAR(8203)&\"b\"=\"ab\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r5_softhyphen_mid",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(173)&\"b\"<\"ab\",\"LT\",IF(\"a\"&UNICHAR(173)&\"b\"=\"ab\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r5_ideographic_space_mid",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a　b\"<\"ab\",\"LT\",IF(\"a　b\"=\"ab\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r5_space_mid",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a b\"<\"ab\",\"LT\",IF(\"a b\"=\"ab\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r6_hangul_decomp",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"각\"<\"가\"&UNICHAR(4520),\"LT\",IF(\"각\"=\"가\"&UNICHAR(4520),\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_r6_hangul_syl_vs_two",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"간\"<\"가나\",\"LT\",IF(\"간\"=\"가나\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r6_hangul_z_vs_gaag",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"가z\"<\"갂a\",\"LT\",IF(\"가z\"=\"갂a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r6_hangul_vs_compat_jamo",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"각\"<\"가ㄱ\",\"LT\",IF(\"각\"=\"가ㄱ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r6_hangul_syl_jamo_tail",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"각ㄱ\"<\"갂\",\"LT\",IF(\"각ㄱ\"=\"갂\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_r7_ko_hanja_reading",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"家\"<\"가\",\"LT\",IF(\"家\"=\"가\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r7_ko_hanja_z",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"家z\"<\"가a\",\"LT\",IF(\"家z\"=\"가a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_r7_ko_hanja_gag",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"刻z\"<\"각a\",\"LT\",IF(\"刻z\"=\"각a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_d9_tail_control",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(1)<\"a\",\"LT\",IF(\"a\"&UNICHAR(1)=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_d9_tail_zwsp",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(8203)<\"a\",\"LT\",IF(\"a\"&UNICHAR(8203)=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_d9_tail_vs_next",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(1)<\"b\",\"LT\",IF(\"a\"&UNICHAR(1)=\"b\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_d9_tail_longer",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(1)<\"ab\",\"LT\",IF(\"a\"&UNICHAR(1)=\"ab\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_d9_tail_two_kinds",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(1)<\"a\"&UNICHAR(173),\"LT\",IF(\"a\"&UNICHAR(1)=\"a\"&UNICHAR(173),\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_d9_tail_vs_empty",
+      "file": "collation.golden.json",
+      "formula": "=IF(UNICHAR(1)<\"\",\"LT\",IF(UNICHAR(1)=\"\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_d9_tail_after_kana",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"あ\"&UNICHAR(8203)<\"あ\",\"LT\",IF(\"あ\"&UNICHAR(8203)=\"あ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_d16_hyphen_mid",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a-b\"<\"ab\",\"LT\",IF(\"a-b\"=\"ab\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_d16_apostrophe_mid",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a'b\"<\"ab\",\"LT\",IF(\"a'b\"=\"ab\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_d16_coop",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"co-op\"<\"coop\",\"LT\",IF(\"co-op\"=\"coop\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_d16_apostrophe_vs_longer",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a'b\"<\"abc\",\"LT\",IF(\"a'b\"=\"abc\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_d16_hyphen_vs_longer",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a-b\"<\"abc\",\"LT\",IF(\"a-b\"=\"abc\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_d16_hyphen_vs_apostrophe",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a-b\"<\"a'b\",\"LT\",IF(\"a-b\"=\"a'b\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_comb_acute_decomposed",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(769)<\"á\",\"LT\",IF(\"a\"&UNICHAR(769)=\"á\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_comb_acute_ctx",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"áb\"<\"a\"&UNICHAR(769)&\"b\",\"LT\",IF(\"áb\"=\"a\"&UNICHAR(769)&\"b\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_comb_acute_vs_plain",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"a\"&UNICHAR(769)<\"a\",\"LT\",IF(\"a\"&UNICHAR(769)=\"a\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_comb_thai_tone",
+      "file": "collation.golden.json",
+      "formula": "=IF(\"ก่\"<\"ก\",\"LT\",IF(\"ก่\"=\"ก\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "colfn_sort_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORT({\"ß\";\"ss\"}),1)",
+      "setup": {},
+      "expect": "ß"
+    },
+    {
+      "id": "colfn_sort_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORT({\"ｶﾞ\";\"ガ\"}),1)",
+      "setup": {},
+      "expect": "ｶﾞ"
+    },
+    {
+      "id": "colfn_sort_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORT({\"ア\";\"あ\"}),1)",
+      "setup": {},
+      "expect": "ア"
+    },
+    {
+      "id": "colfn_sort_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORT({\"Ａ\";\"A\"}),1)",
+      "setup": {},
+      "expect": "Ａ"
+    },
+    {
+      "id": "colfn_sort_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORT({\"①\";\"1\"}),1)",
+      "setup": {},
+      "expect": "①"
+    },
+    {
+      "id": "colfn_sort_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORT({\"ä\";\"a\"}),1)",
+      "setup": {},
+      "expect": "a"
+    },
+    {
+      "id": "colfn_sort_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORT({\"かー\";\"かあ\"}),1)",
+      "setup": {},
+      "expect": "かー"
+    },
+    {
+      "id": "colfn_sort_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORT({\"เก\";\"กา\"}),1)",
+      "setup": {},
+      "expect": "กา"
+    },
+    {
+      "id": "colfn_sortby_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORTBY({1;2},{\"ß\";\"ss\"}),1)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_sortby_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORTBY({1;2},{\"ｶﾞ\";\"ガ\"}),1)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_sortby_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORTBY({1;2},{\"ア\";\"あ\"}),1)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_sortby_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORTBY({1;2},{\"Ａ\";\"A\"}),1)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_sortby_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORTBY({1;2},{\"①\";\"1\"}),1)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_sortby_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORTBY({1;2},{\"ä\";\"a\"}),1)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_sortby_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORTBY({1;2},{\"かー\";\"かあ\"}),1)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_sortby_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=INDEX(SORTBY({1;2},{\"เก\";\"กา\"}),1)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_unique_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ß\";\"ss\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_unique_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ｶﾞ\";\"ガ\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_unique_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ア\";\"あ\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_unique_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"Ａ\";\"A\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_unique_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"①\";\"1\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_unique_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ä\";\"a\"}))",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_unique_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"かー\";\"かあ\"}))",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_unique_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"เก\";\"กา\"}))",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_match0_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ß\",{\"ss\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_match0_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｶﾞ\",{\"ガ\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_match0_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ア\",{\"あ\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match0_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"Ａ\",{\"A\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match0_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"①\",{\"1\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match0_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ä\",{\"a\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_match0_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"かー\",{\"かあ\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_match0_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"เก\",{\"กา\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_match1_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ß\",{\"ss\"},1),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match1_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｶﾞ\",{\"ガ\"},1),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match1_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ア\",{\"あ\"},1),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match1_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"Ａ\",{\"A\"},1),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match1_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"①\",{\"1\"},1),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match1_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ä\",{\"a\"},1),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_match1_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"かー\",{\"かあ\"},1),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_match1_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"เก\",{\"กา\"},1),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_vlookup_f_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ß\",{\"ss\",2;\"zz\",1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_vlookup_f_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ｶﾞ\",{\"ガ\",2;\"zz\",1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_vlookup_f_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ア\",{\"あ\",2;\"zz\",1},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_f_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"Ａ\",{\"A\",2;\"zz\",1},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_f_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"①\",{\"1\",2;\"zz\",1},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_f_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ä\",{\"a\",2;\"zz\",1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_vlookup_f_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"かー\",{\"かあ\",2;\"zz\",1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_vlookup_f_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"เก\",{\"กา\",2;\"zz\",1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_vlookup_t_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ß\",{\"ss\",2},2,TRUE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_t_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ｶﾞ\",{\"ガ\",2},2,TRUE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_t_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ア\",{\"あ\",2},2,TRUE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_t_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"Ａ\",{\"A\",2},2,TRUE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_t_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"①\",{\"1\",2},2,TRUE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_t_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ä\",{\"a\",2},2,TRUE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_vlookup_t_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"かー\",{\"かあ\",2},2,TRUE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_vlookup_t_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"เก\",{\"กา\",2},2,TRUE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_hlookup_f_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ß\",{\"ss\",\"zz\";2,1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_hlookup_f_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ｶﾞ\",{\"ガ\",\"zz\";2,1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_hlookup_f_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ア\",{\"あ\",\"zz\";2,1},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_hlookup_f_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"Ａ\",{\"A\",\"zz\";2,1},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_hlookup_f_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"①\",{\"1\",\"zz\";2,1},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_hlookup_f_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ä\",{\"a\",\"zz\";2,1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_hlookup_f_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"かー\",{\"かあ\",\"zz\";2,1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_hlookup_f_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"เก\",{\"กา\",\"zz\";2,1},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_xlookup_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ß\",{\"ss\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_xlookup_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ｶﾞ\",{\"ガ\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_xlookup_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ア\",{\"あ\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_xlookup_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"Ａ\",{\"A\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_xlookup_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"①\",{\"1\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_xlookup_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ä\",{\"a\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_xlookup_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"かー\",{\"かあ\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_xlookup_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"เก\",{\"กา\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_xmatch_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ß\",{\"ss\";\"zz\"}),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_xmatch_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ｶﾞ\",{\"ガ\";\"zz\"}),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_xmatch_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ア\",{\"あ\";\"zz\"}),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_xmatch_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"Ａ\",{\"A\";\"zz\"}),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_xmatch_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"①\",{\"1\";\"zz\"}),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_xmatch_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ä\",{\"a\";\"zz\"}),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_xmatch_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"かー\",{\"かあ\";\"zz\"}),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_xmatch_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"เก\",{\"กา\";\"zz\"}),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_countif_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ß\")",
+      "setup": {
+        "B1": "ss",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_countif_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ｶﾞ\")",
+      "setup": {
+        "B1": "ガ",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_countif_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ア\")",
+      "setup": {
+        "B1": "あ",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_countif_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"Ａ\")",
+      "setup": {
+        "B1": "A",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_countif_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"①\")",
+      "setup": {
+        "B1": "1",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_countif_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ä\")",
+      "setup": {
+        "B1": "a",
+        "B2": "zz"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_countif_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"かー\")",
+      "setup": {
+        "B1": "かあ",
+        "B2": "zz"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_countif_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"เก\")",
+      "setup": {
+        "B1": "กา",
+        "B2": "zz"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_sumif_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=SUMIF(B1:B2,\"ß\",C1:C2)",
+      "setup": {
+        "B1": "ss",
+        "B2": "zz",
+        "C1": 2.0,
+        "C2": 1.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_sumif_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=SUMIF(B1:B2,\"ｶﾞ\",C1:C2)",
+      "setup": {
+        "B1": "ガ",
+        "B2": "zz",
+        "C1": 2.0,
+        "C2": 1.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_sumif_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=SUMIF(B1:B2,\"ア\",C1:C2)",
+      "setup": {
+        "B1": "あ",
+        "B2": "zz",
+        "C1": 2.0,
+        "C2": 1.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_sumif_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=SUMIF(B1:B2,\"Ａ\",C1:C2)",
+      "setup": {
+        "B1": "A",
+        "B2": "zz",
+        "C1": 2.0,
+        "C2": 1.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_sumif_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=SUMIF(B1:B2,\"①\",C1:C2)",
+      "setup": {
+        "B1": "1",
+        "B2": "zz",
+        "C1": 2.0,
+        "C2": 1.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_sumif_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=SUMIF(B1:B2,\"ä\",C1:C2)",
+      "setup": {
+        "B1": "a",
+        "B2": "zz",
+        "C1": 2.0,
+        "C2": 1.0
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_sumif_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=SUMIF(B1:B2,\"かー\",C1:C2)",
+      "setup": {
+        "B1": "かあ",
+        "B2": "zz",
+        "C1": 2.0,
+        "C2": 1.0
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_sumif_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=SUMIF(B1:B2,\"เก\",C1:C2)",
+      "setup": {
+        "B1": "กา",
+        "B2": "zz",
+        "C1": 2.0,
+        "C2": 1.0
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_switch_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ß\",\"ss\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_switch_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ｶﾞ\",\"ガ\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_switch_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ア\",\"あ\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_switch_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"Ａ\",\"A\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_switch_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"①\",\"1\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_switch_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ä\",\"a\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_switch_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"かー\",\"かあ\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_switch_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"เก\",\"กา\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_filter_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(ROWS(FILTER({\"ss\"},{\"ss\"}=\"ß\")),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_filter_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(ROWS(FILTER({\"ガ\"},{\"ガ\"}=\"ｶﾞ\")),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_filter_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(ROWS(FILTER({\"あ\"},{\"あ\"}=\"ア\")),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_filter_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(ROWS(FILTER({\"A\"},{\"A\"}=\"Ａ\")),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_filter_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(ROWS(FILTER({\"1\"},{\"1\"}=\"①\")),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_filter_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(ROWS(FILTER({\"a\"},{\"a\"}=\"ä\")),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_filter_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(ROWS(FILTER({\"かあ\"},{\"かあ\"}=\"かー\")),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_filter_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(ROWS(FILTER({\"กา\"},{\"กา\"}=\"เก\")),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_groupby_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"ß\";\"ss\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_groupby_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"ｶﾞ\";\"ガ\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_groupby_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"ア\";\"あ\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_groupby_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"Ａ\";\"A\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_groupby_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"①\";\"1\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_groupby_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"ä\";\"a\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_groupby_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"かー\";\"かあ\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_groupby_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(GROUPBY({\"เก\";\"กา\"},{1;2},SUM,0,0))",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_dcounta_sharp_s",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "ss",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "ß"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_dcounta_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "ガ",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "ｶﾞ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_dcounta_kata_hira",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "あ",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "ア"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_dcounta_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "A",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "Ａ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_dcounta_circled_1",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "1",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "①"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_dcounta_umlaut",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "a",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "ä"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_dcounta_choon",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "かあ",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "かー"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_dcounta_thai_prefix",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "กา",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "เก"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_countif_ga_hw_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ガ\")",
+      "setup": {
+        "B1": "ｶﾞ",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_countif_roman_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"i\")",
+      "setup": {
+        "B1": "zz",
+        "B2": "Ⅰ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_xlookup_roman_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"Ⅰ\",{\"i\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_match0_hw_a_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｱ\",{\"zz\";\"ア\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_dcounta_ij_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "ij",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "ĳ"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_dcounta_vu_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "zz",
+        "B3": "ヴ",
+        "E1": "h",
+        "E2": "ゔ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_switch_ae_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"æ\",\"ae\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_countif_ij_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ij\")",
+      "setup": {
+        "B1": "zz",
+        "B2": "ĳ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_match0_small_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"あ\",{\"ぁ\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_xlookup_umlaut_case_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ä\",{\"Ä\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_xlookup_sigma_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ς\",{\"zz\";\"σ\"},{1;2}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_dcounta_iter_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "zz",
+        "B3": "かゝ",
+        "E1": "h",
+        "E2": "かか"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_unique_yo_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"Ё\";\"ё\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_unique_iter_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"かゝ\";\"かか\"}))",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_match0_vu_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ヴ\",{\"ゔ\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_switch_umlaut_case_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ä\",\"zz\",1,\"Ä\",2,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_dcounta_sup2_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "2",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "²"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_switch_yo_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"Ё\",\"ё\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_match0_umlaut_case_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"Ä\",{\"zz\";\"ä\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_dcounta_ga_hw_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "zz",
+        "B3": "ガ",
+        "E1": "h",
+        "E2": "ｶﾞ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_unique_ij_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ĳ\";\"ij\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_match0_roman_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"Ⅰ\",{\"i\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_xlookup_sup2_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"2\",{\"zz\";\"²\"},{1;2}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_countif_hw_a_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ア\")",
+      "setup": {
+        "B1": "ｱ",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_xlookup_vu_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ヴ\",{\"ゔ\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_switch_small_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ぁ\",\"zz\",1,\"あ\",2,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_dcounta_ae_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "zz",
+        "B3": "æ",
+        "E1": "h",
+        "E2": "ae"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_countif_vu_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ヴ\")",
+      "setup": {
+        "B1": "ゔ",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_countif_ae_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"æ\")",
+      "setup": {
+        "B1": "zz",
+        "B2": "ae"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_switch_sigma_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"σ\",\"zz\",1,\"ς\",2,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_xlookup_ae_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ae\",{\"æ\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_unique_vu_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ゔ\";\"ヴ\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_countif_small_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ぁ\")",
+      "setup": {
+        "B1": "あ",
+        "B2": "zz"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_countif_iter_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"かか\")",
+      "setup": {
+        "B1": "かゝ",
+        "B2": "zz"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_match0_ae_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ae\",{\"zz\";\"æ\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_xlookup_yo_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ё\",{\"Ё\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_switch_vu_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ヴ\",\"zz\",1,\"ゔ\",2,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_dcounta_roman_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "zz",
+        "B3": "i",
+        "E1": "h",
+        "E2": "Ⅰ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_xlookup_hw_a_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ア\",{\"zz\";\"ｱ\"},{1;2}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_unique_ae_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ae\";\"æ\"}))",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_match0_iter_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"かか\",{\"zz\";\"かゝ\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_dcounta_hw_a_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "ｱ",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "ア"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_switch_ij_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ij\",\"ĳ\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_countif_sup2_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"2\")",
+      "setup": {
+        "B1": "²",
+        "B2": "zz"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_unique_sup2_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"2\";\"²\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_dcounta_yo_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "zz",
+        "B3": "ё",
+        "E1": "h",
+        "E2": "Ё"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_switch_hw_a_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ｱ\",\"zz\",1,\"ア\",2,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_xlookup_iter_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"かか\",{\"zz\";\"かゝ\"},{1;2}),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_xlookup_ij_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ĳ\",{\"zz\";\"ij\"},{1;2}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_switch_roman_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"i\",\"zz\",1,\"Ⅰ\",2,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_countif_sigma_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ς\")",
+      "setup": {
+        "B1": "zz",
+        "B2": "σ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_dcounta_umlaut_case_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "zz",
+        "B3": "Ä",
+        "E1": "h",
+        "E2": "ä"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_switch_ga_hw_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"ｶﾞ\",\"ガ\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_countif_yo_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"ё\")",
+      "setup": {
+        "B1": "zz",
+        "B2": "Ё"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_dcounta_small_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "あ",
+        "B3": "zz",
+        "E1": "h",
+        "E2": "ぁ"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_switch_iter_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"かゝ\",\"かか\",2,\"zz\",1,0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_unique_roman_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"Ⅰ\";\"i\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_unique_small_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ぁ\";\"あ\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_match0_ga_hw_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ガ\",{\"zz\";\"ｶﾞ\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_switch_sup2_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=SWITCH(\"2\",\"zz\",1,\"²\",2,0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_countif_umlaut_case_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=COUNTIF(B1:B2,\"Ä\")",
+      "setup": {
+        "B1": "zz",
+        "B2": "ä"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_xlookup_small_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"あ\",{\"ぁ\";\"zz\"},{2;1}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_match0_yo_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ё\",{\"zz\";\"Ё\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_xlookup_ga_hw_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ｶﾞ\",{\"zz\";\"ガ\"},{1;2}),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_match0_sup2_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"²\",{\"zz\";\"2\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_match0_sigma_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"σ\",{\"zz\";\"ς\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_x_unique_umlaut_case_rev_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"Ä\";\"ä\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_unique_hw_a_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ア\";\"ｱ\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_match0_ij_fwd_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ĳ\",{\"ij\";\"zz\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_x_unique_ga_hw_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"ｶﾞ\";\"ガ\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_dcounta_sigma_fwd_row2",
+      "file": "collation_functions.golden.json",
+      "formula": "=DCOUNTA(B1:B3,1,E1:E2)",
+      "setup": {
+        "B1": "h",
+        "B2": "zz",
+        "B3": "σ",
+        "E1": "h",
+        "E2": "ς"
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_x_unique_sigma_rev_row1",
+      "file": "collation_functions.golden.json",
+      "formula": "=ROWS(UNIQUE({\"σ\";\"ς\"}))",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "colfn_wc_match0_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"Ａ*\",{\"zz\";\"Ab\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_match0_hw_kana",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｱ*\",{\"zz\";\"アb\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_match0_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｶﾞ*\",{\"zz\";\"ガb\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_match0_hira_kata",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"あ*\",{\"zz\";\"アb\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_match0_fw_qmark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"?Ｂ\",{\"zz\";\"aB\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_match0_fw_digit",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"１*\",{\"zz\";\"1b\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"Ａ*\",{\"zz\",1;\"Ab\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_hw_kana",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ｱ*\",{\"zz\",1;\"アb\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ｶﾞ*\",{\"zz\",1;\"ガb\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_hira_kata",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"あ*\",{\"zz\",1;\"アb\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_fw_qmark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"?Ｂ\",{\"zz\",1;\"aB\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_fw_digit",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"１*\",{\"zz\",1;\"1b\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"Ａ*\",{\"zz\",\"Ab\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_hw_kana",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ｱ*\",{\"zz\",\"アb\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ｶﾞ*\",{\"zz\",\"ガb\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_hira_kata",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"あ*\",{\"zz\",\"アb\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_fw_qmark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"?Ｂ\",{\"zz\",\"aB\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_fw_digit",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"１*\",{\"zz\",\"1b\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"Ａ*\",{\"zz\";\"Ab\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_hw_kana",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ｱ*\",{\"zz\";\"アb\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ｶﾞ*\",{\"zz\";\"ガb\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_xlookup_hira_kata",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"あ*\",{\"zz\";\"アb\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_fw_qmark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"?Ｂ\",{\"zz\";\"aB\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_fw_digit",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"１*\",{\"zz\";\"1b\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_fw_latin",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"Ａ*\",{\"zz\";\"Ab\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_hw_kana",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ｱ*\",{\"zz\";\"アb\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ｶﾞ*\",{\"zz\";\"ガb\"},2),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_xmatch_hira_kata",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"あ*\",{\"zz\";\"アb\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_fw_qmark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"?Ｂ\",{\"zz\";\"aB\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_fw_digit",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"１*\",{\"zz\";\"1b\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_match0_ascii_control",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"a*\",{\"zz\";\"AB\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_match0_voiced_reverse",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ガ*\",{\"zz\";\"ｶﾞb\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_match0_base_vs_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｶ*\",{\"zz\";\"ガb\"},0),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_match0_base_vs_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｶ*\",{\"zz\";\"ｶﾞb\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_match0_qmark_voicing_mark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｶ?b\",{\"zz\";\"ｶﾞb\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_match0_hw_voiced_identical",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(MATCH(\"ｶﾞ*\",{\"zz\";\"ｶﾞb\"},0),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_ascii_control",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"a*\",{\"zz\",1;\"AB\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_voiced_reverse",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ガ*\",{\"zz\",1;\"ｶﾞb\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_base_vs_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ｶ*\",{\"zz\",1;\"ガb\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_base_vs_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ｶ*\",{\"zz\",1;\"ｶﾞb\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_qmark_voicing_mark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ｶ?b\",{\"zz\",1;\"ｶﾞb\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_vlookup_f_hw_voiced_identical",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(VLOOKUP(\"ｶﾞ*\",{\"zz\",1;\"ｶﾞb\",2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_ascii_control",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"a*\",{\"zz\",\"AB\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_voiced_reverse",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ガ*\",{\"zz\",\"ｶﾞb\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_base_vs_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ｶ*\",{\"zz\",\"ガb\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_base_vs_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ｶ*\",{\"zz\",\"ｶﾞb\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_qmark_voicing_mark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ｶ?b\",{\"zz\",\"ｶﾞb\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_hlookup_f_hw_voiced_identical",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(HLOOKUP(\"ｶﾞ*\",{\"zz\",\"ｶﾞb\";1,2},2,FALSE),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_ascii_control",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"a*\",{\"zz\";\"AB\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_voiced_reverse",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ガ*\",{\"zz\";\"ｶﾞb\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_xlookup_base_vs_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ｶ*\",{\"zz\";\"ガb\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_xlookup_base_vs_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ｶ*\",{\"zz\";\"ｶﾞb\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_qmark_voicing_mark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ｶ?b\",{\"zz\";\"ｶﾞb\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xlookup_hw_voiced_identical",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XLOOKUP(\"ｶﾞ*\",{\"zz\";\"ｶﾞb\"},{1;2},0,2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_ascii_control",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"a*\",{\"zz\";\"AB\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_voiced_reverse",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ガ*\",{\"zz\";\"ｶﾞb\"},2),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_xmatch_base_vs_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ｶ*\",{\"zz\";\"ガb\"},2),0)",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "colfn_wc_xmatch_base_vs_hw_voiced",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ｶ*\",{\"zz\";\"ｶﾞb\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_qmark_voicing_mark",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ｶ?b\",{\"zz\";\"ｶﾞb\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "colfn_wc_xmatch_hw_voiced_identical",
+      "file": "collation_functions.golden.json",
+      "formula": "=IFERROR(XMATCH(\"ｶﾞ*\",{\"zz\";\"ｶﾞb\"},2),0)",
+      "setup": {},
+      "expect": 2.0
+    }
+  ]
+}
