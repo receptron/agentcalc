@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { type CellValue } from "../../src/engine/index.ts";
-import { groupsOf, sortedRows } from "../../src/engine/functions/group-by-math.ts";
+import { grandTotalLabel, groupsOf, sortedRows } from "../../src/engine/functions/group-by-math.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
@@ -63,12 +63,35 @@ describe("GROUPBY", () => {
       ["West", "Ann", 1],
       ["West", "Bob", 20],
       ["West", "", 21],
-      ["Total", "", 43],
+      ["Grand Total", "", 43],
     ]);
     assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM,0,-2)").slice(0, 2), [
-      ["Total", "", 43],
+      ["Grand Total", "", 43],
       ["East", "", 15],
     ]);
+  });
+
+  it("labels the grand total Grand Total beside subtotal rows and Total alone, as Excel's recorded answers do", () => {
+    // Mac Excel 365's answers, recorded by formulon (groupby.golden.json).
+    assert.deepEqual(answer('=GROUPBY({"A","x";"A","y";"B","x"},{10;20;30},SUM,0,2)', [[""]]), [
+      ["A", "x", 10],
+      ["A", "y", 20],
+      ["A", "", 30],
+      ["B", "x", 30],
+      ["B", "", 30],
+      ["Grand Total", "", 60],
+    ]);
+    assert.deepEqual(answer('=GROUPBY({"x","b";"y","a";"x","a";"y","b"},{1;2;3;4},PERCENTOF,0,2)', [[""]]).at(-1), ["Grand Total", "", 1]);
+    assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM)', [[""]]).at(-1), ["Total", 6]);
+    assert.deepEqual(answer('=GROUPBY({"b","y";"a","z";"a","y"},{1;2;3},SUM,0,1)', [[""]]).at(-1), ["Total", "", 6]);
+    assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM,0,2)', [[""]]).at(-1), ["Total", 6], "one key column has no subtotals");
+  });
+
+  it("chooses the grand total label from the subtotal levels laid out", () => {
+    assert.equal(grandTotalLabel(0), "Total");
+    assert.equal(grandTotalLabel(-1), "Total", "a depth past the key columns leaves no levels");
+    assert.equal(grandTotalLabel(1), "Grand Total");
+    assert.equal(grandTotalLabel(2), "Grand Total");
   });
 
   it("gives a subtotal for each prefix of the keys up to total_depth − 1, three key columns giving two levels by default", () => {
@@ -88,7 +111,7 @@ describe("GROUPBY", () => {
       ["b", "x", "p", 8],
       ["b", "x", "", 8],
       ["b", "", "", 8],
-      ["Total", "", "", 15],
+      ["Grand Total", "", "", 15],
     ]);
     assert.equal(answer("=GROUPBY(A1:C4,D1:D4,SUM,0,2)", rows).length, 4 + 2 + 1);
   });
