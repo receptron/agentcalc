@@ -1,0 +1,579 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365) and tests/oracle/external/ironcalc/golden (Excel-saved values of IronCalc's test workbooks). Every recorded case that now matches because a failing calculation in a function argument is met as its error value in its turn (DAYS reading both arguments' errors first, DELTA its second argument first, VLOOKUP / HLOOKUP answering an error in range_lookup), the engine answering otherwise before; and the recorded cases that matched before only because the failure was thrown first, kept so they stay matched. A case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "sum_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "average_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=AVERAGE(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "product_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PRODUCT(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sumsq_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUMSQ(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "max_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MAX(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "min_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MIN(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "maxa_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MAXA(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "count_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNT(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "median_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MEDIAN(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "stdev_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=STDEV(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "var_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=VAR(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sumproduct_text_div0",
+      "file": "aggregate_argument_order.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUMPRODUCT(\"abc\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "vlookup_p4_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=VLOOKUP(2,B1:C3,2,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "C1": 2,
+        "C2": 3,
+        "C3": 7
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "vlookup_p4_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=VLOOKUP(2,B1:C3,2,A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "C1": 2,
+        "C2": 3,
+        "C3": 7
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "vlookup_p4_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=VLOOKUP(2,B1:C3,2,A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "C1": 2,
+        "C2": 3,
+        "C3": 7
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "hlookup_p4_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=HLOOKUP(2,B1:D3,2,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "D1": 3,
+        "D2": 5,
+        "D3": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "hlookup_p4_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=HLOOKUP(2,B1:D3,2,A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "D1": 3,
+        "D2": 5,
+        "D3": 8
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "eo_atan2_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ATAN2(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_quotient_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=QUOTIENT(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_mround_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=MROUND(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_combin_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=COMBIN(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_permut_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PERMUT(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_edate_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=EDATE(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_eomonth_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=EOMONTH(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_days_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DAYS(A1,B1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "eo_days_empty_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DAYS(C1,D1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "eo_days_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DAYS(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "eo_gcd_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=GCD(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_bitand_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=BITAND(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_delta_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DELTA(A1,B1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "eo_delta_err_text",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DELTA(B1,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_delta_lit_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DELTA(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "eo_sum_text_err",
+      "file": "error_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SUM(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ep_delta_0_1",
+      "file": "error_pair_1.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DELTA(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "rr_gcd_lit_text_err",
+      "file": "range_raw_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=GCD(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=#DIV/0!",
+        "A2": "x",
+        "B2": "=#DIV/0!",
+        "A3": "=#DIV/0!",
+        "B3": "x",
+        "A4": 1,
+        "B4": "x",
+        "A5": 1,
+        "B5": "=#DIV/0!"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rr_lcm_lit_text_err",
+      "file": "range_raw_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LCM(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=#DIV/0!",
+        "A2": "x",
+        "B2": "=#DIV/0!",
+        "A3": "=#DIV/0!",
+        "B3": "x",
+        "A4": 1,
+        "B4": "x",
+        "A5": 1,
+        "B5": "=#DIV/0!"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rr_multinomial_lit_text_err",
+      "file": "range_raw_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=MULTINOMIAL(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=#DIV/0!",
+        "A2": "x",
+        "B2": "=#DIV/0!",
+        "A3": "=#DIV/0!",
+        "B3": "x",
+        "A4": 1,
+        "B4": "x",
+        "A5": 1,
+        "B5": "=#DIV/0!"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rr_imsum_lit_text_err",
+      "file": "range_raw_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSUM(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=#DIV/0!",
+        "A2": "x",
+        "B2": "=#DIV/0!",
+        "A3": "=#DIV/0!",
+        "B3": "x",
+        "A4": 1,
+        "B4": "x",
+        "A5": 1,
+        "B5": "=#DIV/0!"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "rr_improduct_lit_text_err",
+      "file": "range_raw_order.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMPRODUCT(\"x\",1/0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=#DIV/0!",
+        "A2": "x",
+        "B2": "=#DIV/0!",
+        "A3": "=#DIV/0!",
+        "B3": "x",
+        "A4": 1,
+        "B4": "x",
+        "A5": 1,
+        "B5": "=#DIV/0!"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E91",
+      "file": "calc_tests__INFORMATION__error_broadcast__Sheet1.golden.json",
+      "target": "ironcalc",
+      "formula": "=DATE(2020, NA(), 1/0)",
+      "cell": "E91",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "R2",
+      "file": "calc_tests__LOOKUP_AND_REFERENCE__HVLOOKUP__HLOOKUP.golden.json",
+      "target": "ironcalc",
+      "formula": "=HLOOKUP(M2,$C$1:$G$6, 1, 1/0)",
+      "cell": "R2",
+      "setup": {
+        "G3": "done",
+        "F3": "orange",
+        "E3": "apple",
+        "D3": "alca",
+        "C3": "banana",
+        "G2": 5,
+        "F2": 4,
+        "E2": 3,
+        "D2": 2,
+        "C2": 1,
+        "G1": "Zimbawe",
+        "F1": "Madrid",
+        "E1": "Berlin",
+        "D1": "Aranda",
+        "C1": "Albacete",
+        "M2": "=C1"
+      },
+      "expect": "#DIV/0!"
+    }
+  ]
+}

@@ -148,6 +148,13 @@ function tableLine(table: LookupTable, alongRow: boolean): CellValue[] {
   return alongRow ? rowValues(table, startRow, startCol, endCol) : columnValues(table, startCol, startRow, endRow);
 }
 
+/** VLOOKUP / HLOOKUP's `range_lookup` as a match type (approximate when left out); an error in it is the answer. */
+function classicMatchType(args: string[], context: FunctionContext): 0 | 1 | SpreadsheetError {
+  const rangeLookup = args.length === 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : true;
+  if (isSpreadsheetErrorValue(rangeLookup)) return rangeLookup;
+  return isApproximateMatch(rangeLookup) ? 1 : 0;
+}
+
 const vlookupHandler: FunctionHandler = (args, context) => {
   const lookupValue = classicLookupValue(context, requiredArg(context, args, 0));
   if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
@@ -156,8 +163,8 @@ const vlookupHandler: FunctionHandler = (args, context) => {
   if (!table) throw new Error("Invalid table array range");
   const { bounds } = table;
   const colIndexNum = snappedWhole(numberArgument(requiredArg(context, args, 2), context));
-  const rangeLookup = args.length === 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : true;
-  const matchType = isApproximateMatch(rangeLookup) ? 1 : 0;
+  const matchType = classicMatchType(args, context);
+  if (isSpreadsheetErrorValue(matchType)) return matchType;
 
   // Excel rejects a col_index_num past the table's width; reading on regardless
   // addressed a cell outside the range and usually returned a silent 0 (#2360).
@@ -180,8 +187,8 @@ const hlookupHandler: FunctionHandler = (args, context) => {
   if (!table) throw new Error("Invalid range format");
   const { bounds } = table;
   const rowIndexNum = snappedWhole(numberArgument(requiredArg(context, args, 2), context));
-  const rangeLookup = args.length === 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : true;
-  const matchType = isApproximateMatch(rangeLookup) ? 1 : 0;
+  const matchType = classicMatchType(args, context);
+  if (isSpreadsheetErrorValue(matchType)) return matchType;
 
   const rowOffset = resolveTableOffset(rowIndexNum, bounds.endRow - bounds.startRow + 1);
   if (rowOffset === null) return positionOutsideError(rowIndexNum, "lookup");
