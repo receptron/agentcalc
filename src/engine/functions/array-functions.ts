@@ -25,6 +25,7 @@ import {
   uniqueTable,
   type ByArray,
 } from "./array-functions-math";
+import { snappedToWhole } from "../digitCount";
 
 const MAX_ARGS = 255;
 const ASCENDING = 1;
@@ -78,7 +79,7 @@ const sequenceHandler: FunctionHandler = (args, context) => {
   ]);
   if (!Array.isArray(numbers)) return numbers;
   const [rows = 1, columns = 1, start = 1, step = 1] = numbers;
-  return sequence(rows, columns, start, step);
+  return sequence(snappedToWhole(rows), snappedToWhole(columns), start, step);
 };
 
 const transposeHandler: FunctionHandler = (args, context) => {

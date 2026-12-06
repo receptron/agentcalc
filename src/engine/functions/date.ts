@@ -12,6 +12,7 @@ import { dateToSerial } from "../date-utils";
 import { partsOfSerial, type SerialParts } from "../serialParts";
 import { dateSerialOf, timeFractionOf } from "../dateTimeParts";
 import { numericHandler } from "./distribution-args";
+import { snappedToWhole } from "../digitCount";
 
 const nowHandler: FunctionHandler = () => {
   // Return current date and time as serial number
@@ -29,9 +30,17 @@ const todayHandler: FunctionHandler = () => {
   return dateToSerial(today);
 };
 
-const dateHandler = numericHandler(3, ([year = 0, month = 0, day = 0]) => dateSerialOf(year, month, day));
+// Each part is snapped to a whole number it lies near before it is truncated, as Excel reads it:
+// `TIME(0,59.9999999,0)` is one hour.
+const dateHandler = numericHandler(3, (parts) => {
+  const [year = 0, month = 0, day = 0] = parts.map(snappedToWhole);
+  return dateSerialOf(year, month, day);
+});
 
-const timeHandler = numericHandler(3, ([hour = 0, minute = 0, second = 0]) => timeFractionOf(hour, minute, second));
+const timeHandler = numericHandler(3, (parts) => {
+  const [hour = 0, minute = 0, second = 0] = parts.map(snappedToWhole);
+  return timeFractionOf(hour, minute, second);
+});
 
 // A date argument is read as Excel reads it: a date written as text (`2025-01`) is that date, and
 // other text is #VALUE!, not serial 0.

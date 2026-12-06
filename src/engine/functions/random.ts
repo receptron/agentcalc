@@ -8,6 +8,7 @@ import { functionRegistry, type CellCoordinates, type FunctionContext, type Func
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { hashKey, randomBetween, randomTable, uniformStream } from "./random-math";
 import { allRead, booleanArg, numberArg, optionalNumberArg } from "./table-args";
+import { snappedToWhole } from "../digitCount";
 
 // How many random calls each cell's formula has made in this calculation. A cell being calculated is
 // a fresh object each time, so the count starts again with every calculation.
@@ -49,7 +50,7 @@ const randArrayHandler: FunctionHandler = (args, context) => {
   const wholeNumbers = booleanArg(args, context, 4);
   if (isSpreadsheetErrorValue(wholeNumbers)) return wholeNumbers;
   const [rows = 1, columns = 1, min = 0, max = 1] = numbers;
-  return randomTable(rows, columns, min, max, wholeNumbers, nextStream(context));
+  return randomTable(snappedToWhole(rows), snappedToWhole(columns), min, max, wholeNumbers, nextStream(context));
 };
 
 const RANDOM_FUNCTIONS = [
