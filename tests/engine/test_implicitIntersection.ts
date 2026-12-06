@@ -20,7 +20,6 @@ const SHEET_COLUMNS = 26;
 const SEED = Number(process.env["INTERSECTION_SEED"] ?? Date.now() % 100000);
 const GENERATED_CASES = 500;
 const SPAN = 8;
-const Z1 = { row: 0, col: 25 };
 
 const position = (ref: string): { row: number; col: number } => ({ row: Number(ref.slice(1)) - 1, col: COLUMN_LETTERS.indexOf(ref.charAt(0)) });
 

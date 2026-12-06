@@ -33,28 +33,30 @@ const WHOLE_ROWS = /^\$?(\d+):\$?(\d+)$/;
 const NAME_CHARACTER = /[\p{L}\p{N}_.$]/u;
 const VALUE_ERROR_TEXT = "#VALUE!";
 
+/** The line of a span a formula's own line picks: the span's only line, or its own line inside it, or none. */
+function lineInSpan(start: number, end: number, own: number | undefined): number | null {
+  if (start === end) return start;
+  return own !== undefined && own >= start && own <= end ? own : null;
+}
+
 /** The cell of `area` a formula at `cell` (0-based) picks: the one on its row and in its column, either
  *  taken as the area's own when the area is one row or one column wide; null when it lines up with none. */
 export function intersectionCell(area: Rectangle, cell: CellCoordinates | undefined): { row: number; col: number } | null {
-  const line = (start: number, end: number, own: number | undefined): number | null => {
-    if (start === end) return start;
-    return own !== undefined && own >= start && own <= end ? own : null;
-  };
-  const row = line(area.startRow, area.endRow, cell === undefined ? undefined : cell.row + 1);
-  const col = line(area.startCol, area.endCol, cell?.col);
+  const row = lineInSpan(area.startRow, area.endRow, cell === undefined ? undefined : cell.row + 1);
+  const col = lineInSpan(area.startCol, area.endCol, cell?.col);
   return row === null || col === null ? null : { row, col };
 }
 
 /** The rectangle a reference body names (`A1`, `A1:B5`, `A:B`, `2:3`), whole columns and rows reaching the sheet's edges. */
-export function rectangleOf(body: string): Rectangle | null {
+function rectangleOf(body: string): Rectangle | null {
   const [, firstColumn = "", lastColumn = ""] = WHOLE_COLUMNS.exec(body) ?? [];
   if (firstColumn !== "") {
-    const [startCol, endCol] = [firstColumn, lastColumn].map((letters) => columnToIndex(letters.toUpperCase())).sort((a, b) => a - b);
+    const [startCol, endCol] = [firstColumn, lastColumn].map((letters) => columnToIndex(letters.toUpperCase())).toSorted((a, b) => a - b);
     return { startRow: 1, endRow: MAX_TABLE_ROWS, startCol: startCol ?? 0, endCol: endCol ?? 0 };
   }
   const [, firstRow = "", lastRow = ""] = WHOLE_ROWS.exec(body) ?? [];
   if (firstRow !== "") {
-    const [startRow, endRow] = [Number(firstRow), Number(lastRow)].sort((a, b) => a - b);
+    const [startRow, endRow] = [Number(firstRow), Number(lastRow)].toSorted((a, b) => a - b);
     return { startRow: startRow ?? 1, endRow: endRow ?? 1, startCol: 0, endCol: MAX_TABLE_COLUMNS - 1 };
   }
   return parseRangeBounds(body.includes(":") ? body : `${body}:${body}`);
@@ -68,7 +70,7 @@ function intersectedText(prefix: string, body: string, cell: CellCoordinates | u
 }
 
 /** `text` with the inside of each Excel literal and quoted sheet name blanked to `_`, the length kept. */
-export function blankedExcelLiterals(text: string): string {
+function blankedExcelLiterals(text: string): string {
   const state = { quote: "" };
   return Array.from(text, (char) => {
     const inside = state.quote !== "";
