@@ -1,12 +1,14 @@
 // ROMAN, ARABIC, BASE and DECIMAL (#330), against Microsoft's examples. The generated checks: ARABIC
-// reads back every number ROMAN writes, in every form; DECIMAL reads back what BASE writes.
-// Rerun with NUMERALS_SEED=<seed>.
+// reads back every number ROMAN writes, in every form; each letter of a generated numeral adds its value
+// when no larger letter follows it and subtracts it otherwise; DECIMAL reads back what BASE writes.
+// Rerun with NUMERALS_SEED=<seed>. Excel's recorded ARABIC answers: tests/engine/fixtures/arabic-subtractive-excel.json.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { arabicValue, baseText, decimalValue, romanText } from "../../src/engine/functions/numeral-math.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 
 describe("Microsoft's examples", () => {
   it("ROMAN in every form", () => {
@@ -39,6 +41,7 @@ describe("edges", () => {
   it("ARABIC: a minus, empty text and a blank cell, and #VALUE! for anything else", () => {
     assert.equal(arabicValue("-XIV"), -14);
     assert.equal(arabicValue(""), 0);
+    assert.deepEqual(["IIX", "XXC", "IIC", "IIM", "ixix", "VX", "MIIX"].map(arabicValue), [8, 80, 98, 998, 18, 5, 1008]);
     assert.equal(valueBelow([[""]], "=ARABIC(A1)"), 0);
     assert.equal(String(arabicValue("X1")), "#VALUE!");
     assert.equal(String(arabicValue("-")), "#VALUE!");
@@ -62,6 +65,12 @@ describe("edges", () => {
   });
 });
 
+describe("ARABIC, against Excel's recorded answers", () => {
+  recordedCases("arabic-subtractive-excel.json").forEach((recorded) => {
+    it(`${recorded.file} ${recorded.id}: ${recorded.formula}`, () => assertRecordedCase(recorded));
+  });
+});
+
 describe("read back", () => {
   it("ARABIC reads every ROMAN from 0 to 3999 in every form", () => {
     Array.from({ length: 4000 }, (_, number) => number).forEach((number) =>
@@ -71,6 +80,25 @@ describe("read back", () => {
 });
 
 const baseSeed = Number(process.env.NUMERALS_SEED ?? Date.now() % 1_000_000);
+
+const LETTERS = [..."IVXLCDM"];
+const LETTER_VALUES = [1, 5, 10, 50, 100, 500, 1000];
+const LONGEST_NUMERAL = 12;
+
+describe(`ARABIC over generated numerals (seed ${baseSeed})`, () => {
+  it("adds each letter no larger letter follows, and subtracts each one a larger letter follows", () => {
+    const random = seededRandom(baseSeed);
+    const letterAt = (): number => Math.floor(random() * LETTERS.length);
+    const signedValue = (place: number, index: number, places: number[]): number =>
+      (places.slice(index + 1).some((later) => later > place) ? -1 : 1) * (LETTER_VALUES[place] ?? 0);
+    Array.from({ length: 2000 }).forEach(() => {
+      const places = Array.from({ length: 1 + Math.floor(random() * LONGEST_NUMERAL) }, letterAt);
+      const numeral = places.map((place) => LETTERS[place]).join("");
+      const expected = places.reduce((sum, place, index) => sum + signedValue(place, index, places), 0);
+      assert.equal(arabicValue(numeral), expected, `seed ${baseSeed}: ${numeral}`);
+    });
+  });
+});
 
 describe(`BASE and DECIMAL (seed ${baseSeed})`, () => {
   it("DECIMAL reads back what BASE writes", () => {

@@ -17,6 +17,7 @@ import { dateSerialFromText } from "./dateText";
 import { dateTimeValueOf, readingNow, serialOfValueText, type DateReading } from "./timeText";
 import { decimalTextValue, fitsValueTextLength } from "./decimalText";
 import { halfWidthAscii } from "./widthText";
+import { amountTextValue } from "./amountText";
 
 // A number written plainly (`-1.5`, `.5`, `2e3`), or with thousands separators in threes (`1,200`).
 const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
@@ -49,6 +50,13 @@ export function parseNumericString(value: string): number | null {
     return num === null ? null : sign === "-" ? -num : num;
   }
   return wholeNumber(text);
+}
+
+/** A number as a formula reads text, wider than a cell's typing: `parseNumericString`'s forms, a
+ *  percent before the number, and amounts in euros, yen or `US$` (`amountTextValue`). */
+export function formulaNumberText(value: string): number | null {
+  if (!fitsValueTextLength(value)) return null;
+  return parseNumericString(value) ?? amountTextValue(value, wholeNumber);
 }
 
 /**
@@ -93,7 +101,7 @@ export function numberFromText(text: string, preferDDMMYYYY: boolean): number | 
  *  letters, digits and signs read as their ASCII forms here, as Excel's ja-JP reading takes them,
  *  though a cell typed with them stays text. */
 export function valueOfText(text: string, reading: DateReading): number | null {
-  return parseNumericString(halfWidthAscii(text)) ?? (text === text.trimStart() ? serialOfValueText(text, reading) : null);
+  return formulaNumberText(halfWidthAscii(text)) ?? (text === text.trimStart() ? serialOfValueText(text, reading) : null);
 }
 
 /**

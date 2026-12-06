@@ -10,7 +10,7 @@ import { renderTextSection, splitFormatSections, splitTextSection } from "../for
 import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
 import { chosenSectionMixes } from "../mixedFormatCode";
 import { refusesFormatCode } from "../formatCodeRefusal";
-import { dayFirst, numberFromText, parseNumericString } from "../numericCoercion";
+import { dayFirst, formulaNumberText, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "./text-characters-math";
 import { dateSerialFromText } from "../dateText";
 import { dateTimeValueOf, readingNow } from "../timeText";
@@ -283,26 +283,30 @@ const textHandler: FunctionHandler = (args, context) => {
   return formatAsText(value, format) ?? toString(value);
 };
 
-// Accounting's negative: the number in brackets, `(1,234.50)`, `($5)` or `$(5)`.
-const BRACKETED = /^\s*(\$?)\s*\((.*)\)\s*$/s;
-// What may not stand first inside the brackets: a sign, perhaps after a `$`, or a currency sign
-// when one already stands outside them.
-const SIGNED = /^\s*\$?\s*[+-]/;
+// Accounting's negative: the number in brackets, `(1,234.50)`, `($5)` or `$(5)`; a percent may follow them, `(5)%`.
+const BRACKETED = /^\s*(\$?)\s*\((.*)\)\s*(%?)\s*$/s;
+// What may not stand first inside the brackets: a sign, perhaps after a currency or a percent sign,
+// or a `$` when one already stands outside them.
+const SIGNED = /^\s*(?:[$€¥%]|US\$)?\s*[+-]/;
 const CURRENCY_FIRST = /^\s*\$/;
+// After an outer `$` the brackets hold only what a cell reads: no other currency, no leading percent.
+const outerDollarValue = (bracketed: string, percent: string): number | SpreadsheetError =>
+  CURRENCY_FIRST.test(bracketed) || percent !== "" ? VALUE_ERROR : (parseNumericString(bracketed) ?? VALUE_ERROR);
 
-/** Excel VALUE: the WHOLE string must be a number as a cell reads one (`parseNumericString`:
- *  commas only between groups of three digits, one `$` at the start, a `%` at the end); trailing
+/** Excel VALUE: the WHOLE string must be a number as a formula reads one (`formulaNumberText`:
+ *  commas only between groups of three digits, a currency sign, a `%` before or after); trailing
  *  text is an error, not a prefix to salvage. A number in brackets is negative, as accounting
- *  writes it; one already signed there (`(-5)`) is #VALUE!. */
+ *  writes it; one already signed there (`(-5)`) is #VALUE!. A percent after the brackets reads as
+ *  one at the end inside them, never beside a currency. */
 export const parseValueText = (raw: string): number | SpreadsheetError => {
-  const [, outerCurrency = "", bracketed] = BRACKETED.exec(raw) ?? [];
+  const [, outerCurrency = "", bracketed, percent = ""] = BRACKETED.exec(raw) ?? [];
   if (bracketed === undefined) return numericTextValue(raw);
-  const isMalformed = SIGNED.test(bracketed) || BRACKETED.test(bracketed) || (outerCurrency !== "" && CURRENCY_FIRST.test(bracketed));
-  const inner = isMalformed ? VALUE_ERROR : numericTextValue(bracketed);
+  const isMalformed = SIGNED.test(bracketed) || BRACKETED.test(bracketed);
+  const inner = isMalformed ? VALUE_ERROR : outerCurrency !== "" ? outerDollarValue(bracketed, percent) : numericTextValue(bracketed + percent);
   return typeof inner === "number" ? -inner : inner;
 };
 
-const numericTextValue = (raw: string): number | SpreadsheetError => parseNumericString(raw) ?? VALUE_ERROR;
+const numericTextValue = (raw: string): number | SpreadsheetError => formulaNumberText(raw) ?? VALUE_ERROR;
 
 const valueHandler: FunctionHandler = (args, context) => {
   const text = toString(valueOf(context, requiredArg(context, args, 0)));
