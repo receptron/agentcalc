@@ -1,0 +1,211 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP,win-365-ja_JP}/golden and tests/oracle/external/ironcalc/golden. Every recorded COMBIN, COMBINA, PERMUT and PERMUTATIONA case that following Excel's domains (#752) made match.",
+  "cases": [
+    {
+      "id": "D30",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__COMBIN_COMBINA__COMBIN_COMBINA.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=COMBINA(A30,B30)",
+      "cell": "D30",
+      "setup": {
+        "A30": true,
+        "B30": 3
+      },
+      "expect": 1
+    },
+    {
+      "id": "D6",
+      "file": "calc_tests__MATH_AND_TRIGONOMETRY__COMBIN_COMBINA__COMBIN_COMBINA.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=COMBINA(A6,B6)",
+      "cell": "D6",
+      "setup": {
+        "A6": 3,
+        "B6": 10
+      },
+      "expect": 66
+    },
+    {
+      "id": "D5",
+      "file": "calc_tests__STATISTICAL__PERMUT_PERMUTATIONA__Sheet1.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=PERMUTATIONA(A5,B5)",
+      "cell": "D5",
+      "setup": {
+        "B5": 2
+      },
+      "expect": 0
+    },
+    {
+      "id": "combina_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=COMBINA(TRUE, 200)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "permutationa_first_arg_blank_cell",
+      "file": "edge_args_batch5.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=PERMUTATIONA(B2, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "combina_k_greater_allowed",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBINA(3, 5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 21
+    },
+    {
+      "id": "cr_combin_1e_15_2",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBIN(1E+15,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_combin_1e_15_3",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBIN(1E+15,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_combin_1e_16_1",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBIN(1E+16,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_combin_2147483647_0",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBIN(2147483647,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_combina_1e_15_2",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBINA(1E+15,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_combina_1e_15_3",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBINA(1E+15,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_combina_1e_16_1",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBINA(1E+16,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_combina_2147483646_2",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBINA(2147483646,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_combina_5_7",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=COMBINA(5,7)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 330
+    },
+    {
+      "id": "cr_permut_1e_15_2",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=PERMUT(1E+15,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_permut_1e_15_3",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=PERMUT(1E+15,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_permut_1e_16_1",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=PERMUT(1E+16,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_permutationa_1e_15_2",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=PERMUTATIONA(1E+15,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_permutationa_1e_15_3",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=PERMUTATIONA(1E+15,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "cr_permutationa_1e_16_1",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=PERMUTATIONA(1E+16,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "permutationa_n_zero_k_positive",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=PERMUTATIONA(0, 3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    }
+  ]
+}

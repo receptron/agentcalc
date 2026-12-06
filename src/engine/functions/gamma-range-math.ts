@@ -6,6 +6,7 @@
 import { finiteOrNum, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { logGamma } from "./special-functions";
 import { binomialCdf, binomialPmf } from "./distribution-families-math";
+import { exactPower, isCountable } from "./integer-math";
 
 type Result = number | SpreadsheetError;
 
@@ -26,11 +27,11 @@ export function gammaOf(x: number): Result {
   return finiteOrNum(Math.PI / (Math.sin(Math.PI * x) * Math.exp(logGamma(1 - x))));
 }
 
-/** PERMUTATIONA: number^chosen, both truncated; #NUM! when either is negative, or when there are no
- *  objects to choose from but some are chosen. */
+/** PERMUTATIONA: number^chosen, both truncated, exact before one rounding (0^k is 0); #NUM! for a
+ *  number Excel does not count or a chosen that is negative or not finite. */
 export function permutationsWithRepetition(number: number, chosen: number): Result {
   const [n, k] = [Math.trunc(number), Math.trunc(chosen)];
-  return n < 0 || k < 0 || (n === 0 && k > 0) ? NUM_ERROR : finiteOrNum(n ** k);
+  return !isCountable(n) || !Number.isFinite(k) || k < 0 ? NUM_ERROR : exactPower(n, k);
 }
 
 /** BINOM.DIST.RANGE: the probability of `low` to `high` successes in `trials` (all truncated);
