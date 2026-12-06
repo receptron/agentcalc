@@ -28,7 +28,7 @@ import { inNumerals, numeralDigits } from "./numeralSystems";
 import { digitByDigit, doubleByteSystemOf, generalDigits, generalNumerals, type DoubleByteSystem } from "./doubleByteNumerals";
 
 const NONZERO_DIGIT = /[1-9]/;
-// A bracket no reader took (`[赤]`, `[色3]`) leaves a General section unread, as it leaves a number section.
+// A bracket no reader took (an elapsed `[h]`) leaves a General section unread, as it leaves a number section.
 const UNREAD_BRACKET = /\[/;
 // What a section without placeholders may hold besides letters to be text: a placeholder, `@`, a
 // fraction's `/`, the scaling `%` `,` `.`, a bracket left unread, or a code letter makes it something else.

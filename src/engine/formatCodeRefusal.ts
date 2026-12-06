@@ -8,12 +8,8 @@
 import { GENERAL_NAME, maskLiterals, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 import { parseDatePattern } from "./textDateFormat";
 import { readFractionLayout } from "./fractionLayout";
+import { isColourName } from "./formatColour";
 
-const ENGLISH_COLOURS = new Set(["black", "blue", "cyan", "green", "magenta", "red", "white", "yellow"]);
-const PALETTE_COLOUR = /^(?:color|色)(\d+)$/i;
-const PALETTE_SIZE = 56;
-// ja-JP reads a bracket starting with one of its colour names as that colour; en-US refuses it. Kept.
-const JAPANESE_COLOUR = /^[黒青水緑紫赤白黄]/u;
 const CONDITION = /^(<=|>=|<>|<|>|=)\s*[+-]?(?:\d+\.?\d*|\.\d+)$/;
 const ELAPSED = /^(?:h+|m+|s+)$/i;
 const DOUBLE_BYTE_DIGITS = /^DBNum[1-4]$/i;
@@ -32,19 +28,12 @@ const COLON_BEFORE_DIGIT = /:[0#?]/;
 
 const bracketContents = (section: string): string[] => Array.from(section.replace(NOT_CODE, "").matchAll(BRACKET), (match) => match[1] ?? "");
 
-function isPaletteColour(content: string): boolean {
-  const index = Number(PALETTE_COLOUR.exec(content)?.[1]);
-  return index >= 1 && index <= PALETTE_SIZE;
-}
-
-const isColour = (content: string): boolean => ENGLISH_COLOURS.has(content.toLowerCase()) || isPaletteColour(content) || JAPANESE_COLOUR.test(content);
-
 const isAcceptedBracket = (content: string): boolean =>
-  isColour(content) || content.startsWith("$") || CONDITION.test(content) || ELAPSED.test(content) || DOUBLE_BYTE_DIGITS.test(content);
+  isColourName(content) || content.startsWith("$") || CONDITION.test(content) || ELAPSED.test(content) || DOUBLE_BYTE_DIGITS.test(content);
 
 function refusesBrackets(section: string): boolean {
   const contents = bracketContents(section);
-  return !contents.every(isAcceptedBracket) || contents.filter(isColour).length > 1;
+  return !contents.every(isAcceptedBracket) || contents.filter(isColourName).length > 1;
 }
 
 /** A section's code with its literals and brackets taken out. */

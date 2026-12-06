@@ -7,13 +7,13 @@
 
 import { isGeneralName, plainCode, splitFormatSections } from "./formatSections";
 import { parseDatePattern, type DateToken } from "./textDateFormat";
+import { isColourName } from "./formatColour";
 
 const GENERAL_CODE = "G";
-const COLOUR = /\[(black|blue|cyan|green|magenta|red|white|yellow|color\d+)\]/i;
 // What writes text and no digits: quoted text, an escaped character, the width of one (`_)`), a fill (`*-`).
 const WRITTEN_TEXT = /"[^"]*"|\\.|_.|\*./g;
 const CURRENCY = /[$¥€£]|\[\$[^\]]*\]/;
-const BRACKETS = /\[[^\]]*\]/g;
+const BRACKETS = /\[([^\]]*)\]/g;
 const PLACEHOLDER = /[0#?]/;
 const DECIMALS = /\.([0#?]+)/;
 const SCIENTIFIC = /E[+-]/i;
@@ -71,7 +71,8 @@ export function cellFormatCode(format: string | undefined): string {
 }
 
 /** CELL("color"): whether negative numbers are shown in a colour. */
-export const negativeInColour = (format: string | undefined): boolean => COLOUR.test(digitsPart(splitFormatSections(format ?? "")[1] ?? ""));
+export const negativeInColour = (format: string | undefined): boolean =>
+  Array.from(digitsPart(splitFormatSections(format ?? "")[1] ?? "").matchAll(BRACKETS), (match) => match[1] ?? "").some(isColourName);
 
 /** CELL("parentheses"): whether positive numbers, or all of them, are shown in brackets. */
 export const positiveInBrackets = (format: string | undefined): boolean => digitsPart(splitFormatSections(format ?? "")[0] ?? "").includes("(");
