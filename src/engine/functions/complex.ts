@@ -119,8 +119,9 @@ const impowerHandler: FunctionHandler = (args, context) => {
   return written(power(read.value, n), read.suffix ?? "i");
 };
 
-/** Every complex number IMSUM or IMPRODUCT is given: each cell of a range or array (a blank cell
- *  0, as Excel reads it: IMPRODUCT over one is 0), or one value. */
+/** Every complex number IMSUM or IMPRODUCT is given: each cell of a range (a blank cell 0, as Excel
+ *  reads it: IMPRODUCT over one is 0), each value of an array (empty text skipped, as before: no
+ *  recorded answer says otherwise), or one value. */
 function everyComplex(args: string[], context: FunctionContext): Read<ReadComplex[]> {
   const readNumber = partReader(context);
   const reads = args.flatMap((arg) => {
@@ -131,7 +132,10 @@ function everyComplex(args: string[], context: FunctionContext): Read<ReadComple
         .map((cell) => complexOfValue(cell, readNumber));
     }
     const value = context.evaluateValue ? context.evaluateValue(arg) : context.evaluateFormula(arg);
-    return Array.isArray(value) ? cellsOf(value).map((cell) => complexOfValue(cell, readNumber)) : [complexArgument(arg, context)];
+    if (!Array.isArray(value)) return [complexArgument(arg, context)];
+    return cellsOf(value)
+      .filter((cell) => cell !== "" && cell !== null)
+      .map((cell) => complexOfValue(cell, readNumber));
   });
   return reads.find(isSpreadsheetErrorValue) ?? reads.filter((read): read is ReadComplex => !isSpreadsheetErrorValue(read));
 }

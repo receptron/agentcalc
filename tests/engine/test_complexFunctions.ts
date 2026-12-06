@@ -213,6 +213,7 @@ describe("complex-number functions", () => {
     assert.equal(valueBelow(rows, "=IMPRODUCT(A2,A1)"), "0");
     assert.equal(formulaValue('=IMSUM({"1+i","2";"3i",4})'), "7+4i");
     assert.equal(formulaValue('=IMPRODUCT({"i","i"},2)'), "-2");
+    assert.equal(formulaValue('=IMPRODUCT({"1+i","";"2+i",3})'), "3+9i");
     assert.equal(valueBelow(rows, "=IMSUM((A1,A3:A4))"), "#VALUE!");
     assert.equal(valueBelow(rows, "=IMPRODUCT((A1,A3:A4))"), "#VALUE!");
   });
