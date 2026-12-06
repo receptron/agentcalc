@@ -29,10 +29,15 @@ describe("weekendOf", () => {
     assert.deepEqual(days(weekendOf("0000000")), []);
   });
 
+  it("truncates a weekend number, as Excel records NETWORKDAYS.INTL(…,1.9999999) reading weekend 1", () => {
+    assert.deepEqual(days(weekendOf(1.5)), days(weekendOf(1)));
+    assert.deepEqual(days(weekendOf(11.9999999)), days(weekendOf(11)));
+  });
+
   it("is the default for a blank, #NUM! for another number, #VALUE! for a bad mask", () => {
     assert.equal(weekendOf(""), SATURDAY_AND_SUNDAY);
     assert.equal(weekendOf(8), NUM_ERROR);
-    assert.equal(weekendOf(1.5), NUM_ERROR);
+    assert.equal(weekendOf(0.5), NUM_ERROR);
     assert.equal(weekendOf("000011"), VALUE_ERROR);
     assert.equal(weekendOf("0000012"), VALUE_ERROR);
     assert.equal(days(weekendOf("1111111")).length, 7);

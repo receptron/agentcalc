@@ -44,5 +44,5 @@ export function weekendOf(value: CellValue): Weekend | SpreadsheetError {
     const weekend = weekendOfMask(value);
     return weekend ?? VALUE_ERROR;
   }
-  return weekendOfNumber(Number(value)) ?? NUM_ERROR;
+  return weekendOfNumber(Math.trunc(Number(value))) ?? NUM_ERROR;
 }

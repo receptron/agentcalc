@@ -24,6 +24,7 @@ import { isLeftOut, numberArg } from "./table-args";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
+import { snappedToWhole } from "../digitCount";
 
 const inclusiveRange = (start: number, end: number): number[] => Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
 
@@ -178,10 +179,10 @@ const matchHandler: FunctionHandler = (args, context) => {
 function indexPositions(args: string[], context: FunctionContext, bounds: RangeBounds): { rowNum: number; colNum: number } | SpreadsheetError {
   const first = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(first)) return first;
-  if (args.length < 3)
-    return bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol ? { rowNum: 1, colNum: first } : { rowNum: first, colNum: 1 };
+  const row = snappedToWhole(first);
+  if (args.length < 3) return bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol ? { rowNum: 1, colNum: row } : { rowNum: row, colNum: 1 };
   const second = numberArg(args, context, 2);
-  return isSpreadsheetErrorValue(second) ? second : { rowNum: first, colNum: second };
+  return isSpreadsheetErrorValue(second) ? second : { rowNum: row, colNum: snappedToWhole(second) };
 }
 
 /** The area INDEX reads: area_num's area of a union (the first when left out), or #VALUE! below 1 and

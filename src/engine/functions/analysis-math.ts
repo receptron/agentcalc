@@ -10,6 +10,7 @@ import { toNumber } from "../registry";
 import type { CellValue } from "../types";
 import { correctedSumOfProducts, correctedSumOfSquares } from "./centredDeviations";
 import { overflowSafe } from "./overflowSafe";
+import { snappedToWhole } from "../digitCount";
 import { pairScaled } from "./pairScale";
 import { sampleMean } from "./sampleMean";
 
@@ -125,20 +126,26 @@ export function quartileInclusive(values: number[], quarter: number): number | S
   return percentileInclusive(values, whole / QUARTILES_IN_WHOLE);
 }
 
-/** The k-th largest value (LARGE). A fractional k is rounded up, as Excel does;
- *  a k outside 1..n is `#NUM!`. */
-export function kthLargest(values: number[], k: number): number | SpreadsheetError {
-  const position = Math.ceil(k);
-  if (position < 1 || position > values.length) return NUM_ERROR;
-  return values.toSorted((a, b) => b - a)[position - 1] ?? NUM_ERROR;
+/** The 1-based place, in ascending order, of the k-th largest (`largest`) or k-th smallest of `count`
+ *  values, as Excel picks it (formulon's kth_ascending_position): a k below 1, or above the count once
+ *  LARGE has snapped it to a near whole number, is #NUM!; a fractional k picks LARGE's
+ *  trunc(count + 1 - k) and SMALL's trunc(k), so `SMALL(x,2.999)` is the second smallest. */
+export function kthAscendingPlace(k: number, count: number, largest: boolean): number | SpreadsheetError {
+  const read = largest ? snappedToWhole(k) : k;
+  if (count === 0 || k < 1 || read > count) return NUM_ERROR;
+  return largest ? Math.trunc(count + 1 - read) : Math.trunc(read);
 }
 
-/** The k-th smallest value (SMALL), under the same rules as `kthLargest`. */
-export function kthSmallest(values: number[], k: number): number | SpreadsheetError {
-  const position = Math.ceil(k);
-  if (position < 1 || position > values.length) return NUM_ERROR;
-  return values.toSorted((a, b) => a - b)[position - 1] ?? NUM_ERROR;
-}
+const kthOf = (values: number[], k: number, largest: boolean): number | SpreadsheetError => {
+  const place = kthAscendingPlace(k, values.length, largest);
+  return typeof place === "number" ? (values.toSorted((a, b) => a - b)[place - 1] ?? NUM_ERROR) : place;
+};
+
+/** The k-th largest value (LARGE), its k read as `kthAscendingPlace` reads it. */
+export const kthLargest = (values: number[], k: number): number | SpreadsheetError => kthOf(values, k, true);
+
+/** The k-th smallest value (SMALL), its k read as `kthAscendingPlace` reads it. */
+export const kthSmallest = (values: number[], k: number): number | SpreadsheetError => kthOf(values, k, false);
 
 /** RANK: 1 + how many values beat `target`, so equal values share the top rank.
  *  A target the list does not contain is `#N/A`. */

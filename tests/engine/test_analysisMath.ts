@@ -155,9 +155,9 @@ describe("kthLargest and kthSmallest", () => {
     assert.equal(kthSmallest([1, 4, 8, 3, 7, 12, 54, 8, 23], 2), 3);
   });
 
-  it("rounds a fractional k up", () => {
+  it("reads a fractional k as Excel does: LARGE's picks the next, SMALL's is truncated", () => {
     assert.equal(kthLargest([10, 20, 30], 1.2), 20);
-    assert.equal(kthSmallest([10, 20, 30], 1.2), 20);
+    assert.equal(kthSmallest([10, 20, 30], 1.2), 10);
   });
 
   it("answers #NUM! for k outside 1..n", () => {
