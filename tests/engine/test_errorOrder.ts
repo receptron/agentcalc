@@ -70,7 +70,8 @@ describe("errorAnsweredAt", () => {
   });
 });
 
-const ERRORS = [["=1/0"], ["=NA()"], [5], [""]];
+// A5 answers the text "#N/A" (text, not the error); A6 holds #DIV/0! typed in (the error).
+const ERRORS = [["=1/0"], ["=NA()"], [5], [""], ['="#N/A"'], ["#DIV/0!"]];
 
 describe("an expression over several errors", () => {
   it("answers the leftmost operand's error", () => {
@@ -87,6 +88,27 @@ describe("an expression over several errors", () => {
     assert.equal(valueBelow(ERRORS, '="a"&NA()'), "#N/A");
     assert.equal(valueBelow(ERRORS, "=A1+#N/A"), "#DIV/0!");
     assert.equal(valueBelow(ERRORS, "=A3/A4+NA()"), "#DIV/0!");
+  });
+
+  it("reads text that spells an error as text, a typed error as that error", () => {
+    assert.equal(formulaValue('="#N/A"-#NULL!'), "#VALUE!");
+    assert.equal(formulaValue('="#NULL!"*NA()'), "#VALUE!");
+    assert.equal(formulaValue('=("#N/A")-#NULL!'), "#VALUE!");
+    assert.equal(formulaValue('=T("#N/A")^#NULL!'), "#VALUE!");
+    assert.equal(formulaValue('="#N/A"&#DIV/0!'), "#DIV/0!");
+    assert.equal(formulaValue('="#N/A"=#DIV/0!'), "#DIV/0!");
+    assert.equal(formulaValue('="#N/A"&"x"'), "#N/Ax");
+    assert.equal(formulaValue('=#NULL!-"#N/A"'), "#NULL!");
+    assert.equal(formulaValue('=MINUS("#N/A",#NULL!)'), "#VALUE!");
+    assert.equal(valueBelow(ERRORS, "=A5+1"), "#VALUE!");
+    assert.equal(valueBelow(ERRORS, "=A5-#NULL!"), "#VALUE!");
+    assert.equal(valueBelow(ERRORS, '=A5&"x"'), "#N/Ax");
+    assert.equal(valueBelow(ERRORS, '=A5="#N/A"'), true);
+    assert.equal(valueBelow(ERRORS, "=MINUS(A5,1)"), "#VALUE!");
+    assert.equal(valueBelow(ERRORS, "=A6+1"), "#DIV/0!");
+    assert.equal(valueBelow(ERRORS, "=A6-#NULL!"), "#DIV/0!");
+    assert.equal(valueBelow(ERRORS, "=A3+A6*NA()"), "#DIV/0!");
+    assert.equal(valueBelow(ERRORS, "=MINUS(A6,1)"), "#DIV/0!");
   });
 
   it("answers an error inside the right operand when the left one has none", () => {
@@ -117,6 +139,10 @@ const LEAVES: [string, Model][] = [
   ["#REF!", { error: "#REF!" }],
   ['"3"', "3"],
   ['"a"', "a"],
+  ['"#N/A"', "#N/A"],
+  ['T("#REF!")', "#REF!"],
+  ["A5", "#N/A"],
+  ["A6", { error: "#DIV/0!" }],
 ];
 const OPERATORS = ["+", "-", "*", "/", "^", "&"];
 const PRECEDENCE: Record<string, number> = { "^": 3, "*": 2, "/": 2, "+": 1, "-": 1, "&": 0 };
