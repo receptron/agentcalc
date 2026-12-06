@@ -73,7 +73,7 @@ functionRegistry.register({
   maxArgs: 5,
   description: "TRUE when a number lies between two others, each end counted unless its flag is FALSE (Google Sheets)",
   examples: ["ISBETWEEN(7.9, 1.2, 12.45)", "ISBETWEEN(A2, 0, 100, TRUE, FALSE)"],
-  category: "Logical",
+  category: "Operator",
 });
 
 functionRegistry.register({

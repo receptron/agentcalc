@@ -28,6 +28,7 @@ import "./numerals";
 import "./more-mathematical";
 import "./random";
 import "./logical";
+import "./operator-functions";
 import "./choose";
 import "./let-lambda";
 import "./text";
