@@ -49,7 +49,9 @@ describe("start_num", () => {
     assert.equal(formulaValue('=SEARCH("","abc",5)'), "#VALUE!");
     assert.equal(formulaValue('=FIND("c","abc",4)'), "#VALUE!");
     assert.equal(formulaValue('=FIND("a","abc","x")'), "#VALUE!");
-    assert.equal(formulaValue('=SEARCH("?","😀",2)'), 2);
+    // start_num counts characters, a pair as one, so 2 is past the end of "😀".
+    assert.equal(formulaValue('=SEARCH("?","😀",2)'), "#VALUE!");
+    assert.equal(formulaValue('=SEARCH("?","a😀",2)'), 2);
   });
 
   it("is truncated, and an empty find_text matches at it", () => {
