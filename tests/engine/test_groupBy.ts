@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { type CellValue } from "../../src/engine/index.ts";
-import { grandTotalLabel, groupsOf, sortedRows } from "../../src/engine/functions/group-by-math.ts";
+import { grandTotalLabel, groupsOf } from "../../src/engine/functions/group-by-math.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
@@ -160,7 +160,7 @@ describe("GROUPBY", () => {
       ["East", 15],
       ["Total", 15],
     ]);
-    assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,SUM,3,0,1,0,1,{0;1;1;1;1;1})")[1], ["East", 10, "", 5]);
+    assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,SUM,3,0,1,0,1,{0;1;1;1;1;1})")[3], ["East", 10, "", 5]);
   });
 
   it("is #VALUE! for values of another height and for field_relationship, which is not supported", () => {
@@ -192,20 +192,70 @@ describe("PIVOTBY", () => {
     assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,COUNT)").at(-1), ["Total", 3, 1, 1, 5]);
   });
 
-  it("sorts rows and columns by their totals with the index past the keys, and shows no headers in mode 2", () => {
-    assert.deepEqual(
-      answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,-2,1,-2)").map((row) => row[0]),
-      ["", "West", "East", "North", "Total"],
-    );
-    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,-2,1,-2)")[0], ["", "Bob", "Ann", "Cy", "Total"]);
-    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,2)"), answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0)"));
+  it("sorts rows and columns by their totals with the index past the keys", () => {
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,-2,1,-2)"), [
+      ["", "Bob", "Ann", "Cy", "Total"],
+      ["West", 20, 1, "", 21],
+      ["East", "", 10, 5, 15],
+      ["North", "", 7, "", 7],
+      ["Total", 20, 18, 5, 43],
+    ]);
   });
 
-  it("is #VALUE! for subtotals, more than one values column, and relative_to", () => {
+  // As Excel's recorded pivotby_fh2_nohdr and pivotby_fh3_hdr lay them out.
+  it("names the fields above the answer in modes 2 (made up) and 3 (the header row's)", () => {
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,2)").slice(0, 3), [
+      ["", "Column Field 1", "", "", ""],
+      ["", "Ann", "Bob", "Cy", "Total"],
+      ["Row Field 1", "Value 1", "Value 1", "Value 1", "Value 1"],
+    ]);
+    assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,SUM,3)").slice(0, 3), [
+      ["", "Rep", "", "", ""],
+      ["", "Ann", "Bob", "Cy", "Total"],
+      ["Region", "Sales", "Sales", "Sales", "Sales"],
+    ]);
+  });
+
+  // As Excel's recorded pivotby_multi_values_basic lays it out.
+  it("lays several value columns side by side under each column key, the Total column's cells blank", () => {
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,B2:C6,COUNTA)"), [
+      ["", "Ann", "Ann", "Bob", "Bob", "Cy", "Cy", "Total", "Total"],
+      ["East", 1, 1, "", "", 1, 1, "", ""],
+      ["North", 1, 1, "", "", "", "", "", ""],
+      ["West", 1, 1, 1, 1, "", "", "", ""],
+      ["Total", 3, 3, 1, 1, 1, 1, "", ""],
+    ]);
+  });
+
+  // As Excel's recorded pivotby_row_subtotal_depth_two lays it out.
+  it("adds subtotals for a depth past 1, the grand total then Grand Total", () => {
+    const rows: CellValue[][] = [
+      ["A", "x", "X", 10],
+      ["A", "y", "Y", 20],
+      ["B", "x", "X", 30],
+    ];
+    assert.deepEqual(answer("=PIVOTBY(A1:B3,C1:C3,D1:D3,SUM,0,2)", rows), [
+      ["", "", "X", "Y", "Total"],
+      ["A", "x", 10, "", 10],
+      ["A", "y", "", 20, 20],
+      ["A", "", 10, 20, 30],
+      ["B", "x", 30, "", 30],
+      ["B", "", 30, "", 30],
+      ["Grand Total", "", 40, 20, 60],
+    ]);
+    assert.deepEqual(answer("=PIVOTBY(A1:B3,C1:C3,D1:D3,SUM,0,-2)", rows).slice(1, 4), [
+      ["Grand Total", "", 40, 20, 60],
+      ["A", "", 10, 20, 30],
+      ["A", "x", 10, "", 10],
+    ]);
+  });
+
+  it("is #VALUE! for a depth past the key columns, and for relative_to other than 0; an error field_headers is that error", () => {
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,2)"), [["#VALUE!"]]);
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,1,-2)"), [["#VALUE!"]]);
-    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,B2:C6,SUM)"), [["#VALUE!"]]);
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,1,1,1,,1)"), [["#VALUE!"]]);
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,1,1,1,,0)"), answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0)"));
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,NA())"), [["#N/A"]]);
   });
 });
 
@@ -231,24 +281,6 @@ describe("the rules", () => {
       { key: ["a"], rows: [1] },
     ]);
     assert.deepEqual(groupsOf([["b"], ["a"]], [false, true]), [{ key: ["a"], rows: [1] }]);
-  });
-
-  it("sortedRows sorts by each index in turn, stably", () => {
-    assert.deepEqual(
-      sortedRows(
-        [
-          [2, "x"],
-          [1, "y"],
-          [2, "a"],
-        ],
-        [1, -2],
-      ),
-      [
-        [1, "y"],
-        [2, "x"],
-        [2, "a"],
-      ],
-    );
   });
 });
 
