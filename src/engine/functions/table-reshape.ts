@@ -53,8 +53,14 @@ function idColumnsArg(args: string[], context: FunctionContext, header: readonly
   if (failed && isSpreadsheetErrorValue(failed)) return failed;
   const [only] = picks;
   if (picks.length === 1 && typeof only === "number") return isWholeIn(only, 0, header.length) ? allColumns(only) : VALUE_ERROR;
-  const columns = picks.map((pick) => (typeof pick === "string" ? header.indexOf(pick) : -1));
-  return columns.every((column) => column >= 0) ? columns : VALUE_ERROR;
+  const columns = picks.map((pick) => (typeof pick === "string" ? soleColumn(header, pick) : -1));
+  return columns.every((column) => column >= 0) && new Set(columns).size === columns.length ? columns : VALUE_ERROR;
+}
+
+/** The column a header names, or -1 when no header or more than one has it (pandas refuses duplicate id columns). */
+function soleColumn(header: readonly CellValue[], name: string): number {
+  const column = header.indexOf(name);
+  return column >= 0 && header.lastIndexOf(name) === column ? column : -1;
 }
 
 /** A name argument: `fallback` when left out, else its value; an error is the answer. */
@@ -62,14 +68,14 @@ function nameArg(args: string[], context: FunctionContext, index: number, fallba
   return isLeftOut(args, index) ? fallback : context.evaluateFormula(requiredArg(context, args, index));
 }
 
-// MELT(table, id_columns, [var_name], [value_name])
+// MELT(table, id_columns, [var_name], [value_name]): a value_name that is already a header is #VALUE!, as pandas refuses it.
 const meltHandler: FunctionHandler = (args, context) => {
   const [header = [], ...body] = cellGrid(args, context, 0);
   const idColumns = idColumnsArg(args, context, header);
   const [variable, value] = [nameArg(args, context, 2, "variable"), nameArg(args, context, 3, "value")];
   if (isSpreadsheetErrorValue(idColumns)) return idColumns;
   if (isSpreadsheetErrorValue(variable) || isSpreadsheetErrorValue(value)) return isSpreadsheetErrorValue(variable) ? variable : value;
-  return melted(header, body, idColumns, { variable, value });
+  return header.includes(value) ? VALUE_ERROR : melted(header, body, idColumns, { variable, value });
 };
 
 [

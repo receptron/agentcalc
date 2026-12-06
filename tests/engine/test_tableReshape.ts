@@ -10,7 +10,9 @@
 //     w=pd.DataFrame({'id':['x','y'],'name':['p','q'],'jan':[1,2],'feb':[3,np.nan]});
 //     print(pd.melt(w, id_vars=['id']).values.tolist());
 //     m=pd.melt(w, id_vars=['id','name'], var_name='month', value_name='sales'); print(list(m.columns), m.values.tolist());
-//     print(pd.melt(w[['jan','feb']]).values.tolist())"
+//     print(pd.melt(w[['jan','feb']]).values.tolist());
+//     print(pd.melt(pd.DataFrame([[1,2,3]],columns=['a','a','b']), id_vars=['b']).values.tolist())"
+// and pd.melt raises ValueError for id_vars=['a'] there, and for value_name='b' or 'a' on columns ['a','b'].
 // NaN is a blank cell here.
 
 import { describe, it } from "node:test";
@@ -73,6 +75,7 @@ describe("DROPDUPLICATES", () => {
   it("compares text by case and keeps a number apart from text, as pandas does, unlike UNIQUE", () => {
     assert.deepEqual(withoutDuplicates([["A"], ["a"], [1], ["1"]], KEY, "first"), [["A"], ["a"], [1], ["1"]]);
     assert.deepEqual(withoutDuplicates([[true], ["TRUE"], [true]], KEY, "first"), [[true], ["TRUE"]]);
+    assert.deepEqual(withoutDuplicates([[true], [1], [1]], KEY, "first"), [[true], [1]], "a logical is not a number, where pandas finds True == 1");
   });
 
   it("treats blanks alike and errors of one kind alike", () => {
@@ -190,6 +193,14 @@ describe("MELT", () => {
     ["=MELT(A1:D3,5)", "=MELT(A1:D3,1.5)", '=MELT(A1:D3,"nope")'].forEach((formula) =>
       assert.deepEqual(spilledBeside(formula, [HEADER, ...BODY]), [["#VALUE!"]], formula),
     );
+  });
+
+  it("is #VALUE! where pandas raises: a duplicated id header, an id named twice, a value_name already a header", () => {
+    assert.deepEqual(spilledBeside('=MELT(A1:C2,"a")', [["a", "a", "b"], [1, 2, 3]]), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside('=MELT(A1:C2,"b")', [["a", "a", "b"], [1, 2, 3]])[0], ["b", "variable", "value"]);
+    assert.deepEqual(spilledBeside('=MELT(A1:B2,{"a","a"})', [["a", "b"], [1, 2]]), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside('=MELT(A1:B2,"a","variable","b")', [["a", "b"], [1, 2]]), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside('=MELT(A1:B2,"a","variable","a")', [["a", "b"], [1, 2]]), [["#VALUE!"]]);
   });
 });
 

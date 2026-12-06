@@ -1,7 +1,8 @@
 /**
  * The rules of DROPDUPLICATES and MELT, as pandas' `drop_duplicates` and `melt` compute them. Cells
  * compare as pandas compares them: text by its exact characters, so "A" and "a" differ, and a number
- * never equals text.
+ * never equals text. A logical never equals a number either, as in every spreadsheet function, where
+ * Python's pandas finds True equal to 1.
  */
 
 import { CALC_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
