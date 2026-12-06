@@ -1,0 +1,685 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US golden (Mac Excel 365), and tests/oracle/external/ironcalc/golden (the values Excel saved in IronCalc's xlsx test workbooks). Every recorded case of IRR, XIRR, MIRR and RATE (and NPV checked against IRR) the engine answered otherwise before it followed Excel's root searches and domain rules. Left out: xirr_search's *_residual cases, which compare the digits past the fifteenth and matched by chance. A case's tolerance is the absolute one its IronCalc golden records.",
+  "cases": [
+    {
+      "id": "N2",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A2:F2,I2)",
+      "cell": "N2",
+      "setup": {
+        "I2": 17,
+        "F2": 5,
+        "E2": 5,
+        "D2": 5,
+        "C2": 5,
+        "B2": 5,
+        "A2": -20
+      },
+      "expect": 0.07930826116414913
+    },
+    {
+      "id": "N3",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A3:F3,I3)",
+      "cell": "N3",
+      "setup": {
+        "I3": -10,
+        "F3": 10,
+        "E3": 200,
+        "D3": 125,
+        "C3": 200,
+        "B3": 230,
+        "A3": -1000
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "L5",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A5:F5)",
+      "cell": "L5",
+      "setup": {
+        "F5": 5,
+        "E5": -10,
+        "C5": 5,
+        "B5": 5,
+        "A5": -20
+      },
+      "expect": -0.44892834955312866
+    },
+    {
+      "id": "M5",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=NPV(L5,A5:F5)",
+      "cell": "M5",
+      "setup": {
+        "F5": 5,
+        "E5": -10,
+        "C5": 5,
+        "B5": 5,
+        "A5": -20,
+        "L5": "=IRR(A5:F5)"
+      },
+      "expect": 7.994178176540659e-13
+    },
+    {
+      "id": "N5",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A5:F5,I5)",
+      "cell": "N5",
+      "setup": {
+        "I5": -1,
+        "F5": 5,
+        "E5": -10,
+        "C5": 5,
+        "B5": 5,
+        "A5": -20
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "L8",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A8:F8)",
+      "cell": "L8",
+      "setup": {
+        "C8": 15,
+        "B8": 12,
+        "A8": -70
+      },
+      "expect": -0.44350694133432755
+    },
+    {
+      "id": "N8",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A8:F8,I8)",
+      "cell": "N8",
+      "setup": {
+        "I8": true,
+        "C8": 15,
+        "B8": 12,
+        "A8": -70
+      },
+      "expect": -0.4435069413349362
+    },
+    {
+      "id": "L10",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A10:F10)",
+      "cell": "L10",
+      "setup": {
+        "F10": 1,
+        "E10": 1,
+        "D10": 1,
+        "C10": 1,
+        "B10": 1,
+        "A10": -20
+      },
+      "expect": -0.3352800891362343
+    },
+    {
+      "id": "M10",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=NPV(L10,A10:F10)",
+      "cell": "M10",
+      "setup": {
+        "F10": 1,
+        "E10": 1,
+        "D10": 1,
+        "C10": 1,
+        "B10": 1,
+        "A10": -20,
+        "L10": "=IRR(A10:F10)"
+      },
+      "expect": 2.4051049612501877e-14
+    },
+    {
+      "id": "L17",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A17:F17)",
+      "cell": "L17",
+      "setup": {
+        "F17": 1,
+        "E17": 1,
+        "D17": 1,
+        "C17": 1,
+        "B17": 1,
+        "A17": -400
+      },
+      "expect": -0.6737366751808405
+    },
+    {
+      "id": "M17",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=NPV(L17,A17:F17)",
+      "cell": "M17",
+      "setup": {
+        "F17": 1,
+        "E17": 1,
+        "D17": 1,
+        "C17": 1,
+        "B17": 1,
+        "A17": -400,
+        "L17": "=IRR(A17:F17)"
+      },
+      "expect": -3.066370308414974e-11
+    },
+    {
+      "id": "L18",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=IRR(A18:F18)",
+      "cell": "L18",
+      "setup": {
+        "F18": 5,
+        "E18": 5,
+        "D18": 5,
+        "C18": -10,
+        "B18": -20,
+        "A18": -30
+      },
+      "expect": -0.33903735073070584
+    },
+    {
+      "id": "M18",
+      "file": "calc_tests__FINANCIAL__IRR__General.golden.json",
+      "formula": "=NPV(L18,A18:F18)",
+      "cell": "M18",
+      "setup": {
+        "F18": 5,
+        "E18": 5,
+        "D18": 5,
+        "C18": -10,
+        "B18": -20,
+        "A18": -30,
+        "L18": "=IRR(A18:F18)"
+      },
+      "expect": -5.052556088856765e-13
+    },
+    {
+      "id": "D2",
+      "file": "calc_tests__FINANCIAL__IRR__Three_Parameters.golden.json",
+      "formula": "=IRR(A2:C2)",
+      "cell": "D2",
+      "setup": {
+        "C2": 1,
+        "B2": -2,
+        "A2": 1
+      },
+      "expect": 1.091399510766422e-7,
+      "tolerance": 5e-7
+    },
+    {
+      "id": "C6",
+      "file": "calc_tests__FINANCIAL__IRR__Two_Values.golden.json",
+      "formula": "=IRR(A6:B6)",
+      "cell": "C6",
+      "setup": {
+        "B6": 1,
+        "A6": -5
+      },
+      "expect": -0.8
+    },
+    {
+      "id": "C7",
+      "file": "calc_tests__FINANCIAL__IRR__Two_Values.golden.json",
+      "formula": "=IRR(A7:B7)",
+      "cell": "C7",
+      "setup": {
+        "B7": 1,
+        "A7": -2
+      },
+      "expect": -0.5
+    },
+    {
+      "id": "O3",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A3:F3,L3,M3)",
+      "cell": "O3",
+      "setup": {
+        "M3": 2,
+        "L3": -1,
+        "F3": 10,
+        "E3": 200,
+        "D3": 125,
+        "C3": 200,
+        "B3": 230,
+        "A3": -1000
+      },
+      "expect": 0.9151642637250201
+    },
+    {
+      "id": "O8",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A8:F8,L8,M8)",
+      "cell": "O8",
+      "setup": {
+        "M8": 2,
+        "L8": -1,
+        "C8": 15,
+        "B8": 12,
+        "A8": -70
+      },
+      "expect": -0.14643604306916258
+    },
+    {
+      "id": "O13",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A13:F13,L13,M13)",
+      "cell": "O13",
+      "setup": {
+        "M13": 2,
+        "L13": -1,
+        "F13": 5,
+        "E13": 6,
+        "D13": 5,
+        "C13": 10,
+        "B13": 100,
+        "A13": -20
+      },
+      "expect": 2.3499776153382177
+    },
+    {
+      "id": "N15",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A15:F15,J15,K15)",
+      "cell": "N15",
+      "setup": {
+        "K15": 0.2,
+        "J15": 0.1,
+        "F15": -1,
+        "E15": -1,
+        "D15": -1,
+        "C15": -1,
+        "B15": -1,
+        "A15": -1
+      },
+      "expect": -1
+    },
+    {
+      "id": "O15",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A15:F15,L15,M15)",
+      "cell": "O15",
+      "setup": {
+        "M15": 2,
+        "L15": 2,
+        "F15": -1,
+        "E15": -1,
+        "D15": -1,
+        "C15": -1,
+        "B15": -1,
+        "A15": -1
+      },
+      "expect": -1
+    },
+    {
+      "id": "P15",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A15:E15,J15,M15)",
+      "cell": "P15",
+      "setup": {
+        "M15": 2,
+        "J15": 0.1,
+        "E15": -1,
+        "D15": -1,
+        "C15": -1,
+        "B15": -1,
+        "A15": -1
+      },
+      "expect": -1
+    },
+    {
+      "id": "O24",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A24:F24,L24,M24)",
+      "cell": "O24",
+      "setup": {
+        "M24": 2,
+        "L24": -1,
+        "D24": 7,
+        "C24": 5,
+        "B24": 5,
+        "A24": -20
+      },
+      "expect": 0.4962871135284912
+    },
+    {
+      "id": "O29",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A29:F29,L29,M29)",
+      "cell": "O29",
+      "setup": {
+        "M29": 2,
+        "L29": -1,
+        "F29": 30,
+        "E29": 20,
+        "D29": 30,
+        "C29": 20,
+        "B29": 30,
+        "A29": -115
+      },
+      "expect": 0.9604206957952142
+    },
+    {
+      "id": "O34",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A34:F34,L34,M34)",
+      "cell": "O34",
+      "setup": {
+        "M34": 2,
+        "L34": -1,
+        "F34": 30,
+        "E34": 20,
+        "D34": 30,
+        "C34": 20,
+        "B34": 30,
+        "A34": -90
+      },
+      "expect": 1.0589241364785176
+    },
+    {
+      "id": "O40",
+      "file": "calc_tests__FINANCIAL__MIRR__Sheet2.golden.json",
+      "formula": "=MIRR(A40:F40,L40,M40)",
+      "cell": "O40",
+      "setup": {
+        "M40": 2,
+        "L40": -1,
+        "F40": 30,
+        "E40": 20,
+        "D40": 30,
+        "C40": 20,
+        "B40": 30,
+        "A40": -60
+      },
+      "expect": 1.2328451050485496
+    },
+    {
+      "id": "F5",
+      "file": "calc_tests__FINANCIAL__MIRR__Three_parameters.golden.json",
+      "formula": "=MIRR(A5:C5,D5,E5)",
+      "cell": "F5",
+      "setup": {
+        "E5": 0.2,
+        "D5": -1,
+        "C5": 4,
+        "B5": 2,
+        "A5": -5
+      },
+      "expect": 0.13137084989847603
+    },
+    {
+      "id": "F18",
+      "file": "calc_tests__FINANCIAL__MIRR__Three_parameters.golden.json",
+      "formula": "=MIRR(A18:C18,D18,E18)",
+      "cell": "F18",
+      "setup": {
+        "E18": 0.2,
+        "D18": 0.1,
+        "C18": -2,
+        "B18": -1,
+        "A18": -6
+      },
+      "expect": -1
+    },
+    {
+      "id": "F19",
+      "file": "calc_tests__FINANCIAL__MIRR__Three_parameters.golden.json",
+      "formula": "=MIRR(A19:C19,D19,E19)",
+      "cell": "F19",
+      "setup": {
+        "E19": 0.1,
+        "D19": 0.2,
+        "C19": -80,
+        "B19": -20,
+        "A19": -100
+      },
+      "expect": -1
+    },
+    {
+      "id": "F31",
+      "file": "calc_tests__FINANCIAL__MIRR__Three_parameters.golden.json",
+      "formula": "=MIRR(A31:C31,D31,E31)",
+      "cell": "F31",
+      "setup": {
+        "E31": -12,
+        "D31": 0.5,
+        "C31": 30,
+        "B31": 25,
+        "A31": -50
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E5",
+      "file": "calc_tests__FINANCIAL__MIRR__Two_Parameters.golden.json",
+      "formula": "=-MIRR(A5:B5,C5,D5)",
+      "cell": "E5",
+      "setup": {
+        "D5": 0.2,
+        "C5": -1,
+        "B5": 4,
+        "A5": -5
+      },
+      "expect": 0.19999999999999996
+    },
+    {
+      "id": "E7",
+      "file": "calc_tests__FINANCIAL__MIRR__Two_Parameters.golden.json",
+      "formula": "=-MIRR(A7:B7,C7,D7)",
+      "cell": "E7",
+      "setup": {
+        "D7": 0.2,
+        "C7": 0.1,
+        "B7": -3,
+        "A7": -5
+      },
+      "expect": 1
+    },
+    {
+      "id": "F17",
+      "file": "calc_tests__FINANCIAL__RATE__Sheet1.golden.json",
+      "formula": "=RATE(A17,B17,C17,D17,E17)",
+      "cell": "F17",
+      "setup": {
+        "E17": 1,
+        "D17": 0,
+        "C17": 2000,
+        "B17": -1200,
+        "A17": 10
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "G17",
+      "file": "calc_tests__FINANCIAL__RATE__Sheet1.golden.json",
+      "formula": "=RATE(A17,B17,C17)",
+      "cell": "G17",
+      "setup": {
+        "C17": 2000,
+        "B17": -1200,
+        "A17": 10
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "R4",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XIRR(A4:F4,H4:M4)",
+      "cell": "R4",
+      "setup": {
+        "M4": 150,
+        "L4": 200,
+        "K4": 101,
+        "J4": 300,
+        "I4": 120,
+        "H4": 100,
+        "F4": 5,
+        "E4": 5,
+        "D4": 5,
+        "C4": 5,
+        "B4": 10,
+        "A4": -55
+      },
+      "expect": -0.9271996639668942
+    },
+    {
+      "id": "R5",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XIRR(A5:F5,H5:M5)",
+      "cell": "R5",
+      "setup": {
+        "M5": 46179,
+        "L5": 45782,
+        "K5": 45386,
+        "J5": 45353,
+        "I5": 45323,
+        "H5": 45292,
+        "F5": 5,
+        "E5": -10,
+        "D5": 7,
+        "C5": 5,
+        "B5": 5,
+        "A5": -20
+      },
+      "expect": -0.48679569587111476,
+      "tolerance": 5e-8
+    },
+    {
+      "id": "R13",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XIRR(A13:F13,H13:M13)",
+      "cell": "R13",
+      "setup": {
+        "M13": 45139,
+        "L13": 45108,
+        "K13": 45078,
+        "J13": 45017,
+        "I13": 44986,
+        "H13": 44958,
+        "F13": 5,
+        "E13": 6,
+        "D13": 5,
+        "C13": 10,
+        "B13": 100,
+        "A13": -400
+      },
+      "expect": -0.9977533546974883
+    },
+    {
+      "id": "R15",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XIRR(A15:F15,H15:M15)",
+      "cell": "R15",
+      "setup": {
+        "M15": 46179,
+        "L15": 45782,
+        "K15": 45386,
+        "J15": 45353,
+        "I15": 45323,
+        "H15": 45292,
+        "F15": 100,
+        "E15": 40,
+        "D15": 13,
+        "C15": 12,
+        "B15": 10,
+        "A15": -900
+      },
+      "expect": -0.5608382768929006,
+      "tolerance": 5e-8
+    },
+    {
+      "id": "R17",
+      "file": "calc_tests__FINANCIAL__XIRR__Sheet1.golden.json",
+      "formula": "=XIRR(A17:F17,H17:M17)",
+      "cell": "R17",
+      "setup": {
+        "M17": 46179,
+        "L17": 45782,
+        "K17": 45386,
+        "J17": 45353,
+        "I17": 45323,
+        "H17": 45292,
+        "F17": 1,
+        "E17": 1,
+        "D17": 1,
+        "C17": 1,
+        "B17": 1,
+        "A17": -400
+      },
+      "expect": -0.9121843662112951
+    },
+    {
+      "id": "xirr_arg3_blank_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=XIRR({-2,1},{39448,39813},B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.500000000710413
+    },
+    {
+      "id": "xirr_arg3_zero",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=XIRR({-2,1},{39448,39813},0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.500000000710413
+    },
+    {
+      "id": "irr_secant_14",
+      "file": "financial.golden.json",
+      "formula": "=IRR({-5735.12;3912.46;-152.91;148.55},-2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "irr_secant_15",
+      "file": "financial.golden.json",
+      "formula": "=IRR({-123456789.12;23456789.1;34567890.2;45678901.3;56789012.4},-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rate_secant_08",
+      "file": "financial.golden.json",
+      "formula": "=RATE(20,-100,1000,-500,,-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rate_secant_09",
+      "file": "financial.golden.json",
+      "formula": "=RATE(6,-1000,5000,200,1,-2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rate_secant_10",
+      "file": "financial.golden.json",
+      "formula": "=RATE(10,100,-800,,,-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "mirr_all_negative_is_minus_one",
+      "file": "financial_ext.golden.json",
+      "formula": "=MIRR({-100, -200, -300}, 0.1, 0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1
+    },
+    {
+      "id": "xirr_solver_edge_00",
+      "file": "xirr_xnpv.golden.json",
+      "formula": "=XIRR({-100},{43831})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr } from "../../src/engine/cashFlowMath.ts";
 import { computePmt } from "../../src/engine/financial-math.ts";
 import { dateToSerial } from "../../src/engine/date-utils.ts";
-import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -56,11 +56,24 @@ describe("modifiedIrr", () => {
     assert.equal(fixed(modifiedIrr(values, 0.1, 0.14), 6), "0.134759");
   });
 
-  it("is #DIV/0! without both an inflow and an outflow", () => {
+  it("is #DIV/0! without an outflow, for one value, or where a factor of 0 divides", () => {
     assert.equal(modifiedIrr([1, 2, 3], 0.1, 0.1), DIV_ZERO_ERROR);
-    assert.equal(modifiedIrr([-1, -2], 0.1, 0.1), DIV_ZERO_ERROR);
-    assert.equal(modifiedIrr([-100, 110], -1, 0), DIV_ZERO_ERROR);
+    assert.equal(modifiedIrr([-1], 0.1, 0.1), DIV_ZERO_ERROR);
     assert.equal(modifiedIrr([-100, 110], 0, -1), DIV_ZERO_ERROR);
+    assert.equal(modifiedIrr([110, -100], 0, -1), DIV_ZERO_ERROR);
+    assert.equal(modifiedIrr([-100, 110, -5], -1, 0), DIV_ZERO_ERROR);
+    assert.equal(modifiedIrr([-1, -1, 1], -2, 0.1), DIV_ZERO_ERROR);
+  });
+
+  it("answers -1 for outflows alone, and takes a finance rate of -1 when the only outflow is first", () => {
+    assert.equal(modifiedIrr([-1, -2], 0.1, 0.1), -1);
+    assert.equal(modifiedIrr([-100, -200, -300], 0.1, 0.1), -1);
+    assert.equal(fixed(modifiedIrr([-5, 4], -1, 0.2), 12), "-0.200000000000");
+    assert.equal(fixed(modifiedIrr([-100, 110], -1, 0), 12), "0.100000000000");
+  });
+
+  it("is #NUM! where the root is not real", () => {
+    assert.equal(modifiedIrr([-50, 25, 30], 0.5, -12), NUM_ERROR);
   });
 });
 
@@ -94,6 +107,28 @@ describe("datedNpv and datedIrr", () => {
 
   it("XIRR is #NUM! without both a positive and a negative value", () => {
     assert.equal(datedIrr([1, 2], [serialOf(2008, 1, 1), serialOf(2009, 1, 1)]), NUM_ERROR);
+  });
+
+  it("XIRR is #N/A for a single value and #NUM! for a guess at or below -1", () => {
+    assert.equal(datedIrr([-100], [serialOf(2020, 1, 1)]), NA_ERROR);
+    [-1, -2, Number.NaN].forEach((guess) => assert.equal(datedIrr(values, dates, guess), NUM_ERROR, String(guess)));
+  });
+
+  it("XIRR finds the root Excel's search finds, carried to full precision", () => {
+    const year = [39448, 39813];
+    assert.equal(datedIrr([-1000, 1100], year), 0.1);
+    assert.equal(datedIrr([-1000, 500], year), -0.5);
+    assert.equal(datedIrr([100, -50], year), -0.5);
+    assert.equal(fixed(datedIrr(values, dates, 10), 14), "0.37336253351883");
+    assert.equal(fixed(datedIrr([-100, -20, 60], [40000, 40100, 40200]), 9), "-0.753937702");
+  });
+
+  it("XIRR takes a later date before the first, discounting it with a negative exponent", () => {
+    assert.equal(fixed(datedIrr([-1, 2, -0.3], [40365, 40730, 40000]), 9), "0.406514819");
+  });
+
+  it("XIRR answers no rate where the series is not 0, though Excel's search settles there", () => {
+    assert.equal(datedIrr([-4.688, 5.168, -97.437, 0.811, 6.091, 9.528, -2.993], [39448, 39592, 40251, 41650, 42073, 42951, 43103], 0.3), NUM_ERROR);
   });
 });
 

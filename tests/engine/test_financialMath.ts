@@ -16,7 +16,7 @@ import {
   computeNpv,
   computeIrr,
 } from "../../src/engine/financial-math.ts";
-import { NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 const closeTo = (actual: number, expected: number, eps = 0.01): boolean => Math.abs(actual - expected) <= eps;
 
@@ -151,6 +151,12 @@ describe("computeRate", () => {
   it("reports #NUM! instead of a divergent rate when no root exists", () => {
     assert.equal(computeRate(10, 100, 100, 100, 0, 0.1), NUM_ERROR);
   });
+
+  it("is #VALUE! for a guess at or below -1 and #NUM! for a rate there, as Excel answers", () => {
+    [-1, -2, Number.NaN].forEach((guess) => assert.equal(computeRate(20, -100, 1000, -500, 0, guess), VALUE_ERROR, String(guess)));
+    assert.equal(computeRate(10, -1200, 2000, 0, 0, 0.1), NUM_ERROR);
+    assert.equal(computeRate(10, -1200, 2000, 0, 1, 0.1), NUM_ERROR);
+  });
 });
 
 describe("computeNpv", () => {
@@ -184,5 +190,29 @@ describe("computeIrr", () => {
   // and there is nowhere to step, which Excel reports as #NUM!.
   it("reports #NUM! when the cash flows never change sign", () => {
     assert.equal(computeIrr([100, 200, 300], 0.1), NUM_ERROR);
+    assert.equal(computeIrr([0, 0, 0], 0.1), NUM_ERROR);
+  });
+
+  it("is #VALUE! for a guess at or below -1, as Excel answers", () => {
+    [-1, -2, -10, Number.NaN].forEach((guess) => assert.equal(computeIrr([-20, 5, 5, 5, 5, 5], guess), VALUE_ERROR, String(guess)));
+  });
+
+  it("finds the negative roots and the far guesses Excel's search reaches", () => {
+    assert.equal(computeIrr([-5, 1], 0.1, false), -0.8);
+    assert.equal(computeIrr([-2, 1], 0.1, false), -0.5);
+    assert.ok(closeTo(converged(computeIrr([-70, 12, 15], 0.1, false)), -0.44350694133, 1e-10));
+    assert.ok(closeTo(converged(computeIrr([-20, 5, 5, 5, 5, 5], 17)), 0.07930826116052861, 1e-15));
+  });
+
+  it("never answers a rate at or below -1", () => {
+    const rate = converged(computeIrr([-70, 12, 15], 0.1, false));
+    assert.ok(rate > -1);
+  });
+
+  it("carries the root to full precision", () => {
+    const values = [-1000, 500, 400, 300, 100];
+    const irr = converged(computeIrr(values, 0.1));
+    const npv = values.reduce((sum, value, index) => sum + value / (1 + irr) ** index, 0);
+    assert.ok(Math.abs(npv) < 1e-12, String(npv));
   });
 });
