@@ -1,7 +1,7 @@
 /**
  * The logical functions over values already read. An error among them is the answer, as in
  * Excel: `coerceToBoolean` alone reads an error as true, so `IF(1/0,…)` took the true branch.
- * So is text that is no logical value (`IF("hello",…)` is #VALUE!), where it read as true.
+ * So is text that is no logical value (`IF("hello",…)`, `IF("0",…)` are #VALUE!), where it read as true.
  */
 
 import { coerceToBoolean } from "./coerce-boolean";
@@ -11,11 +11,21 @@ import type { CellValue } from "./types";
 /** The first error among `values`, if any. */
 export const firstError = (values: CellValue[]): SpreadsheetError | undefined => values.find(isSpreadsheetErrorValue);
 
-/** Whether `text` reads as a logical value: empty, TRUE / FALSE in any case, or a number. */
-const isLogicalText = (text: string): boolean => {
-  const trimmed = text.trim();
-  return trimmed === "" || /^(?:true|false)$/i.test(trimmed) || !Number.isNaN(Number(trimmed));
-};
+const LOGICAL_WORD = /^(?:true|false)$/i;
+
+/** Whether `text` reads as a logical value: TRUE / FALSE in any case, exactly so, or empty (a blank cell reads
+ *  as empty text). Excel refuses a number's text (`IF("0",…)`) and padded words (`IF(" TRUE ",…)`). */
+const isLogicalText = (text: string): boolean => text === "" || LOGICAL_WORD.test(text);
+
+/** A value given directly to AND / OR / XOR, as Excel reads it: text spelling TRUE / FALSE, spaces around
+ *  allowed, is that logical value; empty text or only spaces is skipped (`AND("",TRUE)` is TRUE); any other
+ *  text is kept, to be refused. */
+export function directListValues(value: CellValue): CellValue[] {
+  if (typeof value !== "string") return [value];
+  const trimmed = value.trim();
+  if (trimmed === "") return [];
+  return [LOGICAL_WORD.test(trimmed) ? trimmed.toLowerCase() === "true" : value];
+}
 
 /** `value` as a logical value: its error, #VALUE! for text that is none, else what it reads as. */
 export function logicalOf(value: CellValue): boolean | SpreadsheetError {

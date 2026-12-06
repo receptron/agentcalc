@@ -40,6 +40,7 @@ import { CALL_NAMES, functionRegistry, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
 import { withIntersectionsResolved } from "./implicitIntersection";
+import { withIntersectionsWritten } from "./referenceIntersections";
 import { spillCandidateText, withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
@@ -442,13 +443,15 @@ function openSheet(
   };
 
   /** A cell formula's body as Excel reads it: refused (#ERROR!) where an operator or separator is out of place,
-   *  a range chain on the sheet one of its parts names, and a reference past the grid as `#NAME?`. */
+   *  a range chain on the sheet one of its parts names, a reference past the grid as `#NAME?`, and an
+   *  intersection of written references as their overlap. */
   const readAsExcel = (formulaBody: string): string => {
     const tokens = formulaTokens(formulaBody, SPREADSHEET_ERRORS);
     if (!operatorsAndSeparatorsInPlace(formulaBody, tokens)) throw refusedSyntaxError();
     const chained = withRangeChainsOnOneSheet(formulaBody, (name) => sheetNameMatching(sheetNames, name) !== null, tokens);
     const chainedTokens = chained === formulaBody ? tokens : formulaTokens(chained, SPREADSHEET_ERRORS);
-    return withOffGridReferencesAsNames(chained, (name) => functionRegistry.hasFunction(name), chainedTokens);
+    const named = withOffGridReferencesAsNames(chained, (name) => functionRegistry.hasFunction(name), chainedTokens);
+    return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined);
   };
 
   // Evaluate one formula cell, guarding circular references, caching the result,

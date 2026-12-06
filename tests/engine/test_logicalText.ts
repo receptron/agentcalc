@@ -1,10 +1,10 @@
-// Text that is no logical value — not empty, TRUE / FALSE or a number — is #VALUE! where IF,
-// NOT, or AND / OR / XOR read it directly; it used to read as true. AND / OR / XOR skip the
-// text of a reference, a single cell's as a range's.
+// Text that is no logical value — not empty or TRUE / FALSE, a number's text included — is #VALUE!
+// where IF or NOT read it, as Excel answers; it used to read as true, or as its number. AND / OR / XOR
+// skip the text of a reference, a single cell's as a range's, and empty text written directly.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { allTrue, anyTrue, logicalOf, negated, oddlyTrue } from "../../src/engine/logicalValues.ts";
+import { allTrue, anyTrue, directListValues, logicalOf, negated, oddlyTrue } from "../../src/engine/logicalValues.ts";
 import { DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 
@@ -14,11 +14,9 @@ describe("logicalOf", () => {
     assert.equal(logicalOf(0), false);
     assert.equal(logicalOf(-2), true);
     assert.equal(logicalOf(""), false);
-    assert.equal(logicalOf("  "), false);
-    assert.equal(logicalOf(" True "), true);
+    assert.equal(logicalOf("True"), true);
     assert.equal(logicalOf("FALSE"), false);
-    assert.equal(logicalOf("0"), false);
-    assert.equal(logicalOf("1e3"), true);
+    assert.equal(logicalOf("false"), false);
   });
 
   it("is #VALUE! for other text and the error for an error", () => {
@@ -26,6 +24,34 @@ describe("logicalOf", () => {
     assert.equal(logicalOf("yes"), VALUE_ERROR);
     assert.equal(logicalOf("#N/A"), VALUE_ERROR);
     assert.equal(logicalOf(DIV_ZERO_ERROR), DIV_ZERO_ERROR);
+  });
+
+  it("is #VALUE! for a number's text, padded words and blank text, as Excel answers IF and NOT", () => {
+    ["0", "1", "-1", "0.5", "1e3", " 5 ", "  ", " True ", "TRUE!!", "TRUEX", "真"].forEach((text) => assert.equal(logicalOf(text), VALUE_ERROR, text));
+  });
+});
+
+describe("directListValues", () => {
+  it("reads TRUE / FALSE text, spaces around allowed, as that logical value", () => {
+    assert.deepEqual(directListValues("TRUE"), [true]);
+    assert.deepEqual(directListValues("  false "), [false]);
+    assert.deepEqual(directListValues("True"), [true]);
+  });
+
+  it("skips empty text and text of spaces only", () => {
+    assert.deepEqual(directListValues(""), []);
+    assert.deepEqual(directListValues("   "), []);
+    assert.deepEqual(directListValues("\t"), []);
+  });
+
+  it("keeps any other text, to be refused, and passes other values through", () => {
+    assert.deepEqual(directListValues("0"), ["0"]);
+    assert.deepEqual(directListValues("1"), ["1"]);
+    assert.deepEqual(directListValues("hello"), ["hello"]);
+    assert.deepEqual(directListValues("TRUE FALSE"), ["TRUE FALSE"]);
+    assert.deepEqual(directListValues(0), [0]);
+    assert.deepEqual(directListValues(true), [true]);
+    assert.deepEqual(directListValues(DIV_ZERO_ERROR), [DIV_ZERO_ERROR]);
   });
 
   it("answers the first value that cannot be read, in order", () => {
@@ -50,6 +76,24 @@ describe("text written into a logical function", () => {
     assert.equal(formulaValue('=AND("TRUE")'), true);
     assert.equal(formulaValue('=OR("false")'), false);
     assert.equal(formulaValue('=IF("TRUE",1,2)'), 1);
+    assert.equal(formulaValue('=AND("  TRUE  ",TRUE)'), true);
+  });
+
+  it("is #VALUE! when it is a number's text", () => {
+    ['=AND("1")', '=OR("0")', '=XOR("1")', '=AND("0","1")', '=NOT("0")', '=NOT("1")', '=IF("0",1,2)', '=IF("  TRUE  ",1,2)'].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#VALUE!", formula),
+    );
+  });
+
+  it("is skipped by AND / OR / XOR when empty, #VALUE! when nothing else is left", () => {
+    assert.equal(formulaValue('=AND("",TRUE)'), true);
+    assert.equal(formulaValue('=OR("",FALSE)'), false);
+    assert.equal(formulaValue('=XOR("",TRUE)'), true);
+    assert.equal(formulaValue('=OR("")'), "#VALUE!");
+    assert.equal(formulaValue('=AND("","")'), "#VALUE!");
+    assert.equal(formulaValue('=LET(x,"",AND(x,TRUE))'), true);
+    assert.equal(formulaValue('=AND(LET(x,SEQUENCE(2),""),TRUE)'), true);
+    assert.equal(formulaValue('=OR(LET(x,SEQUENCE(2)," "))'), "#VALUE!");
   });
 
   it("is #VALUE! in IF and NOT when a cell holds it", () => {

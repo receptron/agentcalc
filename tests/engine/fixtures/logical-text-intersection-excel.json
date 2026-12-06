@@ -1,0 +1,477 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US, mac-365-ja_JP and win-365-ja_JP/golden (Mac and Windows Excel 365), and tests/oracle/external/ironcalc/golden (Excel-saved values of IronCalc's test workbooks). Every recorded case where a text argument read as a logical value, or the intersection operator, now matches, the engine answering otherwise before; a case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "agg9_isect",
+      "file": "aggregate_reference_arguments.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=AGGREGATE(9,4,A1:A3 A2:A4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": 50
+    },
+    {
+      "id": "arg_intersection_operator",
+      "file": "areas.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=AREAS(A1:C3 B2:D4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "arg_intersection_disjoint",
+      "file": "areas.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=AREAS(A1:B2 C3:D4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NULL!"
+    },
+    {
+      "id": "intersect_sum_overlap_column",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(A1:C3 B1:B5)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B1": 4,
+        "C1": 7,
+        "A2": 2,
+        "B2": 5,
+        "C2": 8,
+        "A3": 3,
+        "B3": 6,
+        "C3": 9,
+        "B4": 99,
+        "B5": 100
+      },
+      "expect": 15
+    },
+    {
+      "id": "intersect_sum_overlap_row",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(A1:C3 A2:E2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B1": 4,
+        "C1": 7,
+        "A2": 2,
+        "B2": 5,
+        "C2": 8,
+        "D2": 11,
+        "E2": 12,
+        "A3": 3,
+        "B3": 6,
+        "C3": 9
+      },
+      "expect": 15
+    },
+    {
+      "id": "intersect_single_cell",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=A1:C3 B2:B2",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B1": 2,
+        "C1": 3,
+        "A2": 4,
+        "B2": 5,
+        "C2": 6,
+        "A3": 7,
+        "B3": 8,
+        "C3": 9
+      },
+      "expect": 5
+    },
+    {
+      "id": "intersect_disjoint_columns_is_null",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(A1:A3 C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "C1": 4,
+        "C2": 5,
+        "C3": 6
+      },
+      "expect": "#NULL!"
+    },
+    {
+      "id": "intersect_disjoint_rows_is_null",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(A1:E1 A3:E3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B1": 2,
+        "A3": 3,
+        "B3": 4
+      },
+      "expect": "#NULL!"
+    },
+    {
+      "id": "intersect_whole_col_and_row",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=B:B 2:2",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B1": 2,
+        "A2": 3,
+        "B2": 42,
+        "C2": 4,
+        "B3": 5
+      },
+      "expect": 42
+    },
+    {
+      "id": "intersect_feeds_index_first_row",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(A1:C3 B1:B3, 1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B1": 100,
+        "C1": 3,
+        "A2": 4,
+        "B2": 200,
+        "C2": 6,
+        "A3": 7,
+        "B3": 300,
+        "C3": 9
+      },
+      "expect": 100
+    },
+    {
+      "id": "intersect_yields_multi_cell_column",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=C1:D3 D1:E2",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1,
+        "D1": 2,
+        "C2": 3,
+        "D2": 4,
+        "C3": 5,
+        "D3": 6,
+        "E1": 7,
+        "E2": 8
+      },
+      "expect": [[2], [4]]
+    },
+    {
+      "id": "intersect_multi_cell_inside_sum",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(C1:D3 D1:E2)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1,
+        "D1": 2,
+        "C2": 3,
+        "D2": 4,
+        "C3": 5,
+        "D3": 6,
+        "E1": 7,
+        "E2": 8
+      },
+      "expect": 6
+    },
+    {
+      "id": "intersect_multi_cell_row_shape",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ROWS(C1:D3 D1:E2)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1,
+        "D1": 2,
+        "C2": 3,
+        "D2": 4
+      },
+      "expect": 2
+    },
+    {
+      "id": "intersect_multi_cell_counta",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNTA(C1:D3 D1:E2)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1,
+        "D1": 2,
+        "C2": 3,
+        "D2": 4,
+        "C3": 5,
+        "D3": 6,
+        "E1": 7,
+        "E2": 8
+      },
+      "expect": 2
+    },
+    {
+      "id": "intersect_chain_three_ways",
+      "file": "intersect_operator.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=A1:C3 B1:B5 2:2",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B1": 2,
+        "C1": 3,
+        "A2": 4,
+        "B2": 77,
+        "C2": 6,
+        "A3": 7,
+        "B3": 8,
+        "C3": 9,
+        "B4": 99,
+        "B5": 100,
+        "D2": 11,
+        "E2": 12
+      },
+      "expect": 77
+    },
+    {
+      "id": "arraytotext_error_null",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1,
+        "C2": 2,
+        "A1": "=C1:C2 D1:D2"
+      },
+      "expect": "#NULL!"
+    },
+    {
+      "id": "arraytotext_range_error_null",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ARRAYTOTEXT(A1:B1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1,
+        "C2": 2,
+        "A1": "=C1:C2 D1:D2",
+        "B1": 1
+      },
+      "expect": "#NULL!, 1"
+    },
+    {
+      "id": "text_num_if_zero_string",
+      "file": "text_to_bool_probes.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(\"0\", 1, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_num_if_one_string",
+      "file": "text_to_bool_probes.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(\"1\", 1, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_num_if_negative_string",
+      "file": "text_to_bool_probes.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(\"-1\", 1, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_num_if_fractional_string",
+      "file": "text_to_bool_probes.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(\"0.5\", 1, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_bool_if_true_with_whitespace",
+      "file": "text_to_bool_probes.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(\"  TRUE  \", 1, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_bool_not_zero_string",
+      "file": "text_to_bool_probes.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=NOT(\"0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_bool_not_one_string",
+      "file": "text_to_bool_probes.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=NOT(\"1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_bool_and_zero_one_strings",
+      "file": "text_to_bool_probes.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=AND(\"0\", \"1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C46",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=OR(\"\")",
+      "cell": "C46",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D46",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=XOR(\"\")",
+      "cell": "D46",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E46",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=AND(\"\")",
+      "cell": "E46",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C49",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=OR(\"0\")",
+      "cell": "C49",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D49",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=XOR(\"0\")",
+      "cell": "D49",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E49",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=AND(\"0\")",
+      "cell": "E49",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C50",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=OR(\"1\")",
+      "cell": "C50",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D50",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=XOR(\"1\")",
+      "cell": "D50",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E50",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=AND(\"1\")",
+      "cell": "E50",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "C51",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=OR(\"\", \"\")",
+      "cell": "C51",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "D51",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=XOR(\"\", \"\")",
+      "cell": "D51",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E51",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=AND(\"\", \"\")",
+      "cell": "E51",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "E52",
+      "file": "calc_tests__LOGICAL__AND_OR_XOR__AND_XOR_OR.golden.json",
+      "target": "ironcalc",
+      "formula": "=AND(\"\", TRUE)",
+      "cell": "E52",
+      "setup": {},
+      "expect": true
+    }
+  ]
+}

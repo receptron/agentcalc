@@ -3,8 +3,9 @@
 // AND / OR / XOR read only the numbers, logical values and errors of a reference, a single cell's
 // as a range's, and are #VALUE! with nothing to read; an IF among them is read as the branch it
 // chooses, written in its place. The first error, in order, is the answer.
-// Text reads as the engine reads it: empty is FALSE, a number's text is that number. A failure
-// prints the seed; rerun one with LOGICAL_SEED=<seed>.
+// Text reads as Excel reads it: TRUE / FALSE in any case is that logical value, empty is FALSE, any other
+// text #VALUE!; given directly to AND / OR / XOR, empty or blank text is skipped and spaces around TRUE /
+// FALSE allowed. A failure prints the seed; rerun one with LOGICAL_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -51,6 +52,8 @@ const direct: Node[] = [
     ['""', ""],
     ['"0"', "0"],
     ['"5"', "5"],
+    ['" TRUE "', " TRUE "],
+    ['"  "', "  "],
   ].map(([text, answer]) => ({ text: text ?? "", answer: answer ?? "" })),
   { text: "1", answer: 1 },
   { text: "0", answer: 0 },
@@ -64,13 +67,21 @@ const direct: Node[] = [
 
 const isError = (answer: Answer): answer is { error: string } => typeof answer === "object";
 
+const LOGICAL_WORD = /^(?:true|false)$/i;
+
 function logical(answer: Answer): boolean | { error: string } {
   if (isError(answer) || typeof answer === "boolean") return answer;
   if (typeof answer === "number") return answer !== 0;
+  if (answer === "") return false;
+  return LOGICAL_WORD.test(answer) ? answer.toLowerCase() === "true" : { error: "#VALUE!" };
+}
+
+/** A value written directly into AND / OR / XOR: blank text skipped, TRUE / FALSE read with spaces around. */
+function directListValue(answer: Answer): Answer[] {
+  if (typeof answer !== "string") return [answer];
   const text = answer.trim();
-  if (text === "") return false;
-  if (/^(?:true|false)$/i.test(text)) return text.toLowerCase() === "true";
-  return Number.isNaN(Number(text)) ? { error: "#VALUE!" } : Number(text) !== 0;
+  if (text === "") return [];
+  return [LOGICAL_WORD.test(text) ? text : answer];
 }
 
 const countsInReference = (answer: Answer): boolean => typeof answer !== "string";
@@ -86,7 +97,7 @@ function chosenNode(node: Node): Node {
 }
 
 function listValues(args: Node[]): Answer[] {
-  return args.map(chosenNode).flatMap((arg) => (arg.cells ? arg.cells.filter(countsInReference) : [expected(arg)]));
+  return args.map(chosenNode).flatMap((arg) => (arg.cells ? arg.cells.filter(countsInReference) : directListValue(expected(arg))));
 }
 
 function combined(name: "AND" | "OR" | "XOR", args: Node[]): Answer {

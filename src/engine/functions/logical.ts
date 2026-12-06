@@ -5,7 +5,7 @@
 import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { allTrue, anyTrue, negated, oddlyTrue } from "../logicalValues";
+import { allTrue, anyTrue, directListValues, negated, oddlyTrue } from "../logicalValues";
 import { isHeldValueCall } from "./let-lambda";
 import { letAnswersOneValue } from "../letCalculation";
 import { cellsOf, isCellArray } from "../cellArray";
@@ -19,21 +19,22 @@ const ifHandler = choosingHandler(ifOutcome, true);
 const countsInRange = (value: CellValue): boolean => typeof value === "number" || typeof value === "boolean" || isSpreadsheetErrorValue(value);
 
 /** An AND / OR argument's values: a reference's or a table's numbers, logical values and errors (Excel
- *  skips their text and blanks, a single cell's too), or the argument's one value, read directly. */
+ *  skips their text and blanks, a single cell's too), or the argument's one value, read directly
+ *  (`directListValues`). */
 function argValues(arg: string, context: FunctionContext): CellValue[] {
   const text = arg.trim();
   // A choosing call one value decides reads as what it chooses, written in its place.
   const chosen = chosenOf(text, context);
   if (chosen?.kind === "argument") return argValues(chosen.text, context);
-  if (chosen?.kind === "value") return [chosen.value];
+  if (chosen?.kind === "value") return directListValues(chosen.value);
   // getRangeGrid raises #REF! for a sheet that does not exist, where the plain reader finds no cells.
   if (isSoleReference(text)) return (context.getRangeGrid ? context.getRangeGrid(text).flat() : blankAwareRangeReader(context)(text)).filter(countsInRange);
-  if (!answersTable(text) || !context.evaluateValue) return [context.evaluateFormula(text)];
+  if (!answersTable(text) || !context.evaluateValue) return directListValues(context.evaluateFormula(text));
   const value = context.evaluateValue(text);
   // A name bound to one value (`LET(x,"a",AND(x))`, a MAP element), or a LET whose calculation is one
   // value (`AND(LET(x,"a",x))`), is that value, written directly.
   const isOneValue = isHeldValueCall(text) || letAnswersOneValue(text, answersTable);
-  if (isOneValue && !isCellArray(value)) return [value];
+  if (isOneValue && !isCellArray(value)) return directListValues(value);
   return cellsOf(value).filter(countsInRange);
 }
 
