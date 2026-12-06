@@ -5,6 +5,7 @@
  */
 
 import { NAME_CHARACTER } from "./sheetReference";
+import { besideArithmetic } from "./textArithmetic";
 
 // A double-quoted literal ("" inside it, or a \ escape) or a single-quoted sheet name, each kept as written.
 const QUOTED = /("(?:[^"\\]|\\.|"")*"?|'(?:[^']|'')*'?)/;
@@ -31,4 +32,26 @@ export function loneBoolean(expr: string): boolean | null {
  *  no text that could contain the words. */
 export function booleansAsNumbers(expr: string): string {
   return /["']/.test(expr) ? expr : expr.replace(/\btrue\b/g, "1").replace(/\bfalse\b/g, "0");
+}
+
+// A boolean word as the evaluator writes one (a literal or a logical cell), standing alone.
+const BOOLEAN_WORD = new RegExp(String.raw`(?<!${NAME_CHARACTER}|[$.!])(?:true|false)(?!${NAME_CHARACTER}|[$.(!])`, "gu");
+
+/** `expr` with each quoted part blanked to quotes of the same length, so positions still line up. */
+const withQuotesBlanked = (expr: string): string =>
+  expr
+    .split(QUOTED)
+    .map((part, index) => (index % 2 === 1 ? '"'.repeat(part.length) : part))
+    .join("");
+
+/** `expr` with each boolean that is an operand of arithmetic (`+ - * / ^`, a sign included), perhaps
+ *  in brackets holding only it, written as its number: Excel reads TRUE as 1 there, while beside `&`
+ *  or a comparison it stays a logical value. */
+export function booleanOperandsAsNumbers(expr: string): string {
+  const blanked = withQuotesBlanked(expr);
+  const operands = [...blanked.matchAll(BOOLEAN_WORD)].filter(({ index, 0: word }) => besideArithmetic(blanked, index, index + word.length));
+  return operands.reduceRight(
+    (rewritten, { index, 0: word }) => `${rewritten.slice(0, index)}(${word === "true" ? 1 : 0})${rewritten.slice(index + word.length)}`,
+    expr,
+  );
 }
