@@ -18,8 +18,8 @@ export function shifted(cells: readonly CellValue[], periods: number, fill: Cell
 }
 
 /** RANKS' tie rules, pandas `rank(method=…)`. */
-export const RANK_METHODS = ["average", "min", "max", "first", "dense"] as const;
-export type RankMethod = (typeof RANK_METHODS)[number];
+export type RankMethod = "average" | "min" | "max" | "first" | "dense";
+export const RANK_METHODS: readonly RankMethod[] = ["average", "min", "max", "first", "dense"];
 
 export const isRankMethod = (name: string): name is RankMethod => RANK_METHODS.some((method) => method === name);
 
