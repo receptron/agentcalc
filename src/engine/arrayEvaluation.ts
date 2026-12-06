@@ -15,6 +15,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, SPILL_ERROR, spreadsheetError, type 
 import { refusesTableAnswer } from "./hugeTableAnswer";
 import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -23,6 +24,8 @@ interface OperandTable {
   elementAt: (row: number, col: number) => string | SpreadsheetError;
   /** An array in Excel even with one cell: a written constant, or a call answering one (oneCellTables.ts). */
   isArray?: boolean;
+  /** Each element a reference to the range's cell there. */
+  isRange?: boolean;
 }
 
 /** A range's element is the reference to its cell (`A1:A3*2` → `A2*2`), so a blank cell, text and
@@ -32,7 +35,7 @@ function rangeTable(range: string): OperandTable {
   if (!bounds || !isAreaOnExcelGrid(bounds)) throw unknownError(`Invalid range: ${range}`);
   const [top, left] = [Math.min(bounds.startRow, bounds.endRow), Math.min(bounds.startCol, bounds.endCol)];
   const shape = { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
-  return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}` };
+  return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}`, isRange: true };
 }
 
 /** A call operand's value; read for its shape too when the whole formula's shape is asked for. */
@@ -95,6 +98,66 @@ function elementValue(formula: string, context: EvaluatorContext): CellValue {
   return isCellArray(value) ? (value[0]?.[0] ?? "") : value;
 }
 
+/** Whether the range's cell at each of its places is blank past the sheet; null when the range lies
+ *  inside the sheet or cannot be read so. */
+function blankPlaces(range: string, context: EvaluatorContext): ((row: number, col: number) => boolean) | null {
+  const sparse = readOrNull(() => context.getSparseRangeValues?.(range) ?? null);
+  if (!sparse) return null;
+  const kept = new Set(sparse.places);
+  return (row, col) => !kept.has(row * sparse.columns + col);
+}
+
+function readOrNull<T>(read: () => T | null): T | null {
+  try {
+    return read();
+  } catch (failure) {
+    if (isFormulaError(failure)) return null;
+    throw failure;
+  }
+}
+
+/** How each operand's piece stands at one element: a range's cell blank past the sheet or kept, or
+ *  the piece written there. */
+function elementPieces(tables: OperandTable[], blanks: (((row: number, col: number) => boolean) | null)[], row: number, col: number): ElementPiece[] {
+  return tables.map((table, index) => {
+    const [tableRow, tableCol] = [alignedIndex(table.shape.rows, row), alignedIndex(table.shape.columns, col)];
+    const blankAt = blanks[index];
+    if (table.isRange !== true || tableRow < 0 || tableCol < 0) return { written: pieceAt(table, row, col) };
+    return blankAt?.(tableRow, tableCol) === true ? { blank: true } : { kept: true };
+  });
+}
+
+/** Below this many elements, evaluating each costs little and every element is evaluated on its own. */
+const SHARED_ELEMENTS_FROM = 4096;
+
+/**
+ * The elements of a large expression over arrays, each element evaluated once for every element whose
+ * pieces are the same once a range's cell blank past the sheet counts as any other such cell
+ * (blankAlikeElements.ts); an element holding a range's cell inside the sheet is evaluated on its own.
+ * Null when the table is small or the expression may tell one blank cell from another.
+ */
+function sharedElements(
+  formula: string,
+  operands: ArrayOperand[],
+  tables: OperandTable[],
+  context: EvaluatorContext,
+  evaluateAt: (row: number, col: number) => CellValue,
+): ((row: number, col: number) => CellValue) | null {
+  const { rows, columns } = combinedShape(tables.map((table) => table.shape));
+  if (rows * columns < SHARED_ELEMENTS_FROM || !elementsAlikeOverBlanks(formula, operands)) return null;
+  const blanks = operands.map(({ kind, text }) => (kind === "range" ? blankPlaces(text, context) : null));
+  const shared = new Map<string, CellValue>();
+  return (row, col) => {
+    const key = sharedElementKey(elementPieces(tables, blanks, row, col));
+    if (key === null) return evaluateAt(row, col);
+    const known = shared.get(key);
+    if (known !== undefined) return known;
+    const value = evaluateAt(row, col);
+    shared.set(key, value);
+    return value;
+  };
+}
+
 const pieceAt = (table: OperandTable, row: number, col: number): string | SpreadsheetError => {
   const [tableRow, tableCol] = [alignedIndex(table.shape.rows, row), alignedIndex(table.shape.columns, col)];
   return tableRow < 0 || tableCol < 0 ? NA_ERROR : table.elementAt(tableRow, tableCol);
@@ -139,7 +202,7 @@ function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, error
 
 function evaluateOverTables(formula: string, operands: ArrayOperand[], tables: OperandTable[], context: EvaluatorContext): FormulaValue {
   const shape = combinedShape(tables.map((table) => table.shape));
-  const elementAt = (row: number, col: number): CellValue =>
+  const evaluateAt = (row: number, col: number): CellValue =>
     evaluateElement(
       formula,
       operands,
@@ -147,7 +210,8 @@ function evaluateOverTables(formula: string, operands: ArrayOperand[], tables: O
       context,
     );
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
-  if (refusesTableAnswer(shape, ranges, () => elementAt(0, 0), context)) return SPILL_ERROR;
+  if (refusesTableAnswer(shape, ranges, () => evaluateAt(0, 0), context)) return SPILL_ERROR;
+  const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
   const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
   return answerKeepingOneCell(table, keepsOneCell(tables, context));
 }
