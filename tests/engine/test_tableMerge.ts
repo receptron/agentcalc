@@ -13,6 +13,11 @@
 //     L3=pd.DataFrame({'id':['b',np.nan,'a'],'x':[1,2,3]}); R3=pd.DataFrame({'id':[np.nan,'a','c'],'y':[10,20,30]});
 //     print(pd.merge(L3,R3,on='id').values.tolist(), pd.merge(L3,R3,on='id',how='outer').values.tolist());
 //     print(pd.merge(pd.DataFrame({'id':[3,np.nan,1],'x':[1,2,3]}), pd.DataFrame({'id':[2.0,1.0],'y':[5,6]}), on='id', how='outer').values.tolist())"
+// Mixed keys in an outer join, x and y each side's row number:
+//   python3 -c "import pandas as pd, numpy as np;
+//     side=lambda keys, name: pd.DataFrame({'id': keys, name: range(len(keys))});
+//     [print(pd.merge(side(l,'x'), side(r,'y'), on='id', how='outer').values.tolist())
+//      for l, r in [(['b',2],[1]), ([3,'a',1],['b',2]), (['b',2,np.nan],[1]), ([True,2],['a'])]]"
 // pandas raises for a key label two columns have, and for suffixes that repeat a column (v_x beside v).
 // NaN (None above) is a blank cell here.
 
@@ -132,10 +137,14 @@ describe("MERGE", () => {
     ]);
   });
 
-  it("answers the header alone when nothing joins, and keeps keys in order when they mix numbers and text", () => {
+  it("answers the header alone when nothing joins, and sorts mixed keys numbers first, then text, then blank, as pandas does", () => {
     assert.deepEqual(merged({ ...LEFT, body: [["z", 1]] }, RIGHT, "inner"), [HEADER]);
     const mixed = merged({ header: ["id"], body: [["b"], [2]], key: 0 }, { header: ["id"], body: [[1]], key: 0 }, "outer");
-    assert.deepEqual(mixed, [["id"], ["b"], [2], [1]]);
+    assert.deepEqual(mixed, [["id"], [1], [2], ["b"]]);
+    const side = (keys: CellValue[], name: string): MergeSide => ({ header: ["id", name], body: keys.map((key, row) => [key, row]), key: 0 });
+    assert.deepEqual(merged(side([3, "a", 1], "x"), side(["b", 2], "y"), "outer"), [HEADER, [1, 2, ""], [2, "", 1], [3, 0, ""], ["a", 1, ""], ["b", "", 0]]);
+    assert.deepEqual(merged(side(["b", 2, ""], "x"), side([1], "y"), "outer"), [HEADER, [1, "", 0], [2, 1, ""], ["b", 0, ""], ["", 2, ""]]);
+    assert.deepEqual(merged(side([true, 2], "x"), side(["a"], "y"), "outer"), [HEADER, [true, 0, ""], [2, 1, ""], ["a", "", 0]]);
   });
 
   it("matches blank keys with each other and puts them last in an outer join, as pandas does NaN", () => {

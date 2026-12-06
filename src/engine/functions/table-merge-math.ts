@@ -47,17 +47,25 @@ function drivenPairs(driver: MergeSide, other: MergeSide, keepAlone: boolean, dr
 
 const byCodePoint = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1);
 
-/** pandas' outer order: the keys sorted when all are numbers or all text (by code point), blank keys
- *  (pandas' NaN) last; in their order otherwise, where pandas would refuse to compare them. */
-function sortedByKey(pairs: Pair[], keyAt: (pair: Pair) => CellValue): Pair[] {
-  const blank = pairs.filter((pair) => keyAt(pair) === "");
-  const known = pairs.filter((pair) => keyAt(pair) !== "");
-  const numeric = known.every((pair) => typeof keyAt(pair) === "number");
-  const textual = known.every((pair) => typeof keyAt(pair) === "string");
-  if (!numeric && !textual) return pairs;
-  const order = (a: Pair, b: Pair): number => (numeric ? Number(keyAt(a)) - Number(keyAt(b)) : byCodePoint(String(keyAt(a)), String(keyAt(b))));
-  return [...known.toSorted(order), ...blank];
+const [NUMBER_GROUP, TEXT_GROUP, OTHER_GROUP, BLANK_GROUP] = [0, 1, 2, 3];
+
+/** Where a key falls in pandas' outer order: numbers (a logical as 1 or 0), then text, then blank (pandas' NaN). */
+function keyGroup(key: CellValue): number {
+  if (key === "") return BLANK_GROUP;
+  if (typeof key === "number" || typeof key === "boolean") return NUMBER_GROUP;
+  return typeof key === "string" ? TEXT_GROUP : OTHER_GROUP;
 }
+
+/** pandas' order between two keys: by group, numbers by value, text by code point, the rest as they come. */
+function byKey(a: CellValue, b: CellValue): number {
+  const group = keyGroup(a) - keyGroup(b);
+  if (group !== 0) return group;
+  if (keyGroup(a) === NUMBER_GROUP) return Number(a) - Number(b);
+  return keyGroup(a) === TEXT_GROUP ? byCodePoint(String(a), String(b)) : 0;
+}
+
+/** pandas' outer order: the pairs sorted by key, ties in the order they come. */
+const sortedByKey = (pairs: Pair[], keyAt: (pair: Pair) => CellValue): Pair[] => pairs.toSorted((a, b) => byKey(keyAt(a), keyAt(b)));
 
 /** The pairs pandas' `how` produces, in pandas' order. */
 function joinedPairs(left: MergeSide, right: MergeSide, how: JoinHow): Pair[] {
