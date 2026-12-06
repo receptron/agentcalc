@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { caretToPow, separateRepeatedSigns, tokenizeOperators, SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { POWER_CALL, powerOperator } from "../../src/engine/powerOperator.ts";
 import { isFormulaError } from "../../src/engine/formulaError.ts";
+import { oddRootPower } from "../../src/engine/oddRoot.ts";
 import { cellAt } from "./cellAccess.ts";
 import { seededRandom, pick, type Random } from "./seededRandom.ts";
 
@@ -74,12 +75,12 @@ function parseSigned(cursor: Cursor): number {
   return parsePrimary(cursor);
 }
 
-// Excel's error for a power with no real, finite answer, thrown as its code.
+// Excel's error for a power with no real, finite answer, thrown as its code; a negative base's real
+// odd root is an answer.
 function excelPower(base: number, exponent: number): number {
   if (base === 0 && exponent < 0) throw new Error("#DIV/0!");
   if (base === 0 && exponent === 0) throw new Error("#NUM!");
-  if (base < 0 && !Number.isInteger(exponent)) throw new Error("#NUM!");
-  const result = base ** exponent;
+  const result = base < 0 && !Number.isInteger(exponent) ? (oddRootPower(base, exponent) ?? Number.NaN) : base ** exponent;
   if (!Number.isFinite(result)) throw new Error("#NUM!");
   return result;
 }
