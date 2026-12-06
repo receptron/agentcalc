@@ -4,7 +4,8 @@
  * analysis-math.ts; this file reads the ranges and registers the names.
  */
 
-import { blankAwareRangeReader, criteriaArg, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, criteriaMatchArg, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { candidateRows, readCriteriaRange } from "./criteriaRows";
 import { collectNumbersOrError, overNumbers } from "./statistical";
 import {
   correlation,
@@ -78,22 +79,26 @@ const rankHandler = rankingHandler(rankOf);
  *  criteria evaluated to. A range without its criteria is an arity error,
  *  raised by `requiredArg`. */
 const conditionsFrom = (args: string[], context: FunctionContext, first: number): RangeCondition[] | SpreadsheetError => {
-  const readRaw = blankAwareRangeReader(context);
   const pairStarts = Array.from({ length: Math.ceil((args.length - first) / 2) }, (_, index) => first + index * 2);
-  const conditions = pairStarts.map((start) => ({ range: readRaw(requiredArg(context, args, start)), matches: criteriaArg(context, args, start + 1) }));
-  const firstError = conditions.map(({ matches }) => matches).find(isSpreadsheetErrorValue);
+  const conditions = pairStarts.map((start) => ({
+    range: readCriteriaRange(context, requiredArg(context, args, start)),
+    criteria: criteriaMatchArg(context, args, start + 1),
+  }));
+  const firstError = conditions.map(({ criteria }) => criteria).find(isSpreadsheetErrorValue);
   if (firstError) return firstError;
-  return conditions.flatMap(({ range, matches }) => (typeof matches === "function" ? [{ range, matches }] : []));
+  return conditions.flatMap(({ range, criteria }) =>
+    isSpreadsheetErrorValue(criteria) ? [] : [{ range: range.values, matches: criteria.matches, candidates: candidateRows(range, criteria) }],
+  );
 };
 
 /** The rows of the value range (argument 0) that meet every condition after it. */
 export const matchedValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => {
-  const values = blankAwareRangeReader(context)(requiredArg(context, args, 0));
+  const values = readCriteriaRange(context, requiredArg(context, args, 0)).values;
   const conditions = conditionsFrom(args, context, 1);
   if (!Array.isArray(conditions)) return conditions;
   const matched = rowsMeetingAll(values.length, conditions);
   if (!Array.isArray(matched)) return matched;
-  const matchedRows = values.filter((_, row) => matched[row]);
+  const matchedRows = matched.map((row) => values[row] ?? "");
   // A matched value that is an error is the answer; one in an unmatched row is not read.
   return matchedRows.find(isSpreadsheetErrorValue) ?? matchedRows;
 };
@@ -126,7 +131,7 @@ const countifsHandler: FunctionHandler = (args, context) => {
   const conditions = conditionsFrom(args, context, 0);
   if (!Array.isArray(conditions)) return conditions;
   const matched = rowsMeetingAll(conditions[0]?.range.length ?? 0, conditions);
-  return Array.isArray(matched) ? matched.filter(Boolean).length : matched;
+  return Array.isArray(matched) ? matched.length : matched;
 };
 
 interface AnalysisFunction {

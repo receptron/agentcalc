@@ -162,18 +162,28 @@ export const populationStdev = overflowSafe((values: number[]): number | Spreads
   return typeof variance === "number" ? Math.sqrt(variance) : variance;
 }, 1);
 
-/** One condition of SUMIFS / COUNTIFS / AVERAGEIFS: a range read raw, and its matcher. */
+/** One condition of SUMIFS / COUNTIFS / AVERAGEIFS: a range read raw, its matcher, and the rows
+ *  its index says it could match (ascending), where it has one. */
 export interface RangeCondition {
-  range: CellValue[];
+  range: readonly CellValue[];
   matches: (value: CellValue) => boolean;
+  candidates?: readonly number[] | undefined;
+}
+
+/** The shortest list of candidate rows among the conditions, or every row. */
+function rowsToTest(size: number, conditions: readonly RangeCondition[]): readonly number[] {
+  const lists = conditions.flatMap(({ candidates }) => (candidates ? [candidates] : []));
+  if (lists.length === 0) return Array.from({ length: size }, (_, row) => row);
+  return lists.reduce((shortest, list) => (list.length < shortest.length ? list : shortest));
 }
 
 /**
- * Which rows meet every condition. Every range must be the size of the first
- * (`size`): a different size has no row-by-row reading, and Excel answers
- * `#VALUE!` rather than aggregating the wrong rows.
+ * The rows that meet every condition, ascending. Every range must be the size of the first
+ * (`size`): a different size has no row-by-row reading, and Excel answers `#VALUE!` rather than
+ * aggregating the wrong rows. A row outside a condition's candidates is one it does not match, so
+ * only the shortest list of candidates is tested.
  */
-export function rowsMeetingAll(size: number, conditions: RangeCondition[]): boolean[] | SpreadsheetError {
+export function rowsMeetingAll(size: number, conditions: readonly RangeCondition[]): number[] | SpreadsheetError {
   if (conditions.some(({ range }) => range.length !== size)) return VALUE_ERROR;
-  return Array.from({ length: size }, (_, row) => conditions.every(({ range, matches }) => matches(range[row] ?? "")));
+  return rowsToTest(size, conditions).filter((row) => conditions.every(({ range, matches }) => matches(range[row] ?? "")));
 }

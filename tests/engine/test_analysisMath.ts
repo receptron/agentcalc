@@ -212,19 +212,29 @@ const isEast = (value: unknown): boolean => value === "East";
 const overTen = (value: unknown): boolean => typeof value === "number" && value > 10;
 
 describe("rowsMeetingAll", () => {
-  it("marks the rows that meet every condition", () => {
+  it("names the rows that meet every condition", () => {
     const conditions = [
       { range: ["East", "West", "East", "East"], matches: isEast },
       { range: [5, 20, 15, ""], matches: overTen },
     ];
-    assert.deepEqual(rowsMeetingAll(4, conditions), [false, false, true, false]);
+    assert.deepEqual(rowsMeetingAll(4, conditions), [2]);
   });
 
-  it("answers #VALUE! when a range is not the size of the first", () => {
+  it("tests only the shortest list of candidates, and still every condition on them", () => {
+    const conditions = [
+      { range: ["East", "West", "East", "East"], matches: isEast, candidates: [0, 2, 3] },
+      { range: [5, 20, 15, 30], matches: overTen, candidates: [1, 3] },
+    ];
+    assert.deepEqual(rowsMeetingAll(4, conditions), [3]);
+  });
+
+  it("answers #VALUE! when a range is not the size of the first, candidates or not", () => {
     assert.equal(rowsMeetingAll(3, [{ range: ["East", "East"], matches: isEast }]), VALUE_ERROR);
+    assert.equal(rowsMeetingAll(3, [{ range: ["East", "East"], matches: isEast, candidates: [0] }]), VALUE_ERROR);
   });
 
-  it("marks nothing for an empty range", () => {
+  it("names nothing for an empty range or empty candidates", () => {
     assert.deepEqual(rowsMeetingAll(0, [{ range: [], matches: isEast }]), []);
+    assert.deepEqual(rowsMeetingAll(2, [{ range: ["East", "East"], matches: isEast, candidates: [] }]), []);
   });
 });
