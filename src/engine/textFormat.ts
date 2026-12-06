@@ -69,11 +69,11 @@ const generalSection = (masked: string, section: ChosenSection, word: RegExp): s
   return masked.replace(word, `${sign}${generalText(Math.abs(section.value), doubleByteSystemOf(section.code))}`);
 };
 
-/** Written digits in the locale code's numerals, else in the section's `[DBNum]`. */
+/** Written digits in the section's `[DBNum]`, else in the locale code's numerals. The `[DBNum]` wins,
+ *  as it does in a date section, which writes no locale numerals. */
 const inSectionNumerals = (written: string, firstSection: string, section: string): string => {
   const system = doubleByteSystemOf(section);
-  const localeWritten = inNumerals(written, numeralDigits(firstSection));
-  return system === null ? localeWritten : digitByDigit(localeWritten, system);
+  return system === null ? inNumerals(written, numeralDigits(firstSection)) : digitByDigit(written, system);
 };
 
 /**

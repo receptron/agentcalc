@@ -86,6 +86,11 @@ describe("the cell display under DBNum", () => {
     assert.equal(formatNumber(45383, "[DBNum1]ggge年m月d日"), "令和六年四月一日");
     assert.equal(formatNumber(1234.5, "[DBNum2]G/標準"), "壱阡弐百参拾四.伍");
   });
+
+  it("lets a section's DBNum win over a locale code's numerals", () => {
+    assert.equal(formatNumber(1234, "[DBNum1][$-2000000]0"), "一二三四");
+    assert.equal(formatNumber(1234, "[$-2000000]0"), "١٢٣٤");
+  });
 });
 
 // An independent reader of place-unit numerals, to check the writer against.
