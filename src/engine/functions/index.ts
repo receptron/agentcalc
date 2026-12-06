@@ -38,6 +38,7 @@ import "./text-characters";
 import "./byte-text";
 import "./regex";
 import "./sheets-text";
+import "./sheets-statistics";
 import "./financial";
 import "./depreciation";
 import "./cash-flows";

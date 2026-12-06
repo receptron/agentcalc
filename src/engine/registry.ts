@@ -279,6 +279,7 @@ const ENGINEERING_ELEMENTWISE = [
 // `IF(A1:A3>0,"Y","N")`), Excel evaluates them element by element and they answer a table.
 const ELEMENTWISE_FUNCTIONS = new Set([
   "NOT",
+  "ISBETWEEN",
   "ABS",
   "ROUND",
   "ROUNDUP",

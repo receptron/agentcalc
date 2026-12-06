@@ -1,0 +1,97 @@
+/**
+ * ISBETWEEN, AVERAGE.WEIGHTED and MARGINOFERROR, from Google Sheets. The rules live in
+ * sheets-statistics-math.ts; MARGINOFERROR is Google's own definition over CONFIDENCE.T.
+ */
+
+import { answersTable, flagArgument, functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSoleRangeReference } from "../spillCandidate";
+import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellArray } from "../types";
+import { isBetween, weightedAverage, weightedPairs, type Weighted } from "./sheets-statistics-math";
+import { allRead, isLeftOut, tableArg, type Read } from "./table-args";
+import { collectNumbersOrError } from "./statistical";
+import { sampleStdev } from "./statistical-math";
+import { confidenceT } from "./distributions";
+
+// A bound's inclusiveness when it is left out (Google: "TRUE by default").
+const INCLUSIVE_BY_DEFAULT = true;
+// AVERAGE.WEIGHTED's values and weights come in pairs; Excel's argument limit, rounded to a whole pair.
+const MAX_WEIGHTED_ARGS = 254;
+
+const inclusiveArg = (args: string[], context: FunctionContext, index: number): Read<boolean> =>
+  isLeftOut(args, index) ? INCLUSIVE_BY_DEFAULT : flagArgument(requiredArg(context, args, index), context);
+
+// ISBETWEEN(value_to_compare, lower_value, upper_value, [lower_value_is_inclusive], [upper_value_is_inclusive])
+const isBetweenHandler: FunctionHandler = (args, context) => {
+  const [value, lower, upper] = [0, 1, 2].map((index) => numberArgument(requiredArg(context, args, index), context));
+  const inclusive = allRead([inclusiveArg(args, context, 3), inclusiveArg(args, context, 4)]);
+  if (isSpreadsheetErrorValue(inclusive)) return inclusive;
+  const [lowerInclusive = INCLUSIVE_BY_DEFAULT, upperInclusive = INCLUSIVE_BY_DEFAULT] = inclusive;
+  return isBetween(value ?? 0, { lower: lower ?? 0, upper: upper ?? 0, lowerInclusive, upperInclusive });
+};
+
+/** One AVERAGE.WEIGHTED argument as a table: a range's or an array's cells, or one value written
+ *  directly, read as a number (`"5"` is 5, other text #VALUE!). */
+function weightedTable(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
+  const arg = requiredArg(context, args, index);
+  if (answersTable(arg) || isSoleRangeReference(arg)) return tableArg(args, context, index);
+  const number = toScalarNumber(context.evaluateFormula(arg), dayFirst(context));
+  return isSpreadsheetErrorValue(number) ? number : [[number]];
+}
+
+/** The pairs of the values and weights at `index` and `index + 1`. */
+function pairsAt(args: string[], context: FunctionContext, index: number): Weighted[] | SpreadsheetError {
+  const values = weightedTable(args, context, index);
+  if (isSpreadsheetErrorValue(values)) return values;
+  const weights = weightedTable(args, context, index + 1);
+  return isSpreadsheetErrorValue(weights) ? weights : weightedPairs(values, weights);
+}
+
+// AVERAGE.WEIGHTED(values, weights, [additional values, additional weights], …)
+const averageWeightedHandler: FunctionHandler = (args, context) => {
+  if (args.length % 2 !== 0) throw new Error("AVERAGE.WEIGHTED requires values and weights in pairs");
+  const read = Array.from({ length: args.length / 2 }, (_, pair) => pairsAt(args, context, pair * 2));
+  const error = read.find(isSpreadsheetErrorValue);
+  if (error !== undefined) return error;
+  return weightedAverage(read.flatMap((pairs) => (isSpreadsheetErrorValue(pairs) ? [] : pairs)));
+};
+
+// MARGINOFERROR(range, confidence) = CONFIDENCE.T(1 - confidence, STDEV(range), COUNT(range)), as Google defines it.
+const marginOfErrorHandler: FunctionHandler = (args, context) => {
+  const values = collectNumbersOrError([requiredArg(context, args, 0)], context);
+  if (isSpreadsheetErrorValue(values)) return values;
+  const confidence = numberArgument(requiredArg(context, args, 1), context);
+  const spread = sampleStdev(values);
+  return isSpreadsheetErrorValue(spread) ? spread : confidenceT([1 - confidence, spread, values.length]);
+};
+
+functionRegistry.register({
+  name: "ISBETWEEN",
+  handler: isBetweenHandler,
+  minArgs: 3,
+  maxArgs: 5,
+  description: "TRUE when a number lies between two others, each end counted unless its flag is FALSE (Google Sheets)",
+  examples: ["ISBETWEEN(7.9, 1.2, 12.45)", "ISBETWEEN(A2, 0, 100, TRUE, FALSE)"],
+  category: "Logical",
+});
+
+functionRegistry.register({
+  name: "AVERAGE.WEIGHTED",
+  handler: averageWeightedHandler,
+  minArgs: 2,
+  maxArgs: MAX_WEIGHTED_ARGS,
+  description: "Returns the average of values weighted by the weights beside them, in value-weight pairs (Google Sheets)",
+  examples: ["AVERAGE.WEIGHTED(B2:B6, C2:C6)", "AVERAGE.WEIGHTED(10, 1, 20, 3)"],
+  category: "Statistical",
+});
+
+functionRegistry.register({
+  name: "MARGINOFERROR",
+  handler: marginOfErrorHandler,
+  minArgs: 2,
+  maxArgs: 2,
+  description: "Returns the margin of error of a sample's mean at a confidence level, by Student's t (Google Sheets)",
+  examples: ["MARGINOFERROR(A1:A7, 0.95)"],
+  category: "Statistical",
+});
