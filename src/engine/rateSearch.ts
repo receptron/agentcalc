@@ -81,14 +81,14 @@ export function secantSearch(residual: Residual, start: number): SecantRoot | nu
   return secantFrom(residual, { older: start, olderValue: startValue, newer: second, newerValue: secondValue }, SECANT_STEPS);
 }
 
-/** Newton's method from `guess`, settled when the value or the step is within 1e-7; null when it
- *  leaves the rates above -1 or does not settle. */
+/** Newton's method from `guess`, settled when the value or the step is within 1e-7; null when a
+ *  step or the series is not finite, or it does not settle. A step may pass below -1 on its way. */
 export function newtonRoot(series: Series, guess: number, stepsLeft = NEWTON_STEPS): number | null {
   const at = series(guess);
   if (at === null || stepsLeft === 0) return null;
   if (Math.abs(at.value) < NEWTON_TOLERANCE) return guess;
   const next = guess - at.value / at.slope;
-  if (!Number.isFinite(next) || next <= -1) return null;
+  if (!Number.isFinite(next)) return null;
   return Math.abs(next - guess) < NEWTON_TOLERANCE ? next : newtonRoot(series, next, stepsLeft - 1);
 }
 
@@ -102,6 +102,12 @@ export function polishedRoot(series: Series, start: number, stepsLeft = POLISH_S
   if (!(next > -1) || !(magnitude(series, next) < Math.abs(at.value))) return start;
   return polishedRoot(series, next, stepsLeft - 1);
 }
+
+/** The series evaluated only above -1, so that Newton's method stops where a step leaves those rates. */
+export const aboveMinusOne =
+  (series: Series): Series =>
+  (rate) =>
+    rate > -1 ? series(rate) : null;
 
 /** Whether `rate` is a root: above -1, and the series within 1e-8 of the size of its terms there. */
 export const isRoot = (series: Series, terms: (rate: number) => number, rate: number): boolean =>

@@ -204,6 +204,11 @@ describe("computeIrr", () => {
     assert.ok(closeTo(converged(computeIrr([-20, 5, 5, 5, 5, 5], 17)), 0.07930826116052861, 1e-15));
   });
 
+  it("keeps a root Newton's method reaches after a step below -1", () => {
+    const values = [-79, -80, 95, 74, -99, 14];
+    assert.ok(closeTo(converged(computeIrr(values, 0.1)), -0.8344533207273395, 1e-9));
+  });
+
   it("never answers a rate at or below -1", () => {
     const rate = converged(computeIrr([-70, 12, 15], 0.1, false));
     assert.ok(rate > -1);

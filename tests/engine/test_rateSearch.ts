@@ -4,7 +4,17 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { datedBisection, firstRoot, isRoot, newtonRoot, polishedRoot, secantSearch, type Residual, type Series } from "../../src/engine/rateSearch.ts";
+import {
+  aboveMinusOne,
+  datedBisection,
+  firstRoot,
+  isRoot,
+  newtonRoot,
+  polishedRoot,
+  secantSearch,
+  type Residual,
+  type Series,
+} from "../../src/engine/rateSearch.ts";
 import { irrSearch } from "../../src/engine/financial-math.ts";
 
 /** The NPV of `values` one period apart, with its slope, as a root search reads it. */
@@ -108,7 +118,14 @@ describe("newtonRoot", () => {
     assert.ok(root !== null && Math.abs(root - 0.13066238629180732) < 1e-7);
   });
 
-  it("is null when it leaves the rates above -1, cannot evaluate, or does not settle", () => {
+  it("may pass below -1 on its way to a root, unless the series stops there", () => {
+    const values = [-79, -80, 95, 74, -99, 14];
+    const root = newtonRoot(periodic(values), 0.1);
+    assert.ok(root !== null && Math.abs(root - -0.8344533207273395) < 1e-7);
+    assert.equal(newtonRoot(aboveMinusOne(periodic(values)), 0.1), null);
+  });
+
+  it("is null when it cannot evaluate or does not settle", () => {
     assert.equal(newtonRoot(periodic([100, 200, 300]), 0.1), null);
     assert.equal(
       newtonRoot(() => null, 0.1),

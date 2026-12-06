@@ -5,7 +5,7 @@
 
 import { computeIpmt, computePpmt } from "./financial-math";
 import { isExcelDate } from "./dayCount";
-import { datedBisection, firstRoot, newtonRoot, type DatedResidual, type Series } from "./rateSearch";
+import { aboveMinusOne, datedBisection, firstRoot, newtonRoot, type DatedResidual, type Series } from "./rateSearch";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 type Answer = number | SpreadsheetError;
@@ -144,9 +144,11 @@ function datedIrrRefusal(values: number[], dates: number[], guess: number): Spre
   return values.some((value) => value > 0) && values.some((value) => value < 0) ? years : NUM_ERROR;
 }
 
-/** Newton's method from the guess, as XIRR answered before it followed Excel's search; it took no
- *  date before the first, so there Excel's #NUM! stands. */
-const datedNewton = (series: Series, years: number[], guess: number) => (): number | null => (years.every((t) => t >= 0) ? newtonRoot(series, guess) : null);
+/** Newton's method from the guess, as XIRR answered before it followed Excel's search: stopped where
+ *  a step leaves the rates above -1, and not run with a date before the first, where Excel's #NUM!
+ *  stands. */
+const datedNewton = (series: Series, years: number[], guess: number) => (): number | null =>
+  years.every((t) => t >= 0) ? newtonRoot(aboveMinusOne(series), guess) : null;
 
 /** XIRR: the rate at which XNPV is 0. The root Excel's bisection finds from `guess`, else Newton's,
  *  carried to full precision; #NUM! when neither finds one. */
