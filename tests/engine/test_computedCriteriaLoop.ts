@@ -79,6 +79,19 @@ describe("a database function whose computed criteria hold its own formula", () 
     assert.deepEqual([valueAt(first?.data, 0, 1), valueAt(second?.data, 1, 0)], [2, 3]);
   });
 
+  it("answers #REF! when the criteria name the own sheet in another case", AT_ONCE, () => {
+    const [first] = calculated(sheet("Sheet1", [[], [null, "=B2*2"], [0], ["=A2>1"], ["=DSUM(sheet1!A1:A3,1,SHEET1!A1:B7)"]]));
+    assert.equal(valueAt(first?.data, 4, 0), "#REF!");
+  });
+
+  it("sheets whose names differ only in case keep their criteria cells apart", AT_ONCE, () => {
+    const [first] = calculated(
+      sheet("Data", [["k", "", ""], [1, "=DCOUNT(DATA!A1:A3,1,DATA!B1:B2)>0", "=DSUM(Data!A1:A3,1,Data!B1:B2)"], [2]]),
+      sheet("DATA", [["k", ""], [1, "=A2>1"], [2]]),
+    );
+    assert.equal(valueAt(first?.data, 1, 2), 3);
+  });
+
   it("a computed criteria that only reads cells still tests every record", AT_ONCE, () => {
     const [first] = calculated(sheet("Sheet1", [["k", ""], [1, "=A2>1"], [2], [3], ["=DSUM(A1:A4,1,B1:B2)"]]));
     assert.equal(valueAt(first?.data, 4, 0), 5);

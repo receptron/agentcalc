@@ -73,8 +73,9 @@ function criteriaFormula(criteriaArg: string, row: number, column: number, conte
 /** The criteria cells whose formula is being calculated for a record, by `criteriaCellKey`. */
 const criteriaCellsBeingCalculated = new Set<string>();
 
-/** A criteria cell across the workbook: a reference without a sheet is on the calculating cell's. */
-const criteriaCellKey = (ref: string, context: FunctionContext): string => (ref.includes("!") ? ref : `${context.currentSheet ?? ""}!${ref}`).toUpperCase();
+/** A criteria cell across the workbook, as written: a reference without a sheet is on the calculating
+ *  cell's. Another spelling of the same cell costs one more level before the same text meets itself. */
+const criteriaCellKey = (ref: string, context: FunctionContext): string => (ref.includes("!") ? ref : `${context.currentSheet ?? ""}!${ref}`);
 
 /** A computed criteria formula calculated for the record at `index`; a failure lets it through never.
  *  Reached again while it is being calculated, it is a circular read, which reads 0. */
