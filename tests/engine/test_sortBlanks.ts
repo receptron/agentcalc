@@ -119,6 +119,20 @@ describe("SORT over cells that only read as empty", () => {
   it("does not move a cell a table spilled into, which keeps its old reading", () => {
     assert.deepEqual(spilled([['=HSTACK(2,"","a")', "", ""]], "=SORT(A1:C1,1,1,TRUE)", 1, COLUMNS), [[0, 2, "a"]]);
   });
+  it("tells a spill from a blank on another sheet", () => {
+    const keys = (first: Written, last: Written): { v: Written }[][] => [[{ v: first }], [{ v: "" }], [{ v: last }]];
+    const table = (formula: string): { v: Written }[][] => [[{ v: "a" }, { v: formula }], [{ v: "b" }], [{ v: "c" }]];
+    const [spilledKeys, blankKeys] = ["=SORTBY(A1:A3,Keys!A1:A3)", "=SORTBY(A1:A3,Plain!A1:A3)"].map((formula) => {
+      const sheets = [
+        { name: "S", data: table(formula) },
+        { name: "Keys", data: keys('=VSTACK(2,"",1)', "") },
+        { name: "Plain", data: keys(2, 1) },
+      ];
+      return new SpreadsheetEngine().calculateWorkbook(sheets)[0]?.data.map((row) => row[1]);
+    });
+    assert.deepEqual(spilledKeys, ["b", "c", "a"]);
+    assert.deepEqual(blankKeys, ["c", "a", "b"]);
+  });
   it("sorts a formula's empty text as text, a blank last", () => {
     assert.deepEqual(spilled([[2], ['=IF(TRUE,"")'], [""], ["a"]], "=SORT(A1:A4)", 4, 1), [[2], [""], ["a"], [0]]);
   });

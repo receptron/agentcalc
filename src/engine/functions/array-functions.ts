@@ -98,12 +98,13 @@ function blankRowsArg(args: string[], context: FunctionContext, index: number): 
   return rows?.map((row) => row.map((cell) => cell === true)) ?? [];
 }
 
-/** Whether the cell at `place` (in reading order) of a range holds a formula or a table's spill. */
+/** Whether the cell at `place` (in reading order) of a range holds something: a value, a formula, or a
+ *  table's spill, on any sheet. */
 function isAnsweredPlace(bounds: RangeBounds, place: number, context: FunctionContext): boolean {
   const width = Math.abs(bounds.endCol - bounds.startCol) + 1;
   const [row, col] = [Math.min(bounds.startRow, bounds.endRow) + Math.floor(place / width), Math.min(bounds.startCol, bounds.endCol) + (place % width)];
   const cell = referenceText({ sheetPrefix: bounds.sheetPrefix, startRow: row, endRow: row, startCol: col, endCol: col });
-  return (context.answeringFormula?.(cell) ?? null) !== null;
+  return (context.countFilledCells?.(cell) ?? 0) > 0;
 }
 
 /** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
