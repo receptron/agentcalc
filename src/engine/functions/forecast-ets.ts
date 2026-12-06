@@ -1,7 +1,7 @@
 /**
  * FORECAST.ETS, FORECAST.ETS.CONFINT, FORECAST.ETS.SEASONALITY and FORECAST.ETS.STAT: values over a timeline, read as
  * pairs, made a series on a regular grid and fitted with additive Holt-Winters as Excel fits it. The rules live in
- * etsSeries.ts, forecast-ets-math.ts, etsHoltWinters.ts and forecast-ets-target.ts.
+ * etsSeries.ts, etsDetect.ts, etsHoltWinters.ts and forecast-ets-target.ts.
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -11,7 +11,7 @@ import { normalQuantile } from "./distribution-math";
 import { AGGREGATION } from "./etsGrid";
 import { fitHoltWintersExcel, type HoltWintersFit } from "./etsHoltWinters";
 import { cellsError, prepareSeries, type PreparedSeries } from "./etsSeries";
-import { detectedSeasonality } from "./forecast-ets-math";
+import { detectedSeasonality } from "./etsDetect";
 import { etsStatistic } from "./forecast-ets-stat-math";
 import { forecastAtTarget, intervalAtTarget, seasonLength, targetOnTimeline, type TargetPosition } from "./forecast-ets-target";
 import { numberArg, optionalNumberArg } from "./table-args";
