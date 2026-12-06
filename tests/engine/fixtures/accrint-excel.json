@@ -1,0 +1,1663 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP}/golden and tests/oracle/external/ironcalc/golden. Every recorded ACCRINT case that counting interest on Excel's quasi-coupon periods (#693) made match; an expected error is {\"error\": code}.",
+  "cases": [
+    {
+      "id": "c0_b0_f1_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "c0_b0_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "c0_b0_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,2,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "c0_b0_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,2,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "c0_b0_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444446
+    },
+    {
+      "id": "c0_b0_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "c0_b1_f1_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.48087431693989
+    },
+    {
+      "id": "c0_b1_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.48087431693989
+    },
+    {
+      "id": "c0_b1_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,2,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.48087431693989
+    },
+    {
+      "id": "c0_b1_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.560439560439558
+    },
+    {
+      "id": "c0_b1_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.560439560439562
+    },
+    {
+      "id": "c0_b2_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.722222222222223
+    },
+    {
+      "id": "c0_b2_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,2,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.722222222222223
+    },
+    {
+      "id": "c0_b2_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,2,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.722222222222223
+    },
+    {
+      "id": "c0_b2_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.722222222222223
+    },
+    {
+      "id": "c0_b3_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.520547945205479
+    },
+    {
+      "id": "c0_b3_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,2,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.520547945205479
+    },
+    {
+      "id": "c0_b3_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,3,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.52054794520548
+    },
+    {
+      "id": "c0_b3_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.520547945205479
+    },
+    {
+      "id": "c0_b4_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "c0_b4_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,2,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "c0_b4_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2024,9,15),0.05,1000,4,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "c1_b0_f1_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,1,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c1_b0_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,1,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c1_b0_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c1_b0_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c1_b0_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c1_b0_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c1_b1_f1_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,1,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.69945355191257
+    },
+    {
+      "id": "c1_b1_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,1,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.69945355191257
+    },
+    {
+      "id": "c1_b1_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.69945355191257
+    },
+    {
+      "id": "c1_b1_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.69945355191257
+    },
+    {
+      "id": "c1_b1_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.61538461538461
+    },
+    {
+      "id": "c1_b1_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.89010989010989
+    },
+    {
+      "id": "c1_b2_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,1,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 35.27777777777778
+    },
+    {
+      "id": "c1_b2_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,2,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 35.27777777777778
+    },
+    {
+      "id": "c1_b2_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 35.27777777777778
+    },
+    {
+      "id": "c1_b2_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,2,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.72222222222223
+    },
+    {
+      "id": "c1_b2_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 35.27777777777778
+    },
+    {
+      "id": "c1_b3_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,1,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.794520547945204
+    },
+    {
+      "id": "c1_b3_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,3,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.794520547945204
+    },
+    {
+      "id": "c1_b3_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.794520547945204
+    },
+    {
+      "id": "c1_b3_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,3,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.58904109589041
+    },
+    {
+      "id": "c1_b3_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.794520547945204
+    },
+    {
+      "id": "c1_b4_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,1,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c1_b4_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,2,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c1_b4_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,6,1),DATE(2024,3,31),DATE(2025,2,10),0.05,1000,4,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 34.583333333333336
+    },
+    {
+      "id": "c2_b0_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,1,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.555555555555555
+    },
+    {
+      "id": "c2_b0_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,2,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.555555555555555
+    },
+    {
+      "id": "c2_b0_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,4,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.555555555555555
+    },
+    {
+      "id": "c2_b1_f1_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,1,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.601092896174864
+    },
+    {
+      "id": "c2_b1_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,1,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.601092896174864
+    },
+    {
+      "id": "c2_b1_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,2,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.631868131868132
+    },
+    {
+      "id": "c2_b1_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,2,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.631868131868132
+    },
+    {
+      "id": "c2_b1_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,4,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.694444444444445
+    },
+    {
+      "id": "c2_b1_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,4,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.694444444444445
+    },
+    {
+      "id": "c2_b2_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,1,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.694444444444445
+    },
+    {
+      "id": "c2_b2_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,2,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.694444444444445
+    },
+    {
+      "id": "c2_b2_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,4,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.694444444444445
+    },
+    {
+      "id": "c2_b3_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,1,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.616438356164384
+    },
+    {
+      "id": "c2_b3_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,2,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.616438356164384
+    },
+    {
+      "id": "c2_b3_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,4,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.616438356164384
+    },
+    {
+      "id": "c2_b4_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,1,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.555555555555555
+    },
+    {
+      "id": "c2_b4_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,2,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.555555555555555
+    },
+    {
+      "id": "c2_b4_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,5,20),DATE(2024,5,15),DATE(2024,6,30),0.05,1000,4,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.555555555555555
+    },
+    {
+      "id": "c3_b0_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,1,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16666666666667
+    },
+    {
+      "id": "c3_b0_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16666666666667
+    },
+    {
+      "id": "c3_b0_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16666666666667
+    },
+    {
+      "id": "c3_b0_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,4,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16666666666667
+    },
+    {
+      "id": "c3_b1_f1_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,1,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 123.97634553484542
+    },
+    {
+      "id": "c3_b1_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,1,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.10958904109589
+    },
+    {
+      "id": "c3_b1_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16985188724321
+    },
+    {
+      "id": "c3_b1_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 123.09782608695652
+    },
+    {
+      "id": "c3_b1_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,4,1,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16985188724321
+    },
+    {
+      "id": "c3_b1_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,4,1,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 123.09782608695652
+    },
+    {
+      "id": "c3_b2_f1_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,1,2,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 125.13888888888889
+    },
+    {
+      "id": "c3_b2_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,1,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 125.83333333333333
+    },
+    {
+      "id": "c3_b2_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,2,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.44444444444444
+    },
+    {
+      "id": "c3_b2_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 125.83333333333333
+    },
+    {
+      "id": "c3_b2_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,4,2,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.30555555555556
+    },
+    {
+      "id": "c3_b2_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,4,2,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 125.83333333333333
+    },
+    {
+      "id": "c3_b3_f1_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,1,3,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.10958904109589
+    },
+    {
+      "id": "c3_b3_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,1,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.10958904109589
+    },
+    {
+      "id": "c3_b3_f2_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,3,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.10958904109589
+    },
+    {
+      "id": "c3_b3_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.10958904109589
+    },
+    {
+      "id": "c3_b3_f4_true",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,4,3,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.14383561643835
+    },
+    {
+      "id": "c3_b3_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,4,3,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.10958904109589
+    },
+    {
+      "id": "c3_b4_f1_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,1,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16666666666667
+    },
+    {
+      "id": "c3_b4_f2_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,2,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16666666666667
+    },
+    {
+      "id": "c3_b4_f4_false",
+      "file": "accrint_quasi_coupon.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,10),DATE(2023,12,31),DATE(2026,7,4),0.05,1000,4,4,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 124.16666666666667
+    },
+    {
+      "id": "accrint_first_arg_blank_cell",
+      "file": "edge_args_batch5.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(B2,DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,0,TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#NUM!"
+      }
+    },
+    {
+      "id": "accrint_first_arg_array_lifted",
+      "file": "atp_financial_array_lift.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=INDEX(ACCRINT({45444,45444},DATE(2024,3,31),DATE(2024,9,15),0.05,1000,1,0,TRUE),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 14.444444444444443
+    },
+    {
+      "id": "accrint_calc_method_false_first_interest",
+      "file": "financial_accrual.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2008,3,1), DATE(2008,5,1), DATE(2008,8,31), 0.1, 1000, 2, 0, FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 50
+    },
+    {
+      "id": "opt_accrint_calc_bool",
+      "file": "financial_accrual.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=ACCRINT(DATE(2024,1,15),DATE(2024,1,15)+182,DATE(2030,1,15),0.1,1000,2,0,FALSE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 600
+    },
+    {
+      "id": "I103",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A103,B103,C103,D103,E103,F103,G103,H103)",
+      "cell": "I103",
+      "setup": {
+        "H103": false,
+        "G103": 0,
+        "F103": 2,
+        "E103": 5000,
+        "D103": 0.025,
+        "C103": 44621,
+        "B103": 44531,
+        "A103": 44348
+      },
+      "expect": 93.75
+    },
+    {
+      "id": "I104",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A104,B104,C104,D104,E104,F104,G104,H104)",
+      "cell": "I104",
+      "setup": {
+        "H104": true,
+        "G104": 1,
+        "F104": 2,
+        "E104": 5000,
+        "D104": 0.025,
+        "C104": 44621,
+        "B104": 44531,
+        "A104": 44348
+      },
+      "expect": 93.23770491803279
+    },
+    {
+      "id": "I105",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A105,B105,C105,D105,E105,F105,G105,H105)",
+      "cell": "I105",
+      "setup": {
+        "H105": false,
+        "G105": 1,
+        "F105": 2,
+        "E105": 5000,
+        "D105": 0.025,
+        "C105": 44621,
+        "B105": 44531,
+        "A105": 44348
+      },
+      "expect": 93.23770491803279
+    },
+    {
+      "id": "I106",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A106,B106,C106,D106,E106,F106,G106,H106)",
+      "cell": "I106",
+      "setup": {
+        "H106": true,
+        "G106": 2,
+        "F106": 2,
+        "E106": 5000,
+        "D106": 0.025,
+        "C106": 44621,
+        "B106": 44531,
+        "A106": 44348
+      },
+      "expect": 93.75
+    },
+    {
+      "id": "I107",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A107,B107,C107,D107,E107,F107,G107,H107)",
+      "cell": "I107",
+      "setup": {
+        "H107": false,
+        "G107": 2,
+        "F107": 2,
+        "E107": 5000,
+        "D107": 0.025,
+        "C107": 44621,
+        "B107": 44531,
+        "A107": 44348
+      },
+      "expect": 94.79166666666666
+    },
+    {
+      "id": "I108",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A108,B108,C108,D108,E108,F108,G108,H108)",
+      "cell": "I108",
+      "setup": {
+        "H108": true,
+        "G108": 3,
+        "F108": 2,
+        "E108": 5000,
+        "D108": 0.025,
+        "C108": 44621,
+        "B108": 44531,
+        "A108": 44348
+      },
+      "expect": 93.32191780821918
+    },
+    {
+      "id": "I109",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A109,B109,C109,D109,E109,F109,G109,H109)",
+      "cell": "I109",
+      "setup": {
+        "H109": false,
+        "G109": 3,
+        "F109": 2,
+        "E109": 5000,
+        "D109": 0.025,
+        "C109": 44621,
+        "B109": 44531,
+        "A109": 44348
+      },
+      "expect": 93.4931506849315
+    },
+    {
+      "id": "I111",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A111,B111,C111,D111,E111,F111,G111,H111)",
+      "cell": "I111",
+      "setup": {
+        "H111": false,
+        "G111": 4,
+        "F111": 2,
+        "E111": 5000,
+        "D111": 0.025,
+        "C111": 44621,
+        "B111": 44531,
+        "A111": 44348
+      },
+      "expect": 93.75
+    },
+    {
+      "id": "I113",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A113,B113,C113,D113,E113,F113,G113,H113)",
+      "cell": "I113",
+      "setup": {
+        "H113": false,
+        "G113": 0,
+        "F113": 2,
+        "E113": 100,
+        "D113": 0.075,
+        "C113": 44805,
+        "B113": 44531,
+        "A113": 44348
+      },
+      "expect": 9.375
+    },
+    {
+      "id": "I115",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A115,B115,C115,D115,E115,F115,G115,H115)",
+      "cell": "I115",
+      "setup": {
+        "H115": false,
+        "G115": 1,
+        "F115": 2,
+        "E115": 100,
+        "D115": 0.075,
+        "C115": 44805,
+        "B115": 44531,
+        "A115": 44348
+      },
+      "expect": 9.364754098360656
+    },
+    {
+      "id": "I116",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A116,B116,C116,D116,E116,F116,G116,H116)",
+      "cell": "I116",
+      "setup": {
+        "H116": true,
+        "G116": 2,
+        "F116": 2,
+        "E116": 100,
+        "D116": 0.075,
+        "C116": 44805,
+        "B116": 44531,
+        "A116": 44348
+      },
+      "expect": 9.416666666666666
+    },
+    {
+      "id": "I117",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A117,B117,C117,D117,E117,F117,G117,H117)",
+      "cell": "I117",
+      "setup": {
+        "H117": false,
+        "G117": 2,
+        "F117": 2,
+        "E117": 100,
+        "D117": 0.075,
+        "C117": 44805,
+        "B117": 44531,
+        "A117": 44348
+      },
+      "expect": 9.520833333333332
+    },
+    {
+      "id": "I118",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A118,B118,C118,D118,E118,F118,G118,H118)",
+      "cell": "I118",
+      "setup": {
+        "H118": true,
+        "G118": 3,
+        "F118": 2,
+        "E118": 100,
+        "D118": 0.075,
+        "C118": 44805,
+        "B118": 44531,
+        "A118": 44348
+      },
+      "expect": 9.390410958904111
+    },
+    {
+      "id": "I119",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A119,B119,C119,D119,E119,F119,G119,H119)",
+      "cell": "I119",
+      "setup": {
+        "H119": false,
+        "G119": 3,
+        "F119": 2,
+        "E119": 100,
+        "D119": 0.075,
+        "C119": 44805,
+        "B119": 44531,
+        "A119": 44348
+      },
+      "expect": 9.390410958904111
+    },
+    {
+      "id": "I121",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A121,B121,C121,D121,E121,F121,G121,H121)",
+      "cell": "I121",
+      "setup": {
+        "H121": false,
+        "G121": 4,
+        "F121": 2,
+        "E121": 100,
+        "D121": 0.075,
+        "C121": 44805,
+        "B121": 44531,
+        "A121": 44348
+      },
+      "expect": 9.375
+    },
+    {
+      "id": "I183",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A183,B183,C183,D183,E183,F183,G183,H183)",
+      "cell": "I183",
+      "setup": {
+        "H183": false,
+        "G183": 0,
+        "F183": 4,
+        "E183": 5000,
+        "D183": 0.025,
+        "C183": 44593,
+        "B183": 44531,
+        "A183": 44440
+      },
+      "expect": 52.083333333333336
+    },
+    {
+      "id": "I184",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A184,B184,C184,D184,E184,F184,G184,H184)",
+      "cell": "I184",
+      "setup": {
+        "H184": true,
+        "G184": 1,
+        "F184": 4,
+        "E184": 5000,
+        "D184": 0.025,
+        "C184": 44593,
+        "B184": 44531,
+        "A184": 44440
+      },
+      "expect": 52.54120879120879
+    },
+    {
+      "id": "I185",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A185,B185,C185,D185,E185,F185,G185,H185)",
+      "cell": "I185",
+      "setup": {
+        "H185": false,
+        "G185": 1,
+        "F185": 4,
+        "E185": 5000,
+        "D185": 0.025,
+        "C185": 44593,
+        "B185": 44531,
+        "A185": 44440
+      },
+      "expect": 52.54120879120879
+    },
+    {
+      "id": "I186",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A186,B186,C186,D186,E186,F186,G186,H186)",
+      "cell": "I186",
+      "setup": {
+        "H186": true,
+        "G186": 2,
+        "F186": 4,
+        "E186": 5000,
+        "D186": 0.025,
+        "C186": 44593,
+        "B186": 44531,
+        "A186": 44440
+      },
+      "expect": 52.77777777777778
+    },
+    {
+      "id": "I187",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A187,B187,C187,D187,E187,F187,G187,H187)",
+      "cell": "I187",
+      "setup": {
+        "H187": false,
+        "G187": 2,
+        "F187": 4,
+        "E187": 5000,
+        "D187": 0.025,
+        "C187": 44593,
+        "B187": 44531,
+        "A187": 44440
+      },
+      "expect": 53.125
+    },
+    {
+      "id": "I188",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A188,B188,C188,D188,E188,F188,G188,H188)",
+      "cell": "I188",
+      "setup": {
+        "H188": true,
+        "G188": 3,
+        "F188": 4,
+        "E188": 5000,
+        "D188": 0.025,
+        "C188": 44593,
+        "B188": 44531,
+        "A188": 44440
+      },
+      "expect": 52.48287671232876
+    },
+    {
+      "id": "I189",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A189,B189,C189,D189,E189,F189,G189,H189)",
+      "cell": "I189",
+      "setup": {
+        "H189": false,
+        "G189": 3,
+        "F189": 4,
+        "E189": 5000,
+        "D189": 0.025,
+        "C189": 44593,
+        "B189": 44531,
+        "A189": 44440
+      },
+      "expect": 52.397260273972606
+    },
+    {
+      "id": "I191",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A191,B191,C191,D191,E191,F191,G191,H191)",
+      "cell": "I191",
+      "setup": {
+        "H191": false,
+        "G191": 4,
+        "F191": 4,
+        "E191": 5000,
+        "D191": 0.025,
+        "C191": 44593,
+        "B191": 44531,
+        "A191": 44440
+      },
+      "expect": 52.083333333333336
+    },
+    {
+      "id": "I233",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A233,B233,C233,D233,E233,F233,G233,H233)",
+      "cell": "I233",
+      "setup": {
+        "H233": false,
+        "G233": 0,
+        "F233": 1,
+        "E233": 100,
+        "D233": 0.075,
+        "C233": 44713,
+        "B233": 44531,
+        "A233": 44166
+      },
+      "expect": 11.25
+    },
+    {
+      "id": "I235",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A235,B235,C235,D235,E235,F235,G235,H235)",
+      "cell": "I235",
+      "setup": {
+        "H235": false,
+        "G235": 1,
+        "F235": 1,
+        "E235": 100,
+        "D235": 0.075,
+        "C235": 44713,
+        "B235": 44531,
+        "A235": 44166
+      },
+      "expect": 11.23972602739726
+    },
+    {
+      "id": "I236",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A236,B236,C236,D236,E236,F236,G236,H236)",
+      "cell": "I236",
+      "setup": {
+        "H236": true,
+        "G236": 2,
+        "F236": 1,
+        "E236": 100,
+        "D236": 0.075,
+        "C236": 44713,
+        "B236": 44531,
+        "A236": 44166
+      },
+      "expect": 11.291666666666666
+    },
+    {
+      "id": "I237",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A237,B237,C237,D237,E237,F237,G237,H237)",
+      "cell": "I237",
+      "setup": {
+        "H237": false,
+        "G237": 2,
+        "F237": 1,
+        "E237": 100,
+        "D237": 0.075,
+        "C237": 44713,
+        "B237": 44531,
+        "A237": 44166
+      },
+      "expect": 11.395833333333332
+    },
+    {
+      "id": "I239",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A239,B239,C239,D239,E239,F239,G239,H239)",
+      "cell": "I239",
+      "setup": {
+        "H239": false,
+        "G239": 3,
+        "F239": 1,
+        "E239": 100,
+        "D239": 0.075,
+        "C239": 44713,
+        "B239": 44531,
+        "A239": 44166
+      },
+      "expect": 11.23972602739726
+    },
+    {
+      "id": "I241",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A241,B241,C241,D241,E241,F241,G241,H241)",
+      "cell": "I241",
+      "setup": {
+        "H241": false,
+        "G241": 4,
+        "F241": 1,
+        "E241": 100,
+        "D241": 0.075,
+        "C241": 44713,
+        "B241": 44531,
+        "A241": 44166
+      },
+      "expect": 11.25
+    },
+    {
+      "id": "I383",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A383,B383,C383,D383,E383,F383,G383,H383)",
+      "cell": "I383",
+      "setup": {
+        "H383": false,
+        "G383": 0,
+        "F383": 2,
+        "E383": 5000,
+        "D383": 0.025,
+        "C383": 44197,
+        "B383": 44013,
+        "A383": 43831
+      },
+      "expect": 125
+    },
+    {
+      "id": "I384",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A384,B384,C384,D384,E384,F384,G384,H384)",
+      "cell": "I384",
+      "setup": {
+        "H384": true,
+        "G384": 1,
+        "F384": 2,
+        "E384": 5000,
+        "D384": 0.025,
+        "C384": 44197,
+        "B384": 44013,
+        "A384": 43831
+      },
+      "expect": 125.68681318681318
+    },
+    {
+      "id": "I385",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A385,B385,C385,D385,E385,F385,G385,H385)",
+      "cell": "I385",
+      "setup": {
+        "H385": false,
+        "G385": 1,
+        "F385": 2,
+        "E385": 5000,
+        "D385": 0.025,
+        "C385": 44197,
+        "B385": 44013,
+        "A385": 43831
+      },
+      "expect": 125.68681318681318
+    },
+    {
+      "id": "I386",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A386,B386,C386,D386,E386,F386,G386,H386)",
+      "cell": "I386",
+      "setup": {
+        "H386": true,
+        "G386": 2,
+        "F386": 2,
+        "E386": 5000,
+        "D386": 0.025,
+        "C386": 44197,
+        "B386": 44013,
+        "A386": 43831
+      },
+      "expect": 126.38888888888889
+    },
+    {
+      "id": "I387",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A387,B387,C387,D387,E387,F387,G387,H387)",
+      "cell": "I387",
+      "setup": {
+        "H387": false,
+        "G387": 2,
+        "F387": 2,
+        "E387": 5000,
+        "D387": 0.025,
+        "C387": 44197,
+        "B387": 44013,
+        "A387": 43831
+      },
+      "expect": 127.08333333333333
+    },
+    {
+      "id": "I388",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A388,B388,C388,D388,E388,F388,G388,H388)",
+      "cell": "I388",
+      "setup": {
+        "H388": true,
+        "G388": 3,
+        "F388": 2,
+        "E388": 5000,
+        "D388": 0.025,
+        "C388": 44197,
+        "B388": 44013,
+        "A388": 43831
+      },
+      "expect": 125.513698630137
+    },
+    {
+      "id": "I389",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A389,B389,C389,D389,E389,F389,G389,H389)",
+      "cell": "I389",
+      "setup": {
+        "H389": false,
+        "G389": 3,
+        "F389": 2,
+        "E389": 5000,
+        "D389": 0.025,
+        "C389": 44197,
+        "B389": 44013,
+        "A389": 43831
+      },
+      "expect": 125.34246575342468
+    },
+    {
+      "id": "I391",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A391,B391,C391,D391,E391,F391,G391,H391)",
+      "cell": "I391",
+      "setup": {
+        "H391": false,
+        "G391": 4,
+        "F391": 2,
+        "E391": 5000,
+        "D391": 0.025,
+        "C391": 44197,
+        "B391": 44013,
+        "A391": 43831
+      },
+      "expect": 125
+    },
+    {
+      "id": "I393",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A393,B393,C393,D393,E393,F393,G393,H393)",
+      "cell": "I393",
+      "setup": {
+        "H393": false,
+        "G393": 0,
+        "F393": 2,
+        "E393": 100,
+        "D393": 0.075,
+        "C393": 44287,
+        "B393": 44013,
+        "A393": 43831
+      },
+      "expect": 9.375
+    },
+    {
+      "id": "I394",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A394,B394,C394,D394,E394,F394,G394,H394)",
+      "cell": "I394",
+      "setup": {
+        "H394": true,
+        "G394": 1,
+        "F394": 2,
+        "E394": 100,
+        "D394": 0.075,
+        "C394": 44287,
+        "B394": 44013,
+        "A394": 43831
+      },
+      "expect": 9.354395604395604
+    },
+    {
+      "id": "I395",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A395,B395,C395,D395,E395,F395,G395,H395)",
+      "cell": "I395",
+      "setup": {
+        "H395": false,
+        "G395": 1,
+        "F395": 2,
+        "E395": 100,
+        "D395": 0.075,
+        "C395": 44287,
+        "B395": 44013,
+        "A395": 43831
+      },
+      "expect": 9.395604395604396
+    },
+    {
+      "id": "I396",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A396,B396,C396,D396,E396,F396,G396,H396)",
+      "cell": "I396",
+      "setup": {
+        "H396": true,
+        "G396": 2,
+        "F396": 2,
+        "E396": 100,
+        "D396": 0.075,
+        "C396": 44287,
+        "B396": 44013,
+        "A396": 43831
+      },
+      "expect": 9.375
+    },
+    {
+      "id": "I397",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A397,B397,C397,D397,E397,F397,G397,H397)",
+      "cell": "I397",
+      "setup": {
+        "H397": false,
+        "G397": 2,
+        "F397": 2,
+        "E397": 100,
+        "D397": 0.075,
+        "C397": 44287,
+        "B397": 44013,
+        "A397": 43831
+      },
+      "expect": 9.5
+    },
+    {
+      "id": "I398",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A398,B398,C398,D398,E398,F398,G398,H398)",
+      "cell": "I398",
+      "setup": {
+        "H398": true,
+        "G398": 3,
+        "F398": 2,
+        "E398": 100,
+        "D398": 0.075,
+        "C398": 44287,
+        "B398": 44013,
+        "A398": 43831
+      },
+      "expect": 9.349315068493151
+    },
+    {
+      "id": "I399",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A399,B399,C399,D399,E399,F399,G399,H399)",
+      "cell": "I399",
+      "setup": {
+        "H399": false,
+        "G399": 3,
+        "F399": 2,
+        "E399": 100,
+        "D399": 0.075,
+        "C399": 44287,
+        "B399": 44013,
+        "A399": 43831
+      },
+      "expect": 9.36986301369863
+    },
+    {
+      "id": "I401",
+      "file": "calc_tests__FINANCIAL__accrint_cases__accrint_cases.golden.json",
+      "sets": ["ironcalc"],
+      "formula": "=ACCRINT(A401,B401,C401,D401,E401,F401,G401,H401)",
+      "cell": "I401",
+      "setup": {
+        "H401": false,
+        "G401": 4,
+        "F401": 2,
+        "E401": 100,
+        "D401": 0.075,
+        "C401": 44287,
+        "B401": 44013,
+        "A401": 43831
+      },
+      "expect": 9.375
+    }
+  ]
+}
