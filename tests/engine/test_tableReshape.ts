@@ -196,11 +196,41 @@ describe("MELT", () => {
   });
 
   it("is #VALUE! where pandas raises: a duplicated id header, an id named twice, a value_name already a header", () => {
-    assert.deepEqual(spilledBeside('=MELT(A1:C2,"a")', [["a", "a", "b"], [1, 2, 3]]), [["#VALUE!"]]);
-    assert.deepEqual(spilledBeside('=MELT(A1:C2,"b")', [["a", "a", "b"], [1, 2, 3]])[0], ["b", "variable", "value"]);
-    assert.deepEqual(spilledBeside('=MELT(A1:B2,{"a","a"})', [["a", "b"], [1, 2]]), [["#VALUE!"]]);
-    assert.deepEqual(spilledBeside('=MELT(A1:B2,"a","variable","b")', [["a", "b"], [1, 2]]), [["#VALUE!"]]);
-    assert.deepEqual(spilledBeside('=MELT(A1:B2,"a","variable","a")', [["a", "b"], [1, 2]]), [["#VALUE!"]]);
+    assert.deepEqual(
+      spilledBeside('=MELT(A1:C2,"a")', [
+        ["a", "a", "b"],
+        [1, 2, 3],
+      ]),
+      [["#VALUE!"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=MELT(A1:C2,"b")', [
+        ["a", "a", "b"],
+        [1, 2, 3],
+      ])[0],
+      ["b", "variable", "value"],
+    );
+    assert.deepEqual(
+      spilledBeside('=MELT(A1:B2,{"a","a"})', [
+        ["a", "b"],
+        [1, 2],
+      ]),
+      [["#VALUE!"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=MELT(A1:B2,"a","variable","b")', [
+        ["a", "b"],
+        [1, 2],
+      ]),
+      [["#VALUE!"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=MELT(A1:B2,"a","variable","a")', [
+        ["a", "b"],
+        [1, 2],
+      ]),
+      [["#VALUE!"]],
+    );
   });
 });
 
