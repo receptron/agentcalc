@@ -118,8 +118,9 @@ function spaceChains(tokens: readonly FormulaToken[], runs: readonly [number, nu
   }, []);
 }
 
-// Bind tighter than a space: a range's `:` or a sheet's `!` on either side (spaces between allowed), `@` before, spill `#` after.
-const BINDS_TIGHTER = [":", "!"];
+// Bind tighter than a space, spaces between allowed: a range's `:` or a sheet's `!` on either side, `@` before, spill `#` after.
+const BINDS_BEFORE = [":", "!", "@"];
+const BINDS_AFTER = [":", "!", "#"];
 
 /** The nearest token before `first` and after `last` that is not a space. */
 const neighboursBeyondSpaces = (tokens: readonly FormulaToken[], first: number, last: number): (FormulaToken | undefined)[] => [
@@ -130,8 +131,7 @@ const neighboursBeyondSpaces = (tokens: readonly FormulaToken[], first: number, 
 /** Whether a chain's ends stand free of an operator that binds tighter than the space, so the chain is the operand. */
 function standsFree(tokens: readonly FormulaToken[], first: number, last: number): boolean {
   const [before, after] = neighboursBeyondSpaces(tokens, first, last);
-  if (BINDS_TIGHTER.some((char) => isOther(before, char) || isOther(after, char))) return false;
-  return !isOther(tokens[first - 1], "@") && !isOther(tokens[last + 1], "#");
+  return !BINDS_BEFORE.some((char) => isOther(before, char)) && !BINDS_AFTER.some((char) => isOther(after, char));
 }
 
 /** What a chain of spaced runs is written as, or null to leave it: a run that writes no area, or an end bound tighter. */

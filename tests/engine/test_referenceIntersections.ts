@@ -115,6 +115,9 @@ describe("withIntersectionsWritten", () => {
       "A1: B1 C1",
       "Sheet2! A1 B1",
       "A1 B1 !C1",
+      "@ A1 B1",
+      "A1 B1 #",
+      "SUM(@  A1:B2 B1)",
     ].forEach((body) => assert.equal(written(body), body, body));
   });
 });
