@@ -6,13 +6,14 @@
 
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { blankCount } from "../sparseCells";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { dayFirst } from "../numericCoercion";
+import { aFamilyNumbers, type ArrayTextReading, type ValueSource } from "../aFamilyReading";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { computeAverage, sampleVariance } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { populationVariance } from "./analysis-math";
-import { collectArgumentValues, collectNumbersOrError, overNumbers } from "./statistical";
+import { collectArgumentValues, collectNumbersOrError, overNumbers, type ArgumentValue } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
 import {
   averageDeviation,
@@ -61,36 +62,32 @@ const countBlankHandler: FunctionHandler = (args, context) => {
   return sparse ? blankCount(sparse) : blankAwareRangeReader(context)(range).filter((value) => value === "").length;
 };
 
-/** One collected value as AVERAGEA, MAXA and MINA count it: in a range, text counts as 0 and a
- *  logical value as 1 or 0, and a blank is skipped; written as an argument, it is read as SUM
- *  reads one, except that empty text is 0. */
-const countingText =
-  (preferDDMMYYYY: boolean) =>
-  ({ value, isScalar }: { value: CellValue; isScalar: boolean }): (number | SpreadsheetError)[] => {
-    if (isSpreadsheetErrorValue(value)) return [value];
-    if (isScalar) return [value === "" ? 0 : toScalarNumber(value, preferDDMMYYYY)];
-    if (value === "") return [];
-    if (typeof value === "boolean") return [value ? 1 : 0];
-    return [typeof value === "number" ? value : 0];
-  };
+const sourceOf = ({ isScalar, fromArrayConstant }: ArgumentValue): ValueSource => {
+  if (isScalar) return "written";
+  return fromArrayConstant === true ? "arrayConstant" : "reference";
+};
 
-/** One argument's values as AVERAGEA, MAXA and MINA count them. A range reads a formula that
- *  answered "" as blank, so its filled cells are counted from the sheet, and each one that read
- *  as blank is that formula's empty text: a 0. */
-function argumentCountingText(arg: string, context: FunctionContext): (number | SpreadsheetError)[] {
-  const collected = collectArgumentValues([arg], context, blankAwareRangeReader(context));
-  const counted = collected.flatMap(countingText(dayFirst(context)));
-  const isRange = collected.length > 0 && collected.every(({ isScalar }) => !isScalar);
-  if (!isRange || !context.countFilledCells) return counted;
+/** The formulas among a range's cells that answered "", each a 0: the range reads them as blank, so
+ *  its filled cells are counted from the sheet, less the ones that read as filled. */
+function emptyTextZeros(arg: string, collected: ArgumentValue[], context: FunctionContext): number[] {
+  const isRange = collected.length > 0 && collected.every((value) => sourceOf(value) === "reference");
+  if (!isRange || !context.countFilledCells) return [];
   const filled = collected.filter(({ value }) => value !== "").length;
-  const emptyTextCount = Math.max(0, context.countFilledCells(arg.trim()) - filled);
-  return [...counted, ...Array.from({ length: emptyTextCount }, () => 0)];
+  return Array.from({ length: Math.max(0, context.countFilledCells(arg.trim()) - filled) }, () => 0);
+}
+
+/** One argument's values as the A functions count them (see aFamilyReading.ts). */
+function argumentCountingText(arg: string, context: FunctionContext, arrayText: ArrayTextReading): (number | SpreadsheetError)[] {
+  const collected = collectArgumentValues([arg], context, blankAwareRangeReader(context));
+  const read = aFamilyNumbers(arrayText, dayFirst(context));
+  const counted = collected.flatMap((value) => read({ value: value.value, source: sourceOf(value) }));
+  return [...counted, ...emptyTextZeros(arg, collected, context)];
 }
 
 const overValuesCountingText =
-  (rule: (values: number[]) => CellValue): FunctionHandler =>
+  (rule: (values: number[]) => CellValue, arrayText: ArrayTextReading = "skipped"): FunctionHandler =>
   (args, context: FunctionContext) => {
-    const read = args.flatMap((arg) => argumentCountingText(arg, context));
+    const read = args.flatMap((arg) => argumentCountingText(arg, context, arrayText));
     const firstError = read.find(isSpreadsheetErrorValue);
     return firstError ?? rule(read.filter((value): value is number => typeof value === "number"));
   };
@@ -217,7 +214,7 @@ const DESCRIPTIVE_FUNCTIONS: DescriptiveFunction[] = [
   },
   {
     name: "AVERAGEA",
-    handler: overValuesCountingText(averageA),
+    handler: overValuesCountingText(averageA, "zero"),
     minArgs: 1,
     maxArgs: MAX_AGGREGATE_ARGS,
     description: "Returns the average, counting text as 0 and TRUE as 1",

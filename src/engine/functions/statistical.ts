@@ -26,6 +26,8 @@ import { cellsOf } from "../cellArray";
 import { chosenOf } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
+import { parseArrayConstant } from "../arrayExpression";
+import { stripOuterParens } from "../condition";
 import { wholeNumbersOrError } from "./wholeNumberReading";
 import { readCriteriaCells, rowsMatching, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";
@@ -59,10 +61,12 @@ const isReference = (arg: string): boolean => isRangeReference(arg) || isCellRef
 
 /** One value an argument contributed, tagged by where it came from. A range cell
  *  was already filtered by the range getter; a scalar is whatever the argument
- *  evaluated to and may hold no number at all. */
-interface ArgumentValue {
+ *  evaluated to and may hold no number at all; an array constant's element is read as a range's
+ *  cell, flagged for the readers that tell the two apart. */
+export interface ArgumentValue {
   value: CellValue;
   isScalar: boolean;
+  fromArrayConstant?: boolean;
 }
 
 /** The values one argument contributes. A choosing call one value decides is read as Excel reads it:
@@ -72,7 +76,10 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   if (chosen?.kind === "argument") return argumentValues(chosen.text, context, readRange);
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
-  if (chosen || isReference(arg) || answersTable(arg)) return readRange(arg).map((value) => ({ value, isScalar: false }));
+  if (chosen || isReference(arg) || answersTable(arg)) {
+    const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
+    return readRange(arg).map((value) => ({ value, isScalar: false, fromArrayConstant }));
+  }
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
 }
 
