@@ -121,7 +121,7 @@ describe("generated integer powers", () => {
 
   it(`flush and fail exactly where the model loop does, keeping Math.pow's value (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
-    Array.from({ length: CASES }, () => [randomBase(random), randomExponent(random)] as const)
+    Array.from({ length: CASES }, (): [number, number] => [randomBase(random), randomExponent(random)])
       .filter(([base, exponent]) => !nearBoundary(base, exponent))
       .forEach(([base, exponent]) => {
         const answer = loopPower(base, exponent);
