@@ -117,7 +117,7 @@ interface Call {
   tables: readonly (readonly [number, readonly string[]])[];
 }
 
-const ONE_TABLE = [[0, ["C1", "C2", "C3", "D1:D8"]]] as const;
+const ONE_TABLE: Call["tables"] = [[0, ["C1", "C2", "C3", "D1:D8"]]];
 const CALLS: Readonly<Record<string, Call>> = {
   LARGE: { args: ["A1:A8", "2"], tables: ONE_TABLE },
   SMALL: { args: ["A1:A8", "2"], tables: ONE_TABLE },
@@ -146,10 +146,8 @@ const CASES = 200;
 const baseSeed = Number(process.env.TABLE_ORDER_SEED ?? Date.now() % 1_000_000);
 const COLUMNS = [NUMBERS, TIMELINE, FAILING_CELLS, NUMBERS_WITH_ERROR, TIMELINE_WITH_ERROR];
 
-/** A call with an error in one data table and a failing one-value argument; `written` puts a failing value
- *  in the first table instead (the timeline then one value too). Answers the formula and the error expected. */
-function generatedCall(random: () => number, written: boolean): [string, string] {
-  const name = pick(random, written ? READING_WRITTEN_ERRORS : Object.keys(CALLS));
+/** A call of `name` with a failing one-value argument in a place no table takes, and the error it answers. */
+function withFailingScalar(random: () => number, name: string): { args: string[]; call: Call; scalarCode: string } {
   const call = CALLS[name] ?? { args: [], tables: [] };
   const args = [...call.args];
   const tablePlaces = call.tables.map(([place]) => place);
@@ -159,22 +157,35 @@ function generatedCall(random: () => number, written: boolean): [string, string]
   );
   const [scalar, scalarCode] = pick(random, FAILING_SCALARS);
   args[scalarPlace] = scalar;
-  if (written) {
-    const [data, dataCode] = pick(random, WRITTEN_FAILING_DATA);
-    tablePlaces.forEach((place) => (args[place] = "1"));
-    args[tablePlaces[0] ?? 0] = data;
-    return [`=${name}(${args.join(",")})`, dataCode];
-  }
+  return { args, call, scalarCode };
+}
+
+/** A call with an error in one referenced data table and a failing one-value argument: the formula and the
+ *  argument's error. */
+function referencedTableCall(random: () => number): [string, string] {
+  const name = pick(random, Object.keys(CALLS));
+  const { args, call, scalarCode } = withFailingScalar(random, name);
   const [place, references] = pick(random, call.tables);
   args[place] = pick(random, references);
   return [`=${name}(${args.join(",")})`, scalarCode];
+}
+
+/** A call with a failing value written as its first table (the other table one value) and a failing one-value
+ *  argument: the formula and the table's error. */
+function writtenTableCall(random: () => number): [string, string] {
+  const name = pick(random, READING_WRITTEN_ERRORS);
+  const { args, call } = withFailingScalar(random, name);
+  const [data, dataCode] = pick(random, WRITTEN_FAILING_DATA);
+  call.tables.forEach(([place]) => (args[place] = "1"));
+  args[call.tables[0]?.[0] ?? 0] = data;
+  return [`=${name}(${args.join(",")})`, dataCode];
 }
 
 describe("a failing one-value argument beside a data table holding an error", () => {
   it(`answers the argument's failure when the table is a reference (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: CASES }).forEach(() => {
-      const [formula, expected] = generatedCall(random, false);
+      const [formula, expected] = referencedTableCall(random);
       assert.equal(valuesOf([formula], COLUMNS)[0], expected, `${formula} (seed ${baseSeed})`);
     });
   });
@@ -182,7 +193,7 @@ describe("a failing one-value argument beside a data table holding an error", ()
   it(`answers the table's failure when it is written as a value (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: CASES }).forEach(() => {
-      const [formula, expected] = generatedCall(random, true);
+      const [formula, expected] = writtenTableCall(random);
       assert.equal(valuesOf([formula], COLUMNS)[0], expected, `${formula} (seed ${baseSeed})`);
     });
   });
