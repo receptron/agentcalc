@@ -158,7 +158,7 @@ describe("VALUETOTEXT and ARRAYTOTEXT", () => {
     assert.equal(valueBelow(rows, "=VALUETOTEXT(B2)"), "Seattle");
   });
 
-  it("write numbers as General does, a blank cell as empty text, and a quote twice in the strict format", () => {
+  it("write numbers as General does, a blank cell as nothing, and a quote twice in the strict format", () => {
     expectAll([
       ["=VALUETOTEXT(0.1+0.2)", "0.3"],
       ["=VALUETOTEXT(1E21)", "1E+21"],
@@ -168,7 +168,8 @@ describe("VALUETOTEXT and ARRAYTOTEXT", () => {
       ["=ARRAYTOTEXT(5,1)", "{5}"],
     ]);
     assert.equal(valueBelow([[1, ""]], "=ARRAYTOTEXT(A1:B1,1)"), '{1,""}');
-    assert.equal(valueBelow([[""]], "=VALUETOTEXT(A1,1)"), '""');
+    // Excel's recorded VALUETOTEXT(B2,1) of a blank B2 is empty text, not `""`.
+    assert.equal(valueBelow([[""]], "=VALUETOTEXT(A1,1)"), "");
   });
 
   it("refuse a format other than exactly 0 or 1, and answer a format's error", () => {

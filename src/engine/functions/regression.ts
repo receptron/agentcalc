@@ -10,6 +10,8 @@ import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance,
 import { trendOverTable } from "./linest";
 import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { blankReferenceAnswer } from "../blankReferenceArgument";
+import type { NumericPairs } from "./analysis-math";
 
 const forecastHandler: FunctionHandler = (args, context) => {
   const x = scalarArg(args, context, 0);
@@ -53,6 +55,16 @@ const trendHandler: FunctionHandler = (args, context) => {
   return isOneValue ? trendAtOneX(args, context) : trendOverTable(args, context);
 };
 
+/** A covariance: an argument naming one blank cell is #VALUE!, after an error in the range before it. */
+const covarianceHandler = (rule: (pairs: NumericPairs) => number | SpreadsheetError): FunctionHandler => {
+  const paired = pairedHandler(rule);
+  return (args, context) => {
+    const readRaw = blankAwareRangeReader(context);
+    const errorAmong = (before: string[]): SpreadsheetError | undefined => before.flatMap((arg) => readRaw(arg.trim())).find(isSpreadsheetErrorValue);
+    return blankReferenceAnswer(args, context.isBlankReference, errorAmong) ?? paired(args, context);
+  };
+};
+
 const REGRESSION_FUNCTIONS = [
   {
     name: "FORECAST.LINEAR",
@@ -82,7 +94,7 @@ const REGRESSION_FUNCTIONS = [
   },
   {
     name: "COVARIANCE.P",
-    handler: pairedHandler(populationCovariance),
+    handler: covarianceHandler(populationCovariance),
     minArgs: 2,
     maxArgs: 2,
     description: "Returns the population covariance of two ranges",
@@ -90,7 +102,7 @@ const REGRESSION_FUNCTIONS = [
   },
   {
     name: "COVARIANCE.S",
-    handler: pairedHandler(sampleCovariance),
+    handler: covarianceHandler(sampleCovariance),
     minArgs: 2,
     maxArgs: 2,
     description: "Returns the sample covariance of two ranges",

@@ -46,22 +46,35 @@ function numbersOf(cells: CellValue[]): number[] | SpreadsheetError {
 
 const columnsOf = (grid: CellValue[][]): CellValue[][] => Array.from({ length: grid[0]?.length ?? 0 }, (_, col) => grid.map((row) => row[col] ?? ""));
 
+/** How known_x lays out its variables beside known_y: one variable of y's own shape, one per column
+ *  (y one column), one per row (y one row), or null for a shape that fits none. */
+type XLayout = "sameShape" | "columns" | "rows";
+
+function xLayout(height: number, width: number, xGrid: CellValue[][]): XLayout | null {
+  const xWidth = xGrid[0]?.length ?? 0;
+  if (xGrid.length === height && xWidth === width) return "sameShape";
+  if (width === 1 && xGrid.length === height) return "columns";
+  return height === 1 && xWidth === width ? "rows" : null;
+}
+
 /** known_y and known_x read as Excel reads them: x of y's own shape is one variable; with y one
  *  column, each column of x is a variable (one row per y); with y one row, each row of x is. x left
- *  out is 1, 2, 3, …. Any other shape is #REF!; an error cell is that error, other non-numbers #VALUE!. */
+ *  out is 1, 2, 3, …. Any other shape of x is #REF!, before its cells are read; an error cell is that
+ *  error, other non-numbers #VALUE!. */
 export function regressionData(yGrid: CellValue[][], xGrid: CellValue[][] | null): RegressionData | SpreadsheetError {
   const height = yGrid.length;
   const width = yGrid[0]?.length ?? 0;
   const ys = numbersOf(yGrid.flat());
   if (isSpreadsheetErrorValue(ys)) return ys;
-  if (xGrid === null) return { ys, columns: [ys.map((_, index) => index + 1)], byRows: height === 1 && width > 1 };
-  const xWidth = xGrid[0]?.length ?? 0;
+  const byRows = height === 1 && width > 1;
+  if (xGrid === null) return { ys, columns: [ys.map((_, index) => index + 1)], byRows };
+  const layout = xLayout(height, width, xGrid);
+  if (layout === null) return REF_ERROR;
   const xCells = numbersOf(xGrid.flat());
   if (isSpreadsheetErrorValue(xCells)) return xCells;
-  if (xGrid.length === height && xWidth === width) return { ys, columns: [xCells], byRows: height === 1 && width > 1 };
-  if (width === 1 && xGrid.length === height) return { ys, columns: columnsOf(xGrid).map((column) => column.map(toNumber)), byRows: false };
-  if (height === 1 && xWidth === width) return { ys, columns: xGrid.map((row) => row.map(toNumber)), byRows: true };
-  return REF_ERROR;
+  if (layout === "sameShape") return { ys, columns: [xCells], byRows };
+  if (layout === "columns") return { ys, columns: columnsOf(xGrid).map((column) => column.map(toNumber)), byRows: false };
+  return { ys, columns: xGrid.map((row) => row.map(toNumber)), byRows: true };
 }
 
 interface Orthogonalised {

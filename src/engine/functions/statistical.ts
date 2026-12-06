@@ -29,6 +29,7 @@ import { isUnion, unionPieces } from "../referenceAreas";
 import { wholeNumbersOrError } from "./wholeNumberReading";
 import { readCriteriaCells, rowsMatching, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";
+import { blankReferenceAnswer } from "../blankReferenceArgument";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -184,15 +185,26 @@ const countHandler: FunctionHandler = (args, context) =>
 
 const medianHandler = overNumbers(computeMedian);
 
-const modeHandler = overNumbers(computeMode);
+/** MODE's family reads an argument naming one blank cell as #VALUE!, after any error before it. */
+const blankFirst =
+  (handler: FunctionHandler): FunctionHandler =>
+  (args, context) => {
+    const errorAmong = (before: string[]): SpreadsheetError | undefined => {
+      const values = collectNumbersOrError(before, context);
+      return Array.isArray(values) ? undefined : values;
+    };
+    return blankReferenceAnswer(args, context.isBlankReference, errorAmong) ?? handler(args, context);
+  };
+
+const modeHandler = blankFirst(overNumbers(computeMode));
 
 // MODE.MULT answers a column, one mode per row.
-const modeMultHandler: FunctionHandler = (args, context) => {
+const modeMultHandler: FunctionHandler = blankFirst((args, context) => {
   const values = collectNumbersOrError(args, context);
   if (!Array.isArray(values)) return values;
   const modes = computeModes(values);
   return Array.isArray(modes) ? modes.map((mode) => [mode]) : modes;
-};
+});
 
 const stdevHandler = overNumbers(sampleStdev);
 
