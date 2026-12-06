@@ -18,6 +18,7 @@ import "./binning";
 import "./outliers";
 import "./table-profile";
 import "./table-reshape";
+import "./table-merge";
 import "./forecast-ets";
 import "./distributions";
 import "./distribution-families";
@@ -79,7 +80,6 @@ import "./workbook-info";
 import "./cell-info";
 import "./value-text";
 import "./series-sum";
-import "./table-merge";
 import "./aliases";
 import "./compat-statistics";
 

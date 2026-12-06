@@ -15,7 +15,7 @@ export const KEEP_CHOICES: readonly KeepChoice[] = ["first", "last", "none"];
 export const isKeepChoice = (name: string): name is KeepChoice => KEEP_CHOICES.some((choice) => choice === name);
 
 /** A cell's identity as pandas compares it: exact text, and the type kept apart from the value. */
-const exactIdentity = (cell: CellValue): string => (isSpreadsheetErrorValue(cell) ? `e:${cell.code}` : `${typeof cell}:${String(cell)}`);
+export const exactIdentity = (cell: CellValue): string => (isSpreadsheetErrorValue(cell) ? `e:${cell.code}` : `${typeof cell}:${String(cell)}`);
 
 /** The identity of a row on the chosen 0-based columns. */
 const rowIdentity = (row: readonly CellValue[], columns: readonly number[]): string =>

@@ -4,8 +4,9 @@
  * never equals text. A cell a row has no partner for is blank, where pandas writes NaN.
  */
 
-import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
+import { exactIdentity } from "./table-reshape-math";
 
 /** MERGE's joins, pandas' `how`. */
 export type JoinHow = "inner" | "left" | "right" | "outer";
@@ -23,13 +24,12 @@ export interface MergeSide {
 /** A row of the answer: the left row and the right row it joins, either missing. */
 type Pair = [number | null, number | null];
 
-const identity = (cell: CellValue): string => (isSpreadsheetErrorValue(cell) ? `e:${cell.code}` : `${typeof cell}:${String(cell)}`);
 const keyOf = (side: MergeSide, row: number): CellValue => side.body[row]?.[side.key] ?? "";
 
 /** The rows of `side` whose key matches each identity, in order. */
 function rowsByKey(side: MergeSide): Map<string, number[]> {
   return side.body.reduce((rows, _row, index) => {
-    const id = identity(keyOf(side, index));
+    const id = exactIdentity(keyOf(side, index));
     rows.set(id, [...(rows.get(id) ?? []), index]);
     return rows;
   }, new Map<string, number[]>());
@@ -39,7 +39,7 @@ function rowsByKey(side: MergeSide): Map<string, number[]> {
 function drivenPairs(driver: MergeSide, other: MergeSide, keepAlone: boolean, driverIsLeft: boolean): Pair[] {
   const matches = rowsByKey(other);
   return driver.body.flatMap((_row, index): Pair[] => {
-    const found = matches.get(identity(keyOf(driver, index))) ?? [];
+    const found = matches.get(exactIdentity(keyOf(driver, index))) ?? [];
     const partners: (number | null)[] = found.length === 0 && keepAlone ? [null] : found;
     return partners.map((partner): Pair => (driverIsLeft ? [index, partner] : [partner, index]));
   });
