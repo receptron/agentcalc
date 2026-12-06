@@ -37,14 +37,14 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 
 /** TREND at one new x. */
 const trendAtOneX: FunctionHandler = (args, context) => {
+  const newX = singleNewX(requiredArg(context, args, 2), context);
+  if (typeof newX !== "number") return newX;
   const dataError = fitDataError(args, context);
   if (dataError) return dataError;
   const readRaw = blankAwareRangeReader(context);
   const knownYs = readRaw(requiredArg(context, args, 0));
   const knownXArg = args[1]?.trim();
   const knownXs = knownXArg ? readRaw(knownXArg) : defaultKnownXs(knownYs.length);
-  const newX = singleNewX(requiredArg(context, args, 2), context);
-  if (typeof newX !== "number") return newX;
   const withConstant = withConstantArg(args, context);
   return typeof withConstant === "boolean" ? trendAt(knownYs, knownXs, newX, withConstant) : withConstant;
 };
