@@ -9,7 +9,7 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 import { countUnique, everyColumnAscending, flattened, sortN, TIES, type SortnKey } from "./sheets-arrays-math";
 import { matchedValues } from "./statistical-analysis";
-import { allRead, booleanArg, numberArg, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, booleanArg, cellGrid, numberArg, optionalNumberArg, tableArg, type Read } from "./table-args";
 
 const LOOKUP = "Lookup & Reference";
 const STATISTICAL = "Statistical";
@@ -20,12 +20,6 @@ const FIRST_SORT_COLUMN = 3;
 // Any reference is a sort range, a single cell too: only a plain number names a column.
 const isSortRange = (arg: string): boolean => answersTable(arg) || isSoleReference(arg);
 const widthOf = (table: CellArray): number => table.reduce((widest, row) => Math.max(widest, row.length), 0);
-
-/** A table argument's cells; a reference's blank cells stay blank rather than reading as 0. */
-function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
-  const arg = requiredArg(context, args, index).trim();
-  return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
-}
 
 /** One SORTN key: a column index in the range, or a column as tall as it; anything else is #VALUE!. */
 function sortnKey(args: string[], context: FunctionContext, index: number, rows: CellArray): Read<SortnKey> {

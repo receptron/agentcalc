@@ -43,6 +43,7 @@ import { cellKey, newReadTrace, noteRead, noteReadBy, tracedLoops, untracedCalcu
 import { blockingCells, newCalculationInProgress, tableReachesArea, type CalculationInProgress, type DeferredTable, type ReadArea } from "./spillProbe";
 import { knownNotToReach, reachOfAnswer, sameReach, type TableReach } from "./tableReach";
 import { errorPositionsOf } from "./errorPositions";
+import { newSparklineRecord } from "./sparklineCells";
 
 /**
  * Normalize malformed data structures
@@ -247,6 +248,7 @@ function openSheet(
   // The formula cells being calculated, innermost last: a formula reading another cell calculates
   // it in between, so `ROW()` answers for whichever is on top.
   const cellsBeingCalculated: CellCoordinates[] = [];
+  const sparklines = newSparklineRecord();
   // What an early calculation of a table changes, on any sheet, so it can be undone (spillProbe.ts).
   const { journal, loopReads } = inProgress;
   // A cell's key across every sheet of the calculation.
@@ -632,6 +634,7 @@ function openSheet(
       cellFormat,
       sheetNames,
       boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
+      drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     });
   const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
 
@@ -715,6 +718,7 @@ function openSheet(
     // Skipped when this sheet is computed only to resolve a cross-sheet reference,
     // so the referencing cell reads the underlying value, not a display string.
     const errorPositions = skipFormatting ? undefined : errorPositionsOf(calculated);
+    const shownSparklines = skipFormatting ? [] : sparklines.shown(calculated);
     if (!skipFormatting) {
       const showsDateFor = dateDecision(
         sheetsDateSource([{ name: sheetName, data }, ...(processedAllSheets ?? []).filter((other) => other.name !== sheetName)]),
@@ -733,6 +737,7 @@ function openSheet(
       formulas,
       errors,
       ...(errorPositions ? { errorPositions } : {}),
+      ...(shownSparklines.length > 0 ? { sparklines: shownSparklines } : {}),
     };
   };
   return { finish };

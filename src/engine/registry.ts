@@ -20,6 +20,7 @@ import type { ErrorElements } from "./arrayEvaluation";
 import { parseFunctionArgs } from "./expressionText";
 import { generalNumberText } from "./generalNumberText";
 import { switchCases } from "./functions/choose-math";
+import type { SparklineChart } from "./functions/sparkline-math";
 export type { CellValue };
 export type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -66,6 +67,8 @@ export interface FunctionContext {
   cellFormat?: ((ref: string) => string | null) | undefined;
   /** The workbook's sheets, in order (SHEET, SHEETS). */
   sheetNames?: readonly string[] | undefined;
+  /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */
+  drawSparkline?: ((chart: SparklineChart) => void) | undefined;
 }
 
 export interface CellCoordinates {

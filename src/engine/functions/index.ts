@@ -32,6 +32,7 @@ import "./choose";
 import "./let-lambda";
 import "./text";
 import "./hyperlink";
+import "./sparkline";
 import "./number-text";
 import "./baht-text";
 import "./text-characters";
