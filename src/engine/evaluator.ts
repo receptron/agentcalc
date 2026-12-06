@@ -34,6 +34,7 @@ import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
+import { refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
@@ -290,6 +291,13 @@ function argumentsAsReferences(name: string, args: string[], context: EvaluatorC
 }
 
 /** The error the argument `arg` is, read as one value, if any. */
+/** What a call refusing an argument written empty raises: an error an earlier argument is, read left
+ *  to right as Excel reads them, or #N/A. A table is not an error (`=LCM({1,2},)`). */
+function emptyArgumentError(earlierArgs: string[], context: EvaluatorContext): FormulaError {
+  const earlierError = earlierArgs.reduce<SpreadsheetErrorCode | null>((found, arg) => found ?? errorCodeOf(tableOutcomeOf(arg, context)), null);
+  return propagatedError(earlierError ?? "#N/A");
+}
+
 function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErrorCode | undefined {
   try {
     const value = context.evaluateFormula(arg);
@@ -405,7 +413,10 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       const liftedValue = lifted.length > 0 ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName)) : null;
       if (liftedValue !== null) return liftedValue;
 
-      const args = argumentsAsReferences(normalizedFuncName, handedArguments(parseFunctionArgs(argsStr), func), context);
+      const writtenArgs = parseFunctionArgs(argsStr);
+      const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
+      if (refusedEmpty !== undefined) throw emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
+      const args = argumentsAsReferences(normalizedFuncName, handedArguments(writtenArgs, func), context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {

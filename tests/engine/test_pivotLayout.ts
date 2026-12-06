@@ -50,6 +50,7 @@ const options = (changes: Partial<PivotOptions>): PivotOptions => ({
   rowPlan: ascending,
   columnPlan: ascending,
   labels: null,
+  relativeTo: 0,
   ...changes,
 });
 const data = (values: CellArray): PivotData => ({

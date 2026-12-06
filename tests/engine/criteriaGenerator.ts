@@ -1,5 +1,6 @@
 // Generated cells and criteria for the COUNTIF family: texts that differ only in case (ASCII and
-// otherwise, the Kelvin sign and long s among them), Japanese text in its scripts, numbers and
+// otherwise, the Kelvin sign and long s among them), Japanese text in its scripts and widths, the
+// compatibility forms and ignorable characters Excel folds away, numbers and
 // the texts that read as them, wildcards and their escape, and every operator a criteria can open with.
 
 import { pick, type Random } from "./seededRandom.ts";
@@ -26,6 +27,20 @@ const TEXTS = [
   "りんご",
   "リンゴ",
   "ﾘﾝｺﾞ",
+  "あ",
+  "ぁ",
+  "ｶﾞ",
+  "ガ",
+  "かー",
+  "かあ",
+  "①",
+  "1",
+  "²",
+  "ĳ",
+  "ij",
+  "a\u0001",
+  "a\u200bb",
+  "ab",
   "東京",
   "東京都",
   "ｱ",
