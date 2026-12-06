@@ -1,0 +1,666 @@
+{
+  "source": "Excel for Mac 365 (en_US), recorded by formulon; the _xlfn./_xlws./_xlpm. prefixes the file format writes are dropped",
+  "cases": [
+    {
+      "id": "let_row_of_rangeop",
+      "file": "mac-365-en_US/let_row_column_probes.golden.json",
+      "formula": "=LET(r, A1:A3, ROW(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": [[1], [2], [3]]
+    },
+    {
+      "id": "let_row_of_single_ref",
+      "file": "mac-365-en_US/let_row_column_probes.golden.json",
+      "formula": "=LET(r, A5, ROW(r))",
+      "cell": "Z1",
+      "setup": {
+        "A5": 99
+      },
+      "expect": 5
+    },
+    {
+      "id": "let_column_of_rangeop",
+      "file": "mac-365-en_US/let_row_column_probes.golden.json",
+      "formula": "=LET(r, B1:D1, COLUMN(r))",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1,
+        "C1": 2,
+        "D1": 3
+      },
+      "expect": [[2, 3, 4]]
+    },
+    {
+      "id": "let_row_of_offset_call",
+      "file": "mac-365-en_US/let_row_column_probes.golden.json",
+      "formula": "=LET(r, OFFSET(A1, 2, 0, 1, 1), ROW(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3
+      },
+      "expect": 3
+    },
+    {
+      "id": "let_column_of_choose_call",
+      "file": "mac-365-en_US/let_row_column_probes.golden.json",
+      "formula": "=LET(r, CHOOSE(2, A1:A3, B1:B3), COLUMN(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "B1": 4,
+        "B2": 5,
+        "B3": 6
+      },
+      "expect": 2
+    },
+    {
+      "id": "let_row_of_if_call",
+      "file": "mac-365-en_US/let_row_column_probes.golden.json",
+      "formula": "=LET(r, IF(TRUE, A2:A4, B2:B4), ROW(r))",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 2,
+        "A4": 3,
+        "B2": 10,
+        "B3": 20,
+        "B4": 30
+      },
+      "expect": [[2], [3], [4]]
+    },
+    {
+      "id": "let_row_of_if_else_branch",
+      "file": "mac-365-en_US/let_row_column_probes.golden.json",
+      "formula": "=LET(r, IF(FALSE, A1:A3, B5:B7), ROW(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "B5": 10,
+        "B6": 20,
+        "B7": 30
+      },
+      "expect": [[5], [6], [7]]
+    },
+    {
+      "id": "lambda_arg1_na_cell",
+      "file": "mac-365-en_US/argument_shapes_batch4.golden.json",
+      "formula": "=LAMBDA(B1,x)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#CALC!"
+    },
+    {
+      "id": "lambda_arg1_blank_cell",
+      "file": "mac-365-en_US/argument_shapes_batch4.golden.json",
+      "formula": "=LAMBDA(B2,x)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "map_three_array_sum",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=MAP({1,2,3}, {10,20,30}, {100,200,300}, LAMBDA(a, b, c, a+b+c))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[111, 222, 333]]
+    },
+    {
+      "id": "makearray_3x3_row_col_product",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=MAKEARRAY(3,3,LAMBDA(r, c, r*c))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [
+        [1, 2, 3],
+        [2, 4, 6],
+        [3, 6, 9]
+      ]
+    },
+    {
+      "id": "makearray_single_row",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=MAKEARRAY(1,5,LAMBDA(r, c, c))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[1, 2, 3, 4, 5]]
+    },
+    {
+      "id": "makearray_single_column",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=MAKEARRAY(5,1,LAMBDA(r, c, r))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[1], [2], [3], [4], [5]]
+    },
+    {
+      "id": "makearray_constant_element",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=MAKEARRAY(2,2,LAMBDA(r, c, 7))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [
+        [7, 7],
+        [7, 7]
+      ]
+    },
+    {
+      "id": "makearray_1x1_boundary",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=MAKEARRAY(1,1,LAMBDA(r, c, r+c))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "makearray_lambda_returns_error",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=MAKEARRAY(2,2,LAMBDA(r, c, 1/0))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [
+        ["#DIV/0!", "#DIV/0!"],
+        ["#DIV/0!", "#DIV/0!"]
+      ]
+    },
+    {
+      "id": "let_lambda_helper_omitted_leading_arg",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, c, ISOMITTED(a)), f(, 2, 3))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "let_lambda_helper_omitted_middle_arg",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, c, ISOMITTED(b)), f(1, , 3))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "let_lambda_helper_omitted_middle_arg_value",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, c, a * 100 + b * 10 + c), f(1, , 3))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 103
+    },
+    {
+      "id": "let_lambda_helper_supplied_arg_not_omitted",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, c, ISOMITTED(c)), f(1, , 3))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "let_lambda_helper_omitted_arg_isblank_middle",
+      "file": "mac-365-en_US/lambda.golden.json",
+      "formula": "=LET(f, LAMBDA(a, b, c, ISBLANK(b)), f(1, , 3))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "let_if_sum_range_branch",
+      "file": "mac-365-en_US/let_dynamic_range_probes.golden.json",
+      "formula": "=LET(r, IF(TRUE, A1:A3, B1:B3), SUM(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "B1": 10,
+        "B2": 20,
+        "B3": 30
+      },
+      "expect": 6
+    },
+    {
+      "id": "let_if_sum_range_else_branch",
+      "file": "mac-365-en_US/let_dynamic_range_probes.golden.json",
+      "formula": "=LET(r, IF(FALSE, A1:A3, B1:B3), SUM(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "B1": 10,
+        "B2": 20,
+        "B3": 30
+      },
+      "expect": 60
+    },
+    {
+      "id": "let_if_counta_range",
+      "file": "mac-365-en_US/let_dynamic_range_probes.golden.json",
+      "formula": "=LET(r, IF(TRUE, A1:A3, B1:B3), COUNTA(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "B1": 10,
+        "B2": 20,
+        "B3": 30
+      },
+      "expect": 3
+    },
+    {
+      "id": "let_if_sumproduct_range",
+      "file": "mac-365-en_US/let_dynamic_range_probes.golden.json",
+      "formula": "=LET(r, IF(TRUE, A1:A3, B1:B3), SUMPRODUCT(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "B1": 10,
+        "B2": 20,
+        "B3": 30
+      },
+      "expect": 6
+    },
+    {
+      "id": "let_if_rows_range",
+      "file": "mac-365-en_US/let_dynamic_range_probes.golden.json",
+      "formula": "=LET(r, IF(TRUE, A1:A3, A1:A3), ROWS(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3
+      },
+      "expect": 3
+    },
+    {
+      "id": "let_choose_sum",
+      "file": "mac-365-en_US/let_dynamic_range_probes.golden.json",
+      "formula": "=LET(r, CHOOSE(1, A1:A3, B1:B3), SUM(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3,
+        "B1": 10,
+        "B2": 20,
+        "B3": 30
+      },
+      "expect": 6
+    },
+    {
+      "id": "bycol_range_cell_d3_blank",
+      "file": "mac-365-en_US/argument_shapes_batch8.golden.json",
+      "formula": "=BYCOL(B1:D3,LAMBDA(r,SUM(r)))",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "D1": 3,
+        "D2": 5
+      },
+      "expect": [[7, 0, 8]]
+    },
+    {
+      "id": "byrow_range_cell_d3_blank",
+      "file": "mac-365-en_US/argument_shapes_batch8.golden.json",
+      "formula": "=BYROW(B1:D3,LAMBDA(r,SUM(r)))",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "D1": 3,
+        "D2": 5
+      },
+      "expect": [[4], [7], [4]]
+    },
+    {
+      "id": "lambda_isref_single_cell",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ISREF(r))(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": true
+    },
+    {
+      "id": "lambda_isref_scalar",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ISREF(r))(1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "lambda_isref_range",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ISREF(r))(A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": true
+    },
+    {
+      "id": "lambda_isref_expression",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ISREF(r))(A1+0)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10
+      },
+      "expect": false
+    },
+    {
+      "id": "lambda_isref_offset_argument",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ISREF(r))(OFFSET(A1,1,0))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20
+      },
+      "expect": true
+    },
+    {
+      "id": "lambda_row_single_cell",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ROW(r))(B5)",
+      "cell": "Z1",
+      "setup": {
+        "B5": 7
+      },
+      "expect": 5
+    },
+    {
+      "id": "lambda_column_range",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, COLUMN(r))(C2:D3)",
+      "cell": "Z1",
+      "setup": {
+        "C2": 1,
+        "D2": 2,
+        "C3": 3,
+        "D3": 4
+      },
+      "expect": [[3, 4]]
+    },
+    {
+      "id": "lambda_rows_range",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ROWS(r))(A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": 3
+    },
+    {
+      "id": "lambda_offset_single_cell",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, OFFSET(r,1,0))(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": 20
+    },
+    {
+      "id": "lambda_sum_offset_resize",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, SUM(OFFSET(r,0,0,2,1)))(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": 30
+    },
+    {
+      "id": "lambda_cell_address",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, CELL(\"address\", r))(B2)",
+      "cell": "Z1",
+      "setup": {
+        "B2": 5
+      },
+      "expect": "$B$2"
+    },
+    {
+      "id": "lambda_index_range",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, INDEX(r,2))(A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": 20
+    },
+    {
+      "id": "lambda_isref_index_range",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ISREF(INDEX(r,2)))(A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": true
+    },
+    {
+      "id": "lambda_row_index_argument",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, ROW(r))(INDEX(A1:A3,2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": 2
+    },
+    {
+      "id": "lambda_areas_range",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, AREAS(r))(A1:A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": 1
+    },
+    {
+      "id": "lambda_nested_row",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, LAMBDA(s, ROW(s))(r))(B5)",
+      "cell": "Z1",
+      "setup": {
+        "B5": 7
+      },
+      "expect": 5
+    },
+    {
+      "id": "lambda_nested_isref",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, LAMBDA(s, ISREF(s))(r))(B5)",
+      "cell": "Z1",
+      "setup": {
+        "B5": 7
+      },
+      "expect": true
+    },
+    {
+      "id": "lambda_let_bound_row",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LET(f, LAMBDA(r, ROW(r)), f(B5))",
+      "cell": "Z1",
+      "setup": {
+        "B5": 7
+      },
+      "expect": 5
+    },
+    {
+      "id": "lambda_let_bound_offset",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LET(f, LAMBDA(r, OFFSET(r,2,0)), f(A1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": 30
+    },
+    {
+      "id": "lambda_let_name_argument",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LET(x, B5, LAMBDA(r, ROW(r))(x))",
+      "cell": "Z1",
+      "setup": {
+        "B5": 7
+      },
+      "expect": 5
+    },
+    {
+      "id": "lambda_value_arithmetic",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=LAMBDA(r, r*2)(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10
+      },
+      "expect": 20
+    },
+    {
+      "id": "makearray_isref",
+      "file": "mac-365-en_US/lambda_reference_params.golden.json",
+      "formula": "=MAKEARRAY(1, 2, LAMBDA(r, c, ISREF(r)))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[false, false]]
+    },
+    {
+      "id": "agg9_let",
+      "file": "mac-365-en_US/aggregate_reference_arguments.golden.json",
+      "formula": "=LET(r,A1:A3,AGGREGATE(9,4,r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "2",
+        "B4": 0.5,
+        "C1": 1,
+        "C2": 3
+      },
+      "expect": 60
+    },
+    {
+      "id": "three_bindings_arithmetic",
+      "file": "mac-365-en_US/let.golden.json",
+      "formula": "=LET(a, 1, b, a+1, c, b+1, a+b+c)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6
+    },
+    {
+      "id": "range_binding_sum",
+      "file": "mac-365-en_US/let.golden.json",
+      "formula": "=LET(r, A1:A3, SUM(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": 60
+    },
+    {
+      "id": "range_binding_count",
+      "file": "mac-365-en_US/let.golden.json",
+      "formula": "=LET(r, A1:A3, COUNT(r))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": "x",
+        "A3": 3
+      },
+      "expect": 2
+    },
+    {
+      "id": "range_binding_arithmetic_at_anchor",
+      "file": "mac-365-en_US/let.golden.json",
+      "formula": "=LET(r, A1:A3, r+1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30
+      },
+      "expect": [[11], [21], [31]]
+    },
+    {
+      "id": "many_bindings_chain",
+      "file": "mac-365-en_US/let.golden.json",
+      "formula": "=LET(a,1,b,2,c,3,d,4,e,5,f,6,g,7,h,8,i,9,j,10,a+b+c+d+e+f+g+h+i+j)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 55
+    },
+    {
+      "id": "deeply_nested_let",
+      "file": "mac-365-en_US/let.golden.json",
+      "formula": "=LET(a,1, LET(b,2, LET(c,3, LET(d,4, LET(e,5, a+b+c+d+e)))))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 15
+    },
+    {
+      "id": "body_returns_range_at_anchor",
+      "file": "mac-365-en_US/let.golden.json",
+      "formula": "=LET(r, A1:A2, r)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 42,
+        "A2": 99
+      },
+      "expect": [[42], [99]]
+    }
+  ]
+}
