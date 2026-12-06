@@ -5,13 +5,15 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseComplex, writeComplex } from "../../src/engine/functions/complex-math.ts";
+import { log, power, squareRoot, tan, writeComplex, type Complex } from "../../src/engine/functions/complex-math.ts";
+import { parseComplex } from "../../src/engine/functions/complexText.ts";
+import { numberFromText } from "../../src/engine/numericCoercion.ts";
 import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 
 /** `text` read as a complex number: its parts and suffix, or null. */
 const read = (text: string): readonly [number, number, string | null] | null => {
-  const parsed = parseComplex(text);
+  const parsed = parseComplex(text, (part) => numberFromText(part, false));
   return parsed === null ? null : [parsed.value.re, parsed.value.im, parsed.suffix];
 };
 
@@ -73,7 +75,8 @@ describe("complex-number functions", () => {
     assert.deepEqual(read("1e+5i"), [0, 100000, "i"]);
     assert.deepEqual(read("1e-3-2e2j"), [0.001, -200, "j"]);
     assert.deepEqual(read("7"), [7, 0, null]);
-    ["3+4", "i3", "3+4I", "3 + 4i", "abc", "1+2i+3", "3+4ij", "++3i", "1e999i", "e5i"].forEach((text) => assert.equal(read(text), null, text));
+    assert.deepEqual(read("3 + 4i"), [3, 4, "i"]);
+    ["3+4", "i3", "3+4I", "abc", "1+2i+3", "3+4ij", "++3i", "1e999i", "e5i"].forEach((text) => assert.equal(read(text), null, text));
     expectAll([
       ['=IMREAL("3+4")', "#NUM!"],
       ['=IMREAL("3+4I")', "#NUM!"],
@@ -134,7 +137,9 @@ describe("complex-number functions", () => {
 
   it("answer the number where a step on the way passes the largest or smallest number (50-digit mpmath, to 15 digits)", () => {
     expectAll([
-      ['=IMDIV(1,"1E-308")', "1E+308"],
+      ['=IMDIV(1,"1E-307")', "1E+307"],
+      // Text below the smallest normal number reads as 0, as VALUE reads it.
+      ['=IMDIV(1,"1E-308")', "#NUM!"],
       // COMPLEX writes the subnormal 1E-308 as 0, so these divide by 0.
       ["=IMDIV(1,COMPLEX(1E-308,1E-308))", "#NUM!"],
       ["=IMCSC(1E-308)", "1E+308"],
@@ -148,12 +153,16 @@ describe("complex-number functions", () => {
       ["=IMEXP(COMPLEX(710,0.7853981633974483))", "1.5796728482882E+308+1.5796728482882E+308i"],
       ["=IMTAN(1.7E+308)", "-0.740795736984425"],
       ["=IMCOT(1.7E+308)", "-1.34989977678695"],
-      ["=IMTAN(COMPLEX(1.7E+308,1))", "-0.235996284525574+0.894739885892661i"],
-      ["=IMLN(COMPLEX(1.7E+308,1.7E+308))", "710.073410483508+0.785398163397448i"],
-      ["=IMLOG10(COMPLEX(1.7E+308,-1.7E+308))", "308.38096391921-0.34109408846046i"],
-      ["=IMSQRT(COMPLEX(-1.7E+308,1.7E+308))", "5.93364582712122E+153+1.43250882301546E+154i"],
-      ["=IMPOWER(COMPLEX(1.7E+308,1.7E+308),0.5)", "1.43250882301546E+154+5.93364582712122E+153i"],
+      // A part written past 1E+308 is text VALUE does not read, as Excel's IMABS("1E+308+1E+308i") is #NUM!.
+      ["=IMTAN(COMPLEX(1.7E+308,1))", "#NUM!"],
+      ["=IMLN(COMPLEX(1.7E+308,1.7E+308))", "#NUM!"],
     ]);
+    const LARGE = 1.7e308;
+    const writtenOf = (value: Complex | null): string => (value === null ? "null" : writeComplex(value, "i"));
+    assert.equal(writtenOf(tan({ re: LARGE, im: 1 })), "-0.235996284525574+0.894739885892661i");
+    assert.equal(writtenOf(log({ re: LARGE, im: LARGE })), "710.073410483508+0.785398163397448i");
+    assert.equal(writtenOf(squareRoot({ re: -LARGE, im: LARGE })), "5.93364582712122E+153+1.43250882301546E+154i");
+    assert.equal(writtenOf(power({ re: LARGE, im: LARGE }, 0.5)), "1.43250882301546E+154+5.93364582712122E+153i");
   });
 
   it("never answer #ERROR! however large or small the parts", () => {
@@ -196,13 +205,26 @@ describe("complex-number functions", () => {
     assert.equal(valueBelow([[""]], "=IMABS(A1)"), 0);
   });
 
-  it("IMSUM and IMPRODUCT read ranges and arrays, skipping a blank cell", () => {
+  it("IMSUM and IMPRODUCT read ranges and arrays, a blank cell as 0, and refuse a union", () => {
     const rows: (string | number)[][] = [["1+i"], [""], ["2-3i"], [4]];
     assert.equal(valueBelow(rows, "=IMSUM(A1:A4)"), "7-2i");
-    assert.equal(valueBelow(rows, "=IMPRODUCT(A1:A4)"), "20-4i");
+    assert.equal(valueBelow(rows, "=IMPRODUCT(A1:A4)"), "0");
+    assert.equal(valueBelow(rows, "=IMPRODUCT(A1,A3:A4)"), "20-4i");
+    assert.equal(valueBelow(rows, "=IMPRODUCT(A2,A1)"), "0");
     assert.equal(formulaValue('=IMSUM({"1+i","2";"3i",4})'), "7+4i");
     assert.equal(formulaValue('=IMPRODUCT({"i","i"},2)'), "-2");
-    assert.equal(valueBelow(rows, "=IMSUM((A1,A3:A4))"), "7-2i");
+    assert.equal(valueBelow(rows, "=IMSUM((A1,A3:A4))"), "#VALUE!");
+    assert.equal(valueBelow(rows, "=IMPRODUCT((A1,A3:A4))"), "#VALUE!");
+  });
+
+  it("answer #NUM! for suffixes that mix in IMSUB and IMDIV, and #VALUE! for an IMPRODUCT that overflows", () => {
+    expectAll([
+      ['=IMSUB("1+i","1+j")', "#NUM!"],
+      ['=IMDIV("1+i","1-j")', "#NUM!"],
+      ['=IMPRODUCT("1+i","1+j")', "#VALUE!"],
+      ['=IMPRODUCT("1E+200+1E+200i","1E+200+1E+200i")', "#VALUE!"],
+      ["=IMSUM(1E+308,1E+308)", "#NUM!"],
+    ]);
   });
 
   it("go element by element over an array, IMSUM and IMPRODUCT aside", () => {
