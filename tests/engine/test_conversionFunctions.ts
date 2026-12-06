@@ -81,6 +81,7 @@ describe("EPOCHTODATE", () => {
     assert.equal(formulaValue("=INT(EPOCHTODATE(0))"), EPOCH);
     assert.equal(formulaValue("=EPOCHTODATE(-1)"), "#NUM!");
     assert.equal(formulaValue("=EPOCHTODATE(1,4)"), "#NUM!");
+    assert.equal(formulaValue("=EPOCHTODATE(0,1.5)"), "#NUM!");
     assert.equal(formulaValue('=EPOCHTODATE("x")'), "#VALUE!");
   });
 });
@@ -122,6 +123,14 @@ describe("the TO_ functions", () => {
       "1234.5",
       "50.00%",
     ]);
+  });
+
+  it("TO_TEXT writes a spilled cell as it shows, in its anchor's format", () => {
+    const rest = [
+      [{ v: "=TO_PERCENT(D2:D3)" }, { v: "=SEQUENCE(2)", f: "0.0" }, { v: "" }, { v: 0.5 }],
+      [{ v: "" }, { v: "" }, { v: "" }, { v: 1 }],
+    ];
+    assert.deepEqual(shown(["=TO_TEXT(A3)", "=TO_TEXT(B3)"], rest), ["100.00%", "2.0"]);
   });
 
   it("go element by element over an array, each element in the format", () => {

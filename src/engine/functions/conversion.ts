@@ -26,16 +26,24 @@ const ifNumber =
 
 const asItIs = (value: number): number => value;
 
-/** The format a number argument shows in: a reference's own format, or the one its formula carries,
- *  or the one the argument's own leading call carries (a date function's included); null for none. */
+/** The format a referenced cell shows in: its own, or the one its formula carries, or for a cell a
+ *  table spilled into, its anchor's (as the display pass shows it); null for none. */
+function referencedFormat(ref: string, context: FunctionContext): string | null {
+  const preferDDMMYYYY = context.preferDDMMYYYY === true;
+  const own = context.cellFormat?.(ref) ?? null;
+  if (own !== null && own !== "") return own;
+  const formula = context.cellFormula?.(ref) ?? null;
+  if (formula !== null) return shownFormatOf(formula.replace(/^=/, ""), preferDDMMYYYY);
+  const anchor = context.spillAnchorOf?.(ref) ?? null;
+  if (anchor === null) return null;
+  return anchor.format ?? (anchor.formula === null ? null : shownFormatOf(anchor.formula.replace(/^=/, ""), preferDDMMYYYY));
+}
+
+/** The format a number argument shows in: a reference's (see `referencedFormat`), or the one the
+ *  argument's own leading call carries (a date function's included); null for none. */
 function shownFormat(arg: string, context: FunctionContext): string | null {
   const text = arg.trim();
-  const preferDDMMYYYY = context.preferDDMMYYYY === true;
-  if (!isSoleReference(text)) return shownFormatOf(text, preferDDMMYYYY);
-  const own = context.cellFormat?.(text) ?? null;
-  if (own !== null && own !== "") return own;
-  const formula = context.cellFormula?.(text) ?? null;
-  return formula === null ? null : shownFormatOf(formula.replace(/^=/, ""), preferDDMMYYYY);
+  return isSoleReference(text) ? referencedFormat(text, context) : shownFormatOf(text, context.preferDDMMYYYY === true);
 }
 
 /** A number as text, as it shows (Google: "existing formatting retained"). */
@@ -47,7 +55,7 @@ const textAsShown = (value: number, arg: string, context: FunctionContext): stri
 // EPOCHTODATE(timestamp, [unit])
 const epochToDateHandler: FunctionHandler = (args, context) => {
   const timestamp = numberArgument(requiredArg(context, args, 0), context);
-  const unit = isLeftOut(args, 1) ? SECONDS : Math.trunc(numberArgument(requiredArg(context, args, 1), context));
+  const unit = isLeftOut(args, 1) ? SECONDS : numberArgument(requiredArg(context, args, 1), context);
   return epochSerial(timestamp, unit);
 };
 

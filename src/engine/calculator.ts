@@ -30,7 +30,7 @@ import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { withSheetSpansWritten } from "./threeDReferences";
-import { CALL_NAMES, type CellCoordinates } from "./registry";
+import { CALL_NAMES, type CellCoordinates, type SpillAnchor } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
 import { withUppercaseReferences } from "./referenceCase";
@@ -606,6 +606,16 @@ function openSheet(
     return isRecord(source) && typeof source["f"] === "string" ? source["f"] : null;
   };
 
+  /** For a cell on this sheet a table spilled into, its anchor's written format and formula. */
+  const spillAnchorOf = (ref: string): SpillAnchor | null => {
+    const located = locateCell(ref);
+    if (located === null || sourceSheetOf(ref) !== data) return null;
+    const anchor = spilledCells.get(`${located.position.row},${located.position.col}`)?.anchor;
+    if (anchor === undefined) return null;
+    const format = formatCodeAt(data[anchor.row]?.[anchor.col]);
+    return { format: format === "" ? null : format, formula: formulaAt(anchor.row, anchor.col) };
+  };
+
   const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange } = rangeReaders({
     resolveSheetData,
     sourceSheetOf,
@@ -631,6 +641,7 @@ function openSheet(
       currentSheet: sheetName,
       cellFormula,
       cellFormat,
+      spillAnchorOf,
       sheetNames,
       boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     });
