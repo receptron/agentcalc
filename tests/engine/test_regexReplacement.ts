@@ -29,6 +29,7 @@ describe("parseReplacement", () => {
   it("reads the backslash tokens", () => {
     assert.deepEqual(parseReplacement("\\1\\10\\g<2>\\g<w>"), [group(1), group(10), group(2), named("w")]);
     assert.deepEqual(parseReplacement("\\n\\t\\x41\\x{1F600}\\101\\00\\\\\\$\\&\\."), [literal("\n\tA😀A\u0000\\$&.")]);
+    assert.deepEqual(parseReplacement("\\x4|\\xFG"), [literal("\u0004|\u000fG")]);
     assert.deepEqual(
       parseReplacement("\\u\\l\\U\\L\\E"),
       ["upperNext", "lowerNext", "upperRun", "lowerRun", "caseEnd"].map((kind) => ({ kind })),

@@ -1,7 +1,7 @@
 /**
  * A REGEXREPLACE replacement read as Excel reads it. The `$` layer: `$n` (one or two digits), `${n}`,
  * `${name}`, `$name`, `$<name>`, `$&`, `` $` ``, `$'`, `$_` and `$$`. The backslash layer: `\1`–`\99`,
- * `\g<n>`, `\g<name>`, `\n \t \r \e \a \f \v \b`, `\xHH`, `\x{H…}`, octal `\0oo` / `\ooo`, `\u \l \U \L \E`,
+ * `\g<n>`, `\g<name>`, `\n \t \r \e \a \f \v \b`, `\x` + one or two hex digits (as in a PCRE2 pattern), `\x{H…}`, octal `\0oo` / `\ooo`, `\u \l \U \L \E`,
  * `\Q…\E`, and a backslash before any other symbol is that symbol. Anything else is an invalid token,
  * which fails only when a match is replaced, as does a group the pattern does not have.
  */
