@@ -76,7 +76,7 @@ const regexReplaceHandler: FunctionHandler = (args, context) => {
     handler: regexExtractHandler,
     minArgs: 2,
     maxArgs: 4,
-    description: "The part of text matching a regular expression: the first match (0), every match as a column (1), or the first match's groups as a row (2)",
+    description: "The part of text matching a regular expression: the first match (0), every match as a row (1), or the first match's groups as a row (2)",
     examples: ['REGEXEXTRACT(A2, "[0-9]+")', 'REGEXEXTRACT(A2, "[A-Z][a-z]+", 1)'],
     spills: true,
   },
@@ -85,7 +85,8 @@ const regexReplaceHandler: FunctionHandler = (args, context) => {
     handler: regexReplaceHandler,
     minArgs: 3,
     maxArgs: 5,
-    description: "Replaces the matches of a regular expression ($1 for a group); occurrence 0 (default) replaces every one, n the nth, -n the nth from the end",
+    description:
+      "Replaces the matches of a regular expression ($1 or \\1 for a group, $& the match, \\U…\\E upper case); occurrence 0 (default) replaces every one, n the nth, -n the nth from the end",
     examples: ['REGEXREPLACE(A2, "([a-z]+)@", "$1 at ")', 'REGEXREPLACE(A2, "[0-9]", "#", -1)'],
     // An empty replacement written last (`REGEXREPLACE(A2, "[0-9]",)`) deletes the matches.
     readsTrailingEmpty: true,
