@@ -3,7 +3,7 @@
 // TO_PERCENT 3094284, TO_PURE_NUMBER 3094243, TO_TEXT 3094285.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { epochSerial } from "../../src/engine/functions/conversion-math.ts";
+import { epochSerial, shiftedWholePart } from "../../src/engine/functions/conversion-math.ts";
 import { dateFormat, impliedFormatOf, shownFormatOf } from "../../src/engine/impliedFormat.ts";
 import { displayFormatOf } from "../../src/engine/cellFormatting.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -28,6 +28,7 @@ describe("epochSerial", () => {
     assert.equal(epochSerial(1.0019, 1), EPOCH + 1001 / 86_400_000);
     assert.equal(epochSerial(1.001, 1), EPOCH + 1001 / 86_400_000);
     assert.equal(epochSerial(1.00099999999999, 1), EPOCH + 1000 / 86_400_000);
+    assert.equal(epochSerial(123456789012345.6, 2), EPOCH + 123456789012345 / 86_400_000);
   });
 
   it("is #NUM! for a negative timestamp or another unit", () => {
@@ -65,6 +66,33 @@ function shown(formulas: string[], rest: { v: CellValue; f?: string }[][] = []):
   const data = [formulas.map((v) => ({ v })), ...rest];
   return new SpreadsheetEngine().calculate({ name: "S", data }).data[0] ?? [];
 }
+
+describe("shiftedWholePart", () => {
+  it("moves the decimal point of the number as written, then drops the fraction", () => {
+    assert.equal(shiftedWholePart(1.001, 3), 1001);
+    assert.equal(shiftedWholePart(1999, -3), 1);
+    assert.equal(shiftedWholePart(123456789012345.6, 0), 123456789012345);
+    assert.equal(shiftedWholePart(1e21, 3), 1e24);
+  });
+
+  it("is 0 for zero, or a number the shift leaves below 1", () => {
+    assert.equal(shiftedWholePart(0, 3), 0);
+    assert.equal(shiftedWholePart(5e-7, 3), 0);
+    assert.equal(shiftedWholePart(999, -3), 0);
+  });
+
+  it("matches moving the digits of a written decimal, for generated decimals", () => {
+    const seed = Number(process.env.SHIFTED_WHOLE_PART_SEED ?? Date.now() % 1_000_000);
+    const random = seededRandom(seed);
+    Array.from({ length: 500 }).forEach(() => {
+      const whole = String(Math.floor(random() * 10 ** Math.floor(random() * 12)));
+      const fraction = String(Math.floor(random() * 10 ** Math.floor(1 + random() * 5)));
+      const written = `${whole}.${fraction}`;
+      if (String(Number(written)) !== written) return;
+      assert.equal(shiftedWholePart(Number(written), 3), Number(whole + fraction.padEnd(3, "0").slice(0, 3)), `seed ${seed}: ${written}`);
+    });
+  });
+});
 
 describe("displayFormatOf", () => {
   const DATE_SERIAL = 45301;
