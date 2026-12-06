@@ -13,6 +13,7 @@ import { groupByTable, hasHeaderRow, type Aggregate } from "./group-by-math";
 import { groupSortPlan, type GroupSortPlan } from "./groupOrder";
 import { groupAggregatorFor } from "./let-lambda";
 import { pivotTable, type PivotLabels, type PivotOptions } from "./pivotLayout";
+import { RELATIVE_TO, relativeToOf, type RelativeTo } from "./pivotRelativeTo";
 import { optionalNumberArg, tableArg } from "./table-args";
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
@@ -47,12 +48,19 @@ function groupSortArg(args: string[], context: FunctionContext, index: number, k
   return groupSortPlan(orders, keyWidth, valueWidth) ?? VALUE_ERROR;
 }
 
-/** An argument of which only 0 is read — GROUPBY's field_relationship (0 a hierarchy, 1 a flat table)
- *  and PIVOTBY's relative_to (0 column totals; 1–4 the others): null for 0 or left out, else #VALUE!. */
+/** An argument of which only 0 is read — GROUPBY's field_relationship (0 a hierarchy, 1 a flat table):
+ *  null for 0 or left out, else #VALUE!. */
 function onlyZeroArg(args: string[], context: FunctionContext, index: number): SpreadsheetError | null {
   const chosen = optionalNumberArg(args, context, index, 0);
   if (typeof chosen !== "number") return chosen;
   return chosen === 0 ? null : VALUE_ERROR;
+}
+
+/** PIVOTBY's relative_to: 0 when left out; a number naming none of 0–4 is #VALUE!. */
+function relativeToArg(args: string[], context: FunctionContext, index: number): RelativeTo | SpreadsheetError {
+  const chosen = optionalNumberArg(args, context, index, RELATIVE_TO.columnTotal);
+  if (typeof chosen !== "number") return chosen;
+  return relativeToOf(chosen) ?? VALUE_ERROR;
 }
 
 /** A PIVOTBY total depth: 0, ±1, or as deep as the axis has key columns; deeper is #VALUE!. */
@@ -132,7 +140,12 @@ function pivotLabels(mode: number, headers: CellValue[][], widths: number[]): Pi
 }
 
 /** PIVOTBY's arguments after field_headers, read in order: the first error found, or the options. */
-function pivotOptions(args: string[], context: FunctionContext, widths: number[], labels: PivotLabels | null): PivotOptions | SpreadsheetError {
+function pivotOptions(
+  args: string[],
+  context: FunctionContext,
+  widths: number[],
+  labels: PivotLabels | null,
+): Omit<PivotOptions, "relativeTo"> | SpreadsheetError {
   const [rowWidth = 0, columnWidth = 0, valueWidth = 0] = widths;
   const rowDepth = depthArg(args, context, 5, rowWidth);
   const rowPlan = groupSortArg(args, context, 6, rowWidth, valueWidth);
@@ -156,12 +169,12 @@ function pivotAnswer(args: string[], context: FunctionContext, tables: CellArray
   );
   const options = pivotOptions(args, context, widths, labels);
   const included = includedRows(args, context, 9, parts[0]?.data.length ?? 0, hasHeaders);
-  const relativeTo = onlyZeroArg(args, context, 10);
-  if (isSpreadsheetErrorValue(options) || isSpreadsheetErrorValue(included) || relativeTo) {
+  const relativeTo = relativeToArg(args, context, 10);
+  if (isSpreadsheetErrorValue(options) || isSpreadsheetErrorValue(included) || isSpreadsheetErrorValue(relativeTo)) {
     return [options, included, relativeTo].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
   }
   const [rowKeys = [], columnKeys = [], values = []] = parts.map((part) => part.data);
-  return pivotTable({ rowKeys, columnKeys, values, included, aggregate }, options);
+  return pivotTable({ rowKeys, columnKeys, values, included, aggregate }, { ...options, relativeTo });
 }
 
 // PIVOTBY(row_fields, col_fields, values, function, [field_headers], [row_total_depth], [row_sort_order],

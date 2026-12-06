@@ -6,13 +6,14 @@
  * `Grand Total` when its axis has subtotals. With several value columns the grand-total column keeps
  * its headers and leaves its cells blank. The rules follow formulon's `render_pivotby_output`
  * (src/eval/groupby_pivotby/pivotby.cpp, Apache-2.0, https://github.com/libraz/formulon), adapted to
- * this engine's groups. Each cell's function is also given its column's values, Excel's default
- * relative_to (column totals).
+ * this engine's groups. Each cell's function is also given the values of the total relative_to
+ * names (pivotRelativeTo.ts).
  */
 
 import type { CellArray, CellValue } from "../types";
 import { axisNodes, columnAt, grandTotalLabel, groupsOf, keyPrefix, orderedGroups, type Aggregate, type AxisNode } from "./group-by-math";
 import type { GroupSortPlan } from "./groupOrder";
+import { relativeAxes, relativeRows, type RelativeAxes, type RelativeTo } from "./pivotRelativeTo";
 
 /** The field names shown above the answer: one per row field, column field and value column. */
 export interface PivotLabels {
@@ -37,6 +38,8 @@ export interface PivotOptions {
   rowPlan: GroupSortPlan;
   columnPlan: GroupSortPlan;
   labels: PivotLabels | null;
+  /** Whose total a two-parameter function's second argument is (pivotRelativeTo.ts). */
+  relativeTo: RelativeTo;
 }
 
 /** What laying out the answer needs, once the axes are ordered. */
@@ -48,6 +51,8 @@ interface Pivot {
   rows: AxisNode[];
   columns: AxisNode[];
   rowsOfColumn: Map<AxisNode, Set<number>>;
+  relativeTo: RelativeTo;
+  axes: RelativeAxes;
   labels: PivotLabels | null;
   rowTotalLabel: string;
   columnTotalLabel: string;
@@ -85,11 +90,11 @@ export function pivotTable(data: PivotData, options: PivotOptions): CellArray {
     grand,
     options.columnDepth,
   );
-  const pivot = pivotOf(data, options, rows, columns);
+  const pivot = pivotOf(data, options, rows, columns, allRows);
   return [...headerRows(pivot), ...rows.map((node) => bodyRow(node, pivot))];
 }
 
-function pivotOf(data: PivotData, options: PivotOptions, rows: AxisNode[], columns: AxisNode[]): Pivot {
+function pivotOf(data: PivotData, options: PivotOptions, rows: AxisNode[], columns: AxisNode[], allRows: readonly number[]): Pivot {
   return {
     data,
     rowWidth: width(data.rowKeys),
@@ -98,6 +103,8 @@ function pivotOf(data: PivotData, options: PivotOptions, rows: AxisNode[], colum
     rows,
     columns,
     rowsOfColumn: new Map(columns.map((node) => [node, new Set(node.rows)])),
+    relativeTo: options.relativeTo,
+    axes: relativeAxes(data.rowKeys, data.columnKeys, allRows),
     labels: options.labels,
     rowTotalLabel: grandTotalLabel(Math.abs(options.rowDepth) - 1),
     columnTotalLabel: grandTotalLabel(Math.abs(options.columnDepth) - 1),
@@ -140,11 +147,12 @@ function bodyRow(node: AxisNode, pivot: Pivot): CellValue[] {
 }
 
 /** Where a row node meets a column node: each value column aggregated over their common rows, a share
- *  of the column's; blank where they have none, and in the grand-total column of several value columns. */
+ *  of the total relative_to names; blank where they have none, and in the grand-total column of several value columns. */
 function cells(row: AxisNode, column: AxisNode, pivot: Pivot): CellValue[] {
   const inColumn = pivot.rowsOfColumn.get(column);
   const common = column.level === 0 || inColumn === undefined ? row.rows : row.rows.filter((dataRow) => inColumn.has(dataRow));
   if (common.length === 0 || (column.level === 0 && pivot.valueWidth > 1)) return blanks(pivot.valueWidth);
   const { values, aggregate } = pivot.data;
-  return Array.from({ length: pivot.valueWidth }, (_, col) => aggregate(columnAt(values, col, common), columnAt(values, col, column.rows)));
+  const whole = relativeRows(pivot.relativeTo, row, column, pivot.axes);
+  return Array.from({ length: pivot.valueWidth }, (_, col) => aggregate(columnAt(values, col, common), columnAt(values, col, whole)));
 }
