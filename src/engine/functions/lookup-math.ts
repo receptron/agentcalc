@@ -110,12 +110,11 @@ export function isApproximateMatch(rangeLookup: CellValue): boolean {
   return normalized === "TRUE" || normalized === "1";
 }
 
-/** An exact match as the lookups find one: two texts as `rule` compares them; a logical only the same
- *  logical (TRUE is not 1); anything else as loosely as before (`"10"` matches 10). */
+/** An exact match as the lookups find one: two texts as `rule` compares them; anything else only the
+ *  same value of the same kind, so TRUE is not 1 and the number 10 is not the text "10", as in Excel. */
 export function isSameLookupValue(item: CellValue, lookupValue: CellValue, rule: LookupTextRule): boolean {
   if (typeof item === "string" && typeof lookupValue === "string") return lookupTextKey(item, rule) === lookupTextKey(lookupValue, rule);
-  if (typeof item === "boolean" || typeof lookupValue === "boolean") return item === lookupValue;
-  return item == lookupValue;
+  return item === lookupValue;
 }
 
 /** An exact match where a blank may take part: a blank cell matches only a blank lookup value (which

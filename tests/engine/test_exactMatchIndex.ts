@@ -7,8 +7,8 @@ import { calculateWorkbook } from "../../src/engine/index.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-// Texts that compare equal or not (case, accents, ignorable controls), that read as numbers loosely,
-// and numbers that some of them read as.
+// Texts that compare equal or not (case, accents, ignorable controls), texts that read as numbers,
+// and the numbers they read as, which they must not match.
 const CELLS: readonly (string | number)[] = [
   0,
   -0,
@@ -55,11 +55,12 @@ describe("exactMatchIndex", () => {
     assert.equal(index.position("c", 1), -1);
   });
 
-  it("matches loosely across texts and numbers, as the scan does", () => {
-    const index = exactMatchIndex(["x", " 10 ", 10, ""]);
-    assert.equal(index.position(10, 1), 1);
-    assert.equal(index.position("10", 1), 2);
-    assert.equal(index.position(0, 1), 3);
+  it("finds a number among numbers and a text among texts only, as the scan does", () => {
+    const index = exactMatchIndex(["x", " 10 ", 10, "", "10"]);
+    assert.equal(index.position(10, 1), 2);
+    assert.equal(index.position("10", 1), 4);
+    assert.equal(index.position(" 10 ", 1), 1);
+    assert.equal(index.position(0, 1), -1);
     assert.equal(index.position("", 1), 3);
   });
 

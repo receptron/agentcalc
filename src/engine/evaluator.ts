@@ -24,7 +24,8 @@ import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, answersArray } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
-import { arrayOperands, type ArrayOperand } from "./arrayExpression";
+import { argumentArrayOperands, arrayOperands, type ArrayOperand } from "./arrayExpression";
+import { matchCallOverArray } from "./arrayMatchType";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { dayFirst, numberFromText } from "./numericCoercion";
 import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
@@ -289,6 +290,16 @@ function referencedOperands(formula: string, operands: ArrayOperand[], context: 
   }, formula);
 }
 
+/** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
+function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
+  return matchCallOverArray({
+    name: funcName,
+    args: parseFunctionArgs(argsStr),
+    liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
+    evaluate: failureAsValue(context.evaluateFormula),
+  });
+}
+
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA"]);
 
@@ -462,6 +473,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       const lifted = liftedOperands(normalizedFuncName, formula);
       const referenced = referencedOperands(formula, lifted, context);
       if (referenced !== formula) return evaluateFormula(referenced, context);
+      const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
+      if (matchOverArray !== null) return evaluateFormula(matchOverArray, context);
       const liftedValue = lifted.length > 0 ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName)) : null;
       if (liftedValue !== null) return liftedValue;
 
