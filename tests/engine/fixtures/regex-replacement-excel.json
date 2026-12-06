@@ -1,0 +1,509 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden/text_regex.golden.json (Mac Excel 365). Every recorded REGEXREPLACE replacement token and REGEXEXTRACT return_mode 1 case that now matches, the engine answering otherwise before; a case recorded alike in en-US and ja-JP is kept once.",
+  "cases": [
+    {
+      "id": "regexextract_empty_pattern_all_columns",
+      "file": "text_regex.golden.json",
+      "formula": "=COLUMNS(REGEXEXTRACT(\"abc\",\"\",1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "regexextract_mode_1_all_matches",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXEXTRACT(\"foo123bar456\", \"[0-9]+\", 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [["123", "456"]]
+    },
+    {
+      "id": "regexreplace_angle_named_ok",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(?<g>b)\",\"$<g>x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abxc"
+    },
+    {
+      "id": "regexreplace_angle_numeric",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"$<1>\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_backslash_escaped_backslash",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\\\n\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a\\nc"
+    },
+    {
+      "id": "regexreplace_backslash_escaped_dollar",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\$1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a$1c"
+    },
+    {
+      "id": "regexreplace_backslash_hex",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\x41\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aAc"
+    },
+    {
+      "id": "regexreplace_backslash_hex_braced",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\x{41}\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aAc"
+    },
+    {
+      "id": "regexreplace_backslash_octal",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\101\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aAc"
+    },
+    {
+      "id": "regexreplace_backslash_tab_code",
+      "file": "text_regex.golden.json",
+      "formula": "=CODE(MID(REGEXREPLACE(\"abc\",\"b\",\"\\t\"),2,1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9
+    },
+    {
+      "id": "regexreplace_backslash_ten_ok",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abcdefghijkl\",\"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)\",\"\\10\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "jl"
+    },
+    {
+      "id": "regexreplace_backslash_trailing",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"x\\\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_backslash_unknown",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\q\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_backslash_zero",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\0\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_before_after_nth",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abcb\",\"b\",\"[$`|$']\",2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abc[abc|]"
+    },
+    {
+      "id": "regexreplace_dollar_bare",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"$\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_dollar_before_after",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"$`$'\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aacc"
+    },
+    {
+      "id": "regexreplace_dollar_plus",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"$+\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_dollar_subject",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"$_\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aabcc"
+    },
+    {
+      "id": "regexreplace_dollar_trailing",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"x$\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_dollar_unknown",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"$x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_dollar_whole_match",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"$&\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abc"
+    },
+    {
+      "id": "regexreplace_group_backslash_g",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"\\g<1>\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abc"
+    },
+    {
+      "id": "regexreplace_group_backslash_g_bare",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"\\g1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_group_backslash_g_name",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(?<g>b)\",\"\\g<g>\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abc"
+    },
+    {
+      "id": "regexreplace_group_backslash_k",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(?<g>b)\",\"\\k<g>\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_group_backslash_ref",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"\\1\\1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abbc"
+    },
+    {
+      "id": "regexreplace_group_backslash_two_digit_missing",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"\\10\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_group_missing",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"$2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_group_named_angle",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(?<g>b)\",\"$<g>\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abc"
+    },
+    {
+      "id": "regexreplace_group_named_longer",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(?<g>b)\",\"$gx\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_group_named_unbraced",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(?<g>b)\",\"$g\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "abc"
+    },
+    {
+      "id": "regexreplace_group_two_digit_missing",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"$11\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "regexreplace_lone_end_ignored",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"x\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "axc"
+    },
+    {
+      "id": "regexreplace_lower_dotted_capital",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\LΙ\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aιc"
+    },
+    {
+      "id": "regexreplace_lower_next",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"B\",\"(B)\",\"\\l\\1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "b"
+    },
+    {
+      "id": "regexreplace_lower_next_digraph_title",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\lǲ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aǳc"
+    },
+    {
+      "id": "regexreplace_lower_next_sigma_alone",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\lΣ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aςc"
+    },
+    {
+      "id": "regexreplace_lower_next_sigma_first",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\lΣΑ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aςΑc"
+    },
+    {
+      "id": "regexreplace_lower_run",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"BC\",\"(B)(C)\",\"\\L\\1\\EX\\2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "bXC"
+    },
+    {
+      "id": "regexreplace_lower_run_unterminated",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"BC\",\"(B)(C)\",\"\\L\\1\\2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "bc"
+    },
+    {
+      "id": "regexreplace_lower_span_final_sigma",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\LΑΣ\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aαςc"
+    },
+    {
+      "id": "regexreplace_lower_span_lone_sigma",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\LΣ\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aςc"
+    },
+    {
+      "id": "regexreplace_lower_span_medial_sigma",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\LΣΑ\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aσαc"
+    },
+    {
+      "id": "regexreplace_lower_span_sigma_between",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\LΑΣΑ\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aασαc"
+    },
+    {
+      "id": "regexreplace_lower_upper_compose",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"bc\",\"(bc)\",\"\\l\\U\\1\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "bC"
+    },
+    {
+      "id": "regexreplace_nul_code",
+      "file": "text_regex.golden.json",
+      "formula": "=CODE(MID(REGEXREPLACE(\"abc\",\"b\",\"\\x00\"),2,1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "regexreplace_nul_length",
+      "file": "text_regex.golden.json",
+      "formula": "=LEN(REGEXREPLACE(\"abc\",\"b\",\"\\00\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "regexreplace_quote_span",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"\\Q\\1\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a\\1c"
+    },
+    {
+      "id": "regexreplace_subject_then_literal",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"$_x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aabcxc"
+    },
+    {
+      "id": "regexreplace_subject_with_group_name",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(?<_x>b)\",\"$_x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aabcxc"
+    },
+    {
+      "id": "regexreplace_title_compose",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"BC\",\"(BC)\",\"\\u\\L\\1\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "Bc"
+    },
+    {
+      "id": "regexreplace_unicode_u_literal",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"aéb\",\"é\",\"\\u00e9\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a00e9b"
+    },
+    {
+      "id": "regexreplace_upper_fullwidth",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\Uａ\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aＡc"
+    },
+    {
+      "id": "regexreplace_upper_next",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"\\u\\1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aBc"
+    },
+    {
+      "id": "regexreplace_upper_next_accented",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\uéa\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aÉac"
+    },
+    {
+      "id": "regexreplace_upper_next_digit",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\u1x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a1xc"
+    },
+    {
+      "id": "regexreplace_upper_next_digraph",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\uǆ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aǄc"
+    },
+    {
+      "id": "regexreplace_upper_next_digraph_title",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\uǅ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aǄc"
+    },
+    {
+      "id": "regexreplace_upper_next_dotted",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\uı\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aIc"
+    },
+    {
+      "id": "regexreplace_upper_run",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"(b)\",\"\\U\\1\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aBc"
+    },
+    {
+      "id": "regexreplace_upper_run_greek",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\Uαςβ\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aΑΣΒc"
+    },
+    {
+      "id": "regexreplace_upper_sharp_s_kept",
+      "file": "text_regex.golden.json",
+      "formula": "=REGEXREPLACE(\"abc\",\"b\",\"\\Uß\\E\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "aßc"
+    }
+  ]
+}

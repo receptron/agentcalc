@@ -7,6 +7,8 @@
 
 import { NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
+import { parseReplacement } from "./regexReplacement";
+import { expandReplacement } from "./regexReplacementExpansion";
 import { backtracksWithoutEnd } from "./regexRunaway";
 
 /** case_sensitivity and return_mode, as Excel numbers them. */
@@ -81,13 +83,13 @@ const matchesOf = (text: string, pattern: RegExp): RegExpExecArray[] => [...text
 
 export const regexTest = (text: string, pattern: RegExp): boolean => matchesOf(text, pattern).length > 0;
 
-/** REGEXEXTRACT: the first match, every match (a column), or the first match's groups (a row). No
+/** REGEXEXTRACT: the first match, every match (a row, as Excel answers it), or the first match's groups (a row). No
  *  match, or groups asked of a pattern without any, is #N/A. */
 export function regexExtract(text: string, pattern: RegExp, mode: number): FormulaValue {
   const matches = matchesOf(text, pattern);
   const [first] = matches;
   if (!first) return NA_ERROR;
-  if (mode === ALL_MATCHES) return matches.map((match) => [match[0]]);
+  if (mode === ALL_MATCHES) return [matches.map((match) => match[0])];
   if (mode !== FIRST_MATCH_GROUPS) return first[0];
   const groups = first.slice(1).map((group): CellValue => group ?? "");
   return groups.length > 0 ? [groups] : NA_ERROR;
@@ -100,31 +102,24 @@ function picksMatch(occurrence: number, count: number): (index: number) => boole
   return (index) => index === picked;
 }
 
-/** REGEXREPLACE: the text with the picked matches replaced; `$1`, `${1}`, `${name}`, `$0` and `$$` in
- *  the replacement read the match. An occurrence past the matches leaves the text as it is. */
-export function regexReplace(text: string, pattern: RegExp, replacement: string, occurrence: number): string {
+/** REGEXREPLACE: the text with the picked matches replaced, the replacement read as `regexReplacement.ts`
+ *  describes. A token that is not one, or a group the pattern does not have, is #VALUE! once a match is
+ *  replaced; an occurrence past the matches leaves the text as it is. */
+export function regexReplace(text: string, pattern: RegExp, replacement: string, occurrence: number): string | SpreadsheetError {
+  const tokens = parseReplacement(replacement);
   const matches = matchesOf(text, pattern);
   const picks = picksMatch(Math.trunc(occurrence), matches.length);
   const pieces: string[] = [];
-  const end = matches.reduce((from, match, index) => {
-    if (!picks(index)) return from;
-    pieces.push(text.slice(from, match.index), expanded(replacement, match));
-    return match.index + match[0].length;
-  }, 0);
-  pieces.push(text.slice(end));
-  return pieces.join("");
-}
-
-const REPLACEMENT_TOKEN = /\$(?:\$|(\d+)|\{(\w+)\})/g;
-
-/** `replacement` with each `$…` token read from `match`; a group that is not there writes nothing. */
-function expanded(replacement: string, match: RegExpExecArray): string {
-  return replacement.replace(REPLACEMENT_TOKEN, (token, number: string | undefined, name: string | undefined) => {
-    if (token === "$$") return "$";
-    const key = number ?? name ?? "";
-    const group = /^\d+$/.test(key) ? match[Number(key)] : match.groups?.[key];
-    return group ?? "";
+  const state = { from: 0, failed: false };
+  matches.forEach((match, index) => {
+    if (state.failed || !picks(index)) return;
+    const written = expandReplacement(tokens, { subject: text, match });
+    if (written === null) state.failed = true;
+    pieces.push(text.slice(state.from, match.index), written ?? "");
+    state.from = match.index + match[0].length;
   });
+  pieces.push(text.slice(state.from));
+  return state.failed ? VALUE_ERROR : pieces.join("");
 }
 
 /** A case_sensitivity or return_mode read as one of the values it takes, or #VALUE! (a fraction too,
