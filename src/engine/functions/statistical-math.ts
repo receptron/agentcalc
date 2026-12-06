@@ -4,6 +4,7 @@
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { correctedSumOfSquares } from "./centredDeviations";
 import { overflowSafe } from "./overflowSafe";
 import { sampleMean } from "./sampleMean";
 
@@ -90,8 +91,8 @@ const MIN_SAMPLE_SIZE = 2;
 function sampleVarianceOf(values: number[]): number | SpreadsheetError {
   if (values.length < MIN_SAMPLE_SIZE) return DIV_ZERO_ERROR;
   const mean = arithmeticMean(values);
-  const sumSquaredDiffs = values.reduce((sum, value) => sum + (value - mean) ** 2, 0);
-  return sumSquaredDiffs / (values.length - 1);
+  const deviations = values.map((value) => value - mean);
+  return correctedSumOfSquares(deviations) / (values.length - 1);
 }
 
 export const sampleVariance = overflowSafe(sampleVarianceOf, 2);
