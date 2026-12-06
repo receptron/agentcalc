@@ -6,12 +6,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { dateSerialOf, timeFractionOf } from "../../src/engine/dateTimeParts.ts";
-import { dateToSerial } from "../../src/engine/date-utils.ts";
+import { serialFromCivil } from "../../src/engine/serialCalendar.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const serialOf = (year: number, month: number, day: number): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+const serialOf = (year: number, month: number, day: number): number => serialFromCivil(year, month, day);
+/** Excel's DATE: the serial of the month's first plus the days after it, so a day past February 1900's
+ *  end counts the 1900-02-29 that the real calendar lacks (DATE(1900,2,44) is 75, not 76). */
+const excelDateSerial = (year: number, month: number, day: number): number => serialFromCivil(year, month, 1) + day - 1;
 
 describe("dateSerialOf", () => {
   it("adds 1900 to a year from 0 through 1899", () => {
@@ -38,6 +41,13 @@ describe("dateSerialOf", () => {
     assert.equal(dateSerialOf(2020.9, 1.9, 1.9), serialOf(2020, 1, 1));
     assert.equal(dateSerialOf(2020, 13, 1), serialOf(2021, 1, 1));
     assert.equal(dateSerialOf(2020, 0, 0), serialOf(2019, 11, 30));
+  });
+
+  it("counts Excel's 1900-02-29 when a day rolls across February 1900 (Excel answers DATE(1900,3,0) with 60)", () => {
+    assert.equal(dateSerialOf(1900, 3, 0), 60);
+    assert.equal(dateSerialOf(1900, 2, 44), 75);
+    assert.equal(dateSerialOf(1900, 1, 60), 60);
+    assert.equal(dateSerialOf(1900, 1, 61), 61);
   });
 });
 
@@ -85,13 +95,13 @@ const GENERATED_CASES = 2000;
 const baseSeed = Number(process.env.DATE_SEED ?? Date.now() % 1_000_000);
 
 describe("dateSerialOf over generated whole parts from 1900 on", () => {
-  it(`is the calendar's serial (seed ${baseSeed})`, () => {
+  it(`is Excel's serial (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CASES }).forEach(() => {
       const year = 1900 + Math.floor(random() * 8000);
       const month = Math.floor(random() * 60) - 24;
       const day = Math.floor(random() * 100) - 40;
-      const expected = serialOf(year, month, day);
+      const expected = excelDateSerial(year, month, day);
       const answer = dateSerialOf(year, month, day);
       assert.equal(answer, expected < 0 ? NUM_ERROR : expected, `seed ${baseSeed}: DATE(${year},${month},${day})`);
     });
