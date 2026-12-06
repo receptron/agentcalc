@@ -1,7 +1,8 @@
 /**
  * The rules of MERGE, as pandas' `merge(left, right, left_on, right_on, how)` joins two tables with a
  * header row each. Keys compare as pandas compares them: text by its exact characters, and a number
- * never equals text. A cell a row has no partner for is blank, where pandas writes NaN.
+ * never equals text; a logical never equals a number either, as in UNIQUE, where pandas finds
+ * True == 1. A cell a row has no partner for is blank, where pandas writes NaN.
  */
 
 import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";

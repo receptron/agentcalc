@@ -139,6 +139,27 @@ describe("MERGE", () => {
       ["a", 1],
       [1, 3],
     ]);
+    const logical = merged(
+      { header: ["id"], body: [[true], [1]], key: 0 },
+      {
+        header: ["id", "z"],
+        body: [
+          [1, "one"],
+          [true, "yes"],
+        ],
+        key: 0,
+      },
+      "inner",
+    );
+    assert.deepEqual(
+      logical,
+      [
+        ["id", "z"],
+        [true, "yes"],
+        [1, "one"],
+      ],
+      "TRUE is not 1 on a sheet, as in UNIQUE, where pandas would match them",
+    );
   });
 
   it("answers the header alone when nothing joins, and sorts mixed keys numbers first, then text, then blank, as pandas does", () => {
