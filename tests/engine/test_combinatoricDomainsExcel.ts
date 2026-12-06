@@ -22,7 +22,12 @@ const baseSeed = Number(process.env.COUNT_SEED ?? Date.now() % 1_000_000);
 const COUNTS = [combinations, permutations, combinationsWithRepetition, permutationsWithRepetition];
 
 describe(`the 32-bit count (seed ${baseSeed})`, () => {
-  it("refuses a count at 2^31−1 or past it, and reads one below", () => {
+  it("refuses a count at 2^31−1 exactly, and reads the one below it", () => {
+    COUNTS.forEach((count) => assert.equal(String(count(FIRST_UNCOUNTED, 0)), "#NUM!", count.name));
+    [combinations, permutations, permutationsWithRepetition].forEach((count) => assert.equal(count(FIRST_UNCOUNTED - 1, 0), 1, count.name));
+  });
+
+  it("refuses a count past 2^31−1, and reads one below", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: 200 }).forEach(() => {
       const [past, chosen] = [FIRST_UNCOUNTED + random() * SPAN * (random() < 0.5 ? 1 : SPAN), Math.floor(random() * CHOSEN_TOP)];
