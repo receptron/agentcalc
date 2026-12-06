@@ -1966,6 +1966,316 @@
         "A9": "12€"
       },
       "expect": 12
+    },
+    {
+      "id": "numbervalue_decimal_equals_group",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1.5\",\",\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 15
+    },
+    {
+      "id": "leading_percent_folded",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"%1e309\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1e307
+    },
+    {
+      "id": "leading_percent_exact",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"%1e-9\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1e-11
+    },
+    {
+      "id": "leading_and_trailing_percents",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"%5%%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5e-6
+    },
+    {
+      "id": "percent_inside_parens_once",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"(5%)\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.05
+    },
+    {
+      "id": "percents_after_parens",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"(5)%%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.0005
+    },
+    {
+      "id": "percent_only_is_zero",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "group_separators_only_is_zero",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\",,\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "fullwidth_then_ascii_percent",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"５％%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0005
+    },
+    {
+      "id": "fullwidth_space_inside_digits",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1　2\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "two_arg_comma_swaps_group",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1.234.567,5\",\",\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1234567.5
+    },
+    {
+      "id": "two_arg_other_decimal_keeps_dot",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1.5\",\":\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "locale_dot_survives_explicit_args",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1.500\",\"x\",\";\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "locale_comma_strict_under_explicit_args",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1,500\",\".\",\";\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1500
+    },
+    {
+      "id": "untracked_dot_lets_group_pass",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1.5,000\",\":\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "separator_first_char_only",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1,5\",\",;\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
+    },
+    {
+      "id": "fullwidth_dollar_prefix",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"＄５\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "currency_parens_then_percent",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"(¥1)%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -0.01
+    },
+    {
+      "id": "currency_before_parens",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"¥(1)\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1
+    },
+    {
+      "id": "euro_suffix_then_percent",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"5€%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.05
+    },
+    {
+      "id": "time_then_percent",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1:30%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.000625
+    },
+    {
+      "id": "group_removed_before_time",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1,:30\",\".\",\",\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0625
+    },
+    {
+      "id": "arabic_indic_digits",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"١٢٣.٥\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 123.5
+    },
+    {
+      "id": "thai_digits",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"๑๒๓\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 123
+    },
+    {
+      "id": "ethiopic_digits",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"፩፩\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 11
+    },
+    {
+      "id": "number_arg_comma_decimal",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(1.5,\",\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 15
+    },
+    {
+      "id": "value_space_after_sign",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"- 5\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -5
+    },
+    {
+      "id": "numbervalue_comma_decimal_only",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"3,14\", \",\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3.14
+    },
+    {
+      "id": "numbervalue_rejects_date",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"2024-03-15\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 45366
+    },
+    {
+      "id": "numbervalue_fullwidth_digits",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"２０２４.５\", \".\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2024.5
+    },
+    {
+      "id": "numbervalue_yen_prefix_is_value",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"¥1234\", \".\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1234
+    },
+    {
+      "id": "numbervalue_nbsp_inside",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"1\"&UNICHAR(160)&\"234\", \".\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": {
+        "error": "#VALUE!"
+      }
+    },
+    {
+      "id": "numbervalue_negative_parens",
+      "file": "value_numbervalue.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=NUMBERVALUE(\"(1234)\", \".\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1234
+    },
+    {
+      "id": "numbervalue_arg1_array_lifted",
+      "file": "argument_shapes_batch9.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP"],
+      "formula": "=INDEX(NUMBERVALUE({\"1.500\",\"1.500\"},\"x\",\";\"),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.5
     }
   ]
 }

@@ -10,7 +10,7 @@ import { japaneseDateSerial, japaneseTimeFraction } from "../../src/engine/japan
 import { serialOfWrittenDay, writtenYear } from "../../src/engine/writtenDateParts.ts";
 import { generalNumberText } from "../../src/engine/generalNumberText.ts";
 import { halfWidthAscii } from "../../src/engine/widthText.ts";
-import { parseNumericString, valueOfText } from "../../src/engine/numericCoercion.ts";
+import { formulaNumberText, parseNumericString, valueOfText } from "../../src/engine/numericCoercion.ts";
 import { numberValueOf } from "../../src/engine/numberText.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
@@ -77,12 +77,12 @@ describe("the number readers use the range", () => {
   });
 
   it("NUMBERVALUE, a trailing percent dividing after the range is checked", () => {
-    assert.equal(numberValueOf("1e308", ".", ","), spreadsheetError("#VALUE!"));
-    assert.equal(numberValueOf("1e309%", ".", ","), spreadsheetError("#VALUE!"));
-    assert.equal(numberValueOf("1e-999", ".", ","), spreadsheetError("#VALUE!"));
-    assert.equal(numberValueOf("1".padStart(MAX_VALUE_TEXT_LENGTH + 1, "0"), ".", ","), spreadsheetError("#VALUE!"));
-    assert.equal(numberValueOf("2.500,27", ",", "."), 2500.27);
-    assert.equal(numberValueOf("5%", ".", ","), 0.05);
+    assert.equal(numberValueOf("1e308", ".", ",", formulaNumberText), spreadsheetError("#VALUE!"));
+    assert.equal(numberValueOf("1e309%", ".", ",", formulaNumberText), spreadsheetError("#VALUE!"));
+    assert.equal(numberValueOf("1e-999", ".", ",", formulaNumberText), spreadsheetError("#VALUE!"));
+    assert.equal(numberValueOf("1".padStart(MAX_VALUE_TEXT_LENGTH + 1, "0"), ".", ",", formulaNumberText), spreadsheetError("#VALUE!"));
+    assert.equal(numberValueOf("2.500,27", ",", ".", formulaNumberText), 2500.27);
+    assert.equal(numberValueOf("5%", ".", ",", formulaNumberText), 0.05);
   });
 
   it("a formula's reading takes full-width digits, a typed cell's does not", () => {
