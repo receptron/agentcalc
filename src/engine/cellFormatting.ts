@@ -47,6 +47,10 @@ export function displayFormatOf(cell: WrittenCell, value: number, showsDate: boo
   return showsDate && isLikelyDateSerial(value) ? dateFormat(preferDDMMYYYY) : null;
 }
 
+// General keeps the number itself rather than its digits as text, so how many show is the display's choice.
+const GENERAL_CODE = /^general$/i;
+const isGeneralCode = (format: string): boolean => GENERAL_CODE.test(format);
+
 /**
  * Resolve the display value of one cell from its original definition and its calculated value.
  * A formula error renders as its code, so the cell still reads `#NUM!`; a number shows in its
@@ -65,5 +69,5 @@ export const formatCellForDisplay = (originalCell: unknown, calculatedValue: Cel
   const format = typeof originalCell.f === "string" ? originalCell.f : "";
   const formula = typeof originalCell.v === "string" && originalCell.v.startsWith("=") ? originalCell.v : null;
   const shownFormat = displayFormatOf({ format, formula }, calculatedValue, showsDate, preferDDMMYYYY);
-  return shownFormat === null ? calculatedValue : formatNumber(calculatedValue, shownFormat);
+  return shownFormat === null || isGeneralCode(shownFormat) ? calculatedValue : formatNumber(calculatedValue, shownFormat);
 };
