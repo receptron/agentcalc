@@ -219,7 +219,9 @@ const countaHandler: FunctionHandler = (args, context) =>
 const countifHandler: FunctionHandler = (args, context) => {
   const range = readCriteriaCells(context, requiredArg(context, args, 0));
   const criteria = criteriaMatchArg(context, args, 1);
-  return "sparse" in range ? countMeetingAll([{ cells: range.sparse, matches: criteria.matches }]) : rowsMatching(range.dense, criteria).length;
+  return "sparse" in range
+    ? countMeetingAll([{ cells: range.sparse, matches: criteria.matches, matchesEmptyText: criteria.matchesEmptyText }])
+    : rowsMatching(range.dense, criteria).length;
 };
 
 /** The criteria range, the matcher and the value range SUMIF and AVERAGEIF both
@@ -249,7 +251,10 @@ function matchedRowValues(
     return { rows: rowsMatching(criteriaRange.dense, criteria), valueAt: (row) => valueCells[row] ?? "" };
   }
   const values = sparseOf(valueRange);
-  return { rows: placesMatchingWithValues({ cells: sparseOf(criteriaRange), matches: criteria.matches }, values), valueAt: cellAt(values) };
+  return {
+    rows: placesMatchingWithValues({ cells: sparseOf(criteriaRange), matches: criteria.matches, matchesEmptyText: criteria.matchesEmptyText }, values),
+    valueAt: cellAt(values),
+  };
 }
 
 interface MatchedTotals {

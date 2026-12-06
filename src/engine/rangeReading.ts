@@ -5,7 +5,7 @@
  */
 import { expandRangeOrCell, rangeOrCellArea } from "./formulaRefs";
 import { areaCells, areaCellsInGrid, areaSize, isAreaInGrid, reachOf, unitedReach, type CellArea, type CellPlace, type GridReach } from "./cellArea";
-import type { SparseCells } from "./sparseCells";
+import type { CriteriaCells, SparseCells } from "./sparseCells";
 import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
 import { cellsOf, isCellArray } from "./cellArray";
 import { isSoleReference } from "./spillCandidate";
@@ -21,11 +21,13 @@ import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactM
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
 
 /** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`, or
- *  left out with `skipBlanks`). */
+ *  left out with `skipBlanks`). `emptyText` collects the read positions of the cells holding a
+ *  formula's empty text, which the read gives as "" as it gives a blank. */
 export interface RangeReadOptions {
   numericOnly: boolean;
   keepBlanks?: boolean;
   skipBlanks?: boolean;
+  emptyText?: number[];
 }
 
 /** Before a range is read, the spills that could reach any of its cells: those reaching its
@@ -71,18 +73,22 @@ function cellReading({ sheetData, read, sourceRows }: AreaSource, { row, col }: 
   return { cell, rawValue, isBlank: !fromFormula && isEmptyCell(cell) && !isSpreadsheetErrorValue(cell) };
 }
 
+/** Whether a cell read holds a formula's empty text: "" that is not a blank cell. */
+const holdsEmptyText = (reading: { rawValue: CellValue; isBlank: boolean } | undefined): boolean =>
+  reading !== undefined && !reading.isBlank && reading.rawValue === "";
+
 /** The cells of `area` inside `reach`, read in reading order with a blank one as "", each at its
- *  place in the area. */
+ *  place in the area, and the places holding a formula's empty text. */
 function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): SparseCells {
   const width = area.lastCol - area.firstCol + 1;
   const kept = areaCellsInGrid(area, reach);
+  const places = kept.map(({ row, col }) => (row - area.firstRow) * width + (col - area.firstCol));
+  const readings = kept.map((place) => cellReading(source, place));
   return {
     size: areaSize(area),
-    places: kept.map(({ row, col }) => (row - area.firstRow) * width + (col - area.firstCol)),
-    values: kept.map((place) => {
-      const { rawValue, isBlank } = cellReading(source, place);
-      return isBlank ? "" : rawValue;
-    }),
+    places,
+    values: readings.map(({ rawValue, isBlank }) => (isBlank ? "" : rawValue)),
+    emptyText: new Set(places.filter((_place, index) => holdsEmptyText(readings[index]))),
   };
 }
 
@@ -153,6 +159,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
           values.push(rawValue);
         }
       } else if (!(rangeOptions.skipBlanks && isBlank)) {
+        if (holdsEmptyText({ rawValue, isBlank })) rangeOptions.emptyText?.push(values.length);
         values.push(rangeOptions.keepBlanks && isBlank ? "" : rawValue);
       }
     }
@@ -168,6 +175,13 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
   // Every cell, with a blank one as "" — the raw read gives a blank 0, which a
   // criteria or a pairing cannot tell from a stored 0.
   const getRangeValuesKeepingBlanks = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false, keepBlanks: true });
+
+  // The blank-keeping read, with where a formula's empty text stands: a criteria tells it from a blank.
+  const getCriteriaRangeCells = (range: string): CriteriaCells => {
+    const emptyText: number[] = [];
+    const values = collectRangeValues(range, { numericOnly: false, keepBlanks: true, emptyText });
+    return { values, emptyText: new Set(emptyText) };
+  };
 
   // The cells that are not blank, in reading order: an aggregate skips a blank cell anyway.
   const getFilledRangeValues = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false, skipBlanks: true });
@@ -281,6 +295,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, r
     getRangeValues,
     getRangeValuesRaw,
     getRangeValuesKeepingBlanks,
+    getCriteriaRangeCells,
     getFilledRangeValues,
     getSparseRangeValues,
     countFilledCells,

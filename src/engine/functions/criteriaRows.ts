@@ -3,21 +3,32 @@
  * of stored values only is read once per calculation and answers an equality criteria from its
  * index; any other range is read as before and every row is tested.
  */
-import { blankAwareRangeReader, type CriteriaMatch, type FunctionContext } from "../registry";
+import { blankAwareRangeReader, type CriteriaMatch, type FunctionContext, type ValueOnlyRange } from "../registry";
 import type { CriteriaIndex } from "../criteriaIndex";
 import type { CellValue } from "../types";
 import { denseCells, type SparseCells } from "../sparseCells";
 
-/** A criteria range's cells with blanks kept, and their index when the range holds stored values only. */
+/** A criteria range's cells with blanks kept, their index when the range holds stored values only, and
+ *  the rows whose "" is a formula's empty text rather than a blank cell. */
 export interface CriteriaRange {
   values: readonly CellValue[];
   index?: () => CriteriaIndex;
+  isEmptyText?: (row: number) => boolean;
+}
+
+/** A range of stored values and answered formulas, with its index: it holds no blank cell, so each "" is a formula's. */
+const storedRange = ({ values, criteria }: ValueOnlyRange): CriteriaRange => ({ values, index: criteria, isEmptyText: (row) => values[row] === "" });
+
+/** The cells of `range` read whole, a blank one as "", without the index of a range of stored values. */
+function wholeCells(context: FunctionContext, range: string): CriteriaRange {
+  const cells = context.getCriteriaRangeCells?.(range);
+  return cells ? { values: cells.values, isEmptyText: (row) => cells.emptyText.has(row) } : { values: blankAwareRangeReader(context)(range) };
 }
 
 /** The cells of `range` as the blank-keeping reader gives them. */
 export function readCriteriaRange(context: FunctionContext, range: string): CriteriaRange {
   const stored = context.valueOnlyRange?.(range);
-  return stored ? { values: stored.values, index: stored.criteria } : { values: blankAwareRangeReader(context)(range) };
+  return stored ? storedRange(stored) : wholeCells(context, range);
 }
 
 /** A criteria range as `readCriteriaRange` reads it, or, when it reaches past the sheet, its cells
@@ -28,13 +39,22 @@ export type CriteriaRead = { dense: CriteriaRange } | { sparse: SparseCells };
  *  inside the sheet, so its index is looked for first, as `readCriteriaRange` does. */
 export function readCriteriaCells(context: FunctionContext, range: string): CriteriaRead {
   const stored = context.valueOnlyRange?.(range);
-  if (stored) return { dense: { values: stored.values, index: stored.criteria } };
+  if (stored) return { dense: storedRange(stored) };
   const sparse = context.getSparseRangeValues?.(range);
-  return sparse ? { sparse } : { dense: { values: blankAwareRangeReader(context)(range) } };
+  return sparse ? { sparse } : { dense: wholeCells(context, range) };
 }
 
 /** A read as sparse cells, a range read whole keeping every cell. */
-export const sparseOf = (read: CriteriaRead): SparseCells => ("sparse" in read ? read.sparse : denseCells(read.dense.values));
+export function sparseOf(read: CriteriaRead): SparseCells {
+  if ("sparse" in read) return read.sparse;
+  const { values, isEmptyText } = read.dense;
+  const emptyText = isEmptyText ? values.flatMap((_value, row) => (isEmptyText(row) ? [row] : [])) : [];
+  return { ...denseCells(values), emptyText: new Set(emptyText) };
+}
+
+/** Whether the criteria matches the cell in `row` of `range`, a formula's empty text by `matchesEmptyText`. */
+export const matchesRow = (range: CriteriaRange, criteria: CriteriaMatch, row: number): boolean =>
+  range.isEmptyText?.(row) === true ? criteria.matchesEmptyText : criteria.matches(range.values[row] ?? "");
 
 /** The rows the index names for the criteria, ascending; undefined when every row must be tested. */
 export const candidateRows = (range: CriteriaRange, { equality }: CriteriaMatch): readonly number[] | undefined =>
@@ -45,5 +65,5 @@ const everyRow = (size: number): number[] => Array.from({ length: size }, (_, ro
 /** The rows of `range` whose cell the criteria matches, ascending. */
 export function rowsMatching(range: CriteriaRange, criteria: CriteriaMatch): number[] {
   const rows = candidateRows(range, criteria) ?? everyRow(range.values.length);
-  return rows.filter((row) => criteria.matches(range.values[row] ?? ""));
+  return rows.filter((row) => matchesRow(range, criteria, row));
 }
