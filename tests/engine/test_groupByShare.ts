@@ -124,7 +124,11 @@ describe("the rule — which values are the whole", () => {
   const values = [[1], [2], [4], [8]];
 
   it("in GROUPBY, all included rows for every group, subtotal and total", () => {
-    const table = groupByTable(keys, values, [true, true, true, false], partOfWhole, { headers: null, totalDepth: 1, sortOrder: [1] });
+    const table = groupByTable(keys, values, [true, true, true, false], partOfWhole, {
+      headers: null,
+      totalDepth: 1,
+      sortPlan: { keyOrders: [1], valueColumn: null, valueOrder: 1 },
+    });
     assert.deepEqual(table, [
       ["a", "5/7"],
       ["b", "2/7"],

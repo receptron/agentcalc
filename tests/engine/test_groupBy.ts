@@ -32,29 +32,45 @@ describe("GROUPBY", () => {
     ]);
   });
 
-  it("finds headers when the first value is text and the second a number, and shows them", () => {
-    assert.deepEqual(answer("=GROUPBY(A1:A6,C1:C6,SUM)")[0], ["Region", "Sales"]);
+  it("left out, reads a header row when a value column's first cell is text and its second is not, and hides it", () => {
+    assert.deepEqual(answer("=GROUPBY(A1:A6,C1:C6,SUM)")[0], ["East", 15]);
+    assert.deepEqual(answer("=GROUPBY(A1:A6,C1:C6,SUM,3)")[0], ["Region", "Sales"]);
     assert.deepEqual(answer("=GROUPBY(A1:A6,C1:C6,SUM,1)")[0], ["East", 15]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,2)")[0], ["Row Field 1", "Value 1"]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,5)"), [["#VALUE!"]]);
   });
 
-  it("takes a LAMBDA of one parameter, given each group's values, and refuses names and LAMBDAs it cannot call", () => {
+  it("takes a LAMBDA of one parameter, given each group's values; a name of no function is #NAME?, a LAMBDA it cannot call #VALUE!", () => {
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,LAMBDA(v,MAX(v)-MIN(v)))"), [
       ["East", 5],
       ["North", 0],
       ["West", 19],
       ["Total", 19],
     ]);
-    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,NOPE)"), [["#VALUE!"]]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,NOPE)"), [["#NAME?"]]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(NOPE))"), [["#NAME?"]]);
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,(NOPE))"), [["#NAME?"]]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(SUM))").at(-1), ["Total", 43]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,A2)"), [["#VALUE!"]], "a cell holding no error");
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(VLOOKUP))"), [["#VALUE!"]], "a function it cannot call");
+    assert.deepEqual(
+      answer("=GROUPBY(A2:A3,B2:B3,A1)", [
+        ["=NA()", ""],
+        ["a", 1],
+        ["b", 2],
+      ]),
+      [["#N/A"]],
+      "a cell holding an error",
+    );
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,LAMBDA(x,y,z,x))"), [["#VALUE!"]]);
   });
 
-  it("totals as asked: none, a grand total, subtotals for two key columns, at the top when negative", () => {
+  it("totals as asked: none, a grand total (also by default, whatever the key columns), subtotals, at the top when negative", () => {
     assert.equal(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,0)").length, 3);
     assert.equal(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,2)").length, 4, "one key column has no subtotals");
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,-1)")[0], ["Total", 43]);
-    assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM)"), [
+    assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM)").at(-1), ["Total", "", 43]);
+    assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM,0,2)"), [
       ["East", "Ann", 10],
       ["east", "Cy", 5],
       ["East", "", 15],
@@ -94,14 +110,15 @@ describe("GROUPBY", () => {
     assert.equal(grandTotalLabel(2), "Grand Total");
   });
 
-  it("gives a subtotal for each prefix of the keys up to total_depth − 1, three key columns giving two levels by default", () => {
+  it("gives a subtotal for each prefix of the keys up to total_depth − 1", () => {
     const rows: CellValue[][] = [
       ["a", "x", "p", 1],
       ["a", "x", "q", 2],
       ["a", "y", "p", 4],
       ["b", "x", "p", 8],
     ];
-    assert.deepEqual(answer("=GROUPBY(A1:C4,D1:D4,SUM,0)", rows), [
+    assert.deepEqual(answer("=GROUPBY(A1:C4,D1:D4,SUM,0)", rows).length, 4 + 1, "the default is a grand total alone");
+    assert.deepEqual(answer("=GROUPBY(A1:C4,D1:D4,SUM,0,3)", rows), [
       ["a", "x", "p", 1],
       ["a", "x", "q", 2],
       ["a", "x", "", 3],

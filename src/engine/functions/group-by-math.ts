@@ -8,6 +8,7 @@
 
 import type { CellArray, CellValue } from "../types";
 import { cellIdentity, compareForSort } from "./array-functions-math";
+import { groupOrder, type GroupSortPlan, type OrderedGroup } from "./groupOrder";
 
 export type Aggregate = (values: CellArray, whole: CellArray) => CellValue;
 
@@ -17,6 +18,14 @@ const GRAND_TOTAL = "Grand Total";
 /** The label of GROUPBY's grand total row: Excel says `Grand Total` once subtotal rows are laid out
  *  beside it, and `Total` when it is the only total. */
 export const grandTotalLabel = (subtotalLevels: number): string => (subtotalLevels > 0 ? GRAND_TOTAL : TOTAL);
+
+/** Whether the first row of `values` reads as a header row, as Excel decides when field_headers is
+ *  left out: some column's first cell is text and its second is not (a number, a logical or blank).
+ *  A second cell of `=""` counts as blank: a table's cells hold "" for both, and blank is the usual one. */
+export const hasHeaderRow = (values: CellArray): boolean =>
+  values.length >= 2 && (values[0] ?? []).some((cell, col) => typeof cell === "string" && cell !== "" && !isText(values[1]?.[col] ?? ""));
+
+const isText = (cell: CellValue): boolean => typeof cell === "string" && cell !== "";
 
 /** A group: its key cells and the rows of the data it holds. */
 export interface Group {
@@ -67,7 +76,7 @@ export interface GroupByOptions {
   /** 0 none; 1 a grand total; n also subtotals for the first 1 … n − 1 keys (as many as the key
    *  columns allow); negative at the top. */
   totalDepth: number;
-  sortOrder: number[];
+  sortPlan: GroupSortPlan;
 }
 
 /** One group's row of the answer, with the data rows it aggregates. */
@@ -84,10 +93,7 @@ export function groupByTable(keys: CellArray, values: CellArray, included: reado
     row: aggregatedRow(group.key, values, group.rows, allRows, aggregate),
     dataRows: group.rows,
   }));
-  const sorted = sortedRows(
-    leaves.map((leaf, index) => [...leaf.row, index]),
-    options.sortOrder,
-  ).map((row) => leaves[Number(row.at(-1))] ?? { row: [], dataRows: [] });
+  const sorted = orderedLeaves(leaves, options.sortPlan, { keyWidth, values, allRows, aggregate });
   const atTop = options.totalDepth < 0;
   const depth = Math.abs(options.totalDepth);
   const subtotalLevels = Math.min(depth, keyWidth) - 1;
@@ -96,6 +102,44 @@ export function groupByTable(keys: CellArray, values: CellArray, included: reado
   const groupRows = withSubtotals(sorted, 1, layout);
   const body = atTop ? [...grandTotal, ...groupRows] : [...groupRows, ...grandTotal];
   return options.headers ? [options.headers, ...body] : body;
+}
+
+interface LeafContext {
+  keyWidth: number;
+  values: CellArray;
+  allRows: number[];
+  aggregate: Aggregate;
+}
+
+/** The leaves in the plan's order. Ordering by a value column needs each leaf's aggregate of it and
+ *  the aggregate of each of its key prefixes. */
+function orderedLeaves(leaves: Leaf[], plan: GroupSortPlan, context: LeafContext): Leaf[] {
+  const column = plan.valueColumn;
+  const prefixLengths = Array.from({ length: Math.max(context.keyWidth - 1, 0) }, (_, index) => index + 1);
+  const prefixTotals = column === null ? [] : prefixLengths.map((length) => prefixAggregates(leaves, length, column, context));
+  const toOrder = leaves.map((leaf): OrderedGroup => {
+    const key = leaf.row.slice(0, context.keyWidth);
+    if (column === null) return { key };
+    const prefixValues = prefixLengths.map((length) => prefixTotals[length - 1]?.get(prefixIdentity(key, length)) ?? "");
+    return { key, value: leaf.row[context.keyWidth + column] ?? "", prefixValues };
+  });
+  return groupOrder(toOrder, plan).map((index) => leaves[index] ?? { row: [], dataRows: [] });
+}
+
+const prefixIdentity = (key: CellValue[], length: number): string => JSON.stringify(key.slice(0, length).map(cellIdentity));
+
+/** For each distinct first `length` keys, the aggregate of value column `column` over its leaves' rows. */
+function prefixAggregates(leaves: Leaf[], length: number, column: number, context: LeafContext): Map<string, CellValue> {
+  const rowsOf = new Map<string, number[]>();
+  leaves.forEach((leaf) => {
+    const identity = prefixIdentity(leaf.row, length);
+    const rows = rowsOf.get(identity) ?? [];
+    rows.push(...leaf.dataRows);
+    rowsOf.set(identity, rows);
+  });
+  const aggregateOf = (rows: number[]): CellValue =>
+    context.aggregate(columnAt(context.values, column, rows), columnAt(context.values, column, context.allRows));
+  return new Map(Array.from(rowsOf, ([identity, rows]) => [identity, aggregateOf(rows)]));
 }
 
 /** The first cells of a key, then blanks to the key's width. */

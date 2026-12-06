@@ -5,19 +5,32 @@
  * live in group-by-math.ts.
  */
 
+import { bareName } from "../nameBinding";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { groupByTable, pivotTable } from "./group-by-math";
+import { groupByTable, hasHeaderRow, pivotTable, type Aggregate } from "./group-by-math";
+import { groupSortPlan, type GroupSortPlan } from "./groupOrder";
 import { groupAggregatorFor } from "./let-lambda";
 import { optionalNumberArg, tableArg } from "./table-args";
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
+/** The function argument as an aggregate, or the error Excel answers for it: a bare name of no function
+ *  answers what it holds when that is an error (`NOPE`, naming nothing, is #NAME?), else #VALUE!. */
+function aggregateArg(args: string[], context: FunctionContext, index: number): Aggregate | SpreadsheetError {
+  const arg = requiredArg(context, args, index);
+  const aggregate = groupAggregatorFor(arg, context);
+  const name = bareName(arg);
+  if (!isSpreadsheetErrorValue(aggregate) || name === null || functionRegistry.hasFunction(name)) return aggregate;
+  const held = tableArg(args, context, index)[0]?.[0];
+  return isSpreadsheetErrorValue(held) ? held : aggregate;
+}
+
 /** field_headers: 0 none, 1 there and hidden, 2 not there and made up, 3 there and shown; left out,
- *  there when the first value is text and the second a number. */
+ *  1 when the values have a header row (group-by-math's hasHeaderRow), else 0. */
 function headerMode(args: string[], context: FunctionContext, index: number, values: CellArray): number | SpreadsheetError {
-  if (isLeftOut(args, index)) return typeof values[0]?.[0] === "string" && typeof values[1]?.[0] === "number" ? 3 : 0;
+  if (isLeftOut(args, index)) return hasHeaderRow(values) ? 1 : 0;
   const mode = optionalNumberArg(args, context, index, 0);
   if (typeof mode !== "number") return mode;
   return [0, 1, 2, 3].includes(mode) ? mode : VALUE_ERROR;
@@ -32,6 +45,23 @@ function sortOrderArg(args: string[], context: FunctionContext, index: number, w
   if (error) return error;
   const orders = cells.map((cell) => (typeof cell === "number" ? Math.trunc(cell) : 0));
   return orders.every((order) => order !== 0 && Math.abs(order) <= width) ? orders : VALUE_ERROR;
+}
+
+/** GROUPBY's sort_order as a plan (groupOrder.ts); left out, the keys ascending. */
+function groupSortArg(args: string[], context: FunctionContext, keyWidth: number, valueWidth: number): GroupSortPlan | SpreadsheetError {
+  if (isLeftOut(args, 5)) return groupSortPlan([], keyWidth, valueWidth) ?? VALUE_ERROR;
+  const cells = tableArg(args, context, 5).flat();
+  const error = cells.find(isSpreadsheetErrorValue);
+  if (error) return error;
+  const orders = cells.map((cell) => (typeof cell === "number" ? Math.trunc(cell) : 0));
+  return groupSortPlan(orders, keyWidth, valueWidth) ?? VALUE_ERROR;
+}
+
+/** field_relationship: 0 (a hierarchy) is the only one read; 1 (a flat table) is #VALUE!. */
+function relationshipArg(args: string[], context: FunctionContext): SpreadsheetError | null {
+  const relationship = optionalNumberArg(args, context, 7, 0);
+  if (typeof relationship !== "number") return relationship;
+  return relationship === 0 ? null : VALUE_ERROR;
 }
 
 /** Which data rows a filter_array keeps: TRUE, or a number other than 0, for each; all when it is left
@@ -65,24 +95,24 @@ const groupByHandler: FunctionHandler = (args, context) => {
   const keysTable = tableArg(args, context, 0);
   const valuesTable = tableOfHeight(args, context, 1, keysTable.length);
   if (isSpreadsheetErrorValue(valuesTable)) return valuesTable;
-  const aggregate = groupAggregatorFor(requiredArg(context, args, 2), context);
+  const aggregate = aggregateArg(args, context, 2);
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const mode = headerMode(args, context, 3, valuesTable);
-  if (isSpreadsheetErrorValue(mode)) return VALUE_ERROR;
-  if (!isLeftOut(args, 7)) return VALUE_ERROR;
+  if (isSpreadsheetErrorValue(mode)) return mode;
   const keys = split(keysTable, mode === 1 || mode === 3);
   const values = split(valuesTable, mode === 1 || mode === 3);
   const keyWidth = keys.data[0]?.length ?? 0;
-  const width = keyWidth + (values.data[0]?.length ?? 0);
-  const totalDepth = optionalNumberArg(args, context, 4, Math.max(keyWidth, 1));
-  const sortOrder = sortOrderArg(args, context, 5, width, keyWidth);
+  const valueWidth = values.data[0]?.length ?? 0;
+  const totalDepth = optionalNumberArg(args, context, 4, 1);
+  const sortPlan = groupSortArg(args, context, keyWidth, valueWidth);
   const included = includedRows(args, context, 6, keys.data.length, mode === 1 || mode === 3);
-  if (typeof totalDepth !== "number" || isSpreadsheetErrorValue(sortOrder) || isSpreadsheetErrorValue(included)) {
-    return [totalDepth, sortOrder, included].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
+  const relationship = relationshipArg(args, context);
+  if (typeof totalDepth !== "number" || isSpreadsheetErrorValue(sortPlan) || isSpreadsheetErrorValue(included) || relationship) {
+    return [totalDepth, sortPlan, included, relationship].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
   }
   const headers =
-    mode === 3 ? [...keys.header, ...values.header] : mode === 2 ? [...generated("Row Field", keyWidth), ...generated("Value", width - keyWidth)] : null;
-  return groupByTable(keys.data, values.data, included, aggregate, { headers, totalDepth: Math.trunc(totalDepth), sortOrder });
+    mode === 3 ? [...keys.header, ...values.header] : mode === 2 ? [...generated("Row Field", keyWidth), ...generated("Value", valueWidth)] : null;
+  return groupByTable(keys.data, values.data, included, aggregate, { headers, totalDepth: Math.trunc(totalDepth), sortPlan });
 };
 
 // PIVOTBY(row_fields, col_fields, values, function, [field_headers], [row_total_depth], [row_sort_order],
@@ -93,7 +123,7 @@ const pivotByHandler: FunctionHandler = (args, context) => {
   const columnKeysTable = tableOfHeight(args, context, 1, height);
   const valuesTable = tableOfHeight(args, context, 2, height);
   if (isSpreadsheetErrorValue(columnKeysTable) || isSpreadsheetErrorValue(valuesTable)) return VALUE_ERROR;
-  const aggregate = groupAggregatorFor(requiredArg(context, args, 3), context);
+  const aggregate = aggregateArg(args, context, 3);
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const mode = headerMode(args, context, 4, valuesTable);
   if (isSpreadsheetErrorValue(mode) || (valuesTable[0]?.length ?? 0) !== 1 || !isLeftOut(args, 10)) return VALUE_ERROR;
@@ -135,7 +165,7 @@ const GROUP_FUNCTIONS = [
     minArgs: 3,
     maxArgs: 8,
     description:
-      "Groups rows by row_fields and aggregates values for each group with a function (SUM, AVERAGE, … or a LAMBDA), sorted, with a Total row (subtotals for two key columns or more); spills",
+      "Groups rows by row_fields and aggregates values for each group with a function (SUM, AVERAGE, … or a LAMBDA), sorted, with a Total row (and subtotals for a total_depth past 1); spills",
     examples: ["GROUPBY(A2:A100, C2:C100, SUM)", "GROUPBY(A1:B100, C1:C100, AVERAGE, 3, 2, -3)"],
   },
   {
