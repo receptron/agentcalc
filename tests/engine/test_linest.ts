@@ -160,7 +160,7 @@ describe("the argument rules", () => {
     assert.deepEqual(spilledBeside([ys, xs], ([y, x]) => `=LINEST(${y},${x},FALSE)`)[0]?.[1], 0);
   });
 
-  it("answers #REF! for x of another shape, #VALUE! for a blank or text, and an error cell's error", () => {
+  it("answers #REF! for x of another shape, then #VALUE! for a blank, text or an error cell", () => {
     assert.deepEqual(
       spilledBeside([ys, column([1, 2, 3])], ([y, x]) => `=LINEST(${y},${x})`),
       [["#REF!"]],
@@ -175,7 +175,7 @@ describe("the argument rules", () => {
     );
     assert.deepEqual(
       spilledBeside([ys, column([1, "=1/0", 3, 4])], ([y, x]) => `=LINEST(${y},${x})`),
-      [["#DIV/0!"]],
+      [["#VALUE!"]],
     );
   });
 
@@ -227,14 +227,14 @@ describe("the argument rules", () => {
     );
   });
 
-  it("TREND passes an error cell in new_x through, and reads one new x as it always has", () => {
+  it("TREND reads an error cell in new_x as #VALUE!, and reads one new x as it always has", () => {
     assert.deepEqual(
       spilledBeside([ys, xs, column([6, "=1/0"])], ([y, x, newX]) => `=TREND(${y},${x},${newX})`),
-      [["#DIV/0!"]],
+      [["#VALUE!"]],
     );
-    // At one new x, the new x is read first: its #VALUE! comes before known_y's error.
+    // At one new x, the new x is read first: its #VALUE! comes before known_x's #REF!.
     assert.deepEqual(
-      spilledBeside([column([3, "=1/0", 9, 11]), xs], ([y, x]) => `=TREND(${y},${x},"x")`),
+      spilledBeside([ys, column([1, 2, 3])], ([y, x]) => `=TREND(${y},${x},"x")`),
       [["#VALUE!"]],
     );
   });

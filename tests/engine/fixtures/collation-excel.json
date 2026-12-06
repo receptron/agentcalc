@@ -1,5 +1,5 @@
 {
-  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every case of collation.golden.json and collation_functions.golden.json",
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365, ja-JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every case of collation.golden.json, collation_functions.golden.json and collation_prolonged_mark.golden.json",
   "cases": [
     {
       "id": "col_latin_a_b",
@@ -216,7 +216,7 @@
       "file": "collation.golden.json",
       "formula": "=IF(\"あ\"<\"α\",\"LT\",IF(\"あ\"=\"α\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "GT"
+      "expect": "LT"
     },
     {
       "id": "col_kana_vs_kanji",
@@ -230,14 +230,14 @@
       "file": "collation.golden.json",
       "formula": "=IF(\"亜\"<\"一\",\"LT\",IF(\"亜\"=\"一\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "GT"
+      "expect": "LT"
     },
     {
       "id": "col_kanji_chinese_order",
       "file": "collation.golden.json",
       "formula": "=IF(\"阿\"<\"愛\",\"LT\",IF(\"阿\"=\"愛\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "GT"
+      "expect": "LT"
     },
     {
       "id": "col_kanji_vs_latin",
@@ -419,14 +419,14 @@
       "file": "collation.golden.json",
       "formula": "=IF(\"かー\"<\"かあ\",\"LT\",IF(\"かー\"=\"かあ\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "LT"
+      "expect": "EQ"
     },
     {
       "id": "col_r3_choon_kata",
       "file": "collation.golden.json",
       "formula": "=IF(\"カー\"<\"カア\",\"LT\",IF(\"カー\"=\"カア\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "LT"
+      "expect": "EQ"
     },
     {
       "id": "col_r3_choon_after_n",
@@ -454,21 +454,21 @@
       "file": "collation.golden.json",
       "formula": "=IF(\"かゝ\"<\"かか\",\"LT\",IF(\"かゝ\"=\"かか\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "LT"
+      "expect": "EQ"
     },
     {
       "id": "col_r3_iter_voiced_base",
       "file": "collation.golden.json",
       "formula": "=IF(\"がゝ\"<\"がか\",\"LT\",IF(\"がゝ\"=\"がか\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "LT"
+      "expect": "GT"
     },
     {
       "id": "col_r3_iter_voiced_mark",
       "file": "collation.golden.json",
       "formula": "=IF(\"かゞ\"<\"かが\",\"LT\",IF(\"かゞ\"=\"かが\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "LT"
+      "expect": "EQ"
     },
     {
       "id": "col_r3_iter_kata_after_hira",
@@ -482,7 +482,7 @@
       "file": "collation.golden.json",
       "formula": "=IF(\"カヽ\"<\"カカ\",\"LT\",IF(\"カヽ\"=\"カカ\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "LT"
+      "expect": "EQ"
     },
     {
       "id": "col_r4_thai_prefix_vowel",
@@ -587,21 +587,21 @@
       "file": "collation.golden.json",
       "formula": "=IF(\"家\"<\"가\",\"LT\",IF(\"家\"=\"가\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "GT"
+      "expect": "LT"
     },
     {
       "id": "col_r7_ko_hanja_z",
       "file": "collation.golden.json",
       "formula": "=IF(\"家z\"<\"가a\",\"LT\",IF(\"家z\"=\"가a\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "GT"
+      "expect": "LT"
     },
     {
       "id": "col_r7_ko_hanja_gag",
       "file": "collation.golden.json",
       "formula": "=IF(\"刻z\"<\"각a\",\"LT\",IF(\"刻z\"=\"각a\",\"EQ\",\"GT\"))",
       "setup": {},
-      "expect": "GT"
+      "expect": "LT"
     },
     {
       "id": "col_d9_tail_control",
@@ -881,7 +881,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=ROWS(UNIQUE({\"かー\";\"かあ\"}))",
       "setup": {},
-      "expect": 2.0
+      "expect": 1.0
     },
     {
       "id": "colfn_unique_thai_prefix",
@@ -937,7 +937,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(MATCH(\"かー\",{\"かあ\";\"zz\"},0),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 1.0
     },
     {
       "id": "colfn_match0_thai_prefix",
@@ -993,7 +993,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(MATCH(\"かー\",{\"かあ\"},1),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 1.0
     },
     {
       "id": "colfn_match1_thai_prefix",
@@ -1049,7 +1049,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(VLOOKUP(\"かー\",{\"かあ\",2;\"zz\",1},2,FALSE),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_vlookup_f_thai_prefix",
@@ -1105,7 +1105,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(VLOOKUP(\"かー\",{\"かあ\",2},2,TRUE),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_vlookup_t_thai_prefix",
@@ -1161,7 +1161,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(HLOOKUP(\"かー\",{\"かあ\",\"zz\";2,1},2,FALSE),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_hlookup_f_thai_prefix",
@@ -1217,7 +1217,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(XLOOKUP(\"かー\",{\"かあ\";\"zz\"},{2;1}),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_xlookup_thai_prefix",
@@ -1273,7 +1273,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(XMATCH(\"かー\",{\"かあ\";\"zz\"}),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 1.0
     },
     {
       "id": "colfn_xmatch_thai_prefix",
@@ -1350,7 +1350,7 @@
         "B1": "かあ",
         "B2": "zz"
       },
-      "expect": 0.0
+      "expect": 1.0
     },
     {
       "id": "colfn_countif_thai_prefix",
@@ -1444,7 +1444,7 @@
         "C1": 2.0,
         "C2": 1.0
       },
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_sumif_thai_prefix",
@@ -1505,7 +1505,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=SWITCH(\"かー\",\"かあ\",2,\"zz\",1,0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_switch_thai_prefix",
@@ -1561,7 +1561,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(ROWS(FILTER({\"かあ\"},{\"かあ\"}=\"かー\")),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 1.0
     },
     {
       "id": "colfn_filter_thai_prefix",
@@ -1617,7 +1617,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=ROWS(GROUPBY({\"かー\";\"かあ\"},{1;2},SUM,0,0))",
       "setup": {},
-      "expect": 2.0
+      "expect": 1.0
     },
     {
       "id": "colfn_groupby_thai_prefix",
@@ -1715,7 +1715,7 @@
         "E1": "h",
         "E2": "かー"
       },
-      "expect": 0.0
+      "expect": 1.0
     },
     {
       "id": "colfn_dcounta_thai_prefix",
@@ -1839,7 +1839,7 @@
         "E1": "h",
         "E2": "かか"
       },
-      "expect": 0.0
+      "expect": 1.0
     },
     {
       "id": "colfn_x_unique_yo_fwd_row2",
@@ -1853,7 +1853,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=ROWS(UNIQUE({\"かゝ\";\"かか\"}))",
       "setup": {},
-      "expect": 2.0
+      "expect": 1.0
     },
     {
       "id": "colfn_x_match0_vu_fwd_row1",
@@ -2026,7 +2026,7 @@
         "B1": "かゝ",
         "B2": "zz"
       },
-      "expect": 0.0
+      "expect": 1.0
     },
     {
       "id": "colfn_x_match0_ae_rev_row2",
@@ -2081,7 +2081,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(MATCH(\"かか\",{\"zz\";\"かゝ\"},0),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_x_dcounta_hw_a_rev_row1",
@@ -2145,7 +2145,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=IFERROR(XLOOKUP(\"かか\",{\"zz\";\"かゝ\"},{1;2}),0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_x_xlookup_ij_fwd_row2",
@@ -2219,7 +2219,7 @@
       "file": "collation_functions.golden.json",
       "formula": "=SWITCH(\"かゝ\",\"かか\",2,\"zz\",1,0)",
       "setup": {},
-      "expect": 0.0
+      "expect": 2.0
     },
     {
       "id": "colfn_x_unique_roman_rev_row2",
@@ -2761,6 +2761,454 @@
       "formula": "=IFERROR(XMATCH(\"ｶﾞ*\",{\"zz\";\"ｶﾞb\"},2),0)",
       "setup": {},
       "expect": 2.0
+    },
+    {
+      "id": "col_prolonged_mark_01",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞｰﾀ\"<\"データ\",\"LT\",IF(\"ﾃﾞｰﾀ\"=\"データ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_02",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞｰﾀ\"<\"ﾃーﾀ\",\"LT\",IF(\"ﾃﾞｰﾀ\"=\"ﾃーﾀ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_03",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞｰﾀ\"<\"テータ\",\"LT\",IF(\"ﾃﾞｰﾀ\"=\"テータ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_04",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞｰﾀ\"<\"テー\",\"LT\",IF(\"ﾃﾞｰﾀ\"=\"テー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_05",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞｰﾀ\"<\"デー\",\"LT\",IF(\"ﾃﾞｰﾀ\"=\"デー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_06",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"デｰタ\"<\"データ\",\"LT\",IF(\"デｰタ\"=\"データ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_07",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"デｰタ\"<\"ﾃーﾀ\",\"LT\",IF(\"デｰタ\"=\"ﾃーﾀ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_08",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"デｰタ\"<\"テータ\",\"LT\",IF(\"デｰタ\"=\"テータ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_09",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"デｰタ\"<\"テー\",\"LT\",IF(\"デｰタ\"=\"テー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_10",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"デｰタ\"<\"デー\",\"LT\",IF(\"デｰタ\"=\"デー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_11",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞーﾀ\"<\"データ\",\"LT\",IF(\"ﾃﾞーﾀ\"=\"データ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_12",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞーﾀ\"<\"ﾃーﾀ\",\"LT\",IF(\"ﾃﾞーﾀ\"=\"ﾃーﾀ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_13",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞーﾀ\"<\"テータ\",\"LT\",IF(\"ﾃﾞーﾀ\"=\"テータ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_14",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞーﾀ\"<\"テー\",\"LT\",IF(\"ﾃﾞーﾀ\"=\"テー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_15",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞーﾀ\"<\"デー\",\"LT\",IF(\"ﾃﾞーﾀ\"=\"デー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_16",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"データ\"<\"ﾃﾞｰﾀa\",\"LT\",IF(\"データ\"=\"ﾃﾞｰﾀa\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_17",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃｰﾀ\"<\"ﾃーﾀ\",\"LT\",IF(\"ﾃｰﾀ\"=\"ﾃーﾀ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_18",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃｰﾀ\"<\"テータ\",\"LT\",IF(\"ﾃｰﾀ\"=\"テータ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_19",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃｰﾀ\"<\"テー\",\"LT\",IF(\"ﾃｰﾀ\"=\"テー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_20",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃｰﾀ\"<\"デー\",\"LT\",IF(\"ﾃｰﾀ\"=\"デー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_21",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"テｰタ\"<\"ﾃーﾀ\",\"LT\",IF(\"テｰタ\"=\"ﾃーﾀ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_22",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"テｰタ\"<\"テータ\",\"LT\",IF(\"テｰタ\"=\"テータ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_23",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"テｰタ\"<\"テー\",\"LT\",IF(\"テｰタ\"=\"テー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_24",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"テｰタ\"<\"デー\",\"LT\",IF(\"テｰタ\"=\"デー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_25",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃーﾀ\"<\"ﾃﾞｰﾀa\",\"LT\",IF(\"ﾃーﾀ\"=\"ﾃﾞｰﾀa\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_26",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"テータ\"<\"ﾃﾞｰﾀa\",\"LT\",IF(\"テータ\"=\"ﾃﾞｰﾀa\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_27",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶｰ\"<\"ｶー\",\"LT\",IF(\"ｶｰ\"=\"ｶー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_28",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶｰ\"<\"カー\",\"LT\",IF(\"ｶｰ\"=\"カー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_29",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶｰ\"<\"かー\",\"LT\",IF(\"ｶｰ\"=\"かー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_30",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"カｰ\"<\"ｶー\",\"LT\",IF(\"カｰ\"=\"ｶー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_31",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"カｰ\"<\"カー\",\"LT\",IF(\"カｰ\"=\"カー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_32",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"カｰ\"<\"かー\",\"LT\",IF(\"カｰ\"=\"かー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_33",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶー\"<\"ｶﾞｰ\",\"LT\",IF(\"ｶー\"=\"ｶﾞｰ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_34",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶー\"<\"ガｰ\",\"LT\",IF(\"ｶー\"=\"ガｰ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_35",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶー\"<\"ｶﾞー\",\"LT\",IF(\"ｶー\"=\"ｶﾞー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_36",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶー\"<\"ｶｰｶ\",\"LT\",IF(\"ｶー\"=\"ｶｰｶ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_37",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶー\"<\"かｰ\",\"LT\",IF(\"ｶー\"=\"かｰ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_38",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"カー\"<\"ｶﾞｰ\",\"LT\",IF(\"カー\"=\"ｶﾞｰ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_39",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"カー\"<\"ガｰ\",\"LT\",IF(\"カー\"=\"ガｰ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_40",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"カー\"<\"ｶﾞー\",\"LT\",IF(\"カー\"=\"ｶﾞー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_41",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"カー\"<\"ｶｰｶ\",\"LT\",IF(\"カー\"=\"ｶｰｶ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_42",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"カー\"<\"かｰ\",\"LT\",IF(\"カー\"=\"かｰ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_43",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶﾞｰ\"<\"ガー\",\"LT\",IF(\"ｶﾞｰ\"=\"ガー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_44",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶﾞｰ\"<\"かー\",\"LT\",IF(\"ｶﾞｰ\"=\"かー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_45",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ガｰ\"<\"ガー\",\"LT\",IF(\"ガｰ\"=\"ガー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_46",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ガｰ\"<\"かー\",\"LT\",IF(\"ガｰ\"=\"かー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_47",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶﾞー\"<\"ガー\",\"LT\",IF(\"ｶﾞー\"=\"ガー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_48",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶﾞー\"<\"かー\",\"LT\",IF(\"ｶﾞー\"=\"かー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_49",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ガー\"<\"ｶｰｶ\",\"LT\",IF(\"ガー\"=\"ｶｰｶ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_50",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾊﾟｰ\"<\"パー\",\"LT\",IF(\"ﾊﾟｰ\"=\"パー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_51",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｱｰ\"<\"アー\",\"LT\",IF(\"ｱｰ\"=\"アー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_52",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃｰ\"<\"テー\",\"LT\",IF(\"ﾃｰ\"=\"テー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_53",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"テー\"<\"ﾃﾞｰ\",\"LT\",IF(\"テー\"=\"ﾃﾞｰ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_54",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"テー\"<\"ﾃﾞｰﾀa\",\"LT\",IF(\"テー\"=\"ﾃﾞｰﾀa\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_55",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞｰ\"<\"デー\",\"LT\",IF(\"ﾃﾞｰ\"=\"デー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_56",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"デー\"<\"ﾃﾞｰﾀa\",\"LT\",IF(\"デー\"=\"ﾃﾞｰﾀa\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_57",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶｰｶ\"<\"カーカ\",\"LT\",IF(\"ｶｰｶ\"=\"カーカ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_58",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｶｰｶ\"<\"かー\",\"LT\",IF(\"ｶｰｶ\"=\"かー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_59",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ﾃﾞｰﾀa\"<\"データa\",\"LT\",IF(\"ﾃﾞｰﾀa\"=\"データa\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "LT"
+    },
+    {
+      "id": "col_prolonged_mark_60",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"かー\"<\"かｰ\",\"LT\",IF(\"かー\"=\"かｰ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "GT"
+    },
+    {
+      "id": "col_prolonged_mark_61",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｰ\"<\"ー\",\"LT\",IF(\"ｰ\"=\"ー\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_prolonged_mark_62",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ｰﾀ\"<\"ーﾀ\",\"LT\",IF(\"ｰﾀ\"=\"ーﾀ\",\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_combining_voiced_mark",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"ガ\"<\"カ\"&UNICHAR(12441),\"LT\",IF(\"ガ\"=\"カ\"&UNICHAR(12441),\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
+    },
+    {
+      "id": "col_combining_semi_voiced_mark",
+      "file": "collation_prolonged_mark.golden.json",
+      "formula": "=IF(\"パ\"<\"ハ\"&UNICHAR(12442),\"LT\",IF(\"パ\"=\"ハ\"&UNICHAR(12442),\"EQ\",\"GT\"))",
+      "setup": {},
+      "expect": "EQ"
     }
   ]
 }

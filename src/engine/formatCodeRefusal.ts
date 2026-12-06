@@ -25,7 +25,7 @@ const GENERAL_WORD = /general/gi;
 const DATE_LETTER = /[abdeghmnrsy]|上午\/下午/i;
 const TEXT_SECTION_CODE = /[0-9#?ymdhs]/i;
 // General written in another language: ja-JP reads its `G` as the era and the rest as text, so it is
-// refused only where that date reading fails (beside a `[DBNum]`, which the date reader does not read).
+// refused only where that date reading fails (beside a digit placeholder: `G/표준0`).
 const FOREIGN_GENERAL = /^\s*G\/(?!標準)/;
 // A `:` right before a digit placeholder, outside a time code (`0:0`, `:0`).
 const COLON_BEFORE_DIGIT = /:[0#?]/;

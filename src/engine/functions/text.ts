@@ -2,7 +2,7 @@
  * Text Functions
  */
 
-import { criteriaRegexSource, numberArgument, functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
+import { numberArgument, functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
@@ -12,6 +12,8 @@ import { chosenSectionMixes } from "../mixedFormatCode";
 import { refusesFormatCode } from "../formatCodeRefusal";
 import { dayFirst, formulaNumberText, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "./text-characters-math";
+import { foldedIndexOf, searchFolded, searchFoldedText } from "../searchFold";
+import { patternSource } from "../textFold";
 import { dateSerialFromText } from "../dateText";
 import { dateTimeValueOf, readingNow } from "../timeText";
 import type { CellValue } from "../types";
@@ -223,13 +225,17 @@ const SEARCH_ESCAPE = /~([?*~])|~/g;
 /** `find` with each `~` that escapes nothing written as an escaped `~`, for the shared wildcard reading. */
 const searchEscapes = (find: string): string => find.replace(SEARCH_ESCAPE, (token, escaped: string | undefined) => (escaped === undefined ? "~~" : token));
 
-/** The first index at or after `start` where the wildcard pattern `find` matches, ignoring case, or -1.
+/** The first index at or after `start` where the wildcard pattern `find` matches, or -1. `within` and
+ *  the pattern's literal runs are folded (searchFold.ts: case, width, kana), so a full-width `？` stays
+ *  literal, and the match is answered where it stands in `within`.
  *  Positions count UTF-16 units and the pattern is not a Unicode one, so `?` matches one unit as Excel's
  *  does (`SEARCH("a?b","a😀b")` misses, `SEARCH("a??b","a😀b")` is 1). */
 function wildcardIndex(find: string, within: string, start: number): number {
-  const pattern = new RegExp(criteriaRegexSource(searchEscapes(find)), "gis");
-  pattern.lastIndex = start;
-  return pattern.exec(within)?.index ?? -1;
+  const pattern = new RegExp(patternSource(searchEscapes(find), searchFoldedText), "gis");
+  const { folded, origins } = searchFolded(within);
+  pattern.lastIndex = foldedIndexOf(origins, start);
+  const index = pattern.exec(folded)?.index;
+  return index === undefined ? -1 : (origins[index] ?? -1);
 }
 
 /** `locateSubstring` with the start and the answer counted in characters, as FIND and SEARCH count
@@ -261,11 +267,12 @@ const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
-  if (format === "") return "";
+  // An empty format is one empty section, so a negative number keeps only its sign (`TEXT(-1,"")` is "-").
+  if (format === "") return value < 0 ? "-" : "";
   if (chosenSectionMixes(value, format)) return VALUE_ERROR;
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
-  return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens) : VALUE_ERROR;
+  return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens, date.numerals) : VALUE_ERROR;
 };
 
 // Text goes through the format's text section, or comes back as it is when there is none.

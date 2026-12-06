@@ -49,17 +49,17 @@ export const optionalNumberArg = (args: string[], context: FunctionContext, inde
   isLeftOut(args, index) ? fallback : numberArg(args, context, index);
 
 /** Numbers that may be left out (`[fallback]` then): one value, or each cell of a range or array in order. */
-export function optionalNumbersArg(args: string[], context: FunctionContext, index: number, fallback: number): Read<number[]> {
-  if (isLeftOut(args, index)) return [fallback];
+export const optionalNumbersArg = (args: string[], context: FunctionContext, index: number, fallback: number): Read<number[]> =>
+  isLeftOut(args, index) ? [fallback] : numbersArg(args, context, index);
+
+/** Numbers: one value, or each cell of a range or array in reading order; the first that is no number is the answer. */
+export const numbersArg = (args: string[], context: FunctionContext, index: number): Read<number[]> => allRead(numberCellsArg(args, context, index).flat());
+
+/** Each cell read as a number, row by row: one value as a 1×1 table, or each cell of a range or array. */
+export function numberCellsArg(args: string[], context: FunctionContext, index: number): Read<number>[][] {
   const arg = requiredArg(context, args, index);
-  if (answersTable(arg) || isSoleRangeReference(arg))
-    return allRead(
-      tableArg(args, context, index)
-        .flat()
-        .map((value) => toScalarNumber(value, dayFirst(context))),
-    );
-  const one = numberArg(args, context, index);
-  return isSpreadsheetErrorValue(one) ? one : [one];
+  if (!answersTable(arg) && !isSoleRangeReference(arg)) return [[numberArg(args, context, index)]];
+  return tableArg(args, context, index).map((row) => row.map((value) => toScalarNumber(value, dayFirst(context))));
 }
 
 /** A count that may be left out (TAKE's and DROP's): undefined then. */

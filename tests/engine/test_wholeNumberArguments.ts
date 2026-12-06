@@ -1,7 +1,7 @@
 // A whole-number argument is read as Excel reads it: most are snapped to a whole number they lie
 // within 2^-22 of, then truncated (INDEX's row and column, SEQUENCE's and RANDARRAY's size, DATE's
 // and TIME's parts, WEEKDAY's and WEEKNUM's return type, a database field number, ADDRESS's row
-// and column, TEXTBEFORE's and TEXTAFTER's instance, FIXED's and DOLLAR's decimals, LEFT's,
+// and column, TEXTBEFORE's and TEXTAFTER's instance (taken down, so -1.5 is -2), FIXED's and DOLLAR's decimals, LEFT's,
 // RIGHT's, LEFTB's and RIGHTB's count, FACT's n, VLOOKUP's and HLOOKUP's index); MID only
 // truncates; the .INTL
 // weekend number is only truncated; SMALL's and LARGE's k follow kthAscendingPlace. Expected
@@ -210,7 +210,7 @@ const CALLS: ((n: string) => string)[] = [
   (n) => `=WEEKDAY(45000,${n})`,
   (n) => `=ADDRESS(1+${n},1+${n})`,
   (n) => `=TEXTBEFORE("a-b-c-d","-",${n})`,
-  (n) => `=TEXTAFTER("a-b-c-d","-",-${n})`,
+  (n) => `=TEXTAFTER("a-b-c-d","-",${n})`,
   (n) => `=FIXED(1234.5678,${n})`,
   (n) => `=DOLLAR(-1234.5678,-${n})`,
   (n) => `=LEFT("abcdef",${n})`,

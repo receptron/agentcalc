@@ -1,5 +1,5 @@
 {
-  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every case whose formula calls GROUPBY or PIVOTBY",
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every case whose formula calls GROUPBY or PIVOTBY; colfn_groupby_choon expects the mac-365-ja_JP answer, the locale whose collation the engine follows",
   "cases": [
     {
       "id": "groupby_arg4_na_cell",
@@ -141,7 +141,7 @@
       "formula": "=ROWS(GROUPBY({\"\u304b\u30fc\";\"\u304b\u3042\"},{1;2},SUM,0,0))",
       "setup": {},
       "expect": {
-        "value": 2.0
+        "value": 1.0
       }
     },
     {

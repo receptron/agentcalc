@@ -6,12 +6,22 @@
  */
 
 import { answersTable, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { CALC_ERROR, SPILL_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { CALC_ERROR, SPILL_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { TableShape } from "../arrayExpression";
 import { rangeShape, refusesRangeAnswer, transposedShape } from "../hugeTableAnswer";
 import { isHugeTable } from "../spillRefusal";
 import type { CellArray, FormulaValue } from "../types";
-import { allRead, booleanArg, numberArg, optionalCountArg, optionalNumberArg, optionalNumbersArg, placedTableArg, tableArg, type Read } from "./table-args";
+import {
+  allRead,
+  booleanArg,
+  numberCellsArg,
+  optionalCountArg,
+  optionalNumberArg,
+  optionalNumbersArg,
+  placedTableArg,
+  tableArg,
+  type Read,
+} from "./table-args";
 import {
   chooseColumns,
   filterTable,
@@ -156,13 +166,21 @@ const sequenceHandler: FunctionHandler = (args, context) => {
 const transposeHandler: FunctionHandler = (args, context) =>
   refusesRangeAnswer(requiredArg(context, args, 0), context, transposedShape) ? SPILL_ERROR : transpose(tableArg(args, context, 0));
 
+/** A num of CHOOSEROWS / CHOOSECOLS: one number, or a one-row or one-column array of them, each picked
+ *  in reading order (`CHOOSECOLS(A1:C1,{-1,1})` is the last column, then the first); a table of
+ *  several rows and columns is #VALUE!, as in Excel. */
+function picksArg(args: string[], context: FunctionContext, index: number): Read<number[]> {
+  const cells = numberCellsArg(args, context, index);
+  return cells.length > 1 && (cells[0]?.length ?? 0) > 1 ? VALUE_ERROR : allRead(cells.flat());
+}
+
 /** CHOOSEROWS / CHOOSECOLS(array, num1, …). */
 const chooseHandler =
   (choose: (table: CellArray, picks: number[]) => Read<CellArray>): FunctionHandler =>
   (args, context) => {
     const table = tableArg(args, context, 0);
-    const picks = allRead(args.slice(1).map((_, offset) => numberArg(args, context, offset + 1)));
-    return Array.isArray(picks) ? choose(table, picks) : picks;
+    const picks = allRead(args.slice(1).map((_, offset) => picksArg(args, context, offset + 1)));
+    return Array.isArray(picks) ? choose(table, picks.flat()) : picks;
   };
 
 const stackHandler =

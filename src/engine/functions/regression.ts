@@ -7,7 +7,8 @@ import { flagArgument, blankAwareRangeReader, functionRegistry, requiredArg, toN
 import { collectArgumentValues } from "./statistical";
 import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
-import { fitDataError, trendOverTable } from "./linest";
+import { fitDataError, gridArg, trendOverTable } from "./linest";
+import { asRegressionFailure } from "./regressionFailure";
 import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
@@ -21,7 +22,7 @@ const forecastHandler: FunctionHandler = (args, context) => {
 };
 
 /** TREND's new_x: one value. A range of several cells asks for an array, which a cell cannot hold. */
-function singleNewX(arg: string, context: FunctionContext): number | SpreadsheetError {
+function newXValue(arg: string, context: FunctionContext): number | SpreadsheetError {
   const [only, ...rest] = collectArgumentValues([arg], context, blankAwareRangeReader(context));
   if (only === undefined || rest.length > 0) return VALUE_ERROR;
   if (only.isScalar) return toScalarNumber(only.value, dayFirst(context));
@@ -29,10 +30,13 @@ function singleNewX(arg: string, context: FunctionContext): number | Spreadsheet
   return holdsNumber(only.value) ? toNumber(only.value) : VALUE_ERROR;
 }
 
-/** TREND's const: TRUE unless given; an error passes through. */
+/** TREND's one new x, an error read as #VALUE!. */
+const singleNewX = (arg: string, context: FunctionContext): number | SpreadsheetError => asRegressionFailure(newXValue(arg, context));
+
+/** TREND's const: TRUE unless given; an error is #VALUE!. */
 function withConstantArg(args: string[], context: FunctionContext): boolean | SpreadsheetError {
   const arg = args[3]?.trim();
-  return arg ? flagArgument(arg, context) : true;
+  return arg ? asRegressionFailure(flagArgument(arg, context)) : true;
 }
 
 /** TREND at one new x. */
@@ -52,7 +56,7 @@ const trendAtOneX: FunctionHandler = (args, context) => {
 /** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. */
 const trendHandler: FunctionHandler = (args, context) => {
   const newXArg = args[2]?.trim();
-  const grid = newXArg && context.getRangeGrid ? context.getRangeGrid(newXArg) : null;
+  const grid = newXArg && context.getRangeGrid ? gridArg(newXArg, context) : null;
   const isOneValue = newXArg !== undefined && newXArg !== "" && (grid === null || (grid.length === 1 && grid[0]?.length === 1));
   return isOneValue ? trendAtOneX(args, context) : trendOverTable(args, context);
 };
