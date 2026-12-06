@@ -6,8 +6,10 @@
 
 import { functionRegistry, answersTable, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { isSoleReference } from "../spillCandidate";
-import type { CellValue } from "../types";
+import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
+import type { CellArray, CellValue } from "../types";
+import type { SparseGrid } from "../sparseCells";
+import { gridOfTable, sumOfSparseProducts } from "../sparseProducts";
 import { determinant, frequency, identity, inverse, multiply, sumOfProducts, type Matrix } from "./matrix-math";
 import { numberArg, tableArg } from "./table-args";
 import { fitsInSheet } from "../cellArray";
@@ -66,7 +68,24 @@ const frequencyHandler: FunctionHandler = (args, context) => {
   return Array.isArray(bins) ? frequency(values, bins).map((count) => [count]) : bins;
 };
 
-const sumproductHandler: FunctionHandler = (args, context) => sumOfProducts(args.map((_, index) => tableArg(args, context, index)));
+/** A SUMPRODUCT argument: a range reaching past the sheet read sparsely, else its table. */
+function productArg(args: string[], context: FunctionContext, index: number): SparseGrid | CellArray {
+  const arg = requiredArg(context, args, index);
+  const sparse = isSoleRangeReference(arg) ? context.getSparseRangeValues?.(arg) : null;
+  return sparse ?? tableArg(args, context, index);
+}
+
+const isTable = (read: SparseGrid | CellArray): read is CellArray => Array.isArray(read);
+
+/** SUMPRODUCT. When a range reaches past the sheet, every table is read as its kept places (a table read
+ *  whole keeps all of them; one with rows of different lengths has no shape in common, #VALUE!). */
+const sumproductHandler: FunctionHandler = (args, context) => {
+  const reads = args.map((_, index) => productArg(args, context, index));
+  const tables = reads.filter(isTable);
+  if (tables.length === reads.length) return sumOfProducts(tables);
+  const grids = reads.map((read) => (isTable(read) ? gridOfTable(read) : read));
+  return grids.every((grid) => grid !== null) ? sumOfSparseProducts(grids) : VALUE_ERROR;
+};
 
 interface MatrixFunction {
   name: string;

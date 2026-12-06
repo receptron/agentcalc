@@ -47,7 +47,7 @@ export function cellAt(cells: SparseCells): (place: number) => CellValue {
 }
 
 /** The places any of `lists` holds, ascending, each once. */
-const unitedPlaces = (lists: readonly (readonly number[])[]): number[] => [...new Set(lists.flat())].sort((left, right) => left - right);
+export const unitedPlaces = (lists: readonly (readonly number[])[]): number[] => [...new Set(lists.flat())].sort((left, right) => left - right);
 
 /** How many places are blank: those holding no kept cell, and the kept cells that read as blank. */
 export const blankCount = (cells: SparseCells): number => cells.size - cells.values.filter((value) => value !== "").length;
