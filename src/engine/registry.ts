@@ -720,8 +720,13 @@ export function answersTable(text: string): boolean {
 const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
 
 /** Whether `name` written before "(" in a formula is a function call: any name is, registered or not,
- *  and an unknown one reports #NAME?. Excel reads `SHA256(A1)` so, though SHA256 is shaped like a cell. */
+ *  and an unknown one reports #NAME?. A cell on Excel's grid called (`SHA256(A1)`) is #REF! before this is asked. */
 export const isCallableName = (name: string): boolean => FUNCTION_NAME.test(name);
+
+/** Whether `name` names a function a formula may write, the engine's own internal ones left out: written
+ *  without a call, it is that function as a value. */
+export const isFunctionValueName = (name: string): boolean =>
+  FUNCTION_NAME.test(name) && functionRegistry.hasFunction(name) && functionRegistry.get(name)?.internal !== true;
 
 /**
  * Lenient numeric coercion for range aggregation: anything unreadable is 0.

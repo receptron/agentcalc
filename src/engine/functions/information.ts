@@ -6,7 +6,8 @@
 import { classifyThrownError } from "../formulaError";
 import { isCellArray } from "../cellArray";
 import { parseArrayConstant } from "../arrayExpression";
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
+import { functionRegistry, isFunctionValueName, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
+import { isFunctionValueText } from "../functionValues";
 import { dayFirst } from "../numericCoercion";
 import { isOmittedText } from "../lambdaParameters";
 import { NA_ERROR, spreadsheetError } from "../spreadsheet-errors";
@@ -56,6 +57,7 @@ function inspectedArg(args: string[], context: FunctionContext, { read, oneCellI
   const arg = requiredArg(context, args, 0).trim();
   // A LAMBDA parameter left out of its call is blank, as Excel's ISBLANK reads it.
   if (isOmittedText(arg) || context.isBlankReference?.(arg) === true) return { kind: "blank" };
+  if (isFunctionValueText(arg, isFunctionValueName)) return { kind: "function" };
   const value = caughtReading(arg, read);
   if (!isCellArray(value)) return { kind: "value", value };
   const [only] = value.length === 1 && value[0]?.length === 1 && !oneCellIsTable ? value[0] : [];
@@ -103,7 +105,15 @@ const oneArg = (
   oneArg("ISODD", (inspected, context) => hasParity(inspected, 1, dayFirst(context)), "Returns TRUE if the number is odd", "ISODD(A1)"),
   oneArg("N", asNumberOrZero, "Returns a number as itself, TRUE as 1, and anything else other than an error as 0", "N(A1)"),
   oneArg("T", asTextOrEmpty, "Returns text as itself, and anything else other than an error as empty text", "T(A1)"),
-  { ...oneArg("TYPE", typeNumber, "Returns the type of a value: 1 number, 2 text, 4 logical, 16 error, 64 array", "TYPE(A1)"), handler: typeHandler },
+  {
+    ...oneArg(
+      "TYPE",
+      typeNumber,
+      "Returns the type of a value: 1 number, 2 text, 4 logical, 16 error, 64 array, 128 a function (a LAMBDA, or a function's name)",
+      "TYPE(A1)",
+    ),
+    handler: typeHandler,
+  },
   oneArg(
     "ERROR.TYPE",
     errorTypeNumber,

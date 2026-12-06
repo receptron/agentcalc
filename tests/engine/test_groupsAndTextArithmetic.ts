@@ -51,8 +51,8 @@ describe("a bracketed part (#94)", () => {
     assert.deepEqual(valuesOf(["=(1=1)+1", '=("a"&"b")="ab"', "=(2+3)*4", '=IF((1<2),"y","n")', '=("1"&"2")+1']), [2, true, 20, "y", 13]);
   });
 
-  it("reads a bracket right after a name as a call, so a cell-shaped name is an unknown one", () => {
-    assert.deepEqual(valuesOf(["=A2(2)", "=1+A2(3)"]), ["#NAME?", "#NAME?"]);
+  it("reads a bracket right after a reference as a call of the reference, Excel's #REF!", () => {
+    assert.deepEqual(valuesOf(["=A2(2)", "=1+A2(3)"]), ["#REF!", "#REF!"]);
   });
 
   it("leaves a reference alone in brackets to be read as a blank or a value", () => {
