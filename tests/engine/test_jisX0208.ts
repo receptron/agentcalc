@@ -9,7 +9,9 @@ import { jisTableFrom } from "../../src/engine/jisX0208.ts";
 import { jisTable } from "../../src/engine/jisX0208Runtime.ts";
 import { VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
-const UNKNOWN = 63;
+const UNKNOWN = 95;
+const QUESTION_MARK = 63;
+const LAST_CODE_POINT = 0x10ffff;
 const LAST_SINGLE_BYTE = 255;
 const JIS_OFFSET = 0x20;
 const BYTE_SIZE = 256;
@@ -67,6 +69,22 @@ describe("CHAR / CODE by JIS X 0208", () => {
 
   it("gives no code to cp932's extensions, half-width katakana or other scripts", () => {
     ["①", "髙", "ｱ", "ﾞ", "한", "😀", "\u0080"].forEach((character) => assert.equal(codeOfFirstCharacter(character), UNKNOWN, character));
+  });
+
+  it("answers 95 for a lone surrogate and a character beyond the BMP, as Mac Excel answers", () => {
+    ["\ud83d", "\ude00", "\ud83dA", "𠮷", "😀あ"].forEach((text) => assert.equal(codeOfFirstCharacter(text), UNKNOWN, JSON.stringify(text)));
+  });
+
+  it("answers 95 only for _ or a character neither table holds, and 63 only for ?", () => {
+    const { codeOfCharacter } = jisTable();
+    const singleByte = new Set(Array.from({ length: LAST_SINGLE_BYTE }, (_, i) => characterOfCode(i + 1)));
+    Array.from({ length: LAST_CODE_POINT + 1 }, (_, point) => String.fromCodePoint(point)).forEach((character) => {
+      const code = codeOfFirstCharacter(character);
+      if (code === QUESTION_MARK) assert.equal(character, "?");
+      if (code !== UNKNOWN || character === "_") return;
+      assert.equal(codeOfCharacter.get(character), undefined, character);
+      assert.ok(!singleByte.has(character), character);
+    });
   });
 
   it("is #VALUE! for a number that is no JIS X 0208 character", () => {

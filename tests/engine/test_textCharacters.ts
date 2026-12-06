@@ -37,11 +37,14 @@ describe("characterOfCode / codeOfFirstCharacter (CHAR / CODE)", () => {
     });
   });
 
-  it("is #VALUE! for a code neither table holds or for empty text, and 63 for a character they lack", () => {
+  it("is #VALUE! for a code neither table holds or for empty text, and 95 for a character they lack", () => {
     [0, 0.5, 256, -1, Number.NaN].forEach((code) => assert.equal(characterOfCode(code), VALUE_ERROR, String(code)));
     assert.equal(codeOfFirstCharacter(""), VALUE_ERROR);
-    assert.equal(codeOfFirstCharacter("한"), 63);
-    assert.equal(codeOfFirstCharacter("\u0080"), 63);
+    assert.equal(codeOfFirstCharacter("한"), 95);
+    assert.equal(codeOfFirstCharacter("\u0080"), 95);
+    assert.equal(codeOfFirstCharacter("?"), 63);
+    // Excel answers NUL by its own code on every target, not as unmappable (formulon text_regex regexreplace_nul_code).
+    assert.equal(codeOfFirstCharacter("\u0000"), 0);
   });
 });
 
