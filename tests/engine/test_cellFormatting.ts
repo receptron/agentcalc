@@ -54,6 +54,23 @@ describe("formatCellForDisplay — passthrough", () => {
   });
 });
 
+describe("formatCellForDisplay — General", () => {
+  it("keeps the number for a General cell, as for a cell with no format (#600)", () => {
+    assert.equal(formatCellForDisplay({ v: "=1/3", f: "General" }, 1 / 3, false, false), 1 / 3);
+    assert.equal(formatCellForDisplay({ v: 0.30000000000000004, f: "general" }, 0.30000000000000004, false, false), 0.30000000000000004);
+    assert.equal(formatCellForDisplay({ v: 123456789012, f: "GENERAL" }, 123456789012, false, false), 123456789012);
+  });
+
+  it("still formats a code that only contains the word General", () => {
+    assert.equal(formatCellForDisplay({ v: 1234.5, f: "0.00" }, 1234.5, false, false), "1234.50");
+    assert.equal(typeof formatCellForDisplay({ v: 5, f: "General;-General" }, 5, false, false), "string");
+  });
+
+  it("still answers an error's code and passes text through", () => {
+    assert.equal(formatCellForDisplay({ v: "x", f: "General" }, "x", false, false), "x");
+  });
+});
+
 describe("formatCellForDisplay — formatting", () => {
   it("applies an explicit currency format", () => {
     assert.equal(formatCellForDisplay({ v: 1234.5, f: "$#,##0.00" }, 1234.5, false, false), "$1,234.50");
