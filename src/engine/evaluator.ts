@@ -309,12 +309,17 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
   }
 }
 
+/** The values of arguments read ahead of a call, by their text, so the call does not evaluate them again. */
+type ReadAhead = Map<string, CellValue>;
+
 /** An argument's value read ahead of the call; a range of cells, or one that may answer otherwise
  *  when evaluated again (a draw), is not read. */
-function argumentReading(arg: string, context: EvaluatorContext): ArgumentReading {
+function argumentReading(arg: string, context: EvaluatorContext, readAhead: ReadAhead): ArgumentReading {
   if (isSoleRangeReference(arg) || !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name))) return undefined;
   try {
-    return context.evaluateFormula(arg);
+    const value = context.evaluateFormula(arg);
+    readAhead.set(arg.trim(), value);
+    return value;
   } catch (failure) {
     if (isFormulaError(failure)) return spreadsheetError(failure.display);
     throw failure;
@@ -322,8 +327,16 @@ function argumentReading(arg: string, context: EvaluatorContext): ArgumentReadin
 }
 
 /** Whether an Analysis ToolPak function answers #VALUE! for a logical among its arguments. */
-const refusesLogicalAhead = (name: string, args: readonly string[], context: EvaluatorContext): boolean =>
-  isToolPakFunction(name) && refusesLogicalArgument(name, args.length, (place) => argumentReading(args[place] ?? "", context));
+const refusesLogicalAhead = (name: string, args: readonly string[], context: EvaluatorContext, readAhead: ReadAhead): boolean =>
+  isToolPakFunction(name) && refusesLogicalArgument(name, args.length, (place) => argumentReading(args[place] ?? "", context, readAhead));
+
+/** `evaluate`, answering an argument read ahead with the value it was read as. */
+const readAheadFirst =
+  (readAhead: ReadAhead, evaluate: (formula: string) => CellValue) =>
+  (formula: string): CellValue => {
+    const known = readAhead.get(formula.trim());
+    return known === undefined ? evaluate(formula) : known;
+  };
 
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
@@ -450,7 +463,8 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
         (arg) => computedRangeError(arg, reading),
       );
       if (rangeError !== undefined) throw propagatedError(rangeError);
-      if (refusesLogicalAhead(normalizedFuncName, args, context)) return VALUE_ERROR;
+      const readAhead: ReadAhead = new Map();
+      if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) return VALUE_ERROR;
 
       // Execute function with context. Only a function that says it may answer a table answers one.
       const result = finiteAnswer(
@@ -462,7 +476,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
           getFilledRangeValues: context.getFilledRangeValues,
           countFilledCells: context.countFilledCells,
-          evaluateFormula: context.evaluateFormula,
+          evaluateFormula: readAheadFirst(readAhead, context.evaluateFormula),
           evaluateValue: context.evaluateValue,
           getRangeGrid: context.getRangeGrid,
           valueOnlyRange: context.valueOnlyRange,
