@@ -1,0 +1,32 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365 ja-JP; mac-365-en_US records the same answers, win-365-ja_JP records 63 for the emoji and Hangul and reads 髙 by cp932's IBM extension). CODE of a character that neither Windows-1252 nor JIS X 0208 holds.",
+  "cases": [
+    {
+      "id": "code_emoji_smile",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"😀\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 95
+    },
+    {
+      "id": "code_kanji_takahashi_high",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"髙\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 95
+    },
+    {
+      "id": "code_hangul",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"한\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 95
+    }
+  ]
+}

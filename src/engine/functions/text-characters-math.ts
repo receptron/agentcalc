@@ -11,7 +11,8 @@ import { NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-err
 export const MAX_TEXT_LENGTH = 32767;
 const MAX_CHAR_CODE = 255;
 const MAX_CODE_POINT = 0x10ffff;
-const UNKNOWN_CHARACTER_CODE = 63; // "?"
+// "_", as Mac Excel answers (en-US and ja-JP); Windows answers 63, "?". Locale splits follow Mac ja-JP.
+const UNKNOWN_CHARACTER_CODE = 95;
 const FIRST_PRINTABLE = 32;
 
 // Windows-1252 at 128–159; a code it leaves undefined stands for the same Unicode character.
@@ -61,7 +62,7 @@ function windows1252Code(point: number): number | undefined {
   return point <= MAX_CHAR_CODE && WINDOWS_1252_HIGH[point] === undefined ? point : undefined;
 }
 
-/** CODE: the first character's Windows-1252 number, else its JIS X 0208 code; 63 for one neither
+/** CODE: the first character's Windows-1252 number, else its JIS X 0208 code; 95 (`_`) for one neither
  *  table holds, #VALUE! for "". */
 export function codeOfFirstCharacter(text: string): number | SpreadsheetError {
   const point = text.codePointAt(0);
