@@ -7,7 +7,7 @@ import { functionRegistry, requiredArg, toNumber, type FunctionContext, type Fun
 import { holdsNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
-import { fitRegression, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
+import { fitRegression, knownXFits, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
 import { booleanArg } from "./table-args";
@@ -21,6 +21,12 @@ const optionalGrid = (args: string[], context: FunctionContext, index: number): 
   const arg = args[index];
   return arg === undefined || isLeftOut(args, index) ? null : gridArg(arg, context);
 };
+
+/** Whether known_x is written and of a shape that fits no reading of known_y's, which is #REF!. */
+export function knownXMisfits(args: string[], context: FunctionContext): boolean {
+  const xGrid = optionalGrid(args, context, 1);
+  return xGrid !== null && !knownXFits(gridArg(requiredArg(context, args, 0), context), xGrid);
+}
 
 /** known_y and known_x as a fit's data, y taken through `transformY` (LOGEST's and GROWTH's ln). */
 function readData(args: string[], context: FunctionContext, transformY: (ys: number[]) => number[] | SpreadsheetError): RegressionData | SpreadsheetError {

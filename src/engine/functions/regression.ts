@@ -7,9 +7,9 @@ import { flagArgument, blankAwareRangeReader, functionRegistry, requiredArg, toN
 import { collectArgumentValues } from "./statistical";
 import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
-import { trendOverTable } from "./linest";
+import { knownXMisfits, trendOverTable } from "./linest";
 import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
-import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
 import type { NumericPairs } from "./analysis-math";
 
@@ -37,6 +37,7 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 
 /** TREND at one new x. */
 const trendAtOneX: FunctionHandler = (args, context) => {
+  if (knownXMisfits(args, context)) return REF_ERROR;
   const readRaw = blankAwareRangeReader(context);
   const knownYs = readRaw(requiredArg(context, args, 0));
   const knownXArg = args[1]?.trim();
@@ -59,8 +60,10 @@ const trendHandler: FunctionHandler = (args, context) => {
 const covarianceHandler = (rule: (pairs: NumericPairs) => number | SpreadsheetError): FunctionHandler => {
   const paired = pairedHandler(rule);
   return (args, context) => {
-    const readRaw = blankAwareRangeReader(context);
-    const errorAmong = (before: string[]): SpreadsheetError | undefined => before.flatMap((arg) => readRaw(arg.trim())).find(isSpreadsheetErrorValue);
+    const errorAmong = (before: string[]): SpreadsheetError | undefined =>
+      collectArgumentValues(before, context, blankAwareRangeReader(context))
+        .map(({ value }) => value)
+        .find(isSpreadsheetErrorValue);
     return blankReferenceAnswer(args, context.isBlankReference, errorAmong) ?? paired(args, context);
   };
 };

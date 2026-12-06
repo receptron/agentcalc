@@ -74,6 +74,15 @@ const MAX_LIST_ARGS = 4;
 
 const withFormat = (name: string, value: string, format: string): string => (format === "" ? `=${name}(${value})` : `=${name}(${value},${format})`);
 
+const AT_ONE_X_SHARE = 0.5;
+
+/** TREND may be asked at one new x, which it answers by its own path. */
+const fitCall = (random: Random): string => {
+  const name = pick(random, FIT_FUNCTIONS);
+  const atOneX = name === "TREND" && random() < AT_ONE_X_SHARE ? ",4" : "";
+  return `=${name}(${pick(random, KNOWN_YS)},${pick(random, KNOWN_XS)}${atOneX})`;
+};
+
 /** One generated call of each kind, drawn by `random`. */
 export const generatedCalls = (random: Random): string[] => {
   const count = 1 + Math.floor(random() * MAX_LIST_ARGS);
@@ -82,6 +91,6 @@ export const generatedCalls = (random: Random): string[] => {
     `=${pick(random, LIST_FUNCTIONS)}(${listArgs.join(",")})`,
     `=${pick(random, PAIR_FUNCTIONS)}(${pick(random, PAIR_VALUES)},${pick(random, PAIR_VALUES)})`,
     withFormat(pick(random, ["ARRAYTOTEXT", "VALUETOTEXT"]), pick(random, TEXT_VALUES), pick(random, FORMATS)),
-    `=${pick(random, FIT_FUNCTIONS)}(${pick(random, KNOWN_YS)},${pick(random, KNOWN_XS)})`,
+    fitCall(random),
   ];
 };
