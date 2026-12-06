@@ -52,11 +52,22 @@ export function parseNumericString(value: string): number | null {
   return wholeNumber(text);
 }
 
+// A sign with spaces after it, then an unsigned number (`- 5`); a tab is no such space.
+const SPACED_SIGN = /^\s*([-+]) +([^-+\s].*)$/s;
+
+/** A plain or grouped number after a sign and spaces, or null. */
+function spacedSignNumber(text: string): number | null {
+  const [, sign, rest = ""] = SPACED_SIGN.exec(text) ?? [];
+  const number = sign === undefined ? null : wholeNumber(rest.trimEnd());
+  return number !== null && sign === "-" ? -number : number;
+}
+
 /** A number as a formula reads text, wider than a cell's typing: `parseNumericString`'s forms, a
- *  percent before the number, and amounts in euros, yen or `US$` (`amountTextValue`). */
+ *  percent before the number, amounts in euros, yen or `US$` (`amountTextValue`), and spaces
+ *  between a sign and the number. */
 export function formulaNumberText(value: string): number | null {
   if (!fitsValueTextLength(value)) return null;
-  return parseNumericString(value) ?? amountTextValue(value, wholeNumber);
+  return parseNumericString(value) ?? amountTextValue(value, wholeNumber) ?? spacedSignNumber(value);
 }
 
 /**

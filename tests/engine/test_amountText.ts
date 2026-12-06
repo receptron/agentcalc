@@ -59,8 +59,16 @@ describe("VALUE and arithmetic", () => {
     );
   });
 
+  it("read spaces between a sign and a plain or grouped number, and nothing else after the spaces", () => {
+    assert.equal(parseValueText("- 5"), -5);
+    assert.equal(parseValueText("+  1,234.5"), 1234.5);
+    assert.equal(formulaValue('="- 5"+0'), -5);
+    assert.equal(formulaValue('=VALUE("-　5")'), -5);
+    ["- -5", "- $5", "- 5%", "-  ", "5 -", "-\t5"].forEach((text) => assert.equal(formulaValue(`=VALUE("${text}")`), "#VALUE!", text));
+  });
+
   it("leave a typed cell's reading as it was", () => {
-    ["€5", "5€", "¥5", "US$5", "%5"].forEach((text) => assert.equal(parseNumericString(text), null, text));
+    ["€5", "5€", "¥5", "US$5", "%5", "- 5"].forEach((text) => assert.equal(parseNumericString(text), null, text));
   });
 });
 
