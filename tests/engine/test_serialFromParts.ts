@@ -12,8 +12,12 @@ describe("serialFromParts — valid triples map to the Excel serial", () => {
     assert.equal(serialFromParts(2025, 3, 4), 45720);
   });
 
-  it("Jan 1, 1900 is serial 2 (Excel's Dec-30-1899 base with the 1900 leap-year quirk)", () => {
-    assert.equal(serialFromParts(1900, 1, 1), 2);
+  it("numbers the first days of 1900 as Excel does, its 1900-02-29 included", () => {
+    assert.equal(serialFromParts(1900, 1, 1), 1);
+    assert.equal(serialFromParts(1900, 2, 28), 59);
+    assert.equal(serialFromParts(1900, 2, 29), 60);
+    assert.equal(serialFromParts(1900, 3, 1), 61);
+    assert.equal(serialFromParts(1901, 2, 29), null);
   });
 
   it("accepts a real leap day (Feb 29, 2024)", () => {

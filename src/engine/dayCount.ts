@@ -6,7 +6,7 @@
  * algorithm Excel is known to use (D. A. Wheeler, "YEARFRAC incompatibilities", 2008).
  */
 
-import { serialToDate } from "./date-utils";
+import { civilFromSerial, dayCountCivil, daysFromCivil, daysInMonth, excelDaysInMonth } from "./serialCalendar";
 import { LAST_SERIAL } from "./date-calendar";
 import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
@@ -27,12 +27,11 @@ export interface Day {
   day: number;
 }
 
-export const dayOf = (serial: number): Day => {
-  const date = serialToDate(Math.floor(serial));
-  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
-};
+/** The calendar day of a serial, as Excel's day counts read it: 60 is 1900-02-29 and 0 is 1899-12-31. */
+export const dayOf = (serial: number): Day => dayCountCivil(Math.floor(serial));
+/** The calendar day of a serial as YEARFRAC reads it, as YEAR labels it: 0 is 1900-01-00. */
+const labelledDayOf = (serial: number): Day => civilFromSerial(Math.floor(serial));
 
-export const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate();
 export const isLastOfMonth = ({ year, month, day }: Day): boolean => day === daysInMonth(year, month);
 export const isLastOfFebruary = (date: Day): boolean => date.month === FEBRUARY && isLastOfMonth(date);
 export const isLeapYear = (year: number): boolean => daysInMonth(year, FEBRUARY) === LEAP_DAY;
@@ -47,7 +46,7 @@ export const thirtyDayCount = (start: Day, startDay: number, end: Day, endDay: n
 export function days360(start: number, end: number, european: boolean): number {
   const [from, to] = [dayOf(start), dayOf(end)];
   if (european) return thirtyDayCount(from, Math.min(from.day, DAYS_PER_MONTH_30), to, Math.min(to.day, DAYS_PER_MONTH_30));
-  const startDay = isLastOfMonth(from) ? DAYS_PER_MONTH_30 : from.day;
+  const startDay = from.day === excelDaysInMonth(from.year, from.month) ? DAYS_PER_MONTH_30 : from.day;
   const endDay = to.day === LAST_DAY_31 && startDay >= DAYS_PER_MONTH_30 ? DAYS_PER_MONTH_30 : to.day;
   return thirtyDayCount(from, startDay, to, endDay);
 }
@@ -74,7 +73,7 @@ const withinAYear = (from: Day, to: Day): boolean =>
 
 const daysInYear = (year: number): number => (isLeapYear(year) ? DAYS_PER_LEAP_YEAR : DAYS_PER_YEAR_365);
 
-const timeOf = ({ year, month, day }: Day): number => Date.UTC(year, month - 1, day);
+const timeOf = ({ year, month, day }: Day): number => daysFromCivil(year, month, day);
 
 /** Whether a 29 February lies in the span, both ends included. */
 function holdsLeapDay(from: Day, to: Day): boolean {
@@ -110,5 +109,5 @@ export function yearFraction(first: number, second: number, basis: number): numb
   const rule = BASES[Math.trunc(basis)];
   if (rule === undefined || !isExcelDate(first) || !isExcelDate(second)) return NUM_ERROR;
   const [start, end] = first <= second ? [Math.floor(first), Math.floor(second)] : [Math.floor(second), Math.floor(first)];
-  return start === end ? 0 : rule(dayOf(start), dayOf(end), end - start);
+  return start === end ? 0 : rule(labelledDayOf(start), labelledDayOf(end), end - start);
 }

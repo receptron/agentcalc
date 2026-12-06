@@ -110,11 +110,8 @@ const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/empty-scalar
 const RECORDED_CASES: RecordedCase[] =
   typeof parsed === "object" && parsed !== null && "cases" in parsed && Array.isArray(parsed.cases) ? parsed.cases.filter(isRecordedCase) : [];
 
-const SERIAL_ZERO = "DAYS360 reads serial 0 as January 0, 1900; Excel as December 31, 1899 (=DAYS360(0.9999999,31) is 30)";
 const ZERO_PROBABILITY = "BINOM.INV answers 0 for a probability of 0; Excel #NUM! (=BINOM.INV(10,0,0.8) is recorded #NUM!)";
 const NOT_YET: Record<string, string> = {
-  days360_omit: SERIAL_ZERO,
-  atp_days360_omit: SERIAL_ZERO,
   binominv_p_omit: ZERO_PROBABILITY,
   binom_inv_probability_omitted_is_num: ZERO_PROBABILITY,
   t_dist_all_omitted_is_div0: "T.DIST answers #NUM! for 0 degrees of freedom uncumulated; Excel #DIV/0! (=T.DIST(1,0,FALSE))",

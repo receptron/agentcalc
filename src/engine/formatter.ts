@@ -4,7 +4,8 @@
  * Handles Excel-style format codes for currency, percentages, decimals, dates, etc.
  */
 
-import { serialToDate, MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL } from "./date-utils";
+import { MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL } from "./date-utils";
+import { serialMoment } from "./serialCalendar";
 import { isRenderableSerial, parseDateFormat, parseDatePattern, renderDatePattern } from "./textDateFormat";
 import { plainCode, sectionCondition, splitFormatSections, splitTextSection, withoutSilentBrackets } from "./formatSections";
 import { formatWithPattern } from "./textFormat";
@@ -65,15 +66,11 @@ function excelCodeDisplay(value: number, format: string): string | null {
 const DATE_TOKEN_RE = /YYYY|YY|MMMM|MMM|MM|M|dddd|ddd|DD|D|AM\/PM|am\/pm|HH|H|hh|h|mm|ss/g;
 
 function formatDate(serial: number, format: string): string {
-  const date = serialToDate(serial);
+  const moment = serialMoment(serial);
 
-  const year = date.getUTCFullYear();
-  const month = date.getUTCMonth(); // 0-11
-  const day = date.getUTCDate();
-  const hours = date.getUTCHours();
-  const minutes = date.getUTCMinutes();
-  const seconds = date.getUTCSeconds();
-  const dayOfWeek = date.getUTCDay(); // 0-6
+  const { year, day, weekday: dayOfWeek } = moment;
+  const month = moment.month - 1;
+  const { hour: hours, minute: minutes, second: seconds } = moment;
 
   // `h` means the 12-hour clock only when the format also asks for a meridiem;
   // decided from the ORIGINAL format, before any substitution.

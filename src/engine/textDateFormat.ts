@@ -3,7 +3,8 @@
  * function and by a cell's display format.
  */
 
-import { serialToDate, MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL, type NameList } from "./date-utils";
+import { MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL, type NameList } from "./date-utils";
+import { serialMoment, type SerialMoment } from "./serialCalendar";
 import { LAST_SERIAL } from "./date-calendar";
 import { chooseSection, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 
@@ -171,24 +172,24 @@ const renderMonth = (month: number, width: number): string => {
   return named(width >= FULL_NAME_WIDTH ? MONTH_NAMES_FULL : MONTH_NAMES_SHORT, month, width);
 };
 
-const renderDay = (date: Date, width: number): string => {
-  if (width < 3) return padded(date.getUTCDate(), width);
-  return (width >= FULL_NAME_WIDTH ? DAY_NAMES_FULL : DAY_NAMES_SHORT)[date.getUTCDay()] ?? DAY_NAMES_FULL[0];
+const renderDay = (date: SerialMoment, width: number): string => {
+  if (width < 3) return padded(date.day, width);
+  return (width >= FULL_NAME_WIDTH ? DAY_NAMES_FULL : DAY_NAMES_SHORT)[date.weekday] ?? DAY_NAMES_FULL[0];
 };
 
 const clockHour = (hours: number, twelveHour: boolean): number => (twelveHour ? hours % HOURS_PER_HALF_DAY || HOURS_PER_HALF_DAY : hours);
 
-const PART_RENDERERS: Record<PartKind, (date: Date, width: number, twelveHour: boolean) => string> = {
-  year: (date, width) => renderYear(date.getUTCFullYear(), width),
-  month: (date, width) => renderMonth(date.getUTCMonth(), width),
+const PART_RENDERERS: Record<PartKind, (date: SerialMoment, width: number, twelveHour: boolean) => string> = {
+  year: (date, width) => renderYear(date.year, width),
+  month: (date, width) => renderMonth(date.month - 1, width),
   day: renderDay,
-  hour: (date, width, twelveHour) => padded(clockHour(date.getUTCHours(), twelveHour), width),
-  minute: (date, width) => padded(date.getUTCMinutes(), width),
-  second: (date, width) => padded(date.getUTCSeconds(), width),
+  hour: (date, width, twelveHour) => padded(clockHour(date.hour, twelveHour), width),
+  minute: (date, width) => padded(date.minute, width),
+  second: (date, width) => padded(date.second, width),
 };
 
-const renderMeridiem = (date: Date, lowercase: boolean, letterOnly: boolean): string => {
-  const text = date.getUTCHours() >= HOURS_PER_HALF_DAY ? "PM" : "AM";
+const renderMeridiem = (date: SerialMoment, lowercase: boolean, letterOnly: boolean): string => {
+  const text = date.hour >= HOURS_PER_HALF_DAY ? "PM" : "AM";
   const shown = letterOnly ? text.charAt(0) : text;
   return lowercase ? shown.toLowerCase() : shown;
 };
@@ -198,7 +199,7 @@ const SECONDS_PER_UNIT: Record<ElapsedUnit, number> = { hour: 60 * 60, minute: 6
 
 /** The serial rounded once to the precision a code shows, every part read from that one rounding. */
 interface ShownTime {
-  date: Date;
+  date: SerialMoment;
   /** The whole serial in whole seconds, for the elapsed units. */
   elapsedSeconds: number;
   /** The fraction of a second, as the code's digits write it. */
@@ -208,7 +209,7 @@ interface ShownTime {
 /** How many digits of a second the code shows: 0 without a fraction of a second. */
 const fractionDigits = (tokens: readonly DateToken[]): number => tokens.reduce((digits, token) => (token.kind === "fraction" ? token.digits : digits), 0);
 
-/** `serial`'s time of day rounded to `digits` decimals of a second, as `serialToDate` rounds to the
+/** `serial`'s time of day rounded to `digits` decimals of a second, as `serialMoment` rounds to the
  *  second. The elapsed units count the whole days and that same rounded time, so an elapsed hour
  *  never disagrees with the minutes and seconds beside it. */
 const shownTime = (serial: number, digits: number): ShownTime => {
@@ -217,7 +218,7 @@ const shownTime = (serial: number, digits: number): ShownTime => {
   const timeUnits = Math.round((serial - days) * SECONDS_PER_DAY * scale);
   const timeSeconds = Math.floor(timeUnits / scale);
   return {
-    date: serialToDate(days + timeSeconds / SECONDS_PER_DAY),
+    date: serialMoment(days + timeSeconds / SECONDS_PER_DAY),
     elapsedSeconds: days * SECONDS_PER_DAY + timeSeconds,
     fraction: String(timeUnits % scale).padStart(digits, "0"),
   };

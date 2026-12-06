@@ -6,12 +6,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isoWeekNumberOf, weekdayOf, weekNumberOf } from "../../src/engine/date-calendar.ts";
-import { dateToSerial, serialToDate } from "../../src/engine/date-utils.ts";
+import { civilFromSerial, serialFromCivil } from "../../src/engine/serialCalendar.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const serialOf = (year: number, month: number, day: number): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+const serialOf = serialFromCivil;
 
 describe("weekNumberOf", () => {
   it("counts weeks from the one holding 1 January, starting on the type's day", () => {
@@ -76,7 +76,7 @@ const DAYS_PER_WEEK = 7;
 const START_DAY_BY_TYPE: Readonly<Record<number, number>> = { 1: 1, 2: 2, 11: 2, 12: 3, 13: 4, 14: 5, 15: 6, 16: 7, 17: 1 };
 const baseSeed = Number(process.env.WEEK_SEED ?? Date.now() % 1_000_000);
 
-const isJanuary1 = (serial: number): boolean => serialToDate(serial).getUTCMonth() === 0 && serialToDate(serial).getUTCDate() === 1;
+const isJanuary1 = (serial: number): boolean => civilFromSerial(serial).month === 1 && civilFromSerial(serial).day === 1;
 
 describe(`week numbers over generated days (seed ${baseSeed})`, () => {
   it("WEEKNUM moves on only on the week's first day, and starts again on 1 January", () => {
@@ -99,7 +99,7 @@ describe(`week numbers over generated days (seed ${baseSeed})`, () => {
         const weekday = weekdayOf(serial, 2);
         if (weekday !== MONDAY_IN_WEEKDAY_TYPE_2) assert.equal(isoWeekNumberOf(serial), isoWeekNumberOf(serial - 1), `seed ${baseSeed}: serial ${serial}`);
         if (weekday !== THURSDAY_IN_WEEKDAY_TYPE_2) return;
-        const dayOfYear = serial - serialOf(serialToDate(serial).getUTCFullYear(), 1, 1);
+        const dayOfYear = serial - serialOf(civilFromSerial(serial).year, 1, 1);
         assert.equal(isoWeekNumberOf(serial), Math.floor(dayOfYear / DAYS_PER_WEEK) + 1, `seed ${baseSeed}: Thursday ${serial}`);
       });
     });
