@@ -9,6 +9,7 @@ import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../sp
 import { overNumbers, overWholeNumbers } from "./statistical";
 import { numericPairs, type NumericPairs } from "./analysis-math";
 import { allRead, numberArg } from "./table-args";
+import { flushedSubnormal } from "../subnormalFlush";
 import { sumOfSquaredDifferences, sumOfSquareDifferences, sumOfSquareSums } from "./pair-sums-math";
 import {
   combinations,
@@ -111,8 +112,9 @@ const overPairs = (name: string, rule: (pairs: NumericPairs) => number, descript
   category: CATEGORY,
 });
 
-// Excel's PRODUCT of no numbers at all is 0, not the empty product 1.
-const product = (values: number[]): number => (values.length === 0 ? 0 : values.reduce((so, value) => so * value, 1));
+// Excel's PRODUCT of no numbers at all is 0, not the empty product 1. Each multiply flushes a subnormal
+// result, as `*` does, but a lone number is kept: the fold starts from the first one.
+const product = (values: number[]): number => (values.length === 0 ? 0 : values.reduce((so, value) => flushedSubnormal(so * value)));
 const sumOfSquares = (values: number[]): number => values.reduce((so, value) => so + value * value, 0);
 
 [
