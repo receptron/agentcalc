@@ -15,6 +15,8 @@ import { overflowSafe } from "./overflowSafe";
 import { populationVariance } from "./analysis-math";
 import { collectArgumentValues, collectNumbersOrError, overNumbers, type ArgumentValue } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
+import { allRead } from "./table-args";
+import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import {
   averageDeviation,
   averageRank,
@@ -32,13 +34,17 @@ import {
 const MAX_AGGREGATE_ARGS = 255;
 const DEFAULT_SIGNIFICANCE = 3;
 
+/** x, then significance, both before the numbers when they are a reference. */
 const percentRankExclusiveHandler: FunctionHandler = (args, context) => {
-  const values = collectNumbersOrError([requiredArg(context, args, 0)], context);
-  if (!Array.isArray(values)) return values;
-  const x = scalarArg(args, context, 1);
-  if (typeof x !== "number") return x;
-  const significance = args.length > 2 ? scalarArg(args, context, 2) : DEFAULT_SIGNIFICANCE;
-  return typeof significance === "number" ? percentRankExclusive(values, x, significance) : significance;
+  const data = requiredArg(context, args, 0);
+  const read = inReadOrder(
+    readsTableFirst(data),
+    () => collectNumbersOrError([data], context),
+    () => allRead([scalarArg(args, context, 1), args.length > 2 ? scalarArg(args, context, 2) : DEFAULT_SIGNIFICANCE]),
+  );
+  if (isSpreadsheetErrorValue(read)) return read;
+  const [values, [x = 0, significance = DEFAULT_SIGNIFICANCE]] = read;
+  return percentRankExclusive(values, x, significance);
 };
 
 const averageRankHandler = rankingHandler(averageRank);
