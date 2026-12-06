@@ -4,7 +4,8 @@
  * Parse various date string formats into Excel serial numbers.
  */
 
-import { dateToSerial, MONTH_NAMES_SHORT, MONTH_NAMES_FULL } from "./date-utils";
+import { MONTH_NAMES_SHORT, MONTH_NAMES_FULL } from "./date-utils";
+import { isExcelCalendarDay, serialFromCivil } from "./serialCalendar";
 
 /**
  * Check if a string looks like a date
@@ -43,12 +44,12 @@ export function isDateLike(str: string): boolean {
 
 /**
  * Build the Excel serial number for a year/month/day triple, or null when the
- * triple is not a valid calendar date. Every dated branch of `parseDate` ends in
- * this same validate → Date.UTC → dateToSerial step.
+ * triple is not a day of Excel's calendar (which has a 1900-02-29). Every dated branch
+ * of `parseDate` ends in this same step.
  */
 export function serialFromParts(year: number, month: number, day: number): number | null {
   if (!isValidDate(year, month, day)) return null;
-  return dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+  return serialFromCivil(year, month, day);
 }
 
 /**
@@ -172,14 +173,7 @@ function serialFromNamedMonth(year: number, monthName: string, day: number): num
 function isValidDate(year: number, month: number, day: number): boolean {
   // Check basic ranges
   if (year < 1900 || year > 2100) return false;
-  if (month < 1 || month > 12) return false;
-  if (day < 1 || day > 31) return false;
-
-  // Check if day is valid for the given month
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  // If the date rolls over to the next month, it's invalid
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return isExcelCalendarDay(year, month, day);
 }
 
 /**

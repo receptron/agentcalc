@@ -20,7 +20,7 @@ describe("partsOfSerial", () => {
   });
 
   it("rounds the time to the second, rolling into the next day", () => {
-    assert.deepEqual(partsOfSerial(0.9999999), { year: 1899, month: 12, day: 31, hour: 0, minute: 0, second: 0 });
+    assert.deepEqual(partsOfSerial(0.9999999), { year: 1900, month: 1, day: 1, hour: 0, minute: 0, second: 0 });
     assert.deepEqual(partsOfSerial(43832.75), { year: 2020, month: 1, day: 2, hour: 18, minute: 0, second: 0 });
     assert.deepEqual(partsOfSerial(LAST_SERIAL + 0.5), { year: 9999, month: 12, day: 31, hour: 12, minute: 0, second: 0 });
   });

@@ -9,7 +9,8 @@
 import { dateArgument, dateSerialFromText } from "./dateText";
 import type { SpreadsheetError } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
-import { dateToSerial, MONTH_NAMES_FULL, MONTH_NAMES_SHORT } from "./date-utils";
+import { MONTH_NAMES_FULL, MONTH_NAMES_SHORT } from "./date-utils";
+import { isExcelCalendarDay, serialFromCivil } from "./serialCalendar";
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -67,11 +68,10 @@ export interface DateReading {
   currentYear: number;
 }
 
-/** The serial of a calendar day from 1900 through 9999, or null for a day no calendar has. */
+/** The serial of a day of Excel's calendar from 1900 through 9999, or null for a day it does not have. */
 function serialOfDay(year: number, month: number, day: number): number | null {
-  if (year < FIRST_YEAR || year > LAST_YEAR || month < 1 || month > MONTHS_PER_YEAR || day < 1) return null;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCMonth() === month - 1 ? dateToSerial(date) : null;
+  if (year < FIRST_YEAR || year > LAST_YEAR || !isExcelCalendarDay(year, month, day)) return null;
+  return serialFromCivil(year, month, day);
 }
 
 const fullYear = (written: string, currentYear: number): number => {

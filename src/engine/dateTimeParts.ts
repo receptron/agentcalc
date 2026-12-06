@@ -2,10 +2,12 @@
  * DATE and TIME from their parts, with Excel's rules for the parts (Microsoft's DATE and TIME
  * pages): each part is truncated to a whole number; a year from 0 through 1899 has 1900 added,
  * and one below 0 or from 10000 on is #NUM!; a time part above 32767, or a time adding up to less
- * than 0, is #NUM!. JS's own `Date.UTC` read years 0–99 as 1900–1999 and kept 100–1899 as written.
+ * than 0, is #NUM!. The day is numbered as Excel numbers it (serialCalendar.ts), so `DATE(1900,2,29)`
+ * and `DATE(1900,3,0)` are its 1900-02-29, serial 60.
  */
 
-import { dateToSerial } from "./date-utils";
+import { serialFromCivil } from "./serialCalendar";
+import { LAST_SERIAL } from "./date-calendar";
 import { NUM_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const CENTURY_ADDED_BELOW = 1900;
@@ -26,11 +28,8 @@ function fullYearOf(year: number): number | null {
 export function dateSerialOf(year: number, month: number, day: number): number | SpreadsheetError {
   const fullYear = fullYearOf(year);
   if (fullYear === null) return NUM_ERROR;
-  const date = new Date(Date.UTC(fullYear, Math.trunc(month) - 1, Math.trunc(day)));
-  const serial = dateToSerial(date);
-  // A month or day so far out that JS has no such date leaves the serial NaN.
-  const outOfRange = !Number.isFinite(serial) || serial < 0 || date.getUTCFullYear() >= YEAR_LIMIT;
-  return outOfRange ? NUM_ERROR : serial;
+  const serial = serialFromCivil(fullYear, Math.trunc(month), Math.trunc(day));
+  return Number.isFinite(serial) && serial >= 0 && serial <= LAST_SERIAL ? serial : NUM_ERROR;
 }
 
 /** TIME: the fraction of a day, past 24 hours wrapping round. */

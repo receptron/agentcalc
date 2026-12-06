@@ -1,0 +1,362 @@
+{
+  "source": "formulon tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP}/golden (Excel 365 for Mac), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: the recorded cases on serials 0 to 61, Excel's 1900-01-00 to 1900-03-01",
+  "cases": [
+    {
+      "id": "weekday_serial_0_is_saturday",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKDAY(0)",
+      "expect": 7
+    },
+    {
+      "id": "weekday_serial_1_mon1",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKDAY(1,2)",
+      "expect": 7
+    },
+    {
+      "id": "weekday_serial_60_ghost_day",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKDAY(60)",
+      "expect": 4
+    },
+    {
+      "id": "networkdays_serial_1_2",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=NETWORKDAYS(1,2)",
+      "expect": 1
+    },
+    {
+      "id": "networkdays_serial_0_8",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=NETWORKDAYS(0,8)",
+      "expect": 5
+    },
+    {
+      "id": "networkdays_intl_serial_0_7_sunday_only",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=NETWORKDAYS.INTL(0,7,11)",
+      "expect": 7
+    },
+    {
+      "id": "workday_serial_0_plus_1",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=WORKDAY(0,1)",
+      "expect": 2
+    },
+    {
+      "id": "workday_serial_59_plus_1_ghost_day",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=WORKDAY(59,1)",
+      "expect": 60
+    },
+    {
+      "id": "isoweeknum_serial_1",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=ISOWEEKNUM(1)",
+      "expect": 52
+    },
+    {
+      "id": "date_1900_02_28_serial",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=N(DATE(1900,2,28))",
+      "expect": 59
+    },
+    {
+      "id": "date_1900_ghost_serial",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=N(DATE(1900,2,29))",
+      "expect": 60
+    },
+    {
+      "id": "date_1900_03_01_serial",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=N(DATE(1900,3,1))",
+      "expect": 61
+    },
+    {
+      "id": "year_serial_zero",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEAR(0)",
+      "expect": 1900
+    },
+    {
+      "id": "month_serial_zero",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=MONTH(0)",
+      "expect": 1
+    },
+    {
+      "id": "day_serial_zero",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=DAY(0)",
+      "expect": 0
+    },
+    {
+      "id": "date_year_snap_1900",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(1899.9999999,1,1)",
+      "expect": 1
+    },
+    {
+      "id": "eomonth_serial_zero",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=EOMONTH(0,0)",
+      "expect": 31
+    },
+    {
+      "id": "eomonth_serial_zero_plus_7",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=EOMONTH(0,7)",
+      "expect": 244
+    },
+    {
+      "id": "eomonth_serial_zero_minus_1",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=EOMONTH(0,-1)",
+      "expect": "#NUM!"
+    },
+    {
+      "id": "edate_serial_zero_plus_1",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=EDATE(0,1)",
+      "expect": 31
+    },
+    {
+      "id": "eomonth_before_calendar_start",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=EOMONTH(1,-1)",
+      "expect": "#NUM!"
+    },
+    {
+      "id": "date_march_day_zero_1900",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(1900,3,0)",
+      "expect": 60
+    },
+    {
+      "id": "days360_into_ghost_day",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=DAYS360(59,60)",
+      "expect": 1
+    },
+    {
+      "id": "days360_out_of_ghost_day",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=DAYS360(60,61)",
+      "expect": 1
+    },
+    {
+      "id": "pf_days360_m",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=DAYS360(0.9999999,31)",
+      "expect": 30
+    },
+    {
+      "id": "yearfrac_basis_1_serial_59_36584",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(59,36584,1)",
+      "expect": 100.000677690431
+    },
+    {
+      "id": "yearfrac_basis_1_serial_1_62",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(1,62,1)",
+      "expect": 0.16712328767123288
+    },
+    {
+      "id": "yearfrac_basis_1_serial_60_426",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(60,426,1)",
+      "expect": 1.0027397260273974
+    },
+    {
+      "id": "yearfrac_basis_1_serial_1_2958465",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(1,2958465,1)",
+      "expect": 8100
+    },
+    {
+      "id": "yearfrac_basis_1_serial_2_2958465",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(2,2958465,1)",
+      "expect": 8099.997262092761
+    },
+    {
+      "id": "yearfrac_basis_1_serial_60_2958465",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(60,2958465,1)",
+      "expect": 8099.838463472937
+    },
+    {
+      "id": "yearfrac_basis_1_serial_1_731",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(1,731,1)",
+      "expect": 2
+    },
+    {
+      "id": "yearfrac_basis_1_serial_1_1462",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(1,1462,1)",
+      "expect": 4.000547645125958
+    },
+    {
+      "id": "yearfrac_omitted_basis",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=YEARFRAC(1,400,)",
+      "expect": 1.0888888888888888
+    },
+    {
+      "id": "weeknum_serial_366_mon_start",
+      "target": "mac-365-en_US",
+      "file": "datetime.golden.json",
+      "formula": "=WEEKNUM(366,2)",
+      "expect": 54
+    },
+    {
+      "id": "isoweeknum_arg1_zero",
+      "target": "mac-365-en_US",
+      "file": "argument_shapes_batch2.golden.json",
+      "formula": "=ISOWEEKNUM(0)",
+      "expect": 52
+    },
+    {
+      "id": "weeknum_arg1_zero",
+      "target": "mac-365-en_US",
+      "file": "argument_shapes_batch2.golden.json",
+      "formula": "=WEEKNUM(0,2)",
+      "expect": 1
+    },
+    {
+      "id": "yearfrac_basis1_serial_zero",
+      "target": "mac-365-en_US",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=YEARFRAC(0,DATE(2018,6,15),1)",
+      "expect": 118.4578961899503
+    },
+    {
+      "id": "yearfrac_basis1_serial_zero_first_year",
+      "target": "mac-365-en_US",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=YEARFRAC(0,DATE(1900,12,31),1)",
+      "expect": 1.0027397260273974
+    },
+    {
+      "id": "yearfrac_basis0_serial_zero_end_31",
+      "target": "mac-365-en_US",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=YEARFRAC(0,DATE(2018,5,31),0)",
+      "expect": 118.41944444444445
+    },
+    {
+      "id": "yearfrac_basis4_serial_zero_end_31",
+      "target": "mac-365-en_US",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=YEARFRAC(0,DATE(2018,5,31),4)",
+      "expect": 118.41666666666667
+    },
+    {
+      "id": "disc_arg1_blank_cell",
+      "target": "mac-365-en_US",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=DISC(B2,DATE(2018,6,15),97.975,100,1)",
+      "expect": 0.00017094681444898113
+    },
+    {
+      "id": "text_date_ymd_serial_0",
+      "target": "mac-365-en_US",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(0, \"yyyy/m/d\")",
+      "expect": "1900/1/0"
+    },
+    {
+      "id": "text_date_ymd_serial_half",
+      "target": "mac-365-en_US",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(0.5, \"yyyy/m/d\")",
+      "expect": "1900/1/0"
+    },
+    {
+      "id": "text_date_ymd_serial_tiny",
+      "target": "mac-365-en_US",
+      "file": "text_format_display.golden.json",
+      "formula": "=TEXT(0.00001, \"yyyy/m/d\")",
+      "expect": "1900/1/0"
+    },
+    {
+      "id": "pair_dotted",
+      "target": "mac-365-en_US",
+      "file": "value_date_text_locale.golden.json",
+      "formula": "=IFERROR(LET(v,VALUE(\"1.13\"),IF(YEAR(v)=YEAR(TODAY()),\"cy\",YEAR(v))&\"-\"&MONTH(v)&\"-\"&DAY(v)&\"+\"&ROUND(MOD(v,1)*1440,3)),\"err\")",
+      "expect": "1900-1-1+187.2"
+    },
+    {
+      "id": "datedif_md_1900_jan31_mar1",
+      "target": "mac-365-ja_JP",
+      "file": "datetime.golden.json",
+      "formula": "=DATEDIF(DATE(1900,1,31),DATE(1900,3,1),\"MD\")",
+      "expect": -1
+    },
+    {
+      "id": "datedif_md_1900_jan30_mar1",
+      "target": "mac-365-ja_JP",
+      "file": "datetime.golden.json",
+      "formula": "=DATEDIF(DATE(1900,1,30),DATE(1900,3,1),\"MD\")",
+      "expect": 0
+    },
+    {
+      "id": "datedif_md_1900_jan31_mar2",
+      "target": "mac-365-ja_JP",
+      "file": "datetime.golden.json",
+      "formula": "=DATEDIF(DATE(1900,1,31),DATE(1900,3,2),\"MD\")",
+      "expect": 0
+    },
+    {
+      "id": "datedif_md_1900_feb29_mar1",
+      "target": "mac-365-ja_JP",
+      "file": "datetime.golden.json",
+      "formula": "=DATEDIF(60,DATE(1900,3,1),\"MD\")",
+      "expect": 1
+    },
+    {
+      "id": "datedif_yd_1900_jan31_mar1",
+      "target": "mac-365-ja_JP",
+      "file": "datetime.golden.json",
+      "formula": "=DATEDIF(DATE(1900,1,31),DATE(1900,3,1),\"YD\")",
+      "expect": 30
+    }
+  ]
+}

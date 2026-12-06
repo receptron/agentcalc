@@ -1,7 +1,7 @@
 /**
  * Date and Time Functions
  * Excel stores dates as sequential serial numbers so they can be used in calculations.
- * Serial 0 is 1899-12-30 on the real calendar, so 1900-01-01 is serial 2 (see date-utils.ts).
+ * Serials follow Excel's 1900 date system: 1900-01-01 is serial 1 and 60 is its 1900-02-29 (see serialCalendar.ts).
  */
 
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";

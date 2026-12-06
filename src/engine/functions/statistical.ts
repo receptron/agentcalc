@@ -11,6 +11,7 @@ import {
   criteriaMatchArg,
   answersTable,
   rawRangeReader,
+  type CriteriaMatch,
   type FunctionContext,
   type FunctionHandler,
   type RangeGetter,
@@ -26,7 +27,8 @@ import { chosenOf } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { wholeNumbersOrError } from "./wholeNumberReading";
-import { readCriteriaRange, rowsMatching } from "./criteriaRows";
+import { readCriteriaCells, rowsMatching, sparseOf, type CriteriaRead } from "./criteriaRows";
+import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -215,9 +217,10 @@ const countaHandler: FunctionHandler = (args, context) =>
   }, 0);
 
 const countifHandler: FunctionHandler = (args, context) => {
-  const range = readCriteriaRange(context, requiredArg(context, args, 0));
+  const range = readCriteriaCells(context, requiredArg(context, args, 0));
   const criteria = criteriaMatchArg(context, args, 1);
-  return isSpreadsheetErrorValue(criteria) ? criteria : rowsMatching(range, criteria).length;
+  if (isSpreadsheetErrorValue(criteria)) return criteria;
+  return "sparse" in range ? countMeetingAll([{ cells: range.sparse, matches: criteria.matches }]) : rowsMatching(range.dense, criteria).length;
 };
 
 /** The criteria range, the matcher and the value range SUMIF and AVERAGEIF both
@@ -229,11 +232,26 @@ const readConditionalRanges = (args: string[], context: FunctionContext) => {
   // A value range of another size is read from its top-left cell over the criteria range's size.
   const valueRef = args.length === 3 ? alignedValueRange(requiredArg(context, args, 2), criteriaRef) : criteriaRef;
   return {
-    criteriaRange: readCriteriaRange(context, criteriaRef),
-    valueRange: readCriteriaRange(context, valueRef).values,
+    criteriaRange: readCriteriaCells(context, criteriaRef),
+    valueRange: readCriteriaCells(context, valueRef),
     criteria: criteriaMatchArg(context, args, 1),
   };
 };
+
+/** The rows the criteria matches, ascending, and the value range's cell in each row. A row blank in
+ *  both ranges adds nothing, so where either range is sparse only the rows holding a cell are tested. */
+function matchedRowValues(
+  criteriaRange: CriteriaRead,
+  valueRange: CriteriaRead,
+  criteria: CriteriaMatch,
+): { rows: number[]; valueAt: (row: number) => CellValue } {
+  if ("dense" in criteriaRange && "dense" in valueRange) {
+    const valueCells = valueRange.dense.values;
+    return { rows: rowsMatching(criteriaRange.dense, criteria), valueAt: (row) => valueCells[row] ?? "" };
+  }
+  const values = sparseOf(valueRange);
+  return { rows: placesMatchingWithValues({ cells: sparseOf(criteriaRange), matches: criteria.matches }, values), valueAt: cellAt(values) };
+}
 
 interface MatchedTotals {
   sum: number;
@@ -246,10 +264,10 @@ interface MatchedTotals {
  *  ranges stay row-aligned, so a matched row with no number adds 0 to the sum and nothing to the
  *  count: SUMIF and AVERAGEIF skip a blank or text value, numeric text included, as Excel does. An
  *  error in an unmatched row, or in the criteria range, is not read. */
-const aggregateMatchedRows = (matchedRows: readonly number[], valueRange: readonly CellValue[]): MatchedTotals => {
+const aggregateMatchedRows = (matchedRows: readonly number[], valueAt: (row: number) => CellValue): MatchedTotals => {
   const none: MatchedTotals = { sum: 0, count: 0 };
   return matchedRows.reduce((totals, row) => {
-    const value = valueRange[row] ?? "";
+    const value = valueAt(row);
     if (isSpreadsheetErrorValue(value)) return { ...totals, error: totals.error ?? value };
     return isRangeNumber(value) ? { ...totals, sum: totals.sum + toNumber(value), count: totals.count + 1 } : totals;
   }, none);
@@ -258,24 +276,25 @@ const aggregateMatchedRows = (matchedRows: readonly number[], valueRange: readon
 const sumifHandler: FunctionHandler = (args, context) => {
   const { criteriaRange, valueRange, criteria } = readConditionalRanges(args, context);
   if (isSpreadsheetErrorValue(criteria)) return criteria;
-  const { sum, error } = aggregateMatchedRows(rowsMatching(criteriaRange, criteria), valueRange);
+  const { rows, valueAt } = matchedRowValues(criteriaRange, valueRange, criteria);
+  const { sum, error } = aggregateMatchedRows(rows, valueAt);
   return error ?? sum;
 };
 
 /** The numbers of the matched rows, in row order: what AVERAGEIF adds up. */
-const matchedAddends = (matchedRows: readonly number[], valueRange: readonly CellValue[]): number[] =>
-  matchedRows.flatMap((row) => rangeNumbers([valueRange[row] ?? ""]));
+const matchedAddends = (matchedRows: readonly number[], valueAt: (row: number) => CellValue): number[] =>
+  matchedRows.flatMap((row) => rangeNumbers([valueAt(row)]));
 
 const averageifHandler: FunctionHandler = (args, context) => {
   const { criteriaRange, valueRange, criteria } = readConditionalRanges(args, context);
   if (isSpreadsheetErrorValue(criteria)) return criteria;
-  const matchedRows = rowsMatching(criteriaRange, criteria);
-  const { count, error } = aggregateMatchedRows(matchedRows, valueRange);
+  const { rows, valueAt } = matchedRowValues(criteriaRange, valueRange, criteria);
+  const { count, error } = aggregateMatchedRows(rows, valueAt);
   if (error) return error;
   // Excel returns #DIV/0! when no cell matches (the average of nothing is
   // undefined), rather than a silent 0.
   if (count === 0) return DIV_ZERO_ERROR;
-  return overflowSafe(sampleMean, 1)(matchedAddends(matchedRows, valueRange));
+  return overflowSafe(sampleMean, 1)(matchedAddends(rows, valueAt));
 };
 
 // Register all statistical functions

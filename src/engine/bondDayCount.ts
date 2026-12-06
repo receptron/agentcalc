@@ -6,8 +6,8 @@
  * last, and stay on a month's last day when maturity is one.
  */
 
-import { dateToSerial } from "./date-utils";
-import { dayOf, daysInMonth, isLastOfFebruary, isLastOfMonth, isLeapYear, thirtyDayCount, type Day } from "./dayCount";
+import { daysFromCivil, daysInMonth, serialFromCivil } from "./serialCalendar";
+import { dayOf, isLastOfFebruary, isLastOfMonth, isLeapYear, thirtyDayCount, type Day } from "./dayCount";
 
 export const US_30_360 = 0;
 export const ACTUAL_ACTUAL = 1;
@@ -24,7 +24,7 @@ const DAYS_PER_LEAP_YEAR = 366;
 const FEBRUARY = 2;
 const LEAP_DAY = 29;
 
-export const serialOf = ({ year, month, day }: Day): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+export const serialOf = ({ year, month, day }: Day): number => serialFromCivil(year, month, day);
 
 /** The date `months` months on, its day kept where the month has it, else the month's last day;
  *  on the month's last day whenever `lastDay` is set. */
@@ -77,7 +77,8 @@ const countsLeapYear = (from: Day, to: Day): boolean =>
 function actualYearLength(start: number, end: number): number {
   const [from, to] = [dayOf(start), dayOf(end)];
   if (withinAYear(from, to)) return countsLeapYear(from, to) ? DAYS_PER_LEAP_YEAR : DAYS_PER_YEAR_365;
-  const firstJanuary = (year: number): number => serialOf({ year, month: 1, day: 1 });
+  // Gregorian year lengths: 1900 counts 365 days here though it has 366 serials.
+  const firstJanuary = (year: number): number => daysFromCivil(year, 1, 1);
   return (firstJanuary(to.year + 1) - firstJanuary(from.year)) / (to.year - from.year + 1);
 }
 

@@ -63,6 +63,7 @@ describe("reading a query", () => {
     assert.equal(where?.kind === "or" ? where.right.kind : "", "and");
     assert.deepEqual(parseQuery("where A starts with \"a\" and B ends with 'b'").where?.kind, "and");
     assert.equal(dateSerial("2024-02-29"), 45351);
+    assert.deepEqual(["1900-02-28", "1900-02-29", "1900-03-01"].map(dateSerial), [59, 60, 61]);
     assert.deepEqual(parseQuery("where A <> 2").where, {
       kind: "compare",
       operator: "!=",
@@ -91,6 +92,7 @@ describe("reading a query", () => {
       "select year(A)",
       "format A '0'",
       "where A = date '2023-02-29'",
+      "where A = date '1901-02-29'",
       "where A = date 5",
       "select A ;",
       "select 'A'",
