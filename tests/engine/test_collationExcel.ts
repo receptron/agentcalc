@@ -1,6 +1,7 @@
-// Text comparison against every collation answer Mac Excel 365 recorded in formulon's oracle
+// Text comparison against every collation answer Mac Excel 365 (ja-JP) recorded in formulon's oracle
 // (tests/engine/fixtures/collation-excel.json): `=` and `<`, the lookups, COUNTIF and the D-functions,
-// SWITCH, FILTER, UNIQUE, GROUPBY and the sorts, over kana, width, compatibility forms and accents.
+// SWITCH, FILTER, UNIQUE, GROUPBY and the sorts, over kana, width, compatibility forms, accents, the
+// long-vowel and iteration marks and kanji order.
 // NOT_YET lists the cases the engine still answers differently, each with why; it may only shrink.
 
 import { describe, it } from "node:test";
