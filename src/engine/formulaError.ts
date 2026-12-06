@@ -55,6 +55,8 @@ export const undefinedNameError = (name: string): FormulaError => new FormulaErr
 
 export const unknownError = (message?: string): FormulaError => new FormulaError("unknown", FORMULA_ERROR_VALUES.unknown, message);
 
+export const refusedSyntaxError = (): FormulaError => unknownError("Excel cannot read this formula: an operator or separator is out of place");
+
 /** The FormulaError that re-raises an error read from a referenced cell or a
  *  nested call, so `=A1+1` inherits A1's error instead of corrupting into
  *  `"#DIV/0!"+1`. */

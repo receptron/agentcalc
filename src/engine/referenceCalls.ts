@@ -28,6 +28,7 @@ import { positionOutsideError, resolveIndexArea, type IndexArea, type RangeBound
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
+import { reachesPastGrid } from "./offGridReferences";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -149,7 +150,7 @@ function namedByText(text: string, isA1: boolean, context: EvaluatorContext): st
   if (whole !== undefined) return whole === null ? REF_ERROR : boundedWhole(whole, context);
   const bounds = indirectBounds(text, isA1, context.currentCell);
   if (bounds) return referenceText(bounds);
-  return isA1 && text === text.trim() && isSoleReference(text) ? text : REF_ERROR;
+  return isA1 && text === text.trim() && isSoleReference(text) && !reachesPastGrid(text) ? text : REF_ERROR;
 }
 
 const TRIMRANGE_ARGS = { min: 1, max: 3 };
