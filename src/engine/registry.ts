@@ -64,9 +64,8 @@ export interface FunctionContext {
   cellFormula?: ((ref: string) => string | null) | undefined;
   /** The number format a referenced cell is written with, or null for none (CELL). */
   cellFormat?: ((ref: string) => string | null) | undefined;
-  /** For a cell on this sheet that a table spilled into, its anchor's written format and formula;
-   *  null for any other cell (TO_TEXT). */
-  spillAnchorOf?: ((ref: string) => SpillAnchor | null) | undefined;
+  /** The format a number shows in at a referenced cell, as the display pass decides it, or null for none (TO_TEXT). */
+  shownFormatAt?: ((ref: string, value: number) => string | null) | undefined;
   /** The workbook's sheets, in order (SHEET, SHEETS). */
   sheetNames?: readonly string[] | undefined;
 }
@@ -121,12 +120,6 @@ export const rawRangeReader = (context: FunctionContext): RangeGetter => context
  *  (CORREL drops a row with a blank side), COUNTA. Lookups keep `rawRangeReader`, where a
  *  blank reads as 0 the way Excel's INDEX returns it. */
 export const blankAwareRangeReader = (context: FunctionContext): RangeGetter => context.getRangeValuesKeepingBlanks ?? rawRangeReader(context);
-
-/** A spill anchor's written number format and formula, each null when it has none. */
-export interface SpillAnchor {
-  format: string | null;
-  formula: string | null;
-}
 
 export type FunctionHandler = (args: string[], context: FunctionContext) => FormulaValue;
 

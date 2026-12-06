@@ -4,9 +4,8 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
-import { formatCellForDisplay } from "./cellFormatting";
+import { displayFormatOf, formatCellForDisplay, type WrittenCell } from "./cellFormatting";
 import { dateDecision, type DateDecision } from "./dateDisplay";
-import { impliedFormatOf } from "./impliedFormat";
 import { evaluateFormula as evaluateFormulaFn } from "./evaluator";
 import { parseSingleCellRef } from "./formulaRefs";
 import type {
@@ -30,7 +29,7 @@ import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { withSheetSpansWritten } from "./threeDReferences";
-import { CALL_NAMES, type CellCoordinates, type SpillAnchor } from "./registry";
+import { CALL_NAMES, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
 import { withUppercaseReferences } from "./referenceCase";
@@ -606,14 +605,28 @@ function openSheet(
     return isRecord(source) && typeof source["f"] === "string" ? source["f"] : null;
   };
 
-  /** For a cell on this sheet a table spilled into, its anchor's written format and formula. */
-  const spillAnchorOf = (ref: string): SpillAnchor | null => {
+  // Decided from the sheets as written, which calculating does not change, so one serves throughout.
+  const showsDateFor = dateDecision(sheetsDateSource([{ name: sheetName, data }, ...(processedAllSheets ?? []).filter((other) => other.name !== sheetName)]));
+
+  /** A referenced cell as written; a cell a table spilled into on this sheet takes its anchor's
+   *  formula, and its anchor's format where it has none, as the display pass shows it. */
+  const writtenCellAt = (ref: string): WrittenCell | null => {
     const located = locateCell(ref);
-    if (located === null || sourceSheetOf(ref) !== data) return null;
-    const anchor = spilledCells.get(`${located.position.row},${located.position.col}`)?.anchor;
-    if (anchor === undefined) return null;
-    const format = formatCodeAt(data[anchor.row]?.[anchor.col]);
-    return { format: format === "" ? null : format, formula: formulaAt(anchor.row, anchor.col) };
+    if (located === null) return null;
+    const { row, col } = located.position;
+    const cell: unknown = sourceSheetOf(ref)?.[row]?.[col];
+    const anchor = sourceSheetOf(ref) === data ? spilledCells.get(`${row},${col}`)?.anchor : undefined;
+    if (anchor !== undefined) return { format: formatCodeAt(cell) || formatCodeAt(data[anchor.row]?.[anchor.col]), formula: formulaAt(anchor.row, anchor.col) };
+    return { format: formatCodeAt(cell), formula: isRecord(cell) && typeof cell["v"] === "string" && isFormulaSource(cell) ? cell["v"] : null };
+  };
+
+  /** The format `value` shows in at a referenced cell, as the display pass decides it, or null for none. */
+  const shownFormatAt = (ref: string, value: number): string | null => {
+    const written = writtenCellAt(ref);
+    if (written === null) return null;
+    const sheet = splitSheetReference(ref)?.sheetName;
+    const showsDate = written.formula !== null && showsDateFor(written.formula, sheet === undefined ? sheetName : sheetNamed(sheet));
+    return displayFormatOf(written, value, showsDate, preferDDMMYYYY);
   };
 
   const { getRangeValues, getRangeValuesRaw, getRangeValuesKeepingBlanks, countFilledCells, getRangeGrid, valueOnlyRange } = rangeReaders({
@@ -641,7 +654,7 @@ function openSheet(
       currentSheet: sheetName,
       cellFormula,
       cellFormat,
-      spillAnchorOf,
+      shownFormatAt,
       sheetNames,
       boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     });
@@ -695,13 +708,7 @@ function openSheet(
     const formula = formulaAt(anchor.row, anchor.col) ?? "";
     const format = formatCodeAt(data[row]?.[col]) || formatCodeAt(data[anchor.row]?.[anchor.col]);
     const showsDate = showsDateFor(formula, sheetName);
-    cells[col] = formatCellForDisplay(
-      { v: formula, f: format },
-      cells[col],
-      preferDDMMYYYY,
-      showsDate,
-      impliedFormatOf(formula.replace(/^=/, ""), preferDDMMYYYY),
-    );
+    cells[col] = formatCellForDisplay({ v: formula, f: format }, cells[col], preferDDMMYYYY, showsDate);
   };
 
   const self: OpenSheet = {
@@ -734,15 +741,11 @@ function openSheet(
     // so the referencing cell reads the underlying value, not a display string.
     const errorPositions = skipFormatting ? undefined : errorPositionsOf(calculated);
     if (!skipFormatting) {
-      const showsDateFor = dateDecision(
-        sheetsDateSource([{ name: sheetName, data }, ...(processedAllSheets ?? []).filter((other) => other.name !== sheetName)]),
-      );
       forEachCell((originalCell, { cells, col }) => {
         const source = isObj(originalCell) && typeof originalCell.v === "string" ? originalCell.v : "";
         const isFormula = source.startsWith("=");
         const showsDate = isFormula && showsDateFor(source, sheetName);
-        const impliedFormat = isFormula ? impliedFormatOf(source.slice(1), preferDDMMYYYY) : null;
-        cells[col] = formatCellForDisplay(originalCell, cells[col], preferDDMMYYYY, showsDate, impliedFormat);
+        cells[col] = formatCellForDisplay(originalCell, cells[col], preferDDMMYYYY, showsDate);
       });
       spilledCells.forEach((spilled) => formatSpilledCell(spilled, showsDateFor));
     }

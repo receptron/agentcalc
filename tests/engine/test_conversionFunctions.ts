@@ -5,10 +5,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { epochSerial } from "../../src/engine/functions/conversion-math.ts";
 import { dateFormat, impliedFormatOf, shownFormatOf } from "../../src/engine/impliedFormat.ts";
+import { displayFormatOf } from "../../src/engine/cellFormatting.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 // The epoch's serial, 1970-01-01.
 const EPOCH = 25569;
@@ -62,6 +64,23 @@ function shown(formulas: string[], rest: { v: CellValue; f?: string }[][] = []):
   const data = [formulas.map((v) => ({ v })), ...rest];
   return new SpreadsheetEngine().calculate({ name: "S", data }).data[0] ?? [];
 }
+
+describe("displayFormatOf", () => {
+  const DATE_SERIAL = 45301;
+
+  it("is the cell's own format first, then its formula's leading call, then the date", () => {
+    assert.equal(displayFormatOf({ format: "0.0", formula: "=TO_DOLLARS(1)" }, DATE_SERIAL, true, false), "0.0");
+    assert.equal(displayFormatOf({ format: "", formula: "=TO_PERCENT(1)" }, DATE_SERIAL, true, false), "0.00%");
+    assert.equal(displayFormatOf({ format: "", formula: "=A1" }, DATE_SERIAL, true, true), dateFormat(true));
+  });
+
+  it("is null for a value, a formula that shows no date, or a number outside the date-serial window", () => {
+    assert.equal(displayFormatOf({ format: "", formula: null }, DATE_SERIAL, true, false), null);
+    assert.equal(displayFormatOf({ format: "", formula: "=A1" }, DATE_SERIAL, false, false), null);
+    assert.equal(displayFormatOf({ format: "", formula: "=A1" }, 21283, true, false), null);
+    assert.equal(displayFormatOf({ format: "", formula: "=A1" }, DATE_SERIAL + 0.5, true, false), null);
+  });
+});
 
 describe("EPOCHTODATE", () => {
   it("shows Google's examples", () => {
@@ -133,7 +152,46 @@ describe("the TO_ functions", () => {
     assert.deepEqual(shown(["=TO_TEXT(A3)", "=TO_TEXT(B3)"], rest), ["100.00%", "2.0"]);
   });
 
+  it("TO_TEXT writes a cell that shows a date by its reference as that date", () => {
+    const rest = [[{ v: 45301, f: "mm/dd/yyyy" }, { v: "=A2" }, { v: "=A2+1" }, { v: "=TO_PURE_NUMBER(A2)" }]];
+    assert.deepEqual(shown(["=TO_TEXT(B2)", "=TO_TEXT(C2)", "=TO_TEXT(D2)"], rest), ["01/10/2024", "01/11/2024", "45301"]);
+  });
+
+  it("TO_TEXT of a cell is the text that cell shows, for generated sheets", () => {
+    const seed = Number(process.env.TO_TEXT_SEED ?? Date.now() % 1_000_000);
+    const random = seededRandom(seed);
+    Array.from({ length: 40 }).forEach(() => {
+      const row = generatedRow(random);
+      const formulas = row.map((_, col) => `=TO_TEXT(${String.fromCharCode(65 + col)}2)`);
+      const [answers = [], shownRow = []] = new SpreadsheetEngine().calculate({ name: "S", data: [formulas.map((v) => ({ v })), row] }).data;
+      shownRow.forEach((cell, col) => {
+        if (typeof cell === "number" || /^[\d$.,%/: -]+$/.test(String(cell)))
+          assert.equal(answers[col], String(cell), `seed ${seed}: ${JSON.stringify(row)} col ${col}`);
+      });
+    });
+  });
+
   it("go element by element over an array, each element in the format", () => {
     assert.deepEqual(spilledBeside("=TO_DOLLARS(A1:A2)", [[1], [2.5]]), [["$1.00"], ["$2.50"]]);
   });
 });
+
+const GENERATED_FORMATS = ["", "", "0.0", "0.0%", "mm/dd/yyyy", "$#,##0.00"];
+const GENERATED_FORMULAS = [
+  "=A2",
+  "=A2+1",
+  "=TO_DOLLARS(A2)",
+  "=TO_PERCENT(B2)",
+  "=TO_PURE_NUMBER(A2)",
+  "=DATE(2024,1,10)",
+  "=TO_DATE(A2)",
+  "=B2*2",
+  "=EPOCHTODATE(86400)",
+];
+
+/** A row of a number cell, in a generated format, followed by formulas reading it. */
+function generatedRow(random: Random): { v: CellValue; f?: string }[] {
+  const format = pick(random, GENERATED_FORMATS);
+  const first = { v: Math.round(random() * 50_000), ...(format === "" ? {} : { f: format }) };
+  return [first, ...Array.from({ length: 4 }, () => ({ v: pick(random, GENERATED_FORMULAS) }))];
+}

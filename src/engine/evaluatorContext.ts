@@ -1,7 +1,7 @@
 // What a formula is evaluated against: reading cells and ranges, evaluating a nested formula, and
 // where the formula is.
 
-import type { CellCoordinates, SpillAnchor, ValueOnlyRange } from "./registry";
+import type { CellCoordinates, ValueOnlyRange } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
 
 /**
@@ -30,8 +30,8 @@ export interface EvaluatorContext {
   cellFormula?: ((ref: string) => string | null) | undefined;
   /** The number format a referenced cell is written with; see FunctionContext. */
   cellFormat?: ((ref: string) => string | null) | undefined;
-  /** A spilled cell's anchor; see FunctionContext. */
-  spillAnchorOf?: ((ref: string) => SpillAnchor | null) | undefined;
+  /** The format a referenced cell shows in; see FunctionContext. */
+  shownFormatAt?: ((ref: string, value: number) => string | null) | undefined;
   /** The workbook's sheets, in order; see FunctionContext. */
   sheetNames?: readonly string[] | undefined;
   /** `A:A` or `1:1` bounded to its sheet's data, as written ones are before a formula is evaluated:

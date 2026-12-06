@@ -26,29 +26,16 @@ const ifNumber =
 
 const asItIs = (value: number): number => value;
 
-/** The format a referenced cell shows in: its own, or the one its formula carries, or for a cell a
- *  table spilled into, its anchor's (as the display pass shows it); null for none. */
-function referencedFormat(ref: string, context: FunctionContext): string | null {
-  const preferDDMMYYYY = context.preferDDMMYYYY === true;
-  const own = context.cellFormat?.(ref) ?? null;
-  if (own !== null && own !== "") return own;
-  const formula = context.cellFormula?.(ref) ?? null;
-  if (formula !== null) return shownFormatOf(formula.replace(/^=/, ""), preferDDMMYYYY);
-  const anchor = context.spillAnchorOf?.(ref) ?? null;
-  if (anchor === null) return null;
-  return anchor.format ?? (anchor.formula === null ? null : shownFormatOf(anchor.formula.replace(/^=/, ""), preferDDMMYYYY));
-}
-
-/** The format a number argument shows in: a reference's (see `referencedFormat`), or the one the
- *  argument's own leading call carries (a date function's included); null for none. */
-function shownFormat(arg: string, context: FunctionContext): string | null {
+/** The format a number argument shows in: a reference's, as the display pass shows that cell, or
+ *  the one the argument's own leading call carries (a date function's included); null for none. */
+function shownFormat(value: number, arg: string, context: FunctionContext): string | null {
   const text = arg.trim();
-  return isSoleReference(text) ? referencedFormat(text, context) : shownFormatOf(text, context.preferDDMMYYYY === true);
+  return isSoleReference(text) ? (context.shownFormatAt?.(text, value) ?? null) : shownFormatOf(text, context.preferDDMMYYYY === true);
 }
 
 /** A number as text, as it shows (Google: "existing formatting retained"). */
 const textAsShown = (value: number, arg: string, context: FunctionContext): string => {
-  const format = shownFormat(arg, context);
+  const format = shownFormat(value, arg, context);
   return format === null ? toString(value) : formatNumber(value, format);
 };
 

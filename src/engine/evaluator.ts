@@ -444,7 +444,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           currentSheet: context.currentSheet,
           cellFormula: context.cellFormula,
           cellFormat: context.cellFormat,
-          spillAnchorOf: context.spillAnchorOf,
+          shownFormatAt: context.shownFormatAt,
           sheetNames: context.sheetNames,
         }),
       );
