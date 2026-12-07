@@ -6,7 +6,7 @@ import { compareText } from "./textCollation";
 import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher } from "./textFold";
 import { blankReadings, CRITERIA_OPERATOR } from "./criteriaBlank";
 import type { EqualityCriteria } from "./criteriaIndex";
-import { spreadsheetError } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import { valueCriteria, valueCriteriaMatcher } from "./criteriaValue";
 import { FORMULA_ERROR_VALUES, isFormulaError } from "./formulaError";
 import { requiredArg, toNumber, type FunctionContext } from "./registry";
@@ -137,8 +137,11 @@ function matchesTextOrNumber(criteria: string, preferDDMMYYYY: boolean, reading:
   const hasNumber = !isNaN(numCriteria);
   const matchesText = hasNumber ? writtenTextMatcher(criteria) : textMatcher(criteria, reading);
   // Text patterns match text (a boolean as its name), never a number: Excel's `"1*"` skips
-  // the number 10, and `0` does not match a text cell that toNumber would read as 0.
-  return (value) => (typeof value !== "number" && matchesText(String(value))) || (hasNumber && holdsNumber(value) && toNumber(value) === numCriteria);
+  // the number 10, and `0` does not match a text cell that toNumber would read as 0. An error cell
+  // equals no text or number (`"*"` skips #N/A), so only an inequality matches it.
+  return (value) =>
+    !isSpreadsheetErrorValue(value) &&
+    ((typeof value !== "number" && matchesText(String(value))) || (hasNumber && holdsNumber(value) && toNumber(value) === numCriteria));
 }
 
 /** The text and number an equality criteria (`"apple"`, `"5"`, `"=5"`) compares, as parseCriteria
