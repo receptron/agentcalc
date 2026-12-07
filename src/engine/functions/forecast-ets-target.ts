@@ -43,9 +43,9 @@ function fixedPlace(target: number, lastTime: number, step: number): GridPlace {
 
 /** A place on the grid as a target position; #NUM! past the furthest step forecast. */
 function positionOf(place: GridPlace): TargetPosition | SpreadsheetError {
-  const { position, interpolated } = place;
+  const { position, interpolated: between } = place;
   if (!(Math.abs(position) < MAX_WHOLE_COUNT) || position > MAX_HORIZON_STEPS) return NUM_ERROR;
-  return { position, steps: Math.trunc(position), interpolated };
+  return { position, steps: Math.trunc(position), interpolated: between };
 }
 
 /** `target` on a grid ending at `lastTime`, `step` apart; #NUM! past the furthest step forecast. */

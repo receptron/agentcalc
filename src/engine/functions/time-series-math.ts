@@ -27,10 +27,11 @@ export function autocorrelation(values: readonly number[], lag: number): number 
 /** The exponential moving average: the first value, then α·xₜ + (1 − α)·sₜ₋₁. α must be in (0, 1]. */
 export function exponentialAverage(values: readonly number[], alpha: number): number[] | SpreadsheetError {
   if (!(alpha > 0 && alpha <= 1)) return NUM_ERROR;
-  return values.reduce<number[]>(
-    (averages, value, index) => [...averages, index === 0 ? value : alpha * value + (1 - alpha) * (averages[index - 1] ?? value)],
-    [],
-  );
+  const previous = { average: 0 };
+  return values.map((value, index) => {
+    previous.average = index === 0 ? value : alpha * value + (1 - alpha) * previous.average;
+    return previous.average;
+  });
 }
 
 /** The centred moving average over one period, null where its window does not fit: a period's values

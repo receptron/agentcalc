@@ -154,9 +154,9 @@ const HALF_STEP_TOLERANCE = 5e-15;
 const HALF = 0.5;
 
 /** The whole number of steps nearest a non-negative quotient, a half (or just under, by the tolerance) rounding up. */
-export function nearestWholeStep(quotient: number): number {
-  const whole = Math.floor(quotient);
-  return quotient - whole >= HALF - HALF_STEP_TOLERANCE ? whole + 1 : whole;
+export function nearestWholeStep(ratio: number): number {
+  const whole = Math.floor(ratio);
+  return ratio - whole >= HALF - HALF_STEP_TOLERANCE ? whole + 1 : whole;
 }
 
 /** MROUND: the nearest multiple, a half away from zero; a zero multiple is 0, opposite signs #NUM!. */

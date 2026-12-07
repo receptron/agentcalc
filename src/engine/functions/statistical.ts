@@ -321,12 +321,11 @@ interface MatchedTotals {
  *  count: SUMIF and AVERAGEIF skip a blank or text value, numeric text included, as Excel does. An
  *  error in an unmatched row, or in the criteria range, is not read. */
 const aggregateMatchedRows = (matchedRows: readonly number[], valueAt: (row: number) => CellValue): MatchedTotals => {
-  const none: MatchedTotals = { sum: 0, count: 0 };
-  return matchedRows.reduce((totals, row) => {
-    const value = valueAt(row);
-    if (isSpreadsheetErrorValue(value)) return { ...totals, error: totals.error ?? value };
-    return isRangeNumber(value) ? { ...totals, sum: totals.sum + toNumber(value), count: totals.count + 1 } : totals;
-  }, none);
+  const values = matchedRows.map((row) => valueAt(row));
+  const error = values.find(isSpreadsheetErrorValue);
+  const numbers = values.filter((value) => !isSpreadsheetErrorValue(value) && isRangeNumber(value));
+  const totals: MatchedTotals = { sum: numbers.reduce<number>((sum, value) => sum + toNumber(value), 0), count: numbers.length };
+  return error === undefined ? totals : { ...totals, error };
 };
 
 const sumifHandler: FunctionHandler = (args, context) => {

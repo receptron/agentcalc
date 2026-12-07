@@ -29,10 +29,8 @@ function chainPart(tokens: readonly FormulaToken[]): ChainPart | null {
 
 /** A run's parts between its `:`s; null when one is not a part. */
 export function partsOf(run: readonly FormulaToken[]): ChainPart[] | null {
-  const groups = run.reduce<FormulaToken[][]>(
-    (parts, token) => (isOther(token, ":") ? [...parts, []] : [...parts.slice(0, -1), [...(parts.at(-1) ?? []), token]]),
-    [[]],
-  );
+  const colons = run.flatMap((token, index) => (isOther(token, ":") ? [index] : []));
+  const groups = [-1, ...colons].map((colon, index) => run.slice(colon + 1, colons[index] ?? run.length));
   const parts = groups.map(chainPart);
   return parts.every((part): part is ChainPart => part !== null) ? parts : null;
 }

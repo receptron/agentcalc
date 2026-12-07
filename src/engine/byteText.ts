@@ -7,6 +7,7 @@
  */
 
 import { MAC_JA_LENB_TOGGLES } from "./lenbWidths";
+import { runningTotals } from "./runningTotals";
 
 const DOUBLE_BYTE = 2;
 const CUT_FILLER = " ";
@@ -55,12 +56,11 @@ export const byteLength = (text: string): number => byteLengthOf(measured(text))
 
 /** The characters that fit in `count` bytes from the start, and the bytes left over inside the next one. */
 function fitting(characters: Measured[], count: number): { kept: string[]; leftOver: number } {
-  const fit = characters.reduce(
-    (sum, { bytes }) => (sum.open && sum.bytes + bytes <= count ? { bytes: sum.bytes + bytes, taken: sum.taken + 1, open: true } : { ...sum, open: false }),
-    { bytes: 0, taken: 0, open: true },
-  );
-  const kept = characters.slice(0, fit.taken).map(({ character }) => character);
-  return { kept, leftOver: Math.min(count, byteLengthOf(characters)) - fit.bytes };
+  const ends = runningTotals(characters.map(({ bytes }) => bytes));
+  const firstOver = ends.findIndex((end) => !(end <= count));
+  const taken = firstOver < 0 ? characters.length : firstOver;
+  const kept = characters.slice(0, taken).map(({ character }) => character);
+  return { kept, leftOver: Math.min(count, byteLengthOf(characters)) - (ends[taken - 1] ?? 0) };
 }
 
 const byteLengthOf = (characters: readonly Measured[]): number => characters.reduce((sum, { bytes }) => sum + bytes, 0);
@@ -73,8 +73,8 @@ export function leftBytes(text: string, count: number): string {
 
 /** The last `count` bytes; `count` is a whole number of at least 0. */
 export function rightBytes(text: string, count: number): string {
-  const { kept, leftOver } = fitting(measured(text).reverse(), count);
-  return CUT_FILLER.repeat(leftOver) + kept.reverse().join("");
+  const { kept, leftOver } = fitting(measured(text).toReversed(), count);
+  return CUT_FILLER.repeat(leftOver) + kept.toReversed().join("");
 }
 
 /** `count` bytes from the 1-based byte `start`; both are whole numbers, `start` at least 1. */

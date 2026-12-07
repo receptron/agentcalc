@@ -22,11 +22,14 @@ const isSingleCall = (text: string): boolean => {
 };
 
 /** The names of a LET's pairs bound to what they are written as, each through the names before it. */
-const writtenBindings = (pairs: string[]): Binding[] =>
-  Array.from({ length: pairs.length / 2 }, (_, index) => index * 2).reduce<Binding[]>((bound, at) => {
+function writtenBindings(pairs: string[]): Binding[] {
+  const bound: Binding[] = [];
+  Array.from({ length: pairs.length / 2 }, (_, index) => index * 2).forEach((at) => {
     const name = pairs[at]?.trim() ?? "";
-    return [...bound, { name, text: `(${substituteNames(pairs[at + 1] ?? "", bound)})` }];
-  }, []);
+    bound.push({ name, text: `(${substituteNames(pairs[at + 1] ?? "", bound)})` });
+  });
+  return bound;
+}
 
 /** Whether `text` is a LET call whose calculation, its names written out, is neither a reference nor
  *  a table (`answersTable`): `LET(x,"a",x)` is the text "a"; `LET(x,A1,x)` and `LET(x,{"a"},x)` are not. */
