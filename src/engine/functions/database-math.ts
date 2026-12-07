@@ -25,10 +25,12 @@ const COMPARISON_START = /^[<>=]/;
 export const sameLabel = (label: CellValue, name: string): boolean => compareText(String(label), name) === 0;
 
 /** The column of `labels` that `field` names: a label, matched as `sameLabel` matches, or a 1-based column
- *  number (read as `snappedWhole` reads it). Null when the field is left out; #VALUE! when it names no column. */
+ *  number (read as `snappedWhole` reads it; a logical value as its number, so TRUE is the first column, not
+ *  a column labelled TRUE). Null when the field is left out; #VALUE! when it names no column. */
 export function fieldColumn(labels: CellValue[], field: CellValue | null): number | null | SpreadsheetError {
   if (field === null) return null;
   if (isSpreadsheetErrorValue(field)) return field;
+  if (typeof field === "boolean") return fieldColumn(labels, Number(field));
   if (typeof field === "number") {
     const column = snappedWhole(field) - 1;
     return column >= 0 && column < labels.length ? column : VALUE_ERROR;
