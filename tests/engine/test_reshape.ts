@@ -23,6 +23,8 @@ describe("ignoredCells", () => {
   });
 });
 
+const blankAtSecond = (row: number, col: number): boolean => row === 0 && col === 1;
+
 describe("vectorOf", () => {
   const table: CellArray = [
     [1, "", 3],
@@ -39,7 +41,6 @@ describe("vectorOf", () => {
   });
 
   it("leaves out only the cells said to be blank, never empty text as such", () => {
-    const blankAtSecond = (row: number, col: number): boolean => row === 0 && col === 1;
     assert.deepEqual(vectorOf(table, { blanks: true, errors: false }, false, blankAtSecond), [1, 3, NA_ERROR, 5, 6]);
     assert.deepEqual(vectorOf(table, { blanks: true, errors: false }, false), [1, "", 3, NA_ERROR, 5, 6]);
   });

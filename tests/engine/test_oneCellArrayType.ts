@@ -139,9 +139,10 @@ function generated(random: Random, depth: number): string {
   return `${generated(random, depth - 1)}${pick(random, OPERATORS)}${generated(random, depth - 1)}`;
 }
 
+const row = (first: Written): { v: Written }[] => [{ v: first }, { v: "" }, { v: "" }, { v: "" }];
+
 /** `=TYPE(X)` and `=X` side by side, with room for `=X` to spill: TYPE's answer and the cells X shows. */
 function typeAndShown(expression: string): { type: CellValue; shown: CellValue[] } {
-  const row = (first: Written): { v: Written }[] => [{ v: first }, { v: "" }, { v: "" }, { v: "" }];
   const data = [row(5), row("t"), row(""), row(`=TYPE(${expression})`), row(`=${expression}`), row(""), row("")];
   const sheet: SheetData = { name: "S", data };
   const calculated = calculateSheet(sheet, [sheet], { skipFormatting: true }).data;

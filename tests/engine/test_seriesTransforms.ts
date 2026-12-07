@@ -96,7 +96,7 @@ describe(`for any series (seed ${baseSeed})`, () => {
       const diffs = difference(values, 1);
       const changes = percentChange(values, 1);
       assert.ok(Array.isArray(diffs) && Array.isArray(changes));
-      const rebuilt = diffs.slice(1).reduce<number[]>((points, diff) => [...points, (points.at(-1) ?? 0) + Number(diff)], [values[0] ?? 0]);
+      const rebuilt = diffs.slice(1).reduce<number[]>((points, diff) => points.concat((points.at(-1) ?? 0) + Number(diff)), [values[0] ?? 0]);
       assert.deepEqual(rebuilt, values, `seed ${baseSeed}: ${values.join(",")}`);
       changes.slice(1).forEach((change, index) => {
         const earlier = values[index] ?? 0;
@@ -113,7 +113,7 @@ describe(`for any series (seed ${baseSeed})`, () => {
       const window = 1 + Math.floor(random() * values.length);
       const rows = values.map((value) => [value]);
       const range = `A1:A${values.length}`;
-      const totals = values.reduce<number[]>((running, value) => [...running, (running.at(-1) ?? 0) + value], [0]);
+      const totals = values.reduce<number[]>((running, value) => running.concat((running.at(-1) ?? 0) + value), [0]);
       const expected = values.map((_, index) => (index + 1 < window ? "#N/A" : (totals[index + 1] ?? 0) - (totals[index + 1 - window] ?? 0)));
       assert.deepEqual(spilledBeside(`=ROLLING(${range},${window},SUM)`, rows), column(expected), `seed ${baseSeed}: ${values.join(",")} window ${window}`);
       assert.deepEqual(spilledBeside(`=ROLLING(${range},1,SUM)`, rows), rows);

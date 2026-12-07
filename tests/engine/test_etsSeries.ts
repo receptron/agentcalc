@@ -11,19 +11,11 @@ import { AGGREGATION } from "../../src/engine/functions/etsGrid.ts";
 import { prepareSeries, readPairs, type PreparedSeries } from "../../src/engine/functions/etsSeries.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { lcgRandom as stream } from "./seededRandom.ts";
 
 const MS_PER_DAY = 86400000;
 // Serial 0 is 1899-12-30.
 const SERIAL_EPOCH_MS = Date.UTC(1899, 11, 30);
-
-/** A deterministic stream in [0, 1). */
-function stream(seed: number): () => number {
-  const state = { value: seed };
-  return () => {
-    state.value = (state.value * 1103515245 + 12345) % 2147483648;
-    return state.value / 2147483648;
-  };
-}
 
 const serialOfUtc = (year: number, month: number, day: number): number => (Date.UTC(year, month - 1, day) - SERIAL_EPOCH_MS) / MS_PER_DAY;
 
@@ -223,9 +215,9 @@ describe("the prepared series over generated timelines", () => {
       const timeline = TIMELINES[round % TIMELINES.length] ?? ((start: number, index: number) => start + index);
       const start = 30000 + Math.floor(next() * 20000);
       const [level, slope] = [next() * 100, next() * 6 - 3];
-      const times = Array.from({ length }, (_, index) => timeline(start, index));
+      const times = Array.from({ length }, (_time, index) => timeline(start, index));
       const dropped = droppedPoints(length, next);
-      const kept = times.map((_, index) => index).filter((index) => !dropped.has(index));
+      const kept = times.map((_time, index) => index).filter((index) => !dropped.has(index));
       const order = kept.toSorted(() => next() - 0.5);
       const prepared = series(
         order.map((index) => times[index] ?? 0),
@@ -238,13 +230,14 @@ describe("the prepared series over generated timelines", () => {
   });
 });
 
+const pairs = (values: CellValue[], completion: number, aggregation: number): { times: number[]; values: number[] } => {
+  const read = readPairs(values, [1, 2, 3, 4], completion, aggregation);
+  assert.ok(!isSpreadsheetErrorValue(read));
+  return { times: read.times, values: read.values };
+};
+
 describe("the pairs", () => {
   it("drop a text, boolean or blank cell's pair, text counting 1 under COUNTA and a blank 0 with zeros filled", () => {
-    const pairs = (values: CellValue[], completion: number, aggregation: number): { times: number[]; values: number[] } => {
-      const read = readPairs(values, [1, 2, 3, 4], completion, aggregation);
-      assert.ok(!isSpreadsheetErrorValue(read));
-      return { times: read.times, values: read.values };
-    };
     assert.deepEqual(pairs([5, "x", true, ""], 1, AGGREGATION.average), { times: [1], values: [5] });
     assert.deepEqual(pairs([5, "x", true, ""], 1, AGGREGATION.countA), { times: [1, 2], values: [1, 1] });
     assert.deepEqual(pairs([5, "x", true, ""], 0, AGGREGATION.sum), { times: [1, 4], values: [5, 0] });

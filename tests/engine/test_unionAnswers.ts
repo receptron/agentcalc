@@ -38,6 +38,8 @@ describe("a union where nothing reads its areas", () => {
   });
 });
 
+const table = (): boolean[][] => [[true], [false]];
+
 describe("a call that may answer a union", () => {
   it("is written as the argument it chose, so its condition is evaluated once", () => {
     const asked: string[] = [];
@@ -51,7 +53,6 @@ describe("a call that may answer a union", () => {
   });
 
   it("is left to itself when an array decides it, a branch is left out or written empty, or the condition fails", () => {
-    const table = (): boolean[][] => [[true], [false]];
     assert.equal(chosenAnswer("IF(A1:A2>0,(A1,B1),A3)", table), null);
     assert.equal(
       chosenAnswer("IF(c,(A1,B1))", () => false),

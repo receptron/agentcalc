@@ -110,11 +110,11 @@ function generatedSample(random: () => number): number[] {
   return Array.from({ length }, () => Math.round((random() * 200 - 50) * 100) / 100);
 }
 
-describe("on values far from 0 against their spread", () => {
-  // Exact references over the cells' doubles: python3 with fractions.Fraction for the moments and
-  // decimal at 60 digits for the roots, each rounded once.
-  const offsetSample = (offset: number): number[] => [1, 2, 4, 8, 3, 5, 9, 2, 7, 11, 6].map((value) => offset + value * 0.37);
+// Exact references over the cells' doubles: python3 with fractions.Fraction for the moments and
+// decimal at 60 digits for the roots, each rounded once.
+const offsetSample = (offset: number): number[] => [1, 2, 4, 8, 3, 5, 9, 2, 7, 11, 6].map((value) => offset + value * 0.37);
 
+describe("on values far from 0 against their spread", () => {
   it("SKEW, SKEW.P and KURT of 1E9 + 0.37·k are the exact values", () => {
     const sample = offsetSample(1e9);
     close(skewness(sample), 0.37632117095554946, "SKEW");

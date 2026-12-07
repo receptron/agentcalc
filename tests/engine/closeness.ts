@@ -16,3 +16,13 @@ export function assertWithin(actual: unknown, expected: number, tolerance: numbe
   assert.equal(typeof actual, "number", `expected a number, got ${String(actual)}`);
   assert.ok(Math.abs(Number(actual) - expected) < tolerance, `${String(actual)} is not ${expected}`);
 }
+
+/** `actual` lies within `tolerance` of `expected`, relative to `expected`. */
+export const closeTo = (actual: number, expected: number, tolerance: number, label: string): void =>
+  assert.ok(Math.abs(actual - expected) <= tolerance * Math.abs(expected), `${label}: ${actual} vs ${expected}`);
+
+/** `actual` is a number matching `expected` to `digits` decimal places. */
+export const near = (actual: unknown, expected: number, digits: number, label: string): void => {
+  assert.equal(typeof actual, "number", `${label}: ${String(actual)}`);
+  assert.ok(Math.abs(Number(actual) - expected) <= 10 ** -digits, `${label}: ${String(actual)} is not ${expected}`);
+};

@@ -11,9 +11,8 @@ import { isNearMean } from "../../src/engine/functions/largeShapeGamma.ts";
 import { regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper } from "../../src/engine/functions/special-functions.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { closeTo } from "./closeness.ts";
 
-const closeTo = (actual: number, expected: number, tolerance: number, label: string): void =>
-  assert.ok(Math.abs(actual - expected) <= tolerance * Math.abs(expected), `${label}: ${actual} vs ${expected}`);
 const ISSUE_TOLERANCE = 1e-14;
 const formula = (text: string): number => Number(formulaValue(text));
 

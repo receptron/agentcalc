@@ -123,9 +123,10 @@ describe("the union readers", () => {
   });
 });
 
+const nested = (depth: number, inner: string): string => `=${"SUM(".repeat(depth)}${inner}${")".repeat(depth)}`;
+
 describe("deep nesting", () => {
   it("answers as the same formula written without a union, and the rewrite is one pass", () => {
-    const nested = (depth: number, inner: string): string => `=${"SUM(".repeat(depth)}${inner}${")".repeat(depth)}`;
     [DEEP_NESTING, DEEPER_THAN_THE_ENGINE_READS].forEach((depth) => {
       assert.equal(valueBelow(ROWS, nested(depth, "(A1,B1)")), valueBelow(ROWS, nested(depth, "A1,B1")), `depth ${depth}`);
     });

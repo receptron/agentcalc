@@ -81,6 +81,8 @@ describe("composedCharacterFold", () => {
   });
 });
 
+const matches = (pattern: string, text: string): boolean => wildcardMatcher(pattern, characterFold)(text);
+
 describe("wildcard patterns", () => {
   it("tell a wildcard from an escaped one", () => {
     assert.equal(hasWildcard("a*"), true);
@@ -92,7 +94,6 @@ describe("wildcard patterns", () => {
   });
 
   it("match folded text, `*` any run and `?` one character", () => {
-    const matches = (pattern: string, text: string): boolean => wildcardMatcher(pattern, characterFold)(text);
     assert.ok(matches("Ａ*", "Ab"));
     assert.ok(matches("ｱ*", "アb"));
     assert.ok(matches("あ*", "アb"));
@@ -109,7 +110,6 @@ describe("wildcard patterns", () => {
   });
 
   it("read regular-expression characters and escaped wildcards literally", () => {
-    const matches = (pattern: string, text: string): boolean => wildcardMatcher(pattern, characterFold)(text);
     assert.ok(matches("(a).[b]*", "(A).[B]c"));
     assert.ok(!matches("a.c*", "abc"));
     assert.ok(matches("a~*b*", "a*bc"));

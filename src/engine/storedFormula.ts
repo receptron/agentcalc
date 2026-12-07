@@ -1,12 +1,13 @@
 /**
  * A formula's text as Excel stores it, which is what FORMULATEXT answers: known function names,
  * references, TRUE/FALSE and error literals in upper case, an unquoted sheet name as the workbook spells
- * it, any other name as first spelled, numbers in decimal form as General writes them, no spaces before a `,`, and no
+ * it, any other name as first spelled, numbers in decimal form as General writes them, no spaces before a `,` or beside a range's `:`, and no
  * unary `+` opening the formula before a number. String literals and quoted sheet names are kept. Pure.
  */
 
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { compactNumberText } from "./generalNumberText";
+import { withoutRangeColonSpaces } from "./rangeColonSpaces";
 import { sheetNameMatching } from "./sheetNames";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
@@ -102,7 +103,7 @@ function storedToken(tokens: readonly FormulaToken[], at: number, workbook: Stor
 /** `formula` (with its `=`) as Excel stores it; text that is not a formula is answered as it is. */
 export function storedFormula(formula: string, workbook: StoredFormulaWorkbook): string {
   if (!formula.startsWith("=")) return formula;
-  const tokens = formulaTokens(formula.slice(1), SPREADSHEET_ERRORS);
+  const tokens = withoutRangeColonSpaces(formulaTokens(formula.slice(1), SPREADSHEET_ERRORS));
   const spellings = new Map<string, string>();
   const dropped = spacesBeforeCommas(tokens);
   return `=${tokens.map((_, at) => (dropped[at] === true ? "" : storedToken(tokens, at, workbook, spellings))).join("")}`;

@@ -14,6 +14,11 @@ const MORE_QUOTED_IN_EXCEL = ["R1K1", "RC1", "R1C", "RK1", "RC9", "TRUE", "FALSE
 const BARE_IN_EXCEL = ["A0001048577", "A0", "XFE01", "XFE1", "a.b", "a_b", "日本", "é", "K", "Z", "S", "L", "F", "RK", "ZS"];
 const MORE_BARE_IN_EXCEL = ["LC", "FC", "Z1S1", "L1C1", "F1C1", "WAHR", "FALSCH", "WAAR", "ONWAAR", "VRAI", "FAUX", "VERDADERO", "VERO"];
 
+const written = (name: string): unknown => {
+  const here: SheetData = { name: "Here", data: [[{ v: `=CELL("address",'${name.replaceAll("'", "''")}'!A1)` }]] };
+  return calculateSheet(here, [here, { name, data: [[{ v: 1 }]] }], { skipFormatting: true }).data[0]?.[0];
+};
+
 describe("a sheet name in a written reference, as Excel records it", () => {
   it("is quoted when the whole name reads as a reference, a logical value, or leaves the bare run", () => {
     [...QUOTED_IN_EXCEL, ...MORE_QUOTED_IN_EXCEL].forEach((name) => assert.equal(sheetNameNeedsQuotes(name), true, name));
@@ -31,10 +36,6 @@ describe("a sheet name in a written reference, as Excel records it", () => {
   });
 
   it('is quoted by CELL("address") only outside the bare run, as Excel writes it after the book', () => {
-    const written = (name: string): unknown => {
-      const here: SheetData = { name: "Here", data: [[{ v: `=CELL("address",'${name.replaceAll("'", "''")}'!A1)` }]] };
-      return calculateSheet(here, [here, { name, data: [[{ v: 1 }]] }], { skipFormatting: true }).data[0]?.[0];
-    };
     ["R", "R1", "RC", "RC9", "Z1S1", "L1C1", "TRUE", "WAHR", "A1", "XFD1", "Plain"].forEach((name) => assert.equal(written(name), `${name}!$A$1`, name));
     assert.deepEqual(["1abc", ".ab", "it's", "My Sheet", "全角　空白"].map(written), [
       "'1abc'!$A$1",

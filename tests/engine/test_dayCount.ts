@@ -5,12 +5,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { days360, yearFraction } from "../../src/engine/dayCount.ts";
-import { dateToSerial } from "../../src/engine/date-utils.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
-
-const serialOf = (year: number, month: number, day: number): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+import { serialOf } from "./dateSerials.ts";
 
 describe("days360", () => {
   it("answers Microsoft's examples", () => {

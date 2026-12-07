@@ -9,6 +9,7 @@ import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { fitHoltWintersExcel, forecastSteps, varianceAtStep, type HoltWintersFit } from "../../src/engine/functions/etsHoltWinters.ts";
 import { forecastAtTarget, intervalAtTarget, MAX_HORIZON_STEPS, seasonLength, targetPosition } from "../../src/engine/functions/forecast-ets-target.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { lcgRandom as stream } from "./seededRandom.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -43,15 +44,6 @@ describe("against the answers Excel recorded (formulon's oracle)", () => {
     });
   });
 });
-
-/** A deterministic stream in [0, 1). */
-function stream(seed: number): () => number {
-  const state = { value: seed };
-  return () => {
-    state.value = (state.value * 1103515245 + 12345) % 2147483648;
-    return state.value / 2147483648;
-  };
-}
 
 // Every α, β and γ Excel's candidate tables hold.
 const ALPHAS = new Set([0.751, 0.501, 0.251, 0.126, 0.998, 0.5, 0.833333, 0.166667, 0.9, 0.002, 0.666667, 0.333333, 0.75, 0.25, 0.1]);
@@ -174,9 +166,10 @@ describe("where a target falls on the grid", () => {
   });
 });
 
+const at = (position: number, interpolated: boolean) => ({ position, steps: Math.trunc(position), interpolated });
+
 describe("the forecast and interval at a target", () => {
   const fit = fitOf([10, 12.5, 11, 14, 13.5, 16, 15, 18.5, 17, 20, 19.5, 22], 1);
-  const at = (position: number, interpolated: boolean) => ({ position, steps: Math.trunc(position), interpolated });
 
   it("joins two steps' forecasts on a line between them", () => {
     close(Number(forecastAtTarget(fit, 12, at(1.25, true))), forecastSteps(fit, 1) * 0.75 + forecastSteps(fit, 2) * 0.25, "between");

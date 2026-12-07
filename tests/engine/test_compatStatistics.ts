@@ -22,9 +22,10 @@ describe("withFlag and tdistFunctionFor", () => {
   });
 });
 
+const close = (formula: string, expected: number): void => assert.ok(Math.abs(Number(formulaValue(formula)) - expected) < 1e-6, formula);
+
 describe("compatibility names", () => {
   it("answer Microsoft's examples", () => {
-    const close = (formula: string, expected: number): void => assert.ok(Math.abs(Number(formulaValue(formula)) - expected) < 1e-6, formula);
     close("=NORMDIST(42,40,1.5,TRUE)", 0.9087888);
     close("=NORMSDIST(1.333333)", 0.908788726);
     close("=TDIST(1.959999998,60,2)", 0.05464493);

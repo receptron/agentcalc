@@ -49,7 +49,7 @@ export interface PairDegrees {
 }
 
 /** `result` multiplied back by the powers its data was divided by. */
-export function unscaled(result: Result, { yDegree, xDegree }: PairDegrees, yExponent: number, xExponent: number): Result {
+function unscaled(result: Result, { yDegree, xDegree }: PairDegrees, yExponent: number, xExponent: number): Result {
   return isSpreadsheetErrorValue(result) ? result : timesPowerOfTwo(result, yDegree * yExponent + xDegree * xExponent);
 }
 

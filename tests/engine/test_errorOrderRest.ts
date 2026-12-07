@@ -71,6 +71,13 @@ const baseSeed = Number(process.env.ERROR_ORDER_SEED ?? Date.now() % 1_000_000);
 /** Each table function with how many arguments may follow its array. */
 const TABLE_FUNCTIONS: Readonly<Record<string, number>> = { SORT: 3, UNIQUE: 2, WRAPCOLS: 2, WRAPROWS: 2, EXPAND: 3, ARRAYTOTEXT: 1, SORTBY: 4 };
 
+/** Each call answers the error value it was written with. */
+function assertEachAnswersItsError(calls: { formula: string; error: string }[]): void {
+  answersOf(calls.map(({ formula }) => formula)).forEach((answer, i) =>
+    assert.equal(answer, ANY_ERROR[calls[i]?.error ?? ""], `${calls[i]?.formula} (seed ${baseSeed})`),
+  );
+}
+
 describe(`generated argument mixes (seed ${baseSeed})`, () => {
   it("an array argument that is one error value answers that error, whatever follows", () => {
     const random = seededRandom(baseSeed);
@@ -79,9 +86,7 @@ describe(`generated argument mixes (seed ${baseSeed})`, () => {
       const error = pick(random, Object.keys(ANY_ERROR));
       return { formula: `=${name}(${[error, ...someArgs(random, 1 + Math.floor(random() * (TABLE_FUNCTIONS[name] ?? 1)))].join(",")})`, error };
     });
-    answersOf(calls.map(({ formula }) => formula)).forEach((answer, i) =>
-      assert.equal(answer, ANY_ERROR[calls[i]?.error ?? ""], `${calls[i]?.formula} (seed ${baseSeed})`),
-    );
+    assertEachAnswersItsError(calls);
   });
 
   it("a by_array of SORTBY that is one error value answers that error ahead of the size check", () => {
@@ -91,9 +96,7 @@ describe(`generated argument mixes (seed ${baseSeed})`, () => {
       const leading = pick(random, [[], ["C1:C3", "1"], ["D1:D3", "-1"]]);
       return { formula: `=SORTBY(B1:B3,${[...leading, error, ...someArgs(random, Math.floor(random() * 3))].join(",")})`, error };
     });
-    answersOf(calls.map(({ formula }) => formula)).forEach((answer, i) =>
-      assert.equal(answer, ANY_ERROR[calls[i]?.error ?? ""], `${calls[i]?.formula} (seed ${baseSeed})`),
-    );
+    assertEachAnswersItsError(calls);
   });
 
   it("TEXTJOIN answers ignore_empty's failure ahead of the delimiter's", () => {

@@ -48,14 +48,19 @@ describe("Microsoft's examples", () => {
   });
 });
 
+/** Each formula answers what Excel recorded: the error as written, a number within the recorded tolerance. */
+function assertAnswersRecorded(cases: readonly Recorded[]): void {
+  cases.forEach(([formula, excel]) => {
+    const value = formulaValue(formula);
+    if (typeof excel === "string") assert.equal(String(value), excel, formula);
+    else near(value, excel, RECORDED_RELATIVE, formula);
+  });
+}
+
 describe("answers Excel recorded", () => {
   it("in IronCalc's CONVERT workbooks", () => {
     assert.ok(RECORDED.length > 0, "the fixture loads");
-    RECORDED.forEach(([formula, excel]) => {
-      const value = formulaValue(formula);
-      if (typeof excel === "string") assert.equal(String(value), excel, formula);
-      else near(value, excel, RECORDED_RELATIVE, formula);
-    });
+    assertAnswersRecorded(RECORDED);
   });
 });
 
@@ -120,11 +125,7 @@ const FORMULON_RECORDED: readonly Recorded[] = [
 
 describe("answers Excel recorded in formulon's convert goldens", () => {
   it("SI_at, pc as pico-calorie, and kelvin's prefix", () => {
-    FORMULON_RECORDED.forEach(([formula, excel]) => {
-      const value = formulaValue(formula);
-      if (typeof excel === "string") assert.equal(String(value), excel, formula);
-      else near(value, excel, RECORDED_RELATIVE, formula);
-    });
+    assertAnswersRecorded(FORMULON_RECORDED);
   });
 });
 
@@ -274,7 +275,7 @@ describe("names with more than one reading", () => {
   const LENGTHS = unitsOf("length");
 
   it("are only pc among every unit name, bare or behind any prefix", () => {
-    const written = [...new Set(ALL_NAMES.flatMap((name) => [name, ...PREFIX_SWEEP.map((prefix) => prefix + name)]))];
+    const written = [...new Set(ALL_NAMES.flatMap((name) => [name].concat(PREFIX_SWEEP.map((prefix) => prefix + name))))];
     assert.deepEqual(
       written.filter((name) => unitReadings(name).length > 1),
       ["pc"],

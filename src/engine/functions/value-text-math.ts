@@ -18,7 +18,7 @@ export const valueTextFormat = (code: number): ValueTextFormat | null => FORMAT_
 const QUOTE = '"';
 
 /** Text in quotes, a quote inside it written twice, as a formula literal is. */
-export const quotedText = (text: string): string => `${QUOTE}${text.replaceAll(QUOTE, QUOTE + QUOTE)}${QUOTE}`;
+const quotedText = (text: string): string => `${QUOTE}${text.replaceAll(QUOTE, QUOTE + QUOTE)}${QUOTE}`;
 
 /** One value as text: a number as General writes it, a logical as TRUE or FALSE, an error as its code,
  *  and text as it is, or quoted in the strict format. */

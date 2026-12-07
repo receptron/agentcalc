@@ -22,12 +22,12 @@ describe("subtotalFunctionName", () => {
   });
 });
 
-describe("rangesWithout", () => {
-  const skip =
-    (...refs: string[]) =>
-    (ref: string): boolean =>
-      refs.includes(ref);
+const skip =
+  (...refs: string[]) =>
+  (ref: string): boolean =>
+    refs.includes(ref);
 
+describe("rangesWithout", () => {
   it("is the reference itself when nothing in it is skipped", () => {
     assert.deepEqual(rangesWithout("A1:A6", skip()), ["A1:A6"]);
     assert.deepEqual(rangesWithout("$A$1:$A$6", skip()), ["$A$1:$A$6"]);

@@ -7,13 +7,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { laterArguments, readsGridSize, withoutGrouping, type WholeAxis } from "../../src/engine/gridSizedReading.ts";
 import { boundWholeReferences, type ExtentOf } from "../../src/engine/wholeReferences.ts";
-import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { SheetData } from "../../src/engine/index.ts";
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "../../src/engine/excelGrid.ts";
-import { cellAt } from "./cellAccess.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { gridSizedFormula, sparseSheets } from "./wholeSizeGenerator.ts";
+import { valuesOn } from "./formulaAnswers.ts";
 
 const COLUMN: WholeAxis = { byRows: false, oneLine: true };
 const ROW: WholeAxis = { byRows: true, oneLine: true };
@@ -119,10 +118,10 @@ describe("readsGridSize", () => {
   });
 });
 
-describe("boundWholeReferences where the grid's size is read", () => {
-  const extentOf: ExtentOf = (name) => (name === "Nope" ? null : { rows: 3, columns: 4 });
-  const bound = (formula: string): string => boundWholeReferences(formula, extentOf);
+const extentOf: ExtentOf = (name) => (name === "Nope" ? null : { rows: 3, columns: 4 });
+const bound = (formula: string): string => boundWholeReferences(formula, extentOf);
 
+describe("boundWholeReferences where the grid's size is read", () => {
   it("writes the reference out to the whole grid, and the rest to the data as before", () => {
     assert.equal(bound("ROWS(A:A)"), "ROWS(A1:A1048576)");
     assert.equal(bound("COLUMNS(Data!2:3)"), "COLUMNS(Data!A2:XFD3)");
@@ -142,14 +141,6 @@ describe("whole references read for the grid's size, against Excel's recorded an
     it(`${recorded.file} ${recorded.id}: ${recorded.formula}`, () => assertRecordedCase(recorded));
   });
 });
-
-/** Each formula's value, one per row of column A on sheet "F", after the data sheets. */
-function valuesOn(dataSheets: SheetData[], formulas: string[]): CellValue[] {
-  const sheets: SheetData[] = [...dataSheets, { name: "F", data: formulas.map((formula) => [{ v: formula }]) }];
-  const formulaSheet = new SpreadsheetEngine().calculateWorkbook(sheets).at(-1);
-  assert.ok(formulaSheet, "the formula sheet is calculated");
-  return formulas.map((_, row) => cellAt(formulaSheet.data, row, 0));
-}
 
 describe("whole references in a sheet, read for the grid's size", () => {
   const data: SheetData = { name: "P", data: [[{ v: 1 }, { v: 5 }], [{ v: 2 }, { v: 6 }], [{ v: 3 }], [{ v: 4 }]] };

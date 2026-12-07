@@ -27,7 +27,8 @@ const grand = node(0, [], allRows);
 const c = node(1, ["c"], [0, 2, 3]);
 const d = node(1, ["d"], [1, 4]);
 
-const sorted = (rows: readonly number[]): number[] => [...rows].sort((a, b) => a - b);
+const sorted = (rows: readonly number[]): number[] => [...rows].toSorted((a, b) => a - b);
+
 const totalOf = (relativeTo: Parameters<typeof relativeRows>[0], row: AxisNode, column: AxisNode): number[] =>
   sorted(relativeRows(relativeTo, row, column, relativeAxes(rowKeys, columnKeys, allRows)));
 

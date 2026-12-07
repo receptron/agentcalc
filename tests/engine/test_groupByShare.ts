@@ -122,10 +122,11 @@ describe("what still answers an error", () => {
   });
 });
 
+// The aggregate writes what it was given, so each cell shows its part and its whole.
+const sumOf = (cells: CellArray): number => cells.flat().reduce<number>((sum, cell) => sum + Number(cell), 0);
+const partOfWhole = (values: CellArray, whole: CellArray): CellValue => `${sumOf(values)}/${sumOf(whole)}`;
+
 describe("the rule — which values are the whole", () => {
-  // The aggregate writes what it was given, so each cell shows its part and its whole.
-  const sumOf = (cells: CellArray): number => cells.flat().reduce<number>((sum, cell) => sum + Number(cell), 0);
-  const partOfWhole = (values: CellArray, whole: CellArray): CellValue => `${sumOf(values)}/${sumOf(whole)}`;
   const keys = [["a"], ["b"], ["a"], ["c"]];
   const values = [[1], [2], [4], [8]];
 

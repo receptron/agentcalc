@@ -6,11 +6,12 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { emptyArgumentsAsRead } from "../../src/engine/emptyArgumentRefusal.ts";
-import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/index.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
+import { itMatchesExcelUnlessNotYet, sameWithin } from "./notYetCases.ts";
+import { answerInGrid, gridCases, type GridCase } from "./recordedExcelCases.ts";
 
 describe("emptyArgumentsAsRead", () => {
   it("writes the value a listed place reads an empty argument as", () => {
@@ -93,19 +94,7 @@ describe(`an empty argument written into a listed call (seed ${baseSeed})`, () =
   });
 });
 
-interface RecordedCase {
-  id: string;
-  formula: string;
-  setup: Record<string, string | number>;
-  expect: string | number | boolean;
-}
-
-const isRecordedCase = (value: unknown): value is RecordedCase =>
-  typeof value === "object" && value !== null && "id" in value && "formula" in value && "setup" in value && "expect" in value;
-
-const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/empty-scalar-argument-excel.json", import.meta.url), "utf8"));
-const RECORDED_CASES: RecordedCase[] =
-  typeof parsed === "object" && parsed !== null && "cases" in parsed && Array.isArray(parsed.cases) ? parsed.cases.filter(isRecordedCase) : [];
+const RECORDED_CASES = gridCases("empty-scalar-argument-excel.json");
 
 const NOT_YET: Record<string, string> = {};
 
@@ -114,37 +103,15 @@ const FORMULA_ROW = GRID_SIZE - 1;
 const FORMULA_COLUMN = GRID_SIZE - 1;
 const TOLERANCE = 1e-9;
 
-const columnIndex = (letters: string): number => [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
-
 /** The formula in the grid's last cell beside its setup cells. */
-function answer(recorded: RecordedCase): CellValue {
-  const data = Array.from({ length: GRID_SIZE }, () => Array.from({ length: GRID_SIZE }, (): { v: string | number } => ({ v: "" })));
-  Object.entries(recorded.setup).forEach(([address, value]) => {
-    const match = /^([A-Z]+)(\d+)$/.exec(address);
-    const cell = match?.[1] && match[2] ? data[Number(match[2]) - 1]?.[columnIndex(match[1])] : undefined;
-    if (cell) cell.v = value;
-  });
-  const formulaCell = data[FORMULA_ROW]?.[FORMULA_COLUMN];
-  if (formulaCell) formulaCell.v = recorded.formula;
-  return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[FORMULA_ROW]?.[FORMULA_COLUMN] ?? null;
-}
-
-const matchesExcel = (recorded: RecordedCase): boolean => {
-  const got = answer(recorded);
-  return typeof recorded.expect === "number" && typeof got === "number" ? Math.abs(got - recorded.expect) <= TOLERANCE : got === recorded.expect;
-};
+const answer = (recorded: GridCase): CellValue => answerInGrid(recorded.setup, recorded.formula, GRID_SIZE, { row: FORMULA_ROW, col: FORMULA_COLUMN });
 
 describe("an empty argument against Excel's recorded answers", () => {
-  it("has the recorded cases, and every case NOT_YET names is one of them", () => {
-    assert.ok(RECORDED_CASES.length > 0);
-    const ids = new Set(RECORDED_CASES.map((recorded) => recorded.id));
-    Object.keys(NOT_YET).forEach((id) => assert.ok(ids.has(id), id));
-  });
-
-  RECORDED_CASES.forEach((recorded) => {
-    const reason = NOT_YET[recorded.id];
-    it(`${recorded.id}: ${recorded.formula}${reason ? " (not yet)" : ""}`, () => {
-      assert.equal(matchesExcel(recorded), reason === undefined, reason ?? `${recorded.formula} answers ${String(answer(recorded))}`);
-    });
+  itMatchesExcelUnlessNotYet({
+    cases: RECORDED_CASES,
+    notYet: NOT_YET,
+    matches: (recorded) => sameWithin(answer(recorded), recorded.expect, TOLERANCE),
+    title: (recorded, reason) => `${recorded.id}: ${recorded.formula}${reason ? " (not yet)" : ""}`,
+    explain: (recorded) => `${recorded.formula} answers ${String(answer(recorded))}`,
   });
 });

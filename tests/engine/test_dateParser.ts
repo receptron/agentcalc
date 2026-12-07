@@ -9,9 +9,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { getDefaultDateFormat, isDateLike, parseDate } from "../../src/engine/date-parser.ts";
-import { dateToSerial } from "../../src/engine/date-utils.ts";
-
-const serialOf = (year: number, month: number, day: number) => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+import { serialOf } from "./dateSerials.ts";
 
 function assertParsesTo(input: string, year: number, month: number, day: number, preferDayFirst = false): void {
   assert.equal(parseDate(input, preferDayFirst), serialOf(year, month, day), `${input} should read as ${year}-${month}-${day}`);

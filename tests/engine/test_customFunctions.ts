@@ -62,9 +62,9 @@ describe("problemWith", () => {
   });
 });
 
-describe("a body's length", () => {
-  const bodyOf = (length: number): string => `return 1;${" ".repeat(length - "return 1;".length)}`;
+const bodyOf = (length: number): string => `return 1;${" ".repeat(length - "return 1;".length)}`;
 
+describe("a body's length", () => {
   it("is accepted up to the limit and refused one character past it", () => {
     assert.equal(problemWith(spec("F", [], bodyOf(MAX_BODY_CHARACTERS)), isBuiltIn), null);
     assert.equal(problemWith(spec("F", [], bodyOf(MAX_BODY_CHARACTERS + 1)), isBuiltIn), `a body is at most ${MAX_BODY_CHARACTERS} characters`);

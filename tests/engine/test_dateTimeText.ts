@@ -59,13 +59,14 @@ describe("the functions", () => {
 
 const baseSeed = Number(process.env.DATETIMETEXT_SEED ?? Date.now() % 1_000_000);
 
+const pad = (n: number): string => String(n).padStart(2, "0");
+
 describe(`generated date and time texts (seed ${baseSeed})`, () => {
   it("read as the date's serial plus the time's fraction", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: 500 }).forEach(() => {
       const [year, month, day] = [1950 + Math.floor(random() * 100), 1 + Math.floor(random() * 12), 1 + Math.floor(random() * 28)];
       const [hour, minute, second] = [Math.floor(random() * 24), Math.floor(random() * 60), Math.floor(random() * 60)];
-      const pad = (n: number): string => String(n).padStart(2, "0");
       const text = `${year}-${pad(month)}-${pad(day)} ${hour}:${pad(minute)}:${pad(second)}`;
       const expected = dateToSerial(new Date(Date.UTC(year, month - 1, day))) + (hour * 3600 + minute * 60 + second) / 86400;
       const read = dateTimeArgument(text, READING);
