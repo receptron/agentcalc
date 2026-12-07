@@ -56,7 +56,7 @@ export function producers(sheet: GeneratedSheet, random: Random): Producer[] {
 }
 
 /** Readers taking each element on its own: the producer answers a column of them. */
-const ELEMENT_READERS: readonly ((x: string) => string)[] = [
+export const ELEMENT_READERS: readonly ((x: string) => string)[] = [
   (x) => `${x}&"x"`,
   (x) => `"x"&${x}`,
   (x) => `${x}&${x}`,
