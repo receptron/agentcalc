@@ -1,4 +1,4 @@
-// BESSELK against 50-digit values of K_n(x) (fixtures/besselk-reference.json, from
+// BESSELK against 50-digit values of K_n(x) and of e^x K0, e^x K1 (fixtures/besselk-*reference.json, from
 // tests/tools/generate_besselk_reference.py): x drawn around the switch from K's series to its
 // integral and across the large-x range, orders K climbs to from K0 and K1.
 
@@ -16,10 +16,6 @@ const OTHER_ULPS = 64;
 const SERIES_UP_TO = 2;
 const LOW_ORDER_UP_TO = 10;
 
-// Far out, e^x K0 and e^x K1 both approach √(π/(2x)); the next term, of order 1/x, is far below this.
-const ASYMPTOTIC_TOLERANCE = 1e-9;
-const FAR_XS = [1e10, 1e100, 1e300, Number.MAX_VALUE];
-
 const allowedUlps = (x: number, n: number): number => (x > SERIES_UP_TO && n <= LOW_ORDER_UP_TO ? INTEGRAL_ULPS : OTHER_ULPS);
 
 interface ReferenceCase {
@@ -36,6 +32,21 @@ const isReferenceCase = (value: unknown): value is ReferenceCase =>
   typeof Reflect.get(value, "value") === "string";
 
 const cases = referenceCases("besselk-reference.json", isReferenceCase);
+
+interface ScaledCase {
+  x: number;
+  k0: string;
+  k1: string;
+}
+
+const isScaledCase = (value: unknown): value is ScaledCase =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "x") === "number" &&
+  typeof Reflect.get(value, "k0") === "string" &&
+  typeof Reflect.get(value, "k1") === "string";
+
+const scaledCases = referenceCases("besselk-scaled-reference.json", isScaledCase);
 
 const ulpsOff = (actual: unknown, expected: number): number =>
   typeof actual === "number" ? Math.abs(actual - expected) / (Number.EPSILON * Math.abs(expected)) : Number.POSITIVE_INFINITY;
@@ -56,11 +67,10 @@ describe("BESSELK against 50-digit references", () => {
     });
   });
 
-  it("approaches √(π/(2x)) however large x is, with no overflow on the way", () => {
-    FAR_XS.forEach((x) => {
-      const leading = Math.sqrt(Math.PI / 2) / Math.sqrt(x);
-      const { k0, k1 } = scaledK01ByIntegral(x);
-      assert.ok(Math.abs(k0 / leading - 1) <= ASYMPTOTIC_TOLERANCE && Math.abs(k1 / leading - 1) <= ASYMPTOTIC_TOLERANCE, `x = ${x}: ${k0}, ${k1}`);
+  it("gives e^x K0 and e^x K1 within a few ulps from x = 2 to the largest double", () => {
+    scaledCases.forEach(({ x, k0, k1 }) => {
+      const scaled = scaledK01ByIntegral(x);
+      assert.ok(ulpsOff(scaled.k0, Number(k0)) <= INTEGRAL_ULPS && ulpsOff(scaled.k1, Number(k1)) <= INTEGRAL_ULPS, `x = ${x}: ${scaled.k0}, ${scaled.k1}`);
     });
   });
 });
