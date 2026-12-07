@@ -81,9 +81,11 @@ function valueOf(formula: string, context: FunctionContext): FormulaValue {
 }
 
 /** A formula's value as `valueOf` reads it, except that a one-cell array stays a table (`{1}`, `SEQUENCE(1)`),
- *  so a name bound to one, or a LET answering one, is still an array where its shape is asked for. */
+ *  so a name bound to one, or a LET answering one, is still an array where its shape is asked for; and an
+ *  array's blank elements are kept (blankElement.ts), so one passes through a LET as through a reference. */
 function shapedValueOf(formula: string, context: FunctionContext): FormulaValue {
-  return context.evaluateTable ? valueOf(formula, { ...context, evaluateValue: context.evaluateTable }) : valueOf(formula, context);
+  const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
+  return evaluateTable ? valueOf(formula, { ...context, evaluateValue: evaluateTable }) : valueOf(formula, context);
 }
 
 /** What a name bound to `written` stands for: a LAMBDA, a function's name, a reference as written, or its value. */
