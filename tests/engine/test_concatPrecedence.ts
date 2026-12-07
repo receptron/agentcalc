@@ -92,7 +92,7 @@ describe("concatOperands", () => {
 
 describe("concatToSum", () => {
   it("passes each operand through the join call, starts the join from a string and cuts each join to the cap", () => {
-    assert.equal(concatToSum('"a"&1+2'), '__cut(__cut(""+__text("a"))+__text(1+2))');
+    assert.equal(concatToSum('"a"&1+2'), '__cut(__cut(""+__text("a"))+__text((3)))');
   });
 
   it("returns an expression without & unchanged", () => {

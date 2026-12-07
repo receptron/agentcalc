@@ -5,6 +5,7 @@
  */
 
 import { stripOuterParens } from "./outerParens";
+import { bracketedOperand } from "./numberOperand";
 import { parseFunctionArgs, renderOperand } from "./expressionText";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
 import { isValidName } from "./boundNames";
@@ -34,7 +35,7 @@ export function callParts(text: string): { name: string; args: string[] } | null
 /** A number, logical value or text written as a formula reads it, text as the engine's own literal;
  *  null for anything else (an error, a table). */
 function writtenValue(value: FormulaValue): string | null {
-  if (typeof value === "number") return Number.isFinite(value) ? `(${String(value)})` : null;
+  if (typeof value === "number") return Number.isFinite(value) ? bracketedOperand(value) : null;
   if (typeof value === "string") return renderOperand(value);
   return typeof value === "boolean" ? (value ? "TRUE" : "FALSE") : null;
 }

@@ -4,6 +4,7 @@
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
 import { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead } from "./argumentReadAhead";
+import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference } from "./operandOutcomes";
@@ -369,7 +370,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
       // in bare quotes, a result holding `"` or ending in `\` broke the expression.
       // Numbers and booleans are wrapped in parentheses.
       // A blank element stays written as its call until the comparison sides are read (blankOperands.ts).
-      const replacement = isBlankElement(result) ? BLANK_ELEMENT_CALL : typeof result === "string" ? renderOperand(result) : `(${result})`;
+      const replacement = isBlankElement(result) ? BLANK_ELEMENT_CALL : typeof result === "string" ? renderOperand(result) : bracketedOperand(result);
       expr = expr.substring(0, funcStartIndex) + replacement + expr.substring(argsEndIndex);
       // Continue from after the replacement
       searchIndex = funcStartIndex + replacement.length;

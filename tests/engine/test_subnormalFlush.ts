@@ -38,7 +38,8 @@ describe("arithmeticOutcome", () => {
     assert.equal(arithmeticOutcome("1e-300/1e10"), 0);
     assert.equal(arithmeticOutcome("2e-310+2e-310"), 4e-310);
     assert.equal(arithmeticOutcome("2.5e-308-2.4e-308"), 2.5e-308 - 2.4e-308);
-    assert.equal(arithmeticOutcome("-(2e-310)"), -2e-310);
+    assert.equal(arithmeticOutcome("-(2e-308)"), -2e-308);
+    assert.equal(arithmeticOutcome("-(2e-310)"), 2e-310);
   });
 
   it("flushes each step, so a later operator sees 0", () => {

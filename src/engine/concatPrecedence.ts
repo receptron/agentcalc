@@ -11,6 +11,7 @@
 import { isEscapedAt } from "./escapes";
 import { replaceConcatOperator } from "./translateFormula";
 import { cutJoins } from "./joinOperator";
+import { joinedArithmetic } from "./joinedArithmetic";
 
 export interface Place {
   char: string;
@@ -89,7 +90,7 @@ function unwrapped(operand: string): string {
 
 // A function result or a cell can arrive wrapped, `(true)`, so the wrapper is
 // looked through before deciding the operand is a boolean.
-const asConcatOperand = (operand: string): string => BOOLEAN_TEXT[unwrapped(operand)] ?? operand;
+const asConcatOperand = (operand: string): string => BOOLEAN_TEXT[unwrapped(operand)] ?? joinedArithmetic(operand);
 
 function translate(expr: string): string {
   const operands = topLevelOperands(expr).map(translateGroups);
