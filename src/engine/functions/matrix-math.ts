@@ -124,6 +124,17 @@ export function frequency(values: number[], bins: number[]): number[] {
   return counts;
 }
 
+/** FREQUENCY over its bins' cells, as Excel reads them: only a number is a bin, so an error is left out
+ *  as text is; bins that are all errors still answer two counts, none at or below and every value above. */
+export function frequencyOverBins(values: number[], binCells: CellValue[]): number[] {
+  const allErrors = binCells.length > 0 && binCells.every(isSpreadsheetErrorValue);
+  if (allErrors) return [0, values.length];
+  return frequency(
+    values,
+    binCells.filter((cell): cell is number => typeof cell === "number"),
+  );
+}
+
 const numberAt = (table: CellValue[][], row: number, col: number): number => {
   const cell = table[row]?.[col];
   return typeof cell === "number" ? cell : 0;

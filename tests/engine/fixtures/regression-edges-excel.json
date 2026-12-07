@@ -1,0 +1,191 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-en_US, mac-365-ja_JP and win-365-ja_JP/golden (Excel 365). Every recorded case that now matches because COVARIANCE.P/COVAR read a value written as an argument as that one value, FREQUENCY leaves an error out of its bins (bins that are all errors answer {0; count}), and MODE leaves out text written as an argument that reads as no number. A case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "covar_arg1_text_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COVAR(B1,2)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "a"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "covariance_s_arg1_boolean_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COVARIANCE.S(B1,2)",
+      "cell": "Z1",
+      "setup": {
+        "B1": true
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "covar_scalars",
+      "file": "regression.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COVAR(1,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "covariance_p_equal_scalars",
+      "file": "regression.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COVARIANCE.P(3,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "covariance_p_scalars",
+      "file": "regression.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COVARIANCE.P(1,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "frequency_bins_error_propagates",
+      "file": "regression_advanced.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FREQUENCY({1;2;3}, {2;#N/A})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[2], [1]]
+    },
+    {
+      "id": "da_mode_badtext",
+      "file": "stats.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MODE(1,2,\"x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "da_mode_sngl_badtext",
+      "file": "stats.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MODE.SNGL(1,2,\"x\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "frequency_p2_cell_na",
+      "file": "error_args_paired_stats.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FREQUENCY(B1:B3,A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4
+      },
+      "expect": [[0], [3]]
+    },
+    {
+      "id": "frequency_p2_cell_v",
+      "file": "error_args_paired_stats.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FREQUENCY(B1:B3,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1,
+        "B2": 2,
+        "B3": 4
+      },
+      "expect": [[0], [3]]
+    },
+    {
+      "id": "frequency_p2_rng_na",
+      "file": "error_args_paired_stats.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FREQUENCY(B1:B3,F1:F3)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "F1": "=NA()",
+        "F2": 2,
+        "F3": 5
+      },
+      "expect": [[2], [1], [0]]
+    },
+    {
+      "id": "frequency_p2_rng_v",
+      "file": "error_args_paired_stats.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FREQUENCY(B1:B3,E1:E3)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1,
+        "B2": 2,
+        "B3": 4,
+        "E1": "=\"a\"+1",
+        "E2": 2,
+        "E3": 5
+      },
+      "expect": [[2], [1], [0]]
+    },
+    {
+      "id": "frequency_scalars_p2_na",
+      "file": "error_args_paired_stats.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FREQUENCY(1,A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": [[0], [1]]
+    },
+    {
+      "id": "frequency_scalars_p2_v",
+      "file": "error_args_paired_stats.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FREQUENCY(1,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": [[0], [1]]
+    },
+    {
+      "id": "frequency_bins_literal_error",
+      "file": "value_fix_misc.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FREQUENCY({1,2,3},{#DIV/0!})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[0], [3]]
+    },
+    {
+      "id": "frequency_bins_ref_error",
+      "file": "value_fix_misc.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FREQUENCY({1,2,3},A3)",
+      "cell": "Z1",
+      "setup": {
+        "A3": "=1/0"
+      },
+      "expect": [[0], [3]]
+    }
+  ]
+}

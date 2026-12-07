@@ -10,7 +10,7 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 import type { SparseGrid } from "../sparseCells";
 import { gridOfTable, sumOfSparseProducts } from "../sparseProducts";
-import { determinant, frequency, identity, inverse, multiply, sumOfProducts, type Matrix } from "./matrix-math";
+import { determinant, frequencyOverBins, identity, inverse, multiply, sumOfProducts, type Matrix } from "./matrix-math";
 import { numberArg, tableArg } from "./table-args";
 import { fitsInSheet } from "../cellArray";
 
@@ -27,17 +27,19 @@ function matrixArg(args: string[], context: FunctionContext, index: number): Mat
   return numbers.every((row, rowIndex) => row.length === (cells[rowIndex]?.length ?? 0)) ? numbers : VALUE_ERROR;
 }
 
-/** FREQUENCY's data and bins: the numbers of a range or a spilling call's table (other cells left
- *  out), or the one number written. */
-function numbersArg(args: string[], context: FunctionContext, index: number): number[] | SpreadsheetError {
+/** FREQUENCY's data or bins as cells: a range's or a spilling call's table, or the one value written
+ *  (a number or an error; anything else holds no number). */
+function frequencyCells(args: string[], context: FunctionContext, index: number): CellValue[] {
   const arg = requiredArg(context, args, index);
-  if (isSoleReference(arg) || answersTable(arg)) {
-    const cells = context.getRangeValuesKeepingBlanks?.(arg) ?? context.getRangeValues(arg);
-    return cells.find(isSpreadsheetErrorValue) ?? cells.filter((cell): cell is number => typeof cell === "number");
-  }
+  if (isSoleReference(arg) || answersTable(arg)) return context.getRangeValuesKeepingBlanks?.(arg) ?? context.getRangeValues(arg);
   const value = context.evaluateFormula(arg);
-  if (isSpreadsheetErrorValue(value)) return value;
-  return typeof value === "number" ? [value] : [];
+  return isSpreadsheetErrorValue(value) || typeof value === "number" ? [value] : [];
+}
+
+/** FREQUENCY's data: its numbers (other cells left out), or its first error. */
+function frequencyData(args: string[], context: FunctionContext): number[] | SpreadsheetError {
+  const cells = frequencyCells(args, context, 0);
+  return cells.find(isSpreadsheetErrorValue) ?? cells.filter((cell): cell is number => typeof cell === "number");
 }
 
 const mmultHandler: FunctionHandler = (args, context) => {
@@ -62,10 +64,9 @@ const munitHandler: FunctionHandler = (args, context) => {
 };
 
 const frequencyHandler: FunctionHandler = (args, context) => {
-  const values = numbersArg(args, context, 0);
+  const values = frequencyData(args, context);
   if (!Array.isArray(values)) return values;
-  const bins = numbersArg(args, context, 1);
-  return Array.isArray(bins) ? frequency(values, bins).map((count) => [count]) : bins;
+  return frequencyOverBins(values, frequencyCells(args, context, 1)).map((count) => [count]);
 };
 
 /** A SUMPRODUCT argument: a range reaching past the sheet read sparsely, else its table. */

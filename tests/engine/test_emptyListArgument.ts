@@ -61,7 +61,7 @@ const baseSeed = Number(process.env.EMPTY_LIST_SEED ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const NAMES = ["AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "MEDIAN", "STDEV.S", "VAR.P", "AVEDEV", "SKEW", "AVERAGEA", "MINA", "MODE", "PRODUCT", "SUM"];
 const VALUES = ["1", "2", "3", "4.5", "-1", "0", "7", '"3"', "TRUE", "{1,2}", "1/0"];
-const LITERAL = { zero: "0", valueError: '"a"', leftOut: null } as const;
+const LITERAL = { zero: "0", valueError: '"a"+0', leftOut: null } as const;
 
 describe(`an empty argument beside other values (seed ${baseSeed})`, () => {
   it("answers as the literal it is read as, or as if left out", () => {
