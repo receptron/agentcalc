@@ -9,7 +9,7 @@ import { closesBeforeEnd } from "./callExtent";
 import { parseFunctionArgs } from "./expressionText";
 import { substituteNames, type Binding } from "./nameBinding";
 import { isSoleReference } from "./spillCandidate";
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { NAME_SOURCE } from "./nameCharacters";
 
 const LET_CALL = /^\s*LET\s*\(([\s\S]*)\)\s*$/i;

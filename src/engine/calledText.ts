@@ -3,7 +3,7 @@
  * text alone: a reference, a value that holds no function, or something that may answer one.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { endOfStringLiteral } from "./expressionText";
 import { isOnExcelGrid } from "./excelGrid";
 import { ENGINE_NAMES } from "./boundNames";

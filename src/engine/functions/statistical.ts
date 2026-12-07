@@ -37,7 +37,7 @@ import { chosenOf, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
-import { stripOuterParens } from "../condition";
+import { stripOuterParens } from "../outerParens";
 import { wholeNumbersOrError } from "./wholeNumberReading";
 import { readCriteriaCells, rowsMatching, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";

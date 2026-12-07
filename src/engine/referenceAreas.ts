@@ -4,7 +4,7 @@
  * text alone, as AREAS and INDEX's area number need only the reference's shape. Pure.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { parseFunctionArgs } from "./expressionText";
 import { isSoleReference } from "./spillCandidate";
 

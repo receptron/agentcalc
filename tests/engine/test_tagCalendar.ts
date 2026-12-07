@@ -10,7 +10,8 @@ import { calendarNamesOf, tagCalendarOf, writesGannen } from "../../src/engine/t
 import { holdsLocaleTag, isWellFormedCurrencyBracket } from "../../src/engine/localeTagSpelling.ts";
 import { tokensUnderCalendar, tokensWithGannen } from "../../src/engine/calendarTokens.ts";
 import { gannenEraYear } from "../../src/engine/japaneseEra.ts";
-import { parseDateFormat, renderDatePattern, type DateToken } from "../../src/engine/textDateFormat.ts";
+import { parseDateFormat, renderDatePattern } from "../../src/engine/textDateFormat.ts";
+import type { DateToken } from "../../src/engine/dateToken.ts";
 import { refusesFormatCode } from "../../src/engine/formatCodeRefusal.ts";
 import { serialMoment } from "../../src/engine/serialCalendar.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";

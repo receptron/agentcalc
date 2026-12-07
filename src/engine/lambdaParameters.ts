@@ -1,6 +1,6 @@
 /** A LAMBDA's parameters: `[y]` is an optional one, which a call may leave out at the end. */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { isValidName, OMITTED_ARGUMENT } from "./boundNames";
 
 export interface Parameter {

@@ -8,7 +8,7 @@ import { isCellArray, scalarOf } from "../cellArray";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
-import { stripOuterParens } from "../condition";
+import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
