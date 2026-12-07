@@ -91,7 +91,7 @@ function blankKeepingValueOf(formula: string, context: FunctionContext): Formula
 /** A formula's value as `valueOf` reads it, except that a one-cell array stays a table (`{1}`, `SEQUENCE(1)`),
  *  so a name bound to one, or a LET answering one, is still an array where its shape is asked for; and an
  *  array's blank elements are kept (blankElement.ts), so one passes through a LET as through a reference. */
-function shapedValueOf(formula: string, context: FunctionContext): FormulaValue {
+export function shapedValueOf(formula: string, context: FunctionContext): FormulaValue {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
   return evaluateTable ? valueOf(formula, { ...context, evaluateValue: evaluateTable }) : valueOf(formula, context);
 }
@@ -190,6 +190,9 @@ function elementSource(arg: string, context: FunctionContext, holdings: Holdings
 /** A function argument, called with the texts of its arguments. */
 type Callee = (argumentTexts: string[]) => FormulaValue;
 
+/** A call's answer as a function argument's caller reads it by default: a one-cell table settles to its cell. */
+const settledValueOf = (formula: string, context: FunctionContext): FormulaValue => normalizedValue(blankKeepingValueOf(formula, context));
+
 const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
 
 /** The registered function `text` names, bracketed or not (`SUM`, `(SUM)` as a LAMBDA's argument is written), or null. */
@@ -201,42 +204,43 @@ function functionName(text: string): string | null {
 /** What a function argument is, given `parameterCount` values: a LAMBDA of that many parameters, or the name
  *  of a function that takes that many (Excel's eta-reduced LAMBDA, `SUM`). #NAME? for a LAMBDA with a
  *  parameter that is not a valid name, #VALUE! when it is neither. */
-function functionArgument(arg: string, parameterCount: number, context: FunctionContext): Callee | SpreadsheetError {
+function functionArgument(arg: string, parameterCount: number, context: FunctionContext, read = settledValueOf): Callee | SpreadsheetError {
   // A LAMBDA handed in as a parameter's argument comes bracketed.
   const written = stripOuterParens(arg);
   if (hasInvalidParameter(written)) return NAME_ERROR;
   const lambda = parseLambda(written);
-  if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => callFor(lambda, texts, context) : VALUE_ERROR;
+  if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => read(lambdaBody(lambda, texts), context) : VALUE_ERROR;
   const name = functionName(arg);
   const definition = name === null ? undefined : functionRegistry.get(name);
   if (name === null || !definition || !takesArgumentCount(definition, parameterCount)) return VALUE_ERROR;
-  return (texts) => normalizedValue(blankKeepingValueOf(`${name}(${texts.join(",")})`, context));
+  return (texts) => read(`${name}(${texts.join(",")})`, context);
 }
 
-/** The LAMBDA's body over these argument texts, evaluated; an optional parameter they leave out is omitted. */
-function callFor(lambda: Lambda, argumentTexts: string[], context: FunctionContext): FormulaValue {
+/** The LAMBDA's body over these argument texts; an optional parameter they leave out is omitted. */
+function lambdaBody(lambda: Lambda, argumentTexts: string[]): string {
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: argumentTexts[index] ?? `(${OMITTED_ARGUMENT})` }));
-  return normalizedValue(blankKeepingValueOf(substituteNames(lambda.body, bindings), context));
+  return substituteNames(lambda.body, bindings);
 }
 
 /** Where one value is wanted, a table of more than one cell is #CALC!. */
 const singleCell = (value: FormulaValue): CellValue => (isCellArray(value) ? CALC_ERROR : value);
 
-/** What a function argument of one parameter answers for a table, or #VALUE! when it is none. A table answer is #CALC!. */
-export function aggregatorFor(arg: string, context: FunctionContext): ((table: CellArray) => CellValue) | SpreadsheetError {
-  const callee = functionArgument(arg, 1, context);
+/** A function argument of `parameterCount` parameters, called with tables held for the call, its answer read by `read`. */
+export function tableCallee(
+  arg: string,
+  parameterCount: number,
+  context: FunctionContext,
+  read = settledValueOf,
+): ((tables: CellArray[]) => FormulaValue) | SpreadsheetError {
+  const callee = functionArgument(arg, parameterCount, context, read);
   if (isSpreadsheetErrorValue(callee)) return callee;
-  return (table) => singleCell(withHoldings((holdings) => callee([hold(table, holdings)])));
+  return (tables) => withHoldings((holdings) => callee(tables.map((table) => hold(table, holdings))));
 }
 
-/** GROUPBY's and PIVOTBY's function argument: one of one parameter is given a group's values; failing that,
- *  one of two (PERCENTOF, LAMBDA(x,y,…)) is given them and the values they are a share of. */
-export function groupAggregatorFor(arg: string, context: FunctionContext): ((values: CellArray, whole: CellArray) => CellValue) | SpreadsheetError {
-  const ofOne = aggregatorFor(arg, context);
-  if (!isSpreadsheetErrorValue(ofOne)) return ofOne;
-  const ofTwo = functionArgument(arg, 2, context);
-  if (isSpreadsheetErrorValue(ofTwo)) return ofOne;
-  return (values, whole) => singleCell(withHoldings((holdings) => ofTwo([hold(values, holdings), hold(whole, holdings)])));
+/** What a function argument of one parameter answers for a table, or #VALUE! when it is none. A table answer is #CALC!. */
+export function aggregatorFor(arg: string, context: FunctionContext): ((table: CellArray) => CellValue) | SpreadsheetError {
+  const callee = tableCallee(arg, 1, context);
+  return isSpreadsheetErrorValue(callee) ? callee : (table) => singleCell(callee([table]));
 }
 
 // MAP(array1, [array2, …], lambda): the LAMBDA at each element, the arrays lined up as in A1:A3+B1:B3.

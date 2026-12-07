@@ -74,12 +74,11 @@ describe("PIVOTBY with PERCENTOF — the recorded answers", () => {
 });
 
 describe("a function of one parameter is still given one argument", () => {
-  // formulon (groupby_pivotby/common.cpp, aggregator_arity) gives two only to a function that needs exactly
-  // two; IF needs two, so it is given both and answers a table (#CALC!). Excel's answer for IF is not recorded.
-  it("gives IF, which needs two, both tables", () => {
+  // Excel records IF's cell as #VALUE!: IF answers a table, and a table is #VALUE! there (groupCell.ts).
+  it("gives IF a group's values, and its table answer is #VALUE!", () => {
     assert.deepEqual(alone("=GROUPBY({1;2},{3;4},IF,0,0)"), [
-      [1, "#CALC!"],
-      [2, "#CALC!"],
+      [1, "#VALUE!"],
+      [2, "#VALUE!"],
     ]);
   });
 
@@ -104,10 +103,10 @@ describe("what still answers an error", () => {
     ]);
   });
 
-  it("is #CALC! where a two-parameter LAMBDA answers a table", () => {
+  it("is #VALUE! where a two-parameter LAMBDA answers a table", () => {
     assert.deepEqual(alone('=GROUPBY({"a";"b"},{1;2},LAMBDA(x,y,y),0,0)'), [
-      ["a", "#CALC!"],
-      ["b", "#CALC!"],
+      ["a", "#VALUE!"],
+      ["b", "#VALUE!"],
     ]);
   });
 
