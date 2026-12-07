@@ -6,6 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readNumberLayout, writeNumberLayout } from "../../src/engine/numberLayout.ts";
+import { formatWithPattern } from "../../src/engine/textFormat.ts";
 import { roundTo } from "../../src/engine/math-ops.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
@@ -90,15 +91,44 @@ describe("percent and exponent form", () => {
   });
 });
 
+// Excel's answers recorded on Mac en-US, Mac ja-JP and Win ja-JP (formulon's oracle: text_format, locale_tokens).
+const RECORDED_EXPONENT_FORMS: readonly [number, string, string][] = [
+  [123456, "00.0E+00", "12.3E+04"],
+  [0.5, "000.0E+00", "500.0E-03"],
+  [0, "##0.0E+0", "000.0E+0"],
+  [0, "#.##E+00", "0.E+00"],
+  [1234.5, "0,0E+00", "1,235E+00"],
+  [0.5, "#.##E+00", "5.E-01"],
+  [1, "##0.0E+0", "1.0E+0"],
+  [0, "0E+00", "0E+00"],
+];
+
+describe("exponent form with several integer placeholders, and of 0", () => {
+  it("answers as Excel recorded", () => {
+    RECORDED_EXPONENT_FORMS.forEach(([value, code, text]) => assert.equal(written(value, code), text, `${value} ${code}`));
+  });
+
+  it("keeps the exponent a multiple of the integer placeholders, the zeros padding", () => {
+    assert.equal(written(5, "000.0E+00"), "005.0E+00");
+    assert.equal(written(0.000123, "00.00E+00"), "01.23E-04");
+    assert.equal(written(99.96, "00.0E+00"), "01.0E+02");
+  });
+
+  it("spans at least four digits when the mantissa groups thousands", () => {
+    assert.equal(written(12345, "0,0E+00"), "01E+04");
+    assert.equal(written(0, "0,0E+00"), "0,000E+00");
+    assert.equal(written(9999.6, "#,##0E+00"), "1E+04");
+  });
+});
+
 describe("readNumberLayout declines", () => {
   it("a code without placeholders, a fraction, a fill, @ or a bracket", () => {
     ["", "x", "# ?/?", "*-0", "0@", "[h]0", "0]"].forEach((code) => assert.equal(readNumberLayout(code), null, code));
   });
 
-  it("grouping across text, and an exponent whose mantissa it cannot place", () => {
+  it("grouping across text, and an exponent with no integer placeholder", () => {
     assert.equal(readNumberLayout("#,##0-000"), null);
     assert.equal(readNumberLayout(".00E+00"), null);
-    assert.equal(readNumberLayout("00.0E+0"), null);
   });
 
   it("more than 127 decimals when writing", () => {
@@ -116,6 +146,20 @@ describe("through TEXT", () => {
     assert.equal(formulaValue('=TEXT(-0.001,"0.0E+0")'), "-1.0E-3");
   });
 });
+
+// Mantissas and the digits each spans: one per integer placeholder, at least four when grouped.
+const EXPONENT_MANTISSAS: readonly { code: string; width: number }[] = [
+  { code: "0", width: 1 },
+  { code: "00", width: 2 },
+  { code: "000", width: 3 },
+  { code: "##0", width: 3 },
+  { code: "#0", width: 2 },
+  { code: "0,0", width: 4 },
+  { code: "#,##0", width: 4 },
+  { code: "00,000", width: 5 },
+];
+const EXPONENT_DECIMALS: readonly string[] = ["", ".", ".0", ".00", ".##"];
+const pickIndex = (random: () => number, length: number): number => Math.floor(random() * length);
 
 const baseSeed = Number(process.env.NUMBERLAYOUT_SEED ?? Date.now() % 1_000_000);
 
@@ -142,6 +186,26 @@ describe(`read back (seed ${baseSeed})`, () => {
       // An exact half rounds away from zero, so allow the half itself and the binary error of the subtraction.
       const tolerance = 0.5 * 10 ** (Number(exponent) - decimals) * (1 + 1e-9);
       assert.ok(Math.abs(Number(text) - value) <= tolerance, `seed ${baseSeed}: ${value} → ${text}`);
+    });
+  });
+
+  it("exponent form of any mantissa reads back, its exponent a multiple of the mantissa's width", () => {
+    Array.from({ length: 2000 }).forEach(() => {
+      const mantissa = EXPONENT_MANTISSAS[pickIndex(random, EXPONENT_MANTISSAS.length)] ?? { code: "0", width: 1 };
+      const code = `${mantissa.code}${EXPONENT_DECIMALS[pickIndex(random, EXPONENT_DECIMALS.length)] ?? ""}E+00`;
+      const decimals = (code.split("E")[0]?.split(".")[1] ?? "").length;
+      const value = random() < 0.1 ? 0 : (1 + random() * 9) * 10 ** (Math.floor(random() * 600) - 300);
+      const text = written(value, code) ?? "";
+      const context = `seed ${baseSeed}: ${value} ${code} → ${text}`;
+      const [digits = "", exponentText = ""] = text.split("E");
+      const [whole = "", fraction = ""] = digits.replaceAll(",", "").split(".");
+      const exponent = Number(exponentText);
+      assert.equal(Math.abs(exponent % mantissa.width), 0, context);
+      assert.ok(Number(whole || "0") < 10 ** mantissa.width, context);
+      if (value === 0) assert.ok(/^0+$/.test(whole) && exponent === 0, context);
+      const tolerance = 0.5 * 10 ** (exponent - decimals) * (1 + 1e-9);
+      assert.ok(Math.abs(Number(`${whole || "0"}.${fraction || "0"}`) * 10 ** exponent - value) <= tolerance, context);
+      if (value !== 0) assert.equal(formatWithPattern(-value, code), `-${text}`, context);
     });
   });
 });
