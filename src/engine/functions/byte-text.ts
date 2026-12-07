@@ -4,15 +4,16 @@
  * without B check them; the byte rules live in byteText.ts and widthText.ts.
  */
 
-import { functionRegistry, numberArgument, requiredArg, toString, type FunctionDefinition, type FunctionHandler } from "../registry";
+import { functionRegistry, numberArgument, requiredArg, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { byteLength, bytePositionOf, indexAtByte, leftBytes, midBytes, replaceBytes, rightBytes } from "../byteText";
 import { toFullWidth, toHalfWidth } from "../widthText";
 import { byteWildcardIndex } from "../byteSearch";
 import { normalizeCharCount, numberOf, snappedCharCount, startNumberOf, textArg } from "./text";
 import { referenced } from "./workbook-info";
-import { isRefusal } from "./referencedError";
 import { topLeftCell } from "./workbook-info-math";
+import { areaCellGrid } from "../areaCellGrid";
+import { joinedReadings } from "../phoneticReading";
 
 const CATEGORY = "Text";
 const DEFAULT_COUNT = 1;
@@ -66,15 +67,14 @@ const widthHandler =
   (args, context) =>
     convert(textArg(context, args, 0));
 
-/** PHONETIC: no readings are kept here, so a cell answers its own text, as Excel does for a cell with
- *  none; a number, a logical value, an error value or a blank answers "". */
+/** PHONETIC: the readings of a reference's first area joined, cell by cell in reading order (phoneticReading.ts). */
 const phoneticHandler: FunctionHandler = (args, context) => {
   const read = referenced(requiredArg(context, args, 0), context);
   if (read.kind === "error") return read.error;
   if (read.kind === "value") return VALUE_ERROR;
-  const value = context.getCellValue(topLeftCell(read.areas[0] ?? ""));
-  if (isRefusal(value)) return value;
-  return typeof value === "string" ? toString(value) : "";
+  const [area = ""] = read.areas;
+  const cells = areaCellGrid(area)?.flat() ?? [topLeftCell(area)];
+  return joinedReadings(cells.map((cell) => context.getCellValue(cell)));
 };
 
 const definition = (
