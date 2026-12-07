@@ -110,16 +110,22 @@ function tableValueOf(arg: string, context: EvaluatorContext): FormulaValue {
   }
 }
 
-/** OFFSET(reference, rows, cols, [height], [width]) as the reference it names, or its error. */
-function offsetReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
-  if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
+/** The error a reference function answers for an argument whose computed range fails, if any. */
+function rangeArgumentError(name: string, args: string[], context: EvaluatorContext): SpreadsheetError | undefined {
   const failed = errorAtRangeArgument(
-    "OFFSET",
+    name,
     args,
     () => undefined,
     (arg) => computedRangeError(arg, offsetReading(context)),
   );
-  if (failed !== undefined) return spreadsheetError(failed);
+  return failed === undefined ? undefined : spreadsheetError(failed);
+}
+
+/** OFFSET(reference, rows, cols, [height], [width]) as the reference it names, or its error. */
+function offsetReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
+  if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
+  const failed = rangeArgumentError("OFFSET", args, context);
+  if (failed !== undefined) return failed;
   const reference = stripOuterParens(args[0] ?? "");
   const base = isSoleReference(reference) ? referenceBounds(reference) : null;
   if (!base) return VALUE_ERROR;
@@ -186,13 +192,8 @@ export function trimRangeModes(args: string[], context: EvaluatorContext): [Trim
  *  trimmed by the function itself. */
 function trimRangeReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
   if (args.length < TRIMRANGE_ARGS.min || args.length > TRIMRANGE_ARGS.max) return VALUE_ERROR;
-  const failed = errorAtRangeArgument(
-    "TRIMRANGE",
-    args,
-    () => undefined,
-    (arg) => computedRangeError(arg, offsetReading(context)),
-  );
-  if (failed !== undefined) return spreadsheetError(failed);
+  const failed = rangeArgumentError("TRIMRANGE", args, context);
+  if (failed !== undefined) return failed;
   const reference = stripOuterParens(args[0] ?? "");
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
   if (!bounds) return null;

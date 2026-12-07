@@ -8,7 +8,7 @@
 
 import { actualCouponDayNumber, reportedCouponDate } from "./couponCalendar";
 import { daysFromCivil, daysInMonth, serialFromCivil } from "./serialCalendar";
-import { dayOf, isLastOfFebruary, isLastOfMonth, isLeapYear, thirtyDayCount, type Day } from "./dayCount";
+import { dayOf, isLastOfFebruary, isLastOfMonth, isLeapYear, thirtyDayCount, withinAYear, type Day } from "./dayCount";
 
 export const US_30_360 = 0;
 export const ACTUAL_ACTUAL = 1;
@@ -58,10 +58,6 @@ export function daysBetween(start: number, end: number, basis: number): number {
   if (basis === EUROPEAN_30_360) return european360Days(dayOf(start), dayOf(end));
   return end - start;
 }
-
-/** Whether `to` is no more than a year after `from`. */
-const withinAYear = (from: Day, to: Day): boolean =>
-  from.year === to.year || (to.year === from.year + 1 && (from.month > to.month || (from.month === to.month && from.day >= to.day)));
 
 /** Whether a 29 February falls between two dates in the same or consecutive years, Excel's way. */
 function leapDayBetween(from: Day, to: Day): boolean {

@@ -5,6 +5,7 @@
  */
 
 import { parseRangeBounds } from "./formulaRefs";
+import { asRange } from "./alignedRange";
 import { splitSheetReference } from "./sheetReference";
 import { sameSheetName } from "./sheetNames";
 import { indexToColumn } from "./parser";
@@ -57,12 +58,6 @@ export function namesCell(ref: string, sheet: string | undefined, row: number, c
   const cell = (qualified?.ref ?? ref).replace(/\$/g, "").toUpperCase();
   return cell === `${indexToColumn(col)}${row + 1}`;
 }
-
-const SINGLE_CELL = /^(.*!)?(\$?[A-Za-z]+\$?\d+)$/;
-const asRange = (ref: string): string => {
-  const [, sheet = "", cell] = SINGLE_CELL.exec(ref) ?? [];
-  return cell === undefined ? ref : `${sheet}${cell}:${cell}`;
-};
 
 const cellName = (sheetPrefix: string, col: number, row: number): string => `${sheetPrefix}${indexToColumn(col)}${row}`;
 
