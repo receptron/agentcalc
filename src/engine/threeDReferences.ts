@@ -12,6 +12,7 @@ import { UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { loneSheetSpans, type Extent } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
+import { withRunsReplaced } from "./referenceRuns";
 
 // Microsoft's "Create a reference to the same cell range on multiple worksheets", with the older names of the
 // listed STDEV.S, STDEV.P, VAR.S and VAR.P.
@@ -167,13 +168,5 @@ export function withSheetSpansWritten(formula: string, sheetNames: readonly stri
   if (!formula.includes("!") || !formula.includes(":")) return formula;
   const tokens = formulaTokens(formula, SPREADSHEET_ERRORS);
   const rewrites = loneSheetSpans(tokens).flatMap((extent) => spanRewrite(tokens, extent, sheetNames) ?? []);
-  if (rewrites.length === 0) return formula;
-  const pieces: string[] = [];
-  const cursor = { at: 0 };
-  rewrites.forEach(({ first, last, text }) => {
-    pieces.push(...tokens.slice(cursor.at, first).map((token) => token.text), text);
-    cursor.at = last + 1;
-  });
-  pieces.push(...tokens.slice(cursor.at).map((token) => token.text));
-  return pieces.join("");
+  return rewrites.length === 0 ? formula : withRunsReplaced(tokens, new Map(rewrites.map(({ first, last, text }) => [first, { last, text }])));
 }

@@ -159,17 +159,18 @@ function answerOf(formula: string): unknown {
   return errorCodeOf(value) ?? value;
 }
 
+/** The text of each lone span of `text`. */
+function loneIn(text: string): string[] {
+  const tokens = formulaTokens(text);
+  return loneSheetSpans(tokens).map(({ first, last }) =>
+    tokens
+      .slice(first, last + 1)
+      .map((token) => token.text)
+      .join(""),
+  );
+}
+
 describe("rangeOperands: spans of sheets standing alone", () => {
-  /** The text of each lone span of `text`. */
-  const loneIn = (text: string): string[] => {
-    const tokens = formulaTokens(text);
-    return loneSheetSpans(tokens).map(({ first, last }) =>
-      tokens
-        .slice(first, last + 1)
-        .map((token) => token.text)
-        .join(""),
-    );
-  };
   const cases: readonly (readonly [string, readonly string[]])[] = [
     ["SUM(Sheet2:Sheet3!A1)", ["Sheet2:Sheet3!A1"]],
     ["SUM(Sheet2:Sheet3!A1:B2,C1)", ["Sheet2:Sheet3!A1:B2"]],
