@@ -55,6 +55,7 @@ import { errorAnsweredAt } from "./errorOrder";
 import { failureAsValue } from "./argumentFailure";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
+import { DEFERRED_CALL } from "./boundNames";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
@@ -318,7 +319,7 @@ function matchOverArrayCall(funcName: string, argsStr: string, formula: string, 
 }
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
-const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA"]);
+const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
 
 /** A function's arguments, a choosing call that answers a reference handed over as that reference, as
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */

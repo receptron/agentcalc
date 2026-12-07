@@ -10,7 +10,7 @@ import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
 import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
-import { CALLED_VALUE, HELD_VALUE, isCellReferenceName, isValidName, OMITTED_ARGUMENT } from "../boundNames";
+import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, isCellReferenceName, isValidName, OMITTED_ARGUMENT } from "../boundNames";
 import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
@@ -25,6 +25,7 @@ import {
   isSpreadsheetErrorValue,
   NA_ERROR,
   NAME_ERROR,
+  NUM_ERROR,
   REF_ERROR,
   spreadsheetError,
   VALUE_ERROR,
@@ -33,6 +34,7 @@ import {
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
 import { choosesCallables } from "../functionValues";
+import { stripOuterParens } from "../condition";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -184,8 +186,10 @@ function functionName(text: string): string | null {
  *  of a function that takes that many (Excel's eta-reduced LAMBDA, `SUM`). #NAME? for a LAMBDA with a
  *  parameter that is not a valid name, #VALUE! when it is neither. */
 function functionArgument(arg: string, parameterCount: number, context: FunctionContext): Callee | SpreadsheetError {
-  if (hasInvalidParameter(arg)) return NAME_ERROR;
-  const lambda = parseLambda(arg);
+  // A LAMBDA handed in as a parameter's argument comes bracketed.
+  const written = stripOuterParens(arg);
+  if (hasInvalidParameter(written)) return NAME_ERROR;
+  const lambda = parseLambda(written);
   if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => callFor(lambda, texts, context) : VALUE_ERROR;
   const name = functionName(arg);
   const definition = name === null ? undefined : functionRegistry.get(name);
@@ -312,6 +316,27 @@ const calledValueHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
 };
 
+// Too many recursive calls are #NUM! in Excel. Deferred calls nested this deep are taken as a recursion that does
+// not end, which bounds its time; a LAMBDA whose body exhausts the stack sooner is caught where it does.
+const MAX_DEFERRED_DEPTH = 200;
+const deferredDepth = { value: 0 };
+
+const exhaustsStack = (failure: unknown): boolean => failure instanceof RangeError && /call stack/i.test(failure.message);
+
+// LAMBDA.APPLY(callee, arguments…): the call of a LAMBDA handed a LAMBDA, written out and inlined only now.
+const deferredCallHandler: FunctionHandler = (args, context) => {
+  if (deferredDepth.value >= MAX_DEFERRED_DEPTH) return NUM_ERROR;
+  deferredDepth.value += 1;
+  try {
+    return valueOf(`(${requiredArg(context, args, 0)})(${args.slice(1).join(", ")})`, context);
+  } catch (failure) {
+    if (exhaustsStack(failure)) return NUM_ERROR;
+    throw failure;
+  } finally {
+    deferredDepth.value -= 1;
+  }
+};
+
 // An omitted parameter used as a value reads as an empty argument does: 0. The information functions read it as blank.
 const omittedValueHandler: FunctionHandler = () => 0;
 
@@ -412,6 +437,16 @@ functionRegistry.register({
   maxArgs: 1,
   description: "What a call of a value that is no function answers (its error, or #VALUE!); written by the engine, not by a formula",
   category: "Logical",
+  internal: true,
+});
+functionRegistry.register({
+  name: DEFERRED_CALL,
+  handler: deferredCallHandler,
+  minArgs: 1,
+  maxArgs: 254,
+  description: "A call of a LAMBDA handed a LAMBDA, inlined when it is evaluated; written by the engine, not by a formula",
+  category: "Logical",
+  spills: true,
   internal: true,
 });
 functionRegistry.register({
