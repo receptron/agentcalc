@@ -5,7 +5,7 @@
  * a reference is #REF!, and a call of a value that holds no function #VALUE!.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { endOfStringLiteral } from "./expressionText";
 import { parseLambda } from "./nameBinding";
 import { parameterOf } from "./lambdaParameters";

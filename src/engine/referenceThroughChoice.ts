@@ -5,7 +5,7 @@
  * resolving and the choosing are injected, so the choice is the function's own.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { unionPieces } from "./referenceAreas";
 import { isSpreadsheetError } from "./spreadsheet-errors";
 

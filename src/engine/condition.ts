@@ -15,8 +15,6 @@ import { literalText } from "./stringLiterals";
 import { testsAsZero } from "./subnormalFlush";
 import { stripOuterParens, unquotedIndices } from "./outerParens";
 
-export { stripOuterParens } from "./outerParens";
-
 type ComparisonOperator = ">=" | "<=" | "<>" | "!=" | "==" | "=" | ">" | "<";
 
 // Longest first: `>=` must win over `>`, and `<>` / `<=` over `<`.

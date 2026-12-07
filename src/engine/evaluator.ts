@@ -40,7 +40,7 @@ import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "
 import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison } from "./translateFormula";
 import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { closesBeforeEnd } from "./callExtent";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { nameError, propagatedError, isFormulaError, undefinedNameError } from "./formulaError";
