@@ -42,32 +42,10 @@ import { wholeNumbersOrError } from "./wholeNumberReading";
 import { readCriteriaCells, rowsMatching, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
+import { isCellReferenceArgument } from "../cellReferenceArgument";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
-
-// `A1`, `$A$1`, `AA100`: column letters then row digits, each half optionally
-// prefixed by `$`.
-const CELL_REFERENCE_PATTERN = /^\$?[A-Z]+\$?\d+$/i;
-
-const isCellReference = (segment: string): boolean => CELL_REFERENCE_PATTERN.test(segment);
-
-// Everything after the last `!` — the reference without its sheet name, or the
-// whole string when it carries none.
-const withoutSheetPrefix = (value: string): string => value.slice(value.lastIndexOf("!") + 1);
-
-const isRangeReference = (value: string): boolean => {
-  if (!value) return false;
-  const [start, end] = withoutSheetPrefix(value).split(":");
-  if (!start || !end) return false;
-  return isCellReference(start) && isCellReference(end);
-};
-
-// A bare cell reference (`A1`, `Sheet1!B2`) is read through the RANGE path, not
-// evaluated as a scalar: the scalar path coerces a blank or text cell to 0, so
-// COUNT(A999) counted an empty cell as a value. The range path yields nothing
-// for a cell that holds nothing, which is what the count functions need.
-const isReference = (arg: string): boolean => isRangeReference(arg) || isCellReference(withoutSheetPrefix(arg));
 
 /** One value an argument contributed, tagged by where it came from. A range cell
  *  was already filtered by the range getter; a scalar is whatever the argument
@@ -86,7 +64,7 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   if (chosen?.kind === "argument") return argumentValues(chosen.text, context, readRange);
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
-  if (chosen || isReference(arg) || answersTable(arg)) {
+  if (chosen || isCellReferenceArgument(arg) || answersTable(arg)) {
     const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
     return readRange(arg).map((value) => ({ value, isScalar: false, fromArrayConstant }));
   }
@@ -159,7 +137,7 @@ function numbersOrErrorWithoutBlankRead(
     .map((rawArg) => rawArg?.trim() ?? "")
     .filter((arg) => arg !== "")
     .map((arg): { error?: SpreadsheetError; numbers: number[] } => {
-      if (isReference(arg)) {
+      if (isCellReferenceArgument(arg)) {
         const error = context.getRangeValuesRaw?.(arg).find(isSpreadsheetErrorValue);
         return { error: error && readError(error, false), numbers: context.getRangeValues(arg).map(toNumber) };
       }
@@ -255,7 +233,7 @@ const isFilledValue = (value: CellValue): boolean => value !== null && value !==
 const countaOf = (written: string, context: FunctionContext): number => {
   // A call answering a reference (`TAKE(A1:A3,2)`) is counted as that reference, its blank cells skipped.
   const arg = writtenInPlace(written, context);
-  if (isReference(arg) && context.countFilledCells) return context.countFilledCells(arg);
+  if (isCellReferenceArgument(arg) && context.countFilledCells) return context.countFilledCells(arg);
   // A table has no blank cells: empty text in one is text, and COUNTA counts every cell.
   if (answersTable(arg) && context.evaluateValue) return cellsOf(context.evaluateValue(arg)).length;
   return collectRawValues([arg], context).filter(isFilledValue).length;
