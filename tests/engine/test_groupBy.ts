@@ -6,21 +6,7 @@ import assert from "node:assert/strict";
 import { type CellValue } from "../../src/engine/index.ts";
 import { grandTotalLabel, groupsOf } from "../../src/engine/functions/group-by-math.ts";
 import { seededRandom } from "./seededRandom.ts";
-import { spilledBeside } from "./formulaAnswers.ts";
-
-const SALES: CellValue[][] = [
-  ["Region", "Rep", "Sales"],
-  ["East", "Ann", 10],
-  ["West", "Bob", 20],
-  ["east", "Cy", 5],
-  ["North", "Ann", 7],
-  ["West", "Ann", 1],
-];
-
-/** What `formula`, written a column beside `rows`, spills. */
-function answer(formula: string, rows: CellValue[][] = SALES): CellValue[][] {
-  return spilledBeside(formula, rows);
-}
+import { answer } from "./salesTable.ts";
 
 describe("GROUPBY", () => {
   it("aggregates each group, text keys without regard to case, sorted, with a Total row", () => {

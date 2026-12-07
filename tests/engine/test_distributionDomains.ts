@@ -5,7 +5,6 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { errorCodeOf } from "../../src/engine/spreadsheet-errors.ts";
 import {
   betaInvDomain,
@@ -20,9 +19,9 @@ import {
   weibullDomain,
   type DomainAnswer,
 } from "../../src/engine/functions/distribution-domains.ts";
-import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
+import { valuesOf } from "./formulaColumns.ts";
 
 const INT32_MAX = 2 ** 31 - 1;
 const GENERATED_CASES = 600;
@@ -34,11 +33,6 @@ const EXCEL_P_TOLERANCE = 1e-12;
 const coin = (random: () => number): boolean => random() < HALF;
 
 const codeOf = (answer: DomainAnswer): string | number | undefined => (typeof answer === "object" ? (errorCodeOf(answer) ?? "?") : answer);
-
-function valuesOf(formulas: string[]): unknown[] {
-  const grid = new SpreadsheetEngine().calculate({ name: "S", data: formulas.map((v) => [{ v }]) } satisfies SheetData).data;
-  return formulas.map((_, row) => cellAt(grid, row, 0));
-}
 
 describe("the domain of each distribution, rule by rule", () => {
   it("BINOM.INV and NEGBINOM.DIST take a probability strictly inside 0..1", () => {

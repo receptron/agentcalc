@@ -9,21 +9,20 @@ import { formulaParts } from "../../src/core/formulaParts.ts";
 import { explainCells } from "../../src/core/explainCells.ts";
 import { dependentCells } from "../../src/core/dependentCells.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue, SheetData } from "../../src/engine/types.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { sheetOf, type Written } from "./writtenSheets.ts";
 
-type Written = string | number;
-const sheet = (name: string, rows: Written[][]): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
 const DATA_ROWS: Written[][] = [
   [1, 10],
   [2, 20],
   [3, 30],
 ];
-const BOOK = [sheet("Data", DATA_ROWS), sheet("My Sheet", DATA_ROWS), sheet("Other", [[100], [200]])];
+const BOOK = [sheetOf("Data", DATA_ROWS), sheetOf("My Sheet", DATA_ROWS), sheetOf("Other", [[100], [200]])];
 
 /** The column of values `formula`, written in A1 of a sheet beside the book, answers (a spill reads down). */
 function answers(formula: string): CellValue[] {
-  const [, , , own] = new SpreadsheetEngine().calculateWorkbook([...BOOK, sheet("S", [[formula]])]);
+  const [, , , own] = new SpreadsheetEngine().calculateWorkbook([...BOOK, sheetOf("S", [[formula]])]);
   return (own?.data ?? []).map((row) => row[0] ?? "");
 }
 const answer = (formula: string): CellValue => answers(formula)[0] ?? "";
@@ -128,7 +127,7 @@ const READER_CALLS = ["SUM(#)", "ROWS(#)", "#*2", "INDEX(#,1,1)", "IFERROR(SUM(#
 
 /** What every reader in the engine and in the replies to an agent makes of `formula` written in S!A1. */
 function everyReading(formula: string): unknown {
-  const book = [...BOOK, sheet("S", [[formula]])];
+  const book = [...BOOK, sheetOf("S", [[formula]])];
   // The formula as written is quoted (and cut to a length) in a reply; everything else must agree.
   const shown = (lines: string[]): string[] =>
     lines.map((line) => line.replace(/, from =.*?(?=\. It |\.$)/, ", from <formula>").replaceAll(formula, "<formula>"));

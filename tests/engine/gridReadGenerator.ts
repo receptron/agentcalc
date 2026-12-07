@@ -123,7 +123,7 @@ function dataSheet(random: Random, name: string, formulaShare: number): Generate
 }
 
 /** Writes `cell` at a place, lengthening the rows up to it with blanks left unwritten (null). */
-function place(data: GeneratedCell[][], row: number, col: number, cell: GeneratedCell): void {
+export function place(data: GeneratedCell[][], row: number, col: number, cell: GeneratedCell): void {
   while (data.length <= row) data.push([]);
   const cells = data[row] ?? [];
   while (cells.length < col) cells.push(null);

@@ -10,19 +10,10 @@ import { guessHeaderRows, majorityType, typedTable } from "../../src/engine/quer
 import { compareValues, holds, patternOf } from "../../src/engine/query/queryConditions.ts";
 import { runQuery } from "../../src/engine/query/queryRun.ts";
 import { columnIds } from "../../src/engine/functions/query.ts";
-import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+import { answer, SALES } from "./salesTable.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const SALES: CellValue[][] = [
-  ["Region", "Rep", "Sales"],
-  ["East", "Ann", 10],
-  ["West", "Bob", 20],
-  ["east", "Cy", 5],
-  ["North", "Ann", 7],
-  ["West", "Ann", 1],
-];
-
-const answer = (formula: string, rows: CellValue[][] = SALES): CellValue[][] => spilledBeside(formula, rows);
 const fails = (run: () => unknown): void => assert.throws(run, QueryFailure);
 
 describe("reading a query", () => {

@@ -8,15 +8,7 @@ import { argumentArrayOperands } from "../../src/engine/arrayExpression.ts";
 import { answersChosenArgument, CALL_NAMES, functionRegistry, isElementwise } from "../../src/engine/registry.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-
-/** Column B of the rows after `formula`, written in B1 beside `rows` in column A, spills: one value a row. */
-function spilledColumn(formula: string, rows: CellValue[][]): CellValue[] {
-  const data = rows.map((row, index) => [{ v: row[0] ?? "" }, { v: index === 0 ? formula : "" }]);
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return rows.map((_, index) => sheet?.data[index]?.[1] ?? "");
-}
+import { assertElementwiseOver } from "./elementwiseCalls.ts";
 
 const ROWS = [
   [1, 10, "a"],
@@ -244,9 +236,7 @@ describe(`a distribution's element is the call on that cell (seed ${baseSeed})`,
     Array.from({ length: 200 }).forEach(() => {
       const rows = Array.from({ length: 1 + Math.floor(random() * 4) }, () => [NUMBER_VALUES[Math.floor(random() * NUMBER_VALUES.length)] ?? 0]);
       const call = DISTRIBUTION_CALLS[Math.floor(random() * DISTRIBUTION_CALLS.length)] ?? "FACT(#)";
-      const lifted = spilledColumn(`=${call.replaceAll("#", `A1:A${rows.length}`)}`, rows);
-      const single = rows.map((_, index) => valueBelow(rows, `=${call.replaceAll("#", `A${index + 1}`)}`));
-      assert.deepEqual(lifted, single, `seed ${baseSeed}: ${call} over ${JSON.stringify(rows)}`);
+      assertElementwiseOver(call, rows, baseSeed);
     });
   });
 });
@@ -257,9 +247,7 @@ describe(`each element is the call on that cell (seed ${baseSeed})`, () => {
     Array.from({ length: 200 }).forEach(() => {
       const rows = Array.from({ length: 1 + Math.floor(random() * 4) }, () => [VALUES[Math.floor(random() * VALUES.length)] ?? 0]);
       const call = CALLS[Math.floor(random() * CALLS.length)] ?? "ABS(#)";
-      const lifted = spilledColumn(`=${call.replaceAll("#", `A1:A${rows.length}`)}`, rows);
-      const single = rows.map((_, index) => valueBelow(rows, `=${call.replaceAll("#", `A${index + 1}`)}`));
-      assert.deepEqual(lifted, single, `seed ${baseSeed}: ${call} over ${JSON.stringify(rows)}`);
+      assertElementwiseOver(call, rows, baseSeed);
     });
   });
 });

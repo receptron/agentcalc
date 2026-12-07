@@ -8,40 +8,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { withSpillReferencesAsCalls } from "../../src/engine/spillReference.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-import { expression } from "./formulaGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { answer, COLUMN_LETTERS, filled, itLeavesAsWritten } from "./letterGridSheet.ts";
 
-type Placed = Readonly<Record<string, string | number>>;
-
-const COLUMN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const SHEET_ROWS = 12;
-const SHEET_COLUMNS = 26;
 const SEED = Number(process.env["SPILL_REFERENCE_SEED"] ?? Date.now() % 100000);
 const GENERATED_CASES = 300;
-
-const emptyGrid = (): { v: string | number | null }[][] =>
-  Array.from({ length: SHEET_ROWS }, () => Array.from({ length: SHEET_COLUMNS }, (): { v: string | number | null } => ({ v: null })));
-
-const position = (ref: string): { row: number; col: number } => ({ row: Number(ref.slice(1)) - 1, col: COLUMN_LETTERS.indexOf(ref.charAt(0)) });
-
-function filled(placed: Placed): { v: string | number | null }[][] {
-  const data = emptyGrid();
-  Object.entries(placed).forEach(([ref, value]) => {
-    const { row, col } = position(ref);
-    const line = data[row];
-    if (line === undefined || col < 0) throw new Error(`no cell ${ref} in the test sheet`);
-    line[col] = { v: value };
-  });
-  return data;
-}
-
-/** What the formula at `at` answers in its own cell, on a sheet holding `placed`. */
-function answer(placed: Placed, formula: string, at = "Z1"): CellValue {
-  const grid = new SpreadsheetEngine().calculate({ name: "S", data: filled({ ...placed, [at]: formula }) }).data;
-  const { row, col } = position(at);
-  return grid[row]?.[col] ?? null;
-}
 
 describe("withSpillReferencesAsCalls", () => {
   const cases: [string, string][] = [
@@ -57,12 +28,7 @@ describe("withSpillReferencesAsCalls", () => {
   cases.forEach(([written, read]) => it(`${written} reads as ${read}`, () => assert.equal(withSpillReferencesAsCalls(written), read)));
 
   const untouched = ["IF(A1,#N/A)", "Sheet1!#REF!", '"A1#"&B1', "#DIV/0!+1", "(#N/A)", "1+ #REF!", "'#Sheet'!A1", "", "#"];
-  untouched.forEach((written) => it(`${JSON.stringify(written)} is left as written`, () => assert.equal(withSpillReferencesAsCalls(written), written)));
-
-  it(`leaves every generated formula without one as written (seed ${SEED})`, () => {
-    const random = seededRandom(SEED);
-    Array.from({ length: GENERATED_CASES }, () => expression(random)).forEach((formula) => assert.equal(withSpillReferencesAsCalls(formula), formula, formula));
-  });
+  itLeavesAsWritten(withSpillReferencesAsCalls, untouched, SEED, GENERATED_CASES);
 });
 
 describe("answers Excel recorded", () => {

@@ -7,7 +7,7 @@
 // range lies inside the sheet and each element is evaluated on its own.
 
 import { pick, type Random } from "./seededRandom.ts";
-import type { GeneratedCell, GeneratedSheet } from "./gridReadGenerator.ts";
+import { place, type GeneratedCell, type GeneratedSheet } from "./gridReadGenerator.ts";
 
 /** Heights at or past the sharing threshold, and a few small ones that pair badly with them. */
 const HEIGHTS = [4096, 4100, 4100, 4500, 3, 20];
@@ -90,14 +90,6 @@ function dataSheet(random: Random, name: string): GeneratedSheet {
   const data = Array.from({ length: between(random, 1, DATA_ROWS) }, () => Array.from({ length: between(random, 0, DATA_COLUMNS) }, cell));
   if (random() < 0.2) data[FAR_ROW - 1] = [pick(random, VALUES), pick(random, VALUES)];
   return { name, data: Array.from({ length: data.length }, (_, row) => data[row] ?? []) };
-}
-
-/** Writes `cell` at a place, lengthening the rows up to it with blanks left unwritten (null). */
-function place(data: GeneratedCell[][], row: number, col: number, cell: GeneratedCell): void {
-  while (data.length <= row) data.push([]);
-  const cells = data[row] ?? [];
-  while (cells.length < col) cells.push(null);
-  cells[col] = cell;
 }
 
 /** The column the formulas stand in, H: outside the ranges, though some formulas read it. */

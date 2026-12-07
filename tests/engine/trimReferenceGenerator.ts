@@ -16,11 +16,15 @@ const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 type Written = string | number;
 /** What a filled cell holds: a number, a text, or a formula, which is never blank whatever it answers. */
 const FILLINGS: readonly Written[] = [1, 2.5, -3, "x", '=""', "=1+1", "=SEQUENCE(2)"];
-const READERS: readonly ((reference: string) => string)[] = [
+/** Formulas that sum, measure and count a reference. */
+export const SIZE_READERS: readonly ((reference: string) => string)[] = [
   (reference) => `=SUM(${reference})`,
   (reference) => `=ROWS(${reference})`,
   (reference) => `=COLUMNS(${reference})`,
   (reference) => `=COUNTA(${reference})`,
+];
+const READERS: readonly ((reference: string) => string)[] = [
+  ...SIZE_READERS,
   (reference) => `=COUNTBLANK(${reference})`,
   (reference) => `=ROWS(${reference})&"x"&COLUMNS(${reference})`,
   (reference) => `=INDEX(${reference},1,1)`,
