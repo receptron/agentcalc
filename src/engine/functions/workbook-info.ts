@@ -4,11 +4,12 @@
  * (`=FORMULATEXT(A1)` in A1 is no loop). The rules live in workbook-info-math.ts.
  */
 
+import { areaCellGrid } from "../areaCellGrid";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { unionPieces } from "../referenceAreas";
 import { isSpreadsheetError, isSpreadsheetErrorValue, NA_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { storedFormula } from "../storedFormula";
-import type { FormulaValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 import { caughtValue } from "./information";
 import { namedReference } from "./reference-calls";
 import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./workbook-info-math";
@@ -36,15 +37,24 @@ export function referenced(arg: string, context: FunctionContext): Referenced {
   return isSpreadsheetErrorValue(value) ? { kind: "error", error: value } : { kind: "value", value };
 }
 
-/** The formula the top-left cell of a one-area reference holds, null for none; an error for an argument
- *  that is no such reference (#VALUE!, or the error it is). */
-function formulaOf(arg: string, context: FunctionContext): string | null | SpreadsheetError {
+/** What a cell holds for FORMULATEXT and ISFORMULA: its formula, null for none, or the argument's error. */
+type FormulaRead = string | null | SpreadsheetError;
+
+/** The formulas a one-area reference's cells hold: one per cell, in rows, for an area written corner to corner
+ *  (Excel lifts these functions over it); its top-left cell's alone otherwise. An argument that is no such
+ *  reference is #VALUE!, or the error it is. */
+function formulasOf(arg: string, context: FunctionContext): FormulaRead | FormulaRead[][] {
   const read = referenced(arg, context);
   if (read.kind === "error") return read.error;
   if (read.kind === "value" || read.areas.length !== 1) return VALUE_ERROR;
   const [area = ""] = read.areas;
-  return context.cellFormula?.(topLeftCell(area)) ?? null;
+  const formulaAt = (cell: string): string | null => context.cellFormula?.(cell) ?? null;
+  return areaCellGrid(area)?.map((row) => row.map(formulaAt)) ?? formulaAt(topLeftCell(area));
 }
+
+/** `answer` of each formula read, in the read's shape. */
+const answeredPerCell = (read: FormulaRead | FormulaRead[][], answer: (formula: FormulaRead) => CellValue): FormulaValue =>
+  Array.isArray(read) ? read.map((row) => row.map(answer)) : answer(read);
 
 /** Microsoft documents FORMULATEXT as #N/A for a formula longer than this, its `=` counted. */
 const MAX_FORMULA_TEXT_LENGTH = 8192;
@@ -52,17 +62,15 @@ const MAX_FORMULA_TEXT_LENGTH = 8192;
 const isKnownFunction = (name: string): boolean => functionRegistry.hasFunction(name);
 
 /** FORMULATEXT: the formula as Excel stores it (`=sum(1,2)` answers `=SUM(1,2)`), #N/A for none or one too long. */
-const formulaTextHandler: FunctionHandler = (args, context) => {
-  const formula = formulaOf(requiredArg(context, args, 0), context);
-  if (typeof formula !== "string") return formula ?? NA_ERROR;
-  const stored = storedFormula(formula, { isKnownFunction, sheetNames: sheetNamesOf(context) });
-  return stored.length > MAX_FORMULA_TEXT_LENGTH ? NA_ERROR : stored;
-};
+const formulaTextHandler: FunctionHandler = (args, context) =>
+  answeredPerCell(formulasOf(requiredArg(context, args, 0), context), (formula) => {
+    if (typeof formula !== "string") return formula ?? NA_ERROR;
+    const stored = storedFormula(formula, { isKnownFunction, sheetNames: sheetNamesOf(context) });
+    return stored.length > MAX_FORMULA_TEXT_LENGTH ? NA_ERROR : stored;
+  });
 
-const isFormulaHandler: FunctionHandler = (args, context) => {
-  const formula = formulaOf(requiredArg(context, args, 0), context);
-  return isSpreadsheetErrorValue(formula) ? formula : formula !== null;
-};
+const isFormulaHandler: FunctionHandler = (args, context) =>
+  answeredPerCell(formulasOf(requiredArg(context, args, 0), context), (formula) => (isSpreadsheetErrorValue(formula) ? formula : formula !== null));
 
 const isRefHandler: FunctionHandler = (args, context) => referenced(requiredArg(context, args, 0), context).kind === "areas";
 
@@ -99,10 +107,13 @@ const ONE_ARGUMENT = { minArgs: 1, maxArgs: 1 };
 const OPTIONAL_ARGUMENT = { minArgs: 0, maxArgs: 1 };
 
 [
-  definition("FORMULATEXT", formulaTextHandler, ONE_ARGUMENT, "Returns the formula a cell holds, as text; #N/A for a cell with no formula", [
-    "FORMULATEXT(B2)",
-  ]),
-  definition("ISFORMULA", isFormulaHandler, ONE_ARGUMENT, "Returns TRUE if the referenced cell holds a formula", ["ISFORMULA(B2)"]),
+  {
+    ...definition("FORMULATEXT", formulaTextHandler, ONE_ARGUMENT, "Returns the formula a cell holds, as text; #N/A for a cell with no formula", [
+      "FORMULATEXT(B2)",
+    ]),
+    spills: true,
+  },
+  { ...definition("ISFORMULA", isFormulaHandler, ONE_ARGUMENT, "Returns TRUE if the referenced cell holds a formula", ["ISFORMULA(B2)"]), spills: true },
   definition("ISREF", isRefHandler, ONE_ARGUMENT, "Returns TRUE if the value is a reference", ["ISREF(A1:B2)"]),
   definition("SHEET", sheetHandler, OPTIONAL_ARGUMENT, "Returns the number of a sheet: this one, a reference's, or one named by text", [
     "SHEET()",

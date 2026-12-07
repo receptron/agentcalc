@@ -35,7 +35,7 @@ describe("FORMULATEXT and ISFORMULA", () => {
 
   it("read a range's top-left cell, a whole column, another sheet, and the cell they are in", () => {
     const { Main = [], Data = [] } = workbook({
-      Main: [["=1+1", "=FORMULATEXT(A1:B2)", "=FORMULATEXT(A:A)", "=FORMULATEXT(Data!B1)", "=FORMULATEXT(E1)", "=FORMULATEXT($A$1)"]],
+      Main: [["=1+1", "=INDEX(FORMULATEXT(A1:B2),1,1)", "=INDEX(FORMULATEXT(A:A),1)", "=FORMULATEXT(Data!B1)", "=FORMULATEXT(E1)", "=FORMULATEXT($A$1)"]],
       Data: [[1, "=SUM(A1)"]],
     });
     assert.deepEqual(Main[0], [2, "=1+1", "=1+1", "=SUM(A1)", "=FORMULATEXT(E1)", "=1+1"]);
@@ -53,10 +53,10 @@ describe("FORMULATEXT and ISFORMULA", () => {
     assert.equal(valueBelow(rows, "=ISFORMULA(C3:A1)"), false);
   });
 
-  it("answer one value for a range, never spilling, as Microsoft documents for FORMULATEXT", () => {
+  it("answer each cell of a range, spilling in its shape, as Excel 365 records", () => {
     const rows: CellValue[][] = [["=1+1", "=2+2"]];
-    assert.deepEqual(spilledBeside("=FORMULATEXT(A1:B1)", rows), [["=1+1"]]);
-    assert.deepEqual(spilledBeside("=ISFORMULA(B1:A1)", rows), [[true]]);
+    assert.deepEqual(spilledBeside("=FORMULATEXT(A1:B1)", rows), [["=1+1", "=2+2"]]);
+    assert.deepEqual(spilledBeside("=ISFORMULA(B1:A1)", rows), [[true, true]]);
   });
 
   it("follow OFFSET, INDIRECT and LET to the reference they name", () => {
