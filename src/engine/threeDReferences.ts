@@ -59,7 +59,8 @@ const NAME = String.raw`${QUOTED}|${UNQUOTED_SHEET_NAME}`;
 const QUOTED_SPAN = String.raw`'((?:[^':\n]|'')+):((?:[^':\n]|'')+)'`;
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
 const AREA = String.raw`${CELL}(?::${CELL})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+`;
-const SPAN = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$'!:])(?:${QUOTED_SPAN}|(${NAME}):(${NAME}))!(${AREA})(?![${NAME_CHARACTERS}$(!:])`, "gu");
+// An error literal is no sheet name: `#N/A:Sheet2!A2` is that error beside a range operator, not a span from sheet `A`.
+const SPAN = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$'!:#])(?<!#N\/)(?:${QUOTED_SPAN}|(${NAME}):(${NAME}))!(${AREA})(?![${NAME_CHARACTERS}$(!:])`, "gu");
 // A quoted sheet name is kept, so a `"` inside it is not read as a string literal; a string literal is blanked.
 const QUOTED_NAME_OR_LITERAL = /'(?:[^']|'')*'|"(?:[^"]|"")*"?/g;
 // An unquoted name that is a cell reference is one: Excel writes such a sheet name in quotes.

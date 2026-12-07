@@ -9,12 +9,13 @@
  */
 
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
-import { endKind, referenceRuns, withRunsReplaced, type EndKind } from "./referenceRuns";
+import { endKind, type EndKind } from "./referenceRuns";
 import { chainOnOneSheet, partsOf, unquoted, type ChainPart } from "./rangeChainSheets";
 import { sameSheetName } from "./sheetNames";
 import { columnToIndex, indexToColumn } from "./parser";
 import { EXCEL_COLUMNS, EXCEL_ROWS, isOnExcelGrid } from "./excelGrid";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
+import { withWholeRunsRewritten } from "./wholeReferenceRuns";
 
 const VALUE_ERROR = "#VALUE!";
 // Two `:` at least: one joins a plain range's two ends, the next starts a chain.
@@ -134,11 +135,6 @@ export function withRangeChainsBounded(body: string, sheets: ChainSheets, read?:
   if (!MAYBE_CHAIN.test(body)) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
   const guardsWords = bindsNames(tokens);
-  const replacements = new Map<number, { last: number; text: string }>();
-  referenceRuns(tokens).forEach(([first, last]) => {
-    const run = tokens.slice(first, last + 1);
-    const text = guardsWords && holdsWord(run) ? null : boundedChain(run, sheets);
-    if (text !== null) replacements.set(first, { last, text });
-  });
-  return replacements.size === 0 ? body : withRunsReplaced(tokens, replacements);
+  const rewritten = withWholeRunsRewritten(tokens, (run) => (guardsWords && holdsWord(run) ? null : boundedChain(run, sheets)));
+  return rewritten ?? body;
 }

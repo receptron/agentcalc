@@ -73,6 +73,7 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
+import { withSheetedChainsWritten } from "./rangeOperandBrackets";
 
 /** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
 function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
@@ -182,7 +183,7 @@ export const evaluateFormula = (writtenFormula: string, context: EvaluatorContex
  *  only for the readers that tell one from a 0. */
 export function evaluateKeepingBlanks(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
-  const sheetOnce = withSheetNamedOnceAtEnds(writtenFormula);
+  const sheetOnce = withSheetNamedOnceAtEnds(withSheetedChainsWritten(writtenFormula, context.currentSheet ?? null));
   const inlined = withFunctionValuesWritten(sheetOnce);
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
@@ -396,7 +397,10 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
       const operandReference = besideRangeOperator(expr, funcStartIndex, argsEndIndex) ? calledReference(fullMatch, context) : null;
       // With the call written as its reference, the formula is read afresh: it may now be a range, or an array over one.
       if (operandReference !== null)
-        return evaluateKeepingBlanks(joinedAtRangeOperator(expr.substring(0, funcStartIndex), operandReference, expr.substring(argsEndIndex)), context);
+        return evaluateKeepingBlanks(
+          joinedAtRangeOperator(expr.substring(0, funcStartIndex), operandReference, expr.substring(argsEndIndex), context.currentSheet),
+          context,
+        );
       const result = callValue(expr, fullMatch, funcStartIndex, context);
       // A nested call that errored poisons the expression the same way an
       // errored reference does — substituting it produced `"#NUM!"+1` text.

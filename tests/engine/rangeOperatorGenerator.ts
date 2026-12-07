@@ -1,17 +1,24 @@
 // Generated range chains `<operand>:<operand>[:<operand>]` whose operands are written references, bracketed references,
 // calls answering a reference, literals, calculations, calls answering a value, or errors, placed in functions that read
-// a range in different ways. Each operand says what it is, so a test can say what Excel's range operator answers: the
-// first operand that is no reference decides (its error, else #VALUE!); with none, the area the references bound.
+// a range in different ways. A reference may name its sheet (the formula's own, Sheet1, or Sheet2), written, bracketed
+// or inside a call. Each operand says what it is, so a test can say what Excel's range operator answers: the first
+// operand that is no reference decides (its error, else #VALUE!), unless references before it are on two sheets
+// (#VALUE!); with none, the area the references bound, on their one sheet.
 
 import { pick, type Random } from "./seededRandom.ts";
 
 type OperandIs = "reference" | "value" | "error";
+type Form = "bare" | "qualified" | "area" | "token" | "other";
 
 interface Operand {
   text: string;
   is: OperandIs;
   /** The cell a reference names, written plainly. */
   cell?: string;
+  /** The sheet a reference names, as written; none for the formula's own unnamed. */
+  sheet?: string;
+  /** How it is written: a bare cell, a cell after its sheet, a written area, a lone value or error token, or else. */
+  form?: Form;
   /** The error code an error operand answers. */
   code?: string;
   /** A bare whole number, which beside another would make a row range. */
@@ -33,21 +40,41 @@ const SPACES = ["", "", "", " "];
 
 const cell = (random: Random): string => pick(random, CELLS);
 
-const referenceOperands: readonly ((target: string, random: Random) => string)[] = [
-  (target) => target,
-  (target) => target,
-  (target) => `(${target})`,
-  (target) => `((${target}))`,
-  (target) => `IF(TRUE,${target})`,
-  (target, random) => `CHOOSE(2,${cell(random)},${target})`,
-  (target) => `OFFSET(${target},0,0)`,
-  (target) => `(IF(TRUE,${target}))`,
-  (target) => `INDEX(${target}:${target},1,1)`,
+const OWN_SHEET = "Sheet1";
+const SHEETS = [OWN_SHEET, "Sheet2"];
+
+interface Shape {
+  write: (target: string, random: Random) => string;
+  form: Form;
+}
+
+const referenceOperands: readonly Shape[] = [
+  { write: (target) => target, form: "bare" },
+  { write: (target) => target, form: "bare" },
+  { write: (target) => `(${target})`, form: "other" },
+  { write: (target) => `((${target}))`, form: "other" },
+  { write: (target) => `IF(TRUE,${target})`, form: "other" },
+  { write: (target, random) => `CHOOSE(2,${cell(random)},${target})`, form: "other" },
+  { write: (target) => `OFFSET(${target},0,0)`, form: "other" },
+  { write: (target) => `(IF(TRUE,${target}))`, form: "other" },
+  { write: (target) => `INDEX(${target}:${target},1,1)`, form: "other" },
+];
+
+/** The same shapes over a reference naming its sheet; a bare cell becomes one written after its sheet. */
+const sheetedOperands: readonly Shape[] = referenceOperands.map(({ write, form }) => ({ write, form: form === "bare" ? "qualified" : form }));
+
+/** Areas naming their sheet: written (`Sheet2!A2:B3`, the second end on the first's sheet), bracketed, or called. */
+const sheetedAreas = (sheet: string): readonly Operand[] => [
+  { text: `${sheet}!A2:B3`, is: "reference", cell: "A2:B3", sheet, form: "area" },
+  { text: `(${sheet}!A2:B3)`, is: "reference", cell: "A2:B3", sheet, form: "other" },
+  { text: `IF(TRUE,${sheet}!A1:B2)`, is: "reference", cell: "A1:B2", sheet, form: "other" },
+  { text: `OFFSET(${sheet}!A1,1,1,2,2)`, is: "reference", cell: "B2:C3", sheet, form: "other" },
+  { text: `INDEX(${sheet}!A1:C3,0,2)`, is: "reference", cell: "B1:B3", sheet, form: "other" },
 ];
 
 /** References to an area: written, bracketed, or answered by a call choosing, indexing or offsetting one. */
 const AREAS: readonly Operand[] = [
-  { text: "A2:B3", is: "reference", cell: "A2:B3" },
+  { text: "A2:B3", is: "reference", cell: "A2:B3", form: "area" },
   { text: "(A2:B3)", is: "reference", cell: "A2:B3" },
   { text: "IF(TRUE,A1:B2)", is: "reference", cell: "A1:B2" },
   { text: "CHOOSE(1,B2:C3)", is: "reference", cell: "B2:C3" },
@@ -58,10 +85,10 @@ const AREAS: readonly Operand[] = [
 ];
 
 const VALUES: readonly Operand[] = [
-  { text: "5", is: "value", rowLike: true },
-  { text: "2.5", is: "value" },
+  { text: "5", is: "value", rowLike: true, form: "token" },
+  { text: "2.5", is: "value", form: "token" },
   { text: '"x"', is: "value" },
-  { text: "TRUE", is: "value" },
+  { text: "TRUE", is: "value", form: "token" },
   { text: "(5)", is: "value" },
   { text: "{1,2}", is: "value" },
   { text: "(A1+0)", is: "value" },
@@ -76,7 +103,7 @@ const VALUES: readonly Operand[] = [
 ];
 
 const ERRORS: readonly Operand[] = [
-  { text: "#N/A", is: "error", code: "#N/A" },
+  { text: "#N/A", is: "error", code: "#N/A", form: "token" },
   { text: "NA()", is: "error", code: "#N/A" },
   { text: "(1/0)", is: "error", code: "#DIV/0!" },
   { text: "IF(TRUE,1/0)", is: "error", code: "#DIV/0!" },
@@ -105,12 +132,23 @@ const PLACES: readonly ((range: string) => string)[] = [
   (range) => `SUM((${range})/100)`,
 ];
 
-/** One operand: a reference half the time (a cell or an area), else a value or an error. */
+/** A reference to one cell, perhaps naming its sheet: written, bracketed, or answered by a call. */
+function cellReference(random: Random): Operand {
+  const target = cell(random);
+  if (random() < 1 / 2) {
+    const { write, form } = pick(random, referenceOperands);
+    return { text: write(target, random), is: "reference", cell: target, form };
+  }
+  const sheet = pick(random, SHEETS);
+  const { write, form } = pick(random, sheetedOperands);
+  return { text: write(`${sheet}!${target}`, random), is: "reference", cell: target, sheet, form };
+}
+
+/** One operand: a reference half the time (a cell or an area, perhaps naming its sheet), else a value or an error. */
 function operand(random: Random): Operand {
   if (random() < 1 / 2) {
-    if (random() < 1 / 3) return pick(random, AREAS);
-    const target = cell(random);
-    return { text: pick(random, referenceOperands)(target, random), is: "reference", cell: target };
+    if (random() >= 1 / 3) return cellReference(random);
+    return random() < 1 / 2 ? pick(random, AREAS) : pick(random, sheetedAreas(pick(random, SHEETS)));
   }
   return random() < 2 / 3 ? pick(random, VALUES) : pick(random, ERRORS);
 }
@@ -127,18 +165,57 @@ function firstOperand(random: Random): Operand {
   return first.signed === true ? firstOperand(random) : first;
 }
 
-/** What the range operator answers for `operands`: the deciding operand's error or #VALUE!, else the written cells. */
+/** The sheet of each end of each reference, as Excel reads them: a bare written cell after a written `Sheet!cell`
+ *  ends that area, on its sheet; any other end naming no sheet is on the formula's own. */
+function endSheets(operands: readonly Operand[]): string[][] {
+  let startsArea = false;
+  return operands.map((each, index) => {
+    const previous = operands[index - 1];
+    const closesArea = startsArea && (each.form === "bare" || each.form === "area");
+    const ownOrCarried = closesArea ? (previous?.sheet ?? OWN_SHEET) : OWN_SHEET;
+    startsArea = !closesArea && each.form === "qualified";
+    if (each.form === "area" && each.sheet === undefined) return [ownOrCarried, OWN_SHEET];
+    return each.sheet === undefined ? [ownOrCarried] : [each.sheet];
+  });
+}
+
+/** The written range of the references: plain cells when none names a sheet, else every end on the one sheet. */
+function writtenArea(operands: readonly Operand[], sheet: string | null): string {
+  const cells = operands.map((each) => each.cell ?? "").join(":");
+  return sheet === null ? cells : cells.replaceAll(/[A-Z]+\d+/g, (end) => `${sheet}!${end}`);
+}
+
+/** What the range operator answers for `operands`: #VALUE! when references before the deciding operand are on two
+ *  sheets, else the deciding operand's error or #VALUE!, else the written cells. */
 function rangeAnswer(operands: readonly Operand[]): string {
-  const deciding = operands.find((each) => each.is !== "reference");
-  if (deciding === undefined) return operands.map((each) => each.cell ?? "").join(":");
-  return deciding.is === "error" ? (deciding.code ?? "#VALUE!") : "#VALUE!";
+  const decidingAt = operands.findIndex((each) => each.is !== "reference");
+  const references = decidingAt === -1 ? operands : operands.slice(0, decidingAt);
+  const sheets = new Set(endSheets(operands).slice(0, references.length).flat());
+  if (sheets.size > 1) return "#VALUE!";
+  const deciding = operands[decidingAt];
+  if (deciding !== undefined) return deciding.is === "error" ? (deciding.code ?? "#VALUE!") : "#VALUE!";
+  return writtenArea(operands, operands.some((each) => each.sheet !== undefined) ? ([...sheets][0] ?? OWN_SHEET) : null);
+}
+
+const WRITTEN_FORMS: ReadonlySet<Form | undefined> = new Set(["bare", "qualified", "area", "token"]);
+
+/** Whether every operand is written as a reference run is (no bracket, call, text or sign) with one naming a sheet:
+ *  such a chain is read by the rules for written chains (rangeChainSheets.ts, rangeChainBounds.ts), not operand by
+ *  operand. */
+const isWrittenChainNamingSheet = (operands: readonly Operand[]): boolean =>
+  operands.every((each) => WRITTEN_FORMS.has(each.form)) && operands.some((each) => each.sheet !== undefined);
+
+/** The operands of one chain, two to MOST_OPERANDS, none read by the written-chain rules. */
+function chainOperands(random: Random): Operand[] {
+  const operands = [firstOperand(random)];
+  const count = 2 + Math.floor(random() * (MOST_OPERANDS - 1));
+  while (operands.length < count) operands.push(operandAfter(operands[operands.length - 1] ?? operands[0], random));
+  return isWrittenChainNamingSheet(operands) ? chainOperands(random) : operands;
 }
 
 /** A generated formula holding one range chain, and the same place holding what that chain answers. */
 export function generatedChain(random: Random): GeneratedChain {
-  const operands = [firstOperand(random)];
-  const count = 2 + Math.floor(random() * (MOST_OPERANDS - 1));
-  while (operands.length < count) operands.push(operandAfter(operands[operands.length - 1] ?? operands[0], random));
+  const operands = chainOperands(random);
   const colon = (): string => `${pick(random, SPACES)}:${pick(random, SPACES)}`;
   const written = operands.map((each, index) => (index === 0 ? each.text : `${colon()}${each.text}`)).join("");
   const place = pick(random, PLACES);

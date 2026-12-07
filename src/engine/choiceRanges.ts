@@ -62,7 +62,7 @@ function resolvedAt(text: string, start: number, nameLength: number, context: Ev
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
   if (enclosingCalls(blanked, start).some((name) => READ_PIECE_BY_PIECE.has(name))) return text;
   const cell = chosenCell(text.slice(start, close + 1), caughtEvaluate(context), context);
-  return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1));
+  return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
