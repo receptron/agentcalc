@@ -40,11 +40,11 @@ export function randomBetween(bottom: number, top: number, uniform: number): num
 
 /** RANDARRAY: a table of uniform numbers from min to max (whole numbers, both included, when
  *  `wholeNumbers`). Sizes are truncated, as SEQUENCE's are: below 0, or past the sheet, is #VALUE!,
- *  and 0 is #CALC!. A min that is not below max is #VALUE! (Microsoft documents it), as are whole
- *  numbers between bounds that are not whole. */
+ *  and 0 is #CALC!. A max below min is #VALUE!, as are whole numbers between bounds that are not whole;
+ *  equal bounds give that value everywhere, as Excel records (Microsoft documents min below max). */
 export function randomTable(rows: number, columns: number, min: number, max: number, wholeNumbers: boolean, next: () => number): CellArray | SpreadsheetError {
   const [height, width] = [Math.trunc(rows), Math.trunc(columns)];
-  if (height < 0 || width < 0 || !fitsInSheet(height, width) || min >= max) return VALUE_ERROR;
+  if (height < 0 || width < 0 || !fitsInSheet(height, width) || min > max) return VALUE_ERROR;
   if (wholeNumbers && (!Number.isInteger(min) || !Number.isInteger(max))) return VALUE_ERROR;
   if (height === 0 || width === 0) return CALC_ERROR;
   const draw = (): number => {

@@ -91,7 +91,7 @@ describe("the rules", () => {
     assert.equal(randomTable(0, 3, 0, 1, false, fixed), CALC_ERROR);
     assert.equal(randomTable(-1, 3, 0, 1, false, fixed), VALUE_ERROR);
     assert.equal(randomTable(2, 2, 2, 1, false, fixed), VALUE_ERROR);
-    assert.equal(randomTable(2, 2, 1, 1, true, fixed), VALUE_ERROR, "Microsoft: min must be below max");
+    assert.deepEqual(randomTable(1, 2, 1, 1, true, fixed), [[1, 1]], "Excel records equal bounds, though Microsoft documents min below max");
     assert.equal(randomTable(2, 2, 0, 1.5, true, fixed), VALUE_ERROR);
     assert.equal(randomTable(2_000_000, 1, 0, 1, false, fixed), VALUE_ERROR);
   });
