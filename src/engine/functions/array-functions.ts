@@ -45,13 +45,16 @@ import {
 } from "./array-functions-math";
 import { snappedToWhole } from "../digitCount";
 import { rowsOfRange } from "../cellArray";
-import { isSoleRangeReference } from "../spillCandidate";
+import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { blankCellsOf } from "./sortBlanks";
 import { blankElementRows, blankElementsPlaced } from "../blankElement";
 import { referenceBounds, referenceText } from "../referenceArithmetic";
 import { soleErrorOf } from "./soleError";
 import { stackScalarError } from "./stackScalarError";
 import type { RangeBounds } from "../formulaRefs";
+import { slicedBounds, type SliceKind } from "./sliceSpans";
+import { referenceNamedBy } from "./chosenArgument";
+import { isUnion } from "../referenceAreas";
 
 const MAX_ARGS = 255;
 const ASCENDING = 1;
@@ -106,7 +109,11 @@ function hugeSortAnswer(shape: TableShape, { indexes, orders, byColumn }: SortKe
 /** Which cells of a table argument are blank, row by row, when it is a range the table is read from;
  *  none for any other argument. */
 function blankRowsArg(args: string[], context: FunctionContext, index: number): BlankRows {
-  const arg = args[index]?.trim() ?? "";
+  return blankRowsOf(args[index]?.trim() ?? "", context);
+}
+
+/** Which cells of a range `arg` reads are blank, row by row; none for any other text. */
+function blankRowsOf(arg: string, context: FunctionContext): BlankRows {
   const readCells = context.getCriteriaRangeCells;
   const bounds = isSoleRangeReference(arg) && !answersTable(arg) ? referenceBounds(arg) : null;
   if (!readCells || !bounds || !context.getRangeValuesRaw) return [];
@@ -123,10 +130,23 @@ function isAnsweredPlace(bounds: RangeBounds, place: number, context: FunctionCo
   return (context.countFilledCells?.(cell) ?? 0) > 0;
 }
 
-/** SORT's table, a range's blank cells and a call's blank elements as blank elements, which it answers
- *  as it found them (`COUNT(SORT(A1:A3))` with A2 blank is 2, as Excel records). */
-const sortedTableArg = (args: string[], context: FunctionContext): CellArray =>
-  blankElementsPlaced(tableArgKeepingBlanks(args, context, 0), blankRowsArg(args, context, 0));
+/** A table argument as `readTable` reads it, a range's blank cells as blank elements, which SORT, TAKE and
+ *  DROP answer as they found them (`COUNT(SORT(A1:A3))` with A2 blank is 2, as Excel records). A
+ *  reference is read as the range `rangeOf` writes it as. */
+const withRangeBlanks =
+  (readTable: TableArgReading, rangeOf: (arg: string) => string = (arg) => arg): TableArgReading =>
+  (args, context, index) =>
+    blankElementsPlaced(readTable(args, context, index), blankRowsOf(rangeOf(args[index]?.trim() ?? ""), context));
+
+/** A one-cell reference written as the range of that cell (`B6` → `B6:B6`): TAKE and DROP keep a reference,
+ *  so a blank cell they are given stays blank, as a range's does. */
+function asCellRange(arg: string): string {
+  const bounds = isSoleReference(arg) && !isSoleRangeReference(arg) && !isUnion(arg) ? referenceBounds(arg) : null;
+  return bounds === null ? arg : `${arg}:${referenceText({ ...bounds, sheetPrefix: "" })}`;
+}
+
+/** SORT's table, a range's blank cells and a call's blank elements as blank elements. */
+const sortedTableArg = (args: string[], context: FunctionContext): CellArray => withRangeBlanks(tableArgKeepingBlanks)(args, context, 0);
 
 /** SORT(array, [sort_index], [sort_order], [by_col]): an index or order may be a list, one a key. */
 const sortHandler: FunctionHandler = (args, context) => {
@@ -242,6 +262,26 @@ const sliceHandler =
     return slice(table, rows, columns);
   };
 
+/** The bounds of the one reference an argument names, written or reached through a choosing call, or null. */
+function namedBounds(arg: string, context: FunctionContext): RangeBounds | null {
+  const named = referenceNamedBy(arg, context) ?? arg.trim();
+  return isSoleReference(named) && !isUnion(named) ? referenceBounds(named) : null;
+}
+
+/** TAKE / DROP of one reference, each count one value: the reference of the rectangle kept, as Excel
+ *  answers a reference there (ISREF is TRUE, COUNTA skips its blank cells); null for any other call. */
+const slicedReference =
+  (kind: SliceKind) =>
+  (args: string[], context: FunctionContext): string | null => {
+    if (args.length < 2 || args.length > 3 || args.slice(1).some((arg) => answersTable(arg.trim()))) return null;
+    const bounds = namedBounds(args[0] ?? "", context);
+    if (bounds === null) return null;
+    const [rows, columns] = [optionalCountArg(args, context, 1), optionalCountArg(args, context, 2)];
+    if (isSpreadsheetErrorValue(rows) || isSpreadsheetErrorValue(columns)) return null;
+    const kept = slicedBounds(bounds, kind, { rows, columns });
+    return kept === null ? null : referenceText(kept);
+  };
+
 interface ArrayFunction {
   name: string;
   handler: FunctionHandler;
@@ -251,6 +291,7 @@ interface ArrayFunction {
   examples: string[];
   category: string;
   asksSpillRoom?: boolean;
+  chosenArgument?: (args: string[], context: FunctionContext) => string | null;
 }
 
 const LOOKUP = "Lookup & Reference";
@@ -351,7 +392,8 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
   },
   {
     name: "TAKE",
-    handler: sliceHandler(takeFrom, tableArgKeepingBlanks),
+    handler: sliceHandler(takeFrom, withRangeBlanks(tableArgKeepingBlanks, asCellRange)),
+    chosenArgument: slicedReference("take"),
     minArgs: 2,
     maxArgs: 3,
     description: "Returns the first (or, negative, the last) rows and columns of a range; spills",
@@ -369,7 +411,8 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
   },
   {
     name: "DROP",
-    handler: sliceHandler(dropFrom),
+    handler: sliceHandler(dropFrom, withRangeBlanks(tableArg, asCellRange)),
+    chosenArgument: slicedReference("drop"),
     minArgs: 2,
     maxArgs: 3,
     description: "Returns a range without its first (or, negative, its last) rows and columns; spills",

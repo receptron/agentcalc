@@ -16,6 +16,7 @@ import { populationVariance } from "./analysis-math";
 import { collectArgumentValues, collectNumbersOrError, overNumbers, type ArgumentValue } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
 import { allRead } from "./table-args";
+import { writtenInPlace } from "./chosenArgument";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import {
   averageDeviation,
@@ -63,7 +64,7 @@ const probabilityHandler: FunctionHandler = (args, context) => {
 /** COUNTBLANK: the cells of a range that hold nothing, a formula that answered "" included. The blank
  *  cells of a range reaching past the sheet are counted without being listed. */
 const countBlankHandler: FunctionHandler = (args, context) => {
-  const range = requiredArg(context, args, 0);
+  const range = writtenInPlace(requiredArg(context, args, 0), context);
   const sparse = context.getSparseRangeValues?.(range);
   return sparse ? blankCount(sparse) : blankAwareRangeReader(context)(range).filter((value) => value === "").length;
 };
