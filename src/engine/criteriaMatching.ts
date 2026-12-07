@@ -11,6 +11,7 @@ import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors"
 import { valueCriteria, valueCriteriaMatcher } from "./criteriaValue";
 import { FORMULA_ERROR_VALUES, isFormulaError } from "./formulaError";
 import { requiredArg, toNumber, type FunctionContext } from "./registry";
+import { differsFromNumber, numberSortsAs } from "./criteriaNumberCells";
 
 const REGEXP_METACHARACTERS = /[.*+?^${}()|[\]\\]/;
 
@@ -66,11 +67,12 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading:
     // The number after an operator may stand apart from it (`">= 5"`).
     const numValue = criteriaNumber(value.trim(), preferDDMMYYYY);
 
-    // `=` / `<>` compare like the bare criteria does — text as compareText does,
-    // with wildcards, or the number. `<>` is exactly its negation.
+    // `=` compares like the bare criteria does — text as compareText does, with wildcards, or the
+    // number, numeric text included. `<>` negates it, except that against a number it skips only
+    // the numbers equal to it: Excel's `"=23"` counts the text "23" and so does its `"<>23"`.
     const equals = matchesTextOrNumber(value, preferDDMMYYYY, reading);
-    // An ordering against a number compares numbers only: Excel's `"<2"` matches neither a blank
-    // nor text, which toNumber would both read as 0. Against text it orders text cells, as `<` does.
+    // An ordering against a number compares number cells only (criteriaNumberCells.ts): Excel's `"<2"`
+    // matches neither a blank, nor text, numeric text included. Against text it orders text cells, as `<` does.
     const ordered = isNaN(numValue) ? orderedText(value) : orderedNumber(numValue);
     switch (op) {
       case ">":
@@ -86,7 +88,7 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading:
         return equals;
       case "!=":
       case "<>":
-        return (v) => !equals(v);
+        return isNaN(numValue) ? (v) => !equals(v) : differsFromNumber(numValue);
       default:
         return () => false;
     }
@@ -97,12 +99,10 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading:
 
 type OrderedMatcher = (test: (order: number) => boolean) => (value: CellValue) => boolean;
 
-/** Matchers of the numbers that sort against `target` as `test` asks. */
 const orderedNumber =
   (target: number): OrderedMatcher =>
   (test) =>
-  (value) =>
-    holdsNumber(value) && test(toNumber(value) - target);
+    numberSortsAs(target, test);
 
 /** Matchers of the text cells that sort against `criteriaText` as `test` asks, case-insensitively. */
 // Text that begins with another operator (`">="` read as `>` then `=`) or names a logical value is
