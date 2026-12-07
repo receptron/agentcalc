@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { convertUnits, namedUnit } from "../../src/engine/unitConversion.ts";
+import { convertUnits, namedUnit, unitReadings } from "../../src/engine/unitConversion.ts";
 import { UNITS, type Unit } from "../../src/engine/unitTable.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
@@ -86,6 +86,46 @@ describe("names", () => {
     assert.equal(namedUnit("pt")?.unit.group, "volume");
     assert.equal(namedUnit("pT")?.unit.group, "magnetism");
   });
+
+  it("fall back to a later reading when the first does not fit the other unit: pc against an energy is pico-calorie", () => {
+    assert.deepEqual(
+      unitReadings("pc").map((reading) => [reading.unit.names[0], reading.scale]),
+      [
+        ["parsec", 1],
+        ["c", 1e-12],
+      ],
+    );
+    assert.equal(formulaValue('=CONVERT(1,"pc","J")'), 4.184e-12);
+    assert.equal(formulaValue('=CONVERT(1,"c","pc")'), 1e12);
+    near(formulaValue('=CONVERT(1,"pc","m")'), 3.0856775812815532e16, RECORDED_RELATIVE, "parsec");
+    assert.equal(String(formulaValue('=CONVERT(1,"kpc","c")')), "#N/A");
+  });
+});
+
+/** Answers Excel recorded in formulon's convert goldens (Mac en-US, Mac ja-JP and Win ja-JP agree). */
+const FORMULON_RECORDED: readonly Recorded[] = [
+  ['=CONVERT(1,"SI_at","Pa")', 98066.51],
+  ['=CONVERT(1,"at","SI_at")', 1.033227347440018],
+  ['=CONVERT(1,"pc","J")', 4.184e-12],
+  ['=CONVERT(1,"c","pc")', 1e12],
+  ['=CONVERT(1,"pc","m")', 3.0856775812815532e16],
+  ['=CONVERT(1,"kpc","c")', "#N/A"],
+  ['=CONVERT(1,"kK","C")', 726.85],
+  ['=CONVERT(1,"C","kK")', 0.27415],
+  ['=CONVERT(1,"Reau","kK")', 274.4],
+  ['=CONVERT(1,"kK","Rank")', 1.8],
+  ['=CONVERT(1,"kK","F")', 1340.3300000000002],
+  ['=CONVERT(1,"kC","K")', "#N/A"],
+];
+
+describe("answers Excel recorded in formulon's convert goldens", () => {
+  it("SI_at, pc as pico-calorie, and kelvin's prefix", () => {
+    FORMULON_RECORDED.forEach(([formula, excel]) => {
+      const value = formulaValue(formula);
+      if (typeof excel === "string") assert.equal(String(value), excel, formula);
+      else near(value, excel, RECORDED_RELATIVE, formula);
+    });
+  });
 });
 
 describe("errors", () => {
@@ -138,6 +178,16 @@ function sameGroupNames(random: Random): [string, string, string] {
   return [pick(random, names), pick(random, names), pick(random, names)];
 }
 
+const PREFIX_DROPPING_SCALES = new Set(["Rank", "Reau"]);
+const isPrefixedKelvin = (name: string): boolean => {
+  const named = namedUnit(name);
+  return named?.unit.names[0] === "K" && named.scale !== 1;
+};
+const dropsKelvinPrefix = (name: string): boolean => PREFIX_DROPPING_SCALES.has(namedUnit(name)?.unit.names[0] ?? "");
+
+/** Excel drops kelvin's prefix against Rankine and Réaumur, so a step between them does not compose. */
+const composes = (names: readonly string[]): boolean => !(names.some(isPrefixedKelvin) && names.some(dropsKelvinPrefix));
+
 /** A temperature's offsets, written in `name`'s prefixed unit, bound its error; else `expected` does. */
 function scaleFor(name: string, expected: number): number {
   const named = namedUnit(name);
@@ -160,10 +210,82 @@ describe(`generated conversions (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: TRIALS }).forEach(() => {
       const [from, through, to] = sameGroupNames(random);
+      if (!composes([from, through, to])) return;
       const value = (random() - 1 / 2) * VALUE_SPREAD;
       const direct = convertedNumber(value, from, to);
       const twoSteps = convertedNumber(convertedNumber(value, from, through), through, to);
       near(twoSteps, direct, PROPERTY_RELATIVE, `seed ${baseSeed}: ${value} ${from} via ${through} to ${to}`, scaleFor(to, direct));
+    });
+  });
+});
+
+const PREFIXED_KELVINS = writtenNames(UNITS.find((unit) => unit.names[0] === "K") ?? UNITS[0]).filter(isPrefixedKelvin);
+const TEMPERATURES = UNITS.filter((unit) => unit.group === "temperature").flatMap((unit) => unit.names);
+
+describe(`generated temperatures with a prefixed kelvin (seed ${baseSeed})`, () => {
+  it("drop the prefix against Rankine and Réaumur and keep it against C, F and K", () => {
+    const random = seededRandom(baseSeed + 2);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const [kelvin, other] = [pick(random, PREFIXED_KELVINS), pick(random, TEMPERATURES)];
+      const value = (random() - 1 / 2) * VALUE_SPREAD;
+      const scale = dropsKelvinPrefix(other) ? 1 : (namedUnit(kelvin)?.scale ?? 1);
+      const label = `seed ${baseSeed}: ${value} ${kelvin} and ${other}`;
+      const forward = convertedNumber(value * scale, "K", other);
+      near(convertedNumber(value, kelvin, other), forward, PROPERTY_RELATIVE, label, scaleFor(other, forward));
+      near(convertedNumber(value, other, kelvin), convertedNumber(value, other, "K") / scale, PROPERTY_RELATIVE, label, scaleFor(kelvin, value));
+    });
+  });
+});
+
+describe("names with more than one reading", () => {
+  const PREFIX_SWEEP = [
+    "da",
+    "Y",
+    "Z",
+    "E",
+    "P",
+    "T",
+    "G",
+    "M",
+    "k",
+    "h",
+    "e",
+    "d",
+    "c",
+    "m",
+    "u",
+    "n",
+    "p",
+    "f",
+    "a",
+    "z",
+    "y",
+    "ki",
+    "Mi",
+    "Gi",
+    "Ti",
+    "Pi",
+    "Ei",
+    "Zi",
+    "Yi",
+  ];
+  const ALL_NAMES = UNITS.flatMap((unit) => unit.names);
+  const ENERGIES = unitsOf("energy");
+  const LENGTHS = unitsOf("length");
+
+  it("are only pc among every unit name, bare or behind any prefix", () => {
+    const written = [...new Set(ALL_NAMES.flatMap((name) => [name, ...PREFIX_SWEEP.map((prefix) => prefix + name)]))];
+    assert.deepEqual(
+      written.filter((name) => unitReadings(name).length > 1),
+      ["pc"],
+    );
+  });
+
+  it("read pc as a parsec against every length and as pico-calorie against every energy", () => {
+    LENGTHS.forEach((length) => assert.equal(convertUnits(1, "pc", length), convertUnits(1, "parsec", length), length));
+    ENERGIES.forEach((energy) => {
+      near(convertUnits(1, "pc", energy), convertedNumber(1e-12, "c", energy), PROPERTY_RELATIVE, `pc to ${energy}`);
+      near(convertUnits(1, energy, "pc"), convertedNumber(1e12, energy, "c"), PROPERTY_RELATIVE, `${energy} to pc`);
     });
   });
 });

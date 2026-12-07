@@ -1,6 +1,6 @@
 /**
- * CONVERT's rule: find each unit by its name, exactly or as a prefix and a unit that takes one, and
- * convert within one group. Pure.
+ * CONVERT's rule: read each name exactly or as a prefix and a unit that takes one, keep the first
+ * readings that share a group, and convert within it. Pure.
  */
 
 import { NA_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
@@ -65,17 +65,22 @@ function afterPrefix(rest: string, prefix: Prefix): NamedUnit | undefined {
   return { unit, scale: prefix.base ** (prefix.exponent * unit.power) };
 }
 
-function prefixedUnit(name: string): NamedUnit | undefined {
-  const readings = [...BINARY_PREFIXES, ...DECIMAL_PREFIXES].map((prefix) =>
-    name.startsWith(prefix.text) ? afterPrefix(name.slice(prefix.text.length), prefix) : undefined,
-  );
-  return readings.find((found) => found !== undefined);
+function prefixedReadings(name: string): NamedUnit[] {
+  return [...BINARY_PREFIXES, ...DECIMAL_PREFIXES].flatMap((prefix) => {
+    const reading = name.startsWith(prefix.text) ? afterPrefix(name.slice(prefix.text.length), prefix) : undefined;
+    return reading === undefined ? [] : [reading];
+  });
 }
 
-/** The unit a name stands for, with case, or undefined. */
-export function namedUnit(name: string): NamedUnit | undefined {
+/** Every unit a name can stand for, with case: the whole name first, then each prefix and unit. */
+export function unitReadings(name: string): NamedUnit[] {
   const unit = UNIT_BY_NAME.get(name);
-  return unit === undefined ? prefixedUnit(name) : { unit, scale: 1 };
+  return [...(unit === undefined ? [] : [{ unit, scale: 1 }]), ...prefixedReadings(name)];
+}
+
+/** The unit a name stands for on its own: its first reading, or undefined. */
+export function namedUnit(name: string): NamedUnit | undefined {
+  return unitReadings(name)[0];
 }
 
 const KELVIN_AT_ZERO_CELSIUS = 273.15;
@@ -87,26 +92,44 @@ const REAUMUR_PER_CELSIUS = 0.8;
 interface TemperatureScale {
   readonly toCelsius: (value: number) => number;
   readonly fromCelsius: (celsius: number) => number;
+  /** Excel drops kelvin's prefix when converting to or from Rankine or Réaumur. */
+  readonly honoursKelvinPrefix: boolean;
 }
 
 const TEMPERATURE_SCALES: ReadonlyMap<string, TemperatureScale> = new Map([
-  ["C", { toCelsius: (value: number) => value, fromCelsius: (celsius: number) => celsius }],
+  ["C", { toCelsius: (value: number) => value, fromCelsius: (celsius: number) => celsius, honoursKelvinPrefix: true }],
   [
     "F",
     {
       toCelsius: (value: number) => (value - FAHRENHEIT_AT_ZERO_CELSIUS) / FAHRENHEIT_PER_CELSIUS,
       fromCelsius: (celsius: number) => celsius * FAHRENHEIT_PER_CELSIUS + FAHRENHEIT_AT_ZERO_CELSIUS,
+      honoursKelvinPrefix: true,
     },
   ],
-  ["K", { toCelsius: (value: number) => value - KELVIN_AT_ZERO_CELSIUS, fromCelsius: (celsius: number) => celsius + KELVIN_AT_ZERO_CELSIUS }],
+  [
+    "K",
+    {
+      toCelsius: (value: number) => value - KELVIN_AT_ZERO_CELSIUS,
+      fromCelsius: (celsius: number) => celsius + KELVIN_AT_ZERO_CELSIUS,
+      honoursKelvinPrefix: true,
+    },
+  ],
   [
     "Rank",
     {
       toCelsius: (value: number) => (value - RANKINE_AT_ZERO_CELSIUS) / FAHRENHEIT_PER_CELSIUS,
       fromCelsius: (celsius: number) => celsius * FAHRENHEIT_PER_CELSIUS + RANKINE_AT_ZERO_CELSIUS,
+      honoursKelvinPrefix: false,
     },
   ],
-  ["Reau", { toCelsius: (value: number) => value / REAUMUR_PER_CELSIUS, fromCelsius: (celsius: number) => celsius * REAUMUR_PER_CELSIUS }],
+  [
+    "Reau",
+    {
+      toCelsius: (value: number) => value / REAUMUR_PER_CELSIUS,
+      fromCelsius: (celsius: number) => celsius * REAUMUR_PER_CELSIUS,
+      honoursKelvinPrefix: false,
+    },
+  ],
 ]);
 
 const scaleOf = (unit: Unit): TemperatureScale | undefined => TEMPERATURE_SCALES.get(unit.names[0] ?? "");
@@ -115,14 +138,23 @@ function convertTemperature(value: number, from: NamedUnit, to: NamedUnit): numb
   const fromScale = scaleOf(from.unit);
   const toScale = scaleOf(to.unit);
   if (fromScale === undefined || toScale === undefined) return NA_ERROR;
-  return toScale.fromCelsius(fromScale.toCelsius(value * from.scale)) / to.scale;
+  const prefixed = fromScale.honoursKelvinPrefix && toScale.honoursKelvinPrefix;
+  const [fromPrefix, toPrefix] = prefixed ? [from.scale, to.scale] : [1, 1];
+  return toScale.fromCelsius(fromScale.toCelsius(value * fromPrefix)) / toPrefix;
 }
 
-/** `value` in `fromName` written in `toName`; #N/A when a name is unknown or the groups differ. */
+/** The first reading of `fromName`, then of `toName`, that share a group; undefined when none do. */
+function agreeingReadings(fromName: string, toName: string): [NamedUnit, NamedUnit] | undefined {
+  const toReadings = unitReadings(toName);
+  const pairs = unitReadings(fromName).flatMap((from) => toReadings.map((to): [NamedUnit, NamedUnit] => [from, to]));
+  return pairs.find(([from, to]) => from.unit.group === to.unit.group);
+}
+
+/** `value` in `fromName` written in `toName`; #N/A when a name is unknown or no readings share a group. */
 export function convertUnits(value: number, fromName: string, toName: string): number | SpreadsheetError {
-  const from = namedUnit(fromName);
-  const to = namedUnit(toName);
-  if (from === undefined || to === undefined || from.unit.group !== to.unit.group) return NA_ERROR;
+  const readings = agreeingReadings(fromName, toName);
+  if (readings === undefined) return NA_ERROR;
+  const [from, to] = readings;
   if (from.unit.group === "temperature") return convertTemperature(value, from, to);
   return (value * from.scale * from.unit.size) / (to.scale * to.unit.size);
 }
