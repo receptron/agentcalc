@@ -25,7 +25,8 @@ const INDEX_MOST_ARGUMENTS = 4;
 import type { CellValue, FormulaValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { trimModeOf, trimmedBounds, type TrimMode } from "./trimRange";
-import { positionOutsideError, resolveIndexArea, type IndexArea, type RangeBounds } from "./formulaRefs";
+import { positionOutsideError, resolveIndexArea, tableShape, type IndexArea, type RangeBounds } from "./formulaRefs";
+import { indexPositions } from "./indexPositions";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
@@ -271,11 +272,10 @@ function indexReference(args: string[], context: EvaluatorContext, pick: IndexPi
   const [first, second] = [numberAt(args, 1, context, 0), numberAt(args, 2, context)];
   const error = [first, second].find(isSpreadsheetErrorValue);
   if (error) return error;
-  const oneRow = bounds.startRow === bounds.endRow && bounds.startCol !== bounds.endCol;
-  const [written, writtenColumn] = second === undefined && oneRow ? [1, first] : [first, second ?? 1];
-  const [row, column] = [snappedToWhole(Number(written)), snappedToWhole(Number(writtenColumn))];
-  const area = resolveIndexArea(bounds, row, column);
-  if (!area) return positionOutsideError(Math.min(row, column), "index");
+  const column = second === undefined ? undefined : snappedToWhole(Number(second));
+  const { rowNum, colNum } = indexPositions(tableShape(bounds), snappedToWhole(Number(first)), column);
+  const area = resolveIndexArea(bounds, rowNum, colNum);
+  if (!area) return positionOutsideError(Math.min(rowNum, colNum), "index");
   return pickedReference(bounds.sheetPrefix, area, pick);
 }
 

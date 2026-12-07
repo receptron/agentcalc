@@ -77,7 +77,7 @@ describe("yearFraction", () => {
 describe("DAYS360 and YEARFRAC through the engine", () => {
   it("read dates as the other date functions do", () => {
     assert.equal(formulaValue("=DAYS360(DATE(2020,1,1),DATE(2020,2,1),FALSE)"), 30);
-    assert.equal(formulaValue('=DAYS360("1/30/2011","2/1/2011")'), 1);
+    assert.equal(formulaValue('=DAYS360("2011/1/30","2011/2/1")'), 1);
     assert.equal(formulaValue("=YEARFRAC(DATE(2020,1,1),DATE(2021,1,1))"), 1);
   });
 

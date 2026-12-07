@@ -1,6 +1,7 @@
-// A criteria comparing against a date (`">=1/2/2020"`) compares the date's
-// serial. parseFloat read only the `1` of `1/2/2020`, so every date in the range
-// was "greater" and COUNTIF counted them all. The generated cases count with a
+// A criteria comparing against a date (`">=2020/1/2"`) compares the date's
+// serial. parseFloat read only the leading number, so every date in the range
+// was "greater" and COUNTIF counted them all. Month/day/year text is no date in
+// the month-first reading, as in Mac ja-JP Excel (#829). The generated cases count with a
 // serial computed here from Date.UTC, independent of the engine's date parser;
 // a failure prints the seed, rerun one with DATE_CRITERIA_SEED=<seed>.
 
@@ -21,43 +22,45 @@ const FEB_1_2020 = serialOf(2020, 2, 1);
 
 describe("parseCriteria — a date after a comparison operator", () => {
   it("compares the date's serial, not the leading number", () => {
-    const onOrAfter = parseCriteria(">=1/2/2020");
+    const onOrAfter = parseCriteria(">=2020/1/2");
     assert.equal(onOrAfter(JAN_1_2020), false);
     assert.equal(onOrAfter(JAN_2_2020), true);
-    assert.equal(onOrAfter(1), false, "parseFloat read 1/2/2020 as 1");
+    assert.equal(onOrAfter(1), false, "parseFloat read 2020/1/2 as 1");
   });
 
   it("applies every ordering operator", () => {
-    assert.equal(parseCriteria(">1/1/2020")(JAN_2_2020), true);
-    assert.equal(parseCriteria(">1/2/2020")(JAN_2_2020), false);
-    assert.equal(parseCriteria("<1/2/2020")(JAN_1_2020), true);
-    assert.equal(parseCriteria("<1/2/2020")(JAN_2_2020), false);
-    assert.equal(parseCriteria("<=1/2/2020")(JAN_2_2020), true);
-    assert.equal(parseCriteria("<=1/2/2020")(FEB_1_2020), false);
+    assert.equal(parseCriteria(">2020/1/1")(JAN_2_2020), true);
+    assert.equal(parseCriteria(">2020/1/2")(JAN_2_2020), false);
+    assert.equal(parseCriteria("<2020/1/2")(JAN_1_2020), true);
+    assert.equal(parseCriteria("<2020/1/2")(JAN_2_2020), false);
+    assert.equal(parseCriteria("<=2020/1/2")(JAN_2_2020), true);
+    assert.equal(parseCriteria("<=2020/1/2")(FEB_1_2020), false);
   });
 
   it("matches the date itself with = and everything else with <>", () => {
-    assert.equal(parseCriteria("=1/2/2020")(JAN_2_2020), true);
-    assert.equal(parseCriteria("=1/2/2020")(1), false);
-    assert.equal(parseCriteria("<>1/2/2020")(JAN_2_2020), false);
-    assert.equal(parseCriteria("<>1/2/2020")(1), true);
-    assert.equal(parseCriteria("<>1/2/2020")("text"), true);
+    assert.equal(parseCriteria("=2020/1/2")(JAN_2_2020), true);
+    assert.equal(parseCriteria("=2020/1/2")(1), false);
+    assert.equal(parseCriteria("<>2020/1/2")(JAN_2_2020), false);
+    assert.equal(parseCriteria("<>2020/1/2")(1), true);
+    assert.equal(parseCriteria("<>2020/1/2")("text"), true);
   });
 
   it("reads the date forms the sheet reads", () => {
-    ["1/2/2020", "2020-01-02", "2020/01/02", "Jan 2, 2020", "January 2 2020", "2-Jan-2020", "2 Jan 2020"].forEach((written) => {
+    ["2020/1/2", "2020-01-02", "2020/01/02", "Jan 2, 2020", "January 2 2020", "2-Jan-2020", "2 Jan 2020"].forEach((written) => {
       assert.equal(parseCriteria(`>=${written}`)(JAN_2_2020), true, written);
       assert.equal(parseCriteria(`>=${written}`)(JAN_1_2020), false, written);
       assert.equal(parseCriteria(`=${written}`)(JAN_2_2020), true, written);
     });
   });
 
-  it("reads an ambiguous date day-first when asked to", () => {
-    assert.equal(parseCriteria("=01/02/2020")(JAN_2_2020), true, "month-first by default");
+  it("reads month/day/year as no date month-first, and day-first when asked to", () => {
+    assert.equal(parseCriteria("=01/02/2020")(JAN_2_2020), false, "month-first: no date, as in Mac ja-JP Excel");
+    assert.equal(parseCriteria("=01/02/2020")("01/02/2020"), true, "so it matches the text");
+    assert.equal(parseCriteria(">=1/2/2020")(JAN_2_2020), false);
     assert.equal(parseCriteria("=01/02/2020", true)(FEB_1_2020), true, "day-first");
     assert.equal(parseCriteria("=01/02/2020", true)(JAN_2_2020), false);
     assert.equal(parseCriteria("01/02/2020", true)(FEB_1_2020), true, "a bare date, day-first");
-    assert.equal(parseCriteria("01/02/2020")(JAN_2_2020), true, "a bare date, month-first");
+    assert.equal(parseCriteria("01/02/2020")(JAN_2_2020), false, "a bare one, month-first");
   });
 
   it("still reads a plain number as a number", () => {
@@ -93,23 +96,23 @@ describe("conditional functions with a date criteria", () => {
   it("counts, sums and averages the dates on one side", () => {
     assert.deepEqual(
       firstRowResults([
-        '=COUNTIF(A1:A3,">=1/2/2020")',
-        '=SUMIF(A1:A3,">=1/2/2020",B1:B3)',
-        '=AVERAGEIF(A1:A3,"<1/2/2020",B1:B3)',
-        '=COUNTIFS(A1:A3,">=1/1/2020",A1:A3,"<1/2/2020")',
-        '=SUMIFS(B1:B3,A1:A3,">1/1/2020")',
-        '=AVERAGEIFS(B1:B3,A1:A3,"<>1/2/2020")',
+        '=COUNTIF(A1:A3,">=2020/1/2")',
+        '=SUMIF(A1:A3,">=2020/1/2",B1:B3)',
+        '=AVERAGEIF(A1:A3,"<2020/1/2",B1:B3)',
+        '=COUNTIFS(A1:A3,">=2020/1/1",A1:A3,"<2020/1/2")',
+        '=SUMIFS(B1:B3,A1:A3,">2020/1/1")',
+        '=AVERAGEIFS(B1:B3,A1:A3,"<>2020/1/2")',
       ]),
       [1, 30, 15, 1, 30, 15],
     );
   });
 
   it("matches a date with = rather than the number its month spells", () => {
-    assert.deepEqual(firstRowResults(['=COUNTIF(A1:A3,"=1/2/2020")', '=SUMIF(A1:A3,"=1/2/2020",B1:B3)']), [1, 30]);
+    assert.deepEqual(firstRowResults(['=COUNTIF(A1:A3,"=2020/1/2")', '=SUMIF(A1:A3,"=2020/1/2",B1:B3)']), [1, 30]);
   });
 
   it("takes a criteria built with &", () => {
-    assert.deepEqual(firstRowResults(['=COUNTIF(A1:A3,">="&"1/2/2020")', '=COUNTIF(A1:A3,">="&DATE(2020,1,2))']), [1, 1]);
+    assert.deepEqual(firstRowResults(['=COUNTIF(A1:A3,">="&"2020/1/2")', '=COUNTIF(A1:A3,">="&DATE(2020,1,2))']), [1, 1]);
   });
 
   it("reads the criteria the way the sheet reads its dates", () => {
@@ -129,7 +132,7 @@ interface CalendarDate {
 const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (value: number): string => String(value).padStart(2, "0");
 const DATE_WRITERS: ((date: CalendarDate) => string)[] = [
-  ({ year, month, day }) => `${month}/${day}/${year}`,
+  ({ year, month, day }) => `${year}/${month}/${day}`,
   ({ year, month, day }) => `${year}-${pad(month)}-${pad(day)}`,
   ({ year, month, day }) => `${MONTH_ABBREVIATIONS[month - 1]} ${day}, ${year}`,
   ({ year, month, day }) => `${day}-${MONTH_ABBREVIATIONS[month - 1]}-${year}`,

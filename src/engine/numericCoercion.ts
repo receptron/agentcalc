@@ -13,12 +13,12 @@
 
 import type { CellValue } from "./types";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
-import { dateSerialFromText } from "./dateText";
-import { dateTimeValueOf, readingNow, serialOfValueText, type DateReading } from "./timeText";
+import { dateTimeValueOf, formulaDateSerial, readingNow, serialOfValueText, type DateReading } from "./timeText";
 import { decimalTextValue, fitsValueTextLength } from "./decimalText";
 import { halfWidthAscii } from "./widthText";
 import { amountTextValue } from "./amountText";
 import { mixedFractionValue } from "./mixedFraction";
+import { isBlankElement } from "./blankElement";
 
 // A number written plainly (`-1.5`, `.5`, `2e3`), or with thousands separators in threes (`1,200`).
 const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
@@ -109,6 +109,7 @@ export function holdsNumber(value: CellValue): boolean {
 export function toScalarNumber(value: CellValue, preferDDMMYYYY: boolean): number | SpreadsheetError {
   if (typeof value === "number") return value;
   if (typeof value === "boolean") return value ? 1 : 0;
+  if (isBlankElement(value)) return 0;
   if (typeof value !== "string") return value;
   return numberFromText(value, preferDDMMYYYY) ?? VALUE_ERROR;
 }
@@ -142,16 +143,9 @@ export function isRangeNumber(value: CellValue): boolean {
   return typeof value === "number" && !isNaN(value);
 }
 
-/** A date function's argument: a date written as text is that date; anything else is read as a
- *  number, with text that is neither a date nor a number #VALUE!. */
-function dateArgument(value: CellValue, preferDDMMYYYY = false): number | SpreadsheetError {
-  const serial = typeof value === "string" ? dateSerialFromText(value, preferDDMMYYYY) : null;
-  return serial ?? toScalarNumber(value, preferDDMMYYYY);
-}
-
 /** A date or time function's argument: a date written as text is that date, a date and time or a
  *  time alone is that serial, and anything else reads as a number does (#VALUE! for other text). */
 export function dateTimeArgument(value: CellValue, reading: DateReading): number | SpreadsheetError {
-  if (typeof value !== "string") return dateArgument(value, reading.preferDDMMYYYY);
-  return dateSerialFromText(value, reading.preferDDMMYYYY) ?? dateTimeValueOf(value, reading) ?? dateArgument(value, reading.preferDDMMYYYY);
+  if (typeof value !== "string") return toScalarNumber(value, reading.preferDDMMYYYY);
+  return formulaDateSerial(value, reading) ?? dateTimeValueOf(value, reading) ?? toScalarNumber(value, reading.preferDDMMYYYY);
 }

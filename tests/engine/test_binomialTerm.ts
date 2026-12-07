@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { binomialTerm, binomialTermOfSides, deviance, poissonTerm } from "../../src/engine/functions/binomialTerm.ts";
 import { binomialQuantile, hypergeometricPmf, negativeBinomialPmf } from "../../src/engine/functions/distribution-families-math.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const RELATIVE = 1e-13;
@@ -89,7 +89,8 @@ describe("a trial count past what ln Γ can hold", () => {
     assert.equal(negativeBinomialPmf(0, 1e308, 1), 1);
     // s pˢ q with λ = s q: λ e^(−λ) to first order in q.
     const lambda = 1e17 * (1 - 0.9999999999999999);
-    assertClose(Number(formulaValue("=NEGBINOM.DIST(1,1E17,0.9999999999999999,FALSE)")), lambda * Math.exp(-lambda), "1 failure beside 1e17", 1e-9);
+    // p in a cell: a literal keeps only 15 of its digits.
+    assertClose(Number(valueBelow([[0.9999999999999999]], "=NEGBINOM.DIST(1,1E17,A1,FALSE)")), lambda * Math.exp(-lambda), "1 failure beside 1e17", 1e-9);
   });
 
   it("BINOM.INV stops where a double skips integers", () => {

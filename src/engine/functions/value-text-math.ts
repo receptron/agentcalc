@@ -5,6 +5,7 @@
 import { generalNumberText } from "../generalNumberText";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { isBlankElement } from "../blankElement";
 
 /** VALUETOTEXT's and ARRAYTOTEXT's format: concise writes text as it is, strict quotes it. */
 export type ValueTextFormat = "concise" | "strict";
@@ -25,6 +26,7 @@ export function valueText(value: CellValue, format: ValueTextFormat): string {
   if (isSpreadsheetErrorValue(value)) return value.code;
   if (typeof value === "number") return generalNumberText(value);
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (isBlankElement(value)) return generalNumberText(0);
   return format === "strict" ? quotedText(value) : value;
 }
 
