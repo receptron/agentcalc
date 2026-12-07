@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { roundDigits, snappedToWhole, truncatedDigits } from "../../src/engine/digitCount.ts";
+import { snappedToWhole, snappedWhole, truncatedDigits } from "../../src/engine/digitCount.ts";
 import { expectAll, formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -22,11 +22,11 @@ describe("digit counts", () => {
   });
 
   it("snap within 2^-22 of a whole number for ROUND only", () => {
-    assert.equal(roundDigits(1.9999999), 2);
-    assert.equal(roundDigits(-1.9999999), -2);
-    assert.equal(roundDigits(2.0000001), 2);
-    assert.equal(roundDigits(1.9), 1);
-    assert.equal(roundDigits(1.999), 1);
+    assert.equal(snappedWhole(1.9999999), 2);
+    assert.equal(snappedWhole(-1.9999999), -2);
+    assert.equal(snappedWhole(2.0000001), 2);
+    assert.equal(snappedWhole(1.9), 1);
+    assert.equal(snappedWhole(1.999), 1);
   });
 
   it("leave a value outside the tolerance as it is", () => {
@@ -37,9 +37,9 @@ describe("digit counts", () => {
   });
 
   it("carry NaN and the infinities through unchanged", () => {
-    assert.ok(Number.isNaN(roundDigits(Number.NaN)));
+    assert.ok(Number.isNaN(snappedWhole(Number.NaN)));
     assert.equal(truncatedDigits(Number.POSITIVE_INFINITY), Number.POSITIVE_INFINITY);
-    assert.equal(roundDigits(Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY);
+    assert.equal(snappedWhole(Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY);
   });
 });
 
@@ -81,7 +81,7 @@ describe("a fractional count answers as its whole count does (generated)", () =>
       const fn = pick(random, ["ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC"]);
       const value = ((random() - 0.5) * VALUE_SPAN).toFixed(Math.floor(random() * 9));
       const digits = (random() - 0.5) * DIGIT_SPAN;
-      const whole = fn === "ROUND" ? roundDigits(digits) : truncatedDigits(digits);
+      const whole = fn === "ROUND" ? snappedWhole(digits) : truncatedDigits(digits);
       const written = `=${fn}(${value},${digits})`;
       assert.equal(formulaValue(written), formulaValue(`=${fn}(${value},${whole})`), `${written} (seed ${SEED})`);
     });
