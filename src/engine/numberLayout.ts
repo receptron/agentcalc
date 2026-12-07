@@ -2,7 +2,8 @@
  * One number section of an Excel format code, read into its pieces and written for a number, as
  * Microsoft's "Number format codes" page describes: the digit placeholders `0` (a digit, or 0),
  * `#` (a digit, or nothing) and `?` (a digit, or a space), the decimal point, the comma that
- * groups thousands between placeholders and scales by a thousand after them, `%`, and exponent
+ * groups thousands between placeholders, scales by a thousand after them and is dropped among the
+ * decimals (`#.##0,00` written by another locale's convention), `%`, and exponent
  * form (`0.00E+00`). Pure: the section's code (its literals already masked) in, text out.
  */
 
@@ -17,7 +18,7 @@ type Part = "integer" | "decimal" | "exponent";
 type Piece =
   | { kind: "digit"; placeholder: Placeholder; part: Part }
   | { kind: "point" }
-  | { kind: "comma" }
+  | { kind: "comma"; part: Part }
   | { kind: "exponent"; letter: string; showsPlus: boolean }
   | { kind: "text"; text: string };
 
@@ -67,7 +68,7 @@ function readPiece(code: string, index: number, reading: Reading): number {
   else if (char === "." && reading.part === "integer") {
     reading.pieces.push({ kind: "point" });
     reading.part = "decimal";
-  } else if (char === ",") reading.pieces.push({ kind: "comma" });
+  } else if (char === ",") reading.pieces.push({ kind: "comma", part: reading.part });
   else if (DECLINED.has(char)) reading.declined = true;
   else reading.pieces.push({ kind: "text", text: char });
   return index + 1;
@@ -84,7 +85,7 @@ interface CommaReading {
   divisor: number;
 }
 
-type CommaRole = "grouping" | "scaling" | "text";
+type CommaRole = "grouping" | "scaling" | "dropped" | "text";
 
 /** Whether the last piece before `index` that is not a comma is a placeholder outside the exponent. */
 function followsPlaceholder(pieces: Piece[], index: number): boolean {
@@ -92,15 +93,23 @@ function followsPlaceholder(pieces: Piece[], index: number): boolean {
   return previous?.kind === "digit" && previous.part !== "exponent";
 }
 
+/** Whether the comma at `index` stands after the point with a decimal placeholder still to come. */
+function precedesDecimalDigit(pieces: Piece[], index: number): boolean {
+  const comma = pieces[index];
+  return comma?.kind === "comma" && comma.part === "decimal" && pieces.slice(index + 1).some((piece) => piece.kind === "digit" && piece.part === "decimal");
+}
+
 function commaRole(pieces: Piece[], index: number): CommaRole {
   if (isBetweenIntegerDigits(pieces, index)) return "grouping";
+  if (precedesDecimalDigit(pieces, index)) return "dropped";
   return followsPlaceholder(pieces, index) ? "scaling" : "text";
 }
 
 const COMMA_TEXT: Piece = { kind: "text", text: "," };
 
-/** A comma between integer placeholders groups thousands; one right after a placeholder (or
- *  after such a comma) scales by a thousand; any other comma is the text ",". */
+/** A comma between integer placeholders groups thousands; one after the point with a decimal
+ *  placeholder after it is dropped; one right after a placeholder (or after such a comma) scales by
+ *  a thousand; any other comma is the text ",". */
 function classifyCommas(pieces: Piece[]): CommaReading {
   const roles = pieces.map((piece, index) => (piece.kind === "comma" ? commaRole(pieces, index) : null));
   return {
@@ -123,14 +132,13 @@ function integerDigitsAdjacent(pieces: Piece[]): boolean {
 }
 
 /** The layout of a masked number section, or null for one this does not read: no placeholder, a
- *  fraction, a fill, `@`, a bracket, grouping across text, or an exponent with no integer placeholder. */
+ *  fraction, a fill, `@`, a bracket, or an exponent with no integer placeholder. */
 export function readNumberLayout(code: string): NumberLayout | null {
   const reading: Reading = { pieces: [], part: "integer", declined: false };
   const cursor = { at: 0 };
   while (cursor.at < code.length) cursor.at = readPiece(code, cursor.at, reading);
   if (reading.declined || !reading.pieces.some((piece) => piece.kind === "digit")) return null;
   const { pieces, grouping, divisor } = classifyCommas(reading.pieces);
-  if (grouping && !integerDigitsAdjacent(pieces)) return null;
   const mantissa = digitsOf(pieces, "integer");
   const isExponent = pieces.some((piece) => piece.kind === "exponent");
   if (isExponent && mantissa.length === 0) return null;
@@ -158,11 +166,30 @@ function groupedRun(fills: string[]): string[] {
   return [run.slice(0, run.length - digits.length) + groupThousands(digits), ...fills.slice(1).map(() => "")];
 }
 
-/** The text of each decimal placeholder: the digit, except that trailing zeros under `#` or `?`
- *  are written as nothing or a space. */
+/** The integer fills grouped as one run would be, each placeholder keeping its own characters and a
+ *  separator going to the placeholder whose digit follows it, so text between the placeholders stays
+ *  where it is (`# ##0,00` writes 1235 as ` 1,235`). */
+function groupedAcrossText(fills: string[]): string[] {
+  const [run = ""] = groupedRun(fills);
+  const slotOfCharacter = fills.flatMap((fill, slot) => Array.from(fill, () => slot));
+  const grouped = fills.map(() => "");
+  Array.from(run).reduce((character, written) => {
+    const slot = slotOfCharacter[character] ?? fills.length - 1;
+    grouped[slot] += written;
+    return written === "," ? character : character + 1;
+  }, 0);
+  return grouped;
+}
+
+/** The grouped integer fills: one run when the placeholders stand together, else in place. */
+const groupedFills = (pieces: Piece[], fills: string[]): string[] => (integerDigitsAdjacent(pieces) ? groupedRun(fills) : groupedAcrossText(fills));
+
+/** The text of each decimal placeholder: the digit, except that a zero at or after the last digit
+ *  that is not zero is written as nothing under `#` and a space under `?`, even before a `0`
+ *  (`0.0#0` writes 1.5 as 1.50). */
 function decimalFills(placeholders: Placeholder[], fraction: string): string[] {
-  const lastShown = Array.from(fraction).findLastIndex((digit, index) => digit !== "0" || placeholders[index] === "0");
-  return placeholders.map((placeholder, index) => (index <= lastShown ? (fraction[index] ?? "0") : MISSING[placeholder]));
+  const lastSignificant = Array.from(fraction).findLastIndex((digit) => digit !== "0");
+  return placeholders.map((placeholder, index) => (index <= lastSignificant ? (fraction[index] ?? "0") : MISSING[placeholder]));
 }
 
 interface Fills {
@@ -203,7 +230,7 @@ function writePlain(layout: NumberLayout, value: number, exponent: ExponentFills
   const placeholders = digitsOf(layout.pieces, "integer");
   const integer = integerFills(placeholders, wholeDigits);
   const point = placeholders.length === 0 ? `${wholeDigits}.` : ".";
-  const fills = { integer: layout.grouping ? groupedRun(integer) : integer, decimal: decimalFills(decimals, fraction), point, ...exponent };
+  const fills = { integer: layout.grouping ? groupedFills(layout.pieces, integer) : integer, decimal: decimalFills(decimals, fraction), point, ...exponent };
   return writePieces(layout.pieces, fills);
 }
 
