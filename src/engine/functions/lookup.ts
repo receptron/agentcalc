@@ -30,9 +30,10 @@ import {
   rowValues,
   type LookupTable,
 } from "./lookupReading";
+import { BLANK_ELEMENT } from "../blankElement";
+import type { CellValue } from "../types";
 import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup";
 import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
-import { blankElementRead } from "../blankElement";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -139,9 +140,17 @@ const tableLookupHandler =
     const offset = tableOffset(args, context, table.bounds, alongRow);
     if (isSpreadsheetErrorValue(offset)) return offset;
     const { startRow, startCol } = table.bounds;
-    const answer = alongRow ? table.cellAt(startRow + offset, startCol + matchIdx) : table.cellAt(startRow + matchIdx, startCol + offset);
-    return blankElementRead(answer, "number");
+    return alongRow
+      ? foundCell(tableArg, table, startRow + offset, startCol + matchIdx, context)
+      : foundCell(tableArg, table, startRow + matchIdx, startCol + offset, context);
   };
+
+/** The cell VLOOKUP or HLOOKUP found: a blank cell of a referenced table as a blank element, as a call's table holds one. */
+function foundCell(tableArg: string, table: LookupTable, row: number, col: number, context: FunctionContext): CellValue {
+  const answer = table.cellAt(row, col);
+  if (answersTable(tableArg)) return answer;
+  return context.isBlankReference?.(`${table.bounds.sheetPrefix}${indexToColumn(col)}${row}`) === true ? BLANK_ELEMENT : answer;
+}
 
 /** MATCH's match type, truncated (0.9999999 is an exact match); approximate when left out. */
 const matchTypeOf = (args: string[], context: FunctionContext): number | SpreadsheetError => {

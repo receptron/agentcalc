@@ -31,7 +31,7 @@ describe("a blank element searched by a lookup or a criteria", () => {
     ["=XLOOKUP(3,{1;2;3},EXPAND({1;2},3,1,))", [0]],
     ['=VLOOKUP("*",EXPAND({1;2},3,1,),1,FALSE)', [NA_ERROR]],
     ['=HLOOKUP("*",EXPAND({1,2},1,3,),1,FALSE)', [NA_ERROR]],
-    ['=VLOOKUP(2,HSTACK({1;2},EXPAND({5},2,1,)),2,FALSE)&"|"', ["0|"]],
+    ['=VLOOKUP(2,HSTACK({1;2},EXPAND({5},2,1,)),2,FALSE)&"|"', ["|"]],
   ];
   itAnswersOnFixedSheet(cases);
 });
