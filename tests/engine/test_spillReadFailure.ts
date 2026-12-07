@@ -41,7 +41,9 @@ const READER_ROWS = 4;
 
 /** The anchor's shown value and what each formula answers, the anchor in A1 and a 5 at `blocker`. */
 function calculated(anchor: CellValue, blocker: [number, number] | null, formulas: string[]): { anchor: CellValue; answers: CellValue[] } {
-  const data = Array.from({ length: (formulas.length + 1) * READER_ROWS }, () => Array.from({ length: READER_COLUMN + 1 }, (): { v: CellValue } => ({ v: "" })));
+  const data = Array.from({ length: (formulas.length + 1) * READER_ROWS }, () =>
+    Array.from({ length: READER_COLUMN + 1 }, (): { v: CellValue } => ({ v: "" })),
+  );
   const put = (row: number, col: number, value: CellValue): void => {
     const cell = data[row]?.[col];
     if (cell) cell.v = value;
@@ -65,7 +67,11 @@ describe("generated spilled range references", () => {
         const error = blocked ? "#SPILL!" : "#REF!";
         const written = reader.replace("ANCHORARRAY(A1)", error).replace("A1#", error);
         const { answers } = calculated(anchor, blocker, [`=${reader}`, `=${written}`]);
-        assert.equal(answers[0], answers[1], `seed ${SEED}: =${reader} with A1 ${JSON.stringify(anchor)}, blocker ${JSON.stringify(blocker)}, against =${written}`);
+        assert.equal(
+          answers[0],
+          answers[1],
+          `seed ${SEED}: =${reader} with A1 ${JSON.stringify(anchor)}, blocker ${JSON.stringify(blocker)}, against =${written}`,
+        );
       },
     );
   });
