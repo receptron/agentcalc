@@ -3,7 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { addressText, quotedSheetName } from "../../src/engine/functions/address-math.ts";
+import { addressText } from "../../src/engine/functions/address-math.ts";
+import { quotedSheetName } from "../../src/engine/sheetNameQuoting.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
@@ -43,8 +44,8 @@ describe("ADDRESS", () => {
     assert.equal(quotedSheetName("O'Brien"), "'O''Brien'");
     assert.equal(quotedSheetName("A1"), "'A1'");
     assert.equal(quotedSheetName("2024"), "'2024'");
-    ["R", "C", "RC", "R1_x", "C16384Z", "Q1Sales"].forEach((name) => assert.equal(quotedSheetName(name), `'${name}'`, name));
-    ["Report", "Costs", "ABCD1", "Sheet1", "Rates"].forEach((name) => assert.equal(quotedSheetName(name), name, name));
+    ["R", "C", "RC"].forEach((name) => assert.equal(quotedSheetName(name), `'${name}'`, name));
+    ["Report", "Costs", "ABCD1", "Sheet1", "Rates", "R1_x", "C16384Z", "Q1Sales"].forEach((name) => assert.equal(quotedSheetName(name), name, name));
   });
 
   it("is #VALUE! off the sheet, for abs_num outside 1 to 4, or for arguments that are no number", () => {

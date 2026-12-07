@@ -7,22 +7,13 @@ import { indexToColumn } from "../parser";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../cellArray";
 import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { snappedWhole } from "../digitCount";
+import { quotedSheetName } from "../sheetNameQuoting";
 
 // abs_num: 1 both parts absolute, 2 row absolute, 3 column absolute, 4 both relative.
 const ABSOLUTE_ROWS = new Set([1, 2]);
 const ABSOLUTE_COLUMNS = new Set([1, 3]);
 const LOWEST_ABS = 1;
 const HIGHEST_ABS = 4;
-const PLAIN_SHEET_NAME = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
-// A name that begins as a reference could begin one: A1 style (`Q1`, `AB12x`) or R1C1 style
-// (`R1_x`, `C16384Z`, or `R`, `C`, `RC` alone). Excel quotes those.
-const REFERENCE_START = /^(?:[A-Z]{1,3}\d|[RC]\d|R$|C$|RC$)/i;
-
-/** A sheet name as a reference writes it: in quotes, any quote in it doubled, unless it is plain. */
-export function quotedSheetName(name: string): string {
-  const isPlain = PLAIN_SHEET_NAME.test(name) && !REFERENCE_START.test(name);
-  return isPlain ? name : `'${name.replaceAll("'", "''")}'`;
-}
 
 function a1Text(row: number, column: number, absNum: number): string {
   const columnText = `${ABSOLUTE_COLUMNS.has(absNum) ? "$" : ""}${indexToColumn(column - 1)}`;
