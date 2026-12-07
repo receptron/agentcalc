@@ -34,7 +34,7 @@ import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf } from "./chosenArgument";
+import { chosenOf, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
@@ -253,7 +253,9 @@ const isFilledValue = (value: CellValue): boolean => value !== null && value !==
 /** COUNTA of one argument: the filled cells of a reference, or 1 for a non-empty scalar. A host
  *  without `countFilledCells` reads the reference's values, which cannot tell a formula's ""
  *  from a blank. */
-const countaOf = (arg: string, context: FunctionContext): number => {
+const countaOf = (written: string, context: FunctionContext): number => {
+  // A call answering a reference (`TAKE(A1:A3,2)`) is counted as that reference, its blank cells skipped.
+  const arg = writtenInPlace(written, context);
   if (isReference(arg) && context.countFilledCells) return context.countFilledCells(arg);
   // A table has no blank cells: empty text in one is text, and COUNTA counts every cell.
   if (answersTable(arg) && context.evaluateValue) return cellsOf(context.evaluateValue(arg)).length;
