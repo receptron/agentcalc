@@ -106,8 +106,8 @@ function computedTest(formula: string, cell: CriteriaCell, criteriaArg: string, 
   };
 }
 
-/** The test one criteria cell sets, null for none, or the error it holds. */
-function cellTest(cell: CriteriaCell, labels: CellValue[], criteriaArg: string, context: FunctionContext): Read<RecordTest | null> {
+/** The test one criteria cell sets, or null for none. */
+function cellTest(cell: CriteriaCell, labels: CellValue[], criteriaArg: string, context: FunctionContext): RecordTest | null {
   const field = criteriaColumn(labels, cell.label);
   if (field === null) {
     const formula = criteriaFormula(criteriaArg, cell.row, cell.column, context);
@@ -115,8 +115,7 @@ function cellTest(cell: CriteriaCell, labels: CellValue[], criteriaArg: string, 
     return cell.value === "" ? null : () => computedAnswerPasses(cell.value);
   }
   const test = valueTest(cell.value, context.preferDDMMYYYY === true);
-  if (test === null || isSpreadsheetErrorValue(test)) return test;
-  return (record) => test(record[field] ?? "");
+  return test === null ? null : (record) => test(record[field] ?? "");
 }
 
 /** The criteria cells below the labels, each with its label and place. */
@@ -124,17 +123,15 @@ const criteriaCells = ([criteriaLabels = [], ...rows]: CellValue[][]): CriteriaC
   rows.map((cells, rowIndex) => cells.map((value, column) => ({ label: criteriaLabels[column] ?? "", value, row: rowIndex + 1, column })));
 
 /** The tests of each criteria row below the labels, and whether any is computed (it depends on the
- *  record's place); or the first error a criteria cell holds. */
+ *  record's place); or the criteria argument's own error. */
 function criteriaAlternatives(labels: CellValue[], context: FunctionContext, criteriaArg: string): Read<CriteriaTests> {
   const criteria = criteriaTableOf(criteriaArg, context);
   if (isSpreadsheetErrorValue(criteria)) return criteria;
   const cells = criteriaCells(criteria);
   const alternatives = cells.map((row) => row.map((cell) => cellTest(cell, labels, criteriaArg, context)));
-  const firstError = alternatives.flat().find(isSpreadsheetErrorValue);
-  if (firstError) return firstError;
   const hasComputed = (): boolean =>
     cells.flat().some((cell) => criteriaColumn(labels, cell.label) === null && criteriaFormula(criteriaArg, cell.row, cell.column, context) !== null);
-  return { alternatives: alternatives.map((tests) => tests.filter((test): test is RecordTest => typeof test === "function")), hasComputed };
+  return { alternatives: alternatives.map((tests) => tests.filter((test): test is RecordTest => test !== null)), hasComputed };
 }
 
 interface CriteriaTests {
