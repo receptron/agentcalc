@@ -1,7 +1,8 @@
 // A locale tag in a date code (`[$-407]mmmm`) names months, weekdays and AM/PM in its language, as
 // Excel's recorded answers show (tests/engine/fixtures/locale-tag-names-excel.json). The generated
-// part checks that a tag changes only the name fields, each to the same month or weekday, and `b` to
-// the Gregorian year under any tag but a Thai one (a numeral-system tag writes the fields in its digits).
+// part checks that a tag changes only the name fields, each to the same month or weekday, `b` to the
+// Gregorian year under any tag but a Thai one, and `e` and the years as the tag's calendar writes them
+// (tagCalendar.ts; a numeral-system tag writes the fields in its digits).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -9,6 +10,7 @@ import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { readBeside, seededRandom } from "./textCellRead.ts";
 import { localeNamesOf, type LocaleNames } from "../../src/engine/localeNames.ts";
 import { parseDateFormat, renderDatePattern } from "../../src/engine/textDateFormat.ts";
+import { tagCalendarOf, type YearReading } from "../../src/engine/tagCalendar.ts";
 import { DAY_NAMES_FULL, DAY_NAMES_SHORT, MONTH_NAMES_FULL, MONTH_NAMES_SHORT, type NameList } from "../../src/engine/date-utils.ts";
 
 describe("locale-tag names against Excel's recorded answers", () => {
@@ -123,6 +125,24 @@ function expectedField(part: string, englishField: string, names: LocaleNames, m
   return english ? (localeList(part, names)?.[english.indexOf(englishField)] ?? "") : englishField;
 }
 
+const TANGUN_OFFSET = 2333;
+const YEAR_PARTS: ReadonlySet<string> = new Set(["yyyy", "yy"]);
+
+/** A year part as the calendar writes it, given the untagged codes of the same date. */
+function calendarYear(part: string, years: YearReading, untaggedOf: (code: string) => string): string {
+  const width = part === "yyyy" ? "yyyy" : "yy";
+  if (years === "japaneseEra") return untaggedOf("ee");
+  if (years === "thai") return untaggedOf(width === "yyyy" ? "bbbb" : "bb");
+  if (years === "tangun") return String(Number(untaggedOf("yyyy")) + TANGUN_OFFSET).slice(width === "yyyy" ? 0 : -2);
+  return untaggedOf(years === "taiwan" ? "yyyy" : width);
+}
+
+/** `e` and the years as the calendar writes them; any other field as given. */
+function withCalendarYears(part: string, field: string, years: YearReading, untaggedOf: (code: string) => string): string {
+  if (part === "e") return years === "host" || years === "japaneseEra" ? field : untaggedOf("yyyy");
+  return YEAR_PARTS.has(part) ? calendarYear(part, years, untaggedOf) : field;
+}
+
 const THAI_TAGS: ReadonlySet<string> = new Set(["[$-7041E]"]);
 const THAI_DIGITS_TAG = "[$-D000000]";
 const THAI_ZERO = 0x0e50;
@@ -145,13 +165,16 @@ function checkCase(random: () => number, label: string): void {
   const monthIndex = Number(render(serial, "m")) - 1;
   const gregorianB = tag !== "" && !THAI_TAGS.has(tag) ? render(serial, "yy") : null;
   const named = parts.map((part, index) => (names === null ? (untagged[index] ?? "") : expectedField(part, untagged[index] ?? "", names, monthIndex)));
-  const withB = named.map((field, index) => (parts[index] === "b" && gregorianB !== null ? gregorianB : field));
+  const years = tagCalendarOf(tag).years;
+  const untaggedOf = (code: string): string => render(serial, code);
+  const withYears = named.map((field, index) => withCalendarYears(parts[index] ?? "", field, years, untaggedOf));
+  const withB = withYears.map((field, index) => (parts[index] === "b" && gregorianB !== null ? gregorianB : field));
   const expected = tag === THAI_DIGITS_TAG ? withB.map(inThaiDigits) : withB;
   assert.deepEqual(tagged, expected, `${label}: ${tag}${body} at ${serial}`);
 }
 
 describe("generated date codes under a locale tag", () => {
-  it("change only their name fields, each to the same month, weekday or half-day, and b to the Gregorian year", () => {
+  it("change only their name fields, each to the same month, weekday or half-day, b to the Gregorian year, and e and the years by calendar", () => {
     const fromEnv = process.env.LOCALE_NAMES_SEED;
     (fromEnv === undefined ? SEEDS : [Number(fromEnv)]).forEach((seed) => {
       const random = seededRandom(seed);

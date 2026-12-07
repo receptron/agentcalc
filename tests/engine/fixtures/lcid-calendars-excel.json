@@ -1,0 +1,50 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/<locale>/golden (Mac and Windows Excel 365). Every recorded case the engine answered otherwise before #957 and answers as Excel now, with the locale(s) it was recorded under.",
+  "cases": [
+    {
+      "id": "lcid_section_scope_names",
+      "locale": "mac-365-en_US, mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(0,{\"[$-411]mmmm;0;mmmm\",\"mmmm;0;[$-411]mmmm\",\"[$-409]0;0;e\"}),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1月|January|1900"
+    },
+    {
+      "id": "lcid_calendars",
+      "locale": "mac-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE({2024,1990,1912},{3,1,7},{5,8,30})+0.55,\"[$-\"&{\"30411\";\"30409\";\"40404\";\"50412\";\"7041E\";\"20411\";\"10411\";\"D0409\"}&\"]yyyy yy e g mmmm dddd b bbbb h AM/PM\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "06 06 6 R 3月 火曜日 24 2024 1 午後|02 02 2 H 1月 月曜日 90 1990 1 午後|01 01 1 T 7月 火曜日 12 1912 1 午後|06 06 6 R March Tuesday 24 2024 1 PM|02 02 2 H January Monday 90 1990 1 PM|01 01 1 T July Tuesday 12 1912 1 PM|2024 2024 2024  三月 星期二 24 2024 1 下午|1990 1990 1990  一月 星期一 90 1990 1 下午|1912 1912 1912  七月 星期二 12 1912 1 下午|4357 57 2024  3月 火曜日 24 2024 1 오후|4323 23 1990  1月 月曜日 90 1990 1 오후|4245 45 1912  7月 火曜日 12 1912 1 오후|2567 67 2024  มีนาคม วันอังคาร 67 2567 1 PM|2533 33 1990  มกราคม วันจันทร์ 33 2533 1 PM|2455 55 1912  กรกฎาคม วันอังคาร 55 2455 1 PM|2024 24 2024  March Tuesday 24 2024 1 午後|1990 90 1990  January Monday 90 1990 1 午後|1912 12 1912  July Tuesday 12 1912 1 午後|2024 24 2024  3月 火曜日 24 2024 1 午後|1990 90 1990  1月 月曜日 90 1990 1 午後|1912 12 1912  7月 火曜日 12 1912 1 午後|2024 24 2024  3月 火曜日 24 2024 1 PM|1990 90 1990  1月 月曜日 90 1990 1 PM|1912 12 1912  7月 火曜日 12 1912 1 PM"
+    },
+    {
+      "id": "lcid_gannen",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE({2019,1989,1926},{5,1,12},{1,8,25}),\"[$-ja-JP-x-gannen]\"&{\"ggge\";\"e\";\"rr\";\"[DBNum1]ggge\"}),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "令和元|平成元|昭和元|1|1|1|令和元|平成元|昭和元|令和一|平成一|昭和一"
+    },
+    {
+      "id": "lcid_parse_variants",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE(2024,3,5),\"[$-\"&{\"40c\",\"0040C\",\"JA-jp\",\"th-TH,107\",\"ja-JP,103\",\"ZZZ\",\"\",\"0\",\"1\",\"€-407\",\"-411\",\"ja-JP,\",\"ja-JP-x-sysdate\",\"409][$-411\"}&\"]mmmm e b\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "mars 2024 24|mars 2024 24|3月 6 24|มีนาคม 2024 67|3月 6 24|March 6 24|March 6 24|March 6 24|March 6 24|#|#|#|#|#"
+    },
+    {
+      "id": "lcid_r_letter",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE(2024,3,5),\"[$-\"&{\"411\",\"30411\",\"7041E\",\"50412\",\"409\"}&\"]r rr\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "06 令和06|06 令和06|2024 2024|2024 2024|2024 2024"
+    }
+  ]
+}

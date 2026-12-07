@@ -30,6 +30,7 @@ const PADDED_YEAR_WIDTH = 2;
 const WEEKDAY_KANJI = ["日", "月", "火", "水", "木", "金", "土"];
 const FULL_WEEKDAY_WIDTH = 4;
 const WEEKDAY_SUFFIX = "曜日";
+const GANNEN = "元";
 
 const dayKey = (day: CivilDay): number => day.year * YEAR_PLACE + day.month * MONTH_PLACE + day.day;
 
@@ -46,6 +47,11 @@ export function eraName(day: CivilDay, width: number): string {
 export function eraYear(day: CivilDay, width: number): string {
   const year = String(day.year - eraOf(day).firstYear + 1);
   return width >= PADDED_YEAR_WIDTH ? year.padStart(PADDED_YEAR_WIDTH, "0") : year;
+}
+
+/** The era year as `[$-ja-JP-x-gannen]` writes it after an era name: `元` for the first year, else as `eraYear`. */
+export function gannenEraYear(day: CivilDay, width: number): string {
+  return eraYear(day, 1) === "1" ? GANNEN : eraYear(day, width);
 }
 
 /** The Japanese weekday, 0 = Sunday: `aaa` writes its kanji (`月`), `aaaa` and longer the full name (`月曜日`). */

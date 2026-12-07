@@ -2,8 +2,8 @@
  * Format codes Excel's TEXT refuses with #VALUE!, whatever the value: a bracket that is no colour,
  * condition, currency or elapsed unit (`[Rot]`, `[u]`, `[€EUR]`), two colours in one section, the
  * letter `n`, a `/` in a section that is neither a date nor a fraction, more than 127 decimals, a
- * section ending in `!` (ja-JP's escape, with nothing to escape), and a text section holding a digit,
- * a placeholder or a date part. Pure: the code in, a yes or no out.
+ * section ending in `!` (ja-JP's escape, with nothing to escape), a malformed locale tag or two in one
+ * section (localeTagSpelling.ts), and a text section holding a digit, a placeholder or a date part. Pure: the code in, a yes or no out.
  */
 
 import { GENERAL_NAME, maskLiterals, plainCode, splitFormatSections, splitTextSection, tokensOf } from "./formatSections";
@@ -11,6 +11,7 @@ import { exceedsDecimals, readNumberLayout } from "./numberLayout";
 import { parseDatePattern } from "./textDateFormat";
 import { readFractionLayout } from "./fractionLayout";
 import { isColourName } from "./formatColour";
+import { holdsLocaleTag, isWellFormedCurrencyBracket } from "./localeTagSpelling";
 
 const CONDITION = /^(<=|>=|<>|<|>|=)\s*[+-]?(?:\d+\.?\d*|\.\d+)$/;
 const ELAPSED = /^(?:h+|m+|s+)$/i;
@@ -33,11 +34,15 @@ const ESCAPE_MARK = "!";
 const bracketContents = (section: string): string[] => Array.from(section.replace(NOT_CODE, "").matchAll(BRACKET), (match) => match[1] ?? "");
 
 const isAcceptedBracket = (content: string): boolean =>
-  isColourName(content) || content.startsWith("$") || CONDITION.test(content) || ELAPSED.test(content) || DOUBLE_BYTE_DIGITS.test(content);
+  isColourName(content) ||
+  (content.startsWith("$") && isWellFormedCurrencyBracket(content)) ||
+  CONDITION.test(content) ||
+  ELAPSED.test(content) ||
+  DOUBLE_BYTE_DIGITS.test(content);
 
 function refusesBrackets(section: string): boolean {
   const contents = bracketContents(section);
-  return !contents.every(isAcceptedBracket) || contents.filter(isColourName).length > 1;
+  return !contents.every(isAcceptedBracket) || contents.filter(isColourName).length > 1 || contents.filter(holdsLocaleTag).length > 1;
 }
 
 /** A section's code with its literals and brackets taken out. */

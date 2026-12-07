@@ -3,18 +3,34 @@
  * function and by a cell's display format.
  */
 
-import { MONTH_NAMES_SHORT, MONTH_NAMES_FULL, DAY_NAMES_SHORT, DAY_NAMES_FULL, type NameList } from "./date-utils";
+import type { NameList } from "./date-utils";
 import { serialMoment, type SerialMoment } from "./serialCalendar";
 import { LAST_SERIAL } from "./date-calendar";
 import { chooseSection, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 import { textLetterRun } from "./formatCodeLetters";
-import { eraName, eraYear, japaneseWeekday } from "./japaneseEra";
+import { eraName, eraYear, gannenEraYear, japaneseWeekday } from "./japaneseEra";
 import { digitByDigit, fieldNumerals } from "./doubleByteNumerals";
-import { localeNamesOf, writesBuddhistYear, type LocaleNames } from "./localeNames";
+import { ENGLISH, writesBuddhistYear, type LocaleNames } from "./localeNames";
+import { calendarNamesOf, tagCalendarOf, writesGannen } from "./tagCalendar";
+import { tokensUnderCalendar, tokensWithGannen } from "./calendarTokens";
 import { sectionNumerals } from "./sectionNumerals";
 import type { Numerals } from "./numeralStyles";
 
-type PartKind = "year" | "buddhistYear" | "taggedBuddhistYear" | "era" | "eraYear" | "japaneseWeekday" | "month" | "day" | "hour" | "minute" | "second";
+type PartKind =
+  | "year"
+  | "buddhistYear"
+  | "taggedBuddhistYear"
+  | "tangunYear"
+  | "thaiYear"
+  | "era"
+  | "eraYear"
+  | "gannenEraYear"
+  | "japaneseWeekday"
+  | "month"
+  | "day"
+  | "hour"
+  | "minute"
+  | "second";
 
 type ElapsedUnit = "hour" | "minute" | "second";
 
@@ -46,6 +62,7 @@ const JAPANESE_GENERAL = /^g\/標準/i;
 const AM_PM = "am/pm";
 const MERIDIEMS: Record<string, readonly [string, string]> = { [AM_PM]: ["AM", "PM"], "a/p": ["A", "P"], "上午/下午": ["上午", "下午"] };
 const BUDDHIST_ERA_OFFSET = 543;
+const TANGUN_ERA_OFFSET = 2333;
 const HOURS_PER_HALF_DAY = 12;
 const SHORT_YEAR_DIVISOR = 100;
 const FULL_NAME_WIDTH = 4;
@@ -215,7 +232,7 @@ export interface DateSection {
   serial: number;
   /** The numerals the section writes its fields in (sectionNumerals.ts), or null. */
   numerals: Numerals | null;
-  /** The names the first section's locale tag chooses, or null for English. */
+  /** The names the first section's locale tag and its calendar choose, or null for English. */
   names: LocaleNames | null;
 }
 
@@ -227,13 +244,17 @@ export const parseDateFormat = (format: string, serial: number): DateSection | n
   const tokens = section ? parseDatePattern(plainCode(section.code)) : null;
   if (!section || !tokens) return null;
   const firstSection = sections[0] ?? "";
-  return {
-    tokens: writesBuddhistYear(firstSection) ? tokens : tokens.map(asTaggedBuddhistYear),
-    serial: section.value,
-    numerals: sectionNumerals(firstSection, section.code)?.numerals ?? null,
-    names: localeNamesOf(firstSection),
-  };
+  const numerals = sectionNumerals(firstSection, section.code)?.numerals ?? null;
+  return { tokens: tokensUnderTag(tokens, firstSection, numerals), serial: section.value, numerals, names: calendarNamesOf(firstSection) };
 };
+
+/** A section's tokens as the first section's locale tag writes them: `b`, the calendar's years, the gannen year. */
+function tokensUnderTag(tokens: DateToken[], firstSection: string, numerals: Numerals | null): DateToken[] {
+  const withBuddhistYear = writesBuddhistYear(firstSection) ? tokens : tokens.map(asTaggedBuddhistYear);
+  const underCalendar = tokensUnderCalendar(withBuddhistYear, tagCalendarOf(firstSection).years);
+  // A `[DBNum]` writes the first year as a numeral (`[DBNum1]ggge` is `令和一`).
+  return numerals === null && writesGannen(firstSection) ? tokensWithGannen(underCalendar) : underCalendar;
+}
 
 const padded = (value: number, width: number): string => value.toString().padStart(Math.min(width, 2), "0");
 
@@ -243,14 +264,6 @@ const named = (names: NameList, index: number, width: number): string => {
 };
 
 const renderYear = (year: number, width: number): string => (width > 2 ? year.toString() : padded(year % SHORT_YEAR_DIVISOR, 2));
-
-const ENGLISH: LocaleNames = {
-  monthsFull: MONTH_NAMES_FULL,
-  monthsShort: MONTH_NAMES_SHORT,
-  daysFull: DAY_NAMES_FULL,
-  daysShort: DAY_NAMES_SHORT,
-  meridiem: ["AM", "PM"],
-};
 
 const renderMonth = (month: number, width: number, names: LocaleNames): string => {
   if (width < 3) return padded(month + 1, width);
@@ -270,8 +283,11 @@ const PART_RENDERERS: Record<PartKind, PartRenderer> = {
   year: (date, width) => renderYear(date.year, width),
   buddhistYear: (date, width) => renderYear(date.year + BUDDHIST_ERA_OFFSET, width),
   taggedBuddhistYear: (date, width) => renderYear(date.year, width),
+  tangunYear: (date, width) => renderYear(date.year + TANGUN_ERA_OFFSET, width),
+  thaiYear: (date, width) => renderYear(date.year + BUDDHIST_ERA_OFFSET, width),
   era: eraName,
   eraYear,
+  gannenEraYear,
   japaneseWeekday: (date, width) => japaneseWeekday(date.weekday, width),
   month: (date, width, _twelveHour, names) => renderMonth(date.month - 1, width, names),
   day: (date, width, _twelveHour, names) => renderDay(date, width, names),
@@ -314,7 +330,7 @@ const renderElapsed = (seconds: number, unit: ElapsedUnit, width: number): strin
 
 const NAME_WIDTH = 3;
 const BUDDHIST_KINDS: ReadonlySet<string> = new Set(["buddhistYear", "taggedBuddhistYear"]);
-const YEAR_KINDS: ReadonlySet<string> = new Set(["year", ...BUDDHIST_KINDS]);
+const YEAR_KINDS: ReadonlySet<string> = new Set(["year", "tangunYear", "thaiYear", ...BUDDHIST_KINDS]);
 
 /** A full year (`yyyy`, `bbbb`) and a fraction of a second write their digits; `b`/`bb` write
  *  theirs twice, as Excel ja-JP records. */
@@ -323,7 +339,18 @@ function digitsOnlyField(token: DateToken, written: string, numerals: Numerals):
   return BUDDHIST_KINDS.has(token.kind) ? digitByDigit(`${written}${written}`, numerals) : null;
 }
 
-const CLOCK_FIELDS: ReadonlySet<string> = new Set(["year", "taggedBuddhistYear", "month", "day", "hour", "minute", "second", "eraYear"]);
+const CLOCK_FIELDS: ReadonlySet<string> = new Set([
+  "year",
+  "taggedBuddhistYear",
+  "tangunYear",
+  "thaiYear",
+  "month",
+  "day",
+  "hour",
+  "minute",
+  "second",
+  "eraYear",
+]);
 
 /** Whether a token writes a number: a clock field (a month or day by its number), a year, an elapsed unit, a fraction. */
 const isNumberField = (token: DateToken): boolean => {
