@@ -7,9 +7,8 @@
 
 import { jisTable } from "../jisX0208Runtime";
 import { NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { MAX_TEXT_LENGTH, REFUSED_PAST_CAP } from "../textLengthCap";
 
-/** The longest text a cell holds in Excel; a longer answer is #VALUE!. */
-export const MAX_TEXT_LENGTH = 32767;
 const MAX_CHAR_CODE = 255;
 const MAX_CODE_POINT = 0x10ffff;
 // The code of "_", as Mac Excel answers (en-US and ja-JP); Windows answers that of "?". Locale splits follow Mac ja-JP.
@@ -110,7 +109,8 @@ export const withoutControlCharacters = (text: string): string =>
 /** REPT: `text` `times` (truncated) over; a negative count or an answer too long for a cell is #VALUE!. */
 export function repeated(text: string, times: number): string | SpreadsheetError {
   const count = Math.trunc(times);
-  if (!(count >= 0) || text.length * count > MAX_TEXT_LENGTH) return VALUE_ERROR;
+  if (!(count >= 0)) return VALUE_ERROR;
+  if (text.length * count > MAX_TEXT_LENGTH) return REFUSED_PAST_CAP.REPT;
   // Empty text repeated any number of times is empty; String.repeat throws for a huge count.
   return text === "" ? "" : text.repeat(count);
 }

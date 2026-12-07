@@ -1,0 +1,122 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US/golden/text_length_cap.golden.json (Mac Excel 365; mac-365-ja_JP and win-365-ja_JP record the same answers). Every case of the file that holds no whole-column reference: text past Excel's 32767-unit cap, refused or cut.",
+  "cases": [
+    {
+      "id": "text_cap_rept_past_cap",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=REPT(\"a\",32768)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_cap_substitute_past_cap",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUBSTITUTE(REPT(\"a\",20000),\"a\",\"bb\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_cap_replace_past_cap",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=REPLACE(REPT(\"a\",32767),1,1,\"bb\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_cap_concat_at_cap",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(CONCAT(REPT(\"a\",32766),\"b\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 32767
+    },
+    {
+      "id": "text_cap_concat_past_cap",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CONCAT(REPT(\"a\",32767),\"b\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "text_cap_concat_pair_past_cap",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=CONCAT(REPT(\"a\",32766),UNICHAR(128512))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "text_cap_textjoin_at_cap",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(TEXTJOIN(\",\",TRUE,REPT(\"a\",32765),\"b\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 32767
+    },
+    {
+      "id": "text_cap_textjoin_past_cap",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TEXTJOIN(\",\",TRUE,REPT(\"a\",32766),\"b\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#CALC!"
+    },
+    {
+      "id": "text_cap_ampersand_cuts",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(REPT(\"a\",32767)&\"b\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 32767
+    },
+    {
+      "id": "text_cap_ampersand_cuts_tail",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=RIGHT(REPT(\"a\",32767)&\"b\",1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "a"
+    },
+    {
+      "id": "text_cap_ampersand_two_full",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(REPT(\"a\",32767)&REPT(\"b\",32767))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 32767
+    },
+    {
+      "id": "text_cap_ampersand_split_pair",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(REPT(\"a\",32766)&UNICHAR(128512))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 32766
+    },
+    {
+      "id": "text_cap_concatenate_cuts",
+      "file": "text_length_cap.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=LEN(CONCATENATE(REPT(\"a\",32767),\"b\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 32767
+    }
+  ]
+}
