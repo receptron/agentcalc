@@ -1,0 +1,1517 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP,win-365-ja_JP}/golden. Every recorded case calling ISFORMULA or FORMULATEXT, except those writing on a second sheet and three open elsewhere on #680: an R1C1-shaped name (ref_r1c1_shaped_name_falls_back) and ja-JP function names (formulatext_dollar_function, formulatext_dbcs_usdollar).",
+  "cases": [
+    {
+      "id": "isformula_error_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=NA()"
+      },
+      "expect": true
+    },
+    {
+      "id": "isformula_blank_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "isformula_range_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(ISFORMULA(A1:A2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.0,
+        "A2": "=1+1"
+      },
+      "expect": true
+    },
+    {
+      "id": "formulatext_range_lifted",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(FORMULATEXT(A1:A2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1+1",
+        "A2": "=2+2"
+      },
+      "expect": "=2+2"
+    },
+    {
+      "id": "fn_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(1,2)"
+      },
+      "expect": "=SUM(1,2)"
+    },
+    {
+      "id": "fn_mixed",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=Sum(1,2)"
+      },
+      "expect": "=SUM(1,2)"
+    },
+    {
+      "id": "fn_future_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=xlookup(1,{1},{2})"
+      },
+      "expect": "=XLOOKUP(1,{1},{2})"
+    },
+    {
+      "id": "fn_future_prefixed",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=xlookup(1,{1},{2})"
+      },
+      "expect": "=XLOOKUP(1,{1},{2})"
+    },
+    {
+      "id": "fn_unknown_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IFERROR(foo(1),0)"
+      },
+      "expect": "=IFERROR(foo(1),0)"
+    },
+    {
+      "id": "fn_unknown_mixed_case_folds_to_first",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IFERROR(FOO(1)+fOo(2),0)"
+      },
+      "expect": "=IFERROR(FOO(1)+FOO(2),0)"
+    },
+    {
+      "id": "fn_empty_parens_space",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=pi( )"
+      },
+      "expect": "=PI( )"
+    },
+    {
+      "id": "ref_cells_and_ranges",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(a2,$c$2:d3)"
+      },
+      "expect": "=SUM(A2,$C$2:D3)"
+    },
+    {
+      "id": "ref_mixed_case_range",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(a2:A3)"
+      },
+      "expect": "=SUM(A2:A3)"
+    },
+    {
+      "id": "ref_whole_column",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(c:c)"
+      },
+      "expect": "=SUM(C:C)"
+    },
+    {
+      "id": "ref_whole_row",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(3:3)"
+      },
+      "expect": "=SUM(3:3)"
+    },
+    {
+      "id": "ref_mixed_absolute",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=a$2+$a3"
+      },
+      "expect": "=A$2+$A3"
+    },
+    {
+      "id": "ref_intersection_space",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IFERROR(a2:c3 b2:d4,0)"
+      },
+      "expect": "=IFERROR(A2:C3 B2:D4,0)"
+    },
+    {
+      "id": "ref_union_parens",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum((a2,a3))"
+      },
+      "expect": "=SUM((A2,A3))"
+    },
+    {
+      "id": "sheet_own_qualified_absolute",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sheet1!$a$2"
+      },
+      "expect": "=Sheet1!$A$2"
+    },
+    {
+      "id": "lit_error_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=iserror(#div/0!)"
+      },
+      "expect": "=ISERROR(#DIV/0!)"
+    },
+    {
+      "id": "lit_na_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=ISNA(#n/a)"
+      },
+      "expect": "=ISNA(#N/A)"
+    },
+    {
+      "id": "lit_bool_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=true"
+      },
+      "expect": "=TRUE"
+    },
+    {
+      "id": "lit_bool_function_form",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=false()"
+      },
+      "expect": "=FALSE()"
+    },
+    {
+      "id": "lit_string_untouched",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=\"abc\"&\"Def\"&indirect(\"a2\")"
+      },
+      "expect": "=\"abc\"&\"Def\"&INDIRECT(\"a2\")"
+    },
+    {
+      "id": "num_exponent",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=1e3+1E+3"
+      },
+      "expect": "=1000+1000"
+    },
+    {
+      "id": "num_leading_dot",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=.5"
+      },
+      "expect": "=0.5"
+    },
+    {
+      "id": "num_trailing_zeros",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=1.0+1.50"
+      },
+      "expect": "=1+1.5"
+    },
+    {
+      "id": "num_small_exponent",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=0.1e-1"
+      },
+      "expect": "=0.01"
+    },
+    {
+      "id": "num_unary_plus_dropped",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=+1"
+      },
+      "expect": "=1"
+    },
+    {
+      "id": "num_parens_kept",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=(1)"
+      },
+      "expect": "=(1)"
+    },
+    {
+      "id": "let_param_first_spelling_wins",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=let(Xy,1,xY+1)"
+      },
+      "expect": "=LET(Xy,1,Xy+1)"
+    },
+    {
+      "id": "let_param_lower_first",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=let(x,1,X+1)"
+      },
+      "expect": "=LET(x,1,x+1)"
+    },
+    {
+      "id": "lambda_param_first_spelling_wins",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=lambda(Ab,aB+1)(2)"
+      },
+      "expect": "=LAMBDA(Ab,Ab+1)(2)"
+    },
+    {
+      "id": "ws_around_args",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum( 1 , 2 )"
+      },
+      "expect": "=SUM( 1, 2 )"
+    },
+    {
+      "id": "ws_after_equals",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "= 1+1"
+      },
+      "expect": "= 1+1"
+    },
+    {
+      "id": "ws_around_operators",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=1  +  2"
+      },
+      "expect": "=1  +  2"
+    },
+    {
+      "id": "ws_after_unary_minus",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=-  1"
+      },
+      "expect": "=-  1"
+    },
+    {
+      "id": "ws_after_comma_only",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=concat(\"a\" , \"b\")"
+      },
+      "expect": "=CONCAT(\"a\", \"b\")"
+    },
+    {
+      "id": "ws_line_break",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(1,\n2)"
+      },
+      "expect": "=SUM(1,\n2)"
+    },
+    {
+      "id": "formulatext_simple_sum",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=SUM(1,2,3)"
+      },
+      "expect": "=SUM(1,2,3)"
+    },
+    {
+      "id": "formulatext_multi_arg",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IF(1>0,\"yes\",\"no\")"
+      },
+      "expect": "=IF(1>0,\"yes\",\"no\")"
+    },
+    {
+      "id": "formulatext_nested",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=ROUND(SUM(A1:A3),2)"
+      },
+      "expect": "=ROUND(SUM(A1:A3),2)"
+    },
+    {
+      "id": "formulatext_blank_cell_is_na",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "formulatext_value_cell_is_na",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 42.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "isformula_of_formula_cell",
+      "file": "info.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1+2"
+      },
+      "expect": true
+    },
+    {
+      "id": "isformula_of_literal_cell",
+      "file": "info.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 42.0
+      },
+      "expect": false
+    },
+    {
+      "id": "isformula_of_empty_cell",
+      "file": "info.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "formulatext_decimal_number",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1.5+2"
+      },
+      "expect": "=1.5+2"
+    },
+    {
+      "id": "formulatext_array_constant",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=SUM({1,2;3,4})"
+      },
+      "expect": "=SUM({1,2;3,4})"
+    },
+    {
+      "id": "formulatext_r1c1_style_ref",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=INDIRECT(\"R1C1\",FALSE)"
+      },
+      "expect": "=INDIRECT(\"R1C1\",FALSE)"
+    },
+    {
+      "id": "formulatext_bool_literal",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=IF(TRUE,1,0)"
+      },
+      "expect": "=IF(TRUE,1,0)"
+    },
+    {
+      "id": "formulatext_sci_number",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1.5E-3*2"
+      },
+      "expect": "=0.0015*2"
+    },
+    {
+      "id": "formulatext_error_literal",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=IFERROR(#N/A,1)"
+      },
+      "expect": "=IFERROR(#N/A,1)"
+    },
+    {
+      "id": "formulatext_string_with_comma",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=CONCAT(\"a,b\",\"1.5\")"
+      },
+      "expect": "=CONCAT(\"a,b\",\"1.5\")"
+    },
+    {
+      "id": "formulatext_new_function",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=XLOOKUP(1,{1,2},{3,4})"
+      },
+      "expect": "=XLOOKUP(1,{1,2},{3,4})"
+    },
+    {
+      "id": "formulatext_range_union",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=SUM((C1:C2,D1:D2))"
+      },
+      "expect": "=SUM((C1:C2,D1:D2))"
+    },
+    {
+      "id": "isformula_error_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=NA()"
+      },
+      "expect": true
+    },
+    {
+      "id": "isformula_blank_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "isformula_range_lifted",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(ISFORMULA(A1:A2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.0,
+        "A2": "=1+1"
+      },
+      "expect": true
+    },
+    {
+      "id": "formulatext_range_lifted",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(FORMULATEXT(A1:A2),2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1+1",
+        "A2": "=2+2"
+      },
+      "expect": "=2+2"
+    },
+    {
+      "id": "fn_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(1,2)"
+      },
+      "expect": "=SUM(1,2)"
+    },
+    {
+      "id": "fn_mixed",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=Sum(1,2)"
+      },
+      "expect": "=SUM(1,2)"
+    },
+    {
+      "id": "fn_future_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=xlookup(1,{1},{2})"
+      },
+      "expect": "=XLOOKUP(1,{1},{2})"
+    },
+    {
+      "id": "fn_future_prefixed",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=xlookup(1,{1},{2})"
+      },
+      "expect": "=XLOOKUP(1,{1},{2})"
+    },
+    {
+      "id": "fn_unknown_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IFERROR(foo(1),0)"
+      },
+      "expect": "=IFERROR(foo(1),0)"
+    },
+    {
+      "id": "fn_unknown_mixed_case_folds_to_first",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IFERROR(FOO(1)+fOo(2),0)"
+      },
+      "expect": "=IFERROR(FOO(1)+FOO(2),0)"
+    },
+    {
+      "id": "fn_empty_parens_space",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=pi( )"
+      },
+      "expect": "=PI( )"
+    },
+    {
+      "id": "ref_cells_and_ranges",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(a2,$c$2:d3)"
+      },
+      "expect": "=SUM(A2,$C$2:D3)"
+    },
+    {
+      "id": "ref_mixed_case_range",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(a2:A3)"
+      },
+      "expect": "=SUM(A2:A3)"
+    },
+    {
+      "id": "ref_whole_column",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(c:c)"
+      },
+      "expect": "=SUM(C:C)"
+    },
+    {
+      "id": "ref_whole_row",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(3:3)"
+      },
+      "expect": "=SUM(3:3)"
+    },
+    {
+      "id": "ref_mixed_absolute",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=a$2+$a3"
+      },
+      "expect": "=A$2+$A3"
+    },
+    {
+      "id": "ref_intersection_space",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IFERROR(a2:c3 b2:d4,0)"
+      },
+      "expect": "=IFERROR(A2:C3 B2:D4,0)"
+    },
+    {
+      "id": "ref_union_parens",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum((a2,a3))"
+      },
+      "expect": "=SUM((A2,A3))"
+    },
+    {
+      "id": "sheet_own_qualified_absolute",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sheet1!$a$2"
+      },
+      "expect": "=Sheet1!$A$2"
+    },
+    {
+      "id": "lit_error_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=iserror(#div/0!)"
+      },
+      "expect": "=ISERROR(#DIV/0!)"
+    },
+    {
+      "id": "lit_na_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=ISNA(#n/a)"
+      },
+      "expect": "=ISNA(#N/A)"
+    },
+    {
+      "id": "lit_bool_lower",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=true"
+      },
+      "expect": "=TRUE"
+    },
+    {
+      "id": "lit_bool_function_form",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=false()"
+      },
+      "expect": "=FALSE()"
+    },
+    {
+      "id": "lit_string_untouched",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=\"abc\"&\"Def\"&indirect(\"a2\")"
+      },
+      "expect": "=\"abc\"&\"Def\"&INDIRECT(\"a2\")"
+    },
+    {
+      "id": "num_exponent",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=1e3+1E+3"
+      },
+      "expect": "=1000+1000"
+    },
+    {
+      "id": "num_leading_dot",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=.5"
+      },
+      "expect": "=0.5"
+    },
+    {
+      "id": "num_trailing_zeros",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=1.0+1.50"
+      },
+      "expect": "=1+1.5"
+    },
+    {
+      "id": "num_small_exponent",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=0.1e-1"
+      },
+      "expect": "=0.01"
+    },
+    {
+      "id": "num_unary_plus_dropped",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=+1"
+      },
+      "expect": "=1"
+    },
+    {
+      "id": "num_parens_kept",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=(1)"
+      },
+      "expect": "=(1)"
+    },
+    {
+      "id": "let_param_first_spelling_wins",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=let(Xy,1,xY+1)"
+      },
+      "expect": "=LET(Xy,1,Xy+1)"
+    },
+    {
+      "id": "let_param_lower_first",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=let(x,1,X+1)"
+      },
+      "expect": "=LET(x,1,x+1)"
+    },
+    {
+      "id": "lambda_param_first_spelling_wins",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=lambda(Ab,aB+1)(2)"
+      },
+      "expect": "=LAMBDA(Ab,Ab+1)(2)"
+    },
+    {
+      "id": "ws_around_args",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum( 1 , 2 )"
+      },
+      "expect": "=SUM( 1, 2 )"
+    },
+    {
+      "id": "ws_after_equals",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "= 1+1"
+      },
+      "expect": "= 1+1"
+    },
+    {
+      "id": "ws_around_operators",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=1  +  2"
+      },
+      "expect": "=1  +  2"
+    },
+    {
+      "id": "ws_after_unary_minus",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=-  1"
+      },
+      "expect": "=-  1"
+    },
+    {
+      "id": "ws_after_comma_only",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=concat(\"a\" , \"b\")"
+      },
+      "expect": "=CONCAT(\"a\", \"b\")"
+    },
+    {
+      "id": "ws_line_break",
+      "file": "entry_canonical.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=sum(1,\n2)"
+      },
+      "expect": "=SUM(1,\n2)"
+    },
+    {
+      "id": "formulatext_control",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(P1)",
+      "cell": "Z1",
+      "setup": {
+        "P1": "=1+1"
+      },
+      "expect": "=1+1"
+    },
+    {
+      "id": "formulatext_p1_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "=\"a\"+1"
+    },
+    {
+      "id": "formulatext_p1_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "=NA()"
+    },
+    {
+      "id": "formulatext_p1_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": "=1/0"
+    },
+    {
+      "id": "formulatext_simple_sum",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=SUM(1,2,3)"
+      },
+      "expect": "=SUM(1,2,3)"
+    },
+    {
+      "id": "formulatext_multi_arg",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IF(1>0,\"yes\",\"no\")"
+      },
+      "expect": "=IF(1>0,\"yes\",\"no\")"
+    },
+    {
+      "id": "formulatext_nested",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=ROUND(SUM(A1:A3),2)"
+      },
+      "expect": "=ROUND(SUM(A1:A3),2)"
+    },
+    {
+      "id": "formulatext_blank_cell_is_na",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "formulatext_value_cell_is_na",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 42.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "lambda_parameter_prefix_hidden",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=LAMBDA(x,x+1)(2)"
+      },
+      "expect": "=LAMBDA(x,x+1)(2)"
+    },
+    {
+      "id": "map_lambda_prefixes_hidden",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=MAP({1,2},LAMBDA(v,v*2))"
+      },
+      "expect": "=MAP({1,2},LAMBDA(v,v*2))"
+    },
+    {
+      "id": "eta_lambda_prefix_hidden",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=BYROW({1,2;3,4},SUM)"
+      },
+      "expect": "=BYROW({1,2;3,4},SUM)"
+    },
+    {
+      "id": "worksheet_function_prefix_hidden",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=FILTER({1,2,3},{1,0,1})"
+      },
+      "expect": "=FILTER({1,2,3},{1,0,1})"
+    },
+    {
+      "id": "let_name_prefix_hidden",
+      "file": "formulatext.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=LET(a,1,a+1)"
+      },
+      "expect": "=LET(a,1,a+1)"
+    },
+    {
+      "id": "isformula_of_formula_cell",
+      "file": "info.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1+2"
+      },
+      "expect": true
+    },
+    {
+      "id": "isformula_of_literal_cell",
+      "file": "info.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 42.0
+      },
+      "expect": false
+    },
+    {
+      "id": "isformula_of_empty_cell",
+      "file": "info.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "formulatext_decimal_number",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1.5+2"
+      },
+      "expect": "=1.5+2"
+    },
+    {
+      "id": "formulatext_array_constant",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=SUM({1,2;3,4})"
+      },
+      "expect": "=SUM({1,2;3,4})"
+    },
+    {
+      "id": "formulatext_r1c1_style_ref",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=INDIRECT(\"R1C1\",FALSE)"
+      },
+      "expect": "=INDIRECT(\"R1C1\",FALSE)"
+    },
+    {
+      "id": "formulatext_bool_literal",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=IF(TRUE,1,0)"
+      },
+      "expect": "=IF(TRUE,1,0)"
+    },
+    {
+      "id": "formulatext_sci_number",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1.5E-3*2"
+      },
+      "expect": "=0.0015*2"
+    },
+    {
+      "id": "formulatext_error_literal",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=IFERROR(#N/A,1)"
+      },
+      "expect": "=IFERROR(#N/A,1)"
+    },
+    {
+      "id": "formulatext_string_with_comma",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=CONCAT(\"a,b\",\"1.5\")"
+      },
+      "expect": "=CONCAT(\"a,b\",\"1.5\")"
+    },
+    {
+      "id": "formulatext_new_function",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=XLOOKUP(1,{1,2},{3,4})"
+      },
+      "expect": "=XLOOKUP(1,{1,2},{3,4})"
+    },
+    {
+      "id": "formulatext_range_union",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=SUM((C1:C2,D1:D2))"
+      },
+      "expect": "=SUM((C1:C2,D1:D2))"
+    },
+    {
+      "id": "formulatext_simple_sum",
+      "file": "formulatext.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=SUM(1,2,3)"
+      },
+      "expect": "=SUM(1,2,3)"
+    },
+    {
+      "id": "formulatext_multi_arg",
+      "file": "formulatext.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=IF(1>0,\"yes\",\"no\")"
+      },
+      "expect": "=IF(1>0,\"yes\",\"no\")"
+    },
+    {
+      "id": "formulatext_nested",
+      "file": "formulatext.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=ROUND(SUM(A1:A3),2)"
+      },
+      "expect": "=ROUND(SUM(A1:A3),2)"
+    },
+    {
+      "id": "formulatext_blank_cell_is_na",
+      "file": "formulatext.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "formulatext_value_cell_is_na",
+      "file": "formulatext.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 42.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "isformula_of_formula_cell",
+      "file": "info.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1+2"
+      },
+      "expect": true
+    },
+    {
+      "id": "isformula_of_literal_cell",
+      "file": "info.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 42.0
+      },
+      "expect": false
+    },
+    {
+      "id": "isformula_of_empty_cell",
+      "file": "info.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=ISFORMULA(A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "formulatext_decimal_number",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1.5+2"
+      },
+      "expect": "=1.5+2"
+    },
+    {
+      "id": "formulatext_array_constant",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=SUM({1,2;3,4})"
+      },
+      "expect": "=SUM({1,2;3,4})"
+    },
+    {
+      "id": "formulatext_r1c1_style_ref",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=INDIRECT(\"R1C1\",FALSE)"
+      },
+      "expect": "=INDIRECT(\"R1C1\",FALSE)"
+    },
+    {
+      "id": "formulatext_bool_literal",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=IF(TRUE,1,0)"
+      },
+      "expect": "=IF(TRUE,1,0)"
+    },
+    {
+      "id": "formulatext_sci_number",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=1.5E-3*2"
+      },
+      "expect": "=0.0015*2"
+    },
+    {
+      "id": "formulatext_error_literal",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=IFERROR(#N/A,1)"
+      },
+      "expect": "=IFERROR(#N/A,1)"
+    },
+    {
+      "id": "formulatext_string_with_comma",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=CONCAT(\"a,b\",\"1.5\")"
+      },
+      "expect": "=CONCAT(\"a,b\",\"1.5\")"
+    },
+    {
+      "id": "formulatext_new_function",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=XLOOKUP(1,{1,2},{3,4})"
+      },
+      "expect": "=XLOOKUP(1,{1,2},{3,4})"
+    },
+    {
+      "id": "formulatext_range_union",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=FORMULATEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=SUM((C1:C2,D1:D2))"
+      },
+      "expect": "=SUM((C1:C2,D1:D2))"
+    }
+  ]
+}
