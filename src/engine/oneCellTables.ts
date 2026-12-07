@@ -46,8 +46,16 @@ const ARRAY_ANSWERING_FUNCTIONS = new Set([
   "WRAPROWS",
 ]);
 
+// LET answers what its calculation answers, and a name's held value is what was bound to it: a one-cell
+// table either is handed is passed on as a table, a value as a value.
+const SHAPE_PASSING_FUNCTIONS = new Set(["LET", "LET.VALUE"]);
+
 /** Whether a table `functionName` answers is an array even with one cell. */
 export const answersArray = (functionName: string): boolean => ARRAY_ANSWERING_FUNCTIONS.has(functionName.toUpperCase());
+
+/** Whether a one-cell table `functionName` answers is kept as a table where the shape is asked for: an
+ *  array function's always, and LET's or a held value's when it was handed one. */
+export const keepsOneCellAnswer = (functionName: string): boolean => answersArray(functionName) || SHAPE_PASSING_FUNCTIONS.has(functionName.toUpperCase());
 
 // A one-cell error is left as the error: a function handed an error answers it, not an array of it
 // (`TYPE(EXPAND(1/0,1))` is 16), and where Excel would keep it an array TYPE answers as before.
