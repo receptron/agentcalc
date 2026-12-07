@@ -17,7 +17,7 @@ import {
   tooFewArgumentsError,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
-import { blankElementRead, blankElementsAsZero } from "./blankElement";
+import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankElement } from "./blankElement";
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
@@ -33,7 +33,7 @@ import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { dayFirst, numberFromText } from "./numericCoercion";
 import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
 import { isEscapedAt } from "./escapes";
-import { withBlankSides } from "./blankOperands";
+import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "./blankOperands";
 import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison, separateRepeatedSigns } from "./translateFormula";
 import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
@@ -162,7 +162,7 @@ function blankComparisonSides(expr: string, context: EvaluatorContext): boolean[
   if (!comparison || !isCellEmpty) return null;
   return comparison.operands.map((operand) => {
     const ref = loneReference(operand);
-    return ref !== null && isCellEmpty(ref);
+    return (ref !== null && isCellEmpty(ref)) || isBlankElementOperand(operand);
   });
 }
 
@@ -421,7 +421,7 @@ const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
 function callValue(expr: string, fullMatch: string, at: number, context: EvaluatorContext): CellValue {
   try {
     const value = context.evaluateKeepingBlanks ? scalarOf(context.evaluateKeepingBlanks(fullMatch)) : context.evaluateFormula(fullMatch);
-    return blankElementRead(value, standsAloneInConcat(expr, at, at + fullMatch.length) ? "text" : "number");
+    return standsAloneInConcat(expr, at, at + fullMatch.length) ? blankElementRead(value, "text") : value;
   } catch (failure) {
     if (isFormulaError(failure)) throw failureAt(expr, at, failure, context);
     throw failure;
@@ -438,7 +438,7 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
     const inner = expr.slice(open + 1, close).trim();
     const followsName = FOLLOWS_NAME.test(expr.slice(0, open));
     // A `:` makes a range; one inside a literal (`("x"<>"C:")`) does not.
-    return !followsName && inner !== "" && !maskStringLiterals(inner).includes(":") && loneReference(inner) === null;
+    return !followsName && inner !== "" && !maskStringLiterals(inner).includes(":") && loneReference(inner) === null && inner !== BLANK_ELEMENT_CALL;
   });
   const outcomes = groups.map(({ open, close }) => groupOutcome(expr, open, close, context));
   const failed = outcomes.findIndex(isFormulaError);
@@ -699,7 +699,8 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
       // A string result is rendered like a cell's text, escapes included — wrapped
       // in bare quotes, a result holding `"` or ending in `\` broke the expression.
       // Numbers and booleans are wrapped in parentheses.
-      const replacement = typeof result === "string" ? renderOperand(result) : `(${result})`;
+      // A blank element stays written as its call until the comparison sides are read (blankOperands.ts).
+      const replacement = isBlankElement(result) ? BLANK_ELEMENT_CALL : typeof result === "string" ? renderOperand(result) : `(${result})`;
       expr = expr.substring(0, funcStartIndex) + replacement + expr.substring(argsEndIndex);
       // Continue from after the replacement
       searchIndex = funcStartIndex + replacement.length;
@@ -747,6 +748,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   });
   const [firstErroredRef] = erroredRefs;
   if (firstErroredRef) throw failureAt(expressionWithRefs, firstErroredRef.start, propagatedError(firstErroredRef.code), context);
+  expr = blankElementCallsAsZero(expr);
 
   // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!. TRUE / FALSE there are 1 / 0.
   const readNumber = (text: string): number | null => numberFromText(text, dayFirst(context));
