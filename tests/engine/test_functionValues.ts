@@ -215,7 +215,7 @@ describe(`function values over generated formulas (seed ${baseSeed})`, () => {
   });
 });
 
-describe("the forms the generator draws from", () => {
+describe("the function values the generator draws from", () => {
   it("are function names the registry has and valid LAMBDAs", () => {
     FUNCTION_NAMES.forEach((name) => assert.ok(isFunctionName(name), name));
     LAMBDAS.forEach((lambda) => assert.ok(isFunctionValueText(lambda, isFunctionName), lambda));
