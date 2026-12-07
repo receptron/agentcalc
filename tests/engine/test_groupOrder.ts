@@ -129,10 +129,12 @@ describe("groupOrder", () => {
   });
 });
 
+const tableOrder = (groups: OrderedGroup[], orders: number[], valueWidth = 1): CellValue[][] =>
+  keysIn(groups, groupOrder(groups, plan(orders, groups[0]?.key.length ?? 0, valueWidth), "table"));
+
 describe("groupOrder of a flat table (field_relationship 1)", () => {
   const rows: OrderedGroup[] = [{ key: ["b", "p"] }, { key: ["a", "q"] }, { key: ["b", "a"] }, { key: ["a", "z"] }, { key: ["b", "q"] }];
-  const tableOrder = (groups: OrderedGroup[], orders: number[], valueWidth = 1): CellValue[][] =>
-    keysIn(groups, groupOrder(groups, plan(orders, groups[0]?.key.length ?? 0, valueWidth), "table"));
+  const hierarchy = (orders: number[]): CellValue[][] => keysIn(rows, groupOrder(rows, plan(orders, 2, 1)));
 
   it("orders whole rows by a later key, then the keys ascending (field_relationship_024, _025)", () => {
     assert.deepEqual(tableOrder(rows, [2]), [
@@ -169,12 +171,11 @@ describe("groupOrder of a flat table (field_relationship 1)", () => {
   });
 
   it("orders like the hierarchy when sort_order is left out or names only the first key (field_relationship_021, _023)", () => {
-    const hierarchy = (orders: number[]): CellValue[][] => keysIn(rows, groupOrder(rows, plan(orders, 2, 1)));
     [[], [1], [-1], [1, 2]].forEach((orders) => assert.deepEqual(tableOrder(rows, orders), hierarchy(orders), orders.join(",")));
   });
 
   it("differs from the hierarchy once a later key is named first", () => {
-    assert.notDeepEqual(tableOrder(rows, [2]), keysIn(rows, groupOrder(rows, plan([2], 2, 1))));
+    assert.notDeepEqual(tableOrder(rows, [2]), hierarchy([2]));
   });
 
   it("orders by a value column alone, with no outer levels, ties by the keys (field_relationship_026)", () => {
