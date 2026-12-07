@@ -9,14 +9,13 @@ import {
   blankAwareRangeReader,
   requiredArg,
   toNumber,
-  criteriaMatchArg,
   answersTable,
   rawRangeReader,
-  type CriteriaMatch,
   type FunctionContext,
   type FunctionHandler,
   type RangeGetter,
 } from "../registry";
+import { criteriaMatchArg, type CriteriaMatch } from "../criteriaMatching";
 import {
   computeSnappedAverage,
   computeMedian,

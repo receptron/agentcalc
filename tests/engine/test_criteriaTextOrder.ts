@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseCriteria } from "../../src/engine/registry.ts";
+import { parseCriteria } from "../../src/engine/criteriaMatching.ts";
 import { compareText } from "../../src/engine/textCollation.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";

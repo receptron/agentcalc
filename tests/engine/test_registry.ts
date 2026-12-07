@@ -7,7 +7,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isCallableName, parseCriteria, toNumber, toString } from "../../src/engine/registry.ts";
+import { isCallableName, toNumber, toString } from "../../src/engine/registry.ts";
+import { parseCriteria } from "../../src/engine/criteriaMatching.ts";
 import "../../src/engine/functions/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
