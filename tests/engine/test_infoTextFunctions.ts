@@ -201,9 +201,14 @@ describe("ENCODEURL", () => {
     );
   });
 
-  it("encodes UTF-8 bytes, keeps the unreserved characters, and answers an argument's error", () => {
+  it("encodes the tilde, as Win ja-JP Excel records", () => {
+    assert.equal(formulaValue('=ENCODEURL("ABCabc012-_.~")'), "ABCabc012-_.%7E");
+    assert.equal(encodedUrl("~"), "%7E");
+  });
+
+  it("encodes UTF-8 bytes, keeps letters, digits, - _ and ., and answers an argument's error", () => {
     expectAll([
-      ['=ENCODEURL("ü€ -_.~!*\'()")', "%C3%BC%E2%82%AC%20-_.~%21%2A%27%28%29"],
+      ['=ENCODEURL("ü€ -_.~!*\'()")', "%C3%BC%E2%82%AC%20-_.%7E%21%2A%27%28%29"],
       ["=ENCODEURL(1.5)", "1.5"],
       ["=ENCODEURL(TRUE)", "TRUE"],
       ["=ENCODEURL(1/0)", "#DIV/0!"],
@@ -272,12 +277,12 @@ describe(`generated properties (seed ${baseSeed})`, () => {
     });
   });
 
-  it("ENCODEURL decodes back to its text, and writes nothing but unreserved characters and %XX", () => {
+  it("ENCODEURL decodes back to its text, and writes nothing but letters, digits, - _ . and %XX", () => {
     const random = seededRandom(baseSeed + 3);
     Array.from({ length: 60 }).forEach(() => {
       const text = randomText(random);
       const encoded = encodedUrl(text);
-      assert.match(encoded, /^(?:[A-Za-z0-9\-_.~]|%[0-9A-F]{2})*$/, `seed ${baseSeed}: ${JSON.stringify(text)}`);
+      assert.match(encoded, /^(?:[A-Za-z0-9\-_.]|%[0-9A-F]{2})*$/, `seed ${baseSeed}: ${JSON.stringify(text)}`);
       assert.equal(decodeURIComponent(encoded), text, `seed ${baseSeed}: ${JSON.stringify(text)}`);
       assert.equal(formulaValue(`=ENCODEURL(${literal(text)})`), encoded, `seed ${baseSeed}: ${JSON.stringify(text)}`);
     });
