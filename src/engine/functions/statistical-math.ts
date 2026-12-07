@@ -10,9 +10,16 @@ import { correctedSumOfSquares } from "./centredDeviations";
 import { snappedSum } from "../cancellationSnap";
 import { overflowSafe } from "./overflowSafe";
 import { meanSummedBy, sampleMean } from "./sampleMean";
+import { flushedSubnormal } from "../subnormalFlush";
 
 const arithmeticMean = sampleMean;
 const snappedMean = meanSummedBy(snappedSum);
+
+/** AVERAGE's mean: its division, like `/`, holds no subnormal result (subnormalFlush.ts). */
+const flushedMean =
+  (mean: (values: number[]) => number) =>
+  (values: number[]): number =>
+    flushedSubnormal(mean(values));
 
 /**
  * The arithmetic mean, or `#DIV/0!` when there is nothing to average.
@@ -21,11 +28,14 @@ const snappedMean = meanSummedBy(snappedSum);
  * zero denominator and reports the division rather than a 0 that reads like a
  * genuine average of zeros.
  */
-export const computeAverage = overflowSafe((values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : arithmeticMean(values)), 1);
+export const computeAverage = overflowSafe(
+  (values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : flushedMean(arithmeticMean)(values)),
+  1,
+);
 
 /** AVERAGE and AVERAGEA: `computeAverage` over SUM's sum, its final addition snapped (cancellationSnap.ts). */
 export const computeSnappedAverage = overflowSafe(
-  (values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : snappedMean(values)),
+  (values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : flushedMean(snappedMean)(values)),
   1,
 );
 

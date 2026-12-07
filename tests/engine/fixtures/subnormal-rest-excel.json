@@ -1,0 +1,131 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/*/golden (Mac en-US, Mac ja-JP and Windows ja-JP Excel 365 record these alike; kept once, under mac-365-en_US). Cases where a value below 2^-1026 tests as zero to SIGN and truthiness, AVERAGE's division flushes, and MOD refuses a subnormal divisor or remainder, which the engine answered otherwise before; then the boundary and negative cases beside them.",
+  "cases": [
+    {
+      "id": "average_division_flushes",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SQRT(ABS(AVERAGE(EXP(-720),EXP(-720))))*1E200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "sign_below_threshold",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SIGN(EXP(-720))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "if_below_threshold_is_false",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(EXP(-720),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "not_below_threshold",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=NOT(EXP(-720))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "mod_subnormal_remainder_num",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MOD(5E-308,3E-308)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "mod_subnormal_dividend_num",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MOD(EXP(-720),1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "mod_subnormal_divisor_div0",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MOD(1,EXP(-720))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "sign_at_threshold",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SIGN(2^-1022*(1+2^-4)-2^-1022)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "sign_negative_below_threshold",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SIGN(0-EXP(-720))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0
+    },
+    {
+      "id": "sign_negative_ulp",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SIGN(2^-1022-2^-1022*(1+2^-52))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.0
+    },
+    {
+      "id": "if_negative_below_threshold",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(0-EXP(-720),1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "not_negative_below_threshold",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=NOT(0-EXP(-720))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false
+    },
+    {
+      "id": "comparison_stays_exact",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IF(EXP(-720)<>0,1,0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "mod_normal_remainder",
+      "file": "subnormal_flush_ops.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=MOD(9E-308,3.3E-308)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.4000000000000006e-308
+    }
+  ]
+}

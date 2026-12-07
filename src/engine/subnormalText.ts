@@ -7,12 +7,10 @@
  */
 
 import { SMALLEST_NORMAL } from "./decimalText";
+import { testsAsZero } from "./subnormalFlush";
 
-/** The positive numbers below this are 0 to a number format. */
-const FORMAT_ZERO_BELOW = 2 ** -1026;
-
-/** `value` as a number format reads it: a positive one below 2^-1026 is 0. */
-export const formatReadValue = (value: number): number => (value > 0 && value < FORMAT_ZERO_BELOW ? 0 : value);
+/** `value` as a number format reads it: a positive one below 2^-1026 is 0 (`testsAsZero`); 0 keeps its sign. */
+export const formatReadValue = (value: number): number => (value !== 0 && testsAsZero(value) ? 0 : value);
 
 /** Whether a number format writes no digits of `magnitude` (not negative): it is subnormal, and not 0. */
 export const writesNoDigits = (magnitude: number): boolean => magnitude > 0 && magnitude < SMALLEST_NORMAL;

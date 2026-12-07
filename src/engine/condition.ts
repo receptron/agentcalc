@@ -12,6 +12,7 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { applyComparison, type ExcelComparisonOperator } from "./textComparison";
 import { blankBeside } from "./blankOperands";
 import { literalText } from "./stringLiterals";
+import { testsAsZero } from "./subnormalFlush";
 
 export type ComparisonOperator = ">=" | "<=" | "<>" | "!=" | "==" | "=" | ">" | "<";
 
@@ -136,11 +137,11 @@ function compareSides(comparison: Comparison, read: (operand: string) => CellVal
 }
 
 /** Whether a resolved condition value counts as satisfied. Mirrors the
- *  spreadsheet convention rather than JavaScript's: 0 and an empty string are
- *  false, every other value is true. */
+ *  spreadsheet convention rather than JavaScript's: a number Excel's zero test
+ *  reads as 0 (subnormalFlush.ts) and an empty string are false, every other value is true. */
 function valueIsTruthy(value: CellValue): boolean {
   if (typeof value === "boolean") return value;
-  if (typeof value === "number") return value !== 0;
+  if (typeof value === "number") return !testsAsZero(value);
   return value !== "";
 }
 
