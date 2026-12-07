@@ -43,8 +43,8 @@ describe("over a range in a formula", () => {
       [{ v: "a" }, { v: "b" }],
       [{ v: 5 }, { v: "c" }],
     ];
-    const formulas = ["=PHONETIC(D!A1:B2)", "=PHONETIC(D!B2:A1)", "=PHONETIC(D!A1)", "=PHONETIC((D!B1,D!A1))", '=PHONETIC("a")'];
-    assert.deepEqual(valuesOn([{ name: "D", data }], formulas), ["abc", "abc", "a", "b", "#VALUE!"]);
+    const formulas = ["=PHONETIC(D!A1:B2)", "=PHONETIC(D!B2:A1)", "=PHONETIC(D!A1)", "=PHONETIC((D!B1,D!A1))", "=PHONETIC((D!A1:B2,D!B1))", '=PHONETIC("a")'];
+    assert.deepEqual(valuesOn([{ name: "D", data }], formulas), ["abc", "abc", "a", "b", "a", "#VALUE!"]);
   });
 });
 

@@ -67,13 +67,15 @@ const widthHandler =
   (args, context) =>
     convert(textArg(context, args, 0));
 
-/** PHONETIC: the readings of a reference's first area joined, cell by cell in reading order (phoneticReading.ts). */
+/** PHONETIC: the readings of a one-area reference's cells joined in reading order (phoneticReading.ts); a union
+ *  reads its first area's top-left cell, as before. */
 const phoneticHandler: FunctionHandler = (args, context) => {
   const read = referenced(requiredArg(context, args, 0), context);
   if (read.kind === "error") return read.error;
   if (read.kind === "value") return VALUE_ERROR;
   const [area = ""] = read.areas;
-  const cells = areaCellGrid(area)?.flat() ?? [topLeftCell(area)];
+  const grid = read.areas.length === 1 ? areaCellGrid(area) : null;
+  const cells = grid?.flat() ?? [topLeftCell(area)];
   return joinedReadings(cells.map((cell) => context.getCellValue(cell)));
 };
 
