@@ -11,8 +11,8 @@ import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts"
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-/** The largest relative difference from Excel's recorded answers (one Rankine-to-kelvin row). */
-const RECORDED_RELATIVE = 1e-13;
+/** The largest relative difference from Excel's recorded answers: a few roundings. */
+const RECORDED_RELATIVE = 1e-15;
 const PROPERTY_RELATIVE = 1e-12;
 
 /** Temperatures pass through offsets of this size, so their error is measured against it. */
