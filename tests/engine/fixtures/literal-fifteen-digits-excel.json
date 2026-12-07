@@ -1,0 +1,90 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365; the same answers are recorded for ja_JP and Windows ja_JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: the recorded formulas that write a number past 15 significant digits, as a literal or as text. Numbers are checked exactly: kept and rounded digits differ only past the 15th.",
+  "cases": [
+    {
+      "id": "vtt_general_int_1234567890123456",
+      "file": "valuetotext_general_threshold_probes.golden.json",
+      "formula": "=VALUETOTEXT(1234567890123456)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1234567890123450"
+    },
+    {
+      "id": "vtt3_16sig_int",
+      "file": "valuetotext_general_threshold_probes3.golden.json",
+      "formula": "=VALUETOTEXT(12345678901234567)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "12345678901234500"
+    },
+    {
+      "id": "vtt2_pos_99999999999999990000",
+      "file": "valuetotext_general_threshold_probes2.golden.json",
+      "formula": "=VALUETOTEXT(99999999999999990000)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "99999999999999900000"
+    },
+    {
+      "id": "vtt3_17sig_decimal",
+      "file": "valuetotext_general_threshold_probes3.golden.json",
+      "formula": "=VALUETOTEXT(1.23456789012345678)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.23456789012345"
+    },
+    {
+      "id": "tie_small_magnitude_sci",
+      "file": "number_text_digits.golden.json",
+      "formula": "=TEXT(1.000000000000015,\"0.00000000000000E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1.00000000000001E+00"
+    },
+    {
+      "id": "round_tie_small_magnitude",
+      "file": "number_text_digits.golden.json",
+      "formula": "=ROUND(1.000000000000015,14)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9.992007221626409e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "sixteen_digit_integer",
+      "file": "text_number_range.golden.json",
+      "formula": "=VALUE(\"9999999999999999\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9999999999999990.0,
+      "tolerance": 0
+    },
+    {
+      "id": "seventeen_nines_fraction",
+      "file": "text_number_range.golden.json",
+      "formula": "=VALUE(\"0.99999999999999999\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.999999999999999,
+      "tolerance": 0
+    },
+    {
+      "id": "dropped_integer_digits_scale",
+      "file": "text_number_range.golden.json",
+      "formula": "=\"1234567890123456789e289\"+0",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.23456789012345e307,
+      "tolerance": 0
+    },
+    {
+      "id": "hour_tiny",
+      "file": "datetime.golden.json",
+      "formula": "=HOUR(2.2250738585072014E-308)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    }
+  ]
+}

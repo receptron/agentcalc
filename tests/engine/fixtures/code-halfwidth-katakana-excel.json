@@ -1,0 +1,32 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365 ja-JP; win-365-ja_JP records the same answers, mac-365-en_US records 95). CODE of a half-width katakana is its cp932 single-byte code.",
+  "cases": [
+    {
+      "id": "code_halfwidth_kata_a",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"ｱ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 177
+    },
+    {
+      "id": "code_halfwidth_kata_wo",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"ｦ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 166
+    },
+    {
+      "id": "code_halfwidth_kata_dakuten",
+      "file": "code_char_jp_probes.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=CODE(\"ﾞ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 222
+    }
+  ]
+}

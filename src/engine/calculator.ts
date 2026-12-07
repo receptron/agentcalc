@@ -23,6 +23,7 @@ import type {
 import { isCellArray, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, scalarOf } from "./cellArray";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
 import { formulaTokens } from "./formulaTokens";
+import { tokensWithLiteralsAsRead } from "./literalDigits";
 import { withOffGridReferencesAsNames } from "./offGridReferences";
 import { arrayOperands, type TableShape } from "./arrayExpression";
 import { isHugeTable, NOT_BLANK, PAST_THE_EDGE, spillRefusal } from "./spillRefusal";
@@ -442,12 +443,14 @@ function openSheet(
     return { rows: calculated.length, columns: calculated.reduce((longest, row) => Math.max(longest, row.length), 0) };
   };
 
-  /** A cell formula's body as Excel reads it: refused (#ERROR!) where an operator or separator is out of place,
-   *  a range chain on the sheet one of its parts names, a reference past the grid as `#NAME?`, and an
+  /** A cell formula's body as Excel reads it: a number literal past 15 significant digits cut to 15,
+   *  refused (#ERROR!) where an operator or separator is out of place, a range chain on the sheet one of its parts names, a reference past the grid as `#NAME?`, and an
    *  intersection of written references as their overlap. */
-  const readAsExcel = (formulaBody: string): string => {
-    const tokens = formulaTokens(formulaBody, SPREADSHEET_ERRORS);
-    if (!operatorsAndSeparatorsInPlace(formulaBody, tokens)) throw refusedSyntaxError();
+  const readAsExcel = (writtenBody: string): string => {
+    const writtenTokens = formulaTokens(writtenBody, SPREADSHEET_ERRORS);
+    if (!operatorsAndSeparatorsInPlace(writtenBody, writtenTokens)) throw refusedSyntaxError();
+    const tokens = tokensWithLiteralsAsRead(writtenTokens);
+    const formulaBody = tokens === writtenTokens ? writtenBody : tokens.map((token) => token.text).join("");
     const chained = withRangeChainsOnOneSheet(formulaBody, (name) => sheetNameMatching(sheetNames, name) !== null, tokens);
     const chainedTokens = chained === formulaBody ? tokens : formulaTokens(chained, SPREADSHEET_ERRORS);
     const named = withOffGridReferencesAsNames(chained, (name) => functionRegistry.hasFunction(name), chainedTokens);

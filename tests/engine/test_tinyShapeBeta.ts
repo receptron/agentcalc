@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { digamma, tinyShapeTail, trigamma } from "../../src/engine/functions/tinyShapeBeta.ts";
 import { regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const closeTo = (actual: number, expected: number, tolerance: number, label: string): void =>
@@ -36,7 +36,8 @@ describe("BETA.DIST with a tiny second shape", () => {
   it("keeps the small answer's digits", () => {
     closeTo(Number(formulaValue("=BETA.DIST(0.99,2,1E-10,TRUE)")), 3.6151701853836226e-10, 1e-13, "b = 1e-10");
     closeTo(Number(formulaValue("=BETA.DIST(0.9,1,1E-12,TRUE)")), 2.302585092991395e-12, 1e-13, "b = 1e-12");
-    closeTo(Number(formulaValue("=BETA.DIST(0.9999999999999999,1,1E-300,TRUE)")), 3.6736800569677103e-299, 1e-13, "b = 1e-300");
+    // x in a cell: a literal keeps only 15 of its digits.
+    closeTo(Number(valueBelow([[0.9999999999999999]], "=BETA.DIST(A1,1,1E-300,TRUE)")), 3.6736800569677103e-299, 1e-13, "b = 1e-300");
   });
 
   it("for other first shapes", () => {
