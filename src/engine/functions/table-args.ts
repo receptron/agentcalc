@@ -79,7 +79,7 @@ export const optionalNumbersArg = (args: string[], context: FunctionContext, ind
   isLeftOut(args, index) ? [fallback] : numbersArg(args, context, index);
 
 /** Numbers: one value, or each cell of a range or array in reading order; the first that is no number is the answer. */
-export const numbersArg = (args: string[], context: FunctionContext, index: number): Read<number[]> => allRead(numberCellsArg(args, context, index).flat());
+const numbersArg = (args: string[], context: FunctionContext, index: number): Read<number[]> => allRead(numberCellsArg(args, context, index).flat());
 
 /** Each cell read as a number, row by row: one value as a 1×1 table, or each cell of a range or array. */
 export function numberCellsArg(args: string[], context: FunctionContext, index: number): Read<number>[][] {

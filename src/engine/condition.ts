@@ -14,7 +14,7 @@ import { blankBeside } from "./blankOperands";
 import { literalText } from "./stringLiterals";
 import { testsAsZero } from "./subnormalFlush";
 
-export type ComparisonOperator = ">=" | "<=" | "<>" | "!=" | "==" | "=" | ">" | "<";
+type ComparisonOperator = ">=" | "<=" | "<>" | "!=" | "==" | "=" | ">" | "<";
 
 // Longest first: `>=` must win over `>`, and `<>` / `<=` over `<`.
 const OPERATORS: readonly ComparisonOperator[] = [">=", "<=", "<>", "!=", "==", "=", ">", "<"];
