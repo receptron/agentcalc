@@ -17,8 +17,7 @@ import { parseNumericString } from "./numericCoercion";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
-import { withRangeChainsOnOneSheet } from "./rangeChainSheets";
-import { withRangeOperandBracketsDropped } from "./rangeOperandBrackets";
+import { withRangeOperandBracketsDropped, withSheetedChainsWritten } from "./rangeOperandBrackets";
 import { withRangeChainsBounded } from "./rangeChainBounds";
 import { withTrimReferencesAsCalls } from "./trimReferences";
 import { withSheetSpansWritten } from "./threeDReferences";
@@ -243,11 +242,9 @@ function openSheet(
       traceKeyOf: (row, col) => traceKeyOf(row, col),
     });
 
-  const isSheetName = (name: string): boolean => sheetNameMatching(sheetNames, name) !== null;
-
   /** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, a bracketed reference beside it unbracketed, a number literal past 15 significant digits cut to 15,
-   *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a chain of three or more references as
-   *  its bounding rectangle, a range chain on the sheet one of its parts names, a reference past the grid as
+   *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a range chain naming a sheet
+   *  on its one sheet or #VALUE! (rangeOperands.ts), a chain of three or more references as its bounding rectangle, a reference past the grid as
    *  `#NAME?`, and an intersection of written references as their overlap. */
   const readAsExcel = (typedBody: string): string => {
     const typedTokens = formulaTokens(typedBody, SPREADSHEET_ERRORS);
@@ -260,10 +257,10 @@ function openSheet(
     const literalBody = literalTokens === unbracketedTokens ? unbracketedBody : literalTokens.map((token) => token.text).join("");
     const formulaBody = withTrimReferencesAsCalls(literalBody, literalTokens);
     const tokens = formulaBody === literalBody ? literalTokens : formulaTokens(formulaBody, SPREADSHEET_ERRORS);
-    const bounded = withRangeChainsBounded(formulaBody, { own: sheetName, isSheetName }, tokens);
-    const boundedTokens = bounded === formulaBody ? tokens : formulaTokens(bounded, SPREADSHEET_ERRORS);
-    const chained = withRangeChainsOnOneSheet(bounded, isSheetName, boundedTokens);
-    const chainedTokens = chained === bounded ? boundedTokens : formulaTokens(chained, SPREADSHEET_ERRORS);
+    const sheeted = withSheetedChainsWritten(formulaBody, sheetName, tokens);
+    const sheetedTokens = sheeted === formulaBody ? tokens : formulaTokens(sheeted, SPREADSHEET_ERRORS);
+    const chained = withRangeChainsBounded(sheeted, sheetedTokens);
+    const chainedTokens = chained === sheeted ? sheetedTokens : formulaTokens(chained, SPREADSHEET_ERRORS);
     const named = withOffGridReferencesAsNames(chained, (name) => functionRegistry.hasFunction(name), chainedTokens);
     return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined);
   };

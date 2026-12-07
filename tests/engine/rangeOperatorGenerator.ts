@@ -1,14 +1,15 @@
 // Generated range chains `<operand>:<operand>[:<operand>]` whose operands are written references, bracketed references,
 // calls answering a reference, literals, calculations, calls answering a value, or errors, placed in functions that read
 // a range in different ways. A reference may name its sheet (the formula's own, Sheet1, or Sheet2), written, bracketed
-// or inside a call. Each operand says what it is, so a test can say what Excel's range operator answers: the first
-// operand that is no reference decides (its error, else #VALUE!), unless references before it are on two sheets
-// (#VALUE!); with none, the area the references bound, on their one sheet.
+// or inside a call, or span the sheets (`Sheet1:Sheet2!B2`). Each operand says what it is, so a test can say what
+// Excel's range operator answers: the first operand that is no reference decides (its error, else #VALUE!), unless
+// references before it are on two sheets or join a span of sheets to more than its area's end (#VALUE!); with none,
+// the area the references bound, on their one sheet.
 
 import { pick, type Random } from "./seededRandom.ts";
 
 type OperandIs = "reference" | "value" | "error";
-type Form = "bare" | "qualified" | "area" | "token" | "other";
+type Form = "bare" | "qualified" | "area" | "token" | "span" | "other";
 
 interface Operand {
   text: string;
@@ -17,7 +18,8 @@ interface Operand {
   cell?: string;
   /** The sheet a reference names, as written; none for the formula's own unnamed. */
   sheet?: string;
-  /** How it is written: a bare cell, a cell after its sheet, a written area, a lone value or error token, or else. */
+  /** How it is written: a bare cell, a cell after its sheet, a written area, a lone value or error token, a span of
+   *  sheets, or else. */
   form?: Form;
   /** The error code an error operand answers. */
   code?: string;
@@ -84,6 +86,12 @@ const AREAS: readonly Operand[] = [
   { text: "(INDEX(A1:C3,0,2))", is: "reference", cell: "B1:B3" },
 ];
 
+/** Spans of the sheets: of one cell, which a bare cell after it makes an area, and of an area. */
+const SPANS: readonly Operand[] = [
+  { text: "Sheet1:Sheet2!B2", is: "reference", form: "span" },
+  { text: "Sheet1:Sheet2!A1:B2", is: "reference", form: "span", cell: "A1:B2" },
+];
+
 const VALUES: readonly Operand[] = [
   { text: "5", is: "value", rowLike: true, form: "token" },
   { text: "2.5", is: "value", form: "token" },
@@ -144,9 +152,13 @@ function cellReference(random: Random): Operand {
   return { text: write(`${sheet}!${target}`, random), is: "reference", cell: target, sheet, form };
 }
 
-/** One operand: a reference half the time (a cell or an area, perhaps naming its sheet), else a value or an error. */
+const SPAN_SHARE = 1 / 8;
+
+/** One operand: a reference half the time (a cell, an area perhaps naming its sheet, or a span of sheets), else a value
+ *  or an error. */
 function operand(random: Random): Operand {
   if (random() < 1 / 2) {
+    if (random() < SPAN_SHARE) return pick(random, SPANS);
     if (random() >= 1 / 3) return cellReference(random);
     return random() < 1 / 2 ? pick(random, AREAS) : pick(random, sheetedAreas(pick(random, SHEETS)));
   }
@@ -185,39 +197,43 @@ function writtenArea(operands: readonly Operand[], sheet: string | null): string
   return sheet === null ? cells : cells.replaceAll(/[A-Z]+\d+/g, (end) => `${sheet}!${end}`);
 }
 
+/** Whether `operands` are a span of one cell and a bare cell ending its area (`Sheet1:Sheet2!B2:C3`): one reference. */
+const isSpanArea = ([span, end, ...rest]: readonly Operand[]): boolean =>
+  rest.length === 0 && span?.form === "span" && span.cell === undefined && end?.form === "bare";
+
+/** Whether `references` hold a span of sheets joined to more than the end of its area: a span stands alone. */
+const joinsSpan = (references: readonly Operand[]): boolean =>
+  references.length > 1 && references.some((each) => each.form === "span") && !isSpanArea(references);
+
 /** What the range operator answers for `operands`: #VALUE! when references before the deciding operand are on two
- *  sheets, else the deciding operand's error or #VALUE!, else the written cells. */
-function rangeAnswer(operands: readonly Operand[]): string {
+ *  sheets or join a span of sheets to more, else the deciding operand's error or #VALUE!, else the written cells;
+ *  undefined for a span's own area, which stays as written. */
+function rangeAnswer(operands: readonly Operand[]): string | undefined {
   const decidingAt = operands.findIndex((each) => each.is !== "reference");
   const references = decidingAt === -1 ? operands : operands.slice(0, decidingAt);
+  if (joinsSpan(references)) return "#VALUE!";
+  const deciding = operands[decidingAt];
+  if (deciding === undefined && references.some((each) => each.form === "span")) return undefined;
   const sheets = new Set(endSheets(operands).slice(0, references.length).flat());
   if (sheets.size > 1) return "#VALUE!";
-  const deciding = operands[decidingAt];
   if (deciding !== undefined) return deciding.is === "error" ? (deciding.code ?? "#VALUE!") : "#VALUE!";
   return writtenArea(operands, operands.some((each) => each.sheet !== undefined) ? ([...sheets][0] ?? OWN_SHEET) : null);
 }
 
-const WRITTEN_FORMS: ReadonlySet<Form | undefined> = new Set(["bare", "qualified", "area", "token"]);
-
-/** Whether every operand is written as a reference run is (no bracket, call, text or sign) with one naming a sheet:
- *  such a chain is read by the rules for written chains (rangeChainSheets.ts, rangeChainBounds.ts), not operand by
- *  operand. */
-const isWrittenChainNamingSheet = (operands: readonly Operand[]): boolean =>
-  operands.every((each) => WRITTEN_FORMS.has(each.form)) && operands.some((each) => each.sheet !== undefined);
-
-/** The operands of one chain, two to MOST_OPERANDS, none read by the written-chain rules. */
+/** The operands of one chain, two to MOST_OPERANDS. */
 function chainOperands(random: Random): Operand[] {
   const operands = [firstOperand(random)];
   const count = 2 + Math.floor(random() * (MOST_OPERANDS - 1));
   while (operands.length < count) operands.push(operandAfter(operands[operands.length - 1] ?? operands[0], random));
-  return isWrittenChainNamingSheet(operands) ? chainOperands(random) : operands;
+  return operands;
 }
 
 /** A generated formula holding one range chain, and the same place holding what that chain answers. */
 export function generatedChain(random: Random): GeneratedChain {
   const operands = chainOperands(random);
-  const colon = (): string => `${pick(random, SPACES)}:${pick(random, SPACES)}`;
-  const written = operands.map((each, index) => (index === 0 ? each.text : `${colon()}${each.text}`)).join("");
+  // A space between a span and its `:` makes threeDReferences.ts read the span alone, a divergence of its own.
+  const colon = (previous: Operand | undefined): string => `${previous?.form === "span" ? "" : pick(random, SPACES)}:${pick(random, SPACES)}`;
+  const written = operands.map((each, index) => (index === 0 ? each.text : `${colon(operands[index - 1])}${each.text}`)).join("");
   const place = pick(random, PLACES);
-  return { formula: place(written), predicted: place(rangeAnswer(operands)) };
+  return { formula: place(written), predicted: place(rangeAnswer(operands) ?? written) };
 }

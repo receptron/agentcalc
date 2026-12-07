@@ -96,7 +96,7 @@ describe("an error written where a range is read", () => {
   });
 
   it("is the answer where the engine writes the error for a reference it cannot read", () => {
-    assert.equal(answer("=COUNTIF(Data!A1:Other!A2,1)"), "#REF!");
+    assert.equal(answer("=COUNTIF(Data!A1:Other!A2,1)"), "#VALUE!");
   });
 
   it("is the answer when a LAMBDA hands the error there, alone in a sheet or beside data", () => {

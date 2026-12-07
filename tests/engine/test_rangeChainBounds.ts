@@ -1,21 +1,22 @@
 // A chain of range operators over references is its bounding rectangle, as Excel's left-to-right `:` joins two
 // references into the smallest rectangle holding both; across two sheets, or after a span of sheets, it is
-// #VALUE!. Generated chains answer as their rectangle written out, time-bound; rerun one seed with
-// RANGE_CHAIN_SEED=<seed>.
+// #VALUE! (rangeOperands.ts decides the sheet). Generated chains answer as their rectangle written out, time-bound;
+// rerun one seed with RANGE_CHAIN_SEED=<seed>, the parts of generated runs with CHAIN_PARTS_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { withRangeChainsBounded, type ChainSheets } from "../../src/engine/rangeChainBounds.ts";
+import { partsOf, withRangeChainsBounded } from "../../src/engine/rangeChainBounds.ts";
+import { formulaTokens, type FormulaToken } from "../../src/engine/formulaTokens.ts";
+import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
-import { seededRandom } from "./seededRandom.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { generatedChain } from "./rangeChainGenerator.ts";
 import { SIZE_READERS } from "./trimReferenceGenerator.ts";
 
-const SHEETS: ChainSheets = { own: "Sheet1", isSheetName: (name) => ["sheet1", "sheet2", "sheet3", "my s"].includes(name.toLowerCase()) };
-const bounded = (body: string, sheets: ChainSheets = SHEETS): string => withRangeChainsBounded(body, sheets);
+const bounded = (body: string): string => withRangeChainsBounded(body);
 
 describe("withRangeChainsBounded", () => {
   it("writes a chain of cells and areas as its bounding rectangle", () => {
@@ -45,19 +46,23 @@ describe("withRangeChainsBounded", () => {
     Object.entries(cases).forEach(([body, written]) => assert.equal(bounded(body), written, body));
   });
 
-  it("is on the sheet a chain names: its own sheet on the first part, or one named on a later part", () => {
-    assert.equal(bounded("SUM(Sheet1!A1:B2:C3)"), "SUM(Sheet1!A1:C3)");
-    assert.equal(bounded("SUM(sheet1!A:A:B2)"), "SUM(sheet1!A:B)");
-    assert.equal(bounded("A1:B2:Sheet2!C3"), "Sheet2!A1:C3");
-    assert.equal(bounded("Sheet2!A1:B2:Sheet2!C3"), "Sheet2!A1:C3");
-    assert.equal(bounded("'My S'!A1:B2:C3", { ...SHEETS, own: "My S" }), "'My S'!A1:C3");
+  it("is on the one sheet every part names, as rangeOperandBrackets.ts writes a chain on a sheet", () => {
+    assert.equal(bounded("SUM(Sheet1!A1:Sheet1!B2:Sheet1!C3)"), "SUM(Sheet1!A1:C3)");
+    assert.equal(bounded("SUM(sheet1!A:sheet1!A:sheet1!B2)"), "SUM(sheet1!A:B)");
+    assert.equal(bounded("Sheet2!A1:sheet2!B2:Sheet2!C3"), "Sheet2!A1:C3");
+    assert.equal(bounded("'My S'!A1:'my s'!B2:'My S'!C3"), "'My S'!A1:C3");
   });
 
-  it("is #VALUE! across two sheets or after a span of sheets, #REF! where two later parts name two sheets", () => {
-    ["SUM(Sheet2!A:A:B2)", "Sheet2!A1:B2:C3", "Sheet2:Sheet3!A1:B2:C3", "Sheet2:Sheet3!A:A:B:B", "Sheet2:Sheet3!A1:B2:Sheet2!C3"].forEach((body) =>
-      assert.match(bounded(body), /#VALUE!/, body),
-    );
-    assert.equal(bounded("A1:Sheet2!B2:Sheet3!C3"), "#REF!");
+  it("leaves a chain naming a sheet on some parts only, or two sheets, as written: rangeOperands.ts answers it", () => {
+    [
+      "SUM(Sheet2!A:A:B2)",
+      "Sheet2!A1:B2:C3",
+      "A1:B2:Sheet2!C3",
+      "Sheet2!A1:Sheet3!B2:Sheet2!C3",
+      "Sheet2:Sheet3!A1:B2:C3",
+      "Sheet2:Sheet3!A:A:B:B",
+      "Sheet2:Sheet3!A1:B2:Sheet2!C3",
+    ].forEach((body) => assert.equal(bounded(body), body, body));
   });
 
   it("leaves plain ranges, spans of sheets with one area, and what is no chain of areas as written", () => {
@@ -78,11 +83,6 @@ describe("withRangeChainsBounded", () => {
       "1.5:2:3",
       "",
     ].forEach((body) => assert.equal(bounded(body), body, body));
-  });
-
-  it("leaves a chain naming a sheet on its first part when the formula's own sheet is unknown", () => {
-    assert.equal(bounded("Sheet2!A1:B2:C3", { ...SHEETS, own: null }), "Sheet2!A1:B2:C3");
-    assert.equal(bounded("A1:B2:C3", { ...SHEETS, own: null }), "A1:C3");
   });
 
   it("leaves a chain of columns in a formula that binds names, where a name could read as a column", () => {
@@ -187,5 +187,44 @@ describe(`generated range chains (seed ${baseSeed})`, () => {
     const chainValues = valuesBeside(chains);
     const rectangleValues = valuesBeside(formulas.map(({ rectangle }) => rectangle));
     chains.forEach((chain, index) => assert.deepEqual(chainValues[index], rectangleValues[index], `seed ${baseSeed}: ${chain}`));
+  });
+});
+
+const partsSeed = Number(process.env.CHAIN_PARTS_SEED ?? Date.now() % 1_000_000);
+const GENERATED_RUNS = 300;
+const LONGEST_RUN = 8;
+const RUN_PIECES = ["A1", "B2", ":", ":", "Sheet2!", "'My S'!", "$C$3", "!", "Jan", "1", "(", "+"];
+const isPart = (group: FormulaToken[]): boolean =>
+  group.length === 1 ||
+  (group.length === 3 && (group[0]?.kind === "word" || group[0]?.kind === "sheet") && group[1]?.text === "!" && group[1].kind === "other");
+
+describe(`partsOf over generated runs (seed ${partsSeed})`, () => {
+  it("is one part per `:`-separated group, each a lone end or a sheet, `!` and an end", () => {
+    const random = seededRandom(partsSeed);
+    Array.from({ length: GENERATED_RUNS }).forEach(() => {
+      const written = Array.from({ length: Math.floor(random() * LONGEST_RUN) }, () => pick(random, RUN_PIECES)).join("");
+      const run = formulaTokens(written, SPREADSHEET_ERRORS);
+      const groups = run.reduce<FormulaToken[][]>(
+        (found, token) => {
+          if (token.kind === "other" && token.text === ":") found.push([]);
+          else found.at(-1)?.push(token);
+          return found;
+        },
+        [[]],
+      );
+      const parts = partsOf(run);
+      const message = `seed ${partsSeed}: ${JSON.stringify(written)}`;
+      if (!groups.every(isPart)) return assert.equal(parts, null, message);
+      assert.deepEqual(
+        parts?.map(({ end }) => end),
+        groups.map((group) => group.at(-1)),
+        message,
+      );
+      assert.deepEqual(
+        parts?.map(({ sheet }) => sheet),
+        groups.map((group) => (group.length === 3 ? (group[0]?.text ?? null) : null)),
+        message,
+      );
+    });
   });
 });

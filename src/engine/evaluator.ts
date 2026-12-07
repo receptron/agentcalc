@@ -58,8 +58,7 @@ import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
-import { withRangeChainsBounded, type ChainSheets } from "./rangeChainBounds";
-import { sameSheetName } from "./sheetNames";
+import { withRangeChainsBounded } from "./rangeChainBounds";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
@@ -170,12 +169,6 @@ function withFunctionValuesWritten(text: string): string {
   return functionValueUsesWritten(called === inlined ? called : lambdaCallsInlined(called), isFunctionValueName);
 }
 
-/** The sheets a range chain completed by a resolved call may name. */
-const chainSheetsOf = (context: EvaluatorContext): ChainSheets => ({
-  own: context.currentSheet ?? null,
-  isSheetName: (name) => context.sheetNames?.some((sheet) => sameSheetName(sheet, name)) ?? false,
-});
-
 export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
   blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
 
@@ -188,7 +181,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const resolved = withRangeChainsBounded(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), chainSheetsOf(context));
+  const resolved = withRangeChainsBounded(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context));
   const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));

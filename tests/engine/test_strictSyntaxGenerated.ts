@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { operatorsAndSeparatorsInPlace } from "../../src/engine/formulaSyntax.ts";
 import { withOffGridReferencesAsNames } from "../../src/engine/offGridReferences.ts";
-import { withRangeChainsOnOneSheet } from "../../src/engine/rangeChainSheets.ts";
+import { withSheetedChainsWritten } from "../../src/engine/rangeOperandBrackets.ts";
 import { calculateWorkbook } from "../../src/engine/index.ts";
 import { excelStoredFormula } from "../../src/vue/xlsxFormula.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -17,8 +17,7 @@ import { strictCase } from "./strictSyntaxGenerator.ts";
 const SEED = Number(process.env.STRICT_SYNTAX_SEED ?? Date.now() % 100000);
 const FORMULA_COUNT = 400;
 const CALCULATED_COUNT = 60;
-const SHEETS = ["Sheet1", "Sheet2", "My Sheet"];
-const isSheetName = (name: string): boolean => SHEETS.some((sheet) => sheet.toLowerCase() === name.toLowerCase());
+const OWN_SHEET = "Sheet1";
 const noFunction = (): boolean => false;
 const seedNote = (formula: string): string => `${formula} (STRICT_SYNTAX_SEED=${SEED})`;
 
@@ -39,7 +38,7 @@ describe(`generated formulas at the edges of Excel's grammar and grid (seed ${SE
   it("leave every formula of the general generator as written, the sheet chains it may write aside", () => {
     Array.from({ length: FORMULA_COUNT }, () => expression(random)).forEach((body) => {
       assert.equal(operatorsAndSeparatorsInPlace(body), true, seedNote(body));
-      const chained = withRangeChainsOnOneSheet(body, isSheetName);
+      const chained = withSheetedChainsWritten(body, OWN_SHEET);
       const onGrid = withOffGridReferencesAsNames(chained, noFunction);
       assert.ok(onGrid === chained || /\b0:|:0\b/.test(chained), seedNote(body));
     });

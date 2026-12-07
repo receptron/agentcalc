@@ -43,9 +43,9 @@ describe("withSheetNamedOnceAtEnds", () => {
     assert.equal(withSheetNamedOnceAtEnds("SUM(Data!1:Data!2)"), "SUM(Data!1:2)");
   });
 
-  it("is #REF! where the two ends name different sheets", () => {
-    assert.equal(withSheetNamedOnceAtEnds("SUM(Data!A1:Other!A2)"), "SUM(#REF!)");
-    assert.equal(withSheetNamedOnceAtEnds("Data!A1:'My Sheet'!A2+1"), "#REF!+1");
+  it("leaves two ends on two sheets as written: the range-operand classifier answers them", () => {
+    assert.equal(withSheetNamedOnceAtEnds("SUM(Data!A1:Other!A2)"), "SUM(Data!A1:Other!A2)");
+    assert.equal(withSheetNamedOnceAtEnds("Data!A1:'My Sheet'!A2+1"), "Data!A1:'My Sheet'!A2+1");
   });
 
   it("leaves alone ends of two kinds, a sheet at one end only, literals and formulas without a sheet", () => {
@@ -56,7 +56,7 @@ describe("withSheetNamedOnceAtEnds", () => {
 
   it("rewrites every such range in a formula, and nothing inside a longer name or reference", () => {
     assert.equal(withSheetNamedOnceAtEnds("Data!A1:Data!A2+Other!B1:other!B2"), "Data!A1:A2+Other!B1:B2");
-    assert.equal(withSheetNamedOnceAtEnds("XData!A1:Data!A2"), "#REF!");
+    assert.equal(withSheetNamedOnceAtEnds("XData!A1:Data!A2"), "XData!A1:Data!A2");
     assert.equal(withSheetNamedOnceAtEnds("Data!A1:Data!A2B"), "Data!A1:Data!A2B");
   });
 });
@@ -75,8 +75,8 @@ describe("a range with the sheet at both ends, in a workbook", () => {
     assert.equal(answer("=SUM(Data!2:data!3)"), 55);
   });
 
-  it("is #REF! across two sheets", () => {
-    assert.equal(answer("=SUM(Data!A1:Other!A2)"), "#REF!");
+  it("is #VALUE! across two sheets, as Excel's range operator answers", () => {
+    assert.equal(answer("=SUM(Data!A1:Other!A2)"), "#VALUE!");
   });
 
   it("meets a reference a choosing call or INDEX answers at one end", () => {

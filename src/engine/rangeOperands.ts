@@ -26,6 +26,8 @@ export interface RangeOperand {
   /** What a written end is (`B2` a cell, a paired `B` a column); null for anything else. */
   readonly end: EndKind | null;
   readonly bracketed: boolean;
+  /** Whether it is a span of sheets (`Sheet1:Sheet3!A1`), the same reference on several sheets. */
+  readonly spansSheets: boolean;
 }
 
 /** Operands joined by `:`, two at least. */
@@ -46,6 +48,7 @@ const VALUE_OPERATORS: ReadonlySet<string> = new Set(["+", "-", "*", "/", "^", "
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 const RANGE_OPERATOR = ":";
 const SHEET_MARK = "!";
+const VALUE_ERROR = "#VALUE!";
 
 const isNamePart = (token: FormulaToken | undefined): boolean => token?.kind === "word" || token?.kind === "sheet";
 const isEnd = (token: FormulaToken | undefined): boolean =>
@@ -171,7 +174,7 @@ function chainAsOperandKind(chain: RangeChain): OperandKind {
 function unpairedOperand(tokens: readonly FormulaToken[], extent: Extent): RangeOperand {
   const token = tokens[extent.first];
   const sheet = isSheetQualified(tokens, extent) ? (token?.text ?? null) : null;
-  const base = { ...extent, namesSheet: namesSheetIn(tokens, extent), sheet, end: null, bracketed: false };
+  const base = { ...extent, namesSheet: namesSheetIn(tokens, extent), sheet, end: null, bracketed: false, spansSheets: false };
   if (isOther(token, "(")) return { ...base, kind: bracketedKind(tokens, extent), bracketed: true };
   if (isOther(token, "{")) return { ...base, kind: "literal" };
   if (token?.kind === "other") return { ...base, kind: signedKind(tokens, extent) };
@@ -190,6 +193,19 @@ function signedKind(tokens: readonly FormulaToken[], { first, last }: Extent): O
 const settledKind = (operand: RangeOperand, isPaired: boolean): RangeOperand =>
   operand.end === null || operand.end === "cell" ? operand : { ...operand, kind: isPaired ? "reference" : operand.kind, end: isPaired ? operand.end : null };
 
+/** Whether two operands side by side are the two ends of rows or columns (`A:C`, `1:3`). */
+const pairs = (operand: RangeOperand, next: RangeOperand | undefined): next is RangeOperand =>
+  next !== undefined && operand.end !== null && operand.end !== "cell" && next.end === operand.end;
+
+/** The indices of the operands that end a pair of rows or columns, pairing left to right. */
+function pairEnds(operands: readonly RangeOperand[]): Set<number> {
+  const ends = new Set<number>();
+  operands.forEach((operand, index) => {
+    if (!ends.has(index) && pairs(operand, operands[index + 1])) ends.add(index + 1);
+  });
+  return ends;
+}
+
 /** Whether `operand` is a span's first sheet (`Jan` of `Jan:Mar!A1`): a lone name (no cell, no logical) before an end on a sheet. */
 function startsSheetSpan(tokens: readonly FormulaToken[], operand: RangeOperand, next: RangeOperand): boolean {
   const lone = operand.first === operand.last && isNamePart(tokens[operand.first]) && operand.kind === "name" && operand.end !== "cell";
@@ -197,13 +213,15 @@ function startsSheetSpan(tokens: readonly FormulaToken[], operand: RangeOperand,
   return lone && onSheet;
 }
 
-/** The operands with each span of sheets (`Sheet1:Sheet3!A1`) read as the one operand it is. */
+/** The operands with each span of sheets (`Sheet1:Sheet3!A1`) read as the one operand it is. A name that ends a pair
+ *  of columns starts none (`A:B:Sheet2!C1` is the columns A:B joined to `Sheet2!C1`), as Excel reads `A:B` first. */
 function withSheetSpans(tokens: readonly FormulaToken[], operands: readonly RangeOperand[]): RangeOperand[] {
   const merged: RangeOperand[] = [];
+  const endsPair = pairEnds(operands);
   operands.forEach((operand, index) => {
     const previous = operands[index - 1];
-    if (previous !== undefined && merged.at(-1) === previous && startsSheetSpan(tokens, previous, operand))
-      merged[merged.length - 1] = { ...operand, first: previous.first, sheet: null };
+    if (previous !== undefined && merged.at(-1) === previous && !endsPair.has(index - 1) && startsSheetSpan(tokens, previous, operand))
+      merged[merged.length - 1] = { ...operand, first: previous.first, sheet: null, spansSheets: true };
     else merged.push(operand);
   });
   return merged;
@@ -215,9 +233,9 @@ function paired(operands: readonly RangeOperand[]): RangeOperand[] {
   operands.forEach((operand, index) => {
     if (settled.length > index) return;
     const next = operands[index + 1];
-    const pairs = next !== undefined && operand.end !== null && operand.end !== "cell" && next.end === operand.end;
-    settled.push(settledKind(operand, pairs));
-    if (pairs) settled.push(settledKind(next, true));
+    const isPair = pairs(operand, next);
+    settled.push(settledKind(operand, isPair));
+    if (isPair) settled.push(settledKind(next, true));
   });
   return settled;
 }
@@ -300,7 +318,8 @@ interface SheetedEnd {
 }
 
 /** The sheet a chain's references are on and their ends; `two sheets` when references before the deciding operand
- *  are on two; undefined while an operand is a call, a name, a value or a span of sheets, or the sheet is unknown. */
+ *  are on two, or a span of sheets is joined to more than its area's end; undefined while an operand is a call, a
+ *  name, a value or a lone span of sheets, or the sheet is unknown. */
 export type ChainSheet = { readonly sheet: string; readonly ends: readonly string[] } | "two sheets" | undefined;
 
 interface ReadEnds {
@@ -309,10 +328,26 @@ interface ReadEnds {
   complete: boolean;
 }
 
+/** Whether `operand` is a bare end (`B2`, `B`) of the kind `previous` ends with, so the two write one area. */
+const isAreaEnd = (tokens: readonly FormulaToken[], operand: RangeOperand, previous: RangeOperand): boolean =>
+  operand.first === operand.last && !operand.bracketed && endKind(tokens[operand.first]?.text ?? "") === endKind(tokens[previous.last]?.text ?? "");
+
 /** Whether `operand` is a bare end (`B2`, `B`) that ends the area `previous` starts on a named sheet (`Sheet2!A1:B2`). */
 function endsAreaOf(tokens: readonly FormulaToken[], operand: RangeOperand, previous: RangeOperand | undefined, startsArea: boolean): boolean {
-  if (!startsArea || previous?.sheet === null || previous === undefined || operand.first !== operand.last || operand.bracketed) return false;
-  return endKind(tokens[operand.first]?.text ?? "") === endKind(tokens[previous.last]?.text ?? "");
+  if (!startsArea || previous?.sheet === null || previous === undefined) return false;
+  return isAreaEnd(tokens, operand, previous);
+}
+
+/** Whether a span of sheets stands, among the references before `chain`'s deciding operand, joined to more than the
+ *  end of its area (`Sheet2:Sheet3!A1:B2:C3`, `A1:Sheet2:Sheet3!B2`): a span stands alone, so the range is #VALUE!.
+ *  A span alone before it leaves the deciding operand to answer (`Sheet2:Sheet3!A1:#N/A` is #N/A). */
+function joinsSpan(tokens: readonly FormulaToken[], { operands }: RangeChain): boolean {
+  const deciding = operands.findIndex((operand) => operand.kind !== "reference");
+  const joined = deciding === -1 ? operands : operands.slice(0, deciding);
+  const spanAt = joined.findIndex((operand) => operand.spansSheets);
+  if (spanAt === -1 || joined.length === 1) return false;
+  const [span, end] = joined;
+  return !(joined.length === 2 && spanAt === 0 && span !== undefined && end !== undefined && isAreaEnd(tokens, end, span));
 }
 
 /** The ends of a bracketed reference: those of what it holds, read as a chain of its own; null when unreadable. */
@@ -358,8 +393,9 @@ const sheetsOf = (ends: readonly SheetedEnd[], own: string | null): (string | nu
 /** The one sheet `chain`'s references are on, as Excel reads a chain operand by operand: a written `Sheet2!A1` on
  *  Sheet2, a bracketed reference where what it holds is, a bare end on the formula's own sheet `own` (null when
  *  unknown) unless it ends an area begun on a named sheet. References on two sheets before the deciding operand make
- *  the range #VALUE!. */
+ *  the range #VALUE!, as does a span of sheets joined to more than its area's end. */
 export function chainSheet(tokens: readonly FormulaToken[], chain: RangeChain, own: string | null): ChainSheet {
+  if (joinsSpan(tokens, chain)) return "two sheets";
   const { ends, complete } = sheetedEnds(tokens, chain.operands);
   const sheets = sheetsOf(ends, own).filter((sheet): sheet is string => sheet !== null);
   if (sheets.length < ends.length) return undefined;
@@ -370,16 +406,15 @@ export function chainSheet(tokens: readonly FormulaToken[], chain: RangeChain, o
   return { sheet: written, ends: ends.map((end) => end.text) };
 }
 
-/** Whether a written run naming a sheet (`[first, last]`, a reference run) is only part of the range chain it stands in,
- *  the rest a call, brackets, a sign or text: such a chain is read operand by operand (`chainSheet`), not by the
- *  rules for written runs. `chains` are `tokens`' range chains. */
-export function isSheetRunInLongerChain(tokens: readonly FormulaToken[], chains: readonly RangeChain[], [first, last]: readonly [number, number]): boolean {
-  if (!tokens.slice(first, last + 1).some((token) => isOther(token, SHEET_MARK))) return false;
-  const extents = chains.map(({ operands }) => ({ first: operands[0]?.first ?? 0, last: operands.at(-1)?.last ?? 0 }));
-  const holding = extents.filter((extent) => extent.first <= first && last <= extent.last);
-  const innermost = holding.reduce<Extent | undefined>(
-    (inner, extent) => (inner === undefined || extent.last - extent.first < inner.last - inner.first ? extent : inner),
-    undefined,
-  );
-  return innermost !== undefined && (innermost.first < first || innermost.last > last);
+/** What a chain `chainSheet` leaves undecided answers when a value or an error written in it decides: #VALUE! for a
+ *  value (`5:Sheet2!B2`), the error itself (`A1:Sheet2!#REF!`) when every reference before it is on a known sheet
+ *  (`chainSheet` has answered two of them). Undefined when a call, a name or a calculation decides, the deciding operand
+ *  is bracketed, or a sheet is unknown (`own` null). */
+export function writtenDecision(tokens: readonly FormulaToken[], chain: RangeChain, own: string | null): string | undefined {
+  const deciding = decidingOperand(chain);
+  if (deciding === undefined || deciding.bracketed) return undefined;
+  if (deciding.kind === "literal") return VALUE_ERROR;
+  if (deciding.kind !== "error") return undefined;
+  const { ends, complete } = sheetedEnds(tokens, chain.operands.slice(0, chain.operands.indexOf(deciding)));
+  return complete && sheetsOf(ends, own).every((sheet) => sheet !== null) ? tokens[deciding.last]?.text : undefined;
 }
