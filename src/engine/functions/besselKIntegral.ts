@@ -14,17 +14,19 @@ const HALF_NODE_AT_ZERO = 0.5;
 
 /** Nodes t = step, 2·step, … up to where 2x sinh²(t/2) reaches TAIL_EXPONENT. */
 function positiveNodes(x: number, step: number): number[] {
-  const lastNode = 2 * Math.asinh(Math.sqrt(TAIL_EXPONENT / (2 * x)));
+  const lastNode = 2 * Math.asinh(Math.sqrt(TAIL_EXPONENT / 2 / x));
   return Array.from({ length: Math.ceil(lastNode / step) }, (_, index) => (index + 1) * step);
 }
 
 /** e^x K0(x) and e^x K1(x) for x ≥ 2; below that the step grows too coarse for full precision. */
 export function scaledK01ByIntegral(x: number): { k0: number; k1: number } {
-  const step = STEP_PER_WIDTH / Math.sqrt(x);
+  const rootX = Math.sqrt(x);
+  const step = STEP_PER_WIDTH / rootX;
   const sums = positiveNodes(x, step).reduce(
     (total, t) => {
-      const halfSinh = Math.sinh(t / 2);
-      const weight = Math.exp(-2 * x * halfSinh * halfSinh);
+      // √x · sinh(t/2) stays near 1 at every node, where x · sinh² alone could overflow or go subnormal.
+      const widths = rootX * Math.sinh(t / 2);
+      const weight = Math.exp(-2 * widths * widths);
       return { k0: total.k0 + weight, k1: total.k1 + weight * Math.cosh(t) };
     },
     { k0: HALF_NODE_AT_ZERO, k1: HALF_NODE_AT_ZERO },

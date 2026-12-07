@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { besselK } from "../../src/engine/functions/bessel-math.ts";
+import { scaledK01ByIntegral } from "../../src/engine/functions/besselKIntegral.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 
@@ -14,6 +15,10 @@ const INTEGRAL_ULPS = 6;
 const OTHER_ULPS = 64;
 const SERIES_UP_TO = 2;
 const LOW_ORDER_UP_TO = 10;
+
+// Far out, e^x K0 and e^x K1 both approach √(π/(2x)); the next term, of order 1/x, is far below this.
+const ASYMPTOTIC_TOLERANCE = 1e-9;
+const FAR_XS = [1e10, 1e100, 1e300, Number.MAX_VALUE];
 
 const allowedUlps = (x: number, n: number): number => (x > SERIES_UP_TO && n <= LOW_ORDER_UP_TO ? INTEGRAL_ULPS : OTHER_ULPS);
 
@@ -48,6 +53,14 @@ describe("BESSELK against 50-digit references", () => {
       const label = `BESSELK(${x},${n}) vs ${value}`;
       assert.ok(ulpsOff(besselK(x, n), expected) <= allowed, label);
       assert.ok(ulpsOff(valueBelow([[x]], `=BESSELK(A1,${n})`), expected) <= allowed, label);
+    });
+  });
+
+  it("approaches √(π/(2x)) however large x is, with no overflow on the way", () => {
+    FAR_XS.forEach((x) => {
+      const leading = Math.sqrt(Math.PI / 2) / Math.sqrt(x);
+      const { k0, k1 } = scaledK01ByIntegral(x);
+      assert.ok(Math.abs(k0 / leading - 1) <= ASYMPTOTIC_TOLERANCE && Math.abs(k1 / leading - 1) <= ASYMPTOTIC_TOLERANCE, `x = ${x}: ${k0}, ${k1}`);
     });
   });
 });
