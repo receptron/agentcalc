@@ -56,11 +56,13 @@ interface BracketStep {
 }
 
 /** Text written a step at a time: a call opened (`NAME(`), a bracket closed (more than are open, at
- *  times), or a plain character; each step notes the calls left open before it. */
+ *  times), or a plain character; each step notes the calls left open before it, and an empty last
+ *  step those open at the end. Every position inside a step is held by the calls open before it:
+ *  a call's own bracket is its step's last character. */
 function generatedBrackets(random: Random): BracketStep[] {
   const open: string[] = [];
   const state = { at: 0 };
-  return Array.from({ length: 1 + Math.floor(random() * MAX_STEPS) }, () => {
+  const steps = Array.from({ length: 1 + Math.floor(random() * MAX_STEPS) }, (): BracketStep => {
     const step = { at: state.at, open: [...open] };
     const choice = random();
     const name = pick(random, CALL_NAMES);
@@ -70,7 +72,11 @@ function generatedBrackets(random: Random): BracketStep[] {
     state.at += written.length;
     return { ...step, written };
   });
+  return [...steps, { at: state.at, open, written: "" }];
 }
+
+/** Each position of `step` (its start, for the empty last step) with the calls holding it. */
+const positionsOf = (step: BracketStep): number[] => Array.from({ length: Math.max(1, step.written.length) }, (_, offset) => step.at + offset);
 
 describe("enclosingCalls", () => {
   it("names the calls holding a position, outermost first", () => {
@@ -86,7 +92,9 @@ describe("enclosingCalls", () => {
     Array.from({ length: ENCLOSING_CASES }).forEach(() => {
       const steps = generatedBrackets(random);
       const text = steps.map((step) => step.written).join("");
-      steps.forEach(({ at, open }) => assert.deepEqual(enclosingCalls(text, at), open, `seed ${enclosingSeed}: ${text} at ${at}`));
+      steps.forEach((step) =>
+        positionsOf(step).forEach((at) => assert.deepEqual(enclosingCalls(text, at), step.open, `seed ${enclosingSeed}: ${text} at ${at}`)),
+      );
     });
   });
 });
