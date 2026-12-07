@@ -7,6 +7,7 @@ import { stripOuterParens } from "./condition";
 import { endOfStringLiteral } from "./expressionText";
 import { isOnExcelGrid } from "./excelGrid";
 import { ENGINE_NAMES } from "./boundNames";
+import { bareSheetNameAt } from "./sheetReference";
 
 /** A name written in a formula: a function's or a bound name, or a cell reference (`A1`, `$B$2`). */
 export interface WrittenName {
@@ -37,17 +38,25 @@ const nextNonSpace = (text: string, from: number): number => {
   return offset === -1 ? text.length : from + offset;
 };
 
-/** The name written at `start`, or null when none starts there. */
-function nameAt(text: string, start: number): WrittenName | null {
-  if (PART_OF_LONGER.test(text[start - 1] ?? "")) return null;
+/** The word written at `start`: a cell, a name, or a sheet's whole name where it runs on past them (`Sheet日!B1`). */
+function wordAt(text: string, start: number): { word: string; isReference: boolean } | null {
   const written = matchAt(CELL_AT, text, start);
   // Past column XFD or row 1048576 a cell-like word is a name, not a reference.
   const cell = written !== null && isOnExcelGrid(written) ? written : null;
-  const name = cell ?? matchAt(NAME_AT, text, start);
-  if (name === null) return null;
-  const end = start + name.length;
+  const word = cell ?? matchAt(NAME_AT, text, start);
+  const sheet = bareSheetNameAt(text, start);
+  if (sheet !== null && sheet.length > (word?.length ?? 0)) return { word: sheet, isReference: false };
+  return word === null ? null : { word, isReference: cell !== null };
+}
+
+/** The name written at `start`, or null when none starts there. */
+function nameAt(text: string, start: number): WrittenName | null {
+  if (PART_OF_LONGER.test(text[start - 1] ?? "")) return null;
+  const written = wordAt(text, start);
+  if (written === null) return null;
+  const end = start + written.word.length;
   const after = nextNonSpace(text, end);
-  return { start, end, name, isReference: cell !== null, callOpen: text[after] === "(" ? after : -1, followedBy: text[after] ?? "" };
+  return { start, end, name: written.word, isReference: written.isReference, callOpen: text[after] === "(" ? after : -1, followedBy: text[after] ?? "" };
 }
 
 /** Where scanning goes on after `at`: past quoted text, an error literal, or a name. */

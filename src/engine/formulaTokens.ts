@@ -3,6 +3,8 @@
  * literals, words, numbers, and single characters for everything else. Pure.
  */
 
+import { bareSheetNameAt } from "./sheetReference";
+
 export type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
 
 export interface FormulaToken {
@@ -37,6 +39,9 @@ function tokenAt(text: string, start: number, errorLiterals: readonly string[]):
   if (char === "'") return { kind: "sheet", text: text.slice(start, start + quotedLength(text, start)) };
   const error = char === "#" ? errorLiterals.find((literal) => text.slice(start, start + literal.length).toUpperCase() === literal) : undefined;
   if (error !== undefined) return { kind: "error", text: text.slice(start, start + error.length) };
+  // A sheet name is read whole, so `Z0日!B1` is not cut into the cell `Z0`.
+  const sheetName = bareSheetNameAt(text, start);
+  if (sheetName !== null) return { kind: "word", text: sheetName };
   if (WORD_START.test(char)) return { kind: "word", text: matchAt(WORD_REST, text, start) ?? char };
   const number = matchAt(NUMBER, text, start);
   return number === undefined ? { kind: "other", text: char } : { kind: "number", text: number };
