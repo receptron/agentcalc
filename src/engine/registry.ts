@@ -28,6 +28,8 @@ import type { ErrorElements } from "./arrayEvaluation";
 import type { TableShape } from "./arrayExpression";
 import { parseFunctionArgs } from "./expressionText";
 import { generalNumberText } from "./generalNumberText";
+import { scalarOf } from "./cellArray";
+import { blankElementRead } from "./blankElement";
 import { switchCases } from "./functions/choose-math";
 import type { SparklineChart } from "./functions/sparkline-math";
 export type { CellValue };
@@ -803,6 +805,14 @@ export const flagArgument = (arg: string, context: FunctionContext): boolean | S
 export function toString(value: CellValue): string {
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   return typeof value === "number" ? generalNumberText(value) : String(value);
+}
+
+/** An argument's value as a text function reads it: a blank cell named alone, or a blank element, is "",
+ *  as Excel reads a blank cell where text is read (blankElement.ts). */
+export function valueReadAsText(arg: string, context: FunctionContext): CellValue {
+  if (context.isBlankReference?.(arg) === true) return "";
+  if (!context.evaluateKeepingBlanks) return context.evaluateFormula(arg);
+  return blankElementRead(scalarOf(context.evaluateKeepingBlanks(arg)), "text");
 }
 
 const REGEXP_METACHARACTERS = /[.*+?^${}()|[\]\\]/;

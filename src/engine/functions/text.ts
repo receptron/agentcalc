@@ -2,7 +2,7 @@
  * Text Functions
  */
 
-import { numberArgument, functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
+import { numberArgument, functionRegistry, requiredArg, toString, valueReadAsText, type FunctionContext, type FunctionHandler } from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
@@ -79,13 +79,15 @@ export const substituteText = (text: string, oldText: string, newText: string, i
   return replaceNthOccurrence(text, oldText, newText, nth);
 };
 
-/** An argument's value. An error value is raised, as `=A1+1` raises A1's: read as its text, a
- *  #DIV/0! cell made LEN answer 7 and CONCATENATE "a#DIV/0!". */
-function valueOf(context: FunctionContext, arg: string): CellValue {
-  const value = context.evaluateFormula(arg);
+/** An error value raised, as `=A1+1` raises A1's: read as its text, a #DIV/0! cell made LEN answer 7 and
+ *  CONCATENATE "a#DIV/0!". */
+function raisingError(value: CellValue): CellValue {
   if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
   return value;
 }
+
+/** An argument's value, an error raised. */
+const valueOf = (context: FunctionContext, arg: string): CellValue => raisingError(context.evaluateFormula(arg));
 
 /** A number argument, read as `Number` reads its value. */
 export const numberOf = (context: FunctionContext, args: string[], index: number): number => Number(valueOf(context, requiredArg(context, args, index)));
@@ -97,9 +99,9 @@ export function startNumberOf(context: FunctionContext, args: string[], index: n
   return Number.isNaN(start) ? VALUE_ERROR : start;
 }
 
-/** An argument as text. A reference to a blank cell is "", as Excel reads it in a text function,
- *  where evaluating the reference reads it as 0. */
-const textOf = (context: FunctionContext, arg: string): string => (context.isBlankReference?.(arg) ? "" : toString(valueOf(context, arg)));
+/** An argument as text. A reference to a blank cell, or a blank element, is "", as Excel reads it in a text
+ *  function, where evaluating it reads it as 0. */
+const textOf = (context: FunctionContext, arg: string): string => toString(raisingError(valueReadAsText(arg, context)));
 
 export const textArg = (context: FunctionContext, args: string[], index: number): string => textOf(context, requiredArg(context, args, index));
 

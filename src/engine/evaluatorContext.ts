@@ -34,6 +34,8 @@ export interface EvaluatorContext {
   getRangeNumbersKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
   /** A formula's value with a one-cell array kept as one; see FunctionContext. */
   evaluateTable?: ((formula: string) => FormulaValue) | undefined;
+  /** `evaluateTable` with an array's blank elements kept. */
+  evaluateTableKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
   /** Only for the whole formula `evaluateTable` reads: a one-cell answer that is an array in Excel
    *  stays a table (oneCellTables.ts). */
   keepsOneCellTable?: boolean | undefined;
