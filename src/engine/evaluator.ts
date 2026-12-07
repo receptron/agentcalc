@@ -17,6 +17,7 @@ import {
   tooFewArgumentsError,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
+import { blankElementsAsZero } from "./blankElement";
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
@@ -451,7 +452,12 @@ const chainSheetsOf = (context: EvaluatorContext): ChainSheets => ({
   isSheetName: (name) => context.sheetNames?.some((sheet) => sameSheetName(sheet, name)) ?? false,
 });
 
-export function evaluateFormula(writtenFormula: string, context: EvaluatorContext): FormulaValue {
+export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
+  blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
+
+/** A formula's value as `evaluateFormula` answers it, an array's blank elements kept (blankElement.ts):
+ *  only for the readers that tell one from a 0. */
+export function evaluateKeepingBlanks(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetNamedOnceAtEnds(writtenFormula);
   const inlined = withFunctionValuesWritten(sheetOnce);
@@ -494,9 +500,9 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedOperands(normalizedFuncName, formula);
       const referenced = referencedOperands(formula, lifted, context);
-      if (referenced !== formula) return evaluateFormula(referenced, context);
+      if (referenced !== formula) return evaluateKeepingBlanks(referenced, context);
       const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
-      if (matchOverArray !== null) return evaluateFormula(matchOverArray, context);
+      if (matchOverArray !== null) return evaluateKeepingBlanks(matchOverArray, context);
       const liftedValue = lifted.length > 0 ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName)) : null;
       if (liftedValue !== null) return liftedValue;
 
@@ -538,6 +544,9 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
           countFilledCells: context.countFilledCells,
           evaluateFormula: readAheadFirst(readAhead, failureAsValue(context.evaluateFormula, failsWhole)),
           evaluateValue: context.evaluateValue && failureAsValue(context.evaluateValue, failsWhole),
+          evaluateKeepingBlanks: context.evaluateKeepingBlanks && failureAsValue(context.evaluateKeepingBlanks, failsWhole),
+          getCalledTableKeepingBlanks: context.getCalledTableKeepingBlanks,
+          getRangeNumbersKeepingBlanks: context.getRangeNumbersKeepingBlanks,
           evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
           evaluateOrFail: readAheadFirst(readAhead, context.evaluateFormula),
           getRangeGrid: context.getRangeGrid,
@@ -577,7 +586,7 @@ export function evaluateFormula(writtenFormula: string, context: EvaluatorContex
   const operands = arrayOperands(formula, CALL_NAMES);
   if (operands.length > 0) {
     const referenced = referencedOperands(formula, operands, context);
-    if (referenced !== formula) return evaluateFormula(referenced, context);
+    if (referenced !== formula) return evaluateKeepingBlanks(referenced, context);
     return evaluateOverArrays(formula, operands, context);
   }
 

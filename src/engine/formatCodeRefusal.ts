@@ -5,22 +5,18 @@
  * a digit, a placeholder or a date part. Pure: the code in, a yes or no out.
  */
 
-import { maskLiterals, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
+import { GENERAL_NAME, maskLiterals, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 import { parseDatePattern } from "./textDateFormat";
 import { readFractionLayout } from "./fractionLayout";
+import { isColourName } from "./formatColour";
 
-const ENGLISH_COLOURS = new Set(["black", "blue", "cyan", "green", "magenta", "red", "white", "yellow"]);
-const PALETTE_COLOUR = /^(?:color|色)(\d+)$/i;
-const PALETTE_SIZE = 56;
-// ja-JP reads a bracket starting with one of its colour names as that colour; en-US refuses it. Kept.
-const JAPANESE_COLOUR = /^[黒青水緑紫赤白黄]/u;
 const CONDITION = /^(<=|>=|<>|<|>|=)\s*[+-]?(?:\d+\.?\d*|\.\d+)$/;
 const ELAPSED = /^(?:h+|m+|s+)$/i;
 const DOUBLE_BYTE_DIGITS = /^DBNum[1-4]$/i;
 // Quoted text, an escaped character, and the character after `_` or `*`: none of it is code.
 const NOT_CODE = /"[^"]*"?|\\.|[_*]./gu;
 const BRACKET = /\[([^\]]*)\]/g;
-const GENERAL_WORD = /general/gi;
+const GENERAL_WORDS = new RegExp(GENERAL_NAME.source, "gi");
 // A letter some locale reads as a date or era code, or the Chinese meridiem: a `/` beside one may be a date's.
 const DATE_LETTER = /[abdeghmnrsy]|上午\/下午/i;
 const TEXT_SECTION_CODE = /[0-9#?ymdhs]/i;
@@ -32,19 +28,12 @@ const COLON_BEFORE_DIGIT = /:[0#?]/;
 
 const bracketContents = (section: string): string[] => Array.from(section.replace(NOT_CODE, "").matchAll(BRACKET), (match) => match[1] ?? "");
 
-function isPaletteColour(content: string): boolean {
-  const index = Number(PALETTE_COLOUR.exec(content)?.[1]);
-  return index >= 1 && index <= PALETTE_SIZE;
-}
-
-const isColour = (content: string): boolean => ENGLISH_COLOURS.has(content.toLowerCase()) || isPaletteColour(content) || JAPANESE_COLOUR.test(content);
-
 const isAcceptedBracket = (content: string): boolean =>
-  isColour(content) || content.startsWith("$") || CONDITION.test(content) || ELAPSED.test(content) || DOUBLE_BYTE_DIGITS.test(content);
+  isColourName(content) || content.startsWith("$") || CONDITION.test(content) || ELAPSED.test(content) || DOUBLE_BYTE_DIGITS.test(content);
 
 function refusesBrackets(section: string): boolean {
   const contents = bracketContents(section);
-  return !contents.every(isAcceptedBracket) || contents.filter(isColour).length > 1;
+  return !contents.every(isAcceptedBracket) || contents.filter(isColourName).length > 1;
 }
 
 /** A section's code with its literals and brackets taken out. */
@@ -61,7 +50,7 @@ const isUnreadForeignGeneral = (code: string, section: string): boolean => FOREI
 /** `n` anywhere outside `General`, a General in another language no date reading takes, or a misplaced separator. */
 function refusesNumberSection(section: string): boolean {
   const code = bareCode(section);
-  if (/n/i.test(code.replace(GENERAL_WORD, "")) || isUnreadForeignGeneral(code, section)) return true;
+  if (/n/i.test(code.replace(GENERAL_WORDS, "")) || isUnreadForeignGeneral(code, section)) return true;
   return refusesSeparator(code, maskLiterals(section).masked);
 }
 

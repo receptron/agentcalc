@@ -8,9 +8,17 @@ import assert from "node:assert/strict";
 import { pairScaled, scaleExponent, timesPowerOfTwo } from "../../src/engine/functions/pairScale.ts";
 import type { NumericPairs } from "../../src/engine/functions/analysis-math.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import { rootOfProduct } from "../../src/engine/functions/analysis-math.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
+
+const scaledBy = (values: number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, exponent));
+const lastColumn = (count: number): string => String.fromCharCode("A".charCodeAt(0) + count - 1);
+
+/** `name` over ys in row 1 and xs in row 2: a cell holds a double whole, where a literal keeps 15 of its digits. */
+const pairStatistic = (name: string, ys: number[], xs: number[]): CellValue =>
+  valueBelow([ys, xs], `=${name}(A1:${lastColumn(ys.length)}1,A2:${lastColumn(xs.length)}2)`);
 
 describe("scaleExponent", () => {
   it("is 0 within 2^±240, for all zeros and for a value that is not finite", () => {
@@ -105,19 +113,18 @@ describe("a regression over data far from 1", () => {
   });
 
   it("keeps a correlation whose two sums of squares multiply past the smallest normal number (#532)", () => {
-    const scaled = (values: number[], exponent: number) => `{${values.map((value) => String(timesPowerOfTwo(value, exponent))).join(",")}}`;
-    const [ys, xs] = [scaled([0.5, 0, 8], -453), scaled([-1, 0, 13], -453)];
-    assert.equal(formulaValue(`=RSQ(${ys},${xs})`), formulaValue("=RSQ({0.5,0,8},{-1,0,13})"));
-    assert.equal(formulaValue(`=CORREL(${ys},${xs})`), formulaValue("=CORREL({0.5,0,8},{-1,0,13})"));
-    assert.equal(formulaValue(`=CORREL(${scaled([1, 2, 4], -230)},${scaled([3, 1, 7], -370)})`), formulaValue("=CORREL({1,2,4},{3,1,7})"));
+    const [ys, xs] = [scaledBy([0.5, 0, 8], -453), scaledBy([-1, 0, 13], -453)];
+    assert.equal(pairStatistic("RSQ", ys, xs), formulaValue("=RSQ({0.5,0,8},{-1,0,13})"));
+    assert.equal(pairStatistic("CORREL", ys, xs), formulaValue("=CORREL({0.5,0,8},{-1,0,13})"));
+    assert.equal(pairStatistic("CORREL", scaledBy([1, 2, 4], -230), scaledBy([3, 1, 7], -370)), formulaValue("=CORREL({1,2,4},{3,1,7})"));
   });
 
   it("keeps a correlation of nearly constant data, whose sums no scaling by magnitude lifts (#532)", () => {
-    const nearlyConstant = "{5.659799424266695e-73,5.659799424266696e-73,5.659799424266698e-73}";
+    const nearlyConstant = [5.659799424266695e-73, 5.659799424266696e-73, 5.659799424266698e-73];
     // Two square roots and their product, each rounded once: within that many units in the last place.
     const roundings = 3;
-    [`=CORREL(${nearlyConstant},${nearlyConstant})`, `=RSQ(${nearlyConstant},${nearlyConstant})`].forEach((formula) =>
-      assert.ok(Math.abs(Number(formulaValue(formula)) - 1) <= roundings * Number.EPSILON, formula),
+    ["CORREL", "RSQ"].forEach((name) =>
+      assert.ok(Math.abs(Number(pairStatistic(name, nearlyConstant, nearlyConstant)) - 1) <= roundings * Number.EPSILON, name),
     );
   });
 
@@ -153,8 +160,6 @@ const STATISTICS: [string, number, number][] = [
 const farExponent = (random: () => number): number =>
   (random() < 0.5 ? -1 : 1) * (LEAST_FAR_EXPONENT + Math.floor(random() * (MOST_FAR_EXPONENT - LEAST_FAR_EXPONENT)));
 
-const written = (values: number[], exponent: number): string => `{${values.map((value) => String(timesPowerOfTwo(value, exponent))).join(",")}}`;
-
 describe(`a statistic of data scaled by powers of two is that of the data, scaled back (seed ${baseSeed})`, () => {
   it("for generated data and exponents on both sides of the scaling bound", () => {
     const random = seededRandom(baseSeed);
@@ -163,8 +168,8 @@ describe(`a statistic of data scaled by powers of two is that of the data, scale
       const [ys, xs] = [Array.from({ length: count }, () => pick(random, SMALL_VALUES)), Array.from({ length: count }, () => pick(random, SMALL_VALUES))];
       const [name, yDegree, xDegree] = pick(random, STATISTICS);
       const [yExponent, xExponent] = [farExponent(random), random() < 0.5 ? 0 : farExponent(random)];
-      const reference = formulaValue(`=${name}(${written(ys, 0)},${written(xs, 0)})`);
-      const scaled = formulaValue(`=${name}(${written(ys, yExponent)},${written(xs, xExponent)})`);
+      const reference = pairStatistic(name, ys, xs);
+      const scaled = pairStatistic(name, scaledBy(ys, yExponent), scaledBy(xs, xExponent));
       const expected = typeof reference === "number" ? timesPowerOfTwo(reference, yDegree * yExponent + xDegree * xExponent) : reference;
       if (typeof expected === "number" && (!Number.isFinite(expected) || (expected !== 0 && Math.abs(expected) < 2 ** -1022))) return;
       assert.equal(scaled, expected, `seed ${baseSeed}: ${name} y·2^${yExponent} x·2^${xExponent} ${String(ys)} | ${String(xs)}`);

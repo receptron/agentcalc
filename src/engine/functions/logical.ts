@@ -8,11 +8,12 @@ import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../
 import { allTrue, anyTrue, directListValues, negated, oddlyTrue } from "../logicalValues";
 import { isHeldValueCall } from "./let-lambda";
 import { letAnswersOneValue } from "../letCalculation";
-import { cellsOf, isCellArray } from "../cellArray";
+import { cellsOf, isCellArray, scalarOf } from "../cellArray";
+import { blankElementsAsZero } from "../blankElement";
 import { chosenOf } from "./chosenArgument";
 import { ifOutcome, iferrorOutcome, ifnaOutcome, ifsOutcome } from "../choiceOutcome";
 import { choosingHandler } from "./choosingHandler";
-import type { CellValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 
 const ifHandler = choosingHandler(ifOutcome, true);
 
@@ -29,31 +30,40 @@ function referenceValues(reference: string, context: FunctionContext): CellValue
 /** An AND / OR argument's values: a reference's or a table's numbers, logical values and errors (Excel
  *  skips their text and blanks, a single cell's too), or the argument's one value, read directly
  *  (`directListValues`). */
-function argValues(arg: string, context: FunctionContext): CellValue[] {
+function argValues(arg: string, context: FunctionContext, readsTable: TableReading): CellValue[] {
   const text = arg.trim();
   // A choosing call one value decides reads as what it chooses, written in its place.
   const chosen = chosenOf(text, context);
-  if (chosen?.kind === "argument") return argValues(chosen.text, context);
+  if (chosen?.kind === "argument") return argValues(chosen.text, context, readsTable);
   if (chosen?.kind === "value") return directListValues(chosen.value);
   if (isSoleReference(text)) return referenceValues(text, context).filter(countsInRange);
-  if (!answersTable(text) || !context.evaluateValue) return directListValues(context.evaluateFormula(text));
-  const value = context.evaluateValue(text);
+  const readTable = readsTable(context);
+  if (!answersTable(text) || !readTable) return directListValues(context.evaluateFormula(text));
+  const value = readTable(text);
   // A name bound to one value (`LET(x,"a",AND(x))`, a MAP element), or a LET whose calculation is one
   // value (`AND(LET(x,"a",x))`), is that value, written directly.
   const isOneValue = isHeldValueCall(text) || letAnswersOneValue(text, answersTable);
-  if (isOneValue && !isCellArray(value)) return directListValues(value);
+  if (isOneValue && !isCellArray(value)) return directListValues(scalarOf(blankElementsAsZero(value)));
   return cellsOf(value).filter(countsInRange);
 }
 
+/** How a table argument is read: OR and XOR read a blank element as 0; AND skips it, as Excel records
+ *  (`AND(SORT(A1:A3))` with A2 blank is TRUE). */
+type TableReading = (context: FunctionContext) => ((formula: string) => FormulaValue) | undefined;
+
+const tableValue: TableReading = (context) => context.evaluateValue;
+
+const tableKeepingBlanks: TableReading = (context) => context.evaluateKeepingBlanks ?? context.evaluateValue;
+
 /** AND / OR over every argument's values; ranges holding no value to read are #VALUE!. */
 const overArgValues =
-  (combine: (values: CellValue[]) => boolean | SpreadsheetError): FunctionHandler =>
+  (combine: (values: CellValue[]) => boolean | SpreadsheetError, readsTable: TableReading = tableValue): FunctionHandler =>
   (args, context) => {
-    const values = args.flatMap((arg) => argValues(arg, context));
+    const values = args.flatMap((arg) => argValues(arg, context, readsTable));
     return values.length === 0 ? VALUE_ERROR : combine(values);
   };
 
-const andHandler = overArgValues(allTrue);
+const andHandler = overArgValues(allTrue, tableKeepingBlanks);
 
 const orHandler = overArgValues(anyTrue);
 

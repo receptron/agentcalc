@@ -77,6 +77,14 @@ describe("parseNonStringInput", () => {
     assert.equal(parseNonStringInput("1e3"), 1000);
     assert.equal(parseNonStringInput("-2.5E-2"), -0.025);
   });
+
+  it("keeps 15 significant digits of a number typed with more, the rest dropped, as Excel does", () => {
+    assert.equal(parseNonStringInput("1234567890123456"), 1234567890123450);
+    assert.equal(parseNonStringInput("-1234567890123456789"), -Number("1234567890123450000"));
+    assert.equal(parseNonStringInput("+0.99999999999999999"), 0.999999999999999);
+    assert.equal(parseNonStringInput("1.2345678901234567E+20"), 1.23456789012345e20);
+    assert.equal(parseNonStringInput("123456789012345"), 123456789012345);
+  });
 });
 
 describe("parseNonStringInput with a leading =", () => {

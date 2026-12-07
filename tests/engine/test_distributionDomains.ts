@@ -211,7 +211,7 @@ describe("generated boundary arguments through the engine", () => {
 
   it(`answers T.INV.2T past 1 as the negated answer at 2 − p (seed ${seed})`, () => {
     const mirrored = cases.filter(({ name, args: [p = 0] }) => name === "T.INV.2T" && p > 1 && p < 2);
-    const pairs = valuesOf(mirrored.flatMap(({ args: [p = 0, df = 0] }) => [`=T.INV.2T(${p},${df})`, `=T.INV.2T(${2 - p},${df})`]));
+    const pairs = valuesOf(mirrored.flatMap(({ args: [p = 0, df = 0] }) => [`=T.INV.2T(${p},${df})`, `=T.INV.2T(2-${p},${df})`]));
     mirrored.forEach((generated, index) => {
       const [past, below] = [pairs[2 * index], pairs[2 * index + 1]];
       if (typeof below !== "number") return assert.equal(past, below, formulaOf(generated));

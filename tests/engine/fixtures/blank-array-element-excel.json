@@ -1,0 +1,139 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-en_US, mac-365-ja_JP and win-365-ja_JP/golden (Excel 365). Every recorded case that now matches because a blank cell read into an array (SORT) or EXPAND's empty pad stays a blank element: COUNT skips it, AND skips it, ISBLANK of it is TRUE, and a spill shows it as 0. A case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "isblank_range_cell_a3_na",
+      "file": "argument_shapes_batch9.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ISBLANK(INDEX(SORT(A1:A3),3,1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2,
+        "A3": "=NA()"
+      },
+      "expect": true
+    },
+    {
+      "id": "expand_blank_ref_pad_count",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNT(EXPAND({1,2;3,4},3,4,D1))",
+      "cell": "Z1",
+      "setup": {
+        "D1": ""
+      },
+      "expect": 4
+    },
+    {
+      "id": "expand_explicit_empty_pad_direct_spill",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=EXPAND({1,2;3,4},3,4,)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [
+        [1, 2, 0, 0],
+        [3, 4, 0, 0],
+        [0, 0, 0, 0]
+      ]
+    },
+    {
+      "id": "expand_explicit_empty_pad_spill_ref_count",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNT(A1#)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=EXPAND({1,2;3,4},3,4,)"
+      },
+      "expect": 12
+    },
+    {
+      "id": "expand_empty_pad_isblank_tail",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ISBLANK(INDEX(EXPAND({2;1},3,1,),3,1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "hstack_expand_empty_pad_direct",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=HSTACK(EXPAND({1},2,1,),{2;3})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [
+        [1, 2],
+        [0, 3]
+      ]
+    },
+    {
+      "id": "sort_expand_empty_pad_direct",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SORT(EXPAND({2;1},3,1,))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[1], [2], [0]]
+    },
+    {
+      "id": "sort_raw_range_and",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=AND(SORT(A1:A3))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2,
+        "A3": 1
+      },
+      "expect": true
+    },
+    {
+      "id": "sort_raw_range_count",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNT(SORT(A1:A3))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2,
+        "A3": 1
+      },
+      "expect": 2
+    },
+    {
+      "id": "sort_raw_range_isblank_tail",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ISBLANK(INDEX(SORT(A1:A3),3,1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2,
+        "A3": 1
+      },
+      "expect": true
+    },
+    {
+      "id": "sort_trimrange_count",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COUNT(SORT(TRIMRANGE(A1:A3)))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 2,
+        "A3": 1
+      },
+      "expect": 2
+    },
+    {
+      "id": "take_expand_empty_pad_direct",
+      "file": "h7_blank_projection.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TAKE(EXPAND({2;1},3,1,),3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[2], [1], [0]]
+    }
+  ]
+}

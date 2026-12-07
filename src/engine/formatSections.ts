@@ -4,14 +4,18 @@
  * `[Red]` and `[$€-407]` write into TEXT's answer).
  */
 
+import { isColourName } from "./formatColour";
+
 const MAX_SECTIONS = 4;
-// TEXT's answer carries no colour, so a colour code writes nothing.
-const COLOUR_NAMES = new Set(["black", "blue", "cyan", "green", "magenta", "red", "white", "yellow"]);
-const PALETTE_COLOUR = /^color(\d+)$/i;
-const PALETTE_SIZE = 56;
 // `[DBNum1]`–`[DBNum4]` choose the numerals a section writes (doubleByteNumerals.ts) and write nothing themselves.
 const DOUBLE_BYTE_NUMERALS = /^DBNum[1-4]$/i;
 export const GENERAL = "General";
+// General's names: `General`, and ja-JP's `G/標準`, which reads as General with or without a `[DBNum]`.
+export const GENERAL_NAME = /General|G\/標準/i;
+const WHOLE_GENERAL_NAME = new RegExp(`^(?:${GENERAL_NAME.source})$`, "i");
+
+/** Whether `code` is a General name and nothing else. */
+export const isGeneralName = (code: string): boolean => WHOLE_GENERAL_NAME.test(code);
 // A condition, `[>=1000]`: it chooses a section and writes nothing (see chooseSection).
 const CONDITION = /^(<=|>=|<>|<|>|=)\s*([+-]?(?:\d+\.?\d*|\.\d+))$/;
 const CONDITIONED_SECTIONS = 2;
@@ -30,16 +34,13 @@ interface CodeToken {
   end: number;
 }
 
-/** What a bracket holding `content` writes: nothing for a colour or a `[DBNum]`, `sym` for `[$sym-locale]`
+/** What a bracket holding `content` writes: nothing for a colour (TEXT's answer carries none) or a `[DBNum]`, `sym` for `[$sym-locale]`
  *  (`[$-409]` names a locale only; a quoted `"$"` is the symbol without its quotes); null for any
  *  other bracket (a condition, elapsed time). */
 function bracketText(content: string): string | null {
   if (CONDITION.test(content)) return "";
   if (content.startsWith("$")) return (content.slice(1).split("-")[0] ?? "").replaceAll('"', "");
-  if (COLOUR_NAMES.has(content.toLowerCase()) || DOUBLE_BYTE_NUMERALS.test(content)) return "";
-  const palette = PALETTE_COLOUR.exec(content);
-  const index = Number(palette?.[1]);
-  return index >= 1 && index <= PALETTE_SIZE ? "" : null;
+  return isColourName(content) || DOUBLE_BYTE_NUMERALS.test(content) ? "" : null;
 }
 
 /** The `[...]` that opens at `start` as a literal token, or null when it is not one. */

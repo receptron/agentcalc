@@ -10,7 +10,7 @@ import { emptyListReading } from "./emptyListArgument";
 import { flagOf } from "./logicalValues";
 import type { CellValue, FormulaValue } from "./types";
 import { dayFirst, holdsNumber, parseNumericString, toScalarNumber, valueOfText } from "./numericCoercion";
-import { readingNow } from "./timeText";
+import { monthFirstNumericDate, readingNow } from "./timeText";
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher } from "./textFold";
@@ -67,6 +67,14 @@ export interface FunctionContext {
   evaluateOrFail?: ((formula: string) => CellValue) | undefined;
   /** An argument's value, a table included where `evaluateFormula` stands it for one value. */
   evaluateValue?: ((formula: string) => FormulaValue) | undefined;
+  /** An argument's value as `evaluateValue` reads it, an array's blank elements kept (blankElement.ts):
+   *  only for a reader that tells a blank element from a 0. */
+  evaluateKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
+  /** The table a call answers as `getRangeGrid` reads it, its blank elements kept (one value as a 1×1 table). */
+  getCalledTableKeepingBlanks?: ((call: string) => CellValue[][]) | undefined;
+  /** A range's numbers as `getRangeValues` reads them, or a call's table's numbers with its blank elements
+   *  left out rather than read as 0 (COUNT). */
+  getRangeNumbersKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
   /** An argument's value as `evaluateValue` reads it, except that a one-cell array stays a table
    *  (`TYPE(SEQUENCE(1))` is 64, as Excel answers). */
   evaluateTable?: ((formula: string) => FormulaValue) | undefined;
@@ -902,11 +910,15 @@ const orderedText =
   (value) =>
     !UNSETTLED_TEXT.test(criteriaText) && typeof value === "string" && value !== "" && test(compareText(value, criteriaText));
 
-/** The number a criteria compares against: a date's serial (cells hold dates as serials), else
- *  the number the text holds, read as VALUE reads it (`"5%"` is 0.05, `"1,200"` is 1200, `"1/2"`
- *  this year's January 2, `"12:00"` 0.5). */
+/** The number a criteria compares against: a date's serial (cells hold dates as serials), a
+ *  numeric-month date read as `monthFirstNumericDate` reads it, else the number the text holds,
+ *  read as VALUE reads it (`"5%"` is 0.05, `"1,200"` is 1200, `"1/2"` this year's January 2,
+ *  `"12:00"` 0.5). */
 function criteriaNumber(text: string, preferDDMMYYYY: boolean): number {
-  return parseDate(text, preferDDMMYYYY) ?? valueOfText(text, readingNow(preferDDMMYYYY)) ?? NaN;
+  const reading = readingNow(preferDDMMYYYY);
+  const numeric = monthFirstNumericDate(text, reading);
+  const date = numeric === null ? parseDate(text, preferDDMMYYYY) : numeric.serial;
+  return date ?? valueOfText(text, reading) ?? NaN;
 }
 
 /** A value matches when its text matches the criteria (as compareText compares, with
