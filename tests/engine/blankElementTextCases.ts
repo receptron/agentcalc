@@ -15,11 +15,15 @@ const ROWS = 5;
 const KEY_COLUMN = 3;
 const BLANK_CELL = "H1";
 
-/** Column A of mixed cells, column D the keys 1..5 in some order; H1 and everything else blank. */
+/** Column A of mixed cells, column D the keys 1..5 in some order, column F any `copies` written down
+ *  from F1; H1 and everything else blank. */
 export interface GeneratedSheet {
   cells: Written[];
   keys: number[];
+  copies?: readonly Written[];
 }
+
+const COPY_COLUMN = 5;
 
 const ROW_NUMBERS = Array.from({ length: ROWS }, (_, index) => index + 1);
 
@@ -127,6 +131,7 @@ function answersOn(sheet: GeneratedSheet, formulas: readonly { formula: string; 
   const fill = (write: (row: number, col: number, written: Written) => void): void => {
     sheet.cells.forEach((written, row) => write(row, 0, written));
     sheet.keys.forEach((key, row) => write(row, KEY_COLUMN, key));
+    sheet.copies?.forEach((written, row) => write(row, COPY_COLUMN, written));
   };
   const answerAt = calculatedBelowData(
     ROWS,
