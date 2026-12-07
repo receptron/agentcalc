@@ -9,6 +9,7 @@ import type { CellValue } from "../types";
 import { snappedWhole } from "../digitCount";
 import { compareText } from "../textCollation";
 import { isBlankElement } from "../blankElement";
+import { valueCriteria, valueCriteriaMatcher, type ValueCriteria } from "../criteriaValue";
 
 /** One record of the database, its cells in column order. */
 export type DatabaseRecord = CellValue[];
@@ -45,6 +46,13 @@ export function criteriaColumn(labels: CellValue[], criteriaLabel: CellValue): n
   return column >= 0 ? column : null;
 }
 
+/** A criteria text naming an error (`#N/A`, `=#N/A`, `<>#N/A`), read as COUNTIF reads it: the cells holding
+ *  that error, or every other cell; null for any other text (a logical's name keeps its text reading). */
+function errorCriteria(criterion: string): ValueCriteria | null {
+  const read = valueCriteria(criterion);
+  return read && typeof read.target !== "boolean" ? read : null;
+}
+
 /** How a criteria cell under a field's label tests that field's value: a number or logical value
  *  matches equal values; text that begins with `<`, `>` or `=` compares as SUMIFS does; other text
  *  matches values that begin with it, as Excel documents. Null for a blank cell, which sets no
@@ -55,6 +63,8 @@ export function valueTest(criterion: CellValue, preferDDMMYYYY: boolean): ((valu
   if (isBlankElement(criterion)) return valueTest(0, preferDDMMYYYY);
   if (typeof criterion === "boolean") return (value) => value === criterion;
   if (typeof criterion === "number") return parseCriteria(String(criterion), preferDDMMYYYY);
+  const namedError = errorCriteria(criterion);
+  if (namedError) return valueCriteriaMatcher(namedError);
   if (COMPARISON_START.test(criterion)) return parseCriteria(criterion, preferDDMMYYYY);
   return parseCriteria(`${criterion}*`, preferDDMMYYYY);
 }

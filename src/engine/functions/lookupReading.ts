@@ -10,6 +10,8 @@ import type { LookupTextRule } from "../lookupTextKey";
 import { characterFold } from "../textFold";
 import type { CellValue } from "../types";
 import { isSoleReference } from "../spillCandidate";
+import { scalarOf } from "../cellArray";
+import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
 
 // Excel reads a lookup's wildcard pattern character by character, XLOOKUP's too, even where every wildcard is escaped.
 const LOOKUP_PATTERN_READING: PatternReading = { fold: characterFold, foldsEveryPattern: true };
@@ -62,8 +64,9 @@ export function exactMatchIndex(lookupValue: LookupCell, cells: readonly LookupC
 }
 
 /** Each cell of a range as the lookups read it: a blank cell as null (it matches no 0 and no empty
- *  text), the rest as the raw reader gives them. A table a call answers has no blank cells. */
+ *  text), the rest as the raw reader gives them. A table a call answers has a blank element as its blank cell. */
 export function lookupCells(context: FunctionContext, range: string): readonly LookupCell[] {
+  if (answersTable(range) && context.getCalledTableKeepingBlanks) return lookupRowsOf(context.getCalledTableKeepingBlanks(range)).flat();
   const stored = context.valueOnlyRange?.(range)?.values;
   if (stored) return stored;
   const raw = rawRangeReader(context)(range);
@@ -78,8 +81,12 @@ const isBlankLookupValue = (context: FunctionContext, arg: string): boolean => a
 /** MATCH's, VLOOKUP's, HLOOKUP's and LOOKUP's lookup value: a blank one is the number 0. */
 export const classicLookupValue = (context: FunctionContext, arg: string): CellValue => (isBlankLookupValue(context, arg) ? 0 : context.evaluateFormula(arg));
 
+/** An argument's one value, a blank element (blankElement.ts) as the blank cell it stands for (null). */
+const lookupValueOf = (context: FunctionContext, arg: string): LookupCell =>
+  context.evaluateKeepingBlanks ? lookupCellOf(scalarOf(context.evaluateKeepingBlanks(arg))) : context.evaluateFormula(arg);
+
 /** XLOOKUP's and XMATCH's lookup value: a blank one stays blank (null), which finds a blank cell and not a 0. */
-const blankKeepingLookupValue = (context: FunctionContext, arg: string): LookupCell => (isBlankLookupValue(context, arg) ? null : context.evaluateFormula(arg));
+const blankKeepingLookupValue = (context: FunctionContext, arg: string): LookupCell => (isBlankLookupValue(context, arg) ? null : lookupValueOf(context, arg));
 
 /** The position an exact scan of `range` finds, from its index when the range holds stored values
  *  only; undefined to scan (another range, a wildcard text, a logical value, an error). */

@@ -6,6 +6,7 @@
 
 import type { CellValue } from "../types";
 import { NA_ERROR } from "../spreadsheet-errors";
+import { BLANK_ELEMENT } from "../blankElement";
 import { approximateMatchIndex, type LookupCell } from "./lookup-math";
 
 /** The cells LOOKUP searches and answers from, in order. */
@@ -27,10 +28,10 @@ export function arrayFormVectors(grid: LookupCell[][]): LookupVectors {
 
 /** The answer at the position the approximate search finds, passing over errors, blank cells and
  *  values of another kind (what makes `LOOKUP(2,1/(condition),results)` find the last match); a
- *  blank answer cell is 0; #N/A when nothing is found, or when the answers end before that position. */
+ *  blank answer cell is a blank element (blankElement.ts); #N/A when nothing is found, or when the answers end before that position. */
 export function lookupAnswer(target: CellValue, { searched, answers }: LookupVectors): CellValue {
   const index = approximateMatchIndex(searched, target, 1);
   const answer = index === -1 ? undefined : answers[index];
   if (answer === undefined) return NA_ERROR;
-  return answer ?? 0;
+  return answer ?? BLANK_ELEMENT;
 }
