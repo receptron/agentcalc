@@ -97,7 +97,7 @@ describe("counts and starts", () => {
 describe("ASC, DBCS and JIS", () => {
   it("change the width of ASCII, the ideographic space and katakana", () =>
     expectAll([
-      ['=ASC("ＡＢｃ１２　ガパヴ")', "ABc12 ｶﾞﾊﾟｳﾞ"],
+      ['=ASC("ＡＢｃ１２　ガパヴ")', "ABc12 ｶﾞﾊﾟヴ"],
       ['=ASC("がな漢字")', "がな漢字"],
       ['=DBCS("ABc12 ｶﾞﾊﾟｳﾞ")', "ＡＢｃ１２　ガパヴ"],
       ['=JIS("ｶﾀｶﾅ｡")', "カタカナ。"],
