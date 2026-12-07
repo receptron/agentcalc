@@ -24,6 +24,8 @@ export const ENGINE_NAMES: ReadonlySet<string> = new Set([
   DEFERRED_CALL,
   BLANK_ELEMENT_CALL.replace("()", ""),
 ]);
+/** Whether `name`, in any case, is one of the calls the engine writes in its own rewriting. */
+export const isEngineName = (name: string): boolean => ENGINE_NAMES.has(name.toUpperCase());
 
 /** Whether `name` is a cell reference: A1 notation on Excel's grid (past it, `XYZ1` is a name), or R1C1 notation. */
 export const isCellReferenceName = (name: string): boolean => (CELL_LIKE.test(name) && isOnExcelGrid(name)) || R1C1_REFERENCE.test(name);
@@ -33,5 +35,4 @@ export const isLogicalName = (name: string): boolean => LOGICAL.test(name);
 
 /** Whether `name` may be bound: letters, digits, `_` and `.`, starting with a letter or `_`, and not a cell
  *  reference, a logical value, or a call the engine writes. */
-export const isValidName = (name: string): boolean =>
-  isNameSpelling(name) && !isCellReferenceName(name) && !isLogicalName(name) && !ENGINE_NAMES.has(name.toUpperCase());
+export const isValidName = (name: string): boolean => isNameSpelling(name) && !isCellReferenceName(name) && !isLogicalName(name) && !isEngineName(name);
