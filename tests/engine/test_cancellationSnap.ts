@@ -1,7 +1,7 @@
 // Excel's cancellation snap in SUM-style sums (src/engine/cancellationSnap.ts), and the generated
 // check: over value lists mixing huge, tiny and cancelling values, SUM equals a left-to-right sum whose
 // final addition is snapped by an independently written rule, AVERAGE and AVERAGEA that sum over the
-// count, and the sums Excel never snaps (SUMPRODUCT, SUMIF) the plain sum. Rerun with SNAP_SEED=<seed>.
+// count (a subnormal quotient read as 0, as Excel's division holds none), and the sums Excel never snaps (SUMPRODUCT, SUMIF) the plain sum. Rerun with SNAP_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +13,13 @@ import { generatedValueList, independentlySnappedSum, plainSum } from "./cancell
 import { seededRandom } from "./seededRandom.ts";
 
 const ULP_OF_ONE = 2 ** -52;
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/** `sum` / `count`, 0 when the quotient is subnormal. */
+const flushedQuotient = (sum: number, count: number): number => {
+  const quotient = sum / count;
+  return Math.abs(quotient) < SMALLEST_NORMAL ? 0 : quotient;
+};
 
 describe("snappedAddition", () => {
   it("answers 0 under 8 ulps of the left operand and keeps exactly 8", () => {
@@ -87,15 +94,16 @@ describe(`generated value lists (SNAP_SEED=${baseSeed})`, () => {
     });
   });
 
-  it("AVERAGE and AVERAGEA divide that sum by the count", () => {
+  it("AVERAGE and AVERAGEA divide that sum by the count, flushing a subnormal quotient", () => {
     lists.forEach((values) => {
       const range = `A1:A${values.length}`;
       const sum = independentlySnappedSum(values);
       const allAlike = values.every((value) => value === values[0]);
       if (!Number.isFinite(sum) || allAlike) return;
       const label = JSON.stringify(values);
-      assert.equal(answerBeside(values, `=AVERAGE(${range})`), sum / values.length, `AVERAGE ${label}`);
-      assert.equal(answerBeside(values, `=AVERAGEA(${range})`), sum / values.length, `AVERAGEA ${label}`);
+      const mean = flushedQuotient(sum, values.length);
+      assert.equal(answerBeside(values, `=AVERAGE(${range})`), mean, `AVERAGE ${label}`);
+      assert.equal(answerBeside(values, `=AVERAGEA(${range})`), mean, `AVERAGEA ${label}`);
     });
   });
 

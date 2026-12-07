@@ -9,6 +9,7 @@ import { modulo } from "../excelModulo";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { roundDigits, truncatedDigits } from "../digitCount";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { zeroTestedSign } from "../subnormalFlush";
 
 /** A handler over every argument read as a number. */
 const overNumbers =
@@ -43,7 +44,7 @@ const truncHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(numbe
 
 const signHandler: FunctionHandler = (args, context) => {
   const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
-  return isSpreadsheetErrorValue(number) ? number : Math.sign(number);
+  return isSpreadsheetErrorValue(number) ? number : zeroTestedSign(number);
 };
 
 const piHandler: FunctionHandler = () => Math.PI;
