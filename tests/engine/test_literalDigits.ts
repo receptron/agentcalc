@@ -137,8 +137,8 @@ describe(`generated literals (seed ${SEED})`, () => {
   });
 
   it("answers as the formula with each literal cut to 15 digits does", () => {
-    const written = answers(cases.map(({ written }) => written));
-    const reference = answers(cases.map(({ reference }) => reference));
+    const written = answers(cases.map((one) => one.written));
+    const reference = answers(cases.map((one) => one.reference));
     cases.forEach(({ written: formula }, i) => assert.deepEqual(written[i], reference[i], formula));
   });
 

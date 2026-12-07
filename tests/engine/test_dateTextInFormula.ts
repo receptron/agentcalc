@@ -56,9 +56,10 @@ describe("a date written as text in a formula answers as Excel recorded", () => 
     ]));
 });
 
+const dayFirstAnswer = (formula: string): CellValue =>
+  cellAt(new SpreadsheetEngine({ preferDDMMYYYY: true }).calculate({ name: "S", data: [[{ v: formula }]] }).data, 0, 0);
+
 describe("a sheet that reads dates day first", () => {
-  const dayFirstAnswer = (formula: string): CellValue =>
-    cellAt(new SpreadsheetEngine({ preferDDMMYYYY: true }).calculate({ name: "S", data: [[{ v: formula }]] }).data, 0, 0);
   const SERIAL_2024_05_01 = 45413;
   const SERIAL_2024_03_01 = 45352;
 

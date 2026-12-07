@@ -96,12 +96,12 @@ describe("CHAR / CODE by JIS X 0208", () => {
   });
 });
 
-describe("jisTableFrom", () => {
-  const fixedDecoder =
-    (cells: Readonly<Record<string, string>>) =>
-    (bytes: Uint8Array): string | null =>
-      cells[`${bytes[0]},${bytes[1]}`] ?? null;
+const fixedDecoder =
+  (cells: Readonly<Record<string, string>>) =>
+  (bytes: Uint8Array): string | null =>
+    cells[`${bytes[0]},${bytes[1]}`] ?? null;
 
+describe("jisTableFrom", () => {
   it("is empty when the decoder gives no character", () => {
     const table = jisTableFrom(() => null);
     assert.equal(table.characterOfCode.size, 0);

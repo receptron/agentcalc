@@ -24,21 +24,21 @@ describe("readsTableFirst", () => {
   });
 });
 
-describe("inReadOrder", () => {
-  /** Two reads answering `table` and `scalars`, noting in `calls` which ran. */
-  const reads = (table: number[] | SpreadsheetError, scalars: number | SpreadsheetError) => {
-    const calls: string[] = [];
-    const readTable = (): number[] | SpreadsheetError => {
-      calls.push("table");
-      return table;
-    };
-    const readScalars = (): number | SpreadsheetError => {
-      calls.push("scalars");
-      return scalars;
-    };
-    return { calls, readTable, readScalars };
+/** Two reads answering `table` and `scalars`, noting in `calls` which ran. */
+const reads = (table: number[] | SpreadsheetError, scalars: number | SpreadsheetError) => {
+  const calls: string[] = [];
+  const readTable = (): number[] | SpreadsheetError => {
+    calls.push("table");
+    return table;
   };
+  const readScalars = (): number | SpreadsheetError => {
+    calls.push("scalars");
+    return scalars;
+  };
+  return { calls, readTable, readScalars };
+};
 
+describe("inReadOrder", () => {
   it("answers both reads when neither fails, in either order", () => {
     [true, false].forEach((tableFirst) => {
       const { calls, readTable, readScalars } = reads([1, 2], 3);
@@ -150,10 +150,10 @@ const COLUMNS = [NUMBERS, TIMELINE, FAILING_CELLS, NUMBERS_WITH_ERROR, TIMELINE_
 function withFailingScalar(random: () => number, name: string): { args: string[]; call: Call; scalarCode: string } {
   const call = CALLS[name] ?? { args: [], tables: [] };
   const args = [...call.args];
-  const tablePlaces = call.tables.map(([place]) => place);
+  const tablePlaces = new Set(call.tables.map(([place]) => place));
   const scalarPlace = pick(
     random,
-    args.map((_, place) => place).filter((place) => !tablePlaces.includes(place)),
+    args.map((_, place) => place).filter((place) => !tablePlaces.has(place)),
   );
   const [scalar, scalarCode] = pick(random, FAILING_SCALARS);
   args[scalarPlace] = scalar;

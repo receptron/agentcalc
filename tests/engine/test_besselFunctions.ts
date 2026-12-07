@@ -165,10 +165,11 @@ const randomOrder = (random: Random): number => 1 + Math.floor(random() * 40);
 const agree = (left: number, right: number, scales: readonly number[]): boolean =>
   Math.abs(left - right) <= IDENTITY_TOLERANCE * Math.max(...scales.map(Math.abs));
 
+const value = (kind: Kind, x: number, n: number): number => FUNCTIONS[kind](x, n) ?? Number.NaN;
+
 describe(`Bessel identities on generated x and n (seed ${baseSeed})`, () => {
   const random = seededRandom(baseSeed);
   const cases = Array.from({ length: GENERATED }, () => ({ x: randomX(random), n: randomOrder(random) }));
-  const value = (kind: Kind, x: number, n: number): number => FUNCTIONS[kind](x, n) ?? Number.NaN;
 
   it("J_{n−1} + J_{n+1} = (2n/x) J_n", () => {
     cases.forEach(({ x, n }) => {

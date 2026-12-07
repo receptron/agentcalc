@@ -185,9 +185,9 @@ describe(`dateDecision decides each formula as a fresh decision would, in any or
       const reversed = dateDecision(source);
       const forward = queries.map(([formula, sheet]) => shared(formula, sheet));
       const backward = [...queries]
-        .reverse()
+        .toReversed()
         .map(([formula, sheet]) => reversed(formula, sheet))
-        .reverse();
+        .toReversed();
       const fresh = queries.map(([formula, sheet]) => dateDecision(source)(formula, sheet));
       assert.deepEqual(forward, fresh, `seed ${decisionSeed}: ${JSON.stringify(sheets)}`);
       assert.deepEqual(backward, fresh, `seed ${decisionSeed}: ${JSON.stringify(sheets)}`);
@@ -195,18 +195,19 @@ describe(`dateDecision decides each formula as a fresh decision would, in any or
   });
 });
 
+const chain = (top: Partial<DateCell>): { source: DateSource; reads: () => number } => {
+  const counter = { reads: 0 };
+  const source: DateSource = (ref, sheet) => {
+    counter.reads += 1;
+    const row = Number(ref.replace(/^\D+/, ""));
+    if (row === 1) return { format: top.format ?? "", formula: top.formula ?? null, sheet };
+    return { format: "", formula: `=C${row - 1}+B${row}`, sheet };
+  };
+  return { source, reads: () => counter.reads };
+};
+
 describe("dateDecision reads each referenced cell once", () => {
   const CHAIN_LENGTH = 2000;
-  const chain = (top: Partial<DateCell>): { source: DateSource; reads: () => number } => {
-    const counter = { reads: 0 };
-    const source: DateSource = (ref, sheet) => {
-      counter.reads += 1;
-      const row = Number(ref.replace(/^\D+/, ""));
-      if (row === 1) return { format: top.format ?? "", formula: top.formula ?? null, sheet };
-      return { format: "", formula: `=C${row - 1}+B${row}`, sheet };
-    };
-    return { source, reads: () => counter.reads };
-  };
 
   it("so a running total down a column is decided in one pass, not a walk per row", () => {
     const { source, reads } = chain({ format: "MM/DD/YYYY" });

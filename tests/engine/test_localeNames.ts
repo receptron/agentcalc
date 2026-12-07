@@ -16,9 +16,9 @@ describe("locale-tag names against Excel's recorded answers", () => {
   });
 });
 
-describe("localeNamesOf: which tag names which language", () => {
-  const firstMonth = (section: string): string | undefined => localeNamesOf(section)?.monthsFull[0];
+const firstMonth = (section: string): string | undefined => localeNamesOf(section)?.monthsFull[0];
 
+describe("localeNamesOf: which tag names which language", () => {
   it("reads a hex LCID by its low 16 bits", () => {
     assert.equal(firstMonth("[$-407]mmmm"), "Januar");
     assert.equal(firstMonth("[$-0040C]mmmm"), "janvier");

@@ -111,7 +111,7 @@ describe(`generated (seed ${baseSeed})`, () => {
       const target = pick(pool);
       const order = pick<1 | -1>([1, -1]);
       const mixed = random() < 0.5;
-      const ofKind = Array.from({ length: Math.floor(random() * 8) }, () => pick(pool)).sort((left, right) => compareLookupValues(left, right) * order);
+      const ofKind = Array.from({ length: Math.floor(random() * 8) }, () => pick(pool)).toSorted((left, right) => compareLookupValues(left, right) * order);
       const others = ALL.filter((value) => typeof value !== typeof target);
       const values = ofKind.flatMap((value) => (mixed && random() < 0.4 ? [pick(others), value] : [value]));
       const positions = values.flatMap((value, index) => (typeof value === typeof target ? [index] : []));

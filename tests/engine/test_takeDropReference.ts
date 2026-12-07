@@ -111,13 +111,14 @@ interface Generated {
   kept: string | null;
 }
 
+const written = (count: number | undefined): string => (count === undefined ? "" : String(count));
+
 function generatedCall(random: Random): Generated {
   const top = 1 + Math.floor(random() * GRID_ROWS);
   const left = Math.floor(random() * GRID_COLUMNS);
   const area = { top, left, height: 1 + Math.floor(random() * (GRID_ROWS - top + 1)), width: 1 + Math.floor(random() * (GRID_COLUMNS - left)) };
   const kind = pick(random, ["take", "drop"] as const);
   const [rows, columns] = [pick(random, COUNTS) ?? undefined, pick(random, COUNTS) ?? undefined];
-  const written = (count: number | undefined): string => (count === undefined ? "" : String(count));
   const call = `${kind.toUpperCase()}(${areaText(area)},${rows === undefined && kind === "take" ? "1" : written(rows)},${written(columns)})`;
   const [rowFirst, rowEnd] = keptOfLine(kind, rows === undefined && kind === "take" ? 1 : rows, area.height);
   const [colFirst, colEnd] = keptOfLine(kind, columns, area.width);

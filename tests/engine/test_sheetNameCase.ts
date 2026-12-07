@@ -144,12 +144,13 @@ function workbook(seed: number, spell: (random: Random) => (name: string) => str
   });
 }
 
+const values = (sheets: SheetData[]) => calculated(sheets).map((each) => each.data);
+
 describe(`a reference reaches the same values whatever case its sheet name is written in (seed ${baseSeed})`, () => {
   it("for generated workbooks", () => {
     Array.from({ length: 150 }, (_, offset) => baseSeed + offset * 2).forEach((seed) => {
       const exact = workbook(seed, () => (name) => name);
       const variant = workbook(seed, (random) => (name) => recased(random, name));
-      const values = (sheets: SheetData[]) => calculated(sheets).map((each) => each.data);
       assert.deepEqual(values(variant), values(exact), `seed ${seed}: ${JSON.stringify(variant)}`);
     });
   });

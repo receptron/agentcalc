@@ -40,7 +40,9 @@ const expectedRows = (expect: Expected): Written[][] => (Array.isArray(expect) ?
 function answers(recorded: RecordedCase): CellValue[][] {
   const at = position(recorded.cell);
   const rows = expectedRows(recorded.expect);
-  const placed = [...Object.entries(recorded.setup), [recorded.cell, recorded.formula] as const].map(([address, value]) => ({ ...position(address), value }));
+  const placed = [...Object.entries(recorded.setup), [recorded.cell, recorded.formula] as const].map(([address, value]) =>
+    Object.assign(position(address), { value }),
+  );
   const height = Math.max(at.row + rows.length, ...placed.map(({ row }) => row + 1));
   const width = Math.max(at.col + (rows[0]?.length ?? 1), ...placed.map(({ col }) => col + 1));
   const data = Array.from({ length: height }, () => Array.from({ length: width }, (): { v: Written } => ({ v: "" })));

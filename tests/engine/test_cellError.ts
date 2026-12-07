@@ -30,6 +30,8 @@ describe("cellErrorCode", () => {
   });
 });
 
+const spilled = (ref: string): string | null => (ref === "B2" ? "={1;2}" : null);
+
 describe("isTypedCell", () => {
   const formulas: Record<string, string> = { A1: '="#N/A"' };
   const formulaAt = (ref: string): string | null => formulas[ref] ?? null;
@@ -40,7 +42,6 @@ describe("isTypedCell", () => {
   });
 
   it("asks the answering formula first, so a spilled-into cell is calculated", () => {
-    const spilled = (ref: string): string | null => (ref === "B2" ? "={1;2}" : null);
     assert.equal(isTypedCell("B2", { answeringFormula: spilled, cellFormula: formulaAt }), false);
     assert.equal(isTypedCell("A1", { answeringFormula: spilled, cellFormula: formulaAt }), true);
   });

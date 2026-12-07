@@ -46,10 +46,10 @@ const between = (random: Random, low: number, high: number): number => low + Mat
 
 /** A range on Sheet1 or Sheet2 with corners in A1:H10, sometimes written bottom-right first. */
 function range(random: Random, prefix = pick(random, SHEET_PREFIXES)): string {
-  const [top, bottom] = [between(random, 1, MAX_RANGE_ROW), between(random, 1, MAX_RANGE_ROW)].sort((a, b) => a - b);
-  const [left, right] = [between(random, 0, MAX_RANGE_COLUMN - 1), between(random, 0, MAX_RANGE_COLUMN - 1)].sort((a, b) => a - b);
+  const [top, bottom] = [between(random, 1, MAX_RANGE_ROW), between(random, 1, MAX_RANGE_ROW)].toSorted((a, b) => a - b);
+  const [left, right] = [between(random, 0, MAX_RANGE_COLUMN - 1), between(random, 0, MAX_RANGE_COLUMN - 1)].toSorted((a, b) => a - b);
   const corners = [`${columnLetter(left ?? 0)}${top}`, `${columnLetter(right ?? 0)}${bottom}`];
-  return `${prefix}${(random() < 0.1 ? corners.reverse() : corners).join(":")}`;
+  return `${prefix}${(random() < 0.1 ? corners.toReversed() : corners).join(":")}`;
 }
 
 /** A table whose first row is its sheet's label row, as a database or criteria range usually is. */
@@ -58,10 +58,11 @@ function labelledRange(random: Random): string {
   return `${prefix}A1:${columnLetter(between(random, 0, MAX_RANGE_COLUMN - 1))}${between(random, 2, MAX_RANGE_ROW)}`;
 }
 
+const corner = (cell: string): [number, number] => [Number(cell.slice(1)), cell.codePointAt(0) ?? A_CODE];
+
 /** A range of `text`'s shape (or turned, for an array paired by size alone) with another top-left corner. */
 function sameShapeRange(random: Random, text: string, turned = false): string {
   const [first = "A1", last = "A1"] = text.replace(/^Sheet2!/, "").split(":");
-  const corner = (cell: string): [number, number] => [Number(cell.slice(1)), cell.codePointAt(0) ?? A_CODE];
   const [[top, left], [bottom, right]] = [corner(first), corner(last)];
   const [height, width] = [Math.abs(bottom - top), Math.abs(right - left)];
   const [rows, columns] = turned ? [width, height] : [height, width];

@@ -20,6 +20,8 @@ const position = (address: string): { row: number; col: number } => {
   return { row: Number(digits) - 1, col: [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1 };
 };
 
+const read = (value: unknown): unknown => errorCodeOf(value) ?? value;
+
 /** The case's answers from its formula's cell on, an error read as its code. */
 function answers(generated: RowColumnCase): unknown[][] {
   const data = Array.from({ length: SHEET_ROWS }, () => Array.from({ length: SHEET_COLUMNS }, (): { v: string | number | boolean } => ({ v: "" })));
@@ -31,7 +33,6 @@ function answers(generated: RowColumnCase): unknown[][] {
   const formulaCell = data[FORMULA_CELL.row]?.[FORMULA_CELL.col];
   if (formulaCell) formulaCell.v = generated.formula;
   const calculated = calculateSheet({ name: "Sheet1", data }, undefined, { skipFormatting: true }).data;
-  const read = (value: unknown): unknown => errorCodeOf(value) ?? value;
   return generated.expected.map((row, r) => row.map((_, c) => read(calculated[FORMULA_CELL.row + r]?.[FORMULA_CELL.col + c])));
 }
 

@@ -156,7 +156,7 @@ describe(`generated chains through a table across two sheets (seed ${baseSeed})`
       const shown = `seed ${baseSeed}: ${describeChain(chain)}`;
       const oneSheet = chainAnswers(chain, calculated(workbookOf(chain, false)), false);
       const split = workbookOf(chain, true);
-      const reversed = [...calculated([...split].reverse())].reverse();
+      const reversed = [...calculated([...split].toReversed())].toReversed();
       assert.deepEqual(chainAnswers(chain, calculated(split), true), oneSheet, shown);
       assert.deepEqual(chainAnswers(chain, reversed, true), oneSheet, `${shown} reversed`);
       const loops = chain.height > chain.offset;

@@ -174,9 +174,10 @@ describe("where a target falls on the grid", () => {
   });
 });
 
+const at = (position: number, interpolated: boolean) => ({ position, steps: Math.trunc(position), interpolated });
+
 describe("the forecast and interval at a target", () => {
   const fit = fitOf([10, 12.5, 11, 14, 13.5, 16, 15, 18.5, 17, 20, 19.5, 22], 1);
-  const at = (position: number, interpolated: boolean) => ({ position, steps: Math.trunc(position), interpolated });
 
   it("joins two steps' forecasts on a line between them", () => {
     close(Number(forecastAtTarget(fit, 12, at(1.25, true))), forecastSteps(fit, 1) * 0.75 + forecastSteps(fit, 2) * 0.25, "between");

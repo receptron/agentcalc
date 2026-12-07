@@ -87,17 +87,18 @@ const BODIES = ["A1", "A1:A2", "A:A", "1:2", "$A$1", "A1:Jan!A2", "XFE1", "A0", 
 const baseSeed = Number(process.env.INDIRECT_PREFIX_SEED ?? Date.now() % 1_000_000);
 const TEXTS = 200;
 
+// A quoted span of sheets (`'Jan:Feb'!A1`) is a reference across sheets written, and INDIRECT follows none.
+const onBookSheet = (text: string): boolean => {
+  const prefix = text.slice(0, text.lastIndexOf("!") + 1);
+  const body = text.slice(prefix.length);
+  return prefix !== "" && isWrittenSheetPrefix(prefix) && !prefix.includes(":") && body.split(":").length <= 2;
+};
+
 describe(`INDIRECT over generated texts (seed ${baseSeed})`, () => {
   it("never answers #ERROR!, and answers as the reference written whenever the text is one on a sheet of the book", () => {
     const random = seededRandom(baseSeed);
     const texts = Array.from({ length: TEXTS }, () => `${pick(random, SHEET_PARTS)}${pick(random, BODIES)}`);
     const throughIndirect = answers(texts.map((text) => `=SUM(INDIRECT(${quotedForFormula(text)}))`));
-    // A quoted span of sheets (`'Jan:Feb'!A1`) is a reference across sheets written, and INDIRECT follows none.
-    const onBookSheet = (text: string): boolean => {
-      const prefix = text.slice(0, text.lastIndexOf("!") + 1);
-      const body = text.slice(prefix.length);
-      return prefix !== "" && isWrittenSheetPrefix(prefix) && !prefix.includes(":") && body.split(":").length <= 2;
-    };
     const written = answers(texts.map((text) => (onBookSheet(text) ? `=SUM(${text})` : "=0")));
     texts.forEach((text, index) => {
       const answer = throughIndirect[index];

@@ -91,19 +91,21 @@ function offsetSample(random: Random): { ys: number[]; xs: number[]; at: number 
   };
 }
 
+const bigintSum = (values: readonly bigint[]): bigint => values.reduce((total, value) => total + value, 0n);
+
 /** n·Σa·b − Σa·Σb over whole numbers: n² times the sum of products of their deviations, exactly. */
 const scaledCrossSum = (left: readonly bigint[], right: readonly bigint[]): bigint => {
   const count = BigInt(left.length);
-  const sum = (values: readonly bigint[]): bigint => values.reduce((total, value) => total + value, 0n);
-  return count * left.reduce((total, value, index) => total + value * (right[index] ?? 0n), 0n) - sum(left) * sum(right);
+  return count * left.reduce((total, value, index) => total + value * (right[index] ?? 0n), 0n) - bigintSum(left) * bigintSum(right);
 };
+
+const bigintMagnitude = (value: bigint): bigint => (value < 0n ? -value : value);
 
 /** n²·Σ|(a − ā)(b − b̄)|, the size a two-pass sum of products rounds against. */
 const scaledAbsoluteCrossSum = (left: readonly bigint[], right: readonly bigint[]): bigint => {
   const count = BigInt(left.length);
   const [leftSum, rightSum] = [left.reduce((t, v) => t + v, 0n), right.reduce((t, v) => t + v, 0n)];
-  const magnitude = (value: bigint): bigint => (value < 0n ? -value : value);
-  return left.reduce((total, value, index) => total + magnitude((count * value - leftSum) * (count * (right[index] ?? 0n) - rightSum)), 0n);
+  return left.reduce((total, value, index) => total + bigintMagnitude((count * value - leftSum) * (count * (right[index] ?? 0n) - rightSum)), 0n);
 };
 
 // Enough fraction bits that the quotient's own rounding is far below the tolerance.

@@ -98,8 +98,9 @@ describe("LEFT, RIGHT, MID and REPLACE by characters", () => {
   });
 });
 
+const matches = (pattern: string, text: string): boolean => wildcardMatcher(pattern, (value) => value)(text);
+
 describe("wildcard `?` matches one UTF-16 unit", () => {
-  const matches = (pattern: string, text: string): boolean => wildcardMatcher(pattern, (value) => value)(text);
   it("takes two `?` for a pair", () => {
     assert.equal(matches("??", "😀"), true);
     assert.equal(matches("a??b", "a😀b"), true);

@@ -64,7 +64,7 @@ describe(`blank elements over generated sheets (seed ${seed})`, () => {
       );
       const viaElements = answersOn(
         sheet,
-        pairs.flatMap(({ viaElements }) => viaElements.map((formula) => ({ formula, spill: 1 }))),
+        pairs.flatMap((pair) => pair.viaElements.map((formula) => ({ formula, spill: 1 }))),
       ).flat();
       const offsets = pairs.reduce<number[]>((starts, pair, at) => [...starts, (starts[at] ?? 0) + pair.viaElements.length], [0]);
       pairs.forEach(({ viaProducer: formula, viaElements: written }, at) => {

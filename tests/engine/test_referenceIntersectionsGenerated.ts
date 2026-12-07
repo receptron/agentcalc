@@ -83,7 +83,7 @@ function expectedSum([head, ...rest]: readonly Area[]): CellValue {
 }
 
 const grid = (weight: number): number[][] =>
-  Array.from({ length: GRID }, (_, row) => Array.from({ length: GRID }, (_, col) => valueAt(cellKey(row, col)) * weight));
+  Array.from({ length: GRID }, (_, row) => Array.from({ length: GRID }, (_cell, col) => valueAt(cellKey(row, col)) * weight));
 
 // Below the grid and right of it, so no whole row or column a formula reads holds a formula.
 const FORMULA_COLUMN = GRID + 1;

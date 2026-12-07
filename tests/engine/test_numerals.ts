@@ -85,12 +85,13 @@ const LETTERS = [..."IVXLCDM"];
 const LETTER_VALUES = [1, 5, 10, 50, 100, 500, 1000];
 const LONGEST_NUMERAL = 12;
 
+const signedValue = (place: number, index: number, places: number[]): number =>
+  (places.slice(index + 1).some((later) => later > place) ? -1 : 1) * (LETTER_VALUES[place] ?? 0);
+
 describe(`ARABIC over generated numerals (seed ${baseSeed})`, () => {
   it("adds each letter no larger letter follows, and subtracts each one a larger letter follows", () => {
     const random = seededRandom(baseSeed);
     const letterAt = (): number => Math.floor(random() * LETTERS.length);
-    const signedValue = (place: number, index: number, places: number[]): number =>
-      (places.slice(index + 1).some((later) => later > place) ? -1 : 1) * (LETTER_VALUES[place] ?? 0);
     Array.from({ length: 2000 }).forEach(() => {
       const places = Array.from({ length: 1 + Math.floor(random() * LONGEST_NUMERAL) }, letterAt);
       const numeral = places.map((place) => LETTERS[place]).join("");

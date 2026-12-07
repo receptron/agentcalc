@@ -32,7 +32,9 @@ const position = (address: string): { row: number; col: number } => {
 
 /** What the recorded formula answers at its cell beside its setup cells. */
 function answer(recorded: RecordedCase): CellValue {
-  const placed = [...Object.entries(recorded.setup), [recorded.cell, recorded.formula] as const].map(([address, value]) => ({ ...position(address), value }));
+  const placed = [...Object.entries(recorded.setup), [recorded.cell, recorded.formula] as const].map(([address, value]) =>
+    Object.assign(position(address), { value }),
+  );
   const height = Math.max(...placed.map(({ row }) => row + 1));
   const width = Math.max(...placed.map(({ col }) => col + 1));
   const data = Array.from({ length: height }, () => Array.from({ length: width }, (): { v: Written } => ({ v: "" })));
