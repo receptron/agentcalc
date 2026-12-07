@@ -5,11 +5,8 @@
 // Rerun with BLANK_ELEMENT_PASS_ON_SEED=<seed>.
 
 import { describe, it } from "node:test";
-import assert from "node:assert/strict";
-import { answeredPairs, answersOn, generatedSheet, producers, readingPairs, type GeneratedSheet, type PassingOn } from "./blankElementTextCases.ts";
+import { assertPairsAgree, generatedSheet, itAnswersOnFixedSheet, producers, readingPairs, type PassingOn } from "./blankElementTextCases.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
-
-const FIXED: GeneratedSheet = { cells: [1, "", 3, "", "a"], keys: [1, 2, 3, 4, 5] };
 
 describe("a blank element passed on by a choosing function or LET", () => {
   const cases: [string, unknown[]][] = [
@@ -31,11 +28,7 @@ describe("a blank element passed on by a choosing function or LET", () => {
     ["=IFERROR(SORT(A1:A3),1)", [1, 3, 0]],
     ["=LET(v,INDEX(A1:A3,{2}),v)", [0]],
   ];
-  const answers = answersOn(
-    FIXED,
-    cases.map(([formula, expected]) => ({ formula, spill: expected.length })),
-  );
-  cases.forEach(([formula, expected], at) => it(formula, () => assert.deepEqual(answers[at], expected)));
+  itAnswersOnFixedSheet(cases);
 });
 
 // Choosers answering the argument they choose, which an aggregate reads as if written in their place.
@@ -64,13 +57,10 @@ describe(`blank elements passed on over generated sheets (seed ${seed})`, () => 
   Array.from({ length: SHEETS }, () => generatedSheet(random)).forEach((sheet, index) => {
     it(`sheet ${index}: each reader answers for a chooser of a producer as for the chooser of each element`, () => {
       const [chooser, catcher] = [pick(random, CHOOSERS), pick(random, CATCHERS)];
-      const pairs = producers(sheet, random).flatMap((producer) => [
-        ...readingPairs(producer, chooser),
-        ...readingPairs(producer, catcher).filter(({ viaProducer }) => !READS_LOGICAL_AS_GIVEN.test(viaProducer)),
-      ]);
-      answeredPairs(sheet, pairs).forEach(({ formula, written, viaProducer, viaElements }) => {
-        assert.deepEqual(viaProducer, viaElements, `${formula} vs ${written.join(" ")} beside ${JSON.stringify(sheet)}`);
-      });
+      const pairs = producers(sheet, random).flatMap((producer) =>
+        readingPairs(producer, chooser).concat(readingPairs(producer, catcher).filter(({ viaProducer }) => !READS_LOGICAL_AS_GIVEN.test(viaProducer))),
+      );
+      assertPairsAgree(sheet, pairs);
     });
   });
 });

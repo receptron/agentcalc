@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankElementRead, BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
-import { answeredPairs, answersOn, generatedSheet, producers, readingPairs, type GeneratedSheet } from "./blankElementTextCases.ts";
+import { assertPairsAgree, generatedSheet, itAnswersOnFixedSheet, producers, readingPairs } from "./blankElementTextCases.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 describe("blankElementRead", () => {
@@ -21,8 +21,6 @@ describe("blankElementRead", () => {
     });
   });
 });
-
-const FIXED: GeneratedSheet = { cells: [1, "", 3, "", "a"], keys: [1, 2, 3, 4, 5] };
 
 describe("blank elements read where text is read", () => {
   const cases: [string, unknown[]][] = [
@@ -43,11 +41,7 @@ describe("blank elements read where text is read", () => {
     ["=ARABIC(INDEX(SORT(A1:A3),3))", [0]],
     ["=SORT(A1:A3)", [1, 3, 0]],
   ];
-  const answers = answersOn(
-    FIXED,
-    cases.map(([formula, expected]) => ({ formula, spill: expected.length })),
-  );
-  cases.forEach(([formula, expected], at) => it(formula, () => assert.deepEqual(answers[at], expected)));
+  itAnswersOnFixedSheet(cases);
 });
 
 const SHEETS = 30;
@@ -58,9 +52,7 @@ describe(`blank elements over generated sheets (seed ${seed})`, () => {
   Array.from({ length: SHEETS }, () => generatedSheet(random)).forEach((sheet, index) => {
     it(`sheet ${index}: each reader answers for a producer as for the references its elements stand for`, () => {
       const pairs = producers(sheet, random).flatMap((producer) => readingPairs(producer));
-      answeredPairs(sheet, pairs).forEach(({ formula, written, viaProducer, viaElements }) => {
-        assert.deepEqual(viaProducer, viaElements, `${formula} vs ${written.join(" ")} beside ${JSON.stringify(sheet)}`);
-      });
+      assertPairsAgree(sheet, pairs);
     });
   });
 });
