@@ -6,7 +6,8 @@
  */
 
 import { isGeneralName, plainCode, splitFormatSections } from "./formatSections";
-import { parseDatePattern, type DateToken } from "./textDateFormat";
+import { parseDatePattern } from "./textDateFormat";
+import type { DateToken } from "./dateToken";
 import { isColourName } from "./formatColour";
 
 const GENERAL_CODE = "G";

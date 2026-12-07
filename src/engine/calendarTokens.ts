@@ -4,7 +4,7 @@
  * calendar, the Tangun and Buddhist years, and the gannen tag's `元`. Pure: tokens in, tokens out.
  */
 
-import type { DateToken } from "./textDateFormat";
+import type { DateToken } from "./dateToken";
 import type { YearReading } from "./tagCalendar";
 
 type Rewrite = (token: DateToken) => DateToken;
