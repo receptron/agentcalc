@@ -10,7 +10,7 @@ import { functionRegistry, requiredArg, toString, type FunctionContext, type Fun
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { cellFormatCode, negativeInColour, positiveInBrackets } from "../cellFormatCode";
-import { quotedSheetName } from "./address-math";
+import { quotedSheetNameAfterBook } from "../sheetNameQuoting";
 import { referenced } from "./workbook-info";
 import { sheetNumber, sheetOfArea, topLeftCell } from "./workbook-info-math";
 
@@ -51,7 +51,7 @@ function readCell(arg: string | undefined, context: FunctionContext): ReadCell |
 }
 
 const absoluteAddress = (cell: ReadCell): string =>
-  `${cell.sheetIsCurrent ? "" : `${quotedSheetName(cell.sheet)}!`}$${indexToColumn(cell.col - 1)}$${cell.row}`;
+  `${cell.sheetIsCurrent ? "" : `${quotedSheetNameAfterBook(cell.sheet)}!`}$${indexToColumn(cell.col - 1)}$${cell.row}`;
 
 const isBlank = (cell: ReadCell, context: FunctionContext): boolean => context.isBlankReference?.(cell.ref) === true;
 
