@@ -124,6 +124,15 @@ describe("DROPDUPLICATES", () => {
   });
 });
 
+/** HEADER and BODY melted with id and name kept, the rest named month and sales. */
+const MELTED_BY_TWO_IDS = [
+  ["id", "name", "month", "sales"],
+  ["x", "p", "jan", 1],
+  ["y", "q", "jan", 2],
+  ["x", "p", "feb", 3],
+  ["y", "q", "feb", ""],
+];
+
 describe("MELT", () => {
   const HEADER = ["id", "name", "jan", "feb"];
   const BODY: CellArray = [
@@ -144,13 +153,7 @@ describe("MELT", () => {
   });
 
   it("answers pandas' melt with two id columns and its own names, and with no id column", () => {
-    assert.deepEqual(melted(HEADER, BODY, [0, 1], { variable: "month", value: "sales" }), [
-      ["id", "name", "month", "sales"],
-      ["x", "p", "jan", 1],
-      ["y", "q", "jan", 2],
-      ["x", "p", "feb", 3],
-      ["y", "q", "feb", ""],
-    ]);
+    assert.deepEqual(melted(HEADER, BODY, [0, 1], { variable: "month", value: "sales" }), MELTED_BY_TWO_IDS);
     assert.deepEqual(
       melted(
         ["jan", "feb"],
@@ -177,15 +180,8 @@ describe("MELT", () => {
 
   it("reads its id columns as a count or as headers in a sheet", () => {
     const sheet: CellValue[][] = [HEADER, ...BODY];
-    const twoIds = [
-      ["id", "name", "month", "sales"],
-      ["x", "p", "jan", 1],
-      ["y", "q", "jan", 2],
-      ["x", "p", "feb", 3],
-      ["y", "q", "feb", ""],
-    ];
-    assert.deepEqual(spilledBeside('=MELT(A1:D3,2,"month","sales")', sheet), twoIds);
-    assert.deepEqual(spilledBeside('=MELT(A1:D3,{"id","name"},"month","sales")', sheet), twoIds);
+    assert.deepEqual(spilledBeside('=MELT(A1:D3,2,"month","sales")', sheet), MELTED_BY_TWO_IDS);
+    assert.deepEqual(spilledBeside('=MELT(A1:D3,{"id","name"},"month","sales")', sheet), MELTED_BY_TWO_IDS);
     assert.deepEqual(spilledBeside('=MELT(A1:D3,"id")', sheet)[0], ["id", "variable", "value"]);
   });
 

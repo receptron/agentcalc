@@ -7,15 +7,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formatWithPattern } from "../../src/engine/textFormat.ts";
 import { formatNumber } from "../../src/engine/formatter.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { textOf } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const ACCOUNTING = '_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)';
-
-const textOf = (value: number | string, code: string): unknown => {
-  const written = typeof value === "number" ? String(value) : `"${value}"`;
-  return formulaValue(`=TEXT(${written},"${code.replaceAll('"', '""')}")`);
-};
 
 describe("the fill in TEXT", () => {
   it("writes nothing for the fill in Excel's accounting format, every section", () => {

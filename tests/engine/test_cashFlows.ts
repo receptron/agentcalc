@@ -6,12 +6,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr } from "../../src/engine/cashFlowMath.ts";
 import { computePmt } from "../../src/engine/financial-math.ts";
-import { dateToSerial } from "../../src/engine/date-utils.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { serialOf } from "./dateSerials.ts";
 
-const serialOf = (year: number, month: number, day: number): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
 const fixed = (value: unknown, digits: number): string => (typeof value === "number" ? value.toFixed(digits) : String(value));
 const loan = { rate: 0.09 / 12, nper: 360, pv: 125000, startPeriod: 13, endPeriod: 24, type: 0 };
 

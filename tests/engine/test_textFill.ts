@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isWideFillCharacter, withoutFills } from "../../src/engine/textFill.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { textOf } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -68,11 +68,6 @@ const NARROW = ["-", ".", " ", "x", "=", "0", "#", "é", "α", "ｱ", "￥"];
 const WIDE = ["あ", "漢", "Ａ", "　", "円", "ア", "한", "０"];
 const MARKS = ["*", "＊"];
 const VALUES = [0, 1.5, -2.25, 1234.5, 43832.75, "ab"];
-
-const textOf = (value: number | string, code: string): unknown => {
-  const written = typeof value === "number" ? String(value) : `"${value}"`;
-  return formulaValue(`=TEXT(${written},"${code.replaceAll('"', '""')}")`);
-};
 
 interface GeneratedCase {
   code: string;

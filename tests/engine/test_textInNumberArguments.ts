@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { NUMBER_CALLS } from "./numberCalls.ts";
 
 // A1 is text, A2 blank, A3 a formula answering "", B1 TRUE.
 const ROWS = [
@@ -49,31 +50,15 @@ describe("a logical value, a blank cell and an empty argument", () => {
 });
 
 const baseSeed = Number(process.env.TEXTNUMBER_SEED ?? Date.now() % 1_000_000);
-const CALLS: [string, number][] = [
-  ["ROUND", 2],
-  ["ROUNDUP", 2],
-  ["ROUNDDOWN", 2],
-  ["FLOOR", 2],
-  ["CEILING", 2],
-  ["POWER", 2],
-  ["SQRT", 1],
-  ["MOD", 2],
-  ["INT", 1],
-  ["TRUNC", 2],
-  ["EXP", 1],
-  ["LN", 1],
-  ["LOG", 2],
-  ["LOG10", 1],
-];
 const NUMBERS = ["2.5", "4", "1", '"3"'];
 const WORDS = ['"a"', '""', '"x1"', '"--"'];
 
 describe(`generated calls (seed ${baseSeed})`, () => {
   it("are #VALUE! with text in any position, and a logical answers as its number", () => {
     const random = seededRandom(baseSeed);
-    const pick = <T>(xs: T[]): T => xs[Math.floor(random() * xs.length)] ?? xs[0]!;
+    const pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)] ?? xs[0]!;
     Array.from({ length: 300 }).forEach(() => {
-      const [name, count] = pick(CALLS);
+      const [name, count] = pick(NUMBER_CALLS);
       const args = Array.from({ length: count }, () => pick(NUMBERS));
       const at = Math.floor(random() * count);
       const withText = args.map((arg, index) => (index === at ? pick(WORDS) : arg));

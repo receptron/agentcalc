@@ -4,31 +4,20 @@
 // as the same reader over the references the elements stand for, which the engine reads as Excel reads a
 // blank cell: "" where text is read, 0 where a number is.
 
-import { calculateSheet } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, type Random } from "./seededRandom.ts";
-
-type Written = string | number | boolean;
+import { calculatedBelowData, shuffled, type Written } from "./spacedFormulaSheet.ts";
 
 const WRITTEN: readonly Written[] = ["", "", "", '=""', 0, 1, 2.5, -3, "a", " b ", true, false, "=NA()"];
 export const ROWS = 5;
 const KEY_COLUMN = 3;
-const FORMULA_COLUMN = 9;
-const FORMULA_SPACING = 7;
 const BLANK_CELL = "H1";
-const EMPTY: Written = "";
 
 /** Column A of mixed cells, column D the keys 1..5 in some order; H1 and everything else blank. */
 export interface GeneratedSheet {
   cells: Written[];
   keys: number[];
 }
-
-const shuffled = (random: Random, items: readonly number[]): number[] =>
-  items.reduce<number[]>((order, item) => {
-    const at = Math.floor(random() * (order.length + 1));
-    return [...order.slice(0, at), item, ...order.slice(at)];
-  }, []);
 
 const ROW_NUMBERS = Array.from({ length: ROWS }, (_, index) => index + 1);
 
@@ -114,17 +103,14 @@ export function readingPairs(producer: Producer): ReadingPair[] {
 
 /** Each formula's answer: `spill` cells down from where it is written, far enough apart for any spill. */
 export function answersOn(sheet: GeneratedSheet, formulas: readonly { formula: string; spill: number }[]): CellValue[][] {
-  const height = ROWS + formulas.length * FORMULA_SPACING;
-  const data = Array.from({ length: height }, () => Array.from({ length: FORMULA_COLUMN + 1 }, () => ({ v: EMPTY })));
-  const write = (row: number, col: number, written: Written): void => {
-    const cell = data[row]?.[col];
-    if (cell) cell.v = written;
+  const fill = (write: (row: number, col: number, written: Written) => void): void => {
+    sheet.cells.forEach((written, row) => write(row, 0, written));
+    sheet.keys.forEach((key, row) => write(row, KEY_COLUMN, key));
   };
-  sheet.cells.forEach((written, row) => write(row, 0, written));
-  sheet.keys.forEach((key, row) => write(row, KEY_COLUMN, key));
-  formulas.forEach(({ formula }, index) => write(ROWS + index * FORMULA_SPACING, FORMULA_COLUMN, formula));
-  const calculated = calculateSheet({ name: "S", data }, undefined, { skipFormatting: true }).data;
-  return formulas.map(({ spill }, index) =>
-    Array.from({ length: spill }, (_, down) => calculated[ROWS + index * FORMULA_SPACING + down]?.[FORMULA_COLUMN] ?? ""),
+  const answerAt = calculatedBelowData(
+    ROWS,
+    fill,
+    formulas.map(({ formula }) => formula),
   );
+  return formulas.map(({ spill }, index) => Array.from({ length: spill }, (_, down) => answerAt(index, down)));
 }

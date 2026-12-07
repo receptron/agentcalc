@@ -5,12 +5,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { addMonths, addWorkdays, countWorkdays, daysBetween, endOfMonth, LAST_SERIAL, weekdayOf } from "../../src/engine/date-calendar.ts";
-import { dateToSerial } from "../../src/engine/date-utils.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
-
-const serial = (year: number, month: number, day: number): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
+import { serialOf as serial } from "./dateSerials.ts";
 
 describe("weekdayOf", () => {
   const thursday = serial(2008, 2, 14);

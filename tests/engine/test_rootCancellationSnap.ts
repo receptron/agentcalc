@@ -7,12 +7,11 @@ import assert from "node:assert/strict";
 import { cancellationSnapped, snappedAddition } from "../../src/engine/cancellationSnap.ts";
 import { rootAdditionLeft } from "../../src/engine/rootAddition.ts";
 import { snappedAtRoot } from "../../src/engine/rootSnap.ts";
-import { calculateSheet, functionRegistry, SpreadsheetEngine, type FunctionDefinition } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-import { cellAt } from "./cellAccess.ts";
+import { calculateSheet, functionRegistry, type FunctionDefinition } from "../../src/engine/index.ts";
 import { generatedCancellingFormula } from "./cancellingFormulas.ts";
 import { generatedValueList } from "./cancellingLists.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
+import { answerBeside } from "./formulaAnswers.ts";
 
 const RESIDUE = 0.5 - 0.4 - 0.1;
 const LEFT = 0.5 - 0.4;
@@ -128,12 +127,6 @@ describe("a cell formula snapped at its root", () => {
     assert.deepEqual(result.data, [[0]]);
   });
 });
-
-/** What `formula` answers in B1 beside `column` in column A. */
-function answerBeside(column: readonly number[], formula: string): CellValue {
-  const data = column.map((value, row) => [{ v: value }, { v: row === 0 ? formula : "" }]);
-  return cellAt(new SpreadsheetEngine().calculate({ name: "S", data }).data, 0, 1);
-}
 
 describe(`generated formulas (SNAP_SEED=${baseSeed})`, () => {
   it("snap the root's last + or - by the independent rule, and nothing below it", () => {

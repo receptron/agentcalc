@@ -9,13 +9,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { blankRecordsMeeting, denseDatabase, everyRecord, sparseCriteria, sparseDatabase } from "../../src/engine/functions/databaseTables.ts";
 import { matchingRecords, type RecordTest } from "../../src/engine/functions/database-math.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-
-const grid = (columns: number, rows: number, kept: [number, CellValue][]): SparseGrid => ({
-  size: columns * rows,
-  columns,
-  places: kept.map(([place]) => place),
-  values: kept.map(([, value]) => value),
-});
+import { grid } from "./sparseGridCases.ts";
 
 describe("rowsOfSparse", () => {
   it("puts each kept cell at its row and column, a gap between kept cells blank", () => {

@@ -4,15 +4,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CalculatedSheet, CellValue, SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-
-type Written = string | number;
-
-const sheetOf = (name: string, rows: readonly (readonly Written[])[]): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
-
-const calculated = (sheets: readonly SheetData[]): CalculatedSheet[] => new SpreadsheetEngine().calculateWorkbook([...sheets]);
+import { calculated, sheetOf, type Written } from "./writtenSheets.ts";
 
 describe("a formula calculated early that read past a table not spilled yet", () => {
   it("answers from that table once it spills, on one sheet", () => {
