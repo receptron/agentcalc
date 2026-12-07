@@ -9,23 +9,26 @@ import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAns
 import { pick, seededRandom } from "./seededRandom.ts";
 
 describe("what a character counts", () => {
-  it("kana, kanji, Hangul, full-width forms and Shift_JIS symbols are two bytes", () => {
-    ["熊", "あ", "ア", "가", "Ａ", "　", "〜", "○", "①", "※", "Д", "𠮷"].forEach((character) => assert.equal(characterBytes(character), 2, character));
+  it("kana, kanji, Hangul, full-width forms, Shift_JIS symbols and Latin-1 letters are two bytes", () => {
+    ["熊", "あ", "ア", "가", "Ａ", "　", "〜", "○", "①", "※", "Д", "𠮷", "é", "ñ", "â"].forEach((character) =>
+      assert.equal(characterBytes(character), 2, character),
+    );
   });
 
-  it("ASCII, Latin letters and half-width katakana are one byte; an emoji counts as LEN counts it", () => {
-    ["a", "~", "\\", "é", "ñ", "ｱ", "ﾞ"].forEach((character) => assert.equal(characterBytes(character), 1, character));
+  it("ASCII, Latin Extended-B letters and half-width katakana are one byte; an emoji counts as LEN counts it", () => {
+    ["a", "~", "\\", "ƀ", "Ɓ", "ｱ", "ﾞ"].forEach((character) => assert.equal(characterBytes(character), 1, character));
     assert.equal(characterBytes("😀"), "😀".length);
   });
 });
 
 describe("Google's and Microsoft's examples", () => {
-  it("answer as documented", () =>
+  // The documents count ñ as one byte, as Win ja-JP does; Mac ja-JP, the reference, counts it as two.
+  it("answer as documented, with ñ two bytes", () =>
     expectAll([
       ['=LENB("熊本")', 4],
-      ['=LENB("Aeñ")', 3],
+      ['=LENB("Aeñ")', 4],
       ['=LEN("熊本")', 2],
-      ['=MIDB("Aeñds",2,2)', "eñ"],
+      ['=MIDB("Aeñds",2,3)', "eñ"],
       ['=LEFTB("Aeñds",2)', "Ae"],
       ['=RIGHTB("Aeñds",2)', "ds"],
       ['=LEFTB("東京都",4)', "東京"],
@@ -97,7 +100,7 @@ describe("counts and starts", () => {
 describe("ASC, DBCS and JIS", () => {
   it("change the width of ASCII, the ideographic space and katakana", () =>
     expectAll([
-      ['=ASC("ＡＢｃ１２　ガパヴ")', "ABc12 ｶﾞﾊﾟｳﾞ"],
+      ['=ASC("ＡＢｃ１２　ガパヴ")', "ABc12 ｶﾞﾊﾟヴ"],
       ['=ASC("がな漢字")', "がな漢字"],
       ['=DBCS("ABc12 ｶﾞﾊﾟｳﾞ")', "ＡＢｃ１２　ガパヴ"],
       ['=JIS("ｶﾀｶﾅ｡")', "カタカナ。"],
@@ -120,7 +123,7 @@ describe("PHONETIC", () => {
 });
 
 const baseSeed = Number(process.env.BYTE_TEXT_SEED ?? Date.now() % 1_000_000);
-const SINGLE = ["a", "B", "7", " ", "é", "ｱ", "~", "😀"];
+const SINGLE = ["a", "B", "7", " ", "ƀ", "ｱ", "~", "😀"];
 const MIXED = [...SINGLE, "熊", "本", "あ", "Ａ", "○"];
 const textOf = (random: () => number, characters: readonly string[]): string =>
   Array.from({ length: Math.floor(random() * 8) }, () => pick(random, characters)).join("");

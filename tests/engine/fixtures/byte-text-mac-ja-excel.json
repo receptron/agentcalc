@@ -1,0 +1,482 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365 ja-JP). Every recorded B-function case over non-ASCII text without setup cells.",
+  "cases": [
+    {
+      "id": "replaceb_first_arg_array_lifted",
+      "file": "edge_args_batch2.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(REPLACEB({\"あいう\",\"あいう\"}, 3, 2, \"X\"),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "あXう"
+    },
+    {
+      "id": "findb_first_arg_array_lifted",
+      "file": "edge_args_batch3.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(FINDB({\"う\",\"う\"}, \"あいう\"),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "findb_first_arg_bool",
+      "file": "edge_args_batch3.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FINDB(TRUE, \"あいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "findb_first_arg_blank_cell",
+      "file": "edge_args_batch3.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FINDB(B2, \"あいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "searchb_first_arg_array_lifted",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(SEARCHB({\"?\",\"?\"},\"漢ABC\"),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "searchb_first_arg_bool",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(TRUE,\"漢ABC\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "searchb_first_arg_blank_cell",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(B2,\"漢ABC\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "lenb_first_arg_array_lifted",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(LENB({\"漢\",\"漢\"}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_kanji_not_in_gb2312",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"漢\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_hangul",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"한글\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "searchb_question_kanji",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(\"?\",\"漢ABC\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "searchb_kana",
+      "file": "search_fold.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(\"ア\",\"xあいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "searchb_width",
+      "file": "search_fold.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(\"ａ\",\"xABC\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_hiragana",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"あいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6
+    },
+    {
+      "id": "lenb_mixed",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"abcあ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "lenb_halfwidth_kana",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"ｱｲｳ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "lenb_supplementary_plane",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"😀\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_kanji_pair",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"漢字\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "lenb_mixed_ascii_kanji",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"漢ABC字\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 7
+    },
+    {
+      "id": "lenb_fullwidth_kana_dakuten_composed",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"ガ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_halfwidth_kana_with_dakuten",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"ｶﾞ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_circled_digit",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"①\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_latin_extended",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"â\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_fullwidth_space",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"　\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "lenb_combining_dakuten",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"か\" & UNICHAR(12441))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "leftb_hiragana_exact",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LEFTB(\"あいう\", 4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "あい"
+    },
+    {
+      "id": "leftb_hiragana_splits",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LEFTB(\"あいう\", 3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "あ "
+    },
+    {
+      "id": "leftb_split_kanji_one_byte",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LEFTB(\"漢字\", 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": " "
+    },
+    {
+      "id": "leftb_kanji_exact_boundary",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LEFTB(\"漢字\", 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "漢"
+    },
+    {
+      "id": "leftb_mixed_overshoots_into_kanji",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LEFTB(\"ABC漢\", 4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ABC "
+    },
+    {
+      "id": "leftb_split_composed_dakuten",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LEFTB(\"が\", 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": " "
+    },
+    {
+      "id": "rightb_hiragana_exact",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=RIGHTB(\"あいう\", 4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "いう"
+    },
+    {
+      "id": "rightb_hiragana_splits",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=RIGHTB(\"あいう\", 3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": " う"
+    },
+    {
+      "id": "rightb_split_kanji_one_byte",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=RIGHTB(\"漢字\", 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": " "
+    },
+    {
+      "id": "rightb_mixed_three_bytes",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=RIGHTB(\"ABC漢\", 3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "C漢"
+    },
+    {
+      "id": "midb_hiragana_clean",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=MIDB(\"あいうえお\", 3, 4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "いう"
+    },
+    {
+      "id": "midb_hiragana_start_mid_char",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=MIDB(\"あいうえお\", 2, 4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": " い "
+    },
+    {
+      "id": "midb_kanji_clean_start",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=MIDB(\"ABC漢XY\", 4, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "漢"
+    },
+    {
+      "id": "midb_kanji_split_length",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=MIDB(\"ABC漢XY\", 4, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": " "
+    },
+    {
+      "id": "midb_start_inside_kanji",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=MIDB(\"ABC漢XY\", 5, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": " "
+    },
+    {
+      "id": "midb_over_length",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=MIDB(\"漢字\", 1, 100)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "漢字"
+    },
+    {
+      "id": "replaceb_hiragana_middle",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=REPLACEB(\"あいう\", 3, 2, \"X\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "あXう"
+    },
+    {
+      "id": "replaceb_head_pad",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=REPLACEB(\"あい\", 2, 2, \"X\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": " X "
+    },
+    {
+      "id": "replaceb_tail_pad",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=REPLACEB(\"あいう\", 1, 3, \"X\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "X う"
+    },
+    {
+      "id": "findb_hiragana",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FINDB(\"う\", \"あいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "searchb_hiragana_wildcard",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(\"い*\", \"あいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "findb_repeated_kanji_first",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FINDB(\"字\", \"漢字漢字\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "findb_repeated_kanji_with_start",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FINDB(\"字\", \"漢字漢字\", 4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 7
+    },
+    {
+      "id": "findb_ascii_in_kanji_not_found",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=FINDB(\"a\", \"漢字\", 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "searchb_question_wildcard_in_kanji",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(\"?\", \"漢ABC\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "searchb_star_wildcard_default",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(\"*\", \"あいう\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "searchb_kanji_exact_byte_position",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=SEARCHB(\"漢\", \"ABC漢\", 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "supp_lenb_mixed",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=LENB(\"a😀b𐐨c𠀀d\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 10
+    }
+  ]
+}

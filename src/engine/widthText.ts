@@ -33,15 +33,28 @@ const shifted = (character: string, offset: number): string => String.fromCodePo
 
 const isAscii = (codePoint: number): boolean => codePoint >= ASCII_FIRST && codePoint <= ASCII_LAST;
 
-/** One character in half width: a voiced katakana becomes its base and a half-width mark (`ガ` → `ｶﾞ`). */
+// cp932 writes the half-width yen sign as byte 0x5C, which Unicode reads as the backslash.
+const FULL_WIDTH_YEN = "￥";
+const BACKSLASH = "\\";
+/** The katakana rows whose voiced forms ASC halves; `ヴ`, `ヷ` and `ヺ` stay full-width. */
+const VOICED_BASES = new Set(Array.from("カキクケコサシスセソタチツテトハヒフヘホ"));
+
+/** A voiced katakana as its half-width base and mark (`ガ` → `ｶﾞ`), or null where ASC keeps it. */
+function halfVoiced(base: string, mark: string): string | null {
+  const half = HALF_OF.get(base);
+  if (half === undefined) return null;
+  if (mark === "") return half;
+  return VOICED_BASES.has(base) ? half + (HALF_MARK.get(mark) ?? "") : null;
+}
+
+/** One character in half width, as ASC writes it. */
 function halfWidth(character: string): string {
   if (character === IDEOGRAPHIC_SPACE) return " ";
+  if (character === FULL_WIDTH_YEN) return BACKSLASH;
   const codePoint = (character.codePointAt(0) ?? 0) - FULL_WIDTH_OFFSET;
   if (isAscii(codePoint)) return String.fromCodePoint(codePoint);
   const [base = character, mark = ""] = Array.from(character.normalize("NFD"));
-  const half = HALF_OF.get(base);
-  if (half === undefined) return character;
-  return mark === "" ? half : half + (HALF_MARK.get(mark) ?? "");
+  return halfVoiced(base, mark) ?? character;
 }
 
 export const toHalfWidth = (text: string): string => Array.from(text, halfWidth).join("");
