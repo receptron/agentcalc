@@ -50,6 +50,30 @@ describe("an error cell under a text pattern", () => {
   cases.forEach(([formula, expected], at) => it(formula, () => assert.equal(answers[at], expected)));
 });
 
+const DATABASE: Written[] = ["k", "=NA()", "#N/A text", "=1/0", "x"];
+const VALUES: Written[] = ["v", 10, 20, 30, 40];
+
+/** DSUM over A1:B5 with the criteria `criterion` under the label k in C1:C2. */
+const databaseSum = (criterion: Written): CellValue | string => {
+  const [answer] = answersBeside([DATABASE, VALUES, ["k", criterion]], ['=DSUM(A1:B5,"v",C1:C2)']);
+  return answer ?? "";
+};
+
+describe("a database criteria over error cells", () => {
+  it("reads a criteria naming an error as COUNTIF does: the cells holding it, or every other cell", () => {
+    assert.equal(databaseSum('="#N/A"'), 10);
+    assert.equal(databaseSum('="=#N/A"'), 10);
+    assert.equal(databaseSum("<>#N/A"), 90);
+    assert.equal(databaseSum('="#div/0!"'), 30);
+  });
+
+  it("begins no error cell with plain text, while an inequality lets one through", () => {
+    assert.equal(databaseSum("#"), 20);
+    assert.equal(databaseSum("<>x"), 60);
+    assert.equal(databaseSum("*"), 60);
+  });
+});
+
 const ERRORS: SpreadsheetErrorCode[] = ["#N/A", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#NULL!"];
 const ERROR_FORMULAS = ["=NA()", "=1/0", "=SQRT(-1)", '="a"+1'];
 const PATTERNS = ["*", "?*", "#*", "#N*", "*A", "*!", "<>*", "<>#*", "~*", "=*", "!=*", "x*", "<>x*"];
