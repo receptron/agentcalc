@@ -6,7 +6,7 @@
  */
 
 import { BLANK_ELEMENT_CALL } from "./blankElement";
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { blankedLiterals } from "./percentOperator";
 import type { CellValue } from "./types";
 
