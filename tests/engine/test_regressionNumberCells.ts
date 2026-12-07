@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { formulaValue } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -33,22 +34,33 @@ const FORMULAS: { formula: string; reads: Place[] }[] = [
 const NOT_NUMBERS = ['="2"', '="4"', '="x"', '=""', "", true, false];
 const GENERATED_CASES = 60;
 
+type Written = string | number | boolean;
+
+/** The three columns, `cell` written at `place`'s `row`. */
+function columnsWith(place: Place, row: number, cell: Written): Written[][] {
+  return [KNOWN_Y, KNOWN_X, NEW_X].map((column, c) => column.map((value, r) => (c === COLUMNS[place] && r === row ? cell : value)));
+}
+
 /** The formula in E1 over the three columns, `cell` written at `place`'s `row`: its first answer. */
-function firstAnswer(formula: string, place: Place, row: number, cell: string | number | boolean): CellValue {
-  const columns = [KNOWN_Y, KNOWN_X, NEW_X];
-  const target = columns[COLUMNS[place]];
-  const written = (target ?? []).map((value, index): string | number | boolean => (index === row ? cell : value));
-  const data = Array.from({ length: KNOWN_Y.length }, (_, r) =>
-    [0, 1, 2].map((c) => ({ v: c === COLUMNS[place] ? (written[r] ?? "") : (columns[c]?.[r] ?? "") })),
-  );
+function firstAnswer(formula: string, place: Place, row: number, cell: Written): CellValue {
+  const columns = columnsWith(place, row, cell);
+  const data = Array.from({ length: KNOWN_Y.length }, (_, r) => columns.map((column) => ({ v: column[r] ?? "" })));
   data[0]?.push({ v: "" }, { v: formula });
   return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[4] ?? "";
+}
+
+/** The formula with each reference replaced by the numbers it holds, written as an array constant. */
+function withConstants(formula: string, columns: Written[][]): string {
+  return formula.replace(/([ABC])1(?::[ABC](\d))?/g, (_, letter: string, last?: string) => {
+    const values = (columns["ABC".indexOf(letter)] ?? []).slice(0, Number(last ?? 1));
+    return `{${values.join(";")}}`;
+  });
 }
 
 const seed = Number(process.env.REGRESSION_CELL_SEED ?? Date.now() % 1_000_000);
 
 describe(`one cell that is not a number makes the fit #VALUE! (seed ${seed})`, () => {
-  it("for generated places and cells, and the same place typed as a number fits", () => {
+  it("for generated places and cells, and the same place typed as a number fits as its constants do", () => {
     const random = seededRandom(seed);
     Array.from({ length: GENERATED_CASES }).forEach(() => {
       const { formula, reads } = pick(random, FORMULAS);
@@ -58,7 +70,9 @@ describe(`one cell that is not a number makes the fit #VALUE! (seed ${seed})`, (
       const label = `seed ${seed}: ${formula} with ${JSON.stringify(cell)} in ${place} row ${row + 1}`;
       const readsCell = !(formula.endsWith(",C1)") && place === "newX" && row > 0);
       if (readsCell) assert.equal(String(firstAnswer(formula, place, row, cell)), "#VALUE!", label);
-      assert.equal(typeof firstAnswer(formula, place, row, 3), "number", `${label}, typed as 3`);
+      const typed = firstAnswer(formula, place, row, 3);
+      assert.equal(typeof typed, "number", `${label}, typed as 3`);
+      assert.equal(typed, formulaValue(withConstants(formula, columnsWith(place, row, 3))), `${label}, typed as 3 vs constants`);
     });
   });
 });
