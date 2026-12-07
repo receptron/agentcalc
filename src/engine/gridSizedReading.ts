@@ -4,7 +4,8 @@
  * being listed (COUNTBLANK), or one place in it (INDEX at a written position, OFFSET moved by a
  * written step and given no new size). None of these builds the cells past the sheet's data, so the
  * reference can span the whole grid there, as Excel's does. A call whose position or step is
- * calculated could pick a whole line, which would be built cell by cell: it reads the sheet's data. Pure.
+ * calculated could pick a whole line, which would be built cell by cell: it reads the sheet's data. TRIMRANGE's
+ * range is read as the call is, so an edge the call keeps stays at the grid's end (`ROWS(TRIMRANGE(A:A,1))`). Pure.
  */
 
 /** Which way the reference spans the grid, and whether it is one column or row. */
@@ -16,6 +17,7 @@ export interface WholeAxis {
 const SIZE_CALL_BEFORE = /(?<![\w.$])(?:ROWS|COLUMNS|COUNTBLANK)\s*\(\s*$/i;
 const INDEX_CALL_BEFORE = /(?<![\w.$])INDEX\s*\(\s*$/i;
 const OFFSET_CALL_BEFORE = /(?<![\w.$])OFFSET\s*\(\s*$/i;
+const TRIMRANGE_CALL_BEFORE = /(?<![\w.$])TRIMRANGE\s*\(\s*$/i;
 const CLOSES_CALL = /^\s*\)/;
 const WRITTEN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
 const OPENING_RUN = /(?:\(\s*)+$/;
@@ -73,12 +75,23 @@ export function withoutGrouping(before: string, after: string): [string, string]
   return [before.slice(0, run.index + CALL_BRACKETS), after.replace(closing, "")];
 }
 
+/** The text on either side of the TRIMRANGE call whose range the reference is, or null when it is no
+ *  TRIMRANGE's range. The call answers a reference along the same lines, keeping the edges it does not trim. */
+function aroundTrimRange(before: string, after: string): [string, string] | null {
+  const call = TRIMRANGE_CALL_BEFORE.exec(before);
+  if (call === null) return null;
+  const { close } = argumentCuts(after);
+  return close < 0 ? null : [before.slice(0, call.index), after.slice(close + 1)];
+}
+
 /** Whether the reference between `before` and `after`, the formula's text on either side of it, is
- *  answered from the grid's size alone. */
+ *  answered from the grid's size alone; as TRIMRANGE's range, when the call is. */
 export function readsGridSize(writtenBefore: string, writtenAfter: string, axis: WholeAxis): boolean {
   const ungrouped = withoutGrouping(writtenBefore, writtenAfter);
   if (ungrouped === null) return false;
   const [before, after] = ungrouped;
+  const aroundCall = aroundTrimRange(before, after);
+  if (aroundCall !== null) return readsGridSize(...aroundCall, axis);
   if (SIZE_CALL_BEFORE.test(before)) return CLOSES_CALL.test(after);
   const isIndex = INDEX_CALL_BEFORE.test(before);
   if (!isIndex && !OFFSET_CALL_BEFORE.test(before)) return false;

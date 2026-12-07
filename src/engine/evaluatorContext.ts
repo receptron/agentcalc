@@ -7,6 +7,7 @@ import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { TableShape } from "./arrayExpression";
 import type { ReadArea } from "./spillProbe";
 import type { SparklineChart } from "./functions/sparkline-math";
+import type { SheetExtent } from "./wholeReferences";
 
 /**
  * Evaluation context for formulas
@@ -57,6 +58,8 @@ export interface EvaluatorContext {
   /** `A:A` or `1:1` bounded to its sheet's data, as written ones are before a formula is evaluated:
    *  a reference INDIRECT names arrives after that. */
   boundWholeReferences?: ((reference: string) => string) | undefined;
+  /** How far the data of the sheet a reference names reaches, as far as the reference does; null for no such sheet. */
+  sheetExtentOf?: ((reference: string) => SheetExtent | null) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the
