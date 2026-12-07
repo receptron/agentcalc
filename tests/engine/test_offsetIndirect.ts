@@ -5,11 +5,11 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { indirectBounds, offsetBounds, referenceBounds, referenceText } from "../../src/engine/referenceArithmetic.ts";
+import { indirectBounds, offsetBounds, offsetSize, referenceBounds, referenceText } from "../../src/engine/referenceArithmetic.ts";
 import { resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
-import { seededRandom } from "./seededRandom.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
 
 const ROWS = [
   [1, 10, "a"],
@@ -33,6 +33,29 @@ describe("reference arithmetic", () => {
     assert.equal(offsetBounds(base, { rows: -1, cols: 0 }), null);
     assert.equal(offsetBounds(base, { rows: 0, cols: 0, height: 0 }), null);
     assert.equal(offsetBounds(base, { rows: 0, cols: 16384 }), null);
+  });
+
+  it("truncates a size toward zero, a nonzero size below one counting as one cell", () => {
+    const sizes: [number, number][] = [
+      [1.7, 1],
+      [2.99, 2],
+      [-2.5, -2],
+      [0.9, 1],
+      [1e-9, 1],
+      [-0.5, -1],
+      [-1e-9, -1],
+      [3, 3],
+      [-3, -3],
+    ];
+    sizes.forEach(([size, cells]) => assert.equal(offsetSize(size), cells, String(size)));
+    [0, -0].forEach((size) => assert.equal(offsetSize(size), 0, String(size)));
+  });
+
+  it("names one column for a width of 0.9 (#1016)", () => {
+    const base = referenceBounds("C3");
+    assert.ok(base);
+    assert.equal(referenceText(offsetBounds(base, { rows: 2, cols: 2, height: 3, width: 0.9 }) ?? base), "E5:E7");
+    assert.equal(referenceText(offsetBounds(base, { rows: 2, cols: 2, height: -0.5, width: 1 }) ?? base), "E5");
   });
 
   it("reads A1 and R1C1 text, relative parts from the current cell", () => {
@@ -156,6 +179,47 @@ describe("INDIRECT", () => {
 });
 
 const baseSeed = Number(process.env.OFFSET_SEED ?? Date.now() % 1_000_000);
+
+describe("OFFSET with a fractional size, as recorded on Mac en-US, Mac ja-JP and Win ja-JP", () => {
+  const COLUMN_E = [[1], [""], [""], [""], ["", "", "", "", 10], ["", "", "", "", 20], ["", "", "", "", 30]];
+  it("reads a width of 0.9 as one column and truncates a height of 1.7", () => {
+    assert.equal(valueBelow(COLUMN_E, "=SUM(OFFSET(C3,2,2,3,0.9))"), 60);
+    assert.equal(valueBelow([[1], [2]], "=OFFSET(A1,0,0,1.7,1)"), 1);
+    assert.equal(valueBelow([[1]], "=OFFSET(A1,2,2,1,0)"), "#REF!");
+  });
+});
+
+const FRACTIONAL_SIZES = [0.9, 0.2, -0.5, -0.99, 1.7, 2.3, -2.5, 1, 2, -2, 0];
+
+/** The cells a size spans from a start, written out independently: truncated toward zero, a nonzero
+ *  size below one counting as one cell, a negative size reaching back. */
+function expectedSpan(start: number, size: number): [number, number] | null {
+  const whole = Math.trunc(size);
+  if (size === 0) return null;
+  const cells = whole === 0 ? 1 : Math.abs(whole);
+  return size < 0 ? [start - cells + 1, start] : [start, start + cells - 1];
+}
+
+describe(`generated offsets with fractional sizes (seed ${baseSeed})`, () => {
+  it("sum the cells of the range the truncated size names", () => {
+    const random = seededRandom(baseSeed);
+    const grid = Array.from({ length: 8 }, () => Array.from({ length: 6 }, () => Math.floor(random() * 100)));
+    Array.from({ length: 150 }).forEach(() => {
+      const [rows, cols, height, width] = [
+        2 + Math.floor(random() * 3),
+        2 + Math.floor(random() * 2),
+        pick(random, FRACTIONAL_SIZES),
+        pick(random, FRACTIONAL_SIZES),
+      ];
+      const [rowSpan, colSpan] = [expectedSpan(1 + rows, height), expectedSpan(cols, width)];
+      const formula = `=SUM(OFFSET(A1,${rows},${cols},${height},${width}))`;
+      const named =
+        rowSpan && colSpan && referenceText({ sheetPrefix: "", startRow: rowSpan[0], endRow: rowSpan[1], startCol: colSpan[0], endCol: colSpan[1] });
+      const expected = named ? valueBelow(grid, `=SUM(${named})`) : "#REF!";
+      assert.equal(valueBelow(grid, formula), expected, `seed ${baseSeed}: ${formula}`);
+    });
+  });
+});
 
 describe(`generated offsets (seed ${baseSeed})`, () => {
   it("sum the cells of the range they name", () => {

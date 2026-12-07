@@ -55,12 +55,20 @@ export interface OffsetShape {
   width?: number | undefined;
 }
 
+/** An OFFSET height or width as a whole number of cells: truncated toward zero, except that a size that is
+ *  not 0 but truncates to 0 counts as one cell, its sign kept (Excel records a width of 0.9 as one column). */
+export function offsetSize(size: number): number {
+  const whole = Math.trunc(size);
+  if (whole !== 0) return whole;
+  return size === 0 ? 0 : Math.sign(size);
+}
+
 /** OFFSET: `base` moved `rows` down and `cols` right, `height` × `width` in size; null (#REF!) for a
  *  size of 0 or a reference that leaves the sheet. */
 export function offsetBounds(base: RangeBounds, shape: OffsetShape): RangeBounds | null {
-  const height = shape.height ?? base.endRow - base.startRow + 1;
-  const width = shape.width ?? base.endCol - base.startCol + 1;
-  if (Math.trunc(height) === 0 || Math.trunc(width) === 0) return null;
+  const height = offsetSize(shape.height ?? base.endRow - base.startRow + 1);
+  const width = offsetSize(shape.width ?? base.endCol - base.startCol + 1);
+  if (height === 0 || width === 0) return null;
   const [startRow, endRow] = span(base.startRow, shape.rows, height);
   const [startCol, endCol] = span(base.startCol, shape.cols, width);
   const moved = { sheetPrefix: base.sheetPrefix, startRow, endRow, startCol, endCol };
