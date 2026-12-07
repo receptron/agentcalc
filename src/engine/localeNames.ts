@@ -4,7 +4,7 @@
  * names and its AM/PM markers. Pure: a section in, a name table out (null for English).
  */
 
-import type { NameList } from "./date-utils";
+import { DAY_NAMES_FULL, DAY_NAMES_SHORT, MONTH_NAMES_FULL, MONTH_NAMES_SHORT, type NameList } from "./date-utils";
 
 export interface LocaleNames {
   monthsFull: NameList;
@@ -15,9 +15,17 @@ export interface LocaleNames {
   meridiem: readonly [string, string];
 }
 
+export const ENGLISH: LocaleNames = {
+  monthsFull: MONTH_NAMES_FULL,
+  monthsShort: MONTH_NAMES_SHORT,
+  daysFull: DAY_NAMES_FULL,
+  daysShort: DAY_NAMES_SHORT,
+  meridiem: ["AM", "PM"],
+};
+
 // Each table as Mac Excel 365 writes it (formulon's locale_tokens goldens, alike in en-US and ja-JP;
 // Windows Excel differs in a few abbreviations and follows its own locale data).
-const JAPANESE: LocaleNames = {
+export const JAPANESE: LocaleNames = {
   monthsFull: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
   monthsShort: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
   daysFull: ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"],
@@ -104,6 +112,9 @@ const CHINESE_TRADITIONAL: LocaleNames = {
   daysShort: ["週日", "週一", "週二", "週三", "週四", "週五", "週六"],
   meridiem: ["上午", "下午"],
 };
+
+/** The Taiwan calendar's names (`[$-40404]mmmm` is `三月`): Traditional Chinese with its months in kanji numerals. */
+export const TAIWAN_CALENDAR: LocaleNames = { ...CHINESE_TRADITIONAL, monthsFull: CHINESE_SIMPLIFIED.monthsFull };
 
 const ITALIAN: LocaleNames = {
   monthsFull: ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"],
@@ -192,7 +203,7 @@ function localeOfLanguageTag(tag: string): TagLocale {
 }
 
 /** The tag in a section outside its quoted text (`411`, `de`, "" for `[$-]`), or undefined for none. */
-const localeTagOf = (section: string): string | undefined => LOCALE_TAG.exec(section.replace(LITERAL_TEXT, ""))?.[1];
+export const localeTagOf = (section: string): string | undefined => LOCALE_TAG.exec(section.replace(LITERAL_TEXT, ""))?.[1];
 
 /** Whether a section holds a locale tag (`[$-411]`, `[$€-407]`, `[$-]`). */
 export const hasLocaleTag = (section: string): boolean => localeTagOf(section) !== undefined;
@@ -205,6 +216,14 @@ export function tagLocaleOf(firstSection: string): TagLocale | null {
   const byLanguage = localeOfLanguageTag(tag);
   if (namesOfLocale(byLanguage) !== null) return byLanguage;
   return HEX.test(tag) ? localeOfLcid(tag) : null;
+}
+
+/** The LCID the tag in `firstSection` is read as (`30411`), or null for no tag, a language tag, or a hex
+ *  one read as a covered language (`de`). */
+export function tagLcidOf(firstSection: string): number | null {
+  const tag = localeTagOf(firstSection);
+  if (tag === undefined || !HEX.test(tag) || namesOfLocale(localeOfLanguageTag(tag)) !== null) return null;
+  return Number.parseInt(tag, 16);
 }
 
 /** The names the locale tag in `firstSection` chooses, or null for none, English or an unknown locale. */
