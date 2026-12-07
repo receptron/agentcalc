@@ -5,16 +5,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { areaCellGrid } from "../../src/engine/areaCellGrid.ts";
-import { indexToColumn } from "../../src/engine/parser.ts";
-import type { SheetData } from "../../src/engine/index.ts";
 import { expectAll, valuesOn } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
+import { cellAddress, randomSheet, someArea } from "./randomAreas.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import "../../src/engine/functions/index.ts";
 
 const SHEETS = 40;
 const AREAS_PER_SHEET = 4;
-const GRID = 4;
 const CELL_CONTENTS: readonly (string | number)[] = ["=1+1", "=NA()", '="a"&"b"', 7, "text", "", "=sum(1,2)", "=A1"];
 
 describe("ISFORMULA and FORMULATEXT: answers Excel recorded", () => {
@@ -69,18 +67,7 @@ describe("over a range in a formula", () => {
   });
 });
 
-const randomSheet = (random: Random): SheetData => ({
-  name: "D",
-  data: Array.from({ length: GRID }, () => Array.from({ length: GRID }, () => ({ v: pick(random, CELL_CONTENTS) }))),
-});
-
-const someArea = (random: Random): { top: number; left: number; rows: number; cols: number } => {
-  const top = Math.floor(random() * GRID);
-  const left = Math.floor(random() * GRID);
-  return { top, left, rows: 1 + Math.floor(random() * (GRID - top)), cols: 1 + Math.floor(random() * (GRID - left)) };
-};
-
-const address = (row: number, col: number): string => `D!${indexToColumn(col)}${row + 1}`;
+const address = (row: number, col: number): string => `D!${cellAddress(row, col)}`;
 
 /** For each place of a random area: the lifted call's element, and the call over that cell alone. */
 function liftedAndAlone(random: Random, name: string): string[] {
@@ -96,7 +83,7 @@ describe("generated sheets and areas", () => {
   const seed = Number(process.env.FORMULA_INFO_SEED ?? Date.now());
   const random = seededRandom(seed);
   it(`each element is the cell's own answer (seed ${seed})`, () => {
-    Array.from({ length: SHEETS }, () => randomSheet(random)).forEach((sheet) => {
+    Array.from({ length: SHEETS }, () => randomSheet(random, CELL_CONTENTS)).forEach((sheet) => {
       const formulas = Array.from({ length: AREAS_PER_SHEET }, () => liftedAndAlone(random, pick(random, ["ISFORMULA", "FORMULATEXT"]))).flat();
       const answers = valuesOn([sheet], formulas);
       formulas.forEach((formula, i) => {

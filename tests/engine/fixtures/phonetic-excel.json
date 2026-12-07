@@ -1,0 +1,133 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-ja_JP,win-365-ja_JP}/golden. Every recorded case calling PHONETIC. Mac en-US answers #N/A for PHONETIC (the existing ja-JP choice for the reading functions), so its cases are left out.",
+  "cases": [
+    {
+      "id": "phonetic_error_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=NA()"
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_blank_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": ""
+    },
+    {
+      "id": "phonetic_range_first_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A1:A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "a",
+        "A2": "b"
+      },
+      "expect": "ab"
+    },
+    {
+      "id": "phonetic_number_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 42.0
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_control",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_p1_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_p1_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_p1_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": ""
+    },
+    {
+      "id": "lazy_phonetic_unannotated_cell",
+      "file": "lazy_forms.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "テスト"
+      },
+      "expect": "テスト"
+    },
+    {
+      "id": "phonetic_ref_bool",
+      "file": "value_fix_misc.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=PHONETIC(A4)",
+      "cell": "Z1",
+      "setup": {
+        "A4": true
+      },
+      "expect": ""
+    },
+    {
+      "id": "lazy_phonetic_unannotated_cell",
+      "file": "lazy_forms.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "テスト"
+      },
+      "expect": "テスト"
+    }
+  ]
+}
