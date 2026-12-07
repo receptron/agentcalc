@@ -1,0 +1,149 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-ja_JP/golden/locale_tokens (Mac Excel 365 ja-JP; mac-365-en_US records the same answers, win-365-ja_JP differs in some abbreviations and follows Windows locale data). A locale tag in a date code names months, weekdays and AM/PM in its language.",
+  "cases": [
+    {
+      "id": "lcid_names_411",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-411]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-411]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-411]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-411]ddd\"),TEXT(TIME({1,13},0,0),\"[$-411]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|日曜日|月曜日|火曜日|水曜日|木曜日|金曜日|土曜日|日|月|火|水|木|金|土|1 午前|1 午後"
+    },
+    {
+      "id": "lcid_names_409",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-409]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-409]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-409]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-409]ddd\"),TEXT(TIME({1,13},0,0),\"[$-409]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sun|Mon|Tue|Wed|Thu|Fri|Sat|1 AM|1 PM"
+    },
+    {
+      "id": "lcid_names_407",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-407]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-407]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-407]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-407]ddd\"),TEXT(TIME({1,13},0,0),\"[$-407]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez|Sonntag|Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|So|Mo|Di|Mi|Do|Fr|Sa|1 AM|1 PM"
+    },
+    {
+      "id": "lcid_names_40c",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-40C]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-40C]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-40C]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-40C]ddd\"),TEXT(TIME({1,13},0,0),\"[$-40C]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|janv.|févr.|mars|avr.|mai|juin|juil.|août|sept.|oct.|nov.|déc.|dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi|dim.|lun.|mar.|mer.|jeu.|ven.|sam.|1 AM|1 PM"
+    },
+    {
+      "id": "lcid_names_804",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-804]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-804]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-804]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-804]ddd\"),TEXT(TIME({1,13},0,0),\"[$-804]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月|1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|星期日|星期一|星期二|星期三|星期四|星期五|星期六|周日|周一|周二|周三|周四|周五|周六|1 上午|1 下午"
+    },
+    {
+      "id": "lcid_names_412",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-412]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-412]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-412]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-412]ddd\"),TEXT(TIME({1,13},0,0),\"[$-412]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월|1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월|일요일|월요일|화요일|수요일|목요일|금요일|토요일|일|월|화|수|목|금|토|1 오전|1 오후"
+    },
+    {
+      "id": "lcid_names_41e",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-41E]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-41E]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-41E]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-41E]ddd\"),TEXT(TIME({1,13},0,0),\"[$-41E]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม|ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.|วันอาทิตย์|วันจันทร์|วันอังคาร|วันพุธ|วันพฤหัสบดี|วันศุกร์|วันเสาร์|อาทิตย์|จันทร์|อังคาร|พุธ|พฤหัส|ศุกร์|เสาร์|1 AM|1 PM"
+    },
+    {
+      "id": "lcid_names_c0a",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-C0A]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-C0A]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-C0A]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-C0A]ddd\"),TEXT(TIME({1,13},0,0),\"[$-C0A]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.|domingo|lunes|martes|miércoles|jueves|viernes|sábado|do.|lu.|ma.|mi.|ju.|vi.|sá.|1 a. m.|1 p. m."
+    },
+    {
+      "id": "lcid_names_80a",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-80A]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-80A]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-80A]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-80A]ddd\"),TEXT(TIME({1,13},0,0),\"[$-80A]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.|domingo|lunes|martes|miércoles|jueves|viernes|sábado|dom.|lun.|mar.|mié.|jue.|vie.|sáb.|1 a. m.|1 p. m."
+    },
+    {
+      "id": "lcid_names_416",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-416]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-416]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-416]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-416]ddd\"),TEXT(TIME({1,13},0,0),\"[$-416]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan.|fev.|mar.|abr.|mai.|jun.|jul.|ago.|set.|out.|nov.|dez.|domingo|segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado|dom.|seg.|ter.|qua.|qui.|sex.|sáb.|1 AM|1 PM"
+    },
+    {
+      "id": "lcid_names_419",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-419]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-419]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-419]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-419]ddd\"),TEXT(TIME({1,13},0,0),\"[$-419]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь|янв.|февр.|март|апр.|май|июнь|июль|авг.|сент.|окт.|нояб.|дек.|воскресенье|понедельник|вторник|среда|четверг|пятница|суббота|Вс|Пн|Вт|Ср|Чт|Пт|Сб|1 AM|1 PM"
+    },
+    {
+      "id": "lcid_names_404",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-404]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-404]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-404]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-404]ddd\"),TEXT(TIME({1,13},0,0),\"[$-404]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|星期日|星期一|星期二|星期三|星期四|星期五|星期六|週日|週一|週二|週三|週四|週五|週六|1 上午|1 下午"
+    },
+    {
+      "id": "lcid_names_410",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-410]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-410]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-410]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-410]ddd\"),TEXT(TIME({1,13},0,0),\"[$-410]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|domenica|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|dom|lun|mar|mer|gio|ven|sab|1 AM|1 PM"
+    },
+    {
+      "id": "lcid_names_413",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,TEXT(DATE(2024,SEQUENCE(12),1),\"[$-413]mmmm\"),TEXT(DATE(2024,SEQUENCE(12),1),\"[$-413]mmm\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-413]dddd\"),TEXT(DATE(2024,3,SEQUENCE(7,1,3)),\"[$-413]ddd\"),TEXT(TIME({1,13},0,0),\"[$-413]h AM/PM\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december|jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec|zondag|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zo|ma|di|wo|do|vr|za|1 AM|1 PM"
+    },
+    {
+      "id": "lcid_regional_variants",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE(2024,3,5)+0.6,\"[$-\"&{\"807\",\"80C\",\"810\",\"813\",\"40A\",\"ja\",\"en\",\"zh-Hant\"}&\"]mmmm ddd h AM/PM\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "März Di 2 PM|mars mar. 2 PM|marzo mar 2 PM|maart di 2 PM|marzo ma. 2 p. m.|3月 火 2 午後|March Tue 2 PM|3月 週二 2 下午"
+    },
+    {
+      "id": "lcid_language_names",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE(2024,3,5)+0.6,\"[$-\"&{\"de\",\"fr\",\"ko\",\"th\",\"ru\",\"it\",\"nl\",\"ja-JP-x-foo\",\"pt-BR-x-y\"}&\"]mmm ddd h AM/PM\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "Mär Di 2 PM|mars mar. 2 PM|3월 화 2 오후|มี.ค. อังคาร 2 PM|март Вт 2 PM|mar mar 2 PM|mrt di 2 PM|3月 火 2 午後|mar. ter. 2 PM"
+    }
+  ]
+}
