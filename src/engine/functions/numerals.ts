@@ -2,7 +2,16 @@
  * ROMAN, ARABIC, BASE and DECIMAL.
  */
 
-import { functionRegistry, numberArgument, requiredArg, toString, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
+import {
+  functionRegistry,
+  numberArgument,
+  requiredArg,
+  toString,
+  valueReadAsText,
+  type FunctionContext,
+  type FunctionDefinition,
+  type FunctionHandler,
+} from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { propagatedError } from "../formulaError";
 import { arabicValue, baseText, decimalValue, romanText } from "./numeral-math";
@@ -21,8 +30,7 @@ function romanForm(arg: string | undefined, context: FunctionContext): number {
 
 /** An argument read as text: an error is the answer, anything else its text. */
 function textArgument(arg: string, context: FunctionContext): string {
-  if (context.isBlankReference?.(arg) === true) return "";
-  const value = context.evaluateFormula(arg);
+  const value = valueReadAsText(arg, context);
   if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
   return toString(value);
 }

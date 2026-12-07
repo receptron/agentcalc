@@ -2,6 +2,7 @@
 
 import { isOnExcelGrid } from "./excelGrid";
 import { isNameSpelling } from "./nameCharacters";
+import { BLANK_ELEMENT_CALL } from "./blankElement";
 
 const CELL_LIKE = /^[A-Za-z]{1,3}\d+$/;
 // R1C1 notation with a row or column number, or both letters: RC, R1, C1, R1C, RC1, R1C1. A lone R or C is
@@ -16,7 +17,13 @@ export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
 export const CALLED_VALUE = "LAMBDA.CALLED";
 /** The call the engine writes for a call of a LAMBDA that is handed a LAMBDA, inlined only when it is evaluated. */
 export const DEFERRED_CALL = "LAMBDA.APPLY";
-export const ENGINE_NAMES: ReadonlySet<string> = new Set([HELD_VALUE, OMITTED_ARGUMENT.replace("()", ""), CALLED_VALUE, DEFERRED_CALL]);
+export const ENGINE_NAMES: ReadonlySet<string> = new Set([
+  HELD_VALUE,
+  OMITTED_ARGUMENT.replace("()", ""),
+  CALLED_VALUE,
+  DEFERRED_CALL,
+  BLANK_ELEMENT_CALL.replace("()", ""),
+]);
 
 /** Whether `name` is a cell reference: A1 notation on Excel's grid (past it, `XYZ1` is a name), or R1C1 notation. */
 export const isCellReferenceName = (name: string): boolean => (CELL_LIKE.test(name) && isOnExcelGrid(name)) || R1C1_REFERENCE.test(name);
