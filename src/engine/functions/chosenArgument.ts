@@ -5,6 +5,7 @@
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
+import { blankElementRead, isBlankElement } from "../blankElement";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
@@ -45,11 +46,15 @@ export function placedArguments(args: string[], evaluate: (text: string) => Form
     read: (at) => {
       const remembered = rememberedAt(at);
       if ("thrown" in remembered) throw remembered.thrown;
-      return scalarOf(remembered.value);
+      return blankElementRead(scalarOf(remembered.value), "number");
     },
     answersTable: (at) => {
       const remembered = rememberedAt(at);
       return "value" in remembered && isCellArray(remembered.value);
+    },
+    isBlankElement: (at) => {
+      const remembered = rememberedAt(at);
+      return "value" in remembered && !isCellArray(remembered.value) && isBlankElement(remembered.value);
     },
   };
 }
@@ -132,7 +137,7 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   const picked = pickedArgument(arg, context);
   if (picked !== null) return { kind: "argument", text: picked };
   // A deciding call answering a one-cell array (`SEQUENCE(1)`) is an array, as a written `{1}` is.
-  const evaluateDeciding = context.evaluateTable ?? evaluate;
+  const evaluateDeciding = context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? evaluate;
   return chosenReading(arg, { placed: (args) => placedArguments(args, evaluateDeciding), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
 }
 

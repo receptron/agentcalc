@@ -10,7 +10,8 @@ import { placedArguments } from "../../src/engine/functions/chosenArgument.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../../src/engine/blankElement.ts";
 
 // A1:A3 hold 1, 0, 2; B1:B3 hold 10, the text "3", TRUE; C1:C3 are empty.
 const ROWS: (string | number)[][] = [
@@ -95,7 +96,7 @@ describe("a call an array decides", () => {
 });
 
 describe("chosenReading", () => {
-  const VALUES: Record<string, CellValue> = { TRUE: true, FALSE: false, "1": 1, "2": 2, "5": 5, "NA()": NA_ERROR };
+  const VALUES: Record<string, CellValue> = { TRUE: true, FALSE: false, "1": 1, "2": 2, "5": 5, "NA()": NA_ERROR, BLANK: BLANK_ELEMENT };
   const evaluated: string[] = [];
   const evaluate = (text: string): CellValue => {
     evaluated.push(text);
@@ -104,7 +105,11 @@ describe("chosenReading", () => {
   };
   const read = (text: string): ChosenReading | null =>
     chosenReading(text, {
-      placed: (args) => ({ read: (at) => evaluate(args[at] ?? ""), answersTable: () => false }),
+      placed: (args) => ({
+        read: (at) => blankElementRead(evaluate(args[at] ?? ""), "number"),
+        answersTable: () => false,
+        isBlankElement: (at) => isBlankElement(VALUES[args[at] ?? ""]),
+      }),
       decidingKind: (_, call) => (call.includes(":") && call.startsWith("IF(A") ? "array" : "values"),
       mayAnswerTable: () => false,
       takesArgumentCount: (name, count) => count >= 2 && (name !== "IF" || count <= 3),
@@ -137,6 +142,15 @@ describe("chosenReading", () => {
     assert.equal(read("IF(TRUE,1,2,3)"), null);
   });
 
+  it("names IFERROR's or IFNA's first argument when it is a blank element, which is no error", () => {
+    assert.deepEqual(read("IFERROR(BLANK,1)"), { kind: "argument", text: "BLANK" });
+    assert.deepEqual(read("IFNA( BLANK ,1)"), { kind: "argument", text: "BLANK" });
+    assert.deepEqual(read("IFERROR(NA(),BLANK)"), { kind: "argument", text: "BLANK" });
+    assert.deepEqual(read("IFERROR(1,BLANK)"), { kind: "value", value: 1 });
+    assert.deepEqual(read("IF(BLANK,1,2)"), { kind: "argument", text: "2" });
+    assert.deepEqual(read("CHOOSE(BLANK,1,2)"), { kind: "value", value: VALUE_ERROR });
+  });
+
   it("lets a failure thrown in IFNA's first argument through, as IFNA does", () => {
     assert.throws(() => read("IFNA(1/0,5)"), /Division by zero/);
   });
@@ -155,6 +169,13 @@ describe("placedArguments", () => {
     assert.deepEqual(draws, ["N()", "N()", "T"]);
   });
 
+  it("reads a blank element as 0 and says it is one; a table holding one is not", () => {
+    const answers: Record<string, FormulaValue> = { B: BLANK_ELEMENT, T: [[BLANK_ELEMENT]], Z: 0 };
+    const placed = placedArguments(["B", "T", "Z"], (text) => answers[text] ?? 1);
+    assert.deepEqual([placed.read(0), placed.isBlankElement(0)], [0, true]);
+    assert.deepEqual([placed.isBlankElement(1), placed.isBlankElement(2)], [false, false]);
+  });
+
   it("throws, on each read, what the one evaluation threw", () => {
     const counted: string[] = [];
     const placed = placedArguments(["1/0"], (text) => {
@@ -162,6 +183,7 @@ describe("placedArguments", () => {
       throw new Error("Division by zero");
     });
     assert.equal(placed.answersTable(0), false);
+    assert.equal(placed.isBlankElement(0), false);
     assert.throws(() => placed.read(0), /Division by zero/);
     assert.deepEqual(counted, ["1/0"]);
   });
