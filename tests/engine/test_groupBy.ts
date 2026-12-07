@@ -53,7 +53,7 @@ describe("GROUPBY", () => {
 
   it("totals as asked: none, a grand total (also by default, whatever the key columns), subtotals, at the top when negative", () => {
     assert.equal(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,0)").length, 3);
-    assert.equal(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,2)").length, 4, "one key column has no subtotals");
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,2)"), [["#VALUE!"]], "a depth past the one key column");
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,-1)")[0], ["合計", 43]);
     assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM)").at(-1), ["合計", "", 43]);
     assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM,0,2)"), [
@@ -86,7 +86,7 @@ describe("GROUPBY", () => {
     assert.deepEqual(answer('=GROUPBY({"x","b";"y","a";"x","a";"y","b"},{1;2;3;4},PERCENTOF,0,2)', [[""]]).at(-1), ["総計", "", 1]);
     assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM)', [[""]]).at(-1), ["合計", 6]);
     assert.deepEqual(answer('=GROUPBY({"b","y";"a","z";"a","y"},{1;2;3},SUM,0,1)', [[""]]).at(-1), ["合計", "", 6]);
-    assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM,0,2)', [[""]]).at(-1), ["合計", 6], "one key column has no subtotals");
+    assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM,0,2)', [[""]]), [["#VALUE!"]], "a depth past the one key column");
   });
 
   it("chooses the grand total label from the subtotal levels laid out", () => {

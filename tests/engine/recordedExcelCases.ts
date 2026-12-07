@@ -1,6 +1,7 @@
 // Excel's recorded answers kept as a fixture of `{ id, file, formula, cell, setup, expect }` cases: each
 // formula calculated at its cell beside its setup cells, and its answers checked against the recorded ones.
 
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -110,3 +111,11 @@ export function assertRecordedCase(recorded: RecordedCase): void {
     row.forEach((expected, j) => assertAnswer(actual[i]?.[j] ?? "", expected, `${i},${j}`, recorded.tolerance)),
   );
 }
+
+/** A suite checking every recorded case of `fixtures/<fileName>`, one test each. */
+export const describeRecordedCases = (title: string, fileName: string): void =>
+  describe(title, () => {
+    recordedCases(fileName).forEach((recorded) => {
+      it(`${recorded.file} ${recorded.id}: ${recorded.formula}`, () => assertRecordedCase(recorded));
+    });
+  });

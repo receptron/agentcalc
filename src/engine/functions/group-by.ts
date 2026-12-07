@@ -16,6 +16,7 @@ import { pivotTable, type PivotLabels, type PivotOptions } from "./pivotLayout";
 import { RELATIVE_TO, relativeToOf, type RelativeTo } from "./pivotRelativeTo";
 import { optionalNumberArg, tableArg } from "./table-args";
 import { generatedFieldNames } from "./groupByLabels";
+import { failedFunctionAnswer, rowsKept, totalDepthWithin } from "./groupArgumentLimits";
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
@@ -56,10 +57,12 @@ function relationshipArg(args: string[], context: FunctionContext, index: number
   return chosen === 0 ? "hierarchy" : chosen === 1 ? "table" : VALUE_ERROR;
 }
 
-/** A total_depth as read, or #VALUE! for subtotals (a depth past 1 either way) of a flat table: Excel lays
- *  out no subtotal without a hierarchy. */
-const depthFor = (depth: number, relationship: FieldRelationship): number | SpreadsheetError =>
-  relationship === "table" && Math.abs(Math.trunc(depth)) >= 2 ? VALUE_ERROR : Math.trunc(depth);
+/** A total_depth within the key columns (groupArgumentLimits.ts), or #VALUE! for subtotals (a depth past 1
+ *  either way) of a flat table: Excel lays out no subtotal without a hierarchy. */
+function depthFor(depth: number, keyWidth: number, relationship: FieldRelationship): number | SpreadsheetError {
+  const within = totalDepthWithin(depth, keyWidth);
+  return relationship === "table" && typeof within === "number" && Math.abs(within) >= 2 ? VALUE_ERROR : within;
+}
 
 /** PIVOTBY's relative_to: 0 when left out; a number naming none of 0–4 is #VALUE!. */
 function relativeToArg(args: string[], context: FunctionContext, index: number): RelativeTo | SpreadsheetError {
@@ -68,16 +71,15 @@ function relativeToArg(args: string[], context: FunctionContext, index: number):
   return relativeToOf(chosen) ?? VALUE_ERROR;
 }
 
-/** A PIVOTBY total depth: 0, ±1, or as deep as the axis has key columns; deeper is #VALUE!. */
+/** A PIVOTBY total depth: 0, ±1, or as deep as the axis has key columns, whole; else #VALUE!. */
 function depthArg(args: string[], context: FunctionContext, index: number, keyWidth: number): number | SpreadsheetError {
   const depth = optionalNumberArg(args, context, index, 1);
-  if (typeof depth !== "number") return depth;
-  const whole = Math.trunc(depth);
-  return Math.abs(whole) <= Math.max(keyWidth, 1) ? whole : VALUE_ERROR;
+  return typeof depth === "number" ? totalDepthWithin(depth, keyWidth) : depth;
 }
 
 /** Which data rows a filter_array keeps: TRUE, or a number other than 0, for each; all when it is left
- *  out. It runs alongside the fields, so where they have a header row it does too, and that row is dropped. */
+ *  out, #VALUE! when it keeps none. It runs alongside the fields, so where they have a header row it does
+ *  too, and that row is dropped. */
 function includedRows(args: string[], context: FunctionContext, index: number, height: number, hasHeaders: boolean): boolean[] | SpreadsheetError {
   if (isLeftOut(args, index)) return Array.from({ length: height }, () => true);
   const all = tableArg(args, context, index).flat();
@@ -86,7 +88,7 @@ function includedRows(args: string[], context: FunctionContext, index: number, h
   const error = cells.find(isSpreadsheetErrorValue);
   if (error) return error;
   return cells.every((cell) => typeof cell === "boolean" || typeof cell === "number")
-    ? cells.map((cell) => cell === true || (typeof cell === "number" && cell !== 0))
+    ? rowsKept(cells.map((cell) => cell === true || (typeof cell === "number" && cell !== 0)))
     : VALUE_ERROR;
 }
 
@@ -126,7 +128,7 @@ function groupByOptions(args: string[], context: FunctionContext, keys: Split, v
   if (typeof totalDepth !== "number" || isSpreadsheetErrorValue(sortPlan) || isSpreadsheetErrorValue(included) || isSpreadsheetErrorValue(relationship)) {
     return [totalDepth, sortPlan, included, relationship].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
   }
-  const depth = depthFor(totalDepth, relationship);
+  const depth = depthFor(totalDepth, keys.data[0]?.length ?? 0, relationship);
   return isSpreadsheetErrorValue(depth) ? depth : { totalDepth: depth, sortPlan, relationship, included };
 }
 
@@ -136,7 +138,7 @@ const groupByHandler: FunctionHandler = (args, context) => {
   const valuesTable = tableOfHeight(args, context, 1, keysTable.length);
   if (isSpreadsheetErrorValue(valuesTable)) return valuesTable;
   const aggregate = aggregateArg(args, context, 2);
-  if (isSpreadsheetErrorValue(aggregate)) return aggregate;
+  if (isSpreadsheetErrorValue(aggregate)) return failedFunctionAnswer(aggregate, valuesTable);
   const mode = headerMode(args, context, 3, valuesTable);
   if (isSpreadsheetErrorValue(mode)) return mode;
   const hasHeaders = mode === 1 || mode === 3;
@@ -208,7 +210,7 @@ const pivotByHandler: FunctionHandler = (args, context) => {
   const tables = pivotTables(args, context);
   if (isSpreadsheetErrorValue(tables)) return tables;
   const aggregate = aggregateArg(args, context, 3);
-  if (isSpreadsheetErrorValue(aggregate)) return aggregate;
+  if (isSpreadsheetErrorValue(aggregate)) return failedFunctionAnswer(aggregate, tables[2] ?? []);
   const mode = headerMode(args, context, 4, tables[2] ?? []);
   if (isSpreadsheetErrorValue(mode)) return mode;
   return pivotAnswer(args, context, tables, mode, aggregate);

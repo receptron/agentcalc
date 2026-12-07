@@ -1,0 +1,156 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365). Every recorded GROUPBY / PIVOTBY case with a total depth past the key columns or not whole, the values argument's error before a failing function argument, or a filter_array keeping no row, which the engine answered otherwise before. A setup error is written as a formula answering it.",
+  "cases": [
+    {
+      "id": "ep_groupby_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=GROUPBY(H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_groupby_1_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=GROUPBY(1,H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_pivotby_0_2",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PIVOTBY(H1,1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_pivotby_1_2",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PIVOTBY(1,H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_pivotby_2_3",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PIVOTBY(1,1,H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "total_depth_prefix_002",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\",\"p\",\"m\";\"x\",\"q\",\"n\";\"y\",\"p\",\"m\";\"y\",\"q\",\"n\";\"x\",\"p\",\"n\";\"y\",\"p\",\"n\"},{1;2;3;4;5;6},SUM,0,4)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "total_depth_prefix_003",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\",\"p\";\"x\",\"q\";\"y\",\"p\";\"y\",\"q\";\"x\",\"p\"},{1;2;3;4;5},SUM,0,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "total_depth_prefix_004",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\";\"x\";\"y\";\"y\";\"x\"},{1;2;3;4;5},SUM,0,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "total_depth_prefix_005",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\";\"x\";\"y\";\"y\";\"x\"},{1;2;3;4;5},SUM,0,3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "total_depth_prefix_016",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\",\"p\",\"m\";\"x\",\"q\",\"n\";\"y\",\"p\",\"m\";\"y\",\"q\",\"n\";\"x\",\"p\",\"n\";\"y\",\"p\",\"n\"},{1;2;3;4;5;6},SUM,0,2.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "total_depth_prefix_017",
+      "file": "groupby.golden.json",
+      "formula": "=GROUPBY({\"x\",\"p\",\"m\";\"x\",\"q\",\"n\";\"y\",\"p\",\"m\";\"y\",\"q\",\"n\";\"x\",\"p\",\"n\";\"y\",\"p\",\"n\"},{1;2;3;4;5;6},SUM,0,-2.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "groupby_lambda_filter_all_false",
+      "file": "value_fix_misc.golden.json",
+      "formula": "=GROUPBY(B1:B3,C1:C3,LAMBDA(x,SUM(x)),0,1,,I1:I3)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1,
+        "C1": 10,
+        "D1": "x",
+        "I1": "=1=2",
+        "J1": "=1=1",
+        "B2": 2,
+        "C2": 20,
+        "D2": "y",
+        "I2": "=1=2",
+        "J2": "=1=1",
+        "B3": 1,
+        "C3": 30,
+        "D3": "x",
+        "I3": "=1=2",
+        "J3": "=1=1"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "pivotby_lambda_filter_all_false",
+      "file": "value_fix_misc.golden.json",
+      "formula": "=PIVOTBY(B1:B3,D1:D3,C1:C3,LAMBDA(x,SUM(x)),0,1,,1,,I1:I3)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1,
+        "C1": 10,
+        "D1": "x",
+        "I1": "=1=2",
+        "J1": "=1=1",
+        "B2": 2,
+        "C2": 20,
+        "D2": "y",
+        "I2": "=1=2",
+        "J2": "=1=1",
+        "B3": 1,
+        "C3": 30,
+        "D3": "x",
+        "I3": "=1=2",
+        "J3": "=1=1"
+      },
+      "expect": "#VALUE!"
+    }
+  ]
+}
