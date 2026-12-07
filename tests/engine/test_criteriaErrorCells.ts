@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { parseCriteria } from "../../src/engine/criteriaMatching.ts";
+import { valueCriteria } from "../../src/engine/criteriaValue.ts";
 import { CRITERIA_OPERATOR } from "../../src/engine/criteriaBlank.ts";
 import { SpreadsheetEngine, errorCodeOf, type CellValue } from "../../src/engine/index.ts";
 import { spreadsheetError, type SpreadsheetErrorCode } from "../../src/engine/spreadsheet-errors.ts";
@@ -89,6 +90,12 @@ const isInequality = (criteria: string): boolean => criteria === "<>" || ["<>", 
 
 const generatedCriteria = (random: Random): string => (random() < ERROR_SHARE ? pick(random, PATTERNS) : criteriaText(random));
 
+/** A generated criteria the text matcher reads: one naming a logical or an error value is read apart (criteriaValue.ts). */
+const textCriteria = (random: Random): string => {
+  const criteria = generatedCriteria(random);
+  return valueCriteria(criteria) === null ? criteria : textCriteria(random);
+};
+
 describe(`parseCriteria over error cells (seed ${SEED})`, () => {
   it("matches an error exactly when the criteria is an inequality", () => {
     const random = seededRandom(SEED);
@@ -130,7 +137,7 @@ describe(`COUNTIF and wildcard MATCH over columns with error cells (seed ${SEED}
   it("count and find as over the column's other cells, errors added only for an inequality", () => {
     const random = seededRandom(SEED);
     Array.from({ length: SHEETS }, () => generatedColumn(random)).forEach((column) => {
-      errorFreeCheck(column, generatedCriteria(random), pick(random, ["*", "?*", "#*", "*a*", "x?", "#N*"]));
+      errorFreeCheck(column, textCriteria(random), pick(random, ["*", "?*", "#*", "*a*", "x?", "#N*"]));
     });
   });
 });
