@@ -1,0 +1,53 @@
+{
+  "source": "formulon tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP,win-365-ja_JP}/golden/locale_tokens.golden.json (Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: TEXT with a format code written by another locale's separators (a comma among the decimals, a space between grouped integer placeholders).",
+  "cases": [
+    {
+      "id": "text_group_dot_decimal_comma",
+      "file": "mac-365-en_US/locale_tokens.golden.json",
+      "formula": "=TEXT(-1234.5,\"#.##0,00\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "-1234.5000"
+    },
+    {
+      "id": "text_group_space_decimal_comma",
+      "file": "mac-365-en_US/locale_tokens.golden.json",
+      "formula": "=TEXT(-1234.5,\"# ##0,00\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "- 1,235"
+    },
+    {
+      "id": "text_group_dot_decimal_comma",
+      "file": "mac-365-ja_JP/locale_tokens.golden.json",
+      "formula": "=TEXT(-1234.5,\"#.##0,00\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "-1234.5000"
+    },
+    {
+      "id": "text_group_space_decimal_comma",
+      "file": "mac-365-ja_JP/locale_tokens.golden.json",
+      "formula": "=TEXT(-1234.5,\"# ##0,00\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "- 1,235"
+    },
+    {
+      "id": "text_group_dot_decimal_comma",
+      "file": "win-365-ja_JP/locale_tokens.golden.json",
+      "formula": "=TEXT(-1234.5,\"#.##0,00\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "-1234.5000"
+    },
+    {
+      "id": "text_group_space_decimal_comma",
+      "file": "win-365-ja_JP/locale_tokens.golden.json",
+      "formula": "=TEXT(-1234.5,\"# ##0,00\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "- 1,235"
+    }
+  ]
+}

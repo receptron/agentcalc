@@ -63,6 +63,34 @@ describe("commas", () => {
   it("writes a comma that follows no placeholder as text", () => {
     assert.equal(written(5, ",0"), ",5");
   });
+
+  it("drops a comma among the decimals, a comma after them still scaling", () => {
+    assert.equal(written(1234.5, "#.##0,00"), "1234.5000");
+    assert.equal(written(1234.5, "0.0,0"), "1234.50");
+    assert.equal(written(1234.5, "0.,0"), "1234.5");
+    assert.equal(written(1234567, "0.0,"), "1234.6");
+    assert.equal(written(1234567, "0.0,0,"), "1234.57");
+  });
+
+  it("groups across text between the integer placeholders, the text staying in place", () => {
+    assert.equal(written(1234.5, "# ##0,00"), " 1,235");
+    assert.equal(written(1234567, "#,##0-000"), "1,234-,567");
+    assert.equal(written(1234, "#,#x#0"), "1,2x34");
+    assert.equal(written(12, "0,0 00"), "0,0 12");
+    assert.equal(written(1234567.891, "??x,0"), "1,234,56x8");
+    assert.equal(written(7, "?,? ?0"), "    7");
+  });
+});
+
+describe("decimal zeros after the last digit that is not zero", () => {
+  it("write nothing under # and a space under ?, even before a 0", () => {
+    assert.equal(written(1.5, "0.0#0"), "1.50");
+    assert.equal(written(1.5, "0.0?0"), "1.5 0");
+    assert.equal(written(1.05, "0.#0"), "1.05");
+    assert.equal(written(1.5, "0.##0"), "1.50");
+    assert.equal(written(1, "0.#0"), "1.0");
+    assert.equal(written(1.234, "0.0#0"), "1.234");
+  });
 });
 
 describe("percent and exponent form", () => {
@@ -126,8 +154,7 @@ describe("readNumberLayout declines", () => {
     ["", "x", "# ?/?", "*-0", "0@", "[h]0", "0]"].forEach((code) => assert.equal(readNumberLayout(code), null, code));
   });
 
-  it("grouping across text, and an exponent with no integer placeholder", () => {
-    assert.equal(readNumberLayout("#,##0-000"), null);
+  it("an exponent with no integer placeholder", () => {
     assert.equal(readNumberLayout(".00E+00"), null);
   });
 
