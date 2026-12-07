@@ -4,17 +4,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
-
-/** Column B of the rows after `formula`, written in B1 beside `rows` in column A, spills: one value a row. */
-function spilledColumn(formula: string, rows: CellValue[][]): CellValue[] {
-  const data = rows.map((row, index) => [{ v: row[0] ?? "" }, { v: index === 0 ? formula : "" }]);
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return rows.map((_, index) => sheet?.data[index]?.[1] ?? "");
-}
+import { assertElementwiseOver } from "./elementwiseCalls.ts";
 
 const ROWS = [
   ["a-b", 1, "=1/0"],
@@ -71,9 +64,7 @@ describe(`each element is the call on that cell (seed ${baseSeed})`, () => {
     Array.from({ length: 150 }).forEach(() => {
       const rows = Array.from({ length: 1 + Math.floor(random() * 3) }, () => [pick(random, VALUES)]);
       const call = pick(random, CALLS);
-      const lifted = spilledColumn(`=${call.replaceAll("#", `A1:A${rows.length}`)}`, rows);
-      const single = rows.map((_, index) => valueBelow(rows, `=${call.replaceAll("#", `A${index + 1}`)}`));
-      assert.deepEqual(lifted, single, `seed ${baseSeed}: ${call} over ${JSON.stringify(rows)}`);
+      assertElementwiseOver(call, rows, baseSeed);
     });
   });
 });

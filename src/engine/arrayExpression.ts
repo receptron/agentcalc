@@ -100,7 +100,7 @@ export function argumentArrayOperands(call: string, names: CallNames, positions?
   const inPosition = (start: number): boolean => positions === undefined || positions.includes(commas.filter((comma) => comma < start).length);
   return arrayOperands(inner, names)
     .filter((operand) => inPosition(operand.start))
-    .map((operand) => ({ ...operand, start: operand.start + open + 1, end: operand.end + open + 1 }));
+    .map(({ kind, start, end, text }) => ({ kind, start: start + open + 1, end: end + open + 1, text }));
 }
 
 /** Where the commas that separate a call's arguments stand in `inner`, its argument text: outside

@@ -110,10 +110,11 @@ function evaluateElement(
   }
 }
 
-/** One element's answer. A table, from a function that spills (`REGEXEXTRACT(A1:A2,"[a-z]",1)`), is its
- *  first cell, as Excel answers TEXTSPLIT over a range with each text's first piece. */
+/** One element's answer, a blank element it passes on kept (`IFERROR(SORT(A1:A3),1)`), except in the cell's
+ *  own formula, which shows it as 0. A table, from a function that spills (`REGEXEXTRACT(A1:A2,"[a-z]",1)`), is
+ *  its first cell, as Excel answers TEXTSPLIT over a range with each text's first piece. */
 function elementValue(formula: string, context: EvaluatorContext): CellValue {
-  const evaluate = context.rootEvaluation ?? context.evaluateValue;
+  const evaluate = context.rootEvaluation ?? context.evaluateKeepingBlanks ?? context.evaluateValue;
   if (!evaluate) return context.evaluateFormula(formula);
   const value = normalizedValue(evaluate(formula));
   return isCellArray(value) ? (value[0]?.[0] ?? "") : value;

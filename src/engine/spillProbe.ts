@@ -14,7 +14,7 @@ export interface ReadArea {
 }
 
 /** A read that went ahead without a table not yet calculated: who read, and what. */
-export interface ReadWithoutTable {
+interface ReadWithoutTable {
   /** The reading cell's trace key, or null when reads are not recorded. */
   reader: string | null;
   area: ReadArea;
@@ -70,7 +70,7 @@ export function newProbeJournal(): ProbeJournal {
     undo: (mark) => {
       steps
         .splice(mark)
-        .reverse()
+        .toReversed()
         .forEach((step) => step());
       depth.probes -= 1;
       depth.undone += 1;

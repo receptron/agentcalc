@@ -160,34 +160,61 @@ const SPANISH_MEXICO_LCID = 0x080a;
 const CHINESE_TRADITIONAL_LCIDS: ReadonlySet<number> = new Set([0x0404, 0x0c04, 0x1404]);
 const CHINESE_TRADITIONAL_SUBTAGS: ReadonlySet<string> = new Set(["HANT", "TW", "HK", "MO"]);
 
-/** The names of `language` (a lowercase ISO code): Mexico's Spanish and Traditional Chinese when the region says so. */
-function namesOfLanguage(language: string, isMexico: boolean, isTraditional: boolean): LocaleNames | null {
+/** The locale a tag names: its language (a lowercase ISO code) and the regions that change its names. */
+export interface TagLocale {
+  language: string;
+  isMexico: boolean;
+  isTraditional: boolean;
+}
+
+/** The names of a locale: Mexico's Spanish and Traditional Chinese when the region says so. */
+function namesOfLocale({ language, isMexico, isTraditional }: TagLocale): LocaleNames | null {
   if (language === "es") return isMexico ? SPANISH_MEXICO : SPANISH;
   if (language === "zh") return isTraditional ? CHINESE_TRADITIONAL : CHINESE_SIMPLIFIED;
   return BY_LANGUAGE[language] ?? null;
 }
 
-/** A hex LCID's names (`411`, `30411`, `0040C`), or null for English and unknown locales. */
-function namesOfLcid(hex: string): LocaleNames | null {
+/** A hex LCID's locale (`411`, `30411`, `0040C`), or null for a language not covered. */
+function localeOfLcid(hex: string): TagLocale | null {
   const lcid = Number.parseInt(hex, 16) & LCID_MASK;
   const language = LCID_LANGUAGES[lcid & LANGUAGE_MASK];
-  return language === undefined ? null : namesOfLanguage(language, lcid === SPANISH_MEXICO_LCID, CHINESE_TRADITIONAL_LCIDS.has(lcid));
+  return language === undefined ? null : { language, isMexico: lcid === SPANISH_MEXICO_LCID, isTraditional: CHINESE_TRADITIONAL_LCIDS.has(lcid) };
 }
 
-/** A language tag's names (`de`, `zh-Hant`, `th-TH,107`), or null when it names no covered language. */
-function namesOfLanguageTag(tag: string): LocaleNames | null {
+/** A language tag's locale (`de`, `zh-Hant`, `th-TH,107`), whatever language it names. */
+function localeOfLanguageTag(tag: string): TagLocale {
   const [language = "", ...subtags] = (tag.split(",")[0] ?? "").split("-").map((part) => part.toUpperCase());
-  return namesOfLanguage(
-    language.toLowerCase(),
-    subtags.includes("MX"),
-    subtags.some((subtag) => CHINESE_TRADITIONAL_SUBTAGS.has(subtag)),
-  );
+  return {
+    language: language.toLowerCase(),
+    isMexico: subtags.includes("MX"),
+    isTraditional: subtags.some((subtag) => CHINESE_TRADITIONAL_SUBTAGS.has(subtag)),
+  };
 }
 
-/** The names the locale tag in `firstSection` chooses, or null for none, English or an unknown locale.
+/** The tag in a section outside its quoted text (`411`, `de`, "" for `[$-]`), or undefined for none. */
+const localeTagOf = (section: string): string | undefined => LOCALE_TAG.exec(section.replace(LITERAL_TEXT, ""))?.[1];
+
+/** Whether a section holds a locale tag (`[$-411]`, `[$€-407]`, `[$-]`). */
+export const hasLocaleTag = (section: string): boolean => localeTagOf(section) !== undefined;
+
+/** The covered locale the tag in `firstSection` names, or null for none, English or an unknown locale.
  *  A tag that is a language code (`de`, though hex) is read as one before as an LCID. */
-export function localeNamesOf(firstSection: string): LocaleNames | null {
-  const tag = LOCALE_TAG.exec(firstSection.replace(LITERAL_TEXT, ""))?.[1];
+export function tagLocaleOf(firstSection: string): TagLocale | null {
+  const tag = localeTagOf(firstSection);
   if (tag === undefined || tag === "") return null;
-  return namesOfLanguageTag(tag) ?? (HEX.test(tag) ? namesOfLcid(tag) : null);
+  const byLanguage = localeOfLanguageTag(tag);
+  if (namesOfLocale(byLanguage) !== null) return byLanguage;
+  return HEX.test(tag) ? localeOfLcid(tag) : null;
+}
+
+/** The names the locale tag in `firstSection` chooses, or null for none, English or an unknown locale. */
+export function localeNamesOf(firstSection: string): LocaleNames | null {
+  const locale = tagLocaleOf(firstSection);
+  return locale === null ? null : namesOfLocale(locale);
+}
+
+/** Whether `b` writes the Buddhist year: with no locale tag, or under a Thai one. Any other tag, even
+ *  `[$-]` or a numeral system's, makes it the Gregorian year (`[$-409]b` is `24` in 2024). */
+export function writesBuddhistYear(firstSection: string): boolean {
+  return !hasLocaleTag(firstSection) || tagLocaleOf(firstSection)?.language === "th";
 }

@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { halfWidthFormatCode } from "../../src/engine/formatCodeWidth.ts";
 import { formatNumber } from "../../src/engine/formatter.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { textOf } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -162,11 +162,6 @@ function generatedCode(random: Random): Spelling {
   const interleave = (parts: string[]): string => parts.map((part, index) => (index === 0 ? part : `${separators[index] ?? ";"}${part}`)).join("");
   return { half: joined((each) => each.half).join(";"), full: interleave(joined((each) => each.full)) };
 }
-
-const textOf = (value: number | string, code: string): unknown => {
-  const written = typeof value === "number" ? String(value) : `"${value}"`;
-  return formulaValue(`=TEXT(${written},"${code.replaceAll('"', '""')}")`);
-};
 
 describe(`generated full-width spellings (seed ${baseSeed})`, () => {
   it("answer as the half-width code, in TEXT and in the cell display", () => {

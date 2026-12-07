@@ -4,31 +4,20 @@
 // as the same reader over the references the elements stand for, which the engine reads as Excel reads a
 // blank cell: "" where text is read, 0 where a number is.
 
-import { calculateSheet } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, type Random } from "./seededRandom.ts";
-
-type Written = string | number | boolean;
+import { calculatedBelowData, shuffled, type Written } from "./spacedFormulaSheet.ts";
 
 const WRITTEN: readonly Written[] = ["", "", "", '=""', 0, 1, 2.5, -3, "a", " b ", true, false, "=NA()"];
 const ROWS = 5;
 const KEY_COLUMN = 3;
-const FORMULA_COLUMN = 9;
-const FORMULA_SPACING = 7;
 const BLANK_CELL = "H1";
-const EMPTY: Written = "";
 
 /** Column A of mixed cells, column D the keys 1..5 in some order; H1 and everything else blank. */
 export interface GeneratedSheet {
   cells: Written[];
   keys: number[];
 }
-
-const shuffled = (random: Random, items: readonly number[]): number[] =>
-  items.reduce<number[]>((order, item) => {
-    const at = Math.floor(random() * (order.length + 1));
-    return [...order.slice(0, at), item, ...order.slice(at)];
-  }, []);
 
 const ROW_NUMBERS = Array.from({ length: ROWS }, (_, index) => index + 1);
 
@@ -110,30 +99,64 @@ export interface ReadingPair {
   viaElements: string[];
 }
 
-export function readingPairs(producer: Producer): ReadingPair[] {
+/** A call wrapped around a value it passes on (`IF(TRUE,x)`, `LET(v,x,v)`); the identity passes it on as written. */
+export type PassingOn = (x: string) => string;
+
+const AS_WRITTEN: PassingOn = (x) => x;
+
+/** Each reader over the producer passed on through `through`, beside the reader over each element passed on alike. */
+export function readingPairs(producer: Producer, through: PassingOn = AS_WRITTEN): ReadingPair[] {
   const { call, elements } = producer;
   const elementPairs = ELEMENT_READERS.map((reader) => ({
-    viaProducer: `=${reader(call)}`,
+    viaProducer: `=${reader(through(call))}`,
     spill: elements.length,
-    viaElements: elements.map((element) => `=${reader(element)}`),
+    viaElements: elements.map((element) => `=${reader(through(element))}`),
   }));
-  const listPairs = LIST_READERS.map((reader) => ({ viaProducer: `=${reader(call)}`, spill: 1, viaElements: [`=${reader(elements.join(","))}`] }));
+  const listPairs = LIST_READERS.map((reader) => ({
+    viaProducer: `=${reader(through(call))}`,
+    spill: 1,
+    viaElements: [`=${reader(elements.map(through).join(","))}`],
+  }));
   return [...elementPairs, ...listPairs];
 }
 
 /** Each formula's answer: `spill` cells down from where it is written, far enough apart for any spill. */
 export function answersOn(sheet: GeneratedSheet, formulas: readonly { formula: string; spill: number }[]): CellValue[][] {
-  const height = ROWS + formulas.length * FORMULA_SPACING;
-  const data = Array.from({ length: height }, () => Array.from({ length: FORMULA_COLUMN + 1 }, () => ({ v: EMPTY })));
-  const write = (row: number, col: number, written: Written): void => {
-    const cell = data[row]?.[col];
-    if (cell) cell.v = written;
+  const fill = (write: (row: number, col: number, written: Written) => void): void => {
+    sheet.cells.forEach((written, row) => write(row, 0, written));
+    sheet.keys.forEach((key, row) => write(row, KEY_COLUMN, key));
   };
-  sheet.cells.forEach((written, row) => write(row, 0, written));
-  sheet.keys.forEach((key, row) => write(row, KEY_COLUMN, key));
-  formulas.forEach(({ formula }, index) => write(ROWS + index * FORMULA_SPACING, FORMULA_COLUMN, formula));
-  const calculated = calculateSheet({ name: "S", data }, undefined, { skipFormatting: true }).data;
-  return formulas.map(({ spill }, index) =>
-    Array.from({ length: spill }, (_, down) => calculated[ROWS + index * FORMULA_SPACING + down]?.[FORMULA_COLUMN] ?? ""),
+  const answerAt = calculatedBelowData(
+    ROWS,
+    fill,
+    formulas.map(({ formula }) => formula),
   );
+  return formulas.map(({ spill }, index) => Array.from({ length: spill }, (_, down) => answerAt(index, down)));
+}
+
+/** One pair answered: the formula over the producer, its answer, and what the formulas over its elements answer. */
+export interface AnsweredPair {
+  formula: string;
+  written: string[];
+  viaProducer: CellValue[];
+  viaElements: CellValue[];
+}
+
+/** Every pair answered on `sheet`, the formulas over a producer and over its elements calculated in two sheets. */
+export function answeredPairs(sheet: GeneratedSheet, pairs: readonly ReadingPair[]): AnsweredPair[] {
+  const viaProducer = answersOn(
+    sheet,
+    pairs.map(({ viaProducer: formula, spill }) => ({ formula, spill })),
+  );
+  const viaElements = answersOn(
+    sheet,
+    pairs.flatMap(({ viaElements: written }) => written.map((formula) => ({ formula, spill: 1 }))),
+  ).flat();
+  const offsets = pairs.reduce<number[]>((starts, pair, at) => starts.concat((starts[at] ?? 0) + pair.viaElements.length), [0]);
+  return pairs.map((pair, at) => ({
+    formula: pair.viaProducer,
+    written: pair.viaElements,
+    viaProducer: viaProducer[at] ?? [],
+    viaElements: viaElements.slice(offsets[at], offsets[at + 1]),
+  }));
 }

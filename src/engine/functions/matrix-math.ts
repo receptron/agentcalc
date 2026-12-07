@@ -110,7 +110,7 @@ export function determinant(matrix: Matrix): number | SpreadsheetError {
 
 /** FREQUENCY: how many values fall at or below each bin and above the one before it, in the bins'
  *  own order, and then how many lie above every bin. With no bins, the count of the values. */
-export function frequency(values: number[], bins: number[]): number[] {
+function frequency(values: number[], bins: number[]): number[] {
   const sortedBins = bins.map((bin, index) => ({ bin, index })).toSorted((left, right) => left.bin - right.bin);
   const counts = Array.from({ length: bins.length + 1 }, () => 0);
   const sortedValues = values.toSorted((left, right) => left - right);

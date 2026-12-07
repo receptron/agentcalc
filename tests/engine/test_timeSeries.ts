@@ -6,6 +6,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
+import { exponentialAverage } from "../../src/engine/functions/time-series-math.ts";
+import { seededRandom } from "./seededRandom.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -183,5 +185,31 @@ describe("properties", () => {
       series.reduce((sum, value, index) => sum + value * (weights[index] ?? 0), 0),
       "weights",
     );
+  });
+});
+
+const emaSeed = Number(process.env.EMA_SEED ?? Date.now() % 1_000_000);
+const EMA_SERIES = 200;
+const LONGEST_SERIES = 15;
+const NAN_CHANCE = 0.1;
+const WHOLE_ALPHA_CHANCE = 0.2;
+const SPAN = 200;
+
+describe(`exponentialAverage over generated series (seed ${emaSeed})`, () => {
+  it("is the first value, then α·xₜ + (1 − α)·sₜ₋₁, term by term", () => {
+    const random = seededRandom(emaSeed);
+    Array.from({ length: EMA_SERIES }).forEach(() => {
+      const values = Array.from({ length: Math.floor(random() * LONGEST_SERIES) }, () => (random() < NAN_CHANCE ? Number.NaN : (random() - 0.5) * SPAN));
+      const alpha = random() < WHOLE_ALPHA_CHANCE ? 1 : random() + Number.EPSILON;
+      const averages = exponentialAverage(values, alpha);
+      const message = `seed ${emaSeed}: ${JSON.stringify(values)} ${alpha}`;
+      assert.ok(Array.isArray(averages), message);
+      assert.equal(averages.length, values.length, message);
+      averages.forEach((average, index) => {
+        const value = values[index] ?? 0;
+        const expected = index === 0 ? value : alpha * value + (1 - alpha) * (averages[index - 1] ?? 0);
+        assert.ok(Object.is(average, expected), message);
+      });
+    });
   });
 });

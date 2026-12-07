@@ -3,7 +3,7 @@
  * the ones Excel answers for CONVERT(1, unit, base).
  */
 
-export type UnitGroup =
+type UnitGroup =
   "mass" | "length" | "time" | "pressure" | "force" | "energy" | "power" | "magnetism" | "temperature" | "volume" | "area" | "information" | "speed";
 
 export interface Unit {

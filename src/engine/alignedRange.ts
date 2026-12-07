@@ -14,7 +14,7 @@ const WHOLE_COLUMNS = /^(.*!)?\$?([A-Za-z]+):\$?[A-Za-z]+$/;
 const WHOLE_ROWS = /^(.*!)?\$?(\d+):\$?\d+$/;
 
 /** `ref` as a range: a single cell `B1` as `B1:B1`. */
-const asRange = (ref: string): string => {
+export const asRange = (ref: string): string => {
   const [, sheet = "", cell] = SINGLE_CELL.exec(ref) ?? [];
   return cell === undefined ? ref : `${sheet}${cell}:${cell}`;
 };

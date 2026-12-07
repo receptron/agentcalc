@@ -12,6 +12,7 @@ import { cellAt } from "./cellAccess.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { generatedChain } from "./rangeChainGenerator.ts";
+import { SIZE_READERS } from "./trimReferenceGenerator.ts";
 
 const SHEETS: ChainSheets = { own: "Sheet1", isSheetName: (name) => ["sheet1", "sheet2", "sheet3", "my s"].includes(name.toLowerCase()) };
 const bounded = (body: string, sheets: ChainSheets = SHEETS): string => withRangeChainsBounded(body, sheets);
@@ -164,10 +165,7 @@ function valuesBeside(formulas: string[]): CellValue[] {
 }
 
 const READERS: readonly ((reference: string) => string)[] = [
-  (reference) => `=SUM(${reference})`,
-  (reference) => `=ROWS(${reference})`,
-  (reference) => `=COLUMNS(${reference})`,
-  (reference) => `=COUNTA(${reference})`,
+  ...SIZE_READERS,
   (reference) => `=INDEX(${reference},2,2)`,
   (reference) => `=SUMPRODUCT(${reference})`,
   (reference) => `=IFERROR(SUM(${reference}),-1)`,

@@ -3,7 +3,6 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { takesArgumentCount } from "../../src/engine/functionArity.ts";
 import { bareName } from "../../src/engine/nameBinding.ts";
@@ -79,7 +78,6 @@ describe("a function's name as the function argument", () => {
 const LEFT_OUT = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY", "LET.VALUE", "LAMBDA"]);
 
 describe("every registered function", () => {
-  new SpreadsheetEngine();
   const names = functionRegistry
     .getAllFunctions()
     .map((definition) => definition.name)

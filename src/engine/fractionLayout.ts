@@ -114,10 +114,10 @@ function zeroFractionPart(layout: FractionLayout, fraction: Fraction): string {
 
 /** The gap and fraction after the integer: a `#` numerator after an integer that writes nothing
  *  takes no gap (`# #/#` writes 0.5 as 1/2). */
-function fractionPart(layout: FractionLayout, fraction: Fraction, integerText: string): string {
+function fractionPart(layout: FractionLayout, fraction: Fraction, writtenInteger: string): string {
   if (fraction.numerator === 0) return zeroFractionPart(layout, fraction);
   const onlyHashes = typeof layout.numerator !== "string" && layout.numerator.every((placeholder) => placeholder === "#");
-  return (integerText === "" && onlyHashes ? "" : layout.between) + fractionText(layout, fraction);
+  return (writtenInteger === "" && onlyHashes ? "" : layout.between) + fractionText(layout, fraction);
 }
 
 /** The integer part written for `integer`; 0 with no fraction beside it is written `0`. */

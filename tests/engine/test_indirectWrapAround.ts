@@ -11,6 +11,7 @@ import { EXCEL_COLUMNS, EXCEL_ROWS } from "../../src/engine/excelGrid.ts";
 import { SpreadsheetEngine, errorCodeOf } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { cellPosition } from "./recordedExcelCases.ts";
 
 type Written = string | number;
 
@@ -28,17 +29,11 @@ const RECORDED: [string, string, Written][] = [
   ["A1048576", '=INDIRECT("R[1]C[1]", FALSE)', 2],
 ];
 
-const ADDRESS = /^([A-Z]+)(\d+)$/;
-const position = (address: string): { row: number; col: number } => {
-  const [, letters = "A", digits = "1"] = ADDRESS.exec(address) ?? [];
-  return { row: Number(digits) - 1, col: [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1 };
-};
-
 /** The sheet as jagged rows: a row holds cells only up to its last written one, so XFD2 and row 1048576 stay cheap. */
 function sparseSheet(cells: [string, Written][]): { v: Written }[][] {
   const data: { v: Written }[][] = Array.from({ length: EXCEL_ROWS }, () => []);
   cells.forEach(([address, value]) => {
-    const { row, col } = position(address);
+    const { row, col } = cellPosition(address);
     const cellsInRow = data[row] ?? [];
     while (cellsInRow.length <= col) cellsInRow.push({ v: "" });
     cellsInRow[col] = { v: value };
@@ -53,7 +48,7 @@ describe("INDIRECT R1C1 wraparound: Excel's recorded answers", () => {
   const calculated = new SpreadsheetEngine().calculateWorkbook([{ name: "Sheet1", data: sparseSheet(cells) }])[0]?.data ?? [];
   RECORDED.forEach(([cell, formula, expected]) => {
     it(`${cell} ${formula} → ${expected}`, () => {
-      const { row, col } = position(cell);
+      const { row, col } = cellPosition(cell);
       assert.equal(shown(calculated[row]?.[col]), expected);
     });
   });

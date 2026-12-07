@@ -171,14 +171,15 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   return 1 - (front * betaContinuedFraction(complement, b, a)) / b;
 }
 
+const stirlingDifference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
+
 /** I_x(a, b) by Temme's expansion when both shapes are large and x near the mean, or null. Past the
  *  mean (λ < 0) the expansion is taken for I_y(b, a) instead. */
 function betaNearItsMean(x: number, complement: number, a: number, b: number): number | null {
   const lambda = exactLambda(a, b, x, complement);
   if (!isNearBetaMean(a, b, lambda)) return null;
-  const difference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
-  if (lambda >= 0) return betaNearMean(a, b, lambda, difference(a, b), scaledErfc);
-  return 1 - betaNearMean(b, a, -lambda, difference(a, b), scaledErfc);
+  if (lambda >= 0) return betaNearMean(a, b, lambda, stirlingDifference(a, b), scaledErfc);
+  return 1 - betaNearMean(b, a, -lambda, stirlingDifference(a, b), scaledErfc);
 }
 
 /** P(a, x) by its power series, accurate for x < a + 1. */

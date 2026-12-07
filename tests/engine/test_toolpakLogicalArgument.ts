@@ -3,11 +3,12 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "../../src/engine/toolpakLogicalRefusal.ts";
-import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/index.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
+import { calculatedAround, hasRecordedFields } from "./recordedExcelCases.ts";
+import { referenceCases } from "./referenceFixture.ts";
 
 const refuses = (name: string, values: readonly ArgumentReading[]): boolean => refusesLogicalArgument(name, values.length, (place) => values[place]);
 const DIV_ZERO = spreadsheetError("#DIV/0!");
@@ -109,33 +110,14 @@ interface RecordedCase {
   expect: string;
 }
 
-const isRecordedCase = (value: unknown): value is RecordedCase =>
-  typeof value === "object" && value !== null && "id" in value && "formula" in value && "cell" in value && "setup" in value && "expect" in value;
+const isRecordedCase = (value: unknown): value is RecordedCase => hasRecordedFields(value, ["id", "formula", "cell", "setup", "expect"]);
 
-const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/toolpak-logical-argument-excel.json", import.meta.url), "utf8"));
-const RECORDED_CASES: RecordedCase[] =
-  typeof parsed === "object" && parsed !== null && "cases" in parsed && Array.isArray(parsed.cases) ? parsed.cases.filter(isRecordedCase) : [];
-
-const ADDRESS = /^([A-Z]+)(\d+)$/;
-const columnIndex = (letters: string): number => [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
-const position = (address: string): { row: number; col: number } => {
-  const [, letters = "A", digits = "1"] = ADDRESS.exec(address) ?? [];
-  return { row: Number(digits) - 1, col: columnIndex(letters) };
-};
+const RECORDED_CASES = referenceCases("toolpak-logical-argument-excel.json", isRecordedCase);
 
 /** The recorded formula at its cell beside its setup cells. */
 function answer(recorded: RecordedCase): CellValue {
-  const cells: [string, string | number | boolean][] = [...Object.entries(recorded.setup), [recorded.cell, recorded.formula]];
-  const placed = cells.map(([address, value]) => Object.assign(position(address), { value }));
-  const height = Math.max(...placed.map(({ row }) => row)) + 1;
-  const width = Math.max(...placed.map(({ col }) => col)) + 1;
-  const data = Array.from({ length: height }, () => Array.from({ length: width }, (): { v: string | number | boolean } => ({ v: "" })));
-  placed.forEach(({ row, col, value }) => {
-    const cell = data[row]?.[col];
-    if (cell) cell.v = value;
-  });
-  const at = position(recorded.cell);
-  return new SpreadsheetEngine().calculateWorkbook([{ name: "Sheet1", data }])[0]?.data[at.row]?.[at.col] ?? null;
+  const { calculated, at } = calculatedAround(recorded, 1, 1);
+  return calculated[at.row]?.[at.col] ?? null;
 }
 
 describe("a ToolPak function given a logical against Excel's recorded answers", () => {

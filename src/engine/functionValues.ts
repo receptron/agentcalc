@@ -9,7 +9,7 @@ import { stripOuterParens } from "./condition";
 import { endOfStringLiteral } from "./expressionText";
 import { parseLambda } from "./nameBinding";
 import { parameterOf } from "./lambdaParameters";
-import { calledTextKind, isBareName, writtenNames, type WrittenName } from "./calledText";
+import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
 import { CALLED_VALUE, DEFERRED_CALL } from "./boundNames";
 import { isNameSpelling } from "./nameCharacters";
@@ -119,11 +119,6 @@ function functionValueAtoms(scanned: Scanned, isFunctionName: IsFunctionName): S
 const previousNonSpace = (text: string, before: number): number => {
   const trimmed = text.slice(0, before).trimEnd();
   return trimmed.length - 1;
-};
-
-const nextNonSpace = (text: string, from: number): number => {
-  const offset = text.slice(from).search(/\S/);
-  return offset === -1 ? text.length : from + offset;
 };
 
 /** `span` widened over grouping brackets that hold nothing else: `((SUM))`. */

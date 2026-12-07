@@ -86,7 +86,7 @@ export function pivotTable(data: PivotData, options: PivotOptions): CellArray {
     options.rowDepth,
   );
   const columns = withGrandTotal(
-    axis(data.columnKeys, data, options.columnPlan, options.columnDepth, (rows) => rows),
+    axis(data.columnKeys, data, options.columnPlan, options.columnDepth, (nodeRows) => nodeRows),
     grand,
     options.columnDepth,
   );

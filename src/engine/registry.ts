@@ -34,9 +34,9 @@ import { blankElementRead } from "./blankElement";
 import { switchCases } from "./functions/choose-math";
 import type { SparklineChart } from "./functions/sparklineChart";
 export type { CellValue };
-export type CellGetter = (ref: string) => CellValue;
+type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
-export type RawRangeGetter = (range: string) => CellValue[];
+type RawRangeGetter = (range: string) => CellValue[];
 
 export interface FunctionContext {
   /** The registry name the formula invoked, so a handler can report a failure
@@ -73,6 +73,8 @@ export interface FunctionContext {
   /** An argument's value as `evaluateValue` reads it, except that a one-cell array stays a table
    *  (`TYPE(SEQUENCE(1))` is 64, as Excel answers). */
   evaluateTable?: ((formula: string) => FormulaValue) | undefined;
+  /** An argument's value as `evaluateTable` reads it, an array's blank elements kept. */
+  evaluateTableKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
   /** A reference's cells row by row, a blank one as "", or the table a call answers. */
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
   /** A reference whose every cell holds a stored text or number (no formula, no blank), read as
@@ -136,7 +138,7 @@ export const answerArgument = (context: FunctionContext, arg: string): FormulaVa
 /** An argument answered whole, a table included (IF, IFERROR and IFNA answer a chosen table as it
  *  is, where `evaluateFormula` reads a table as one value); empty, it is 0. */
 export const answerArgumentWhole = (context: FunctionContext, arg: string): FormulaValue =>
-  arg.trim() === "" ? 0 : (context.evaluateValue ?? context.evaluateFormula)(arg);
+  arg.trim() === "" ? 0 : (context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula)(arg);
 
 /** The range reader that keeps every cell, for functions whose answer depends on
  *  a range's POSITIONS rather than its numbers.
@@ -893,12 +895,12 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading:
 
 type OrderedMatcher = (test: (order: number) => boolean) => (value: CellValue) => boolean;
 
-/** Matchers of the numbers that sort against `criteriaNumber` as `test` asks. */
+/** Matchers of the numbers that sort against `target` as `test` asks. */
 const orderedNumber =
-  (criteriaNumber: number): OrderedMatcher =>
+  (target: number): OrderedMatcher =>
   (test) =>
   (value) =>
-    holdsNumber(value) && test(toNumber(value) - criteriaNumber);
+    holdsNumber(value) && test(toNumber(value) - target);
 
 /** Matchers of the text cells that sort against `criteriaText` as `test` asks, case-insensitively. */
 // Text that begins with another operator (`">="` read as `>` then `=`) or names a logical value is

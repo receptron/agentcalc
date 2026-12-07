@@ -8,6 +8,7 @@ import { formatReadValue, writesNoDigits } from "../../src/engine/subnormalText.
 import { formatWithPattern } from "../../src/engine/textFormat.ts";
 import { generalDisplayText } from "../../src/engine/generalDisplayText.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
+import { wordLcgRandom as seededRandom } from "./seededRandom.ts";
 
 const SMALLEST_NORMAL = 2 ** -1022;
 const ZERO_BELOW = 2 ** -1026;
@@ -16,18 +17,7 @@ const SEED = 20261207;
 const GENERATED = 400;
 const SUBNORMAL_HIGH_WORDS = 2 ** 20;
 const LOW_WORDS = 2 ** 32;
-const LCG_MULTIPLIER = 1664525;
-const LCG_INCREMENT = 1013904223;
 const BOUNDARY_STEPS = 8;
-
-/** A seeded generator of doubles in [0, 1). */
-function seededRandom(seed: number): () => number {
-  const state = { value: seed >>> 0 };
-  return () => {
-    state.value = (Math.imul(state.value, LCG_MULTIPLIER) + LCG_INCREMENT) >>> 0;
-    return state.value / LOW_WORDS;
-  };
-}
 
 /** A positive subnormal from its two 32-bit words (the exponent bits 0). */
 function subnormalFromWords(high: number, low: number): number {

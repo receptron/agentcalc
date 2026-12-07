@@ -10,25 +10,14 @@ import { refusesFormatCode } from "../../src/engine/formatCodeRefusal.ts";
 import { formatCellForDisplay } from "../../src/engine/cellFormatting.ts";
 import { cellFormatCode } from "../../src/engine/cellFormatCode.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
+import { wordLcgRandom as seededRandom } from "./seededRandom.ts";
 
 const SEED = 20261209;
 const GENERATED_CODES = 600;
 const MOST_SECTIONS = 4;
-const LOW_WORDS = 2 ** 32;
-const LCG_MULTIPLIER = 1664525;
-const LCG_INCREMENT = 1013904223;
 const SMALLEST_NORMAL = 2 ** -1022;
 const LARGEST_EXPONENT = 40;
 const JAPANESE_NAME = /g\/標準/gi;
-
-/** A seeded generator of numbers in [0, 1). */
-function seededRandom(seed: number): () => number {
-  const state = { value: seed >>> 0 };
-  return () => {
-    state.value = (Math.imul(state.value, LCG_MULTIPLIER) + LCG_INCREMENT) >>> 0;
-    return state.value / LOW_WORDS;
-  };
-}
 
 const NAMES = ["G/標準", "g/標準", "G/標準"];
 const BEFORE = [

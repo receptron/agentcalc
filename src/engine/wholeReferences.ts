@@ -88,15 +88,16 @@ const extentFor = ({ sheetName, columns, rows }: WholeReference, extentOf: Exten
 const SMALLEST_SIZE: CommonSize = { rows: 1, columns: 1 };
 
 /** The common size of the whole references whose sheets exist and whose cells are read. */
-const commonSizeOf = (references: WholeReference[], extents: (SheetExtent | null)[]): CommonSize =>
-  references.reduce(
-    (size, { columns, readsGrid }, index) => {
-      const extent = extents[index];
-      if (!extent || readsGrid) return size;
-      return columns ? { ...size, rows: Math.max(size.rows, extent.rows) } : { ...size, columns: Math.max(size.columns, extent.columns) };
-    },
-    { ...SMALLEST_SIZE },
-  );
+function commonSizeOf(references: WholeReference[], extents: (SheetExtent | null)[]): CommonSize {
+  const read = references.flatMap(({ columns, readsGrid }, index) => {
+    const extent = extents[index];
+    return extent && !readsGrid ? [{ isColumn: Boolean(columns), extent }] : [];
+  });
+  return {
+    rows: Math.max(SMALLEST_SIZE.rows, ...read.filter(({ isColumn }) => isColumn).map(({ extent }) => extent.rows)),
+    columns: Math.max(SMALLEST_SIZE.columns, ...read.filter(({ isColumn }) => !isColumn).map(({ extent }) => extent.columns)),
+  };
+}
 
 /** The bounded form of one whole reference. */
 function boundedReference({ whole, columns, rows }: WholeReference, size: CommonSize): string {
@@ -114,6 +115,8 @@ function boundedOrWritten(reference: WholeReference, extent: SheetExtent | null,
   return boundedReference(reference, reference.readsGrid ? GRID_SIZE : size);
 }
 
+const outsideLiterals = (index: number): boolean => index % 2 === 0;
+
 const wholeReferencesIn = (code: string): WholeReference[] => [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code));
 
 /**
@@ -126,7 +129,6 @@ export function boundWholeReferences(formula: string, extentOf: ExtentOf): strin
   // Splitting on the literal pattern keeps each literal at an odd index, with "" inside one. A
   // quote that never closes runs to the end, so text after it is never read as a reference.
   const parts = formula.split(/("(?:[^"]|"")*(?:"|$))/);
-  const outsideLiterals = (index: number): boolean => index % 2 === 0;
   const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part) : []));
   // Read in the order written, as reading an extent may settle a table spilled into the reference.
   const extents = references.map((reference) => extentFor(reference, extentOf));

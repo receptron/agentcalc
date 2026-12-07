@@ -37,7 +37,7 @@ export function valueCounts(cells: readonly CellValue[], normalize: boolean): Ce
 }
 
 /** DESCRIBE's row labels, pandas' index of `describe()`. */
-export const DESCRIBE_LABELS: readonly string[] = ["count", "mean", "std", "min", "25%", "50%", "75%", "max"];
+const DESCRIBE_LABELS: readonly string[] = ["count", "mean", "std", "min", "25%", "50%", "75%", "max"];
 const QUANTILES = [0, 0.25, 0.5, 0.75, 1];
 
 /** One column's summary in DESCRIBE_LABELS order, over its numbers only. */

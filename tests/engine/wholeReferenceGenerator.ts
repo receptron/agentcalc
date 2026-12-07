@@ -53,7 +53,7 @@ function rowSide(random: Random): Side {
 }
 
 /** Calls pairing two references cell for cell; `sparse` ones read a full column at once. */
-export const PAIRINGS: { call: (x: string, y: string) => string; sparse: boolean }[] = [
+const PAIRINGS: { call: (x: string, y: string) => string; sparse: boolean }[] = [
   { call: (x, y) => `SUMPRODUCT(${x},${y})`, sparse: true },
   { call: (x, y) => `SUMX2MY2(${x},${y})`, sparse: true },
   { call: (x, y) => `SUMX2PY2(${x},${y})`, sparse: true },

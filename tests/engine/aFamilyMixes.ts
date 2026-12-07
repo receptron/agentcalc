@@ -13,7 +13,7 @@ interface Reading {
   others: Counted[];
 }
 
-export interface Argument {
+interface Argument {
   text: string;
   reading: Reading;
 }

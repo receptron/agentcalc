@@ -1,0 +1,352 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-ja_JP,win-365-ja_JP}/golden (Excel 365 ja-JP, Mac and Windows). Every recorded case calling DOLLAR.",
+  "cases": [
+    {
+      "id": "dollar_first_arg_na_cell",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "dollar_first_arg_array_lifted",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(DOLLAR({-1234.567,-1234.567}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-1,235"
+    },
+    {
+      "id": "dollar_first_arg_bool",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1"
+    },
+    {
+      "id": "dollar_first_arg_numeric_text",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(\"-1234.567\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-1,235"
+    },
+    {
+      "id": "dollar_first_arg_blank_cell",
+      "file": "edge_args_batch5.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "ep_dollar_0_1",
+      "file": "error_pair_2.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "dollar_negative",
+      "file": "locale_tokens.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(-1234.567)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-1,235"
+    },
+    {
+      "id": "dollar_pa",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR((2^-1022*1.25-2^-1022))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "dollar_na",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR((2^-1022-2^-1022*1.25))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-0"
+    },
+    {
+      "id": "dollar_pb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(EXP(-720))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "dollar_nb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR((0-EXP(-720)))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-0"
+    },
+    {
+      "id": "dollar_pu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR((2^-1022*(1+2^-52)-2^-1022))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "dollar_nu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR((2^-1022-2^-1022*(1+2^-52)))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-0"
+    },
+    {
+      "id": "dollar_positive",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(1234.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1,235"
+    },
+    {
+      "id": "dollar_negative_minus_sign",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(-1234.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-1,235"
+    },
+    {
+      "id": "dollar_zero",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "dollar_negative_decimals",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(1234.5, -2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1,200"
+    },
+    {
+      "id": "dollar_explicit_two_decimals",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(1234.5, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1,234.50"
+    },
+    {
+      "id": "snap_dollar",
+      "file": "text.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(1.23456,1.9999999)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1.23"
+    },
+    {
+      "id": "dollar_length_over",
+      "file": "text_format.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(VALUE(\"1E+250\"),0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dollar_length_within",
+      "file": "text_format.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(VALUE(\"1E+60\"),0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000"
+    },
+    {
+      "id": "dollar_rounds_to_negative_zero",
+      "file": "usdollar.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DOLLAR(-0.001,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-0.00"
+    },
+    {
+      "id": "dollar_negative",
+      "file": "locale_tokens.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(-1234.567)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-1,235"
+    },
+    {
+      "id": "dollar_pa",
+      "file": "subnormal_text_render.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR((2^-1022*1.25-2^-1022))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "dollar_na",
+      "file": "subnormal_text_render.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR((2^-1022-2^-1022*1.25))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-0"
+    },
+    {
+      "id": "dollar_pb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(EXP(-720))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "dollar_nb",
+      "file": "subnormal_text_render.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR((0-EXP(-720)))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-0"
+    },
+    {
+      "id": "dollar_pu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR((2^-1022*(1+2^-52)-2^-1022))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "dollar_nu",
+      "file": "subnormal_text_render.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR((2^-1022-2^-1022*(1+2^-52)))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-0"
+    },
+    {
+      "id": "dollar_positive",
+      "file": "text.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(1234.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1,235"
+    },
+    {
+      "id": "dollar_negative_minus_sign",
+      "file": "text.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(-1234.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-1,235"
+    },
+    {
+      "id": "dollar_zero",
+      "file": "text.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥0"
+    },
+    {
+      "id": "dollar_negative_decimals",
+      "file": "text.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(1234.5, -2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1,200"
+    },
+    {
+      "id": "dollar_explicit_two_decimals",
+      "file": "text.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(1234.5, 2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1,234.50"
+    },
+    {
+      "id": "snap_dollar",
+      "file": "text.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(1.23456,1.9999999)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1.23"
+    },
+    {
+      "id": "dollar_length_over",
+      "file": "text_format.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(VALUE(\"1E+250\"),0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "dollar_length_within",
+      "file": "text_format.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(VALUE(\"1E+60\"),0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥1,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000"
+    },
+    {
+      "id": "dollar_rounds_to_negative_zero",
+      "file": "usdollar.golden.json",
+      "target": "win-365-ja_JP",
+      "formula": "=DOLLAR(-0.001,2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "¥-0.00"
+    }
+  ]
+}

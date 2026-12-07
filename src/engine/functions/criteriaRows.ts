@@ -54,7 +54,7 @@ export function sparseOf(read: CriteriaRead): SparseCells {
 }
 
 /** Whether the criteria matches the cell in `row` of `range`, a formula's empty text by `matchesEmptyText`. */
-export const matchesRow = (range: CriteriaRange, criteria: CriteriaMatch, row: number): boolean =>
+const matchesRow = (range: CriteriaRange, criteria: CriteriaMatch, row: number): boolean =>
   range.isEmptyText?.(row) === true ? criteria.matchesEmptyText : criteria.matches(range.values[row] ?? "");
 
 /** The rows the index names for the criteria, ascending; undefined when every row must be tested. */
