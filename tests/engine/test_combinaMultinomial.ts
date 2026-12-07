@@ -52,7 +52,7 @@ describe("exactness", () => {
   it("matches Pascal's triangle up to 2^53 and past it", () => {
     const rows = Array.from({ length: PASCAL_ROWS }).reduce<bigint[][]>((triangle, _, n) => {
       const above = triangle[n - 1] ?? [];
-      return [...triangle, Array.from({ length: n + 1 }, (__, k) => (k === 0 || k === n ? 1n : (above[k - 1] ?? 0n) + (above[k] ?? 0n)))];
+      return triangle.concat([Array.from({ length: n + 1 }, (__, k) => (k === 0 || k === n ? 1n : (above[k - 1] ?? 0n) + (above[k] ?? 0n)))]);
     }, []);
     rows.forEach((row, n) => row.forEach((count, k) => assert.equal(formulaValue(`=COMBIN(${n},${k})`), Number(count), `COMBIN(${n},${k})`)));
   });
