@@ -5,7 +5,7 @@
 
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { argumentValue, isLeftOut, ordinaryNumber, secondFailureFirst, strictNumber, type Read } from "./engineeringArguments";
+import { argumentValue, decimalNumber, isLeftOut, ordinaryNumber, secondFailureFirst, strictNumber, type Read } from "./engineeringArguments";
 import {
   BINARY,
   bitwise,
@@ -63,7 +63,7 @@ const betweenRadixesHandler =
 const fromDecimalHandler =
   (to: Radix): FunctionHandler =>
   (args, context) => {
-    const read = secondFailureFirst(strictNumber(requiredArg(context, args, 0), context), placesArgument(args[1], context));
+    const read = secondFailureFirst(decimalNumber(requiredArg(context, args, 0), context), placesArgument(args[1], context));
     return isSpreadsheetErrorValue(read) ? read : writeInRadix(Math.trunc(read[0]), to, read[1]);
   };
 
