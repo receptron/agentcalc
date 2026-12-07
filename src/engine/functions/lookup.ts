@@ -34,6 +34,7 @@ import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
 import { namedReference } from "./reference-calls";
 import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
+import { valueArea, valuePositions } from "../valueArgument";
 import { isLeftOut, numberArg } from "./table-args";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
@@ -444,7 +445,7 @@ const xmatchHandler: FunctionHandler = (args, context) => {
 };
 
 // ROW / COLUMN: of a reference, every row or column it spans, or of the cell calculating the formula
-// when there is none.
+// when there is none; of a value, its elements' answers (valueArgument.ts).
 const positionHandler =
   (axis: "row" | "column"): FunctionHandler =>
   (args, context) => {
@@ -456,10 +457,15 @@ const positionHandler =
     const reference = namedReference(requiredArg(context, args, 0), context);
     if (isSpreadsheetError(reference)) return spreadsheetError(reference);
     const bounds = referenceBounds(reference);
-    return bounds ? positionsOf(bounds, axis) : VALUE_ERROR;
+    if (bounds) return positionsOf(bounds, axis);
+    return namesValue(reference) ? valuePositions((context.evaluateValue ?? context.evaluateFormula)(reference)) : VALUE_ERROR;
   };
 
-// ROWS / COLUMNS: of a reference, or of the table a spilling call answers.
+/** Whether an argument ROW or COLUMN found no reference in is a value: not written as a reference or union
+ *  (a reference across sheets has no one row). */
+const namesValue = (argument: string): boolean => !isSoleReference(argument) && !isUnion(argument);
+
+// ROWS / COLUMNS: of a reference, of the table a spilling call answers, or of a scalar value (one cell).
 /** The error a table is, when it is one cell holding one: a call answering an error (an XLOOKUP
  *  that found nothing) has no size, and the error is the answer. */
 function soleError({ bounds, cellAt }: LookupTable): SpreadsheetError | undefined {
@@ -470,6 +476,15 @@ function soleError({ bounds, cellAt }: LookupTable): SpreadsheetError | undefine
 
 const sizeOrValueError = (bounds: RangeBounds | null, of: (bounds: RangeBounds) => number): number | SpreadsheetError => (bounds ? of(bounds) : VALUE_ERROR);
 
+/** ROWS' or COLUMNS' answer for an argument that answers no table: the size of the reference it is, or of
+ *  the value it is when it is written as neither a reference nor a union. */
+function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds: RangeBounds) => number): number | SpreadsheetError {
+  const bounds = referenceBounds(arg);
+  if (bounds || !namesValue(arg)) return sizeOrValueError(bounds, of);
+  const area = valueArea((context.evaluateValue ?? context.evaluateFormula)(arg));
+  return isSpreadsheetErrorValue(area) ? area : of(area);
+}
+
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
@@ -477,7 +492,7 @@ const sizeHandler =
     if (isSpreadsheetError(arg)) return spreadsheetError(arg);
     // A union has no one size: Excel answers #REF!.
     if (isUnion(arg)) return REF_ERROR;
-    if (!answersTable(arg)) return sizeOrValueError(referenceBounds(arg), of);
+    if (!answersTable(arg)) return referenceOrValueSize(arg, context, of);
     const table = lookupTable(arg, context);
     return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
   };

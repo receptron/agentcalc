@@ -7,6 +7,7 @@ import type { CellArray } from "../types";
 import { parseFunctionArgs } from "../expressionText";
 import { stripOuterParens } from "../condition";
 import { callParts } from "../unionCalls";
+import { answersTable } from "../registry";
 
 /** The bounds of a cell or range reference, or null when the argument is not one. A single cell
  *  is read as the one-cell range it is, so `ROW(A5)` and `ROW(A5:A9)` share one parse. */
@@ -33,10 +34,12 @@ function referencesWrittenIn(arg: string): string[] {
   return call === null ? [arg] : call.args.flatMap(referencesWrittenIn);
 }
 
-/** Whether a ROW or COLUMN call may name a reference spanning several rows or columns, so answers a table. */
+/** Whether a ROW or COLUMN call may answer a table: its argument may name a reference spanning several rows or
+ *  columns, or may be a table of values, answered element by element. */
 export function spansSeveral(call: string, axis: "row" | "column"): boolean {
-  const [argument] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, call.lastIndexOf(")")));
-  return referencesWrittenIn(argument ?? "").some((reference) => {
+  const [argument = ""] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, call.lastIndexOf(")")));
+  if (answersTable(argument)) return true;
+  return referencesWrittenIn(argument).some((reference) => {
     const bounds = referenceBounds(reference);
     if (bounds === null) return false;
     return axis === "row" ? bounds.endRow > bounds.startRow : bounds.endCol > bounds.startCol;

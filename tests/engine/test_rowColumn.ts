@@ -74,8 +74,9 @@ describe("ROWS and COLUMNS", () => {
     assert.deepEqual(valuesOf(sheet, [sheet, { name: "Data", data: [] }])[0], [9, 3, 1, 5]);
   });
 
-  it("are #VALUE! for an argument that is not a reference", () => {
-    const sheet: SheetData = { name: "S", data: [['=ROWS("A1:B2")'].map((v) => ({ v }))] };
-    assert.deepEqual(valuesOf(sheet)[0]?.map(String), ["#VALUE!"]);
+  // Excel counts a value as the one cell it fills (`ROWS(42)` is 1); text that spells a range is such a value.
+  it("count a value that is not a reference as one cell", () => {
+    const sheet: SheetData = { name: "S", data: [['=ROWS("A1:B2")', "=COLUMNS(42)", "=ROWS(1/0)"].map((v) => ({ v }))] };
+    assert.deepEqual(valuesOf(sheet)[0]?.map(String), ["1", "1", "#DIV/0!"]);
   });
 });
