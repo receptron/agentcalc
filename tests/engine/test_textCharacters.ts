@@ -5,7 +5,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  MAX_TEXT_LENGTH,
   characterOfCode,
   characterOfCodePoint,
   codeOfFirstCharacter,
@@ -14,7 +13,8 @@ import {
   withoutControlCharacters,
 } from "../../src/engine/functions/text-characters-math.ts";
 import { joinedText, textBeside, type DelimiterSearch } from "../../src/engine/functions/text-delimiters-math.ts";
-import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { CALC_ERROR, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { MAX_TEXT_LENGTH } from "../../src/engine/textLengthCap.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 
 describe("characterOfCode / codeOfFirstCharacter (CHAR / CODE)", () => {
@@ -89,9 +89,9 @@ describe("joinedText (TEXTJOIN)", () => {
     assert.equal(joinedText([","], true, []), "");
   });
 
-  it("is #VALUE! past a cell's length", () => {
+  it("is #CALC! past a cell's length", () => {
     assert.equal(joinedText([""], true, ["a".repeat(MAX_TEXT_LENGTH)]).length, MAX_TEXT_LENGTH);
-    assert.equal(joinedText([","], true, ["a".repeat(MAX_TEXT_LENGTH), "b"]), VALUE_ERROR);
+    assert.equal(joinedText([","], true, ["a".repeat(MAX_TEXT_LENGTH), "b"]), CALC_ERROR);
   });
 });
 

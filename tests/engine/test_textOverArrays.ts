@@ -21,8 +21,8 @@ describe("CONCAT", () => {
     assert.equal(valueBelow([["a"], [""], ["c"]], "=CONCAT(A1:A3)"), "ac");
   });
 
-  it("is #VALUE! past Excel's 32767 characters", () => {
-    assert.equal(valueBelow([['=REPT("x",32767)'], ["y"]], "=LEN(CONCAT(A1:A2))"), "#VALUE!");
+  it("is #CALC! past Excel's 32767 characters", () => {
+    assert.equal(valueBelow([['=REPT("x",32767)'], ["y"]], "=LEN(CONCAT(A1:A2))"), "#CALC!");
     assert.equal(valueBelow([['=REPT("x",32766)'], ["y"]], "=LEN(CONCAT(A1:A2))"), 32767);
   });
 
