@@ -62,6 +62,10 @@ describe("the rules read from Excel's answers", () => {
     assert.equal(excelLower("ΑΣ.Α ΑΣ1 ΑΣ(Α"), "ασ.α ασ1 ασ(α");
     assert.equal(excelLower("ΣΣΣ"), "σσς");
   });
+  it("a text of sigmas as long as a cell holds lowers to small sigmas and one final", () => {
+    const longest = 32767;
+    assert.equal(excelLower("Σ".repeat(longest)), `${"σ".repeat(longest - 1)}ς`);
+  });
   it("PROPER lowers, then raises a letter that starts a word", () => {
     assert.equal(excelProper("İSTANBUL"), "Istanbul");
     assert.equal(excelProper("ⒶⒷc ⅰx"), "ⓐⓑC ⅰX");

@@ -69,18 +69,24 @@ const isBmp = (character: string): boolean => isOneUnit(character);
 
 const mappedInsideBmp = (character: string, map: (unit: string) => string): string => (isBmp(character) ? map(character) : character);
 
-/** A capital sigma is final when no letter or digit follows it before the next white space or the end. */
-function isFinalSigma(characters: readonly string[], index: number): boolean {
-  const rest = characters.slice(index + 1);
-  const wordEnd = rest.findIndex((character) => WHITE_SPACE.test(character));
-  const restOfWord = wordEnd === -1 ? rest : rest.slice(0, wordEnd);
-  return !restOfWord.some((character) => LETTER_OR_DIGIT.test(character));
+/** For each character, whether a letter or digit follows it before the next white space or the end:
+ *  one pass from the right, so a long text of sigmas stays linear. */
+function wordContinuesAfter(characters: readonly string[]): boolean[] {
+  const continues = characters.map(() => false);
+  characters.reduceRight((seen, character, index) => {
+    continues[index] = seen;
+    if (WHITE_SPACE.test(character)) return false;
+    return seen || LETTER_OR_DIGIT.test(character);
+  }, false);
+  return continues;
 }
 
+/** A capital sigma is final when no letter or digit follows it before the next white space or the end. */
 function loweredCharacters(characters: readonly string[]): string[] {
+  const continues = wordContinuesAfter(characters);
   return characters.map((character, index) => {
     if (character !== CAPITAL_SIGMA) return mappedInsideBmp(character, simpleLowerUnit);
-    return isFinalSigma(characters, index) ? FINAL_SIGMA : SMALL_SIGMA;
+    return continues[index] ? SMALL_SIGMA : FINAL_SIGMA;
   });
 }
 
