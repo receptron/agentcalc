@@ -1,112 +1,72 @@
 /**
- * Excel's range operator `:` takes a reference on each side; a value there (`A1:5`, `A1:"x"`, a call
- * that answers a number) makes the range #VALUE!. Joined as text instead, `1:5` read as a time.
+ * Where a range operator in an expression being evaluated is decided by a value or an error: the first operand of its
+ * chain that is no reference (rangeOperands.ts) is one, as in `A1:5`, `A1:(B2+1)`, `(5):A1` or a call's answer
+ * written in (`A1:(5)`). Excel answers #VALUE! there, or that operand's error; joined as text instead, `1:5` read as
+ * a time. A chain inside a call's arguments is the call's to read. Pure.
  */
 
-import { findCellRefs, type CellRefSpan } from "./expressionText";
+import { formulaTokens, type FormulaToken } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
-import { isSoleReference } from "./spillCandidate";
+import { decidingOperand, insideCalls, rangeChains, type OperandKind, type RangeChain } from "./rangeOperands";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
-type OperandKind = "reference" | "value" | "other";
-
-const NOT_NAME_BEFORE = String.raw`(?:^|[^\p{L}\p{N}_.$!\\])`;
-const LOGICAL_WORD = String.raw`(?:true|false)(?![\p{L}\p{N}_.(])`;
-const VALUE_AFTER = new RegExp(String.raw`^(?:[\d."+-]|${LOGICAL_WORD})`, "iu");
-const VALUE_BEFORE = new RegExp(String.raw`(?:${NOT_NAME_BEFORE}(?:\d+\.?\d*|\.\d+|true|false)|")$`, "iu");
-// A bracketed value: numbers, text and logical values joined by operators, no name or reference.
-const BRACKETED_VALUE = /^(?:[\s\d.+\-*/^%&=<>()"_]|true|false|e(?=[+-]?\d))*$/i;
-// `1:3` is a whole-row range, not two numbers.
-const ROW_BEFORE = new RegExp(String.raw`${NOT_NAME_BEFORE}\$?\d+$`, "u");
-const ROW_AFTER = /^\$?\d+(?![\d.])/;
-const OPERAND_TOKEN_END = /[\p{L}\p{N}_.$!]+$/u;
+/** A range decided by an operand that is a value (`literal`, `calculation`) or an error, as offsets into the expression. */
+export interface DecidedRange {
+  readonly kind: "literal" | "error" | "calculation";
+  /** Where the range's first operand starts: Excel has read every operand to its left. */
+  readonly rangeStart: number;
+  /** Where the deciding operand starts and ends (exclusive). */
+  readonly operandStart: number;
+  readonly operandEnd: number;
+}
 
 /** Whether the text beside `start` (before it) or `end` (after it), past spaces, is the range operator. */
 export const besideRangeOperator = (text: string, start: number, end: number): boolean =>
   text.slice(0, start).trimEnd().endsWith(":") || text.slice(end).trimStart().startsWith(":");
 
-/** Index of the bracket pairing with the one at `from` of literal-blanked text, scanning by `step`, or -1. */
-function pairedBracket(masked: string, from: number, step: 1 | -1): number {
-  const [opening, closing] = step === 1 ? ["(", ")"] : [")", "("];
-  const depth = { value: 0 };
-  const steps = step === 1 ? masked.length - from : from + 1;
-  const found = Array.from({ length: steps }, (_, offset) => from + offset * step).find((index) => {
-    if (masked[index] === opening) depth.value++;
-    if (masked[index] === closing) depth.value--;
-    return depth.value === 0;
-  });
-  return found ?? -1;
+/** Where each token starts in the text it was cut from. */
+function tokenStarts(tokens: readonly FormulaToken[]): number[] {
+  const starts: number[] = [];
+  tokens.reduce((at, token) => {
+    starts.push(at);
+    return at + token.text.length;
+  }, 0);
+  return starts;
 }
 
-/** What the bracketed operand from `open` to `close` of `expr` is. */
-function bracketKind(expr: string, masked: string, open: number, close: number): OperandKind {
-  if (open === -1 || close === -1) return "other";
-  const inside = expr.slice(open + 1, close);
-  if (isSoleReference(inside)) return "reference";
-  return BRACKETED_VALUE.test(masked.slice(open + 1, close)) ? "value" : "other";
+type DecidingKind = DecidedRange["kind"];
+
+const decidesHere = (kind: OperandKind): kind is DecidingKind => kind === "literal" || kind === "error" || kind === "calculation";
+
+interface CutText {
+  readonly tokens: readonly FormulaToken[];
+  readonly starts: readonly number[];
 }
 
-/** The reference among `spans` that ends where `before` does. */
-const spanEndingAt = (before: string, spans: CellRefSpan[]): CellRefSpan | undefined => spans.find(({ ref, start }) => start + ref.length === before.length);
-
-/** What stands before the `:` at `colon`, past spaces. */
-function kindBefore(expr: string, masked: string, colon: number, spans: CellRefSpan[]): OperandKind {
-  const before = masked.slice(0, colon).trimEnd();
-  if (spanEndingAt(before, spans) !== undefined) return "reference";
-  if (before.endsWith(")")) return bracketKind(expr, masked, pairedBracket(masked, before.length - 1, -1), before.length - 1);
-  return VALUE_BEFORE.test(before) ? "value" : "other";
+/** The range `chain` is, when an operand that is a value or an error decides it. */
+function decidedChain({ tokens, starts }: CutText, chain: RangeChain): DecidedRange | undefined {
+  const deciding = decidingOperand(chain);
+  const [first] = chain.operands;
+  if (first === undefined || deciding === undefined || !decidesHere(deciding.kind)) return undefined;
+  const operandEnd = (starts[deciding.last] ?? 0) + (tokens[deciding.last]?.text.length ?? 0);
+  return { kind: deciding.kind, rangeStart: starts[first.first] ?? 0, operandStart: starts[deciding.first] ?? 0, operandEnd };
 }
 
-/** What stands after the `:` at `colon`, past spaces. */
-function kindAfter(expr: string, masked: string, colon: number, spans: CellRefSpan[]): OperandKind {
-  const after = masked.slice(colon + 1);
-  const at = colon + 1 + after.length - after.trimStart().length;
-  if (spans.some(({ start }) => start === at)) return "reference";
-  if (masked[at] === "(") return bracketKind(expr, masked, at, pairedBracket(masked, at, 1));
-  return VALUE_AFTER.test(after.trimStart()) ? "value" : "other";
+/** The range chains of `expr` standing outside every call's arguments, and how its text is cut. */
+function chainsOutsideCalls(expr: string): { cut: CutText; chains: RangeChain[] } {
+  const tokens = expr.includes(":") ? formulaTokens(blankedLiterals(expr), SPREADSHEET_ERRORS) : [];
+  const inCall = insideCalls(tokens);
+  const chains = rangeChains(tokens).filter((chain) => inCall[chain.operands[0]?.first ?? 0] !== true);
+  return { cut: { tokens, starts: tokenStarts(tokens) }, chains };
 }
 
-const insideSpan = (at: number, spans: CellRefSpan[]): boolean => spans.some(({ ref, start }) => at >= start && at < start + ref.length);
-
-const isRowRange = (masked: string, colon: number): boolean => ROW_BEFORE.test(masked.slice(0, colon)) && ROW_AFTER.test(masked.slice(colon + 1));
-
-/** Whether the `:` at `colon` joins a value to a reference or to another value. */
-function joinsValue(expr: string, masked: string, colon: number, spans: CellRefSpan[]): boolean {
-  const sides = new Set([kindBefore(expr, masked, colon, spans), kindAfter(expr, masked, colon, spans)]);
-  return sides.has("value") && !sides.has("other") && !isRowRange(masked, colon);
+/** The first range of `expr`, outside every call's arguments, decided by a value or an error standing before
+ *  `before`; undefined when there is none. */
+export function decidedRange(expr: string, before = Number.POSITIVE_INFINITY): DecidedRange | undefined {
+  const { cut, chains } = chainsOutsideCalls(expr);
+  return chains.map((chain) => decidedChain(cut, chain)).find((decided) => decided !== undefined && decided.operandStart < before);
 }
 
-/** Where the operand before the `:` at `colon` of `expr` starts: the range's own start, from which
- *  Excel has read every operand to its left. */
-export function rangeStart(expr: string, colon: number, spans: CellRefSpan[]): number {
-  const masked = blankedLiterals(expr);
-  const before = masked.slice(0, colon).trimEnd();
-  const span = spanEndingAt(before, spans);
-  if (span !== undefined) return span.start;
-  if (before.endsWith(")")) return pairedBracket(masked, before.length - 1, -1);
-  if (before.endsWith('"')) return masked.lastIndexOf('"', before.length - 2);
-  return before.length - (OPERAND_TOKEN_END.exec(before)?.[0].length ?? 0);
-}
-
-/** The `:` standing right before `start` of `expr`, past spaces, or -1. */
-function colonBefore(expr: string, start: number): number {
-  const before = expr.slice(0, start).trimEnd();
-  return before.endsWith(":") ? before.length - 1 : -1;
-}
-
-/** Where a value standing before the range operator right in front of `start` of `expr` starts, or -1.
- *  Excel reads that operand, and fails the range, before it evaluates what follows. */
-export function valueBeforeRangeOperator(expr: string, start: number): number {
-  const colon = colonBefore(expr, start);
-  if (colon === -1) return -1;
-  const spans = findCellRefs(expr);
-  return kindBefore(expr, blankedLiterals(expr), colon, spans) === "value" ? rangeStart(expr, colon, spans) : -1;
-}
-
-/** The index of the first range operator in `expr` with a value on one side and a reference or value on
- *  the other, or -1. `spans` are the references `findCellRefs` found in `expr`; a name on either side is
- *  left for the reading that answers #NAME? for it. */
-export function valueBesideRangeOperator(expr: string, spans: CellRefSpan[]): number {
-  const masked = blankedLiterals(expr);
-  const colon = Array.from(masked.matchAll(/:/g), ({ index }) => index).find((at) => !insideSpan(at, spans) && joinsValue(expr, masked, at, spans));
-  return colon ?? -1;
-}
+/** Whether a range of `expr`, outside every call's arguments, waits on a call to know its answer: its first operand
+ *  that is no reference is a call, which only the call's answer, evaluated in turn, can settle. */
+export const rangeAwaitsCall = (expr: string): boolean => chainsOutsideCalls(expr).chains.some((chain) => decidingOperand(chain)?.kind === "call");

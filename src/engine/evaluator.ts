@@ -7,7 +7,7 @@ import { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, re
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
-import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference } from "./operandOutcomes";
+import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
   CALL_NAMES,
@@ -56,7 +56,8 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
-import { resolveReferenceCalls } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
+import { isSoleReference } from "./spillCandidate";
 import { withRangeChainsBounded, type ChainSheets } from "./rangeChainBounds";
 import { sameSheetName } from "./sheetNames";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet } from "./rangeArguments";
@@ -71,7 +72,7 @@ import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
-import { rangeStart, valueBeforeRangeOperator, valueBesideRangeOperator } from "./rangeOperandValues";
+import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 
 /** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
 function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
@@ -100,6 +101,25 @@ function callValue(expr: string, fullMatch: string, at: number, context: Evaluat
  *  unless an operand to the range's left fails first. */
 const rangeValueFailure = (expr: string, rangeAt: number, context: EvaluatorContext): FormulaError =>
   failureAt(expr, rangeAt, propagatedError(VALUE_ERROR.code), context);
+
+/** The reference a call standing as a range operand answers (`OFFSET(B2,0,0)`, `INDEX(A1:C3,2,2)`, `IF(1,B2)`), or
+ *  null when it answers none: there the call is that reference, as in Excel, not its cell's value. */
+function calledReference(call: string, context: EvaluatorContext): string | null {
+  const chosen = chosenAnswer(call, (text) => formulaCaught(text, context));
+  if (chosen !== null && chosen.trim() !== call.trim()) return isSoleReference(chosen) ? chosen.trim() : calledReference(chosen, context);
+  const resolved = resolveReferenceCalls(call, context);
+  if (resolved !== call && isSoleReference(resolved)) return resolved;
+  return indexCallReference(call, context);
+}
+
+/** The failure of a range `decided` by an operand that is a value or an error: that operand's error when it evaluates
+ *  to one (`A1:(1/0)`), else #VALUE!. */
+function rangeFailure(expr: string, decided: DecidedRange, context: EvaluatorContext): FormulaError {
+  if (decided.kind === "literal") return rangeValueFailure(expr, decided.rangeStart, context);
+  const outcome = outcomeOf(expr.slice(decided.operandStart, decided.operandEnd), context);
+  const code = isSpreadsheetErrorValue(outcome) ? outcome.code : VALUE_ERROR.code;
+  return failureAt(expr, decided.rangeStart, propagatedError(code), context);
+}
 
 /** `expr` with each top-level bracketed part evaluated and written as its
  *  value. A part that is only a reference is left for the substitution, which knows a blank
@@ -180,6 +200,9 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
 
   const loneError = loneWrittenError(trimmed);
   if (loneError !== undefined) return spreadsheetError(loneError);
+  // A range decided by a value or an error is that answer, whichever reader the formula would go on to.
+  const decidedAtStart = decidedRange(formula);
+  if (decidedAtStart !== undefined) throw rangeFailure(formula, decidedAtStart, context);
 
   // A formula that is a range and nothing else, perhaps in brackets, answers its cells, each as `=A1` reads it.
   const range = stripOuterParens(trimmed);
@@ -292,7 +315,8 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   }
 
   // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
-  const operands = arrayOperands(formula, CALL_NAMES);
+  // A range waiting on a call's answer is no array: the calls are evaluated in turn below and the range then decided.
+  const operands = rangeAwaitsCall(formula) ? [] : arrayOperands(formula, CALL_NAMES);
   if (operands.length > 0) {
     const withReferences = referencedOperands(formula, operands, context);
     if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
@@ -367,8 +391,12 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
         continue;
       }
       // A value before a range operator fails the range before the call after it is evaluated.
-      const valueRangeStart = valueBeforeRangeOperator(expr, funcStartIndex);
-      if (valueRangeStart !== -1) throw rangeValueFailure(expr, valueRangeStart, context);
+      const decidedBefore = decidedRange(expr, funcStartIndex);
+      if (decidedBefore !== undefined) throw rangeFailure(expr, decidedBefore, context);
+      const operandReference = besideRangeOperator(expr, funcStartIndex, argsEndIndex) ? calledReference(fullMatch, context) : null;
+      // With the call written as its reference, the formula is read afresh: it may now be a range, or an array over one.
+      if (operandReference !== null)
+        return evaluateKeepingBlanks(joinedAtRangeOperator(expr.substring(0, funcStartIndex), operandReference, expr.substring(argsEndIndex)), context);
       const result = callValue(expr, fullMatch, funcStartIndex, context);
       // A nested call that errored poisons the expression the same way an
       // errored reference does — substituting it produced `"#NUM!"+1` text.
@@ -388,13 +416,12 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
     }
   }
 
+  const decided = decidedRange(expr);
+  if (decided !== undefined) throw rangeFailure(expr, decided, context);
+
   // An error written among the operands is the answer, as an errored call's is.
   const writtenError = firstWrittenErrorAt(expr);
   if (writtenError !== undefined) throw failureAt(expr, writtenError.at, propagatedError(writtenError.code), context);
-
-  const groupedRefs = findCellRefs(expr);
-  const valueInRange = valueBesideRangeOperator(expr, groupedRefs);
-  if (valueInRange !== -1) throw rangeValueFailure(expr, rangeStart(expr, valueInRange, groupedRefs), context);
 
   // A bracketed part is a value of its own, as a call is: `("a"="b")&"x"` joins the comparison's
   // answer, where the whole formula used to come back as its text.

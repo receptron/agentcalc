@@ -14,7 +14,9 @@ import type { CellCoordinates } from "./cellCoordinates";
 import type { ValueOnlyRange } from "./valueOnlyRange";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, SPREADSHEET_ERRORS, type SpreadsheetError } from "./spreadsheet-errors";
+import { formulaTokens } from "./formulaTokens";
+import { isChainOfNonReference } from "./rangeOperands";
 import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
 import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
@@ -394,8 +396,11 @@ export const CALL_NAMES: CallNames = {
  *  function that may answer one (`SORT(A1:A9)`), an array constant, or an expression over arrays
  *  (`A1:A9*2`). An argument read as a range is then read as that table's cells (`SUM(A1:A9*2)`). */
 export function answersTable(text: string): boolean {
-  return !isSoleReference(text) && arrayOperands(text, CALL_NAMES).length > 0;
+  return !isSoleReference(text) && !isRangeOfNonReference(text) && arrayOperands(text, CALL_NAMES).length > 0;
 }
+
+/** Whether `text` is one range chain with an operand that is no reference (rangeOperands.ts): no table. */
+const isRangeOfNonReference = (text: string): boolean => text.includes(":") && isChainOfNonReference(formulaTokens(text, SPREADSHEET_ERRORS));
 
 const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
 

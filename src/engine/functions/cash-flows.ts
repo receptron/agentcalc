@@ -8,8 +8,9 @@
 import { cellsOf } from "../cellArray";
 import { datedCashFlows } from "../cashFlowCells";
 import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr, xnpvRateRefused } from "../cashFlowMath";
-import { blankAwareRangeReader, functionRegistry, rawRangeReader, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { soleErrorOfCells } from "./soleError";
+import { cashFlowCells } from "./cashFlowArgument";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -38,10 +39,11 @@ const mirrHandler: FunctionHandler = (args, context) => {
   const rates = numberArgs(args.slice(1), context, 2);
   if (isSpreadsheetErrorValue(rates)) return rates;
   const valuesArg = requiredArg(context, args, 0);
-  const valuesError = soleErrorOfCells(rawRangeReader(context)(valuesArg));
+  const { cells, numbers } = cashFlowCells(valuesArg, context);
+  const valuesError = soleErrorOfCells(cells);
   if (valuesError) return valuesError;
   const [financeRate = 0, reinvestRate = 0] = rates;
-  return modifiedIrr(context.getRangeValues(valuesArg).map(toNumber), financeRate, reinvestRate);
+  return modifiedIrr(numbers, financeRate, reinvestRate);
 };
 
 interface DatedFlows {

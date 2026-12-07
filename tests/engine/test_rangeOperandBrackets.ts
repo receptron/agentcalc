@@ -34,6 +34,10 @@ describe("withRangeOperandBracketsDropped: brackets dropped", () => {
     ["(A1):INDEX(A1:C3,2,2)", "A1:INDEX(A1:C3,2,2)"],
     ["IF(TRUE,A1):(B2)", "IF(TRUE,A1):B2"],
     ['"x"&ROWS((A1):B2)', '"x"&ROWS(A1:B2)'],
+    ["(A1+0):(B2)", "(A1+0):B2"],
+    ["(5):(B2)", "(5):B2"],
+    ["(A1):(5)", "A1:(5)"],
+    ["(A1):B2:(C3*2)", "A1:B2:(C3*2)"],
   ];
   dropped.forEach(([body, expected]) => it(`${body} reads ${expected}`, () => assert.equal(withRangeOperandBracketsDropped(body), expected)));
 });
@@ -50,10 +54,6 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "SUM(A1):B2",
     "IF(TRUE,A1):B2",
     "(A1+0):B2",
-    "(A1+0):(B2)",
-    "(5):(B2)",
-    "(A1):(5)",
-    "(A1):B2:(C3*2)",
     "(x):B2",
     "(A1,B2):C3",
     "(Sheet2!A1):B2",

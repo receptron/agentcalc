@@ -150,10 +150,16 @@ export function writtenInPlace(arg: string, context: FunctionContext): string {
 
 const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\((.*)\)\s*$/is;
 
+/** Whether `text` is one call and nothing after it: `OFFSET(C3,0,0):IF(TRUE,5)` is a range of two operands. */
+function isOneCall(text: string): boolean {
+  const written = text.trim();
+  return closingBracket(blankedLiterals(written), written.indexOf("(")) === written.length - 1;
+}
+
 /** The reference an OFFSET, INDIRECT or INDEX call `text` names, or its error code; null for other text. */
 function calledReference(text: string, context: FunctionContext): string | null {
   const [, name, argumentText] = REFERENCE_CALL.exec(text) ?? [];
-  if (name !== undefined && argumentText !== undefined) return resolvedCall(name, argumentText, context);
+  if (name !== undefined && argumentText !== undefined && isOneCall(text)) return resolvedCall(name, argumentText, context);
   return indexCallReference(text, context, "area");
 }
 

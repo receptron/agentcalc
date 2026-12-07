@@ -2,17 +2,7 @@
  * Financial Functions
  */
 
-import {
-  numberArgument,
-  functionRegistry,
-  answersTable,
-  blankAwareRangeReader,
-  rawRangeReader,
-  requiredArg,
-  toNumber,
-  type FunctionContext,
-  type FunctionHandler,
-} from "../registry";
+import { numberArgument, functionRegistry, blankAwareRangeReader, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { referencedCashFlows } from "../cashFlowCells";
 import { annuityAnswer, discountVanishes, paymentRefused, paymentTiming, periodInRange } from "../annuityChecks";
@@ -20,6 +10,7 @@ import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isFormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { soleErrorOfCells } from "./soleError";
+import { cashFlowCells, readsAsRange } from "./cashFlowArgument";
 import { computeFv, computePmt, computeIpmt, computePpmt, computePv, computeNper, computeRate, computeNpv, computeIrr } from "../financial-math";
 
 // The annuity functions all read some mandatory numeric operands followed by
@@ -175,7 +166,7 @@ function collectCashFlows(valueArgs: string[], context: FunctionContext): number
 
 function argumentCashFlows(arg: string, context: FunctionContext): number[] | SpreadsheetError {
   if (isSoleReference(arg)) return referencedCashFlows(blankAwareRangeReader(context)(arg));
-  return arg.includes(":") || answersTable(arg) ? context.getRangeValues(arg).map(toNumber) : directCashFlow(arg, context);
+  return readsAsRange(arg) ? context.getRangeValues(arg).map(toNumber) : directCashFlow(arg, context);
 }
 
 /** A value written directly, as a cash flow or none: a calculation that fails (`1/0`) is an error
@@ -207,8 +198,8 @@ const irrHandler: FunctionHandler = (args, context) => {
   const guessGiven = args.length === 2;
   const guess = guessGiven ? numberArgument(requiredArg(context, args, 1), context) : 0.1;
   const valuesArg = requiredArg(context, args, 0);
-  if (soleErrorOfCells(rawRangeReader(context)(valuesArg))) return VALUE_ERROR;
-  const values = context.getRangeValues(valuesArg).map(toNumber);
+  const { cells, numbers: values } = cashFlowCells(valuesArg, context);
+  if (soleErrorOfCells(cells)) return VALUE_ERROR;
   // No number to work on, as when every value is text, is Excel's #NUM!.
   return values.length === 0 ? NUM_ERROR : computeIrr(values, guess, guessGiven);
 };
