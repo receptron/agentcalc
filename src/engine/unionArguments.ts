@@ -8,6 +8,7 @@ import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isUnion, unionPieces } from "./referenceAreas";
 import { NAME_CHARACTERS } from "./nameCharacters";
+import { isToolPakFunction } from "./emptyArgumentRefusal";
 
 // Functions whose every argument is a list of values, so a union's areas read as separate arguments.
 const UNION_READERS = new Set([
@@ -45,9 +46,6 @@ const UNION_READERS = new Set([
   "SKEW",
   "SKEW.P",
   "MODE.MULT",
-  "GCD",
-  "LCM",
-  "MULTINOMIAL",
   "AND",
   "OR",
   "XOR",
@@ -58,9 +56,13 @@ const UNION_READERS = new Set([
 // array, and splicing a union's areas in would move it.
 const VALUE_LISTS_FROM: Readonly<Record<string, number>> = { NPV: 1, SUBTOTAL: 1 };
 
-/** Whether a function given a union as its argument at `position` (from 0) reads its areas as separate arguments. */
-export const readsUnionAreas = (name: string, position = 0): boolean =>
-  UNION_READERS.has(name.toUpperCase()) || position >= (VALUE_LISTS_FROM[name.toUpperCase()] ?? Number.POSITIVE_INFINITY);
+/** Whether a function given a union as its argument at `position` (from 0) reads its areas as separate arguments.
+ *  An Analysis ToolPak function never does: once an add-in, it reads values, not references (`GCD((A1,B1))` is #VALUE!). */
+export const readsUnionAreas = (name: string, position = 0): boolean => {
+  const upper = name.toUpperCase();
+  if (isToolPakFunction(upper)) return false;
+  return UNION_READERS.has(upper) || position >= (VALUE_LISTS_FROM[upper] ?? Number.POSITIVE_INFINITY);
+};
 
 // Inside a call that evaluates its pieces itself, nothing is rewritten up front: a LET or LAMBDA may bind
 // a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`), and IF and the like read only the piece they
