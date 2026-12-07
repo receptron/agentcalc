@@ -1,6 +1,7 @@
 // Function values: a function's name or a LAMBDA written without a call. Excel's recorded answers
 // (tests/engine/fixtures/function-values-excel.json), the text rules in src/engine/functionValues.ts and
-// src/engine/calledText.ts in both directions, and properties over generated formulas (tests/engine/functionValueForms.ts).
+// src/engine/calledText.ts in both directions, and properties over formulas built from generated function values
+// (tests/engine/functionValueForms.ts).
 // Rerun the generated part with FUNCTION_VALUE_SEED=<seed>.
 
 import { describe, it } from "node:test";
