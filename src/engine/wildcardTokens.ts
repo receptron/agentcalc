@@ -26,3 +26,6 @@ export function wildcardTokens(pattern: string, reading: WildcardReading): Wildc
     isWildcard: WILDCARDS.has(token),
   })).filter((token) => token.text !== "");
 }
+
+/** Whether a SEARCH pattern reads as nothing (`""`, `"~"`), so it matches where the search starts. */
+export const searchesNothing = (pattern: string): boolean => wildcardTokens(pattern, "search").length === 0;

@@ -9,6 +9,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { byteLength, bytePositionOf, indexAtByte, leftBytes, midBytes, replaceBytes, rightBytes } from "../byteText";
 import { toFullWidth, toHalfWidth } from "../widthText";
 import { byteWildcardIndex } from "../byteSearch";
+import { searchesNothing } from "../wildcardTokens";
 import { normalizeCharCount, numberOf, snappedCharCount, startNumberOf, textArg } from "./text";
 import { referenced } from "./workbook-info";
 import { topLeftCell } from "./workbook-info-math";
@@ -56,8 +57,8 @@ const locateBytesHandler =
     const start = args.length === 3 ? Math.trunc(numberOf(context, args, 2)) : FIRST_BYTE;
     const index = Number.isFinite(start) && start >= FIRST_BYTE ? indexAtByte(within, start) : null;
     if (index === null) return VALUE_ERROR;
-    // An empty find_text matches at start_num itself, inside a double-byte character too, as FIND's does.
-    if (find === "") return start;
+    // An empty find_text, or a SEARCHB pattern reading as nothing, matches at start_num itself, as FIND's does.
+    if (caseInsensitive ? searchesNothing(find) : find === "") return start;
     const found = caseInsensitive ? byteWildcardIndex(find, within, index) : within.indexOf(find, index);
     return found === -1 ? VALUE_ERROR : bytePositionOf(within, found + 1);
   };

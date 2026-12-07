@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { wildcardTokens, type WildcardReading } from "../../src/engine/wildcardTokens.ts";
+import { searchesNothing, wildcardTokens, type WildcardReading } from "../../src/engine/wildcardTokens.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -44,6 +44,23 @@ describe("a criteria's reading of ~", () => {
   it("reads a surrogate pair as one token in both readings", () => {
     assert.deepEqual(written("~😀", "search"), ["😀"]);
     assert.deepEqual(written("~😀", "criteria"), ["~", "😀"]);
+  });
+});
+
+describe("a SEARCH pattern reading as nothing", () => {
+  it("is an empty pattern or a lone ~, and nothing else", () => {
+    ["", "~"].forEach((pattern) => assert.equal(searchesNothing(pattern), true, pattern));
+    ["~~", "~~~", "a~", "~*", "*", "?", " "].forEach((pattern) => assert.equal(searchesNothing(pattern), false, pattern));
+  });
+
+  it("matches where the search starts, up to just past the end, as an empty pattern does", () => {
+    ["SEARCH", "SEARCHB"].forEach((name) => {
+      assert.equal(formulaValue(`=${name}("~","")`), 1, name);
+      assert.equal(formulaValue(`=${name}("~","Hello",6)`), 6, name);
+      assert.equal(formulaValue(`=${name}("~","Hello",7)`), "#VALUE!", name);
+      assert.equal(formulaValue(`=${name}("~~","Hello",6)`), "#VALUE!", name);
+    });
+    assert.equal(formulaValue('=FIND("~","Hello",6)'), "#VALUE!");
   });
 });
 
