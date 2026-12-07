@@ -15,6 +15,7 @@
  */
 
 import { columnToIndex } from "./parser.js";
+import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { areaCells, type CellArea } from "./cellArea";
 import { REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
@@ -206,7 +207,7 @@ export const positionOutsideError = (position: number, first: "lookup" | "index"
 // (~15 lines) so the cognitive-complexity signal lands on the
 // helpers if anything grows here.
 export function extractCellReferences(formula: string): CellCoord[] {
-  const clean = stripFormulaPrefix(formula);
+  const clean = withRangeColonSpacesClosed(stripFormulaPrefix(formula));
   const refs: CellCoord[] = [];
   const seen = new Set<string>();
   const addUnique = (coord: CellCoord): void => {
