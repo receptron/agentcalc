@@ -5,6 +5,7 @@
  */
 
 import { cellsOf } from "../cellArray";
+import { blankElementRead } from "../blankElement";
 import { snappedToWhole } from "../digitCount";
 import {
   answersTable,
@@ -12,6 +13,7 @@ import {
   functionRegistry,
   requiredArg,
   toString,
+  valueReadAsText,
   type FunctionContext,
   type FunctionDefinition,
   type FunctionHandler,
@@ -37,18 +39,22 @@ const MAX_JOIN_ARGS = 254;
 
 const asText = (value: CellValue): Read<string> => (isSpreadsheetErrorValue(value) ? value : toString(value));
 
-/** A text argument; a reference to a blank cell is "" (evaluating it would read 0). */
-export const textArg = (args: string[], context: FunctionContext, index: number): Read<string> => {
-  const arg = requiredArg(context, args, index).trim();
-  return context.isBlankReference?.(arg) ? "" : asText(context.evaluateFormula(arg));
-};
+/** A text argument; a reference to a blank cell, or a blank element, is "" (evaluating it would read 0). */
+export const textArg = (args: string[], context: FunctionContext, index: number): Read<string> =>
+  asText(valueReadAsText(requiredArg(context, args, index).trim(), context));
 
-/** Every cell an argument stands for, as text: a range's (a blank one ""), a table's, or its one value. */
+/** A table's cells as text, a blank element as "" (blankElement.ts). */
+const tableTexts = (text: string, evaluate: (formula: string) => FormulaValue): Read<string>[] =>
+  cellsOf(evaluate(text)).map((cell) => asText(blankElementRead(cell, "text")));
+
+/** Every cell an argument stands for, as text: a range's (a blank one ""), a table's (a blank element ""),
+ *  or its one value. */
 export function textsOf(arg: string, context: FunctionContext): Read<string>[] {
   const text = arg.trim();
   if (isSoleRangeReference(text)) return blankAwareRangeReader(context)(text).map(asText);
-  if (answersTable(text) && context.evaluateValue) return cellsOf(context.evaluateValue(text)).map(asText);
-  return [context.isBlankReference?.(text) ? "" : asText(context.evaluateFormula(text))];
+  const evaluateTable = context.evaluateKeepingBlanks ?? context.evaluateValue;
+  if (answersTable(text) && evaluateTable) return tableTexts(text, evaluateTable);
+  return [asText(valueReadAsText(text, context))];
 }
 
 const ofText =

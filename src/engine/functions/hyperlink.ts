@@ -3,14 +3,13 @@
  * arguments, the link location first, so its error is the answer even when a friendly name is given.
  */
 
-import { answerArgument, functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
+import { answerArgument, functionRegistry, requiredArg, toString, valueReadAsText, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { hyperlinkValue } from "./hyperlink-math";
 
-/** The link location as text, a blank cell as "", or its error. */
+/** The link location as text, a blank cell or a blank element as "", or its error. */
 function linkTextOf(context: FunctionContext, arg: string): string | SpreadsheetError {
-  if (context.isBlankReference?.(arg)) return "";
-  const value = context.evaluateFormula(arg);
+  const value = valueReadAsText(arg, context);
   return isSpreadsheetErrorValue(value) ? value : toString(value);
 }
 
