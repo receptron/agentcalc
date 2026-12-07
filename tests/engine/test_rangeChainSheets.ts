@@ -67,6 +67,9 @@ const partsSeed = Number(process.env.CHAIN_PARTS_SEED ?? Date.now() % 1_000_000)
 const GENERATED_RUNS = 300;
 const LONGEST_RUN = 8;
 const RUN_PIECES = ["A1", "B2", ":", ":", "Sheet2!", "'My S'!", "$C$3", "!", "Jan", "1", "(", "+"];
+const isPart = (group: FormulaToken[]): boolean =>
+  group.length === 1 ||
+  (group.length === 3 && (group[0]?.kind === "word" || group[0]?.kind === "sheet") && group[1]?.text === "!" && group[1].kind === "other");
 
 describe(`partsOf over generated runs (seed ${partsSeed})`, () => {
   it("is one part per `:`-separated group, each a lone end or a sheet, `!` and an end", () => {
@@ -82,9 +85,6 @@ describe(`partsOf over generated runs (seed ${partsSeed})`, () => {
         },
         [[]],
       );
-      const isPart = (group: FormulaToken[]): boolean =>
-        group.length === 1 ||
-        (group.length === 3 && (group[0]?.kind === "word" || group[0]?.kind === "sheet") && group[1]?.text === "!" && group[1].kind === "other");
       const parts = partsOf(run);
       const message = `seed ${partsSeed}: ${JSON.stringify(written)}`;
       if (!groups.every(isPart)) return assert.equal(parts, null, message);
