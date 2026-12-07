@@ -50,6 +50,13 @@ describe("withoutFills", () => {
     assert.equal(withoutFills("＊;0"), ";0");
   });
 
+  it("leaves an asterisk inside a bracket no reader takes as written", () => {
+    assert.equal(withoutFills("[h*x]"), "[h*x]");
+    assert.equal(withoutFills("[Red*é]0"), "[Red*é]0");
+    assert.equal(withoutFills("[Red*あ]0"), "[Red*あ]0");
+    assert.equal(withoutFills("[Red]*é0"), "[Red]0");
+  });
+
   it("is null when any fill holds a wide character, whichever section it is in", () => {
     ["0*あ", "*あ0", "0;-0*あ", "@*Ａ", "@*　", "＊円0", "@＊あ", "0*𠀋"].forEach((code) => assert.equal(withoutFills(code), null, code));
   });

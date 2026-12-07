@@ -4,7 +4,7 @@
  * (`0*あ`, `@*Ａ`) with #VALUE!. Pure: the code in, the code without its fills (or null) out.
  */
 
-import { isFillToken, tokensOf } from "./formatSections";
+import { type CodeToken, isFillToken, tokensOf } from "./formatSections";
 import { halfWidthAscii } from "./widthText";
 
 /** Kana, the CJK ideographs and their compatibility forms, Hangul syllables, and the CJK punctuation block. */
@@ -26,13 +26,24 @@ export function isWideFillCharacter(character: string): boolean {
   return WIDE_RANGES.some(([first, last]) => codePoint >= first && codePoint <= last) || halfWidthAscii(character) !== character;
 }
 
+/** Whether each token is a fill outside a bracket. A bracket no reader takes (`[h*x]`, `[Red*é]`) is
+ *  left as written, `*` included, for the bracket readers to judge as before. */
+function fillsOutsideBrackets(tokens: readonly CodeToken[]): boolean[] {
+  const depth = { open: false };
+  return tokens.map((token) => {
+    if (!token.isLiteral && token.text === "[") depth.open = true;
+    if (!token.isLiteral && token.text === "]") depth.open = false;
+    return !depth.open && isFillToken(token);
+  });
+}
+
 /** `code` without its fills, as TEXT reads it; null when a fill holds a wide character. */
 export function withoutFills(code: string): string | null {
   const tokens = tokensOf(code);
-  const fills = tokens.filter(isFillToken);
-  if (fills.some((fill) => isWideFillCharacter(fill.text))) return null;
+  const isFill = fillsOutsideBrackets(tokens);
+  if (tokens.some((token, index) => isFill[index] === true && isWideFillCharacter(token.text))) return null;
   return tokens
-    .filter((token) => !isFillToken(token))
+    .filter((_, index) => isFill[index] !== true)
     .map((token) => token.source)
     .join("");
 }
