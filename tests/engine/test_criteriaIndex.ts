@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { criteriaIndex } from "../../src/engine/criteriaIndex.ts";
-import { equalityCriteria, parseCriteria } from "../../src/engine/registry.ts";
+import { equalityCriteria, parseCriteria } from "../../src/engine/criteriaMatching.ts";
 import { calculateWorkbook } from "../../src/engine/index.ts";
 import type { SheetData } from "../../src/engine/types.ts";
 import { criteriaText, storedCell } from "./criteriaGenerator.ts";

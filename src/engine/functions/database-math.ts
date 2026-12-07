@@ -3,7 +3,7 @@
  * how one criteria cell tests a record, and which records a criteria range lets through.
  */
 
-import { parseCriteria } from "../registry";
+import { parseCriteria } from "../criteriaMatching";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { snappedWhole } from "../digitCount";

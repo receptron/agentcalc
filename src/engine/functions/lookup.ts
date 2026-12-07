@@ -2,18 +2,8 @@
  * Lookup and Reference Functions
  */
 
-import {
-  numberArgument,
-  functionRegistry,
-  answersTable,
-  rawRangeReader,
-  requiredArg,
-  toString,
-  parseCriteria,
-  type PatternReading,
-  type FunctionHandler,
-  type FunctionContext,
-} from "../registry";
+import { numberArgument, functionRegistry, answersTable, rawRangeReader, requiredArg, toString, type FunctionHandler, type FunctionContext } from "../registry";
+import { parseCriteria, type PatternReading } from "../criteriaMatching";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, tableShape, type RangeBounds } from "../formulaRefs";
 import {

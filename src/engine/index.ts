@@ -28,6 +28,8 @@ export * from "./jsonCellLocator";
 
 // Export function registry
 export * from "./registry";
+export * from "./criteriaMatching";
+export * from "./elementwiseFunctions";
 
 // Load all built-in functions
 import "./functions";

@@ -4,16 +4,8 @@
  * analysis-math.ts; this file reads the ranges and registers the names.
  */
 
-import {
-  blankAwareRangeReader,
-  criteriaMatchArg,
-  functionRegistry,
-  requiredArg,
-  toNumber,
-  type CriteriaMatch,
-  type FunctionContext,
-  type FunctionHandler,
-} from "../registry";
+import { blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { criteriaMatchArg, type CriteriaMatch } from "../criteriaMatching";
 import { candidateRows, readCriteriaCells, readCriteriaRange, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMeetingAll, type SparseCells, type SparseCondition } from "../sparseCells";
 import { collectNumbersOrError, overNumbers } from "./statistical";

@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseCriteria } from "../../src/engine/registry.ts";
+import { parseCriteria } from "../../src/engine/criteriaMatching.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 

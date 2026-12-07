@@ -5,7 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { argumentArrayOperands } from "../../src/engine/arrayExpression.ts";
-import { answersChosenArgument, CALL_NAMES, functionRegistry, isElementwise } from "../../src/engine/registry.ts";
+import { answersChosenArgument, CALL_NAMES, functionRegistry } from "../../src/engine/registry.ts";
+import { isElementwise } from "../../src/engine/elementwiseFunctions.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { assertElementwiseOver } from "./elementwiseCalls.ts";
