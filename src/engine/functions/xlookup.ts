@@ -12,6 +12,7 @@ import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
 import { lookedUpBounds, lookupDirection } from "../lookedUpReference";
 import { referenceText } from "../referenceArithmetic";
+import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
 import type { RangeBounds } from "../formulaRefs";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
@@ -155,7 +156,19 @@ function returnedAt(context: FunctionContext, lookupArrayRange: string, returnAr
     return matchedLine(returnTable, isRowRange(lookupTableShape.bounds), matchIdx);
   }
   const returnArray = context.valueOnlyRange?.(returnArrayRange)?.values ?? rawRangeReader(context)(returnArrayRange);
-  return returnArray[matchIdx] ?? NA_ERROR;
+  const answer = returnArray[matchIdx];
+  if (answer === undefined) return NA_ERROR;
+  return isBlankReturnedCell(context, returnArrayRange, matchIdx) ? BLANK_ELEMENT : answer;
+}
+
+/** Whether the return array holds a blank at `matchIdx`: a blank element of a call's table, or a blank cell
+ *  of one row or column written as a reference. */
+function isBlankReturnedCell(context: FunctionContext, returnArrayRange: string, matchIdx: number): boolean {
+  if (answersTable(returnArrayRange)) return isBlankElement(context.getCalledTableKeepingBlanks?.(returnArrayRange).flat()[matchIdx]);
+  const bounds = writtenBounds(returnArrayRange);
+  if (bounds === null || isTwoDimensional(bounds)) return false;
+  const found = lookedUpBounds(bounds, lookupDirection(bounds), matchIdx);
+  return found !== null && context.isBlankReference?.(referenceText(found)) === true;
 }
 
 const isTwoDimensional = (bounds: RangeBounds): boolean => bounds.endRow !== bounds.startRow && bounds.endCol !== bounds.startCol;
