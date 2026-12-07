@@ -58,21 +58,43 @@ export const refusedEmptyArgument = (name: string, args: readonly string[], requ
 };
 
 const ZERO = "0";
+const FALSE = "FALSE";
+
+/** Every one of `count` places reading an empty argument as 0, then a cumulative flag reading it as FALSE. */
+const blankPlaces = (count: number, flag = false): Readonly<Record<number, string>> =>
+  Object.fromEntries([...Array.from({ length: count }, (_, place) => [place, ZERO]), ...(flag ? [[count, FALSE]] : [])]);
 
 /** What an empty argument in a place of a built-in function reads as, by place, as Excel's recorded
- *  answers show (`=DAYS(,5)` is -5, `=WEEKDAY(10,)` #NUM!). TEXTJOIN reads an empty ignore_empty as
- *  TRUE: `=TEXTJOIN(",",,"a","","b")` is "a,b". */
+ *  answers show (`=DAYS(,5)` is -5, `=WEEKDAY(10,)` #NUM!, `=NORM.S.DIST(,)` the density at 0).
+ *  TEXTJOIN reads an empty ignore_empty as TRUE: `=TEXTJOIN(",",,"a","","b")` is "a,b". */
 const EMPTY_PLACE_READINGS: Readonly<Record<string, Readonly<Record<number, string>>>> = {
-  DAYS: { 0: ZERO, 1: ZERO },
-  DAYS360: { 0: ZERO },
-  DATEDIF: { 0: ZERO, 1: ZERO },
-  WEEKDAY: { 0: ZERO, 1: ZERO },
+  DATE: blankPlaces(3),
+  DAYS: blankPlaces(2),
+  DAYS360: blankPlaces(2),
+  DATEDIF: blankPlaces(2),
+  WEEKDAY: blankPlaces(2),
   RANK: { 0: ZERO },
   LARGE: { 1: ZERO },
   QUARTILE: { 1: ZERO },
   TRIMMEAN: { 1: ZERO },
-  "BINOM.INV": { 1: ZERO },
-  "T.DIST": { 0: ZERO, 1: ZERO, 2: "FALSE" },
+  "BINOM.DIST": blankPlaces(3, true),
+  "BINOM.INV": { 1: ZERO, 2: ZERO },
+  "CONFIDENCE.NORM": blankPlaces(3),
+  "CONFIDENCE.T": blankPlaces(3),
+  "EXPON.DIST": blankPlaces(2, true),
+  "GAMMA.DIST": blankPlaces(3, true),
+  "GAMMA.INV": blankPlaces(3),
+  "LOGNORM.DIST": blankPlaces(3, true),
+  "LOGNORM.INV": blankPlaces(3),
+  "NORM.DIST": blankPlaces(3, true),
+  "NORM.INV": blankPlaces(3),
+  "NORM.S.DIST": blankPlaces(1, true),
+  "POISSON.DIST": blankPlaces(2, true),
+  "T.DIST": blankPlaces(2, true),
+  "T.DIST.2T": blankPlaces(2),
+  "T.DIST.RT": blankPlaces(2),
+  "T.INV": blankPlaces(2),
+  "T.INV.2T": blankPlaces(2),
   TEXTJOIN: { 1: "TRUE" },
 };
 
