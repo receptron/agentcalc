@@ -19,7 +19,10 @@ export const ENGINE_NAMES: ReadonlySet<string> = new Set([HELD_VALUE, OMITTED_AR
 /** Whether `name` is a cell reference: A1 notation on Excel's grid (past it, `XYZ1` is a name), or R1C1 notation. */
 export const isCellReferenceName = (name: string): boolean => (CELL_LIKE.test(name) && isOnExcelGrid(name)) || R1C1_REFERENCE.test(name);
 
+/** Whether `name` is TRUE or FALSE, in any case. */
+export const isLogicalName = (name: string): boolean => LOGICAL.test(name);
+
 /** Whether `name` may be bound: letters, digits, `_` and `.`, starting with a letter or `_`, and not a cell
  *  reference, a logical value, or a call the engine writes. */
 export const isValidName = (name: string): boolean =>
-  NAME.test(name) && !isCellReferenceName(name) && !LOGICAL.test(name) && !ENGINE_NAMES.has(name.toUpperCase());
+  NAME.test(name) && !isCellReferenceName(name) && !isLogicalName(name) && !ENGINE_NAMES.has(name.toUpperCase());
