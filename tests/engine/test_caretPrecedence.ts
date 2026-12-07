@@ -90,24 +90,27 @@ function parseSigned(cursor: Cursor): number {
 
 // Excel's error for a power with no real, finite answer, thrown as its code; a negative base's real
 // odd root is an answer. An integer power below 2^32-1 in magnitude is a loop of multiplies that flush
-// a subnormal to 0, a negative one the reciprocal of the magnitude power, so a magnitude below the
-// smallest normal is #DIV/0!.
+// a subnormal to 0. Any other negative exponent is the reciprocal of the magnitude power, so a looped
+// magnitude below the smallest normal is #DIV/0! and an overflowing one makes the power 0.
 function excelPower(base: number, exponent: number): number {
   if (base === 0 && exponent < 0) throw powerError("#DIV/0!");
   if (base === 0 && exponent === 0) throw powerError("#NUM!");
   if (Number.isInteger(exponent) && Math.abs(exponent) < LOOP_EXPONENT_LIMIT) return loopedPower(base, exponent);
-  const result = base < 0 && !Number.isInteger(exponent) ? (oddRootPower(base, exponent) ?? Number.NaN) : base ** exponent;
+  const result = base < 0 && !Number.isInteger(exponent) ? (oddRootPower(base, exponent) ?? Number.NaN) : reciprocalOfMagnitude(base, exponent);
   if (!Number.isFinite(result)) throw powerError("#NUM!");
   return result;
 }
 
+const reciprocalOfMagnitude = (base: number, exponent: number): number => (exponent < 0 && 1 / base ** -exponent === 0 ? 0 : base ** exponent);
+
 const SMALLEST_NORMAL = 2 ** -1022;
+const flushed = (value: number): number => (Math.abs(value) < SMALLEST_NORMAL ? 0 : value);
 const LOOP_EXPONENT_LIMIT = 2 ** 32 - 1;
 function loopedPower(base: number, exponent: number): number {
   if (exponent < 0 && Math.abs(base ** -exponent) < SMALLEST_NORMAL) throw powerError("#DIV/0!");
   const result = base ** exponent;
   if (!Number.isFinite(result)) throw powerError("#NUM!");
-  return Math.abs(result) < SMALLEST_NORMAL ? 0 : result;
+  return flushed(result);
 }
 
 function parsePower(cursor: Cursor): number {
@@ -119,9 +122,10 @@ function parsePower(cursor: Cursor): number {
   return value;
 }
 
+// Multiply and divide flush a subnormal result to 0; add and subtract keep one.
 function arithmetic(operator: string, left: number, right: number): number {
   if (operator === "/" && right === 0) throw operatorError("#DIV/0!");
-  const result = operator === "+" ? left + right : operator === "-" ? left - right : operator === "*" ? left * right : left / right;
+  const result = operator === "+" ? left + right : operator === "-" ? left - right : flushed(operator === "*" ? left * right : left / right);
   if (!Number.isFinite(result)) throw operatorError("#NUM!");
   return result;
 }
