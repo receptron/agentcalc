@@ -6,7 +6,7 @@
  * A string literal's `#` is text and is skipped.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { endOfStringLiteral } from "./expressionText";
 import { SPREADSHEET_ERRORS, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 
