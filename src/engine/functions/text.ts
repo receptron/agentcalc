@@ -17,6 +17,7 @@ import { withoutExtraSpaces } from "../trimSpaces";
 import { excelLower, excelProper, excelUpper } from "../excelCaseMapping";
 import { foldedIndexOf, searchFolded, searchFoldedText } from "../searchFold";
 import { patternSource } from "../textFold";
+import { searchesNothing } from "../wildcardTokens";
 import { dateTimeValueOf, formulaDateSerial, readingNow } from "../timeText";
 import type { CellValue } from "../types";
 import { textRunsOf } from "./text-characters";
@@ -194,21 +195,16 @@ const replaceHandler: FunctionHandler = (args, context) => {
 /** Where `find` first stands in `within` at or after the 0-based `start`, 1-based. FIND compares
  *  literally and with case; SEARCH ignores case and reads `?`, `*` and `~` as wildcards, as Microsoft's
  *  SEARCH page says. A start before the text or past its end, or no match, is #VALUE!; an empty
- *  `find` matches at the start. */
+ *  `find`, or a SEARCH pattern reading as nothing, matches at the start. */
 export const locateSubstring = (find: string, within: string, start: number, options: { caseInsensitive: boolean }): number | SpreadsheetError => {
   if (!Number.isFinite(start) || start < 0) return VALUE_ERROR;
   // An empty find_text matches at start_num itself, up to just past the end (`FIND("","abc",4)` is 4).
-  if (find === "") return start <= within.length ? start + 1 : VALUE_ERROR;
+  const findsNothing = options.caseInsensitive ? searchesNothing(find) : find === "";
+  if (findsNothing) return start <= within.length ? start + 1 : VALUE_ERROR;
   if (start >= within.length) return VALUE_ERROR;
   const index = options.caseInsensitive ? wildcardIndex(find, within, start) : within.indexOf(find, start);
   return index === -1 ? VALUE_ERROR : index + 1;
 };
-
-// SEARCH's `~` escapes only `?`, `*` and `~`; before any other character it is a `~` itself.
-const SEARCH_ESCAPE = /~([?*~])|~/g;
-
-/** `find` with each `~` that escapes nothing written as an escaped `~`, for the shared wildcard reading. */
-const searchEscapes = (find: string): string => find.replace(SEARCH_ESCAPE, (token, escaped: string | undefined) => (escaped === undefined ? "~~" : token));
 
 /** The first index at or after `start` where the wildcard pattern `find` matches, or -1. `within` and
  *  the pattern's literal runs are folded (searchFold.ts: case, width, kana), so a full-width `？` stays
@@ -216,7 +212,7 @@ const searchEscapes = (find: string): string => find.replace(SEARCH_ESCAPE, (tok
  *  Positions count UTF-16 units and the pattern is not a Unicode one, so `?` matches one unit as Excel's
  *  does (`SEARCH("a?b","a😀b")` misses, `SEARCH("a??b","a😀b")` is 1). */
 function wildcardIndex(find: string, within: string, start: number): number {
-  const pattern = new RegExp(patternSource(searchEscapes(find), searchFoldedText), "gis");
+  const pattern = new RegExp(patternSource(find, searchFoldedText, "search"), "gis");
   const { folded, origins } = searchFolded(within);
   pattern.lastIndex = foldedIndexOf(origins, start);
   const index = pattern.exec(folded)?.index;

@@ -7,6 +7,7 @@
 
 import { characterBytes } from "./byteText";
 import { searchFoldedText } from "./searchFold";
+import { wildcardTokens, type WildcardToken } from "./wildcardTokens";
 
 type Token = { kind: "any" } | { kind: "one" } | { kind: "literal"; folded: string };
 
@@ -17,16 +18,13 @@ interface Character {
   readonly unit: number;
 }
 
-// `~` escapes only `?`, `*` and `~`, as SEARCH reads it; before any other character it is a `~` itself.
-const SEARCH_TOKEN = /~([?*~])|[\s\S]/gu;
-
-function tokenOf(token: string, escaped: string | undefined): Token {
-  if (escaped === undefined && token === "*") return { kind: "any" };
-  if (escaped === undefined && token === "?") return { kind: "one" };
-  return { kind: "literal", folded: searchFoldedText(escaped ?? token) };
+function tokenOf({ text, isWildcard }: WildcardToken): Token {
+  if (isWildcard) return text === "*" ? { kind: "any" } : { kind: "one" };
+  return { kind: "literal", folded: searchFoldedText(text) };
 }
 
-const tokensOf = (find: string): Token[] => Array.from(find.matchAll(SEARCH_TOKEN), ([token, escaped]) => tokenOf(token, escaped));
+/** The pattern's tokens as SEARCH reads `~` (wildcardTokens.ts). */
+const tokensOf = (find: string): Token[] => wildcardTokens(find, "search").map(tokenOf);
 
 function charactersOf(text: string): Character[] {
   const place = { unit: 0 };

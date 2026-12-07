@@ -4,6 +4,7 @@ import { monthFirstNumericDate, readingNow } from "./timeText";
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher } from "./textFold";
+import { wildcardTokens } from "./wildcardTokens";
 import { blankReadings, CRITERIA_OPERATOR } from "./criteriaBlank";
 import type { EqualityCriteria } from "./criteriaIndex";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
@@ -15,19 +16,14 @@ const REGEXP_METACHARACTERS = /[.*+?^${}()|[\]\\]/;
 
 const escapeRegExpChar = (char: string): string => (REGEXP_METACHARACTERS.test(char) ? `\\${char}` : char);
 
-// One criteria token: `~x` (an escaped character) or any single character. The
-// escape branch needs a following character, so a TRAILING `~` falls through to
-// the single-character branch and stands for itself.
-const CRITERIA_TOKEN = /~([\s\S])|[\s\S]/g;
-
-/** A wildcard pattern (`*`, `?`, `~` escaping the next character) as a regular expression's source. */
+/** A wildcard pattern (`*`, `?`, `~` escaping either, wildcardTokens.ts) as a regular expression's source. */
 const criteriaRegexSource = (pattern: string): string =>
-  pattern.replace(CRITERIA_TOKEN, (token, escaped: string | undefined) => {
-    if (escaped !== undefined) return escapeRegExpChar(escaped);
-    if (token === "*") return ".*";
-    if (token === "?") return ".";
-    return escapeRegExpChar(token);
-  });
+  wildcardTokens(pattern, "criteria")
+    .map(({ text, isWildcard }) => {
+      if (!isWildcard) return Array.from(text, escapeRegExpChar).join("");
+      return text === "*" ? ".*" : ".";
+    })
+    .join("");
 
 /** How a criteria's text is matched: the fold a pattern and the texts are read with, and whether a
  *  pattern without a wildcard is read with it too (a lookup's) or compared as compareText does (a criteria's). */
