@@ -20,6 +20,7 @@ import type { OpenSheet, ResolvedSheetRef } from "./openSheetTypes";
 import type { ValueOnlyRange } from "./valueOnlyRange";
 import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
+import { calledCriteriaCells } from "./lookupBlankCells";
 
 /** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`, or
  *  left out with `skipBlanks`). `emptyText` collects the read positions of the cells holding a
@@ -201,6 +202,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
 
   // The blank-keeping read, with where a formula's empty text stands: a criteria tells it from a blank.
   const getCriteriaRangeCells = (range: string): CriteriaCells => {
+    if (answersTable(range)) return calledCriteriaCells(cellsOf(evaluateKeepingBlanks(range)));
     const emptyText: number[] = [];
     const values = collectRangeValues(range, { numericOnly: false, keepBlanks: true, emptyText });
     return { values, emptyText: new Set(emptyText) };

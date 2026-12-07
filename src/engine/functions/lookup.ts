@@ -8,7 +8,6 @@ import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableO
 import { approximateMatchIndex, isApproximateMatch, type LookupCell } from "./lookup-math";
 
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
-import type { CellValue } from "../types";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
 import { namedReference } from "./reference-calls";
 import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
@@ -32,6 +31,8 @@ import {
   type LookupTable,
 } from "./lookupReading";
 import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup";
+import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
+import { blankElementRead } from "../blankElement";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -62,10 +63,10 @@ function tableMatchIndex(
   return classicMatchIndex(lookupValue, line === null ? tableLine(table, alongRow) : lookupCells(context, line), matchType);
 }
 
-/** The first column (or, `alongRow`, the first row) of a table a call answers. */
-function tableLine(table: LookupTable, alongRow: boolean): CellValue[] {
+/** The first column (or, `alongRow`, the first row) of a table a call answers, a blank element as a blank cell. */
+function tableLine(table: LookupTable, alongRow: boolean): LookupCell[] {
   const { startRow, endRow, startCol, endCol } = table.bounds;
-  return alongRow ? rowValues(table, startRow, startCol, endCol) : columnValues(table, startCol, startRow, endRow);
+  return (alongRow ? rowValues(table, startRow, startCol, endCol) : columnValues(table, startCol, startRow, endRow)).map(lookupCellOf);
 }
 
 /** VLOOKUP / HLOOKUP's `range_lookup` as a match type (approximate when left out); an error in it is the answer. */
@@ -95,7 +96,7 @@ const firstWrittenError = (args: string[], context: FunctionContext): Spreadshee
 
 /** VLOOKUP's and HLOOKUP's table to search, or the answer for a value written in its place. */
 function searchedTable(arg: string, context: FunctionContext): LookupTable | SpreadsheetError {
-  const table = lookupTable(arg, context);
+  const table = lookupTable(arg, context, context.getCalledTableKeepingBlanks ?? context.getRangeGrid);
   if (table) return table;
   if (isWrittenTable(arg)) return writtenTableAnswer(context.evaluateFormula(arg));
   throw new Error("Invalid table array range");
@@ -138,7 +139,8 @@ const tableLookupHandler =
     const offset = tableOffset(args, context, table.bounds, alongRow);
     if (isSpreadsheetErrorValue(offset)) return offset;
     const { startRow, startCol } = table.bounds;
-    return alongRow ? table.cellAt(startRow + offset, startCol + matchIdx) : table.cellAt(startRow + matchIdx, startCol + offset);
+    const answer = alongRow ? table.cellAt(startRow + offset, startCol + matchIdx) : table.cellAt(startRow + matchIdx, startCol + offset);
+    return blankElementRead(answer, "number");
   };
 
 /** MATCH's match type, truncated (0.9999999 is an exact match); approximate when left out. */
@@ -300,7 +302,8 @@ function lookupGrid(arg: string, context: FunctionContext): LookupCell[][] {
     const cells = lookupCells(context, arg);
     return Array.from({ length: Math.ceil(cells.length / width) }, (_, row) => cells.slice(row * width, (row + 1) * width));
   }
-  return context.getRangeGrid?.(arg) ?? [[context.evaluateFormula(arg)]];
+  const readCall = context.getCalledTableKeepingBlanks ?? context.getRangeGrid;
+  return readCall ? lookupRowsOf(readCall(arg)) : [[context.evaluateFormula(arg)]];
 }
 
 /** LOOKUP(lookup_value, lookup_vector, [result_vector]) or LOOKUP(lookup_value, array). */
