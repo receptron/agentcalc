@@ -15,8 +15,8 @@ import { isColourName } from "./formatColour";
 const CONDITION = /^(<=|>=|<>|<|>|=)\s*[+-]?(?:\d+\.?\d*|\.\d+)$/;
 const ELAPSED = /^(?:h+|m+|s+)$/i;
 const DOUBLE_BYTE_DIGITS = /^DBNum[1-4]$/i;
-// Quoted text, an escaped character, and the character after `_` or `*` (or ja-JP's `＿`, `＊`): none of it is code.
-const NOT_CODE = /"[^"]*"?|\\.|[_*＿＊]./gu;
+// Quoted text, an escaped character, and the character after `_` or `*`: none of it is code.
+const NOT_CODE = /"[^"]*"?|\\.|[_*]./gu;
 const BRACKET = /\[([^\]]*)\]/g;
 const GENERAL_WORDS = new RegExp(GENERAL_NAME.source, "gi");
 // A letter some locale reads as a date or era code, or the Chinese meridiem: a `/` beside one may be a date's.
