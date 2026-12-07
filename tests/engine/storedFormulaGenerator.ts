@@ -11,8 +11,7 @@ const UPPER_SHARE = 0.5;
 const LEADING_PLUS_SHARE = 0.2;
 
 /** `text` with each letter in a random case. */
-export const anyCase = (random: Random, text: string): string =>
-  [...text].map((char) => (random() < UPPER_SHARE ? char.toUpperCase() : char.toLowerCase())).join("");
+const anyCase = (random: Random, text: string): string => [...text].map((char) => (random() < UPPER_SHARE ? char.toUpperCase() : char.toLowerCase())).join("");
 
 const NUMBER_SPELLINGS: readonly (readonly string[])[] = [
   ["0.5", ".5", "0.50", "5e-1", "5E-1"],
@@ -54,7 +53,7 @@ function letCall(random: Random, depth: number): string {
 }
 
 /** One expression, nested at most MAX_DEPTH calls deep. */
-export function expression(random: Random, depth = 0): string {
+function expression(random: Random, depth = 0): string {
   if (depth >= MAX_DEPTH || random() < LEAF_SHARE) return leaf(random);
   return pick(random, [call, letCall, (r: Random, d: number) => `${expression(r, d + 1)}${pick(r, ["+", " - ", "&", "*"])}${expression(r, d + 1)}`])(
     random,

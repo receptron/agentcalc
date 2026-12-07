@@ -109,7 +109,7 @@ describe("on x far from 0 against its spread", () => {
     const x = column([999999999999990, 999999999999990, 1000000000000007, 1000000000000006, 1000000000000003]);
     const y = column([-27, 21, -33, -18, -23]);
     const [coefficients = []] = spilledBeside([y, x], ([ys, xs]) => `=LINEST(${ys},${xs})`);
-    assert.deepEqual(coefficients, [-1030 / 727, 1029999999999987544 / 727]);
+    assert.deepEqual(coefficients, [-1030 / 727, 1029999999999987600 / 727]);
   });
 });
 

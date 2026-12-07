@@ -6,8 +6,8 @@
 
 import { pick, type Random } from "./seededRandom.ts";
 
-export type Answer = string | number;
-export type Written = string | number | boolean;
+type Answer = string | number;
+type Written = string | number | boolean;
 
 export interface RowColumnCase {
   formula: string;
