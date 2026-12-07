@@ -1,0 +1,121 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-en_US, mac-365-ja_JP and win-365-ja_JP/golden (Excel 365). ROW and COLUMN over a value (an IF answering values) keep each error element as its own error and answer #VALUE! for any other; ROWS and COLUMNS of a scalar are 1. A case recorded alike in more than one target is kept once, under the first.",
+  "cases": [
+    {
+      "id": "column_over_if_values_error_types",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(ERROR.TYPE(COLUMN(IF(A1:C1<>\"z\",A1:C1))))",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=NA()",
+        "B1": 42,
+        "C1": "=NA()"
+      },
+      "expect": 17
+    },
+    {
+      "id": "column_over_if_values_picks_first_non_na",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=IFNA(INDEX(A1:C1,MATCH(3,ERROR.TYPE(COLUMN(IF(A1:C1<>\"~N/A\",A1:C1))),0)),\"\")",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=NA()",
+        "B1": 42,
+        "C1": "=NA()"
+      },
+      "expect": 42
+    },
+    {
+      "id": "row_over_if_constants_error_types",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=SUM(ERROR.TYPE(ROW(IF({1;0;1}=1,{5;6;7},NA()))))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 13
+    },
+    {
+      "id": "column_over_values_div0_element",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ERROR.TYPE(INDEX(COLUMN(IF({1,1}=1,{1,2}/{0,1})),1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "column_over_values_num_element",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ERROR.TYPE(INDEX(COLUMN(IF({1,1}=1,SQRT({-1,1}))),1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 6
+    },
+    {
+      "id": "column_over_values_value_element",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ERROR.TYPE(INDEX(COLUMN(IF({1,1}=1,{\"a\",1}+0)),1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3
+    },
+    {
+      "id": "column_over_values_ref_element",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ERROR.TYPE(INDEX(COLUMN(IF({1,1}=1,{#REF!,1})),1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4
+    },
+    {
+      "id": "column_over_values_name_element",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ERROR.TYPE(INDEX(COLUMN(IF({1,1}=1,{#NAME?,1})),1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5
+    },
+    {
+      "id": "column_over_values_null_element",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ERROR.TYPE(INDEX(COLUMN(IF({1,1}=1,{#NULL!,1})),1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "row_over_values_div0_element",
+      "file": "row_column_values.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ERROR.TYPE(INDEX(ROW(IF({1;1}=1,{1;2}/{0;1})),1))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2
+    },
+    {
+      "id": "rows_of_scalar_number",
+      "file": "shape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=ROWS(42)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "columns_of_scalar_number",
+      "file": "shape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=COLUMNS(42)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    }
+  ]
+}
