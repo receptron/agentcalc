@@ -70,6 +70,8 @@ function numberAt(args: string[], index: number, context: EvaluatorContext, fall
   return numberOrError(valueOf(arg, context), dayFirst(context));
 }
 
+const numberOnly = (value: number | SpreadsheetError | undefined): number | undefined => (typeof value === "number" ? value : undefined);
+
 const OFFSET_ARGS = { min: 3, max: 5 };
 
 const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
@@ -124,8 +126,7 @@ function offsetReference(args: string[], context: EvaluatorContext): string | Sp
   const [rows, cols, height, width] = [numberAt(args, 1, context, 0), numberAt(args, 2, context, 0), numberAt(args, 3, context), numberAt(args, 4, context)];
   const error = [rows, cols, height, width].find(isSpreadsheetErrorValue);
   if (error) return error;
-  const number = (value: number | SpreadsheetError | undefined): number | undefined => (typeof value === "number" ? value : undefined);
-  const moved = offsetBounds(base, { rows: number(rows) ?? 0, cols: number(cols) ?? 0, height: number(height), width: number(width) });
+  const moved = offsetBounds(base, { rows: numberOnly(rows) ?? 0, cols: numberOnly(cols) ?? 0, height: numberOnly(height), width: numberOnly(width) });
   return moved ? referenceText(moved) : REF_ERROR;
 }
 

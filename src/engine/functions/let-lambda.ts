@@ -262,40 +262,46 @@ const byLineHandler =
     });
   };
 
-// REDUCE([initial], array, lambda(accumulator, value)): the LAMBDA over every element in reading
-// order. An initial value left out is 0, as a blank argument reads in arithmetic.
-const reduceHandler: FunctionHandler = (args, context) => {
-  const callee = functionArgument(requiredArg(context, args, 2), 2, context);
-  if (isSpreadsheetErrorValue(callee)) return callee;
-  const initial = args[0]?.trim() ? valueOf(args[0], context) : 0;
-  return withHoldings((holdings) => {
-    const source = elementSource(requiredArg(context, args, 1), context, holdings);
-    return elementTexts(source).reduce<FormulaValue>((accumulator, text) => callee([hold(accumulator, holdings), text]), initial);
-  });
-};
+/** REDUCE's and SCAN's arguments read: the accumulating LAMBDA, the initial value and the array. */
+interface Accumulation {
+  callee: Callee;
+  initial: FormulaValue;
+  source: ElementSource;
+  holdings: Holdings;
+}
+
+// REDUCE / SCAN([initial], array, lambda(accumulator, value)): an initial value left out is 0, as a
+// blank argument reads in arithmetic.
+const accumulatingHandler =
+  (accumulate: (accumulation: Accumulation) => FormulaValue): FunctionHandler =>
+  (args, context) => {
+    const callee = functionArgument(requiredArg(context, args, 2), 2, context);
+    if (isSpreadsheetErrorValue(callee)) return callee;
+    const initial = args[0]?.trim() ? valueOf(args[0], context) : 0;
+    return withHoldings((holdings) => accumulate({ callee, initial, holdings, source: elementSource(requiredArg(context, args, 1), context, holdings) }));
+  };
+
+// REDUCE: the LAMBDA over every element in reading order.
+const reduceHandler = accumulatingHandler(({ callee, initial, source, holdings }) =>
+  elementTexts(source).reduce<FormulaValue>((accumulator, text) => callee([hold(accumulator, holdings), text]), initial),
+);
 
 /** Every element's text in reading order. */
 function elementTexts(source: ElementSource): string[] {
   return Array.from({ length: source.rows * source.columns }, (_, index) => source.textAt(Math.floor(index / source.columns), index % source.columns));
 }
 
-// SCAN([initial], array, lambda(accumulator, value)): REDUCE's accumulator after each element, in the
-// array's shape. An accumulator that is a table is #CALC! there, and carried on as that error.
-const scanHandler: FunctionHandler = (args, context) => {
-  const callee = functionArgument(requiredArg(context, args, 2), 2, context);
-  if (isSpreadsheetErrorValue(callee)) return callee;
-  const initial = args[0]?.trim() ? valueOf(args[0], context) : 0;
-  return withHoldings((holdings) => {
-    const source = elementSource(requiredArg(context, args, 1), context, holdings);
-    const steps: CellValue[] = [];
-    elementTexts(source).reduce<FormulaValue>((accumulator, text) => {
-      const next = singleCell(callee([hold(accumulator, holdings), text]));
-      steps.push(next);
-      return next;
-    }, initial);
-    return Array.from({ length: source.rows }, (_, row) => steps.slice(row * source.columns, (row + 1) * source.columns));
-  });
-};
+// SCAN: REDUCE's accumulator after each element, in the array's shape. An accumulator that is a table
+// is #CALC! there, and carried on as that error.
+const scanHandler = accumulatingHandler(({ callee, initial, source, holdings }) => {
+  const steps: CellValue[] = [];
+  elementTexts(source).reduce<FormulaValue>((accumulator, text) => {
+    const next = singleCell(callee([hold(accumulator, holdings), text]));
+    steps.push(next);
+    return next;
+  }, initial);
+  return Array.from({ length: source.rows }, (_, row) => steps.slice(row * source.columns, (row + 1) * source.columns));
+});
 
 /** A size MAKEARRAY is given: a whole number from 1 up, or null. */
 const makeArraySize = (arg: string, context: FunctionContext): number | null => {

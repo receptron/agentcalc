@@ -90,11 +90,13 @@ function letCalculation(args: string[], evaluate: Evaluate, inPlace?: InPlaceWri
   if (args.length < 3 || args.length % 2 === 0) return null;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index] ?? "", written: args[2 * index + 1] ?? "" }));
   if (!pairs.every(({ name }) => isValidName(name))) return null;
-  const bindings = pairs.reduce<Binding[] | null>((bound, { name, written }) => {
-    const binding = bound === null ? null : bindingOf(name, substituteNames(written, bound), evaluate, inPlace);
-    return bound === null || binding === null ? null : [...bound, binding];
-  }, []);
-  return bindings === null ? null : substituteNames(args.at(-1) ?? "", bindings);
+  const bindings: Binding[] = [];
+  const allWritten = pairs.every(({ name, written }) => {
+    const binding = bindingOf(name, substituteNames(written, bindings), evaluate, inPlace);
+    if (binding !== null) bindings.push(binding);
+    return binding !== null;
+  });
+  return allWritten ? substituteNames(args.at(-1) ?? "", bindings) : null;
 }
 
 /** The LET call `text` is, with its names written into its calculation as they read in place

@@ -67,7 +67,7 @@ export function wrapVector(table: CellArray, count: number, pad: CellValue, byCo
   if (!fitsInSheet(rows, columns)) return NUM_ERROR;
   if (size >= cells.length) return byColumn ? cells.map((cell) => [cell]) : [cells];
   const lines = Array.from({ length: Math.ceil(cells.length / size) }, (_, line) =>
-    Array.from({ length: size }, (_, offset) => cells[line * size + offset] ?? pad),
+    Array.from({ length: size }, (_cell, offset) => cells[line * size + offset] ?? pad),
   );
   return byColumn ? Array.from({ length: size }, (_, row) => lines.map((line) => line[row] ?? pad)) : lines;
 }
@@ -79,5 +79,5 @@ export function expandTable(table: CellArray, rows: number | undefined, columns:
   const [targetRows, targetColumns] = [rows === undefined ? height : Math.trunc(rows), columns === undefined ? width : Math.trunc(columns)];
   if (targetRows < height || targetColumns < width) return VALUE_ERROR;
   if (!fitsInSheet(targetRows, targetColumns)) return NUM_ERROR;
-  return Array.from({ length: targetRows }, (_, row) => Array.from({ length: targetColumns }, (_, col) => table[row]?.[col] ?? pad));
+  return Array.from({ length: targetRows }, (_row, row) => Array.from({ length: targetColumns }, (_cell, col) => table[row]?.[col] ?? pad));
 }

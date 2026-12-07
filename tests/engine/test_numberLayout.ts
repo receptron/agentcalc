@@ -209,3 +209,39 @@ describe(`read back (seed ${baseSeed})`, () => {
     });
   });
 });
+
+const INTEGER_PLACEHOLDERS = ["0", "#", "?"];
+const DECIMAL_PLACEHOLDERS = ["0", "#"];
+const MAX_RUN = 4;
+const MAX_TRAILING_COMMAS = 3;
+const COMMA_CASES = 1000;
+const SCALE_PER_COMMA = 1000;
+
+describe(`commas read by position (seed ${baseSeed})`, () => {
+  const random = seededRandom(baseSeed + 1);
+  const run = (choices: readonly string[], least: number): string =>
+    Array.from({ length: least + pickIndex(random, MAX_RUN) }, () => choices[pickIndex(random, choices.length)] ?? "0").join("");
+  // A section ending in a placeholder: integer placeholders, then perhaps a point and decimals.
+  const section = (): string => `${run(INTEGER_PLACEHOLDERS, 2)}${random() < 0.5 ? `.${run(DECIMAL_PLACEHOLDERS, 1)}` : ""}`;
+
+  it("scales by a thousand for each comma after the last placeholder, the pieces unchanged", () => {
+    Array.from({ length: COMMA_CASES }).forEach(() => {
+      const [code, commas] = [section(), 1 + pickIndex(random, MAX_TRAILING_COMMAS)];
+      const [plain, scaled] = [readNumberLayout(code), readNumberLayout(`${code}${",".repeat(commas)}`)];
+      assert.deepEqual(scaled?.pieces, plain?.pieces, `seed ${baseSeed}: ${code}`);
+      assert.equal(scaled?.divisor, (plain?.divisor ?? 0) * SCALE_PER_COMMA ** commas, `seed ${baseSeed}: ${code}`);
+    });
+  });
+
+  it("groups for a comma between integer placeholders, and writes one before them all as text", () => {
+    Array.from({ length: COMMA_CASES }).forEach(() => {
+      const code = section();
+      const plain = readNumberLayout(code);
+      const grouped = readNumberLayout(`${code.slice(0, 1)},${code.slice(1)}`);
+      const leading = readNumberLayout(`,${code}`);
+      assert.deepEqual([grouped?.grouping, grouped?.divisor, grouped?.pieces], [true, plain?.divisor, plain?.pieces], `seed ${baseSeed}: ${code}`);
+      assert.deepEqual(leading?.pieces, [{ kind: "text", text: "," }, ...(plain?.pieces ?? [])], `seed ${baseSeed}: ${code}`);
+      assert.deepEqual([leading?.grouping, leading?.divisor], [false, 1], `seed ${baseSeed}: ${code}`);
+    });
+  });
+});
