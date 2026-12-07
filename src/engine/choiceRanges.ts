@@ -24,10 +24,12 @@ const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
 
 /** The names of the calls whose brackets hold position `at` of literal-blanked text, outermost first. */
 export function enclosingCalls(blanked: string, at: number): string[] {
-  return Array.from(blanked.slice(0, at)).reduce<string[]>((open, char, index) => {
-    if (char === "(") return [...open, (CALL_NAME_BEFORE.exec(blanked.slice(0, index))?.[1] ?? "").toUpperCase()];
-    return char === ")" ? open.slice(0, -1) : open;
-  }, []);
+  const open: string[] = [];
+  Array.from(blanked.slice(0, at)).forEach((char, index) => {
+    if (char === "(") open.push((CALL_NAME_BEFORE.exec(blanked.slice(0, index))?.[1] ?? "").toUpperCase());
+    else if (char === ")") open.pop();
+  });
+  return open;
 }
 
 /** `evaluate` as the choosing functions read a deciding argument, a failure as its error value. */

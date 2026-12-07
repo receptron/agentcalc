@@ -125,6 +125,15 @@ export interface RangeReadingSources {
   undoneProbes: () => number;
 }
 
+/** A range's stored cells as read, or null when one cannot be indexed. */
+function readStoredCells(resolved: ResolvedSheetRef): (string | number)[] | null {
+  const values = (expandRangeOrCell(resolved.ref) ?? []).map(({ row, col }) => {
+    const gridRow = resolved.sheetData[row];
+    return resolved.read(gridRow?.[col], gridRow ? { cells: gridRow, row, col } : undefined);
+  });
+  return values.every(isIndexableCell) ? values : null;
+}
+
 /** The range reads a formula's context offers, over the sheet `sources` describes. */
 export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, evaluateKeepingBlanks, readsAreTraced, undoneProbes }: RangeReadingSources) {
   // The cells of a table a call answers where a range is read (`SUM(SORT(A1:A9))`), kept as a
@@ -279,14 +288,6 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     if (!coords.every((coord) => isStoredValueSource(sourceAt(coord)) || isFormulaSource(sourceAt(coord)))) return null;
     const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
     return { corner, formulaCells: coords.filter((coord) => isFormulaSource(sourceAt(coord))) };
-  };
-
-  const readStoredCells = (resolved: ResolvedSheetRef): (string | number)[] | null => {
-    const values = (expandRangeOrCell(resolved.ref) ?? []).map(({ row, col }) => {
-      const gridRow = resolved.sheetData[row];
-      return resolved.read(gridRow?.[col], gridRow ? { cells: gridRow, row, col } : undefined);
-    });
-    return values.every(isIndexableCell) ? values : null;
   };
 
   /** Whether the latest read still stands: made since the last undone probe, or of no formula. */
