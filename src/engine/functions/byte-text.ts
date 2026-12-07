@@ -8,8 +8,9 @@ import { functionRegistry, numberArgument, requiredArg, toString, type FunctionD
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { byteLength, bytePositionOf, indexAtByte, leftBytes, midBytes, replaceBytes, rightBytes } from "../byteText";
 import { toFullWidth, toHalfWidth } from "../widthText";
-import { locateSubstring, normalizeCharCount, numberOf, snappedCharCount, textArg } from "./text";
+import { locateSubstring, normalizeCharCount, numberOf, snappedCharCount, startNumberOf, textArg } from "./text";
 import { referenced } from "./workbook-info";
+import { isRefusal } from "./referencedError";
 import { topLeftCell } from "./workbook-info-math";
 
 const CATEGORY = "Text";
@@ -29,7 +30,8 @@ const endBytesHandler =
 
 const midbHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  const start = numberOf(context, args, 1);
+  const start = startNumberOf(context, args, 1);
+  if (isSpreadsheetErrorValue(start)) return start;
   const count = normalizeCharCount(numberOf(context, args, 2));
   if (isSpreadsheetErrorValue(count)) return count;
   return Number.isFinite(start) && start >= FIRST_BYTE ? midBytes(text, Math.trunc(start), count) : VALUE_ERROR;
@@ -64,13 +66,13 @@ const widthHandler =
     convert(textArg(context, args, 0));
 
 /** PHONETIC: no readings are kept here, so a cell answers its own text, as Excel does for a cell with
- *  none; a number, a logical value or a blank answers "". */
+ *  none; a number, a logical value, an error value or a blank answers "". */
 const phoneticHandler: FunctionHandler = (args, context) => {
   const read = referenced(requiredArg(context, args, 0), context);
   if (read.kind === "error") return read.error;
   if (read.kind === "value") return VALUE_ERROR;
   const value = context.getCellValue(topLeftCell(read.areas[0] ?? ""));
-  if (isSpreadsheetErrorValue(value)) return value;
+  if (isRefusal(value)) return value;
   return typeof value === "string" ? toString(value) : "";
 };
 

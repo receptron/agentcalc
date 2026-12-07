@@ -13,6 +13,7 @@ import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { BLANK_ELEMENT } from "../blankElement";
+import { soleErrorOf } from "./soleError";
 import { booleanArg, numberArg, optionalCountArg, optionalNumberArg, padArg, placedTableArg, tableArg } from "./table-args";
 
 const LOOKUP = "Lookup & Reference";
@@ -51,17 +52,23 @@ const vectorHandler =
 const wrapHandler =
   (byColumn: boolean): FunctionHandler =>
   (args, context) => {
+    const table = tableArg(args, context, 0);
+    const tableError = soleErrorOf(table);
+    if (tableError) return tableError;
     const count = numberArg(args, context, 1);
     if (isSpreadsheetErrorValue(count)) return count;
-    return wrapVector(tableArg(args, context, 0), count, padArg(args, context, 2), byColumn);
+    return wrapVector(table, count, padArg(args, context, 2), byColumn);
   };
 
 const expandHandler: FunctionHandler = (args, context) => {
+  const table = placedTableArg(args, context, 0);
+  const tableError = soleErrorOf(table);
+  if (tableError) return tableError;
   const rows = optionalCountArg(args, context, 1);
   if (isSpreadsheetErrorValue(rows)) return rows;
   const columns = optionalCountArg(args, context, 2);
   if (isSpreadsheetErrorValue(columns)) return columns;
-  return expandTable(placedTableArg(args, context, 0), rows, columns, expandPad(args, context));
+  return expandTable(table, rows, columns, expandPad(args, context));
 };
 
 const EXPAND_PAD = 3;

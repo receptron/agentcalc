@@ -1,17 +1,22 @@
 /**
  * PERCENTOF(data_subset, data_all): each argument is read as SUM reads it, a logical value or numeric
  * text written directly counting and a range's text and blanks skipped; the first error, left to
- * right, is the answer. The rule lives in percent-of-math.ts.
+ * right, is the answer (one read from a range or an array as #NUM!). The rules live in percent-of-math.ts.
  */
 
-import { functionRegistry, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { isRangeNumber } from "../numericCoercion";
+import type { SpreadsheetError } from "../spreadsheet-errors";
 import { collectNumbersOrError } from "./statistical";
-import { percentOf } from "./percent-of-math";
+import { percentOf, percentOfError } from "./percent-of-math";
+
+const numbersOf = (arg: string | undefined, context: FunctionContext): number[] | SpreadsheetError =>
+  collectNumbersOrError([arg ?? ""], context, isRangeNumber, percentOfError);
 
 const percentOfHandler: FunctionHandler = (args, context) => {
-  const subset = collectNumbersOrError([args[0] ?? ""], context);
+  const subset = numbersOf(args[0], context);
   if (!Array.isArray(subset)) return subset;
-  const all = collectNumbersOrError([args[1] ?? ""], context);
+  const all = numbersOf(args[1], context);
   return Array.isArray(all) ? percentOf(subset, all) : all;
 };
 

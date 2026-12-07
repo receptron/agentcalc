@@ -103,11 +103,22 @@ export const collectArgumentValues = (args: string[], context: FunctionContext, 
 /** Which values of a range or an array an aggregate keeps as numbers. */
 export type RangeValueTest = (value: CellValue) => boolean;
 
-export const collectNumbersOrError = (args: string[], context: FunctionContext, keeps: RangeValueTest = isRangeNumber): number[] | SpreadsheetError => {
+/** How an aggregate reads an error it collects, by whether it was written as the argument (`isScalar`)
+ *  or read from a range or an array: as itself, unless a function reads one otherwise. */
+export type CollectedErrorReading = (error: SpreadsheetError, isScalar: boolean) => SpreadsheetError;
+
+const asCollected: CollectedErrorReading = (error) => error;
+
+export const collectNumbersOrError = (
+  args: string[],
+  context: FunctionContext,
+  keeps: RangeValueTest = isRangeNumber,
+  readError: CollectedErrorReading = asCollected,
+): number[] | SpreadsheetError => {
   const areas = args.flatMap(unionAreas);
-  if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(areas, context);
+  if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(areas, context, readError);
   const read = collectArgumentValues(areas, context, context.getFilledRangeValues ?? context.getRangeValuesKeepingBlanks).flatMap(
-    aggregateNumber(keeps, dayFirst(context)),
+    aggregateNumber(keeps, dayFirst(context), readError),
   );
   return read.find(isSpreadsheetErrorValue) ?? read.filter((value): value is number => typeof value === "number");
 };
@@ -119,24 +130,26 @@ const unionAreas = (arg: string): string[] => (isUnion(arg.trim()) ? (unionPiece
  *  Excel reads it there — a logical value as 1 or 0, numeric text as its number, other text as
  *  #VALUE! — while a range's text, logical values and blanks are skipped. */
 const aggregateNumber =
-  (keeps: RangeValueTest, preferDDMMYYYY: boolean) =>
+  (keeps: RangeValueTest, preferDDMMYYYY: boolean, readError: CollectedErrorReading) =>
   ({ value, isScalar }: ArgumentValue): (number | SpreadsheetError)[] => {
-    if (isSpreadsheetErrorValue(value)) return [value];
+    if (isSpreadsheetErrorValue(value)) return [readError(value, isScalar)];
     if (isScalar) return [toScalarNumber(value, preferDDMMYYYY)];
     return keeps(value) ? [toNumber(value)] : [];
   };
 
 /** A host without the blank-aware read cannot tell a blank from a 0 in one read, so its errors
  *  come from the raw read and its numbers from the numeric read — two reads, for that host only. */
-function numbersOrErrorWithoutBlankRead(args: string[], context: FunctionContext): number[] | SpreadsheetError {
+function numbersOrErrorWithoutBlankRead(args: string[], context: FunctionContext, readError: CollectedErrorReading): number[] | SpreadsheetError {
   const perArgument = args
     .map((rawArg) => rawArg?.trim() ?? "")
     .filter((arg) => arg !== "")
     .map((arg): { error?: SpreadsheetError; numbers: number[] } => {
-      if (isReference(arg))
-        return { error: context.getRangeValuesRaw?.(arg).find(isSpreadsheetErrorValue), numbers: context.getRangeValues(arg).map(toNumber) };
+      if (isReference(arg)) {
+        const error = context.getRangeValuesRaw?.(arg).find(isSpreadsheetErrorValue);
+        return { error: error && readError(error, false), numbers: context.getRangeValues(arg).map(toNumber) };
+      }
       const number = toScalarNumber(context.evaluateFormula(arg), dayFirst(context));
-      return typeof number === "number" ? { numbers: [number] } : { error: number, numbers: [] };
+      return typeof number === "number" ? { numbers: [number] } : { error: readError(number, true), numbers: [] };
     });
   return perArgument.find(({ error }) => error)?.error ?? perArgument.flatMap(({ numbers }) => numbers);
 }

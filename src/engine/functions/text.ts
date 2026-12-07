@@ -90,6 +90,13 @@ function valueOf(context: FunctionContext, arg: string): CellValue {
 /** A number argument, read as `Number` reads its value. */
 export const numberOf = (context: FunctionContext, args: string[], index: number): number => Number(valueOf(context, requiredArg(context, args, index)));
 
+/** MID's and MIDB's start_num, text that is no number failing as #VALUE! before num_chars is read, as
+ *  Excel reads the arguments left to right; its range is checked with the count. */
+export function startNumberOf(context: FunctionContext, args: string[], index: number): number | SpreadsheetError {
+  const start = numberOf(context, args, index);
+  return Number.isNaN(start) ? VALUE_ERROR : start;
+}
+
 /** An argument as text. A reference to a blank cell is "", as Excel reads it in a text function,
  *  where evaluating the reference reads it as 0. */
 const textOf = (context: FunctionContext, arg: string): string => (context.isBlankReference?.(arg) ? "" : toString(valueOf(context, arg)));
@@ -133,10 +140,8 @@ export const takeMid = (text: string, start: number, count: number): string | Sp
 
 const midHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  const start = numberOf(context, args, 1);
-  const numChars = numberOf(context, args, 2);
-
-  return takeMid(text, start, numChars);
+  const start = startNumberOf(context, args, 1);
+  return isSpreadsheetErrorValue(start) ? start : takeMid(text, start, numberOf(context, args, 2));
 };
 
 const lenHandler: FunctionHandler = (args, context) => {

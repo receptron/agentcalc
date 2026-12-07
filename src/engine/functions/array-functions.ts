@@ -48,6 +48,7 @@ import { isSoleRangeReference } from "../spillCandidate";
 import { blankCellsOf } from "./sortBlanks";
 import { blankElementRows, blankElementsPlaced } from "../blankElement";
 import { referenceBounds, referenceText } from "../referenceArithmetic";
+import { soleErrorOf } from "./soleError";
 import type { RangeBounds } from "../formulaRefs";
 
 const MAX_ARGS = 255;
@@ -129,6 +130,8 @@ const sortedTableArg = (args: string[], context: FunctionContext): CellArray =>
 const sortHandler: FunctionHandler = (args, context) => {
   const huge = hugeSortedRange(requiredArg(context, args, 0), context);
   const read = huge === null ? sortedTableArg(args, context) : null;
+  const tableError = read === null ? null : soleErrorOf(read);
+  if (tableError) return tableError;
   const keys = sortKeysArg(args, context);
   if (isSpreadsheetErrorValue(keys)) return keys;
   const decided = huge === null ? null : hugeSortAnswer(huge, keys, context);
@@ -139,21 +142,36 @@ const sortHandler: FunctionHandler = (args, context) => {
 const sortedWithBlanksLast = (table: CellArray, { indexes, orders, byColumn }: SortKeys): CellArray | SpreadsheetError =>
   sortTable(table, indexes, orders, byColumn, blankElementRows(table));
 
-/** SORTBY(array, by_array1, [order1], by_array2, [order2], …). */
+/** SORTBY(array, by_array1, [order1], by_array2, [order2], …): read in that order, an array argument that
+ *  is one error value failing as that error, before the by_arrays are checked against the array's size. */
 const sortByHandler: FunctionHandler = (args, context) => {
   const table = tableArg(args, context, 0);
+  const tableError = soleErrorOf(table);
+  if (tableError) return tableError;
   const pairStarts = Array.from({ length: Math.ceil((args.length - 1) / 2) }, (_, pair) => 1 + pair * 2);
-  const keys = pairStarts.map((start): Read<ByArray> => {
-    const key = tableArg(args, context, start);
-    const order = optionalNumberArg(args, context, start + 1, ASCENDING);
-    return typeof order === "number" ? { table: key, order, blankRows: blankRowsArg(args, context, start) } : order;
-  });
-  const read = allRead(keys);
-  return Array.isArray(read) ? sortTableBy(table, read) : read;
+  // Each pair is read only once those before it have not failed, so a later argument's error does not win.
+  const read = pairStarts.reduce<Read<ByArray[]>>(
+    (keys, start) => (isSpreadsheetErrorValue(keys) ? keys : withRead(keys, byArrayArg(args, context, start))),
+    [],
+  );
+  return isSpreadsheetErrorValue(read) ? read : sortTableBy(table, read);
 };
+
+const withRead = <T>(values: T[], next: Read<T>): Read<T[]> => (isSpreadsheetErrorValue(next) ? next : [...values, next]);
+
+/** One by_array of SORTBY with its order, or the first failure of the two. */
+function byArrayArg(args: string[], context: FunctionContext, start: number): Read<ByArray> {
+  const key = tableArg(args, context, start);
+  const keyError = soleErrorOf(key);
+  if (keyError) return keyError;
+  const order = optionalNumberArg(args, context, start + 1, ASCENDING);
+  return typeof order === "number" ? { table: key, order, blankRows: blankRowsArg(args, context, start) } : order;
+}
 
 const uniqueHandler: FunctionHandler = (args, context) => {
   const table = tableArg(args, context, 0);
+  const tableError = soleErrorOf(table);
+  if (tableError) return tableError;
   const flags = allRead([booleanArg(args, context, 1), booleanArg(args, context, 2)]);
   if (!Array.isArray(flags)) return flags;
   const [byColumn = false, exactlyOnce = false] = flags;

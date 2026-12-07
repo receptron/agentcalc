@@ -1,0 +1,1454 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP/golden and mac-365-en_US/golden (Mac Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: the recorded cases where an argument that is an error, or a second failing argument, decides SORT, SORTBY, UNIQUE, WRAPCOLS, WRAPROWS, EXPAND, ARRAYTOTEXT, TEXTJOIN, MID, PHONETIC, PERCENTOF, IRR and MIRR, with neighbours that pin the rest of the order (CHOOSECOLS, CHOOSEROWS, TAKE, DROP, TOCOL, TOROW, FILTER and VALUETOTEXT take a later argument's error first). en-US cases are kept only where ja-JP records none; PHONETIC follows ja-JP. A setup error is written as a formula answering it.",
+  "cases": [
+    {
+      "id": "irr_arg1_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=IRR(B1,0.15)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "irr_arg1_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=IRR(B2,0.15)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "irr_arg2_na_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=IRR({-100;60;60},B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "irr_arg2_blank_cell",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=IRR({-100;60;60},B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1306623862918075
+    },
+    {
+      "id": "irr_arg2_array_lifted",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=INDEX(IRR({-100;60;60},{0.15,0.15}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1306623862918075
+    },
+    {
+      "id": "irr_arg2_zero",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=IRR({-100;60;60},0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1306623862918075
+    },
+    {
+      "id": "irr_arg2_negative",
+      "file": "argument_shapes_batch4.golden.json",
+      "formula": "=IRR({-100;60;60},-0.15)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.13066238629161075
+    },
+    {
+      "id": "mirr_arg1_na_cell",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=MIRR(B1,0.1,0.1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "mirr_arg1_blank_cell",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=MIRR(B2,0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "mirr_arg2_na_cell",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=MIRR({-1000, 500, 700},B1,0.1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "mirr_arg2_blank_cell",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=MIRR({-1000, 500, 700},B2,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1180339887498949
+    },
+    {
+      "id": "mirr_arg3_na_cell",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=MIRR({-1000, 500, 700},0.1,B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "mirr_arg3_blank_cell",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=MIRR({-1000, 500, 700},0.1,B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.09544511501033215
+    },
+    {
+      "id": "mirr_arg2_array_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=INDEX(MIRR({-1000, 500, 700},{0.1,0.1},0.1),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1180339887498949
+    },
+    {
+      "id": "mirr_arg2_zero",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=MIRR({-1000, 500, 700},0,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1180339887498949
+    },
+    {
+      "id": "mirr_arg2_negative",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=MIRR({-1000, 500, 700},-0.1,0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.1180339887498949
+    },
+    {
+      "id": "unique_arg1_na_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=UNIQUE(B1,FALSE,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "unique_arg2_na_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=UNIQUE({1;2;1;3},B1,TRUE)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "unique_arg3_na_cell",
+      "file": "argument_shapes_batch6.golden.json",
+      "formula": "=UNIQUE({1;2;1;3},FALSE,B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "phonetic_error_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=NA()"
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_blank_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": ""
+    },
+    {
+      "id": "phonetic_number_cell",
+      "file": "argument_shapes_batch7.golden.json",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 42.0
+      },
+      "expect": ""
+    },
+    {
+      "id": "percentof_arg1_blank_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=PERCENTOF(B2,10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "sortby_arg3_blank_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=SORTBY({\"A\";\"B\";\"C\";\"D\"},{1;1;2;2},B2,{2;1;2;1},1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "arraytotext_error_in_value_arg",
+      "file": "arraytotext.golden.json",
+      "formula": "=ARRAYTOTEXT(1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "arraytotext_error_in_format_arg",
+      "file": "arraytotext.golden.json",
+      "formula": "=ARRAYTOTEXT(\"hi\",1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "arraytotext_error_literal_in_array_default",
+      "file": "arraytotext.golden.json",
+      "formula": "=ARRAYTOTEXT({1,#N/A,3})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1, #N/A, 3"
+    },
+    {
+      "id": "arraytotext_error_literal_in_array_strict",
+      "file": "arraytotext.golden.json",
+      "formula": "=ARRAYTOTEXT({1,#N/A,3},1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "{1,#N/A,3}"
+    },
+    {
+      "id": "arraytotext_error_cells_default",
+      "file": "arraytotext.golden.json",
+      "formula": "=ARRAYTOTEXT(A1:C1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.0,
+        "B1": "=NA()",
+        "C1": 3.0
+      },
+      "expect": "1, #N/A, 3"
+    },
+    {
+      "id": "arraytotext_error_cells_strict",
+      "file": "arraytotext.golden.json",
+      "formula": "=ARRAYTOTEXT(A1:C1,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1.0,
+        "B1": "=NA()",
+        "C1": 3.0
+      },
+      "expect": "{1,#N/A,3}"
+    },
+    {
+      "id": "sortby_control",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": [[1.0], [2.0], [4.0]]
+    },
+    {
+      "id": "sortby_p1_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(A1,C1:C3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sortby_p1_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(A2,C1:C3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "sortby_p1_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(A3,C1:C3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "sortby_p1_rng_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(E1:E3,C1:C3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0,
+        "E1": "=\"a\"+1",
+        "E2": 2.0,
+        "E3": 5.0
+      },
+      "expect": [["#VALUE!"], [2.0], [5.0]]
+    },
+    {
+      "id": "sortby_p1_rng_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(F1:F3,C1:C3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0,
+        "F1": "=NA()",
+        "F2": 2.0,
+        "F3": 5.0
+      },
+      "expect": [["#N/A"], [2.0], [5.0]]
+    },
+    {
+      "id": "sortby_p2_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,A1,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sortby_p2_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,A2,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "sortby_p2_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,A3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "sortby_p2_rng_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,E1:E3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0,
+        "E1": "=\"a\"+1",
+        "E2": 2.0,
+        "E3": 5.0
+      },
+      "expect": [[2.0], [4.0], [1.0]]
+    },
+    {
+      "id": "sortby_p2_rng_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,F1:F3,1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0,
+        "F1": "=NA()",
+        "F2": 2.0,
+        "F3": 5.0
+      },
+      "expect": [[2.0], [4.0], [1.0]]
+    },
+    {
+      "id": "sortby_p3_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,A1,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sortby_p3_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,A2,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "sortby_p3_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,A3,D1:D3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "sortby_p4_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,A1,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sortby_p4_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,A2,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "sortby_p4_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,A3,1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "sortby_p4_rng_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,E1:E3,1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "E1": "=\"a\"+1",
+        "E2": 2.0,
+        "E3": 5.0
+      },
+      "expect": [[1.0], [2.0], [4.0]]
+    },
+    {
+      "id": "sortby_p4_rng_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,F1:F3,1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "F1": "=NA()",
+        "F2": 2.0,
+        "F3": 5.0
+      },
+      "expect": [[1.0], [2.0], [4.0]]
+    },
+    {
+      "id": "sortby_p5_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,D1:D3,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sortby_p5_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,D1:D3,A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "sortby_p5_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=SORTBY(B1:B3,C1:C3,1,D1:D3,A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "D1": 3.0,
+        "D2": 5.0,
+        "D3": 8.0
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "percentof_control",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(B1:B3,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": 0.5833333333333334
+    },
+    {
+      "id": "percentof_p1_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(A1,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p1_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(A2,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p1_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(A3,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p1_rng_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(E1:E3,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "E1": "=\"a\"+1",
+        "E2": 2.0,
+        "E3": 5.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p1_rng_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(F1:F3,C1:C3)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 2.0,
+        "C2": 3.0,
+        "C3": 7.0,
+        "F1": "=NA()",
+        "F2": 2.0,
+        "F3": 5.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p2_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(B1:B3,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p2_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(B1:B3,A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p2_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(B1:B3,A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0",
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p2_rng_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(B1:B3,E1:E3)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "E1": "=\"a\"+1",
+        "E2": 2.0,
+        "E3": 5.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "percentof_p2_rng_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PERCENTOF(B1:B3,F1:F3)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0,
+        "F1": "=NA()",
+        "F2": 2.0,
+        "F3": 5.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "phonetic_control",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PHONETIC(B1)",
+      "cell": "Z1",
+      "setup": {
+        "B1": 1.0,
+        "B2": 2.0,
+        "B3": 4.0
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_p1_cell_v",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PHONETIC(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_p1_cell_na",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PHONETIC(A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": ""
+    },
+    {
+      "id": "phonetic_p1_cell_d0",
+      "file": "error_args_lookup_shape.golden.json",
+      "formula": "=PHONETIC(A3)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=\"a\"+1",
+        "A2": "=NA()",
+        "A3": "=1/0"
+      },
+      "expect": ""
+    },
+    {
+      "id": "eo_mid_text_text_err",
+      "file": "error_order.golden.json",
+      "formula": "=MID(A1,A1,B1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "eo_mid_err_text_text",
+      "file": "error_order.golden.json",
+      "formula": "=MID(B1,A1,A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "eo_mid_s_text_err",
+      "file": "error_order.golden.json",
+      "formula": "=MID(\"abc\",A1,B1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "x",
+        "B1": "=1/0",
+        "C1": "=\"\"",
+        "D1": "=NA()"
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ep_arraytotext_0_1",
+      "file": "error_pair_1.golden.json",
+      "formula": "=ARRAYTOTEXT(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_choosecols_0_1",
+      "file": "error_pair_1.golden.json",
+      "formula": "=CHOOSECOLS(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_chooserows_0_1",
+      "file": "error_pair_1.golden.json",
+      "formula": "=CHOOSEROWS(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_drop_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=DROP(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_expand_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=EXPAND(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_filter_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=FILTER(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_irr_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=IRR(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_mid_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=MID(H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_mid_0_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=MID(H1,1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_mid_1_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=MID(1,H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_mirr_0_1",
+      "file": "error_pair_2.golden.json",
+      "formula": "=MIRR(H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_mirr_0_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=MIRR(H1,1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_mirr_1_2",
+      "file": "error_pair_2.golden.json",
+      "formula": "=MIRR(1,H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_percentof_0_1",
+      "file": "error_pair_3.golden.json",
+      "formula": "=PERCENTOF(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_sort_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=SORT(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_sortby_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=SORTBY(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_textjoin_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=TEXTJOIN(H1,H2,1)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_textjoin_0_2",
+      "file": "error_pair_4.golden.json",
+      "formula": "=TEXTJOIN(H1,1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_textjoin_1_2",
+      "file": "error_pair_4.golden.json",
+      "formula": "=TEXTJOIN(1,H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_tocol_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=TOCOL(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_torow_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=TOROW(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_unique_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=UNIQUE(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_valuetotext_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=VALUETOTEXT(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "ep_wrapcols_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=WRAPCOLS(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_wraprows_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=WRAPROWS(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "ep_take_0_1",
+      "file": "error_pair_4.golden.json",
+      "formula": "=TAKE(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=1/0",
+        "H2": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "arraytotext_error_null",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1.0,
+        "C2": 2.0,
+        "A1": "=C1:C2 D1:D2"
+      },
+      "expect": "#NULL!"
+    },
+    {
+      "id": "arraytotext_error_div0",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1.0,
+        "C2": 2.0,
+        "A1": "=1/0"
+      },
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "arraytotext_error_value",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1.0,
+        "C2": 2.0,
+        "A1": "=1+\"a\""
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "arraytotext_error_ref",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1.0,
+        "C2": 2.0,
+        "A1": "=INDEX(C1:C2,3)"
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "arraytotext_error_name",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1.0,
+        "C2": 2.0,
+        "A1": "=nosuchname_x"
+      },
+      "expect": "#NAME?"
+    },
+    {
+      "id": "arraytotext_error_num",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1.0,
+        "C2": 2.0,
+        "A1": "=SQRT(-1)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "arraytotext_error_na",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1.0,
+        "C2": 2.0,
+        "A1": "=NA()"
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "arraytotext_error_calc",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "C1": 1.0,
+        "C2": 2.0,
+        "A1": "=FILTER(C1:C2,C1:C2>5)"
+      },
+      "expect": "#CALC!"
+    },
+    {
+      "id": "arraytotext_error_spill",
+      "file": "locale_tokens.golden.json",
+      "formula": "=ARRAYTOTEXT(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "=SEQUENCE(2)",
+        "A2": 9.0
+      },
+      "expect": "#SPILL!"
+    },
+    {
+      "id": "percentof_scalar_basic",
+      "file": "percentof.golden.json",
+      "formula": "=PERCENTOF(2, 10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.2
+    },
+    {
+      "id": "percentof_array_subset_all",
+      "file": "percentof.golden.json",
+      "formula": "=PERCENTOF({2,3}, {2,3,5,10})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.25
+    },
+    {
+      "id": "percentof_denominator_zero",
+      "file": "percentof.golden.json",
+      "formula": "=PERCENTOF(50, 0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "percentof_array_text_filtered_div0",
+      "file": "percentof.golden.json",
+      "formula": "=PERCENTOF({1,2}, {\"a\",\"b\"})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "percentof_scalar_bool_coerces",
+      "file": "percentof.golden.json",
+      "formula": "=PERCENTOF(2, TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.0
+    },
+    {
+      "id": "percentof_error_propagates_subset",
+      "file": "percentof.golden.json",
+      "formula": "=PERCENTOF(#N/A, 10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "sortby_single_key_ascending",
+      "file": "sort_filter.golden.json",
+      "formula": "=SORTBY({\"A\";\"B\";\"C\"}, {3;1;2})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [["B"], ["C"], ["A"]]
+    },
+    {
+      "id": "sortby_single_key_descending",
+      "file": "sort_filter.golden.json",
+      "formula": "=SORTBY({\"A\";\"B\";\"C\"}, {1;2;3}, -1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [["C"], ["B"], ["A"]]
+    },
+    {
+      "id": "sortby_two_key_composite",
+      "file": "sort_filter.golden.json",
+      "formula": "=SORTBY({\"A\";\"B\";\"C\";\"D\"}, {1;1;2;2}, 1, {2;1;2;1}, 1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [["B"], ["A"], ["D"], ["C"]]
+    },
+    {
+      "id": "sortby_row_vector_sorts_cols",
+      "file": "sort_filter.golden.json",
+      "formula": "=SORTBY({\"A\",\"B\",\"C\"}, {3,1,2})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [["B", "C", "A"]]
+    },
+    {
+      "id": "sortby_shape_mismatch_value",
+      "file": "sort_filter.golden.json",
+      "formula": "=SORTBY({\"A\";\"B\";\"C\"}, {1;2})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sortby_invalid_order_value",
+      "file": "sort_filter.golden.json",
+      "formula": "=SORTBY({\"A\";\"B\"}, {1;2}, 99)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_err_mid_div0",
+      "file": "text_function_error_probes.golden.json",
+      "formula": "=MID(1/0, 2, 3)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "phonetic_ref_bool",
+      "file": "value_fix_misc.golden.json",
+      "formula": "=PHONETIC(A4)",
+      "cell": "Z1",
+      "setup": {
+        "A4": true
+      },
+      "expect": ""
+    },
+    {
+      "id": "percentof_range_literal_error",
+      "file": "value_fix_misc.golden.json",
+      "formula": "=PERCENTOF(2,{1,#DIV/0!,3})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    }
+  ]
+}
