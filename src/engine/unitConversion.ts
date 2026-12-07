@@ -5,6 +5,7 @@
 
 import { NA_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { UNITS, type Unit } from "./unitTable";
+import { directTemperature } from "./directTemperature";
 
 /** A unit as named: the unit, and the multiplier its prefix adds (already squared or cubed). */
 export interface NamedUnit {
@@ -140,7 +141,8 @@ function convertTemperature(value: number, from: NamedUnit, to: NamedUnit): numb
   if (fromScale === undefined || toScale === undefined) return NA_ERROR;
   const prefixed = fromScale.honoursKelvinPrefix && toScale.honoursKelvinPrefix;
   const [fromPrefix, toPrefix] = prefixed ? [from.scale, to.scale] : [1, 1];
-  return toScale.fromCelsius(fromScale.toCelsius(value * fromPrefix)) / toPrefix;
+  const direct = directTemperature(value, { scale: from.unit.names[0] ?? "", prefix: fromPrefix }, { scale: to.unit.names[0] ?? "", prefix: toPrefix });
+  return direct ?? toScale.fromCelsius(fromScale.toCelsius(value * fromPrefix)) / toPrefix;
 }
 
 /** The first reading of `fromName`, then of `toName`, that share a group; undefined when none do. */
