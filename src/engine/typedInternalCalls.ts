@@ -13,16 +13,17 @@ const NAME_PART_SEPARATOR = ".";
 
 interface Reading {
   readonly written: string[];
-  /** The brackets of a dropped call still open; dropping ends when its own bracket closes. */
+  /** The brackets of a dropped call still open; dropping ends when its own bracket closes, spaces before it kept. */
   open: number;
   dropping: boolean;
 }
 
+const isSpace = (token: FormulaToken): boolean => token.text.trim() === "";
 const bracketChange = (token: FormulaToken): number => (token.text === "(" ? 1 : token.text === ")" ? -1 : 0);
 
 function droppedStep(reading: Reading, token: FormulaToken): Reading {
   reading.open += bracketChange(token);
-  reading.dropping = reading.open > 0;
+  reading.dropping = reading.open > 0 || isSpace(token);
   return reading;
 }
 
@@ -30,7 +31,8 @@ function droppedStep(reading: Reading, token: FormulaToken): Reading {
 export function withTypedInternalCallsUnknown(body: string, isInternal: (name: string) => boolean): string {
   if (!body.includes(NAME_PART_SEPARATOR)) return body;
   const tokens = formulaTokens(body);
-  const isTypedCall = (token: FormulaToken, index: number): boolean => tokens[index + 1]?.text === "(" && isInternal(token.text);
+  const isTypedCall = (token: FormulaToken, index: number): boolean =>
+    isInternal(token.text) && tokens.slice(index + 1).find((next) => !isSpace(next))?.text === "(";
   const start: Reading = { written: [], open: 0, dropping: false };
   const read = tokens.reduce((reading: Reading, token, index): Reading => {
     if (reading.dropping) return droppedStep(reading, token);

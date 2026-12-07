@@ -22,7 +22,9 @@ describe("withTypedInternalCallsUnknown", () => {
     assert.equal(rule("IF(A1,LET.VALUE(1),Lambda.Called(2))"), "IF(A1,#NAME?,#NAME?)");
     assert.equal(rule("LAMBDA.APPLY(LAMBDA(x,(x)),SUM(1,(2)))&ARRAY.BLANK()"), "#NAME?&#NAME?");
     assert.equal(rule('LET.VALUE(")")+1'), "#NAME?+1");
-    assert.equal(rule("ARRAY.BLANK (1)"), "ARRAY.BLANK (1)");
+    assert.equal(rule("LAMBDA.APPLY (LAMBDA(x,x+1),2)+1"), "#NAME?+1");
+    assert.equal(rule("IFERROR( ARRAY.BLANK ( 1 ), 5 )"), "IFERROR( #NAME?, 5 )");
+    assert.equal(rule("ARRAY.BLANK\n\t(1)"), "#NAME?");
   });
 
   it("drops the rest of a formula whose call is never closed", () => {
@@ -48,13 +50,16 @@ describe("withTypedInternalCallsUnknown", () => {
     ENGINE_NAMES.forEach((name) => assert.ok(name.includes("."), name));
   });
 
-  it("asks the predicate about called words only", () => {
-    const asked: string[] = [];
-    withTypedInternalCallsUnknown('SUM(A1, B.C, "D.E()") + F.G(1)', (name) => {
-      asked.push(name);
-      return false;
-    });
-    assert.deepEqual(asked, ["SUM", "F.G"]);
+  it("rewrites nothing the predicate refuses", () => {
+    const body = 'SUM(A1, B.C, "D.E()") + F.G (1)';
+    assert.equal(
+      withTypedInternalCallsUnknown(body, () => false),
+      body,
+    );
+    assert.equal(
+      withTypedInternalCallsUnknown(body, (name) => name === "F.G"),
+      'SUM(A1, B.C, "D.E()") + #NAME?',
+    );
   });
 });
 
@@ -109,7 +114,9 @@ const UNKNOWN_NAME = "NO.SUCH";
 const UNKNOWN_COLUMN = 3;
 
 const casings: readonly ((name: string) => string)[] = [(name) => name, (name) => name.toLowerCase(), (name) => name[0] + name.slice(1).toLowerCase()];
-const argumentLists = ["", "1", '"a"', "LAMBDA(x,x+1),2", "A1", "1,2"];
+const argumentLists = ["", "1", '"a"', "LAMBDA(x,x+1),2", "A1", "1,2", " 1 "];
+/** With a space before the bracket the call is still dropped whole, so it answers as an unknown call does. */
+const spellings: readonly ((name: string, args: string) => string)[] = [(name, args) => `${name}(${args})`, (name, args) => `${name} (${args})`];
 const surroundings: readonly ((call: string) => string)[] = [
   (call) => `=${call}`,
   (call) => `=IFERROR(${call},7)`,
@@ -128,8 +135,9 @@ const surroundings: readonly ((call: string) => string)[] = [
 function generatedPair(random: Random): [string, string] {
   const name = pick(random, casings)(pick(random, [...ENGINE_NAMES]));
   const args = pick(random, argumentLists);
+  const spelt = pick(random, spellings);
   const surround = pick(random, surroundings);
-  return [surround(`${name}(${args})`), surround(`${UNKNOWN_NAME}(${args})`)];
+  return [surround(spelt(name, args)), surround(spelt === spellings[0] ? spelt(UNKNOWN_NAME, args) : `${UNKNOWN_NAME}()`)];
 }
 
 describe(`generated formulas typing an engine call (seed ${baseSeed})`, () => {
