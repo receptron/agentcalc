@@ -26,7 +26,7 @@ describe("formatNumber with Excel's codes", () => {
     assert.equal(formatNumber(1234.5, "#,##0.00_);[Red](#,##0.00)"), "1,234.50 ");
     assert.equal(formatNumber(-1234.5, '"$"#,##0.00_);[Red]("$"#,##0.00)'), "($1,234.50)");
     assert.equal(formatNumber(1234.5, "[$€-407] #,##0.00"), "€ 1,234.50");
-    // The fill `*x` has no column width to repeat to here, so x is written once, as TEXT writes it (#279).
+    // The fill `*x` has no column width to repeat to here, so x is written once; TEXT writes nothing for it.
     assert.equal(formatNumber(1234.5, "_($* #,##0.00_)"), " $ 1,234.50 ");
     assert.equal(formatNumber(-1234.5, "_($* #,##0.00_);_($* (#,##0.00)"), " $ (1,234.50)");
   });

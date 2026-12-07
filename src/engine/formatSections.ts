@@ -26,12 +26,29 @@ const LITERAL_MARK_BASE = 0xe000;
 const LITERAL_MARK = /[\uE000-\uF8FF]/gu;
 const LITERAL_MARK_CHAR = /^[\uE000-\uF8FF]$/u;
 
-interface CodeToken {
+export interface CodeToken {
   text: string;
   isLiteral: boolean;
   /** The token as written, quotes or backslash included. */
   source: string;
   end: number;
+}
+
+// ja-JP reads the full-width asterisk and low line as the fill and the skip.
+const FILL_MARKS = new Set(["*", "＊"]);
+const SKIP_MARKS = new Set(["_", "＿"]);
+
+/** The whole code point after the fill mark at `start`, so a wide fill outside the BMP (`*𠀋`) is one
+ *  character; "" at the end of the code. */
+const fillCharacter = (code: string, start: number): string => {
+  const codePoint = code.codePointAt(start + 1);
+  return codePoint === undefined ? "" : String.fromCodePoint(codePoint);
+};
+
+/** `\x`, `*x` or `_x` at `start`: the mark and `after`, the character after it. */
+function markedToken(code: string, start: number, after: string, text: string): CodeToken {
+  const end = start + 1 + after.length;
+  return { text, isLiteral: true, source: code.slice(start, end), end };
 }
 
 /** What a bracket holding `content` writes: nothing for a colour (TEXT's answer carries none) or a `[DBNum]`, `sym` for `[$sym-locale]`
@@ -51,14 +68,16 @@ function bracketToken(code: string, start: number): CodeToken | null {
 }
 
 /** The token that starts at `start`: a quoted literal, an escaped character, `_x` (a space as
- *  wide as x, which TEXT writes as one space), `*x` (x repeated to fill the column, which TEXT,
- *  having no column, writes once), a colour or currency bracket, or one code character. */
+ *  wide as x, which TEXT writes as one space), `*x` (x repeated to fill the column, which the cell
+ *  display, drawing no fill, writes once; TEXT drops it, textFill.ts), a colour or currency bracket, or one code character. */
 function tokenAt(code: string, start: number): CodeToken {
   const char = code[start] ?? "";
   // A `*` with no character before its section ends fills with nothing, and leaves the `;` to split.
-  if (char === "*" && code[start + 1] === ";") return { text: "", isLiteral: true, source: char, end: start + 1 };
-  if (char === "\\" || char === "*") return { text: code[start + 1] ?? "", isLiteral: true, source: code.slice(start, start + 2), end: start + 2 };
-  if (char === "_") return { text: " ", isLiteral: true, source: code.slice(start, start + 2), end: start + 2 };
+  if (FILL_MARKS.has(char) && code[start + 1] === ";") return { text: "", isLiteral: true, source: char, end: start + 1 };
+  const unit = code[start + 1] ?? "";
+  if (char === "\\") return markedToken(code, start, unit, unit);
+  if (FILL_MARKS.has(char)) return markedToken(code, start, fillCharacter(code, start), fillCharacter(code, start));
+  if (SKIP_MARKS.has(char)) return markedToken(code, start, unit, " ");
   const bracket = char === "[" ? bracketToken(code, start) : null;
   if (bracket) return bracket;
   // A mark character written in the code itself is literal too, or restoreLiterals would replace it.
@@ -69,7 +88,11 @@ function tokenAt(code: string, start: number): CodeToken {
   return { text: code.slice(start + 1, close === -1 ? code.length : close), isLiteral: true, source: code.slice(start, end), end };
 }
 
-function tokensOf(code: string): CodeToken[] {
+/** Whether `token` is a fill `*x` (or `＊x`), the mark included. */
+export const isFillToken = (token: CodeToken): boolean => token.isLiteral && FILL_MARKS.has(token.source[0] ?? "");
+
+/** The tokens of a format code, in order (see tokenAt). */
+export function tokensOf(code: string): CodeToken[] {
   const tokens: CodeToken[] = [];
   const cursor = { at: 0 };
   while (cursor.at < code.length) {

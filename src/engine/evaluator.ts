@@ -43,7 +43,8 @@ import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "./to
 import { errorFreeArrayConstant } from "./errorFreeArrayConstant";
 import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
-import { JOIN_CALL, joinOperator } from "./joinOperator";
+import { CUT_CALL, JOIN_CALL, joinOperator } from "./joinOperator";
+import { cutToTextCap } from "./textLengthCap";
 import { arithmeticOutcome } from "./arithmeticOrder";
 import { snappedAtRoot } from "./rootSnap";
 import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
@@ -110,7 +111,7 @@ function evalValidatedExpression(jsExpr: string): CellValue {
   let result: unknown;
   try {
     // eslint-disable -- sonarjs/code-eval
-    result = new Function(POWER_CALL, JOIN_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator, joinOperator);
+    result = new Function(POWER_CALL, JOIN_CALL, CUT_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator, joinOperator, cutToTextCap);
   } catch (error) {
     if (isFormulaError(error)) return withoutNegativeZero(orderedAnswer(jsExpr, error));
     throw unknownError();

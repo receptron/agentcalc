@@ -10,6 +10,7 @@ import { renderTextSection, splitFormatSections, splitTextSection } from "../for
 import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
 import { chosenSectionMixes } from "../mixedFormatCode";
 import { refusesFormatCode } from "../formatCodeRefusal";
+import { withoutFills } from "../textFill";
 import { dayFirst, formulaNumberText, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "./text-characters-math";
 import { excelLower, excelProper, excelUpper } from "../excelCaseMapping";
@@ -19,7 +20,7 @@ import { dateTimeValueOf, formulaDateSerial, readingNow } from "../timeText";
 import type { CellValue } from "../types";
 import { textsOf } from "./text-characters";
 import { allRead } from "./table-args";
-import { MAX_TEXT_LENGTH } from "./text-characters-math";
+import { withinTextCap } from "../textLengthCap";
 import { withinFormattedTextLength } from "../formattedTextLength";
 import { snappedWhole } from "../digitCount";
 import {
@@ -95,22 +96,14 @@ const textOf = (context: FunctionContext, arg: string): string => (context.isBla
 
 export const textArg = (context: FunctionContext, args: string[], index: number): string => textOf(context, requiredArg(context, args, index));
 
-const concatenateHandler: FunctionHandler = (args, context) => {
-  return args
-    .map((arg) => {
-      return textOf(context, arg.trim());
-    })
-    .join("");
-};
+const concatenateHandler: FunctionHandler = (args, context) => withinTextCap("CONCATENATE", args.map((arg) => textOf(context, arg.trim())).join(""));
 
 // CONCAT joins every cell of a range or table it is given, a blank one as "", as TEXTJOIN does;
 // CONCATENATE takes one value in each argument and answers element by element over an array.
 const concatHandler: FunctionHandler = (args, context) => {
   const pieces = allRead(args.flatMap((arg) => textsOf(arg, context)));
   if (isSpreadsheetErrorValue(pieces)) return pieces;
-  // Excel's text holds at most 32767 characters; a longer join is #VALUE!.
-  const joined = pieces.join("");
-  return joined.length > MAX_TEXT_LENGTH ? VALUE_ERROR : joined;
+  return withinTextCap("CONCAT", pieces.join(""));
 };
 
 const leftHandler: FunctionHandler = (args, context) => {
@@ -176,7 +169,8 @@ const substituteHandler: FunctionHandler = (args, context) => {
   const newText = textArg(context, args, 2);
   const instance = args.length === 4 ? numberOf(context, args, 3) : undefined;
 
-  return substituteText(text, oldText, newText, instance);
+  const substituted = substituteText(text, oldText, newText, instance);
+  return isSpreadsheetErrorValue(substituted) ? substituted : withinTextCap("SUBSTITUTE", substituted);
 };
 
 const replaceHandler: FunctionHandler = (args, context) => {
@@ -186,7 +180,7 @@ const replaceHandler: FunctionHandler = (args, context) => {
   const newText = textArg(context, args, 3);
   // Excel refuses a start before the first character and a negative count.
   if (Math.trunc(startNum) < 1 || numChars < 0) return VALUE_ERROR;
-  return replaceCharacters(oldText, Math.trunc(startNum) - 1, Math.trunc(numChars), newText);
+  return withinTextCap("REPLACE", replaceCharacters(oldText, Math.trunc(startNum) - 1, Math.trunc(numChars), newText));
 };
 
 /** Where `find` first stands in `within` at or after the 0-based `start`, 1-based. FIND compares
@@ -266,8 +260,8 @@ const textThroughFormat = (text: string, format: string): string => {
 
 const textHandler: FunctionHandler = (args, context) => {
   const value = textAsValue(valueOf(context, requiredArg(context, args, 0)), context.preferDDMMYYYY);
-  const format = textArg(context, args, 1);
-  if (refusesFormatCode(format)) return VALUE_ERROR;
+  const format = withoutFills(textArg(context, args, 1));
+  if (format === null || refusesFormatCode(format)) return VALUE_ERROR;
   if (typeof value === "string") return textThroughFormat(value, format);
   if (typeof value !== "number") return toString(value);
   return withinFormattedTextLength(formatAsText(value, format) ?? toString(value));

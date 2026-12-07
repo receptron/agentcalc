@@ -3,14 +3,13 @@
  */
 
 import { NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { MAX_TEXT_LENGTH } from "./text-characters-math";
+import { withinTextCap } from "../textLengthCap";
 
 /** TEXTJOIN: `pieces` joined, the delimiters taken in turn; empty pieces left out when `ignoreEmpty`. */
 export function joinedText(delimiters: string[], ignoreEmpty: boolean, pieces: string[]): string | SpreadsheetError {
   const kept = ignoreEmpty ? pieces.filter((piece) => piece !== "") : pieces;
   const parts = kept.flatMap((piece, index) => (index === 0 ? [piece] : [delimiters[(index - 1) % Math.max(1, delimiters.length)] ?? "", piece]));
-  const joined = parts.join("");
-  return joined.length > MAX_TEXT_LENGTH ? VALUE_ERROR : joined;
+  return withinTextCap("TEXTJOIN", parts.join(""));
 }
 
 /** Where a delimiter was found: the text before `start`, after `end`. */
