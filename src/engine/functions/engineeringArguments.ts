@@ -1,13 +1,15 @@
 /**
  * How the engineering functions read their arguments: a logical value is #VALUE!, as in Excel's
- * engineering functions; text that reads as a number is that number; empty is 0. The BIT functions
- * read theirs as Excel's built-in functions do instead (`ordinaryNumber`).
+ * engineering functions; text that reads as a number is that number; empty is 0, except as DEC2X's
+ * number (`decimalNumber`). The BIT functions read theirs as Excel's built-in functions do instead
+ * (`ordinaryNumber`).
  */
 
 import type { FunctionContext } from "../registry";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
+import { engineeringNumber } from "./engineeringNumber";
 
 export type Read<T> = T | SpreadsheetError;
 
@@ -22,10 +24,12 @@ export function argumentValue(arg: string, context: FunctionContext): FormulaVal
  *  functions; text that reads as a number is that number; empty is 0. */
 export function strictNumber(arg: string, context: FunctionContext): Read<number> {
   if (isLeftOut(arg)) return 0;
-  const value = argumentValue(arg, context);
-  if (typeof value === "boolean" || Array.isArray(value)) return VALUE_ERROR;
-  if (value === "") return 0;
-  return toScalarNumber(value, dayFirst(context));
+  return engineeringNumber(argumentValue(arg, context), "zero", dayFirst(context));
+}
+
+/** DEC2X's number, as `strictNumber` reads one except that empty text is #VALUE! (`DEC2BIN("")`); a blank cell reads as 0. */
+export function decimalNumber(arg: string, context: FunctionContext): Read<number> {
+  return engineeringNumber(context.evaluateFormula(arg), "refused", dayFirst(context));
 }
 
 /** A number as Excel's built-in functions read one, the BIT functions among them: a logical is 1 or 0,
