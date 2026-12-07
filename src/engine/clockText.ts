@@ -1,8 +1,8 @@
 /**
  * A clock time written at the end of text, as Excel's VALUE, DATEVALUE and TIMEVALUE read it, in
  * milliseconds. `h:mm`, `h:mm:ss` (the seconds may have a fraction), `h:` (an hour), `m:ss.f`
- * (minutes and seconds) or `h AM`, after a space or nothing; spaces may stand around a colon, and a `-` may follow a time
- * without AM / PM. One field may pass its range (an hour past 23, a minute or second past 59, so
+ * (minutes and seconds), `h:mm.F:x` (read as `h:mm:F.F`, x left out) or `h AM`, after a space or
+ * nothing; spaces may stand around a colon, and a `-` may follow a time without AM / PM. One field may pass its range (an hour past 23, a minute or second past 59, so
  * `25:00` is a day and an hour); two may not, and none may with AM / PM, where the hour runs 0–12.
  * An hour has up to four digits; a field of three or four digits must be at least 100. A fraction
  * of a second rounds half up to the millisecond. Pure.
@@ -23,6 +23,8 @@ const ROUNDING_STEP = 10;
 
 // a space before (a tab is no separator), first field, `:` second field (perhaps empty), `:` third field, `.fraction`, AM / PM, a trailing `-`.
 const CLOCK_AT_END = /(?:^| )(\d{1,4})(?:\s*:\s*(\d{0,2})(?:\s*:\s*(\d{1,2}))?(?:\.(\d+))?)?(?:\s+([ap])m?(?:\s*\.)?|(\s*-))?$/i;
+// a space before, hour, `:` minutes, `.` seconds that are their own fraction too, `:` a field left out, AM / PM, a trailing `-`.
+const ODD_FRACTION_AT_END = /(?:^| )(\d{1,4})\s*:\s*(\d{1,2})\.(\d{1,2})\s*:\s*(\d{1,4})(?:\s+([ap])m?(?:\s*\.)?|(\s*-))?$/i;
 
 interface ClockFields {
   hour: string;
@@ -69,11 +71,33 @@ function fieldsOf(match: RegExpExecArray): ClockFields | null {
   return { hour: first, minute: second, second: third ?? "0", fraction, meridiem };
 }
 
-/** The clock time at the end of `text` in milliseconds and the text before it, or null when it ends in none. */
-export function clockAtEnd(text: string): { milliseconds: number; before: string } | null {
-  const match = CLOCK_AT_END.exec(text);
-  const fields = match === null ? null : fieldsOf(match);
+/** The fields of `h:mm.F:x`: F is the seconds and their fraction both; x must be a written field. */
+function oddFractionFields(match: RegExpExecArray): ClockFields | null {
+  const [, hour = "", minute = "", second = "", ignored = "", meridiem = ""] = match;
+  return fieldWritten(ignored) ? { hour, minute, second, fraction: second, meridiem } : null;
+}
+
+interface ClockTime {
+  milliseconds: number;
+  before: string;
+}
+
+type ClockReader = readonly [RegExp, (match: RegExpExecArray) => ClockFields | null];
+
+// `h:mm.F:x` first: where it is no time, the other forms still read the text as before.
+const CLOCK_READERS: readonly ClockReader[] = [
+  [ODD_FRACTION_AT_END, oddFractionFields],
+  [CLOCK_AT_END, fieldsOf],
+];
+
+/** The clock time one reader finds at the end of `text`, or null. */
+function readClock(text: string, [pattern, fieldsFrom]: ClockReader): ClockTime | null {
+  const match = pattern.exec(text);
+  const fields = match === null ? null : fieldsFrom(match);
   const milliseconds = fields === null ? null : clockMilliseconds(fields);
   if (match === null || milliseconds === null) return null;
   return { milliseconds, before: text.slice(0, match.index).trim() };
 }
+
+/** The clock time at the end of `text` in milliseconds and the text before it, or null when it ends in none. */
+export const clockAtEnd = (text: string): ClockTime | null => CLOCK_READERS.map((reader) => readClock(text, reader)).find((time) => time !== null) ?? null;

@@ -23,6 +23,7 @@ import { concatenatedRuns, firstRunError } from "./textRuns";
 import { withinTextCap } from "../textLengthCap";
 import { withinFormattedTextLength } from "../formattedTextLength";
 import { snappedWhole } from "../digitCount";
+import { asciiDigits } from "../scriptDigits";
 import {
   characterIndexOfUnit,
   characterLength,
@@ -300,7 +301,7 @@ export const valueTextNumber = (text: string, context: FunctionContext): number 
   return numberFromText(text, dayFirst(context)) ?? dateTimeValueOf(text, readingNow(context.preferDDMMYYYY)) ?? number;
 };
 
-const valueHandler: FunctionHandler = (args, context) => valueTextNumber(toString(valueOf(context, requiredArg(context, args, 0))), context);
+const valueHandler: FunctionHandler = (args, context) => valueTextNumber(asciiDigits(toString(valueOf(context, requiredArg(context, args, 0)))), context);
 
 const exactHandler: FunctionHandler = (args, context) => {
   const text1 = textArg(context, args, 0);

@@ -8,7 +8,7 @@ import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, FormulaInfo, SpreadsheetCell, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
 import { formulaTokens } from "./formulaTokens";
-import { withTypedInternalCallsUnknown } from "./typedInternalCalls";
+import { withTypedInternalNamesUnknown } from "./typedInternalCalls";
 import { isEngineName } from "./boundNames";
 import { tokensWithLiteralsAsRead } from "./literalDigits";
 import { withOffGridReferencesAsNames } from "./offGridReferences";
@@ -288,7 +288,7 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const written = withIntersectionsResolved(readAsExcel(withTypedInternalCallsUnknown(formulaText.substring(1), isEngineName)), { row, col });
+      const written = withIntersectionsResolved(readAsExcel(withTypedInternalNamesUnknown(formulaText.substring(1), isEngineName)), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col });
       const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);

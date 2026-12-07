@@ -1591,6 +1591,15 @@
       "expect": 0.0625
     },
     {
+      "id": "time_odd_fraction_then_colon",
+      "file": "value_date_text_recogniser.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"1:30.5:00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.06256365740740741
+    },
+    {
       "id": "time_trailing_separator_after_blank",
       "file": "value_date_text_recogniser.golden.json",
       "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
@@ -2177,6 +2186,15 @@
       "expect": 123.5
     },
     {
+      "id": "value_arabic_indic_digits",
+      "file": "numbervalue_rules.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=VALUE(\"١٢٣\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 123
+    },
+    {
       "id": "thai_digits",
       "file": "numbervalue_rules.golden.json",
       "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
@@ -2437,6 +2455,15 @@
       "cell": "Z1",
       "setup": {},
       "expect": "cy-1-2+90"
+    },
+    {
+      "id": "time_sep_date",
+      "file": "value_date_text_locale.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=IFERROR(LET(v,VALUE(\"1:30-5-5\"),IF(YEAR(v)=YEAR(TODAY()),\"cy\",YEAR(v))&\"-\"&MONTH(v)&\"-\"&DAY(v)&\"+\"&ROUND(MOD(v,1)*1440,3)),\"err\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "cy-5-5+90"
     },
     {
       "id": "triple_13_2_2026",

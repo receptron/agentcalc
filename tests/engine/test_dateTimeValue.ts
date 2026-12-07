@@ -112,6 +112,19 @@ describe("dates and times in either order", () => {
     assert.equal(timeValueOf("1:30 1/2", US), 0.0625);
   });
 
+  it("reads a date right after the - that closes a time, and a month and day joined by -", () => {
+    assert.equal(dateValueOf("1:30-5-5", US), dateValueOf("5/5", US));
+    assert.equal(timeValueOf("1:30-5-5", US), 0.0625);
+    assert.equal(dateValueOf("1:30-1/2", US), dateValueOf("1/2", US));
+    assert.equal(dateValueOf("1:30 5-5", US), dateValueOf("5/5", US));
+    assert.equal(dateValueOf("1:30 - 5-5", US), dateValueOf("5/5", US));
+    assert.equal(dateValueOf("1:30-2026/7/7", US), dateValueOf("2026/7/7", US));
+  });
+
+  it("reads no month and day joined by - alone, nor a - date after no time", () => {
+    ["5-5", "1:30-5", "1:30--5-5", "1:30-5-5 x", "6 PM-5-5", "1:30-5-50"].forEach((text) => assert.equal(dateValueOf(text, US), null, text));
+  });
+
   it("reads and leaves out a date after a date and time", () => {
     assert.equal(timeValueOf("2026/1/1 1:30 1/2", US), 0.0625);
     assert.equal(dateValueOf("2026/1/1 1:30 1/2", US), dateValueOf("2026/1/1", US));
