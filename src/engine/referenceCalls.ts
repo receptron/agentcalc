@@ -9,7 +9,7 @@ import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./condition";
 import { isSoleReference } from "./spillCandidate";
-import { functionRegistry, numberOrError } from "./registry";
+import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { dayFirst } from "./numericCoercion";
 import { snappedToWhole } from "./digitCount";
 import { evaluatesAlike } from "./answersAlike";
@@ -263,13 +263,17 @@ function indexedReference(args: string[], context: EvaluatorContext): string | S
  *  rectangle (where a function reads the reference itself, `ROW(INDEX(A1:B3,0,2))`). */
 export type IndexPick = "cell" | "area";
 
+/** Whether INDEX's row or column is written with an array (`INDEX(A1:C3,{0},2)`): INDEX then answers
+ *  element by element, values rather than a reference. */
+const liftsOverPositions = (args: string[]): boolean => args.slice(1, INDEX_AREA_ARGUMENT).some((arg) => answersTable(arg.trim()));
+
 /** INDEX(reference, row, [column]) as the reference of the cells it picks, when it picks a rectangle
  *  of a written reference; null when it does not (a table, an array), so the call is left as written. */
 function indexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
   const reference = indexedReference(args, context);
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
-  if (!bounds || args.length < 2) return null;
+  if (!bounds || args.length < 2 || liftsOverPositions(args)) return null;
   const [first, second] = [numberAt(args, 1, context, 0), numberAt(args, 2, context)];
   const error = [first, second].find(isSpreadsheetErrorValue);
   if (error) return error;

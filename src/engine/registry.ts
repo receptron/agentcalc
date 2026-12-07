@@ -188,6 +188,9 @@ export interface FunctionDefinition {
   /** For a function that spills only for some arguments: whether this call (its whole text) may
    *  answer a table. Any other call is read as one value inside an expression, as before. */
   answersTableFor?: (call: string) => boolean;
+  /** For a function answering a reference it picks (XLOOKUP): the argument it answers with when one value
+   *  decides it, a cell or row it finds written as its reference; null when it answers otherwise. */
+  chosenArgument?: (args: string[], context: FunctionContext) => string | null;
   /** Told the shape of table the cell has room for (FunctionContext.refusesTable), when the call is
    *  the cell's whole formula, so a table too large for the sheet need not be built. */
   asksSpillRoom?: boolean;
