@@ -73,6 +73,15 @@ const ELEMENT_READERS: readonly ((x: string) => string)[] = [
   (x) => `ISTEXT(${x})`,
   (x) => `N(${x})`,
   (x) => `ABS(${x})`,
+  (x) => `${x}=""`,
+  (x) => `""<>${x}`,
+  (x) => `${x}=0`,
+  (x) => `${x}=FALSE`,
+  (x) => `${x}<1`,
+  (x) => `${x}>"a"`,
+  (x) => `(${x})=" b "`,
+  (x) => `${x}=${BLANK_CELL}`,
+  (x) => `(${x}="")&"x"`,
 ];
 
 /** Readers taking every element at once, written over the producer or over the list of what they stand for. */
