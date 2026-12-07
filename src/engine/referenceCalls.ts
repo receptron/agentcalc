@@ -195,7 +195,7 @@ function trimRangeReference(args: string[], context: EvaluatorContext): string |
   if (!bounds) return null;
   const modes = trimRangeModes(args, context);
   if (isSpreadsheetErrorValue(modes)) return modes;
-  const trimmed = trimmedBounds(bounds, filledOn(bounds, context), ...modes);
+  const trimmed = trimmedBounds(bounds, filledOn(bounds, context), modes, context.sheetExtentOf?.(reference) ?? undefined);
   return trimmed ? referenceText(trimmed) : REF_ERROR;
 }
 

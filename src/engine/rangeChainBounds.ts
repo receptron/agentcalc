@@ -122,7 +122,7 @@ function boundedChain(run: readonly FormulaToken[], sheets: ChainSheets): string
 }
 
 /** Whether the formula binds names (LET, LAMBDA): there a short name could read as a column. */
-const bindsNames = (tokens: readonly FormulaToken[]): boolean =>
+export const bindsNames = (tokens: readonly FormulaToken[]): boolean =>
   tokens.some((token, index) => token.kind === "word" && NAME_BINDERS.has(token.text.toUpperCase()) && isOther(tokens[index + 1], "("));
 
 /** Whether a run holds a column end, which may be a name the formula binds. */

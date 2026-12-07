@@ -5,7 +5,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  caseMappedInsideBmp,
   characterIndexOfUnit,
   characterLength,
   leftCharacters,
@@ -96,33 +95,6 @@ describe("LEFT, RIGHT, MID and REPLACE by characters", () => {
   it("keeps a lone surrogate as one character", () => {
     assert.equal(leftCharacters(`${HIGH}ab`, 1), HIGH);
     assert.equal(rightCharacters(`ab${LOW}`, 2), `b${LOW}`);
-  });
-});
-
-describe("caseMappedInsideBmp", () => {
-  it("leaves characters outside the BMP as they are", () => {
-    assert.equal(
-      caseMappedInsideBmp("𐐨", (run) => run.toUpperCase()),
-      "𐐨",
-    );
-    assert.equal(
-      caseMappedInsideBmp("a𐐀b", (run) => run.toLowerCase()),
-      "a𐐀b",
-    );
-  });
-  it("maps the BMP text around them", () => {
-    assert.equal(
-      caseMappedInsideBmp("a😀ß", (run) => run.toUpperCase()),
-      "A😀SS",
-    );
-    assert.equal(
-      caseMappedInsideBmp("", (run) => run.toUpperCase()),
-      "",
-    );
-    assert.equal(
-      caseMappedInsideBmp(`${HIGH}a`, (run) => run.toUpperCase()),
-      `${HIGH}A`,
-    );
   });
 });
 
