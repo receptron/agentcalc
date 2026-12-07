@@ -7,6 +7,7 @@
  */
 
 import { expandedKanaMarks, largeKana } from "./kanaMarks";
+import { wildcardTokens, type WildcardReading } from "./wildcardTokens";
 
 const LAST_C0_BEFORE_TAB = 0x08;
 const FIRST_C0_AFTER_CR = 0x0e;
@@ -58,30 +59,30 @@ export const characterFold = (text: string): string =>
  *  are one character (ｶﾞ is ガ): a criteria's wildcard pattern is read this way. */
 export const composedCharacterFold = (text: string): string => characterFold(text).normalize("NFC");
 
-// One pattern token: `~x` (an escaped character) or any single character. A trailing `~` has
-// nothing to escape and stands for itself.
-const PATTERN_TOKEN = /~([\s\S])|[\s\S]/gu;
 const REGEXP_SYNTAX = /[\\^$.*+?()[\]{}|/]/gu;
 
-/** Whether a pattern holds a `*` or `?` that no `~` escapes. */
-export const hasWildcard = (pattern: string): boolean => Array.from(pattern.matchAll(PATTERN_TOKEN)).some(([token]) => token === "*" || token === "?");
+/** Whether a pattern holds a `*` or `?` that no `~` escapes, read as criteria read it (wildcardTokens.ts). */
+export const hasWildcard = (pattern: string): boolean => wildcardTokens(pattern, "criteria").some((token) => token.isWildcard);
 
-/** The pattern with each `~` escape read as the character it escapes. */
-export const unescapedPattern = (pattern: string): string => Array.from(pattern.matchAll(PATTERN_TOKEN), ([token, escaped]) => escaped ?? token).join("");
+/** The pattern with each `~` escape read as the character it escapes, as criteria read it. */
+export const unescapedPattern = (pattern: string): string =>
+  wildcardTokens(pattern, "criteria")
+    .map((token) => token.text)
+    .join("");
 
 const literalSource = (literal: readonly string[], fold: (text: string) => string): string => fold(literal.join("")).replace(REGEXP_SYNTAX, String.raw`\$&`);
 
 /** The pattern as a regular expression's source over folded text: each literal run folded, `*` any
- *  run of characters and `?` one. */
-export function patternSource(pattern: string, fold: (text: string) => string): string {
+ *  run of characters and `?` one; `~` read as `reading` reads it. */
+export function patternSource(pattern: string, fold: (text: string) => string, reading: WildcardReading = "criteria"): string {
   const parts: string[] = [];
   const literal: string[] = [];
-  Array.from(pattern.matchAll(PATTERN_TOKEN)).forEach(([token, escaped]) => {
-    if (escaped !== undefined || (token !== "*" && token !== "?")) {
-      literal.push(escaped ?? token);
+  wildcardTokens(pattern, reading).forEach(({ text, isWildcard }) => {
+    if (!isWildcard) {
+      literal.push(text);
       return;
     }
-    parts.push(literalSource(literal, fold), token === "*" ? ".*" : ".");
+    parts.push(literalSource(literal, fold), text === "*" ? ".*" : ".");
     literal.length = 0;
   });
   parts.push(literalSource(literal, fold));

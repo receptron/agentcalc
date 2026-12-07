@@ -84,13 +84,14 @@ describe("composedCharacterFold", () => {
 const matches = (pattern: string, text: string): boolean => wildcardMatcher(pattern, characterFold)(text);
 
 describe("wildcard patterns", () => {
-  it("tell a wildcard from an escaped one", () => {
+  it("tell a wildcard from an escaped one, ~ escaping only * and ?", () => {
     assert.equal(hasWildcard("a*"), true);
     assert.equal(hasWildcard("a?b"), true);
     assert.equal(hasWildcard("a~*"), false);
-    assert.equal(hasWildcard("a~~*"), true);
+    assert.equal(hasWildcard("a~~*"), false);
+    assert.equal(hasWildcard("a~~?*"), true);
     assert.equal(hasWildcard(""), false);
-    assert.equal(unescapedPattern("a~*b~?c~~d~"), "a*b?c~d~");
+    assert.equal(unescapedPattern("a~*b~?c~~d~"), "a*b?c~~d~");
   });
 
   it("match folded text, `*` any run and `?` one character", () => {

@@ -26,13 +26,16 @@ describe("SEARCH wildcards", () => {
     assert.equal(locateSubstring("a?c", "a\nc", 0, SEARCH), 1);
   });
 
-  it("reads ~ before a character as that character", () => {
+  it("reads ~ before any character as that character, and a ~ ending the pattern as nothing (recorded by Excel)", () => {
     assert.equal(locateSubstring("~*", "a*b", 0, SEARCH), 2);
     assert.equal(locateSubstring("~?", "a?b", 0, SEARCH), 2);
     assert.equal(locateSubstring("~~", "a~b", 0, SEARCH), 2);
-    assert.equal(locateSubstring("~a", "x~ay", 0, SEARCH), 2);
+    assert.equal(locateSubstring("~a", "x~ay", 0, SEARCH), 3);
     assert.equal(locateSubstring("~~a", "x~ay", 0, SEARCH), 2);
     assert.equal(locateSubstring("a~", "xa~", 0, SEARCH), 2);
+    assert.equal(locateSubstring("~d", "My dear", 0, SEARCH), 4);
+    assert.equal(locateSubstring("~", "Hello", 0, SEARCH), 1);
+    assert.equal(locateSubstring("~~*", "Ho*la", 0, SEARCH), VALUE_ERROR);
   });
 
   it("leaves FIND literal", () => {

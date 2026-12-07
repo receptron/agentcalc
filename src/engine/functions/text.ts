@@ -202,19 +202,13 @@ export const locateSubstring = (find: string, within: string, start: number, opt
   return index === -1 ? VALUE_ERROR : index + 1;
 };
 
-// SEARCH's `~` escapes only `?`, `*` and `~`; before any other character it is a `~` itself.
-const SEARCH_ESCAPE = /~([?*~])|~/g;
-
-/** `find` with each `~` that escapes nothing written as an escaped `~`, for the shared wildcard reading. */
-const searchEscapes = (find: string): string => find.replace(SEARCH_ESCAPE, (token, escaped: string | undefined) => (escaped === undefined ? "~~" : token));
-
 /** The first index at or after `start` where the wildcard pattern `find` matches, or -1. `within` and
  *  the pattern's literal runs are folded (searchFold.ts: case, width, kana), so a full-width `？` stays
  *  literal, and the match is answered where it stands in `within`.
  *  Positions count UTF-16 units and the pattern is not a Unicode one, so `?` matches one unit as Excel's
  *  does (`SEARCH("a?b","a😀b")` misses, `SEARCH("a??b","a😀b")` is 1). */
 function wildcardIndex(find: string, within: string, start: number): number {
-  const pattern = new RegExp(patternSource(searchEscapes(find), searchFoldedText), "gis");
+  const pattern = new RegExp(patternSource(find, searchFoldedText, "search"), "gis");
   const { folded, origins } = searchFolded(within);
   pattern.lastIndex = foldedIndexOf(origins, start);
   const index = pattern.exec(folded)?.index;

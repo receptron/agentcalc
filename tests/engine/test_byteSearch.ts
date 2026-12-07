@@ -54,10 +54,10 @@ interface PatternToken {
 }
 
 const tokensOf = (find: string): PatternToken[] =>
-  Array.from(find.matchAll(/~([?*~])|[\s\S]/gu), ([token, escaped]) => ({
+  Array.from(find.matchAll(/~([\s\S]?)|[\s\S]/gu), ([token, escaped]) => ({
     text: escaped ?? token,
     wildcard: escaped === undefined && (token === "*" || token === "?"),
-  }));
+  })).filter((token) => token.text !== "");
 const folded = (character: string): string => searchFoldedText(character).toLowerCase();
 
 function tokenMatches(token: PatternToken, character: string): boolean {
