@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { withSheetSpansWritten } from "../../src/engine/threeDReferences.ts";
+import { keepsReference } from "../../src/engine/parameterClasses.ts";
 import { referencedAreas } from "../../src/core/errorOrigins.ts";
 import { dependentCells } from "../../src/core/dependentCells.ts";
 import { explainCells } from "../../src/core/explainCells.ts";
@@ -41,17 +42,39 @@ describe("withSheetSpansWritten", () => {
     assert.equal(withSheetSpansWritten("SUM('It''s:It''s'!A1)", ["It's"]), "SUM('It''s'!A1)");
   });
 
-  it("is #REF! when an end names no sheet or it stands at the top, #NAME? in brackets, #VALUE! as another argument", () => {
+  it("is #REF! when an end names no sheet or it is read as a value, #NAME? in brackets, #VALUE! passed to no reader", () => {
     assert.equal(withSheetSpansWritten("SUM(Jan:Dec!A1)", MONTHS), "SUM(#REF!)");
     assert.equal(withSheetSpansWritten("Jan:Mar!A1", MONTHS), "#REF!");
     assert.equal(withSheetSpansWritten("-Jan:Mar!A1:B2+1", MONTHS), "-#REF!+1");
     assert.equal(withSheetSpansWritten("(Jan:Mar!A1)", MONTHS), "(#NAME?)");
     assert.equal(withSheetSpansWritten("SUM((Jan:Mar!A1:B2,B2))", MONTHS), "SUM((#NAME?,B2))");
     assert.equal(withSheetSpansWritten("IF(TRUE,(Jan:Mar!A1))", MONTHS), "IF(TRUE,(#NAME?))");
-    assert.equal(withSheetSpansWritten("LAMBDA(r,SUM(r))(Jan:Mar!A1)", MONTHS), "LAMBDA(r,SUM(r))(#VALUE!)");
-    assert.equal(withSheetSpansWritten("SUM(Jan:Mar!A1*2)", MONTHS), "SUM(#VALUE!*2)");
+    assert.equal(withSheetSpansWritten("SUM(Jan:Mar!A1*2)", MONTHS), "SUM(#REF!*2)");
+    assert.equal(withSheetSpansWritten("ABS(Jan:Mar!A1)", MONTHS), "ABS(#REF!)");
     assert.equal(withSheetSpansWritten("VLOOKUP(1,Jan:Mar!A1:B2,2)", MONTHS), "VLOOKUP(1,#VALUE!,2)");
-    assert.equal(withSheetSpansWritten("SUMPRODUCT(Jan:Mar!A1)", MONTHS), "SUMPRODUCT(#VALUE!)");
+    assert.equal(withSheetSpansWritten("SUMPRODUCT(Jan:Mar!A1)", MONTHS), "SUMPRODUCT(#REF!)");
+    assert.equal(withSheetSpansWritten("ROWS(Jan:Mar!A1)", MONTHS), "ROWS(#VALUE!)");
+    assert.equal(withSheetSpansWritten("IF(TRUE,Jan:Mar!A1)", MONTHS), "IF(TRUE,#VALUE!)");
+    assert.equal(withSheetSpansWritten("SUM(IFS(TRUE,Jan:Mar!A1))", MONTHS), "SUM(IFS(TRUE,#VALUE!))");
+    assert.equal(withSheetSpansWritten("ERROR.TYPE(IF(TRUE,Jan:Mar!A1))", MONTHS), "ERROR.TYPE(IF(TRUE,#VALUE!))");
+  });
+
+  it("writes the areas where IF, CHOOSE, a LET name or a LAMBDA argument passes the span on to a listed function", () => {
+    const areas = "('Jan'!A1,'Feb'!A1,'Mar'!A1)";
+    assert.equal(withSheetSpansWritten("SUM(IF(TRUE,Jan:Mar!A1))", MONTHS), `SUM(IF(TRUE,${areas}))`);
+    assert.equal(withSheetSpansWritten("COUNT(CHOOSE(2,0,IF(A1,Jan:Mar!A1)))", MONTHS), `COUNT(CHOOSE(2,0,IF(A1,${areas})))`);
+    assert.equal(withSheetSpansWritten("LET(x,Jan:Mar!A1,y,x,SUM(x)+MAX(y))", MONTHS), `LET(x,${areas},y,x,SUM(x)+MAX(y))`);
+    assert.equal(withSheetSpansWritten("LAMBDA(r,SUM(r))(Jan:Mar!A1)", MONTHS), `LAMBDA(r,SUM(r))(${areas})`);
+    assert.equal(withSheetSpansWritten("SUM(LAMBDA(r,r)(Jan:Mar!A1))", MONTHS), `SUM(LAMBDA(r,r)(${areas}))`);
+    assert.equal(withSheetSpansWritten("SUM(LET(x,Jan:Mar!A1,x))", MONTHS), `SUM(LET(x,${areas},x))`);
+  });
+
+  it("writes #VALUE! where a name holding the span is used anywhere but in a listed function", () => {
+    assert.equal(withSheetSpansWritten("LET(x,Jan:Mar!A1,SUM(x)+ROWS(x))", MONTHS), "LET(x,#VALUE!,SUM(x)+ROWS(x))");
+    assert.equal(withSheetSpansWritten("LET(x,Jan:Mar!A1,LET(x,5,SUM(x)))", MONTHS), "LET(x,#VALUE!,LET(x,5,SUM(x)))");
+    assert.equal(withSheetSpansWritten("LET(x,Jan:Mar!A1,LET(y,5,SUM(x,y)))", MONTHS), "LET(x,('Jan'!A1,'Feb'!A1,'Mar'!A1),LET(y,5,SUM(x,y)))");
+    assert.equal(withSheetSpansWritten("LET(f,LAMBDA(r,SUM(r)),f(Jan:Mar!A1))", MONTHS), "LET(f,LAMBDA(r,SUM(r)),f(#VALUE!))");
+    assert.equal(withSheetSpansWritten("LET(x,Jan:Mar!A1,1)", MONTHS), "LET(x,#VALUE!,1)");
   });
 
   it("leaves alone what is no reference across sheets", () => {
@@ -94,6 +117,32 @@ describe("a listed function over a reference across sheets", () => {
     assert.equal(answer("=SUM('Jan':'Mar'!A1)"), 111);
     assert.equal(answer("=IFERROR(SUMPRODUCT(Jan:Mar!A1),-1)"), -1);
   });
+});
+
+describe("Excel's recorded answers for a span by where it ends (selected_arm_3d)", () => {
+  const book = [sheet("Sa", [3]), sheet("Sb", [4]), sheet("Sc", [5])];
+  const RECORDED: readonly (readonly [string, CellValue])[] = [
+    ["=ABS(Sa:Sb!A1)", "#REF!"],
+    ["=SUMPRODUCT(Sa:Sb!A1)", "#REF!"],
+    ["=SUM(IF(TRUE,Sa:Sb!A1))", 7],
+    ["=SUM(IF(FALSE,0,Sa:Sb!A1))", 7],
+    ["=SUM(CHOOSE(2,0,Sa:Sb!A1))", 7],
+    ["=SUM(IF(TRUE,Sa:Sc!A1))", 12],
+    ["=AVERAGE(CHOOSE(1,Sa:Sb!A1))", 3.5],
+    ["=COUNT(IF(TRUE,Sa:Sb!A1))", 2],
+    ["=LET(x,Sa:Sb!A1,SUM(x))", 7],
+    ["=LET(x,IF(TRUE,Sa:Sb!A1),SUM(x))", 7],
+    ["=LAMBDA(r,SUM(r))(CHOOSE(1,Sa:Sb!A1))", 7],
+    ["=IF(TRUE,Sa:Sb!A1)", "#VALUE!"],
+    ["=ERROR.TYPE(IF(TRUE,Sa:Sb!A1))", 3],
+    ["=SUMPRODUCT(IF(TRUE,Sa:Sb!A1))", "#VALUE!"],
+    ["=SUM(IFS(TRUE,Sa:Sb!A1))", "#VALUE!"],
+    ["=SUM(SWITCH(1,1,Sa:Sb!A1))", "#VALUE!"],
+    ["=ROWS(IF(TRUE,Sa:Sb!A1))", "#VALUE!"],
+    ["=ISREF(IF(TRUE,Sa:Sb!A1))", false],
+    ["=SUM(Sa:Sb!A1 B2)", "#VALUE!"],
+  ];
+  it("matches each", () => RECORDED.forEach(([formula, excel]) => assert.deepEqual(answer(formula, book), excel, formula)));
 });
 
 describe("a union given to a function that reads one array", () => {
@@ -161,8 +210,8 @@ describe(`a span answers as its sheets' areas stacked in one column (seed ${base
   });
 });
 
-// Where a span stands alone: a whole argument of a listed function reads its areas; in brackets it is #NAME?, at the
-// top level #REF!, as another argument #VALUE!; a sheet missing from the book is #REF! anywhere. A space beside the
+// Where a span stands alone: a listed function reads its areas, also passed on by IF, CHOOSE, LET or LAMBDA; in brackets
+// it is #NAME?, read as a value #REF!, passed to no reader #VALUE!; a sheet missing from the book is #REF! anywhere. A space beside the
 // `:` of its area, or of a chain it joins, changes nothing.
 const SPANS = ["Jan:Mar!A1", "Jan:Mar!A1:A3", "mar:feb!A:A", "Feb:Mar!1:2", "'Jan:Mar'!A2", "'Jan':'My Apr'!A1:A2", "Feb:'My Apr'!A3", "Jan:Dec!A1"];
 const PLACED: readonly (readonly [string, string | null])[] = [
@@ -176,7 +225,16 @@ const PLACED: readonly (readonly [string, string | null])[] = [
   ["ERROR.TYPE(SUM((#)))", "#NAME?"],
   ["IF(TRUE,#)", "#VALUE!"],
   ["ROWS(#)", "#VALUE!"],
-  ["SUM(#*2)", "#VALUE!"],
+  ["SUM(#*2)", "#REF!"],
+  ["ABS(#)", "#REF!"],
+  ["SUMPRODUCT(#)", "#REF!"],
+  ["COUNTIF(#,1)", "#VALUE!"],
+  ["SUM(IFS(TRUE,#))", "#VALUE!"],
+  ["ROWS(CHOOSE(1,#))", "#VALUE!"],
+  ["SUM(# B2)", "#VALUE!"],
+  ["SUM(IF(TRUE,#))", null],
+  ["LET(x,#,COUNT(x))", null],
+  ["LAMBDA(r,MAX(r))(#)", null],
   ["SUM(#)", null],
   ["COUNT( # )", null],
   ["LARGE(#,1)", null],
@@ -200,6 +258,67 @@ describe(`where a lone span stands decides its answer (seed ${baseSeed})`, () =>
       const message = `seed ${baseSeed}: =${written}`;
       assert.deepEqual(answer(`=${spaced(written, random)}`), expected, message);
       if (tail === "") assert.deepEqual(answer(`=${written}`), expected, message);
+    });
+  });
+});
+
+// A span wrapped in generated layers, each knowing what it makes of a reference: an operator reads it as a value; a
+// function keeps it a reference where its argument takes one, read by a listed function; IF, CHOOSE, LET and LAMBDA
+// pass it on. The written formula holds the areas where it is read, #REF! where read as a value, else #VALUE!.
+type Reach = "read" | "value" | "reference";
+interface Layer {
+  readonly wrap: (inner: string) => string;
+  /** The span's end at this layer, or undefined when it is passed on. */
+  readonly end: (passed: boolean) => Reach | undefined;
+}
+const LAYER_READERS = ["SUM", "COUNT", "MAX", "LARGE", "RANK", "STDEV.S"];
+const LAYER_OTHERS = ["ABS", "SUMPRODUCT", "ROWS", "COUNTIF", "INDEX", "TYPE", "ISREF", "IFS", "SWITCH", "N", "MATCH", "OFFSET"];
+const asValue = (passed: boolean): Reach => (passed ? "reference" : "value");
+const OPERATORS: Layer[] = ["#*2", "-#", '#&"a"', "1+#"].map((form) => ({ wrap: (inner) => form.replace("#", inner), end: asValue }));
+const PASSERS: Layer[] = ["IF(A1>0,#)", "IF(TRUE,0,#)", "CHOOSE(2,0,#)", "LET(x,#,x)", "LAMBDA(r,r)(#)"].map((form) => ({
+  wrap: (inner) => form.replace("#", inner),
+  end: () => undefined,
+}));
+
+function callLayer(random: Random): Layer {
+  const name = pick(random, [...LAYER_READERS, ...LAYER_OTHERS]);
+  const index = Math.floor(random() * 3);
+  return {
+    wrap: (inner) => `${name}(${[...Array.from({ length: index }, () => "1"), inner, "1"].join(",")})`,
+    end: (passed) => (keepsReference(name, index, false) ? (LAYER_READERS.includes(name) ? "read" : "reference") : asValue(passed)),
+  };
+}
+
+const layerOf = (random: Random): Layer => (random() < 0.5 ? callLayer(random) : pick(random, random() < 0.5 ? OPERATORS : PASSERS));
+
+interface Layered {
+  readonly formula: string;
+  readonly passed: boolean;
+  readonly reach?: Reach;
+}
+
+/** `sofar` wrapped in `layer`, unless the span already ended. */
+const wrapped = (sofar: Layered, layer: Layer): Layered => {
+  if (sofar.reach !== undefined) return sofar;
+  const reach = layer.end(sofar.passed);
+  return reach === undefined ? { formula: layer.wrap(sofar.formula), passed: true } : { formula: layer.wrap(sofar.formula), passed: sofar.passed, reach };
+};
+
+/** A generated formula around `span` and what the span ends as in it. */
+function layered(random: Random, span: string): { formula: string; reach: Reach } {
+  const layers = Array.from({ length: 1 + Math.floor(random() * 3) }, () => layerOf(random));
+  const outcome = layers.reduce(wrapped, { formula: span, passed: false });
+  return { formula: outcome.formula, reach: outcome.reach ?? asValue(outcome.passed) };
+}
+
+const WRITTEN_AS: Readonly<Record<Reach, RegExp>> = { read: /'Jan'!/, value: /#REF!/, reference: /#VALUE!/ };
+
+describe(`a span passed through generated layers (seed ${baseSeed})`, () => {
+  it("is written as its areas, #REF! or #VALUE! by where it ends", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: GENERATED_RUNS }).forEach(() => {
+      const { formula, reach } = layered(random, pick(random, ["Jan:Mar!A1", "Jan:Feb!A1:B2", "'Jan:Mar'!B:B"]));
+      assert.match(withSheetSpansWritten(formula, MONTHS), WRITTEN_AS[reach], `seed ${baseSeed}: ${formula} ends ${reach}`);
     });
   });
 });
