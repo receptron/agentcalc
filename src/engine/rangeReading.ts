@@ -98,6 +98,11 @@ function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): Sp
 const runPlaces = ({ row, firstCol, lastCol }: InsideRun): CellPlace[] =>
   Array.from({ length: lastCol - firstCol + 1 }, (_, offset) => ({ row, col: firstCol + offset }));
 
+/** The places to read of an area whose rows all lie in the grid's rows, cell by cell: a read that skips
+ *  blanks visits only the cells inside the rows' lengths. Cheaper than runs when no row lies past the grid. */
+const placesWithinRows = (area: CellArea, reach: GridReach, options: RangeReadOptions): CellPlace[] =>
+  options.numericOnly || options.skipBlanks === true ? areaCellsInGrid(area, reach) : areaCells(area);
+
 /** One cell read, added to `values` as `options` keep it. The numeric read keeps a number only: a blank
  *  cell dropped keeps SUM unchanged while AVERAGE's denominator and COUNT's tally leave it out.
  *  Every other read keeps each cell in place, so SUMIF's criteria and value ranges stay row-aligned. */
@@ -120,6 +125,23 @@ function pushPlacesPastGrid(values: CellValue[], count: number, source: AreaSour
   const start = values.length;
   values.length = start + count;
   values.fill(options.keepBlanks === true ? "" : rawValue, start);
+}
+
+/** The area's cells as `options` keep them, in reading order. An area reaching below the grid's rows
+ *  is read as runs (areaRuns.ts), each run past the grid filled in one step. */
+function areaValues(area: CellArea, source: AreaSource, options: RangeReadOptions): CellValue[] {
+  const values: CellValue[] = [];
+  const reach = unitedReach(source.sheetData, source.sourceRows ?? []);
+  const pushPlace = (place: CellPlace): void => pushCellRead(values, cellReading(source, place), options);
+  if (area.lastRow < reach.rows) {
+    placesWithinRows(area, reach, options).forEach(pushPlace);
+    return values;
+  }
+  areaRuns(area, reach).forEach((run) => {
+    if (isInsideRun(run)) runPlaces(run).forEach(pushPlace);
+    else pushPlacesPastGrid(values, run.blanks, source, options);
+  });
+  return values;
 }
 
 /** One read of a range's cells (null when they are not all texts and numbers), the count of undone
@@ -181,14 +203,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     if (!area) return [];
     ensureSpillsCovering(owner, area);
 
-    const sourceRows = sourceSheetOf(range);
-    const source = { sheetData, read, sourceRows };
-    const values: CellValue[] = [];
-    areaRuns(area, unitedReach(sheetData, sourceRows ?? [])).forEach((run) => {
-      if (isInsideRun(run)) runPlaces(run).forEach((place) => pushCellRead(values, cellReading(source, place), rangeOptions));
-      else pushPlacesPastGrid(values, run.blanks, source, rangeOptions);
-    });
-    return values;
+    return areaValues(area, { sheetData, read, sourceRows: sourceSheetOf(range) }, rangeOptions);
   };
 
   // Helper to get numeric-only range values (legacy behavior)
