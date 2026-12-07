@@ -54,12 +54,13 @@ function errorCriteria(criterion: string): ValueCriteria | null {
 }
 
 /** How a criteria cell under a field's label tests that field's value: a number or logical value
- *  matches equal values; text that begins with `<`, `>` or `=` compares as SUMIFS does; other text
- *  matches values that begin with it, as Excel documents. Null for a blank cell or blank element, which
- *  sets no condition. */
-export function valueTest(criterion: CellValue, preferDDMMYYYY: boolean): ((value: CellValue) => boolean) | null | SpreadsheetError {
+ *  matches equal values; an error matches the cells holding that error, as COUNTIF reads an error
+ *  criteria (Excel does not answer the error: `=Apple` there, #NAME?, makes DSUM 0); text that begins
+ *  with `<`, `>` or `=` compares as SUMIFS does; other text matches values that begin with it, as Excel
+ *  documents. Null for a blank cell or blank element, which sets no condition. */
+export function valueTest(criterion: CellValue, preferDDMMYYYY: boolean): ((value: CellValue) => boolean) | null {
   if (criterion === "" || isBlankElement(criterion)) return null;
-  if (isSpreadsheetErrorValue(criterion)) return criterion;
+  if (isSpreadsheetErrorValue(criterion)) return valueCriteriaMatcher({ target: criterion.code, negated: false });
   if (typeof criterion === "boolean") return (value) => value === criterion;
   if (typeof criterion === "number") return parseCriteria(String(criterion), preferDDMMYYYY);
   const namedError = errorCriteria(criterion);
