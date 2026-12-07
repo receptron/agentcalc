@@ -36,6 +36,7 @@ import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
+import { emptyValueText } from "../letEmptyValue";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -96,8 +97,11 @@ export function shapedValueOf(formula: string, context: FunctionContext): Formul
   return evaluateTable ? valueOf(formula, { ...context, evaluateValue: evaluateTable }) : valueOf(formula, context);
 }
 
-/** What a name bound to `written` stands for: a LAMBDA, a function's name, a reference as written, or its value. */
+/** What a name bound to `written` stands for: a blank when written empty, a LAMBDA, a function's
+ *  name, a reference as written, or its value. */
 function bindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
+  const empty = emptyValueText(written);
+  if (empty !== null) return { name, text: empty };
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };
   const named = functionName(written);
