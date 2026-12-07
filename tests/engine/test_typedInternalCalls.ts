@@ -1,10 +1,10 @@
 // A call a formula types to one of the engine's own functions answers as a call of an unknown name does: #NAME?
-// where it is evaluated (Excel has none of them). Checked on the pure rule in both directions, on formulas, and
+// where it is evaluated (Excel has none of them); the name typed alone answers as an unknown name does. Checked on the pure rule in both directions, on formulas, and
 // over generated formulas against the same formula calling a name no function has. Rerun with TYPED_INTERNAL_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { withTypedInternalCallsUnknown } from "../../src/engine/typedInternalCalls.ts";
+import { withTypedInternalNamesUnknown } from "../../src/engine/typedInternalCalls.ts";
 import { ENGINE_NAMES, isEngineName } from "../../src/engine/boundNames.ts";
 import { calculateSheet, errorCodeOf } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -13,9 +13,9 @@ import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const answerOf = (value: CellValue): unknown => errorCodeOf(value) ?? value;
 const answer = (formula: string): unknown => answerOf(formulaValue(formula));
-const rule = (body: string): string => withTypedInternalCallsUnknown(body, isEngineName);
+const rule = (body: string): string => withTypedInternalNamesUnknown(body, isEngineName);
 
-describe("withTypedInternalCallsUnknown", () => {
+describe("withTypedInternalNamesUnknown", () => {
   it("writes every call of an engine name, in any case, wherever it is, as #NAME?, its arguments dropped", () => {
     assert.equal(rule("ARRAY.BLANK()"), "#NAME?");
     assert.equal(rule("1+lambda.omitted()"), "1+#NAME?");
@@ -31,19 +31,26 @@ describe("withTypedInternalCallsUnknown", () => {
     assert.equal(rule("1+LET.VALUE(1"), "1+#NAME?");
   });
 
-  it("leaves a formula without such a call as written: other functions, text, names, and an engine name not called", () => {
-    [
-      "1+2",
-      "SUM(A1:A3)",
-      'ARRAY.BLANK&"x"',
-      '"ARRAY.BLANK()"',
-      '"a""LET.VALUE(1)"',
-      "FOO.BAR()",
-      "LAMBDA(x,x)(1)",
-      "ARRAY.BLANKS()",
-      "MY.ARRAY.BLANK()",
-      "",
-    ].forEach((body) => assert.equal(rule(body), body, body));
+  it("writes an engine name typed alone, in any case, as #NAME?, the rest kept", () => {
+    assert.equal(rule('ARRAY.BLANK&"x"'), '#NAME?&"x"');
+    assert.equal(rule("MAP({1,2},LET.VALUE)"), "MAP({1,2},#NAME?)");
+    assert.equal(rule("LET(f, lambda.apply ,f(1))"), "LET(f, #NAME? ,f(1))");
+    assert.equal(rule("A1:LAMBDA.CALLED"), "A1:#NAME?");
+    assert.equal(rule("LAMBDA.OMITTED"), "#NAME?");
+  });
+
+  it("leaves an engine name that names a sheet, a name on a sheet, or a table column", () => {
+    ["LET.VALUE!A1", "Sheet1!LET.VALUE", "Sheet1! LET.VALUE", "T[LET.VALUE]", "LET.VALUE !A1"].forEach((body) => assert.equal(rule(body), body, body));
+  });
+
+  it("drops a call of an engine name whatever stands before it", () => {
+    assert.equal(rule("Sheet1!LET.VALUE(1)"), "Sheet1!#NAME?");
+  });
+
+  it("leaves a formula without an engine name as written: other functions, text and names", () => {
+    ["1+2", "SUM(A1:A3)", '"ARRAY.BLANK()"', '"a""LET.VALUE(1)"', "FOO.BAR()", "LAMBDA(x,x)(1)", "ARRAY.BLANKS()", "MY.ARRAY.BLANK()", ""].forEach((body) =>
+      assert.equal(rule(body), body, body),
+    );
   });
 
   it("relies on every engine name holding a `.`, as its shortcut for formulas without one does", () => {
@@ -53,12 +60,16 @@ describe("withTypedInternalCallsUnknown", () => {
   it("rewrites nothing the predicate refuses", () => {
     const body = 'SUM(A1, B.C, "D.E()") + F.G (1)';
     assert.equal(
-      withTypedInternalCallsUnknown(body, () => false),
+      withTypedInternalNamesUnknown(body, () => false),
       body,
     );
     assert.equal(
-      withTypedInternalCallsUnknown(body, (name) => name === "F.G"),
+      withTypedInternalNamesUnknown(body, (name) => name === "F.G"),
       'SUM(A1, B.C, "D.E()") + #NAME?',
+    );
+    assert.equal(
+      withTypedInternalNamesUnknown(body, (name) => name === "B.C"),
+      'SUM(A1, #NAME?, "D.E()") + F.G (1)',
     );
   });
 });
@@ -115,8 +126,10 @@ const UNKNOWN_COLUMN = 3;
 
 const casings: readonly ((name: string) => string)[] = [(name) => name, (name) => name.toLowerCase(), (name) => name[0] + name.slice(1).toLowerCase()];
 const argumentLists = ["", "1", '"a"', "LAMBDA(x,x+1),2", "A1", "1,2", " 1 "];
+const called = (name: string, args: string): string => `${name}(${args})`;
+const alone = (name: string): string => name;
 /** With a space before the bracket the call is still dropped whole, so it answers as an unknown call does. */
-const spellings: readonly ((name: string, args: string) => string)[] = [(name, args) => `${name}(${args})`, (name, args) => `${name} (${args})`];
+const spellings: readonly ((name: string, args: string) => string)[] = [called, (name, args) => `${name} (${args})`, alone];
 const surroundings: readonly ((call: string) => string)[] = [
   (call) => `=${call}`,
   (call) => `=IFERROR(${call},7)`,
@@ -129,19 +142,28 @@ const surroundings: readonly ((call: string) => string)[] = [
   (call) => `=MAP({1,2},LAMBDA(v,${call}))`,
   (call) => `=IFNA(${call},"na")`,
   (call) => `=CHOOSE(2,1,${call})`,
+  (call) => `=MAP({1,2},${call})`,
+  (call) => `=REDUCE(0,{1,2},${call})`,
+  (call) => `=BYROW({1;2},${call})`,
+  (call) => `=LET(f,${call},f(1))`,
+  (call) => `=COUNTA(${call})`,
 ];
 
-/** A generated formula calling an engine name, and the same formula calling a name no function has. */
+/** The unknown name's counterpart of a spelling: called alike, alone alike, and a spaced call as the whole call it drops to. */
+const unknownSpelling = (spelt: (name: string, args: string) => string, args: string): string =>
+  spelt === called || spelt === alone ? spelt(UNKNOWN_NAME, args) : `${UNKNOWN_NAME}()`;
+
+/** A generated formula typing an engine name, called or alone, and the same formula typing a name no function has. */
 function generatedPair(random: Random): [string, string] {
   const name = pick(random, casings)(pick(random, [...ENGINE_NAMES]));
   const args = pick(random, argumentLists);
   const spelt = pick(random, spellings);
   const surround = pick(random, surroundings);
-  return [surround(spelt(name, args)), surround(spelt === spellings[0] ? spelt(UNKNOWN_NAME, args) : `${UNKNOWN_NAME}()`)];
+  return [surround(spelt(name, args)), surround(unknownSpelling(spelt, args))];
 }
 
-describe(`generated formulas typing an engine call (seed ${baseSeed})`, () => {
-  it("answer as the same formula calling an unknown name", () => {
+describe(`generated formulas typing an engine name (seed ${baseSeed})`, () => {
+  it("answer as the same formula typing an unknown name", () => {
     const random = seededRandom(baseSeed);
     const pairs = Array.from({ length: FORMULAS }, () => generatedPair(random));
     const data = pairs.map(([typed, unknown]) =>
@@ -152,5 +174,21 @@ describe(`generated formulas typing an engine call (seed ${baseSeed})`, () => {
       const [typedCell, unknownCell] = [calculated[row]?.[0], calculated[row]?.[UNKNOWN_COLUMN]];
       assert.deepEqual(answerOf(typedCell ?? ""), answerOf(unknownCell ?? ""), `seed ${baseSeed}: ${typed}`);
     });
+  });
+});
+
+describe("an engine name typed alone in a formula", () => {
+  it("answers as an unknown name does, passed as a function or not", () => {
+    ENGINE_NAMES.forEach((name) => {
+      ["=MAP({1,2},NAME)", "=BYROW({1;2},NAME)", "=REDUCE(0,{1,2},NAME)", "=LET(f,NAME,f(1))", "=NAME", "=ISERROR(NAME)"].forEach((form) =>
+        assert.deepEqual(answer(form.replace("NAME", name)), answer(form.replace("NAME", UNKNOWN_NAME)), form.replace("NAME", name)),
+      );
+    });
+  });
+
+  it("answers #VALUE! where MAP takes it as its function, as for an unknown name", () => {
+    assert.equal(answer("=MAP({1,2},LET.VALUE)"), "#VALUE!");
+    assert.equal(answer("=BYROW({1;2},LAMBDA.APPLY)"), "#VALUE!");
+    assert.equal(answer("=LET(f,LET.VALUE,f(1))"), "#NAME?");
   });
 });
