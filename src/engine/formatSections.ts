@@ -10,7 +10,7 @@ import { halfWidthFormatCode } from "./formatCodeWidth";
 const MAX_SECTIONS = 4;
 // `[DBNum1]`–`[DBNum4]` choose the numerals a section writes (doubleByteNumerals.ts) and write nothing themselves.
 const DOUBLE_BYTE_NUMERALS = /^DBNum[1-4]$/i;
-export const GENERAL = "General";
+const GENERAL = "General";
 // General's names: `General`, and ja-JP's `G/標準`, which reads as General with or without a `[DBNum]`.
 export const GENERAL_NAME = /General|G\/標準/i;
 const WHOLE_GENERAL_NAME = new RegExp(`^(?:${GENERAL_NAME.source})$`, "i");

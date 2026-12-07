@@ -6,7 +6,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cos, cosh, cot, csc, csch, exp, log, power, sec, sech, sin, sinh, squareRoot, tan, type Complex } from "../../src/engine/functions/complex-math.ts";
+import { cos, cosh, cot, csc, csch, exp, log, power, sec, sech, sin, sinh, squareRoot, tan } from "../../src/engine/functions/complex-math.ts";
+import type { Complex } from "../../src/engine/functions/complexNumber.ts";
 import { isCircularPart, shortcutSquaredModulusOf, squaredModulusOf } from "../../src/engine/functions/complexModulus.ts";
 import { expectAll } from "./formulaAnswers.ts";
 

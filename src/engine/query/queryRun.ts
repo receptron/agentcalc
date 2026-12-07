@@ -86,7 +86,7 @@ function groupsOf(rows: QueryValue[][], keyColumns: number[]): Group[] {
   });
   const compareKeys = (left: Group, right: Group): number =>
     left.key.map((value, at) => compareValues(value, right.key[at] ?? null)).find((order) => order !== 0) ?? 0;
-  return Array.from(byKey.values()).sort(compareKeys);
+  return Array.from(byKey.values()).toSorted(compareKeys);
 }
 
 /** Fails for a grouped query Google's language would refuse. */
@@ -105,7 +105,7 @@ function checkGrouping(query: ParsedQuery, items: SelectItem[]): void {
 /** The distinct values of a column over `rows`, in order. */
 function distinctValues(rows: QueryValue[][], col: number): QueryValue[] {
   const values = new Map(rows.map((row) => [JSON.stringify(row[col] ?? null), row[col] ?? null]));
-  return Array.from(values.values()).sort(compareValues);
+  return Array.from(values.values()).toSorted(compareValues);
 }
 
 /** The columns of a grouped answer: each selected item, or with a pivot the grouped columns and then,

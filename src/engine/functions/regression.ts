@@ -21,7 +21,7 @@ import { asRegressionFailure } from "./regressionFailure";
 import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
-import type { NumericPairs } from "./analysis-math";
+import type { NumericPairs } from "./numericPairs";
 import { isSoleReference } from "../spillCandidate";
 import { cellsOf } from "../cellArray";
 import type { CellValue } from "../types";

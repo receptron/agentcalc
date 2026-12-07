@@ -1,0 +1,50 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-ja_JP/golden/value_fix_misc.golden.json and mac-365-en_US, mac-365-ja_JP/golden/dynamic_array.golden.json. A spilled range reference to an anchor whose table could not spill is #SPILL!; to a cell holding no formula #REF!; to a formula answering one value that value.",
+  "cases": [
+    {
+      "id": "index_spill_blocked",
+      "file": "value_fix_misc.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(C1#,1)",
+      "cell": "Z1",
+      "setup": { "C1": "=SEQUENCE(3)", "C2": 5 },
+      "expect": "#SPILL!"
+    },
+    {
+      "id": "index_spill_control",
+      "file": "value_fix_misc.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(C1#,1)",
+      "cell": "Z1",
+      "setup": { "C1": "=SEQUENCE(3)" },
+      "expect": 1
+    },
+    {
+      "id": "anchorarray_hash_static_value_anchor",
+      "file": "dynamic_array.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=B1#",
+      "cell": "Z1",
+      "setup": { "B1": 42 },
+      "expect": "#REF!"
+    },
+    {
+      "id": "anchorarray_hash_blank_anchor",
+      "file": "dynamic_array.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=E1#",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "anchorarray_hash_error_formula_anchor",
+      "file": "dynamic_array.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=B1#",
+      "cell": "Z1",
+      "setup": { "B1": "=1/0" },
+      "expect": "#DIV/0!"
+    }
+  ]
+}

@@ -12,11 +12,12 @@ import { isSoleReference } from "./spillCandidate";
 import { isRecord } from "./guards";
 import { isEmptyCell } from "./cellEmpty";
 import { isRangeNumber } from "./numericCoercion";
-import { answersTable, type CellCoordinates } from "./registry";
+import { answersTable } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 import { invalidRefError } from "./formulaError";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { OpenSheet, ResolvedSheetRef } from "./openSheetTypes";
-import type { ValueOnlyRange } from "./registry";
+import type { ValueOnlyRange } from "./valueOnlyRange";
 import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
 
@@ -122,6 +123,15 @@ export interface RangeReadingSources {
   readsAreTraced: () => boolean;
   /** The calculation's count of undone probes (`ProbeJournal.undoneProbes`). */
   undoneProbes: () => number;
+}
+
+/** A range's stored cells as read, or null when one cannot be indexed. */
+function readStoredCells(resolved: ResolvedSheetRef): (string | number)[] | null {
+  const values = (expandRangeOrCell(resolved.ref) ?? []).map(({ row, col }) => {
+    const gridRow = resolved.sheetData[row];
+    return resolved.read(gridRow?.[col], gridRow ? { cells: gridRow, row, col } : undefined);
+  });
+  return values.every(isIndexableCell) ? values : null;
 }
 
 /** The range reads a formula's context offers, over the sheet `sources` describes. */
@@ -278,14 +288,6 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     if (!coords.every((coord) => isStoredValueSource(sourceAt(coord)) || isFormulaSource(sourceAt(coord)))) return null;
     const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
     return { corner, formulaCells: coords.filter((coord) => isFormulaSource(sourceAt(coord))) };
-  };
-
-  const readStoredCells = (resolved: ResolvedSheetRef): (string | number)[] | null => {
-    const values = (expandRangeOrCell(resolved.ref) ?? []).map(({ row, col }) => {
-      const gridRow = resolved.sheetData[row];
-      return resolved.read(gridRow?.[col], gridRow ? { cells: gridRow, row, col } : undefined);
-    });
-    return values.every(isIndexableCell) ? values : null;
   };
 
   /** Whether the latest read still stands: made since the last undone probe, or of no formula. */

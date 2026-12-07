@@ -7,7 +7,7 @@
  */
 
 import { flushedSubnormal } from "../subnormalFlush";
-import type { Complex } from "./complex-math";
+import type { Complex } from "./complexNumber";
 import { CIRCULAR_ARGUMENT_LIMIT } from "./trigonometry-math";
 
 /** What Excel's squared modulus makes of z: past the largest number, 0, or a positive number. */

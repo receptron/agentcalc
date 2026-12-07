@@ -3,20 +3,19 @@
  * table spilled into. The next calculation of the same sheet reads it to leave out an early
  * calculation that could not reach the cells read, so the formula is calculated in its turn.
  */
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 import type { ReadArea } from "./spillProbe";
 
 /** Each formula's reach, by its cell's key across the workbook. */
 export type TableReach = ReadonlyMap<string, ReadArea>;
 
 /** The area from a formula's cell to the last cell its table spilled into. */
-export const reachOfAnswer = (anchor: CellCoordinates, spilled: readonly CellCoordinates[]): ReadArea =>
-  spilled.reduce<ReadArea>((area, { row, col }) => ({ ...area, bottom: Math.max(area.bottom, row), right: Math.max(area.right, col) }), {
-    top: anchor.row,
-    left: anchor.col,
-    bottom: anchor.row,
-    right: anchor.col,
-  });
+export const reachOfAnswer = (anchor: CellCoordinates, spilled: readonly CellCoordinates[]): ReadArea => ({
+  top: anchor.row,
+  left: anchor.col,
+  bottom: spilled.reduce((bottom, { row }) => Math.max(bottom, row), anchor.row),
+  right: spilled.reduce((right, { col }) => Math.max(right, col), anchor.col),
+});
 
 const areasOverlap = (a: ReadArea, b: ReadArea): boolean => a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
 

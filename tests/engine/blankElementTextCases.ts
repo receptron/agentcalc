@@ -9,7 +9,7 @@ import { pick, type Random } from "./seededRandom.ts";
 import { calculatedBelowData, shuffled, type Written } from "./spacedFormulaSheet.ts";
 
 const WRITTEN: readonly Written[] = ["", "", "", '=""', 0, 1, 2.5, -3, "a", " b ", true, false, "=NA()"];
-export const ROWS = 5;
+const ROWS = 5;
 const KEY_COLUMN = 3;
 const BLANK_CELL = "H1";
 
@@ -50,7 +50,7 @@ export function producers(sheet: GeneratedSheet, random: Random): Producer[] {
 }
 
 /** Readers taking each element on its own: the producer answers a column of them. */
-export const ELEMENT_READERS: readonly ((x: string) => string)[] = [
+const ELEMENT_READERS: readonly ((x: string) => string)[] = [
   (x) => `${x}&"x"`,
   (x) => `"x"&${x}`,
   (x) => `${x}&${x}`,
@@ -74,7 +74,7 @@ export const ELEMENT_READERS: readonly ((x: string) => string)[] = [
 ];
 
 /** Readers taking every element at once, written over the producer or over the list of what they stand for. */
-export const LIST_READERS: readonly ((list: string) => string)[] = [
+const LIST_READERS: readonly ((list: string) => string)[] = [
   (list) => `CONCAT(${list})`,
   (list) => `TEXTJOIN(",",TRUE,${list})`,
   (list) => `TEXTJOIN(",",FALSE,${list})`,

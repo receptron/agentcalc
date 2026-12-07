@@ -5,7 +5,8 @@
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { correlation, mean, sumOfSquaredDeviations, type NumericPairs } from "./analysis-math";
+import { correlation, mean, sumOfSquaredDeviations } from "./analysis-math";
+import type { NumericPairs } from "./numericPairs";
 import { deviationsFromMean } from "./centredDeviations";
 import { overflowSafe } from "./overflowSafe";
 

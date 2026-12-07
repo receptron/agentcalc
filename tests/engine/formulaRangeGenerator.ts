@@ -7,7 +7,7 @@
 import { pick, type Random } from "./seededRandom.ts";
 import type { SheetData, SpreadsheetCell } from "../../src/engine/types.ts";
 
-export const KEY_ROWS = 6;
+const KEY_ROWS = 6;
 const LOOKUP_COLUMNS = ["C", "D", "E"];
 const BLANK_SHARE = 0.08;
 

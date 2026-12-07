@@ -81,5 +81,5 @@ export function tracedLoops(trace: ReadTrace, sheets: readonly string[]): Circul
       return cell ? [cell] : [];
     }),
   );
-  return loops.map((cells) => [...cells].sort(order)).sort((a, b) => (a[0] && b[0] ? order(a[0], b[0]) : 0));
+  return loops.map((cells) => cells.toSorted(order)).toSorted((a, b) => (a[0] && b[0] ? order(a[0], b[0]) : 0));
 }

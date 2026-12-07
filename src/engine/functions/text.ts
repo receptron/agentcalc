@@ -224,7 +224,7 @@ function wildcardIndex(find: string, within: string, start: number): number {
 
 /** `locateSubstring` with the start and the answer counted in characters, as FIND and SEARCH count
  *  them, where FINDB and SEARCHB pass UTF-16 offsets. A match starting inside a pair is in that character. */
-export const locateCharacters = (find: string, within: string, start: number, options: { caseInsensitive: boolean }): number | SpreadsheetError => {
+const locateCharacters = (find: string, within: string, start: number, options: { caseInsensitive: boolean }): number | SpreadsheetError => {
   const position = locateSubstring(find, within, unitOffsetOfCharacter(within, start), options);
   return isSpreadsheetErrorValue(position) ? position : characterIndexOfUnit(within, position - 1) + 1;
 };

@@ -3,7 +3,7 @@
  * formulon's `src/eval/ets_series_internal.h` (Apache-2.0, https://github.com/libraz/formulon).
  */
 
-export const DBL_MIN = 2.2250738585072014e-308;
+const DBL_MIN = 2.2250738585072014e-308;
 const DBL_MAX = Number.MAX_VALUE;
 const UINT32_MAX = 4294967295;
 // The largest double whose top 16 bits are zero is just below 2^-1026.
