@@ -36,12 +36,13 @@ describe("reachOfAnswer", () => {
     const coordinate = (): number => Math.floor(random() * GENERATED_SPAN);
     Array.from({ length: GENERATED_CASES }).forEach(() => {
       const anchor = { row: coordinate(), col: coordinate() };
-      const spilled = Array.from({ length: Math.floor(random() * GENERATED_SPAN) }, () => ({ row: coordinate(), col: coordinate() }));
+      // A table spills from its formula's cell down and to the right.
+      const spilled = Array.from({ length: Math.floor(random() * GENERATED_SPAN) }, () => ({ row: anchor.row + coordinate(), col: anchor.col + coordinate() }));
       const area = reachOfAnswer(anchor, spilled);
       const context = `seed ${reachSeed}: ${JSON.stringify({ anchor, spilled })}`;
       assert.deepEqual([area.top, area.left], [anchor.row, anchor.col], context);
       assert.ok(
-        spilled.every(({ row, col }) => row <= area.bottom && col <= area.right),
+        spilled.every(({ row, col }) => area.top <= row && row <= area.bottom && area.left <= col && col <= area.right),
         context,
       );
       assert.ok(area.bottom === anchor.row || spilled.some(({ row }) => row === area.bottom), context);
