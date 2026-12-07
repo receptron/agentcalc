@@ -1,10 +1,16 @@
 // How far a formula's answer reached, and what the next calculation leaves out because of it.
+// Generated cases print their seed; rerun one with TABLE_REACH_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { knownNotToReach, reachOfAnswer, sameReach } from "../../src/engine/tableReach.ts";
+import { seededRandom } from "./seededRandom.ts";
 
 const AREA = { top: 2, left: 2, bottom: 3, right: 3 };
+const SHEET_ROWS = 1_048_576;
+const GENERATED_CASES = 500;
+const GENERATED_SPAN = 30;
+const reachSeed = Number(process.env.TABLE_REACH_SEED ?? Date.now() % 1_000_000);
 
 describe("reachOfAnswer", () => {
   it("is the formula's own cell for one value", () => {
@@ -18,6 +24,29 @@ describe("reachOfAnswer", () => {
       { row: 2, col: 2 },
     ];
     assert.deepEqual(reachOfAnswer({ row: 1, col: 1 }, spilled), { top: 1, left: 1, bottom: 3, right: 2 });
+  });
+
+  it("reads a spill down a whole column", () => {
+    const spilled = Array.from({ length: SHEET_ROWS }, (_, row) => ({ row, col: 0 }));
+    assert.deepEqual(reachOfAnswer({ row: 0, col: 0 }, spilled), { top: 0, left: 0, bottom: SHEET_ROWS - 1, right: 0 });
+  });
+
+  it(`holds every spilled cell and reaches no further (seed ${reachSeed})`, () => {
+    const random = seededRandom(reachSeed);
+    const coordinate = (): number => Math.floor(random() * GENERATED_SPAN);
+    Array.from({ length: GENERATED_CASES }).forEach(() => {
+      const anchor = { row: coordinate(), col: coordinate() };
+      const spilled = Array.from({ length: Math.floor(random() * GENERATED_SPAN) }, () => ({ row: coordinate(), col: coordinate() }));
+      const area = reachOfAnswer(anchor, spilled);
+      const context = `seed ${reachSeed}: ${JSON.stringify({ anchor, spilled })}`;
+      assert.deepEqual([area.top, area.left], [anchor.row, anchor.col], context);
+      assert.ok(
+        spilled.every(({ row, col }) => row <= area.bottom && col <= area.right),
+        context,
+      );
+      assert.ok(area.bottom === anchor.row || spilled.some(({ row }) => row === area.bottom), context);
+      assert.ok(area.right === anchor.col || spilled.some(({ col }) => col === area.right), context);
+    });
   });
 });
 

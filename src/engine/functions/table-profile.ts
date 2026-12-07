@@ -6,18 +6,11 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 import { correlationMatrix, describeColumns, valueCounts, type CorrelationMethod } from "./table-profile-math";
-import { booleanArg, isLeftOut, tableArg, type Read } from "./table-args";
+import { booleanArg, cellGrid, isLeftOut, type Read } from "./table-args";
 
 const METHODS: readonly CorrelationMethod[] = ["pearson", "spearman"];
-
-/** A table argument's cells, a reference's blank cells as empty text rather than 0. */
-function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
-  const arg = requiredArg(context, args, index).trim();
-  return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
-}
 
 interface Columns {
   columns: CellValue[][];

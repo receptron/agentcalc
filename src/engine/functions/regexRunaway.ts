@@ -133,9 +133,9 @@ function itemAt(source: string, index: number, reading: Reading): { node: Patter
   const node: NodeShape = inner
     ? { kind: "group", alternatives: inner.alternatives, looksAround: LOOKAROUND.test(prefix) }
     : (atom?.node ?? { kind: "position" });
-  const atomLength = inner ? inner.end + 1 - index : (atom?.length ?? 1);
-  const quantifier = quantifierAt(source, index + atomLength);
-  return { node: { ...node, min: quantifier.min, max: quantifier.max }, length: atomLength + quantifier.length };
+  const quantifiedLength = inner ? inner.end + 1 - index : (atom?.length ?? 1);
+  const quantifier = quantifierAt(source, index + quantifiedLength);
+  return { node: { ...node, min: quantifier.min, max: quantifier.max }, length: quantifiedLength + quantifier.length };
 }
 
 const consumes = (node: PatternNode): boolean => !(node.kind === "position" || (node.kind === "group" && node.looksAround));
