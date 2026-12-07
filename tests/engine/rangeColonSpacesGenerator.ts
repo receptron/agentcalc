@@ -38,7 +38,7 @@ const CALL_PAIRS: readonly EndPair[] = [(r) => [`INDEX(A1:F6,${row(r)},1)`, cell
 const CALL_SHARE = 0.2;
 
 /** One range, perhaps on another sheet, perhaps with spaces beside its `:`. */
-export function spacedRange(random: Random): SpacedFormula {
+function spacedRange(random: Random): SpacedFormula {
   const byCall = random() < CALL_SHARE;
   const prefix = byCall ? "" : sheetPrefix(random);
   const [first, last] = pick(random, byCall ? CALL_PAIRS : WRITTEN_PAIRS)(random);
