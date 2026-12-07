@@ -44,6 +44,8 @@ describe("a blank element compared", () => {
     ['=INDEX(A1:A5,{2})>"a"', [false]],
     ["=INDEX(A1:A5,{2})>-1", [true]],
     ['=(INDEX(A1:A5,{2}))=""', [true]],
+    ['=((INDEX(A1:A5,{2})))=""', [true]],
+    ['=""<>((INDEX(A1:A5,{2})))', [false]],
     ['=(INDEX(A1:A5,{2})="")&"x"', ["TRUEx"]],
     ["=INDEX(A1:A5,{2})=INDEX(A1:A5,{4})", [true]],
     ['=INDEX(SORT(A1:A3),3)=""', [true]],

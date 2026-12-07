@@ -438,7 +438,7 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
     const inner = expr.slice(open + 1, close).trim();
     const followsName = FOLLOWS_NAME.test(expr.slice(0, open));
     // A `:` makes a range; one inside a literal (`("x"<>"C:")`) does not.
-    return !followsName && inner !== "" && !maskStringLiterals(inner).includes(":") && loneReference(inner) === null && inner !== BLANK_ELEMENT_CALL;
+    return !followsName && inner !== "" && !maskStringLiterals(inner).includes(":") && loneReference(inner) === null && !isBlankElementOperand(inner);
   });
   const outcomes = groups.map(({ open, close }) => groupOutcome(expr, open, close, context));
   const failed = outcomes.findIndex(isFormulaError);
