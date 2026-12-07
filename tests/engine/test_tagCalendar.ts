@@ -52,6 +52,8 @@ describe("the calendar a locale tag picks", () => {
     assert.equal(calendarNamesOf("[$-20411]mmmm")?.monthsFull[2], "March");
     assert.deepEqual(calendarNamesOf("[$-20411]mmmm")?.meridiem, ["午前", "午後"]);
     assert.equal(calendarNamesOf("[$-40404]mmmm")?.monthsFull[2], "三月");
+    assert.deepEqual(calendarNamesOf("[$-40404]mmmm")?.meridiem, ["上午", "下午"]);
+    assert.deepEqual(calendarNamesOf("[$-40409]mmmm")?.meridiem, ["AM", "PM"]);
   });
 
   it("asks for gannen only under an x-gannen tag outside quoted text", () => {

@@ -27,6 +27,7 @@ const BY_CALENDAR: Record<number, TagCalendar> = {
   5: { years: "tangun", names: "host" },
   7: { years: "thai", names: "tag" },
 };
+const CALENDAR_NAMES: Record<Exclude<NameSource, "tag">, LocaleNames> = { english: ENGLISH, host: JAPANESE, taiwan: TAIWAN_CALENDAR };
 // A calendar no recording covers writes Gregorian years under ja-JP's names (`[$-D0409]`).
 const OTHER_CALENDAR: TagCalendar = { years: "gregorian", names: "host" };
 const CALENDAR_SHIFT = 2 ** 16;
@@ -70,8 +71,7 @@ export function calendarNamesOf(firstSection: string): LocaleNames | null {
   const tagNames = localeNamesOf(firstSection);
   const source = tagCalendarOf(firstSection).names;
   if (source === "tag") return tagNames;
-  if (source === "taiwan") return TAIWAN_CALENDAR;
-  return { ...(source === "english" ? ENGLISH : JAPANESE), meridiem: (tagNames ?? ENGLISH).meridiem };
+  return { ...CALENDAR_NAMES[source], meridiem: (tagNames ?? ENGLISH).meridiem };
 }
 
 /** Whether the tag asks for `元` as an era's first year (`[$-ja-JP-x-gannen]`). */
