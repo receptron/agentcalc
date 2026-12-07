@@ -14,6 +14,7 @@ import type { CellArray, FormulaValue } from "../types";
 import {
   allRead,
   booleanArg,
+  isOneValueArgument,
   numberCellsArg,
   optionalCountArg,
   optionalNumberArg,
@@ -49,6 +50,7 @@ import { blankCellsOf } from "./sortBlanks";
 import { blankElementRows, blankElementsPlaced } from "../blankElement";
 import { referenceBounds, referenceText } from "../referenceArithmetic";
 import { soleErrorOf } from "./soleError";
+import { stackScalarError } from "./stackScalarError";
 import type { RangeBounds } from "../formulaRefs";
 
 const MAX_ARGS = 255;
@@ -217,10 +219,14 @@ const chooseHandler =
  *  Excel records (`COUNT(TAKE(EXPAND({2;1},3,1,),3))` is 2); the others read them as 0. */
 type TableArgReading = (args: string[], context: FunctionContext, index: number) => CellArray;
 
+/** VSTACK / HSTACK(array1, …): an argument that is one error value is the answer (stackScalarError.ts). */
 const stackHandler =
   (stack: (tables: CellArray[]) => CellArray, readTable: TableArgReading = placedTableArg): FunctionHandler =>
-  (args, context) =>
-    stack(args.map((_, index) => readTable(args, context, index)));
+  (args, context) => {
+    const tables = args.map((_, index) => readTable(args, context, index));
+    const oneValueError = stackScalarError(tables.map((table, index) => ({ table, oneValue: isOneValueArgument(args[index] ?? "") })));
+    return oneValueError ?? stack(tables);
+  };
 
 /** TAKE / DROP(array, rows, [columns]). */
 const sliceHandler =

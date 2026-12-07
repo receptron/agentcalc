@@ -1,0 +1,107 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP}/golden. VSTACK and HSTACK given an argument that is one error value (the whole call is that error, the first such argument winning) beside the recorded cases where an error inside an array literal or in a referenced cell stays a cell of the stacked table.",
+  "cases": [
+    {
+      "id": "vstack_scalar_function_error",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=VSTACK(7,NA())",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "vstack_scalar_operator_error",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=VSTACK(7,1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "hstack_scalar_operator_error",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=HSTACK(7,1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "vstack_first_scalar_error_wins",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=VSTACK(NA(),1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "vstack_array_literal_error_stacks",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=VSTACK(7,{#N/A})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[7], ["#N/A"]]
+    },
+    {
+      "id": "vstack_scalar_function_error",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=VSTACK(7,NA())",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "vstack_scalar_operator_error",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=VSTACK(7,1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "hstack_scalar_operator_error",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=HSTACK(7,1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "vstack_first_scalar_error_wins",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=VSTACK(NA(),1/0)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "vstack_array_literal_error_stacks",
+      "file": "dynamic_array_reshape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=VSTACK(7,{#N/A})",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[7], ["#N/A"]]
+    },
+    {
+      "id": "ep_vstack_0_1",
+      "file": "error_pair_4.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=VSTACK(H1,H2)",
+      "cell": "Z1",
+      "setup": {
+        "H1": "=#DIV/0!",
+        "H2": "=#NUM!"
+      },
+      "expect": [["#DIV/0!"], ["#NUM!"]]
+    }
+  ]
+}

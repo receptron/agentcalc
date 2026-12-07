@@ -1,6 +1,6 @@
-// HSTACK and VSTACK given a calculation that fails (#384): its error is one cell among the others, as an
-// error value such as NA() already was. EXPAND's array that is one error is the answer (error-order-rest-excel.json). `1/0` throws where `NA()` answers, so the
-// whole table used to be that one error.
+// HSTACK, VSTACK and EXPAND given a calculation that fails answer as the same error written as a value
+// (`1/0` throws where `NA()` answers): one value that is an error is the whole answer
+// (stack-scalar-error-excel.json, error-order-rest-excel.json).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -12,15 +12,9 @@ const ROWS = [
 ];
 
 describe("a failed calculation in HSTACK, VSTACK and EXPAND", () => {
-  it("is a cell, a shorter table filled out with #N/A", () => {
-    assert.deepEqual(spilledBeside("=HSTACK(A1:A2,1/0)", ROWS), [
-      [1, "#DIV/0!"],
-      [3, "#N/A"],
-    ]);
-    assert.deepEqual(spilledBeside('=VSTACK(A1:B1,"a"+1)', ROWS), [
-      [1, 2],
-      ["#VALUE!", "#N/A"],
-    ]);
+  it("is the whole answer of HSTACK and VSTACK, as Excel records for VSTACK(7,1/0)", () => {
+    assert.deepEqual(spilledBeside("=HSTACK(A1:A2,1/0)", ROWS), [["#DIV/0!"]]);
+    assert.deepEqual(spilledBeside('=VSTACK(A1:B1,"a"+1)', ROWS), [["#VALUE!"]]);
   });
 
   it("is EXPAND's whole answer when it is the whole array, as Excel records for a cell holding one", () => {
