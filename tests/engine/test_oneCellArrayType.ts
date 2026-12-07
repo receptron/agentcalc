@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculateSheet, type SheetData } from "../../src/engine/index.ts";
-import { answerKeepingOneCell, answersArray } from "../../src/engine/oneCellTables.ts";
+import { answerKeepingOneCell, answersArray, keepsOneCellAnswer } from "../../src/engine/oneCellTables.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { formulaValue } from "./formulaAnswers.ts";
@@ -22,6 +22,11 @@ describe("oneCellTables: when a one-cell answer stays a table", () => {
     ["INDEX", "XLOOKUP", "OFFSET", "INDIRECT", "TAKE", "DROP", "CHOOSEROWS", "ROW", "COLUMN", "IF", "LET", "SUM", "", "NOPE"].forEach((name) =>
       assert.equal(answersArray(name), false, name),
     );
+  });
+
+  it("keeps the one-cell table LET or a held value is handed, beside every array function's", () => {
+    ["LET", "let.value", "SEQUENCE", "MAP"].forEach((name) => assert.equal(keepsOneCellAnswer(name), true, name));
+    ["INDEX", "XLOOKUP", "TAKE", "IF", "LAMBDA", "SUM", ""].forEach((name) => assert.equal(keepsOneCellAnswer(name), false, name));
   });
 
   it("keeps a one-cell table only when asked to", () => {
@@ -120,7 +125,7 @@ const OTHER_CALLS = (x: string): string[] => [
   `LET(v,${x},v)`,
   `CHOOSE(1,${x})`,
 ];
-const NON_ARRAY_HEADS = new Set(["INDEX", "XLOOKUP", "TAKE", "SUM", "LET", "CHOOSE"]);
+const NON_ARRAY_HEADS = new Set(["INDEX", "XLOOKUP", "TAKE", "SUM", "CHOOSE"]);
 const OPERATORS = ["+", "*", "&", "=", "-"];
 const DEPTH = 3;
 const COUNT = 400;
@@ -173,6 +178,62 @@ describe("TYPE over generated formulas", () => {
       if (!isOneCell) return;
       assert.ok(hasArraySource(expression), `64 with no array in ${expression}`);
       assert.ok(!NON_ARRAY_HEADS.has(wholeCallHead(expression) ?? ""), `64 from a call that may answer a reference: ${expression}`);
+    });
+  });
+});
+
+// A name stands for what it is bound to: TYPE of a calculation over a LET name or a LAMBDA parameter is
+// TYPE of the same calculation with the bound text written in its place.
+const BOUND = [
+  "1",
+  '"a"',
+  "TRUE",
+  "1/0",
+  "{1}",
+  "{-2}",
+  "{1,2}",
+  '{"a"}',
+  "{TRUE}",
+  "SEQUENCE(1)",
+  "SEQUENCE(2)",
+  "ABS({1})",
+  "{1}+0",
+  "A1",
+  "A1:A1",
+  "A1:A3",
+  "SUM(A1:A3)",
+  "INDEX(A1:A3,1)",
+  "FILTER(A1:A3,A1:A3<>0)",
+];
+const READS = (v: string): string[] => [
+  v,
+  `ABS(${v})`,
+  `${v}+1`,
+  `ISNUMBER(${v})`,
+  `LEN(${v})`,
+  `IFERROR(${v},9)`,
+  `${v}&"x"`,
+  `N(${v})`,
+  `SORT(${v})`,
+  `INDEX(${v},1,1)`,
+  `ROWS(${v})`,
+];
+const BINDINGS = [
+  (x: string, read: string) => `LET(v,${x},${read})`,
+  (x: string, read: string) => `LET(f,LAMBDA(v,${read}),f(${x}))`,
+  (x: string, read: string) => `LET(u,${x},v,u,${read})`,
+];
+const BINDING_COUNT = 300;
+const BINDING_SEED = Number(process.env.BOUND_TYPE_SEED ?? 905);
+
+describe("TYPE through a LET name or a LAMBDA parameter", () => {
+  it(`is TYPE with the bound text written in place (seed ${BINDING_SEED})`, () => {
+    const random = seededRandom(BINDING_SEED);
+    Array.from({ length: BINDING_COUNT }, () => pick(random, BOUND)).forEach((bound) => {
+      const read = pick(random, READS("v"));
+      const written = read.replaceAll("v", `(${bound})`);
+      const through = pick(random, BINDINGS)(bound, read);
+      assert.equal(typeAndShown(through).type, typeAndShown(written).type, `seed ${BINDING_SEED}: ${through} against ${written}`);
     });
   });
 });

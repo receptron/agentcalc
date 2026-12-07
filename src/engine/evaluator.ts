@@ -25,7 +25,7 @@ const LEFTOVER_NAME = new RegExp(NAME_SOURCE, "u");
 const FOLLOWS_NAME = new RegExp(String.raw`[${NAME_CHARACTERS}$]$`, "u");
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
-import { answerKeepingOneCell, answersArray } from "./oneCellTables";
+import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands, type ArrayOperand } from "./arrayExpression";
 import { matchCallOverArray } from "./arrayMatchType";
@@ -603,7 +603,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
         }),
       );
       if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
-      return answerKeepingOneCell(result, context.keepsOneCellTable === true && answersArray(normalizedFuncName));
+      return answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName));
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a

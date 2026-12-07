@@ -80,6 +80,12 @@ function valueOf(formula: string, context: FunctionContext): FormulaValue {
   }
 }
 
+/** A formula's value as `valueOf` reads it, except that a one-cell array stays a table (`{1}`, `SEQUENCE(1)`),
+ *  so a name bound to one, or a LET answering one, is still an array where its shape is asked for. */
+function shapedValueOf(formula: string, context: FunctionContext): FormulaValue {
+  return context.evaluateTable ? valueOf(formula, { ...context, evaluateValue: context.evaluateTable }) : valueOf(formula, context);
+}
+
 /** What a name bound to `written` stands for: a LAMBDA, a function's name, a reference as written, or its value. */
 function bindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
   const lambda = parseLambda(written);
@@ -95,7 +101,7 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (reference !== null) return { name, text: reference };
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
   if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
-  return { name, text: hold(valueOf(written, context), holdings) };
+  return { name, text: hold(shapedValueOf(written, context), holdings) };
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as
@@ -115,7 +121,7 @@ const letHandler: FunctionHandler = (args, context) => {
       bound.push(bindingFor(name, substituteNames(written, bound), context, holdings));
       return bound;
     }, []);
-    return valueOf(substituteNames(args.at(-1) ?? "", bindings), context);
+    return shapedValueOf(substituteNames(args.at(-1) ?? "", bindings), context);
   });
 };
 
