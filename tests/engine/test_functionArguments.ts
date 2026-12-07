@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { takesArgumentCount } from "../../src/engine/functionArity.ts";
 import { bareName } from "../../src/engine/nameBinding.ts";
+import { isEngineName } from "../../src/engine/boundNames.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const spilled = (formula: string) => spilledBeside(formula, [[""]]);
@@ -73,15 +74,16 @@ describe("a function's name as the function argument", () => {
   });
 });
 
-// Functions whose answer changes from call to call, or that only the engine itself writes. LAMBDA by name
-// is given values as its parameters, which are not names (#531), so it is checked on its own below.
-const LEFT_OUT = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY", "LET.VALUE", "LAMBDA"]);
+// Functions whose answer changes from call to call; those only the engine itself writes are left out too, as a
+// formula typing one answers #NAME?. LAMBDA by name is given values as its parameters, which are not names
+// (#531), so it is checked on its own below.
+const LEFT_OUT = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY", "LAMBDA"]);
 
 describe("every registered function", () => {
   const names = functionRegistry
     .getAllFunctions()
     .map((definition) => definition.name)
-    .filter((name) => !LEFT_OUT.has(name));
+    .filter((name) => !LEFT_OUT.has(name) && !isEngineName(name));
 
   it("answers by name what the LAMBDA calling it answers, or #VALUE! when it cannot take the arguments", () => {
     names.forEach((name) => {

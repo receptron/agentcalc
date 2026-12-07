@@ -117,8 +117,8 @@ describe("LET", () => {
     assert.deepEqual(answer('=REDUCE("",A1:A1,LAMBDA(acc,v,acc&v))', rows), [[text]]);
   });
 
-  it("releases what it held: the call written for a value answers #REF! afterwards", () => {
-    assert.deepEqual(answer("=LET(x,1+1,x)+LET.VALUE(1)"), [["#REF!"]]);
+  it("keeps what it held out of reach of the formula: a typed call of the held value is an unknown name", () => {
+    assert.deepEqual(answer("=LET(x,1+1,x)+LET.VALUE(1)"), [["#NAME?"]]);
   });
 
   it("reads a blank cell bound to a name as a reference to it does", () => {
