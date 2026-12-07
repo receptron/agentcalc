@@ -1,0 +1,41 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/<locale>/golden (Mac and Windows Excel 365). Every recorded case the engine answered otherwise before #927 and answers as Excel now, with the locale(s) it was recorded under.",
+  "cases": [
+    {
+      "id": "lcid_numeral_general",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT({100001,10000000,1000000000001,0.000012,-0.5,1E+20},\"[$-\"&{\"1B\";\"1E\";\"24\";\"27\";\"D\"}&\"000000]G/標準\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "十万一|千万|一E+一二|〇.〇〇〇〇一二|-〇.五|一E+二〇|一十万○一|一千万|一E+一二|○.○○○○一二|-○.五|一E+二○|一十万一|一千万|一E+一二|０.００００一二|-０.五|一E+二０|일십만일|일천만|일E+일이|영.영영영영일이|-영.오|일E+이영|๑๐๐๐๐๑|๑๐๐๐๐๐๐๐|๑E+๑๒|๐.๐๐๐๐๑๒|-๐.๕|๑E+๒๐"
+    },
+    {
+      "id": "lcid_numeral_fields",
+      "locale": "mac-365-en_US, mac-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE(2019,4,30)+TIME(23,45,56),\"[$-\"&{\"1B\";\"1E\";\"27\";\"D\"}&\"000000]\"&{\"d\",\"mm\",\"yy\",\"[h]\",\"b\"}),\"#\"),IFERROR(TEXT(1234.5,\"[$-D000000]\"&{\"0 \"\"12\"\" \\3\",\"0.00E+00\",\"0.0%\"}),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "三十|〇四|十九|百四万六千六十三|一九一九|三十|○四|十九|一百○四万六千○六十三|一九一九|삼십|영사|십구|일백사만육천육십삼|일구일구|๓๐|๐๔|๑๙|๑๐๔๖๐๖๓|๑๙|๑๒๓๕ 12 3|๑.๒๓E+๐๓|๑๒๓๔๕๐.๐%"
+    },
+    {
+      "id": "lcid_section_scope_negative",
+      "locale": "mac-365-en_US, mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(-5,{\"[$-D000000]0;\"\"x\"\"@\",\"[$-x-sysdate]0;0\",\"[$-409]0;[DBNum1]0\"}),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-๕|5|5"
+    },
+    {
+      "id": "lcid_dbnum4_sections",
+      "locale": "mac-365-en_US, mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT({1234,-1234,0},\"[$-412][DBNum4]0;[DBNum4]0;[DBNum4]0\"),\"#\"),IFERROR(TEXT(1234,\"[DBNum4][$-412]0\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "1234|일이삼사|영|1234"
+    }
+  ]
+}

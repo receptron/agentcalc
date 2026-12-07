@@ -1,56 +1,45 @@
 /**
- * The numerals Excel ja-JP writes under `[DBNum1]`–`[DBNum4]`: digit by digit (`一二三`), or with place
- * units (`千二百三十四`). Pure: digits in, text out.
+ * Writing numbers in the numerals of a `[DBNum1]`–`[DBNum4]` or a locale code's numeral system
+ * (numeralStyles.ts): digit by digit (`一二三`), or with place units (`千二百三十四`, `一千○一十`).
+ * Pure: digits in, text out.
  */
+
+import type { Numerals, PlaceUnits } from "./numeralStyles";
 
 export type DoubleByteSystem = 1 | 2 | 3 | 4;
 
-interface Numerals {
-  digits: readonly string[];
-  /** 十, 百, 千 (or their formal forms), the units inside a group of four digits. */
-  smallUnits: readonly [string, string, string];
-  /** 万, 億, 兆, 京: the unit of each group of four digits past the first. */
-  largeUnits: readonly string[];
-  /** Whether a 1 is written before 十, 百, 千 (`壱拾`), or left out (`十`). */
-  writesOneBeforeSmallUnit: boolean;
-}
-
-const KANJI_DIGITS = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
-const NUMERALS: Readonly<Record<1 | 2 | 3, Numerals>> = {
-  1: { digits: KANJI_DIGITS, smallUnits: ["十", "百", "千"], largeUnits: ["万", "億", "兆", "京"], writesOneBeforeSmallUnit: false },
-  2: {
-    digits: ["〇", "壱", "弐", "参", "四", "伍", "六", "七", "八", "九"],
-    smallUnits: ["拾", "百", "阡"],
-    largeUnits: ["萬", "億", "兆", "京"],
-    writesOneBeforeSmallUnit: true,
-  },
-  3: {
-    digits: ["０", "１", "２", "３", "４", "５", "６", "７", "８", "９"],
-    smallUnits: ["十", "百", "千"],
-    largeUnits: ["万", "億", "兆", "京"],
-    writesOneBeforeSmallUnit: false,
-  },
-};
 const GROUP_SIZE = 4;
 const ASCII_DIGIT = /[0-9]/g;
 
-const numeralsOf = (system: DoubleByteSystem): Numerals | null => (system === 4 ? null : NUMERALS[system]);
+/** Every ASCII digit of `text` in the numerals' script; other characters stay. */
+export const digitByDigit = (text: string, numerals: Numerals): string => text.replace(ASCII_DIGIT, (digit) => numerals.digits[Number(digit)] ?? digit);
 
-/** Every ASCII digit of `text` in the system's script; other characters stay. `[DBNum4]` writes ASCII in ja-JP. */
-export function digitByDigit(text: string, system: DoubleByteSystem): string {
-  const numerals = numeralsOf(system);
-  return numerals ? text.replace(ASCII_DIGIT, (digit) => numerals.digits[Number(digit)] ?? digit) : text;
+interface GroupWriting {
+  numerals: Numerals;
+  units: PlaceUnits;
+  /** Whether a zero before the group's first digit is a skipped place (every group but the leading one). */
+  marksLeadingZero: boolean;
+}
+
+/** One place of a group: its digit and unit, the 1 left out where the numerals leave it out. */
+function placeText(digit: string, unit: string, writing: GroupWriting): string {
+  const dropsOne = digit === "1" && unit !== "" && !writing.units.writesOneBeforeSmallUnit;
+  return `${dropsOne ? "" : (writing.numerals.digits[Number(digit)] ?? digit)}${unit}`;
 }
 
 /** One group of up to four digits (most significant first) with its small units; "" for 0000. */
-function groupText(group: string, numerals: Numerals): string {
-  const places = Array.from(group.padStart(GROUP_SIZE, "0"));
-  return places
+function groupText(group: string, writing: GroupWriting): string {
+  const state = { written: false, skipped: false };
+  const zero = writing.units.marksSkippedPlaces ? (writing.numerals.digits[0] ?? "0") : "";
+  return Array.from(group.padStart(GROUP_SIZE, "0"))
     .map((digit, index) => {
-      const unit = numerals.smallUnits[GROUP_SIZE - 2 - index] ?? "";
-      if (digit === "0") return "";
-      const dropsOne = digit === "1" && unit !== "" && !numerals.writesOneBeforeSmallUnit;
-      return `${dropsOne ? "" : (numerals.digits[Number(digit)] ?? digit)}${unit}`;
+      if (digit === "0") {
+        state.skipped ||= state.written || writing.marksLeadingZero;
+        return "";
+      }
+      const mark = state.skipped ? zero : "";
+      [state.written, state.skipped] = [true, false];
+      return `${mark}${placeText(digit, writing.units.small[GROUP_SIZE - 2 - index] ?? "", writing)}`;
     })
     .join("");
 }
@@ -63,16 +52,16 @@ const groupsOf = (digits: string): string[] =>
   });
 
 /** A whole number written as ASCII digits, with place units (`1402560` is `百四十万二千五百六十`). */
-export function withPlaceUnits(digits: string, system: DoubleByteSystem): string {
-  const numerals = numeralsOf(system);
-  if (!numerals) return digits;
+export function withPlaceUnits(digits: string, numerals: Numerals): string {
+  const units = numerals.placeUnits;
+  if (units === null) return digitByDigit(digits, numerals);
   const groups = groupsOf(digits.replace(/^0+(?=\d)/, ""));
   // Past 京 there is no unit to write: the digits stand one by one rather than lose their place.
-  if (groups.length > numerals.largeUnits.length + 1) return digitByDigit(digits, system);
+  if (groups.length > units.large.length + 1) return digitByDigit(digits, numerals);
   const written = groups
     .map((group, index) => {
-      const text = groupText(group, numerals);
-      return text === "" || index === 0 ? text : `${text}${numerals.largeUnits[index - 1] ?? ""}`;
+      const text = groupText(group, { numerals, units, marksLeadingZero: index < groups.length - 1 });
+      return text === "" || index === 0 ? text : `${text}${units.large[index - 1] ?? ""}`;
     })
     .toReversed()
     .join("");
@@ -96,8 +85,8 @@ export function doubleByteSystemOf(section: string): DoubleByteSystem | null {
 }
 
 /** A field's digits (`09`, `10`, `303`): a padded field below ten digit by digit (`〇九`), else with place units. */
-export function fieldNumerals(digits: string, system: DoubleByteSystem): string {
-  return digits.length > 1 && digits.startsWith("0") ? digitByDigit(digits, system) : withPlaceUnits(digits, system);
+export function fieldNumerals(digits: string, numerals: Numerals): string {
+  return digits.length > 1 && digits.startsWith("0") ? digitByDigit(digits, numerals) : withPlaceUnits(digits, numerals);
 }
 
 /** The digits General writes a magnitude in under `[DBNum]`, as plain decimal text; null past what plain decimals show. */
@@ -107,10 +96,10 @@ export function generalDigits(magnitude: number): string | null {
   return PLAIN_NUMBER.test(text) ? text : null;
 }
 
-/** A plain decimal (`-1234.5`) as General writes it under `[DBNum]`: place units, then the decimals digit by digit. */
-export function generalNumerals(text: string, system: DoubleByteSystem): string | null {
+/** A plain decimal (`-1234.5`) as General writes it in numerals: place units, then the decimals digit by digit. */
+export function generalNumerals(text: string, numerals: Numerals): string | null {
   const [, sign = "", whole = "", decimals] = PLAIN_NUMBER.exec(text) ?? [];
   if (whole === "") return null;
-  const fraction = decimals === undefined ? "" : `.${digitByDigit(decimals, system)}`;
-  return `${sign}${withPlaceUnits(whole, system)}${fraction}`;
+  const fraction = decimals === undefined ? "" : `.${digitByDigit(decimals, numerals)}`;
+  return `${sign}${withPlaceUnits(whole, numerals)}${fraction}`;
 }
