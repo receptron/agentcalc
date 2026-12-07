@@ -11,9 +11,9 @@ import { plainCode, sectionCondition, splitFormatSections, splitTextSection, wit
 import { formatWithPattern } from "./textFormat";
 import { groupThousands } from "./digitGrouping";
 
-// Sections, colours, `_x`, `[$…]`, quoted or escaped text: an Excel code the display reads as TEXT
-// does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
-const EXCEL_CODE_CHARS = /[;[\]_"\\@*]/;
+// Sections, colours, `_x`, `*x` (ja-JP also `＿x`, `＊x`), `[$…]`, quoted or escaped text: an Excel code
+// the display reads as TEXT does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
+const EXCEL_CODE_CHARS = /[;[\]_"\\@*＿＊]/;
 // A placeholder right before `/`, or before a written numerator, makes a fraction code (`# ?/?`, `?/4`,
 // `0 1/8`); a date's `/` follows a letter.
 const FRACTION_CODE = /[#0?](?: +[1-9]\d*)?\/[#0?1-9]/;
