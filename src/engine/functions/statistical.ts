@@ -179,7 +179,7 @@ export const rangeNumbers = (values: CellValue[]): number[] => values.filter(isR
 export const overWholeNumbers =
   (rule: (values: number[]) => CellValue): FunctionHandler =>
   (args, context) => {
-    const areas = args.flatMap(unionAreas).filter((arg) => arg.trim() !== "" && context.isBlankReference?.(arg.trim()) !== true);
+    const areas = args.filter((arg) => arg.trim() !== "" && context.isBlankReference?.(arg.trim()) !== true);
     const values = collectArgumentValues(areas, context, rawRangeReader(context)).map(({ value }) => value);
     const numbers = wholeNumbersOrError(values, dayFirst(context));
     return Array.isArray(numbers) ? rule(numbers) : numbers;
