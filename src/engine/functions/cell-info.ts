@@ -1,8 +1,8 @@
 /**
  * CELL and INFO: what Excel tells about a cell and about the workbook it is in. Only what this workbook
- * holds is answered: a cell's place, contents, kind and number format; the sheet count and how it
- * recalculates. A valid info_type this workbook has nothing for (a column width, protection, the
- * operating system) is #N/A; a type Excel does not have is #VALUE!.
+ * holds is answered: a cell's place, contents, kind, number format and protection; the sheet count and
+ * how it recalculates. A valid info_type this workbook has nothing for (a column width, the operating
+ * system) is #N/A; a type Excel does not have is #VALUE!.
  */
 
 import { columnToIndex, indexToColumn } from "../parser";
@@ -64,7 +64,11 @@ function typeLetter(cell: ReadCell, context: FunctionContext): string {
 /** CELL("prefix"): text is left-aligned here, as Excel aligns it by default, so `'`; anything else "". */
 const prefixMark = (cell: ReadCell, context: FunctionContext): string => (typeLetter(cell, context) === "l" ? "'" : "");
 
-const contentsOf = (cell: ReadCell, context: FunctionContext): CellValue => (isBlank(cell, context) ? "" : context.getCellValue(cell.ref));
+/** CELL("contents"): a blank cell reads as 0, as Excel answers. */
+const contentsOf = (cell: ReadCell, context: FunctionContext): CellValue => (isBlank(cell, context) ? 0 : context.getCellValue(cell.ref));
+
+// Excel locks every cell until it is unlocked, and no cell here can be unlocked.
+const LOCKED = 1;
 
 const formatOf = (cell: ReadCell, context: FunctionContext): string | undefined => context.cellFormat?.(cell.ref) ?? undefined;
 
@@ -81,8 +85,9 @@ const CELL_ANSWERS: Record<string, CellAnswer> = {
   color: (cell, context) => (negativeInColour(formatOf(cell, context)) ? 1 : 0),
   parentheses: (cell, context) => (positiveInBrackets(formatOf(cell, context)) ? 1 : 0),
   filename: () => "",
+  protect: () => LOCKED,
 };
-const CELL_NOT_KEPT = new Set(["protect", "width"]);
+const CELL_NOT_KEPT = new Set(["width"]);
 
 const infoTypeOf = (args: string[], context: FunctionContext): string | SpreadsheetError => {
   const value = context.evaluateFormula(requiredArg(context, args, 0));

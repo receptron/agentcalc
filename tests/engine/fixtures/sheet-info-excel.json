@@ -1,0 +1,237 @@
+{
+  "source": "formulon tests/oracle, commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: targets/mac-365-en_US info, argument_shapes_batch5, argument_shapes_batch9 and cell goldens (Excel 365; mac-365-ja_JP, win-365-ja_JP and the other Mac locales record the same answers), and external/ironcalc SHEET_SHEETS and tables Sheet1 (values Excel saved in IronCalc's test workbooks): SHEET, SHEETS, CELL(\"contents\") and CELL(\"protect\").",
+  "cases": [
+    {
+      "id": "sheet_of_missing_name_is_na",
+      "file": "info.golden.json",
+      "formula": "=SHEET(\"NoSuchSheet\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "sheets_of_single_ref",
+      "file": "info.golden.json",
+      "formula": "=SHEETS(A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 42
+      },
+      "expect": 1
+    },
+    {
+      "id": "sheets_of_range",
+      "file": "info.golden.json",
+      "formula": "=SHEETS(A1:A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2
+      },
+      "expect": 1
+    },
+    {
+      "id": "sheets_of_non_reference_is_na",
+      "file": "info.golden.json",
+      "formula": "=SHEETS(42)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "sheets_of_error_arg",
+      "file": "info.golden.json",
+      "formula": "=SHEETS(#REF!)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "sheets_of_text_is_na",
+      "file": "info.golden.json",
+      "formula": "=SHEETS(\"A1\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "sheet_of_empty_string_is_na",
+      "file": "info.golden.json",
+      "formula": "=SHEET(\"\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "sheet_of_na_propagates",
+      "file": "info.golden.json",
+      "formula": "=SHEET(NA())",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "sheet_of_ref_error_propagates",
+      "file": "info.golden.json",
+      "formula": "=SHEET(#REF!)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "sheet_of_number_is_na",
+      "file": "info.golden.json",
+      "formula": "=SHEET(123)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "sheet_arg1_array_not_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=ROWS(SHEET({\"NoSuchSheet\";\"NoSuchSheet\"}))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "sheet_arg1_na_cell",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=SHEET(B1)=SHEET()",
+      "cell": "Z1",
+      "setup": {
+        "B1": "=NA()"
+      },
+      "expect": true
+    },
+    {
+      "id": "sheet_arg1_blank_cell",
+      "file": "argument_shapes_batch5.golden.json",
+      "formula": "=SHEET(B2)=SHEET()",
+      "cell": "Z1",
+      "setup": {},
+      "expect": true
+    },
+    {
+      "id": "sheets_arg1_blank_cell",
+      "file": "argument_shapes_batch9.golden.json",
+      "formula": "=SHEETS(B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "cell_contents_number",
+      "file": "cell.golden.json",
+      "formula": "=CELL(\"contents\", A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 42
+      },
+      "expect": 42
+    },
+    {
+      "id": "cell_contents_text",
+      "file": "cell.golden.json",
+      "formula": "=CELL(\"contents\", A1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": "hello"
+      },
+      "expect": "hello"
+    },
+    {
+      "id": "cell_contents_blank_returns_zero",
+      "file": "cell.golden.json",
+      "formula": "=CELL(\"contents\", A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0
+    },
+    {
+      "id": "cell_protect_default",
+      "file": "cell.golden.json",
+      "formula": "=CELL(\"protect\", A1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "cell_contents_implicit_intersection_at",
+      "file": "cell.golden.json",
+      "formula": "=CELL(\"contents\",@F1:F4)",
+      "cell": "G2",
+      "setup": {
+        "F1": 11,
+        "F2": 22,
+        "F3": 33,
+        "F4": 44
+      },
+      "expect": 22
+    },
+    {
+      "id": "cell_contents_implicit_intersection_single",
+      "file": "cell.golden.json",
+      "formula": "=CELL(\"contents\",SINGLE(F1:F4))",
+      "cell": "G2",
+      "setup": {
+        "F1": 11,
+        "F2": 22,
+        "F3": 33,
+        "F4": 44
+      },
+      "expect": 22
+    },
+    {
+      "id": "cell_contents_range",
+      "file": "cell.golden.json",
+      "formula": "=CELL(\"contents\",F1:F4)",
+      "cell": "G2",
+      "setup": {
+        "F1": 3,
+        "F2": 4
+      },
+      "expect": 3
+    },
+    {
+      "id": "B2",
+      "file": "ironcalc SHEET_SHEETS",
+      "formula": "=SHEET()",
+      "cell": "B2",
+      "setup": {},
+      "expect": 1
+    },
+    {
+      "id": "B3",
+      "file": "ironcalc SHEET_SHEETS",
+      "formula": "=SHEET(0)",
+      "cell": "B3",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "B10",
+      "file": "ironcalc SHEET_SHEETS",
+      "formula": "=SHEET(1/0)",
+      "cell": "B10",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "B11",
+      "file": "ironcalc SHEET_SHEETS",
+      "formula": "=SHEET(\"\")",
+      "cell": "B11",
+      "setup": {},
+      "expect": "#N/A"
+    },
+    {
+      "id": "D6",
+      "file": "ironcalc tables Sheet1",
+      "formula": "=SHEET(1)",
+      "cell": "D6",
+      "setup": {},
+      "expect": "#N/A"
+    }
+  ]
+}

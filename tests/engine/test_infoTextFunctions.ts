@@ -130,8 +130,8 @@ describe("SHEET and SHEETS", () => {
     assert.deepEqual(sheets["First"]?.[0], [1, 3, 3, 3, "#N/A", 1]);
   });
 
-  it("answer for a reference on this sheet, and #REF! or #N/A where Microsoft documents them", () => {
-    assert.deepEqual(sheets["Second"]?.[0], [2, 2, 1, "#REF!", "#REF!", "#DIV/0!", "#REF!", "#N/A"]);
+  it("answer for a reference on this sheet, and #N/A for a value that is no reference, as Excel records", () => {
+    assert.deepEqual(sheets["Second"]?.[0], [2, 2, 1, "#N/A", "#N/A", "#DIV/0!", "#N/A", "#N/A"]);
   });
 
   it("count the one sheet a lone sheet is", () => {

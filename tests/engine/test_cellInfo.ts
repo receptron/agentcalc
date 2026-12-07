@@ -86,7 +86,8 @@ describe("CELL", () => {
       ['=CELL("row",S!B2:C9)', 2],
       ['=CELL("contents",S!A1)', 5],
       ['=CELL("contents",S!B1)', "txt"],
-      ['=CELL("contents",S!C1)', ""],
+      ['=CELL("contents",S!C1)', 0],
+      ['=CELL("contents",S!C2)', ""],
       ['=CELL("contents",S!D1)', "#DIV/0!"],
       ['=CELL("type",S!A1)', "v"],
       ['=CELL("type",S!B1)', "l"],
@@ -118,10 +119,17 @@ describe("CELL", () => {
       ['=CELL("row",A1)', 1],
     ]));
 
+  it("answers every cell as locked, as Excel's cells are until unlocked", () =>
+    expectAnswers([
+      ['=CELL("protect",S!A1)', 1],
+      ['=CELL("PROTECT",S!C1)', 1],
+      ['=CELL("protect")', 1],
+      ['=CELL("protect",5)', "#VALUE!"],
+    ]));
+
   it("is #N/A for what no workbook here keeps, and #VALUE! for no type or no single reference", () =>
     expectAnswers([
       ['=CELL("width",S!A1)', "#N/A"],
-      ['=CELL("protect",S!A1)', "#N/A"],
       ['=CELL("bogus",S!A1)', "#VALUE!"],
       ['=CELL("type",5)', "#VALUE!"],
       ['=CELL("address",(S!A1,S!B1))', "#VALUE!"],
