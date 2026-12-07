@@ -139,10 +139,21 @@ function sharedElements(
   const { rows, columns } = combinedShape(tables.map((table) => table.shape));
   if (rows * columns < SHARED_ELEMENTS_FROM || !elementsAlikeOverBlanks(formula, operands)) return null;
   const blanksOnce: { blanks?: (((row: number, col: number) => boolean) | null)[] } = {};
+  const keyAt = (row: number, col: number): string | null => {
+    blanksOnce.blanks ??= operands.map(({ kind, text }) => (kind === "range" ? blankPlaces(text, context) : null));
+    return sharedElementKey(elementPieces(tables, blanksOnce.blanks, row, col));
+  };
+  return evaluatedOncePerKey(keyAt, evaluateAt);
+}
+
+/** Each element evaluated once per key, the first with that key evaluated for all; an element with no key on its own. */
+function evaluatedOncePerKey(
+  keyAt: (row: number, col: number) => string | null,
+  evaluateAt: (row: number, col: number) => CellValue,
+): (row: number, col: number) => CellValue {
   const shared = new Map<string, CellValue>();
   return (row, col) => {
-    blanksOnce.blanks ??= operands.map(({ kind, text }) => (kind === "range" ? blankPlaces(text, context) : null));
-    const key = sharedElementKey(elementPieces(tables, blanksOnce.blanks, row, col));
+    const key = keyAt(row, col);
     if (key === null) return evaluateAt(row, col);
     const known = shared.get(key);
     if (known !== undefined) return known;
