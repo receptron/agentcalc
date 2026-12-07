@@ -48,6 +48,15 @@ describe("generalDisplayText", () => {
     assert.equal(generalDisplayText(0.0000000001), "1E-10");
   });
 
+  it("below 1E-04, keeps decimal form only when it is exact (Mac en-US, Mac ja-JP, Win ja-JP)", () => {
+    assert.equal(generalDisplayText(1.0000001e-5), "1E-05");
+    assert.equal(generalDisplayText(9.999999e-5), "1E-04");
+    assert.equal(generalDisplayText(1.2345e-5), "0.000012345");
+    assert.equal(generalDisplayText(1e-5), "0.00001");
+    assert.equal(generalDisplayText(0.0001000001), "0.0001");
+    assert.equal(formulaValue('=TEXT(VALUE("1.0000001e-05"),"@")'), "1E-05");
+  });
+
   it("writes a value that is not finite as JavaScript does, and -0 as 0", () => {
     assert.equal(generalDisplayText(Number.NaN), "NaN");
     assert.equal(generalDisplayText(Number.POSITIVE_INFINITY), "Infinity");

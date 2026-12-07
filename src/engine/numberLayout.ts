@@ -37,6 +37,8 @@ const THOUSAND = 1000;
 const PERCENT_SCALE = 100;
 const DECIMAL_BASE = 10;
 const MAX_DECIMALS = 127;
+// A mantissa that groups thousands spans at least this many digits: `0,0E+00` writes -1234.5 as `-1,235E+00`.
+const GROUPED_MANTISSA_WIDTH = 4;
 
 interface Reading {
   pieces: Piece[];
@@ -99,6 +101,9 @@ function classifyCommas(pieces: Piece[]): CommaReading {
 const digitsOf = (pieces: Piece[], part: Part): Placeholder[] =>
   pieces.flatMap((piece) => (piece.kind === "digit" && piece.part === part ? [piece.placeholder] : []));
 
+/** Whether `layout` has more decimal placeholders than Excel writes. */
+export const exceedsDecimals = (layout: NumberLayout): boolean => digitsOf(layout.pieces, "decimal").length > MAX_DECIMALS;
+
 /** Whether the integer placeholders stand together, so grouped digits can be written as one run. */
 function integerDigitsAdjacent(pieces: Piece[]): boolean {
   const indices = pieces.flatMap((piece, index) => (isIntegerDigit(piece) ? [index] : []));
@@ -106,10 +111,8 @@ function integerDigitsAdjacent(pieces: Piece[]): boolean {
 }
 
 /** The layout of a masked number section, or null for one this does not read: no placeholder, a
- *  fraction, a fill, `@`, a bracket, grouping across text, or an exponent whose mantissa has
- *  more than one integer placeholder and does not start with `#` (engineering form, `##0.0E+0`),
- *  unless `anyMantissa`: a number with no digits to place (subnormalText.ts) is written alike either way. */
-export function readNumberLayout(code: string, anyMantissa = false): NumberLayout | null {
+ *  fraction, a fill, `@`, a bracket, grouping across text, or an exponent with no integer placeholder. */
+export function readNumberLayout(code: string): NumberLayout | null {
   const reading: Reading = { pieces: [], part: "integer", declined: false };
   const cursor = { at: 0 };
   while (cursor.at < code.length) cursor.at = readPiece(code, cursor.at, reading);
@@ -118,7 +121,7 @@ export function readNumberLayout(code: string, anyMantissa = false): NumberLayou
   if (grouping && !integerDigitsAdjacent(pieces)) return null;
   const mantissa = digitsOf(pieces, "integer");
   const isExponent = pieces.some((piece) => piece.kind === "exponent");
-  if (isExponent && (mantissa.length === 0 || (!anyMantissa && mantissa.length > 1 && mantissa[0] !== "#"))) return null;
+  if (isExponent && mantissa.length === 0) return null;
   const percents = pieces.filter((piece) => piece.kind === "text" && piece.text === "%").length;
   return { pieces, grouping, divisor, percents };
 }
@@ -181,7 +184,7 @@ type ExponentFills = Pick<Fills, "marker" | "exponent">;
  *  exponent form, and `zeroWhole` as the whole digits of a value below 1; null past 127 decimals. */
 function writePlain(layout: NumberLayout, value: number, exponent: ExponentFills, zeroWhole = ""): string | null {
   const decimals = digitsOf(layout.pieces, "decimal");
-  const text = decimals.length > MAX_DECIMALS ? null : fixedText(value, decimals.length, true);
+  const text = exceedsDecimals(layout) ? null : fixedText(value, decimals.length, true);
   if (typeof text !== "string") return null;
   const [whole = "", fraction = ""] = text.split(".");
   const wholeDigits = whole === "0" ? zeroWhole : whole;
@@ -202,7 +205,6 @@ function shifted(value: number, power: number): number {
  *  moved up when rounding the mantissa to `decimals` carries it to the next power. Taken from the
  *  decimal digits, not log10, which is 15 for 999999999999999. */
 function exponentFor(value: number, step: number, decimals: number): number {
-  if (value === 0) return 0;
   const exponent = Math.floor(fifteenDigitsOf(value).exponent / step) * step;
   const rounded = Number(fixedText(shifted(value, -exponent), decimals, true));
   return rounded >= DECIMAL_BASE ** step ? exponent + step : exponent;
@@ -218,21 +220,30 @@ function exponentFills(layout: NumberLayout, exponent: number): ExponentFills {
   return { marker: `${letter}${sign}`, exponent: String(Math.abs(exponent)).padStart(width, "0") };
 }
 
+/** The digits the mantissa spans, of which the exponent is a multiple: one per integer placeholder
+ *  (`##0.0E+0` is engineering form), at least four when it groups thousands. */
+function mantissaWidth(layout: NumberLayout): number {
+  const placeholders = digitsOf(layout.pieces, "integer").length;
+  return layout.grouping ? Math.max(placeholders, GROUPED_MANTISSA_WIDTH) : placeholders;
+}
+
+/** `layout` in exponent form for a mantissa of 0: every integer digit the mantissa spans 0, under `#`
+ *  too (`000.0E+0`, `0.E+00`, `0,000E+00`). */
+const writeZeroMantissa = (layout: NumberLayout, exponent: number): string | null =>
+  writePlain(layout, 0, exponentFills(layout, exponent), "0".repeat(mantissaWidth(layout)));
+
 /** `layout` in exponent form for a non-negative `scaled`, read at its 15 digits first so the
  *  mantissa is rounded from those and not from a shifted binary value. */
 function writeExponentForm(layout: NumberLayout, scaled: number): string | null {
   const value = atFifteenDigits(scaled);
-  const step = digitsOf(layout.pieces, "integer").length;
-  const exponent = exponentFor(value, step, digitsOf(layout.pieces, "decimal").length);
+  if (value === 0) return writeZeroMantissa(layout, 0);
+  const exponent = exponentFor(value, mantissaWidth(layout), digitsOf(layout.pieces, "decimal").length);
   return writePlain(layout, shifted(value, -exponent), exponentFills(layout, exponent));
 }
 
-/** `layout` in exponent form for a number with no digits: every integer placeholder 0, `#` too, the
- *  exponent minus their count (`0.00E-01`, `000.00E-03`), as if the zero digits stood after the point. */
-function writeDigitlessExponentForm(layout: NumberLayout): string | null {
-  const step = digitsOf(layout.pieces, "integer").length;
-  return writePlain(layout, 0, exponentFills(layout, -step), "0".repeat(step));
-}
+/** `layout` in exponent form for a number with no digits: a zero mantissa whose exponent is minus its
+ *  width (`0.00E-01`, `000.00E-03`), as if the zero digits stood after the point. */
+const writeDigitlessExponentForm = (layout: NumberLayout): string | null => writeZeroMantissa(layout, -mantissaWidth(layout));
 
 const isExponentLayout = (layout: NumberLayout): boolean => layout.pieces.some((piece) => piece.kind === "exponent");
 

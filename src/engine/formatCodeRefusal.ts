@@ -1,11 +1,13 @@
 /**
  * Format codes Excel's TEXT refuses with #VALUE!, whatever the value: a bracket that is no colour,
  * condition, currency or elapsed unit (`[Rot]`, `[u]`, `[€EUR]`), two colours in one section, the
- * letter `n`, a `/` in a section that is neither a date nor a fraction, and a text section holding
- * a digit, a placeholder or a date part. Pure: the code in, a yes or no out.
+ * letter `n`, a `/` in a section that is neither a date nor a fraction, more than 127 decimals, a
+ * section ending in `!` (ja-JP's escape, with nothing to escape), and a text section holding a digit,
+ * a placeholder or a date part. Pure: the code in, a yes or no out.
  */
 
-import { GENERAL_NAME, maskLiterals, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
+import { GENERAL_NAME, maskLiterals, plainCode, splitFormatSections, splitTextSection, tokensOf } from "./formatSections";
+import { exceedsDecimals, readNumberLayout } from "./numberLayout";
 import { parseDatePattern } from "./textDateFormat";
 import { readFractionLayout } from "./fractionLayout";
 import { isColourName } from "./formatColour";
@@ -25,6 +27,8 @@ const TEXT_SECTION_CODE = /[0-9#?ymdhs]/i;
 const FOREIGN_GENERAL = /^\s*G\/(?!標準)/;
 // A `:` right before a digit placeholder, outside a time code (`0:0`, `:0`).
 const COLON_BEFORE_DIGIT = /:[0#?]/;
+// ja-JP reads `!` as an escape, so one that ends a section escapes nothing (`0;0;0;@!`). Mac en-US writes it.
+const ESCAPE_MARK = "!";
 
 const bracketContents = (section: string): string[] => Array.from(section.replace(NOT_CODE, "").matchAll(BRACKET), (match) => match[1] ?? "");
 
@@ -47,17 +51,31 @@ function refusesSeparator(code: string, masked: string): boolean {
 
 const isUnreadForeignGeneral = (code: string, section: string): boolean => FOREIGN_GENERAL.test(code) && parseDatePattern(plainCode(section)) === null;
 
-/** `n` anywhere outside `General`, a General in another language no date reading takes, or a misplaced separator. */
+/** Whether a section's digit placeholders hold more decimals than Excel writes. */
+function hasTooManyDecimals(masked: string): boolean {
+  const layout = readNumberLayout(masked);
+  return layout !== null && exceedsDecimals(layout);
+}
+
+/** `n` anywhere outside `General`, a General in another language no date reading takes, a misplaced
+ *  separator, or too many decimals. */
 function refusesNumberSection(section: string): boolean {
   const code = bareCode(section);
   if (/n/i.test(code.replace(GENERAL_WORDS, "")) || isUnreadForeignGeneral(code, section)) return true;
-  return refusesSeparator(code, maskLiterals(section).masked);
+  const { masked } = maskLiterals(section);
+  return refusesSeparator(code, masked) || hasTooManyDecimals(masked);
+}
+
+/** Whether `section` ends in an escape mark that is neither quoted nor escaped itself. */
+function endsInEscapeMark(section: string): boolean {
+  const last = tokensOf(section).at(-1);
+  return last !== undefined && !last.isLiteral && last.text === ESCAPE_MARK;
 }
 
 /** Whether TEXT answers #VALUE! for `format`, whatever the value. */
 export function refusesFormatCode(format: string): boolean {
   const sections = splitFormatSections(format);
   const { numberSections, textSection } = splitTextSection(sections);
-  if (sections.some(refusesBrackets) || numberSections.some(refusesNumberSection)) return true;
+  if (sections.some(refusesBrackets) || sections.some(endsInEscapeMark) || numberSections.some(refusesNumberSection)) return true;
   return textSection !== undefined && TEXT_SECTION_CODE.test(bareCode(textSection));
 }
