@@ -769,9 +769,11 @@ function openSheet(
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
       return found.refusal !== null;
     };
-    const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable });
+    const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable, rootEvaluation: evaluateAtRoot });
     return { value, refusal: found.refusal };
   };
+  // A formula standing for a cell's whole formula (one element of it over arrays), evaluated as the cell's formula is.
+  const evaluateAtRoot = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), rootEvaluation: evaluateAtRoot });
   const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
 
   // Compute one cell into its calculated row. A cell not in {v, f} format is

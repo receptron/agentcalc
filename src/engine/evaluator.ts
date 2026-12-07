@@ -45,6 +45,7 @@ import { divZeroError, unknownError, nameError, propagatedError, isFormulaError,
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
 import { arithmeticOutcome } from "./arithmeticOrder";
+import { snappedAtRoot } from "./rootSnap";
 import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -91,6 +92,13 @@ function orderedAnswer(jsExpr: string, fallback: number | FormulaError): number 
   if (typeof outcome === "number") return outcome;
   if (isFormulaError(outcome)) throw outcome;
   throw outcome.code === "#DIV/0!" ? divZeroError() : propagatedError(outcome.code);
+}
+
+/** A cell formula's answer, its outermost `+`/`-` snapped where it cancels (rootSnap.ts); `expr` is the whole
+ *  formula with every value written in. A part of a formula is answered as it is. */
+function answeredAtRoot(expr: string, value: CellValue, context: EvaluatorContext): CellValue {
+  const atRoot = context.rootEvaluation !== undefined && typeof value === "number" && isSafeArithmetic(expr);
+  return atRoot ? snappedAtRoot(expr, value) : value;
 }
 
 /** Run `new Function` on an expression the callers have already gated with a
@@ -746,13 +754,13 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   // a superset of the arithmetic allowlist, so a plain `1/0` is handled here —
   // evalValidatedExpression turns its Infinity into #DIV/0! (#2359).
   if (isSafeComparison(expr)) {
-    return evalValidatedExpression(rewriteComparisonEq(expr));
+    return answeredAtRoot(expr, evalValidatedExpression(rewriteComparisonEq(expr)), context);
   }
 
   // Safely evaluate arithmetic expressions (numbers, operators, parens,
   // whitespace, decimal points).
   if (isSafeArithmetic(expr)) {
-    return evalValidatedExpression(expr);
+    return answeredAtRoot(expr, evalValidatedExpression(expr), context);
   }
 
   // If the final expression is a quoted string literal, unwrap it
