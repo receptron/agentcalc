@@ -1,0 +1,159 @@
+/**
+ * How a formula of one opened sheet is evaluated: the context the evaluator reads cells and ranges through,
+ * and a cell formula's answer with why its table cannot spill.
+ */
+import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
+import type { CellValue, FormulaValue, SpreadsheetCell } from "./types";
+import { scalarOf } from "./cellArray";
+import type { TableShape } from "./arrayExpression";
+import { isHugeTable, spillRefusal } from "./spillRefusal";
+import type { EvaluatorContext } from "./evaluatorContext";
+import { isEmptyCell } from "./cellEmpty";
+import type { CellCoordinates } from "./cellCoordinates";
+import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
+import type { WrittenCell } from "./cellFormatting";
+import type { ResolvedSheetRef } from "./openSheetTypes";
+import { rangeReaders } from "./rangeReading";
+import type { ReadTrace } from "./readTrace";
+import type { ProbeJournal, ReadArea } from "./spillProbe";
+import type { newSparklineRecord } from "./sparklineCells";
+import type { SpilledCell } from "./sheetSpills";
+
+/** What evaluating a formula of one opened sheet reads from it. */
+interface EvaluationSources {
+  data: SpreadsheetCell[][];
+  spilledCells: ReadonlyMap<string, SpilledCell>;
+  sheetName: string;
+  sheetNames: string[];
+  preferDDMMYYYY: boolean;
+  trace: ReadTrace;
+  journal: ProbeJournal;
+  cellsBeingCalculated: CellCoordinates[];
+  sparklines: ReturnType<typeof newSparklineRecord>;
+  resolveSheetData: (fullRef: string) => ResolvedSheetRef | null;
+  sourceSheetOf: (ref: string) => SpreadsheetCell[][] | undefined;
+  getCellValue: (ref: string) => CellValue;
+  isCellEmpty: (ref: string) => boolean;
+  cellFormula: (ref: string) => string | null;
+  cellFormat: (ref: string) => string | null;
+  writtenCellAt: (ref: string) => WrittenCell | null;
+  shownFormatAt: (ref: string, value: number) => string | null;
+  extentOf: (name: string | null, readReach?: ExtentReach) => SheetExtent | null;
+  sheetExtentOf: (reference: string) => SheetExtent | null;
+  spillAreaOf: (ref: string) => ReadArea | null;
+}
+
+/** How a formula of the opened sheet `sources` describes is evaluated. */
+export function sheetEvaluation(sources: EvaluationSources) {
+  const {
+    data,
+    spilledCells,
+    sheetName,
+    sheetNames,
+    preferDDMMYYYY,
+    trace,
+    journal,
+    cellsBeingCalculated,
+    sparklines,
+    resolveSheetData,
+    sourceSheetOf,
+    getCellValue,
+    isCellEmpty,
+    cellFormula,
+    cellFormat,
+    writtenCellAt,
+    shownFormatAt,
+    extentOf,
+    sheetExtentOf,
+    spillAreaOf,
+  } = sources;
+
+  const {
+    getRangeValues,
+    getRangeNumbersKeepingBlanks,
+    getCalledTableKeepingBlanks,
+    getRangeValuesRaw,
+    getRangeValuesKeepingBlanks,
+    getCriteriaRangeCells,
+    getFilledRangeValues,
+    getSparseRangeValues,
+    blankPastSheet,
+    countFilledCells,
+    getRangeGrid,
+    valueOnlyRange,
+  } = rangeReaders({
+    resolveSheetData,
+    sourceSheetOf,
+    evaluateValue: (formula) => evaluateValue(formula),
+    evaluateKeepingBlanks: (formula) => evaluateKeepingBlanks(formula),
+    readsAreTraced: () => trace.recording,
+    undoneProbes: journal.undoneProbes,
+  });
+
+  // What a formula is evaluated against; see EvaluatorContext.
+  const evaluationContext = (): EvaluatorContext => ({
+    getCellValue,
+    getRangeValues,
+    getRangeValuesRaw,
+    getRangeValuesKeepingBlanks,
+    getCriteriaRangeCells,
+    getFilledRangeValues,
+    getSparseRangeValues,
+    blankPastSheet,
+    countFilledCells,
+    evaluateFormula,
+    evaluateValue,
+    evaluateTable,
+    evaluateTableKeepingBlanks,
+    evaluateKeepingBlanks,
+    getCalledTableKeepingBlanks,
+    getRangeNumbersKeepingBlanks,
+    getRangeGrid,
+    valueOnlyRange,
+    preferDDMMYYYY,
+    isCellEmpty,
+    currentCell: cellsBeingCalculated.at(-1),
+    currentSheet: sheetName,
+    cellFormula,
+    answeringFormula: (ref) => writtenCellAt(ref)?.formula ?? null,
+    cellFormat,
+    shownFormatAt,
+    sheetNames,
+    boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
+    sheetExtentOf,
+    spillAreaOf,
+    drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
+  });
+
+  // Evaluate a formula with context: its value, a table included, and where one value is needed,
+  // the one a table stands for (scalarOf).
+  const evaluateValue = (formula: string): FormulaValue => evaluateFormulaFn(formula, evaluationContext());
+  const evaluateTable = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
+  const evaluateKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, evaluationContext());
+  const evaluateTableKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
+
+  // The cells holding something a table would have to spill over: written ones, and spilled ones.
+  const takenCells = (): CellCoordinates[] => [
+    ...data.flatMap((cells, row) => cells.flatMap((cell, col) => (isEmptyCell(cell) ? [] : [{ row, col }]))),
+    ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
+  ];
+
+  /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
+   *  before building it (see EvaluatorContext.refusesTable). */
+  const evaluateAnswer = (formula: string, anchor: CellCoordinates): { value: FormulaValue; refusal: string | null } => {
+    const found: { refusal: string | null } = { refusal: null };
+    const refusesTable = (shape: TableShape): boolean => {
+      // Listing the taken cells costs a pass over the sheet, so only a table too large to build is
+      // checked against them before it is built; a smaller one is checked when it is placed.
+      found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
+      return found.refusal !== null;
+    };
+    const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable, rootEvaluation: evaluateAtRoot });
+    return { value, refusal: found.refusal };
+  };
+  // A formula standing for a cell's whole formula (one element of it over arrays), evaluated as the cell's formula is.
+  const evaluateAtRoot = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), rootEvaluation: evaluateAtRoot });
+  const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
+
+  return { evaluateAnswer };
+}

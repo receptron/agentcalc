@@ -4,33 +4,13 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
-import { displayFormatOf, formatCellForDisplay, type WrittenCell } from "./cellFormatting";
-import { spillAreasOf } from "./spillAreas";
-import { dateDecision, type DateDecision } from "./dateDisplay";
-import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
-import type {
-  SheetData,
-  CellValue,
-  CalculatedSheet,
-  CalculationError,
-  CircularCell,
-  FormulaInfo,
-  SpreadsheetCell,
-  CalculateOptions,
-  FormulaValue,
-} from "./types";
-import { isCellArray, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, scalarOf } from "./cellArray";
+import type { SheetData, CellValue, CalculatedSheet, CalculationError, FormulaInfo, SpreadsheetCell, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
 import { formulaTokens } from "./formulaTokens";
 import { tokensWithLiteralsAsRead } from "./literalDigits";
 import { withOffGridReferencesAsNames } from "./offGridReferences";
-import { arrayOperands, type TableShape } from "./arrayExpression";
-import { isHugeTable, NOT_BLANK, PAST_THE_EDGE, spillRefusal } from "./spillRefusal";
-import type { EvaluatorContext } from "./evaluatorContext";
-import { spillTargets } from "./spillTargets";
-import { isObj, isRecord } from "./guards";
-import { isBlankCell, isEmptyCell } from "./cellEmpty";
+import { isObj } from "./guards";
 import { parseNumericString } from "./numericCoercion";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
@@ -39,26 +19,30 @@ import { withRangeChainsOnOneSheet } from "./rangeChainSheets";
 import { withRangeChainsBounded } from "./rangeChainBounds";
 import { withTrimReferencesAsCalls } from "./trimReferences";
 import { withSheetSpansWritten } from "./threeDReferences";
-import { CALL_NAMES, functionRegistry } from "./registry";
+import { functionRegistry } from "./registry";
 import type { CellCoordinates } from "./cellCoordinates";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { internalLiterals } from "./stringLiterals";
 import { withIntersectionsResolved } from "./implicitIntersection";
 import { withIntersectionsWritten } from "./referenceIntersections";
 import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
-import { spillCandidateText, withSpillReferencesAsCalls } from "./spillReference";
+import { withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
-import { classifyThrownError, invalidRefError, refusedSyntaxError } from "./formulaError";
-import { isSpreadsheetErrorValue, REF_ERROR, SPILL_ERROR, SPREADSHEET_ERRORS, spreadsheetError } from "./spreadsheet-errors";
-import type { CellPosition, CellReader, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
-import { preprocessDates, sheetsDateSource } from "./sheetPreparation";
-import { isFormulaSource, rangeReaders } from "./rangeReading";
-import { cellKey, newReadTrace, noteRead, noteReadBy, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
-import { blockingCells, newCalculationInProgress, tableReachesArea, type CalculationInProgress, type DeferredTable, type ReadArea } from "./spillProbe";
-import { knownNotToReach, reachOfAnswer, sameReach, type TableReach } from "./tableReach";
-import { errorPositionsOf } from "./errorPositions";
+import { classifyThrownError, refusedSyntaxError } from "./formulaError";
+import { isSpreadsheetErrorValue, REF_ERROR, SPREADSHEET_ERRORS, spreadsheetError } from "./spreadsheet-errors";
+import type { CellPosition, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
+import { preprocessDates } from "./sheetPreparation";
+import { isFormulaSource } from "./rangeReading";
+import { cellKey, newReadTrace, noteRead, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
+import { newCalculationInProgress, type CalculationInProgress, type ReadArea } from "./spillProbe";
+import { reachOfAnswer, type TableReach } from "./tableReach";
 import { newSparklineRecord } from "./sparklineCells";
+import { calculatedWithLoops, MAX_LOOP_CALCULATIONS, MAX_REACH_CALCULATIONS, settledReach, type ReachedSheet } from "./settledCalculation";
+import { sheetSpills } from "./sheetSpills";
+import { sheetCellReads } from "./sheetCellReads";
+import { sheetEvaluation } from "./sheetEvaluation";
+import { sheetFinish } from "./sheetFinish";
 
 /**
  * Normalize malformed data structures
@@ -114,15 +98,6 @@ export function normalizeData(data: any): SpreadsheetCell[][] {
 // downstream parseFloat reads as 3 (issue #2332).
 type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
 
-/** A cell a table spilled into, and the formula cell it spilled from. */
-interface SpilledCell {
-  row: number;
-  col: number;
-  anchor: CellCoordinates;
-}
-
-const formatCodeAt = (cell: unknown): string => (isRecord(cell) && typeof cell["f"] === "string" ? cell["f"] : "");
-
 /**
  * Calculate formulas in a single sheet
  *
@@ -149,54 +124,6 @@ export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], option
   if (tracedLoops(trace, sheetNames).length === 0) return settled.calculated;
   const calculateTraced = (laterTrace: ReadTrace): CalculatedSheet => calculateKnowing(laterTrace, settled.reach).calculated;
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
-}
-
-/** A calculated sheet, and how far each formula it calculated reached. */
-interface ReachedSheet {
-  calculated: CalculatedSheet;
-  reach: TableReach;
-}
-
-/** How many times a sheet whose calculation read a cell a table later spilled into is calculated
- *  again, at most, knowing how far each table reached. */
-const MAX_REACH_CALCULATIONS = 4;
-
-/** The sheet calculated again knowing how far each formula reached the last time, until that stays
- *  the same: an early calculation that read where a table spilled only later had answered without
- *  it, and one that cannot reach the cells read now waits for its turn. */
-function settledReach(
-  calculateKnowing: (trace: ReadTrace, knownReach: TableReach) => ReachedSheet,
-  knownReach: TableReach,
-  calculationsLeft: number,
-): ReachedSheet {
-  const next = calculateKnowing(untracedCalculation(), knownReach);
-  // A formula the calculation did not need is not calculated: what is known of it stays.
-  const learned = new Map([...knownReach, ...next.reach]);
-  if (sameReach(learned, knownReach) || calculationsLeft <= 1) return { ...next, reach: learned };
-  return settledReach(calculateKnowing, learned, calculationsLeft - 1);
-}
-
-/** How many times a sheet with circular references is calculated again, at most, to find them all. */
-const MAX_LOOP_CALCULATIONS = 8;
-
-/** The sheet calculated again with every loop cell `earlier` found answering #REF!, as Google Sheets
- *  shows a circular reference: the first calculation read 0 where each loop closed, so its numbers
- *  depend on where it started. A deep loop can stop a calculation before every read is made, so it is
- *  repeated, the reads added up, while that finds loop cells not yet pinned. */
-function calculatedWithLoops(
-  calculateTraced: (trace: ReadTrace) => CalculatedSheet,
-  earlier: ReadTrace,
-  sheetNames: string[],
-  calculationsLeft: number,
-): CalculatedSheet {
-  const keysOf = (loops: CircularCell[][]): string[] => loops.flatMap((cells) => cells.map((cell) => cellKey(earlier, cell)));
-  const loopCells = new Set(keysOf(tracedLoops(earlier, sheetNames)));
-  const trace = newReadTrace(loopCells, earlier);
-  const calculated = calculateTraced(trace);
-  const loops = tracedLoops(trace, sheetNames);
-  const grew = keysOf(loops).some((key) => !loopCells.has(key));
-  if (grew && calculationsLeft > 1) return calculatedWithLoops(calculateTraced, trace, sheetNames, calculationsLeft - 1);
-  return { ...calculated, circularLoops: loops };
 }
 
 /** What every sheet one calculation opens shares: the sheets opened, the reads traced, and the formulas being calculated. */
@@ -276,8 +203,6 @@ function openSheet(
       errors.length = Math.min(errors.length, reportedBefore);
     });
   };
-  // The tables whose early calculation was undone, by their cell's key.
-  const deferredTables = new Map<string, DeferredTable>();
 
   // How far a sheet reaches, for bounding `A:A` and `1:1`; null for a sheet that does not exist.
   const extentOf = (name: string | null, readReach?: ExtentReach): SheetExtent | null => {
@@ -298,161 +223,22 @@ function openSheet(
     const value = isObj(cell) ? cell.v : undefined;
     return typeof value === "string" && value.startsWith("=") ? value : null;
   };
-  // The formula cells that may answer a table, in reading order, decided from their text alone.
-  const spillCandidates: CellCoordinates[] = data.flatMap((dataRow, row) =>
-    dataRow.flatMap((_, col) => {
-      const formula = formulaAt(row, col);
-      const written = formula === null ? null : withIntersectionsResolved(withRangeColonSpacesClosed(formula.substring(1)), { row, col });
-      return written !== null && arrayOperands(spillCandidateText(withUppercaseReferences(written)), CALL_NAMES).length > 0 ? [{ row, col }] : [];
-    }),
-  );
-  // Each spilled cell, by its key, with the cell it spilled from.
-  const spilledCells = new Map<string, SpilledCell>();
-
-  // A cell of the calculated grid, the grid grown to hold it when a table spills past the data.
-  const writeCalculated = (row: number, col: number, value: CellValue): void => {
-    noteCellUndo(row, col);
-    while (calculated.length <= row) calculated.push([]);
-    const cells = calculated[row];
-    if (!cells) return;
-    while (cells.length < col) cells.push("");
-    cells[col] = value;
-  };
-
-  // Something written in the sheet (a value, a formula, one answering "" included) or a table
-  // already spilled there keeps a table out.
-  const isSpillTargetTaken = (row: number, col: number): boolean => !isEmptyCell(data[row]?.[col]) || spilledCells.has(`${row},${col}`);
-
-  // The tables that could not spill, by their cell's key: a spilled range reference to one is #REF!.
-  const unspilledTables = new Set<string>();
-  const unspilled = ({ row, col }: CellCoordinates): CellValue => {
-    unspilledTables.add(`${row},${col}`);
-    journal.note(() => unspilledTables.delete(`${row},${col}`));
-    return SPILL_ERROR;
-  };
-
-  /** A table that could not spill from `anchor`, for `reason`: the anchor is #SPILL!. */
-  const refusedPlacement = (anchor: CellCoordinates, formulaText: string, reason: string): CellValue => {
-    reportError({ cell: anchor, formula: formulaText, error: reason, type: "unknown" });
-    return unspilled(anchor);
-  };
-
-  /** A candidate's answer placed in the grid: a table spills and its top-left cell is the anchor's
-   *  value, or the anchor is #SPILL! when a cell it needs is taken, or when `refusal` says before it
-   *  was built why it could not spill. */
-  const placeResult = (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean, refusal: string | null): CellValue => {
-    reach.set(workbookKey(anchor.row, anchor.col), reachOfAnswer(anchor, []));
-    if (refusal !== null) return refusedPlacement(anchor, formulaText, refusal);
-    if (!isCellArray(value)) return value;
-    const width = value.reduce((widest, row) => Math.max(widest, row.length), 0);
-    if (anchor.row + value.length > MAX_TABLE_ROWS || anchor.col + width > MAX_TABLE_COLUMNS) return refusedPlacement(anchor, formulaText, PAST_THE_EDGE);
-    const targets = spillTargets(anchor, value);
-    if (targets.some(({ row, col }) => isSpillTargetTaken(row, col))) return refusedPlacement(anchor, formulaText, NOT_BLANK);
-    targets.forEach(({ row, col, value: cellValue }) => {
-      writeCalculated(row, col, cellValue);
-      spilledCells.set(`${row},${col}`, { row, col, anchor });
-      journal.note(() => spilledCells.delete(`${row},${col}`));
+  const { spilledCells, unspilledTables, placeResult, ensureSpillsReaching, spillsPendingReaching, noteCellUndo, settleDeferredTables, sheetExtent } =
+    sheetSpills({
+      data,
+      calculated,
+      formulaAt,
+      reach,
+      knownReach,
+      workbookKey,
+      reportError,
+      inProgress,
+      trace,
+      evaluated,
+      calculating,
+      resolveFormulaCell: (formulaText, position) => resolveFormulaCell(formulaText, position),
+      traceKeyOf: (row, col) => traceKeyOf(row, col),
     });
-    reach.set(workbookKey(anchor.row, anchor.col), reachOfAnswer(anchor, targets));
-    // A table built from a loop's read is that loop's answer, which never spills (#REF!).
-    if (!readALoop) noteLoopsThroughTable(anchor, targets);
-    return value[0]?.[0] ?? SPILL_ERROR;
-  };
-
-  // A table spills right and down, so only a candidate above and to the left can reach a cell. One
-  // being calculated is skipped: it is what is reading, and cannot have spilled yet.
-  // The candidates not calculated yet, which shrinks to nothing, so a read stops scanning once
-  // every table has spilled.
-  const pending = { candidates: spillCandidates };
-  const ensureSpillsReaching = (row: number, col: number, from: CellCoordinates = { row, col }): void => {
-    if (pending.candidates.length === 0) return;
-    const area: ReadArea = { top: from.row, left: from.col, bottom: row, right: col };
-    pending.candidates.forEach((candidate) => {
-      const key = `${candidate.row},${candidate.col}`;
-      if (candidate.row > row || candidate.col > col || evaluated.has(key)) return;
-      // A table being calculated has not spilled yet: what reads where it may spill reads it.
-      if (calculating.has(key) || isStillDeferred(key)) noteReadWithout(candidate, area);
-      else if (!knownNotToReach(knownReach, workbookKey(candidate.row, candidate.col), area)) probeTable(candidate, key, area);
-    });
-    // A table calculated while a probe runs is undone with it if the probe is, so it stays a candidate.
-    if (journal.isOpen()) return;
-    pending.candidates = pending.candidates.filter(({ row: candidateRow, col: candidateCol }) => !evaluated.has(`${candidateRow},${candidateCol}`));
-  };
-
-  const spillsPendingReaching = (row: number, col: number): boolean =>
-    pending.candidates.some((candidate) => candidate.row <= row && candidate.col <= col && !evaluated.has(`${candidate.row},${candidate.col}`));
-
-  /** A table calculated early. If it read a cell still being calculated before it began, it has no
-   *  answer yet: what it changed is undone, and the read goes ahead without it. */
-  const probeTable = (candidate: CellCoordinates, key: string, area: ReadArea): void => {
-    const cells = calculated[candidate.row];
-    const formula = formulaAt(candidate.row, candidate.col);
-    if (!cells || !formula) return;
-    const before = { calculating: new Set(inProgress.calculating), loopReads: loopReads.length, closedLoop: trace.closedLoop };
-    const mark = journal.open();
-    resolveFormulaCell(formula, { cells, row: candidate.row, col: candidate.col });
-    const blockedBy = blockingCells(loopReads.slice(before.loopReads), before.calculating);
-    if (blockedBy.length === 0) return journal.keep();
-    journal.undo(mark);
-    loopReads.length = before.loopReads;
-    trace.closedLoop = before.closedLoop;
-    deferredTables.set(key, { blockedBy, reads: deferredTables.get(key)?.reads ?? [] });
-    noteReadWithout(candidate, area);
-  };
-
-  const isStillDeferred = (key: string): boolean => deferredTables.get(key)?.blockedBy.some((cell) => inProgress.calculating.has(cell)) ?? false;
-
-  /** A read that went ahead without the table at `candidate`, which is being calculated or waits for cells that are. */
-  const noteReadWithout = (candidate: CellCoordinates, area: ReadArea): void => {
-    const key = `${candidate.row},${candidate.col}`;
-    const table = deferredTables.get(key) ?? { blockedBy: [], reads: [] };
-    deferredTables.set(key, table);
-    table.reads.push({ reader: trace.recording ? (trace.stack.at(-1) ?? null) : null, area });
-    journal.note(() => table.reads.pop());
-  };
-
-  /** A table spilling where a read went ahead without it: the reader read the table, which read the
-   *  reader, so the two are on a loop. */
-  const noteLoopsThroughTable = (anchor: CellCoordinates, tableCells: readonly CellCoordinates[]): void => {
-    const reads = deferredTables.get(`${anchor.row},${anchor.col}`)?.reads ?? [];
-    reads.forEach(({ reader, area }) => {
-      if (!tableReachesArea(tableCells, area)) return;
-      trace.closedLoop = true;
-      if (reader !== null) noteReadBy(trace, reader, traceKeyOf(anchor.row, anchor.col));
-    });
-  };
-
-  /** While a probe runs, a step that puts one cell of the grid back as it is now. */
-  const noteCellUndo = (row: number, col: number): void => {
-    if (!journal.isOpen()) return;
-    const gridLength = calculated.length;
-    const rowLength = calculated[row]?.length ?? 0;
-    const previous: unknown = calculated[row]?.[col];
-    journal.note(() => {
-      calculated.length = Math.min(calculated.length, gridLength);
-      const cells = calculated[row];
-      if (!cells) return;
-      cells[col] = previous;
-      cells.length = rowLength;
-    });
-  };
-
-  /** Calculates the tables whose early calculation was undone and that nothing calculated since; a
-   *  sheet opened only to be read is never walked, and its table may close a loop. */
-  const settleDeferredTables = (): boolean => {
-    const unsettled = spillCandidates.filter(({ row, col }) => deferredTables.has(`${row},${col}`) && !evaluated.has(`${row},${col}`));
-    unsettled.forEach(({ row, col }) => {
-      const cells = calculated[row];
-      const formula = formulaAt(row, col);
-      if (cells && formula) resolveFormulaCell(formula, { cells, row, col });
-    });
-    return unsettled.length > 0;
-  };
-
-  const sheetExtent = (extentReach: ExtentReach = {}): SheetExtent => {
-    ensureSpillsReaching(extentReach.lastRow ?? Infinity, extentReach.lastColumn ?? Infinity);
-    return { rows: calculated.length, columns: calculated.reduce((longest, row) => Math.max(longest, row.length), 0) };
-  };
 
   const isSheetName = (name: string): boolean => sheetNameMatching(sheetNames, name) !== null;
 
@@ -606,87 +392,16 @@ function openSheet(
     openSheet(targetSheet, processedAllSheets, { preferDDMMYYYY, skipFormatting: true }, calculation);
     return opened.get(name) ?? null;
   };
-
-  /** The grid cell a reference names, with its position and its sheet's reader; null outside the grid. */
-  const locateCell = (ref: string): { cell: unknown; position: CellPosition; read: CellReader } | null => {
-    const resolved = resolveSheetData(ref);
-    if (!resolved) throw invalidRefError(ref); // Sheet not found → #REF!
-    const { sheetData, ref: cellRef, read, sheet: owner } = resolved;
-
-    // `$` symbols and the A1 shape are parsed by the shared single-cell reader.
-    const coord = parseSingleCellRef(cellRef);
-    if (!coord) return null;
-
-    const { row, col } = coord;
-    owner.ensureSpillsReaching(row, col);
-    const gridRow = row >= 0 ? sheetData[row] : undefined;
-    if (!gridRow || col < 0 || col >= gridRow.length) return null;
-
-    return { cell: gridRow[col], position: { cells: gridRow, row, col }, read };
-  };
-
-  // Helper to get cell value by reference (e.g., "B2", "$B$2", or "'Sheet1'!B2")
-  const getCellValue = (ref: string): CellValue => {
-    const located = locateCell(ref);
-    return located ? located.read(located.cell, located.position) : 0;
-  };
-
-  /** Whether a reference names a cell that holds nothing — outside the grid included. A formula
-   *  cell is never empty, whatever it answers (`=""` and `=" "` included), as in Excel; it is told
-   *  by the sheet as written, which no calculation changes, so the answer does not depend on order. */
-  const isCellEmpty = (ref: string): boolean => {
-    const located = locateCell(ref);
-    if (located === null) return true;
-    if (isFormulaSource(sourceSheetOf(ref)?.[located.position.row]?.[located.position.col])) return false;
-    return isBlankCell(located.cell);
-  };
-
-  /** The rows of the sheet a reference names, as written. */
-  const sourceSheetOf = (ref: string): SpreadsheetCell[][] | undefined => {
-    const written = splitSheetReference(ref)?.sheetName;
-    const name = written === undefined ? sheetName : sheetNamed(written);
-    return name === sheetName ? data : processedAllSheets?.find((other) => other.name === name)?.data;
-  };
-
-  /** The formula a referenced cell holds as written, or null for a value, a blank or no cell. */
-  const cellFormula = (ref: string): string | null => {
-    const located = locateCell(ref);
-    if (located === null) return null;
-    const source: unknown = sourceSheetOf(ref)?.[located.position.row]?.[located.position.col];
-    return isRecord(source) && typeof source["v"] === "string" && isFormulaSource(source) ? source["v"] : null;
-  };
-
-  /** The number format a referenced cell is written with, or null for none. */
-  const cellFormat = (ref: string): string | null => {
-    const located = locateCell(ref);
-    if (located === null) return null;
-    const source: unknown = sourceSheetOf(ref)?.[located.position.row]?.[located.position.col];
-    return isRecord(source) && typeof source["f"] === "string" ? source["f"] : null;
-  };
-
-  // Decided from the sheets as written, which calculating does not change, so one serves throughout.
-  const showsDateFor = dateDecision(sheetsDateSource([{ name: sheetName, data }, ...(processedAllSheets ?? []).filter((other) => other.name !== sheetName)]));
-
-  /** A referenced cell as written; a cell a table spilled into on this sheet takes its anchor's
-   *  formula, and its anchor's format where it has none, as the display pass shows it. */
-  const writtenCellAt = (ref: string): WrittenCell | null => {
-    const located = locateCell(ref);
-    if (located === null) return null;
-    const { row, col } = located.position;
-    const cell: unknown = sourceSheetOf(ref)?.[row]?.[col];
-    const anchor = sourceSheetOf(ref) === data ? spilledCells.get(`${row},${col}`)?.anchor : undefined;
-    if (anchor !== undefined) return { format: formatCodeAt(cell) || formatCodeAt(data[anchor.row]?.[anchor.col]), formula: formulaAt(anchor.row, anchor.col) };
-    return { format: formatCodeAt(cell), formula: isRecord(cell) && typeof cell["v"] === "string" && isFormulaSource(cell) ? cell["v"] : null };
-  };
-
-  /** The format `value` shows in at a referenced cell, as the display pass decides it, or null for none. */
-  const shownFormatAt = (ref: string, value: number): string | null => {
-    const written = writtenCellAt(ref);
-    if (written === null) return null;
-    const refSheet = splitSheetReference(ref)?.sheetName;
-    const showsDate = written.formula !== null && showsDateFor(written.formula, refSheet === undefined ? sheetName : sheetNamed(refSheet));
-    return displayFormatOf(written, value, showsDate, preferDDMMYYYY);
-  };
+  const { getCellValue, isCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt } = sheetCellReads({
+    resolveSheetData,
+    sheetName,
+    sheetNamed,
+    data,
+    processedAllSheets,
+    spilledCells,
+    formulaAt,
+    preferDDMMYYYY,
+  });
 
   /** The area the formula at a one-cell reference answered into, calculating it first (OpenSheet.answeredArea);
    *  null for a value, a blank, or a reference that is not one cell. */
@@ -697,144 +412,28 @@ function openSheet(
     getCellValue(ref);
     return resolved.sheet.answeredArea(coord.row, coord.col);
   };
-
-  const {
-    getRangeValues,
-    getRangeNumbersKeepingBlanks,
-    getCalledTableKeepingBlanks,
-    getRangeValuesRaw,
-    getRangeValuesKeepingBlanks,
-    getCriteriaRangeCells,
-    getFilledRangeValues,
-    getSparseRangeValues,
-    blankPastSheet,
-    countFilledCells,
-    getRangeGrid,
-    valueOnlyRange,
-  } = rangeReaders({
+  const { evaluateAnswer } = sheetEvaluation({
+    data,
+    spilledCells,
+    sheetName,
+    sheetNames,
+    preferDDMMYYYY,
+    trace,
+    journal,
+    cellsBeingCalculated,
+    sparklines,
     resolveSheetData,
     sourceSheetOf,
-    evaluateValue: (formula) => evaluateValue(formula),
-    evaluateKeepingBlanks: (formula) => evaluateKeepingBlanks(formula),
-    readsAreTraced: () => trace.recording,
-    undoneProbes: journal.undoneProbes,
-  });
-
-  // What a formula is evaluated against; see EvaluatorContext.
-  const evaluationContext = (): EvaluatorContext => ({
     getCellValue,
-    getRangeValues,
-    getRangeValuesRaw,
-    getRangeValuesKeepingBlanks,
-    getCriteriaRangeCells,
-    getFilledRangeValues,
-    getSparseRangeValues,
-    blankPastSheet,
-    countFilledCells,
-    evaluateFormula,
-    evaluateValue,
-    evaluateTable,
-    evaluateTableKeepingBlanks,
-    evaluateKeepingBlanks,
-    getCalledTableKeepingBlanks,
-    getRangeNumbersKeepingBlanks,
-    getRangeGrid,
-    valueOnlyRange,
-    preferDDMMYYYY,
     isCellEmpty,
-    currentCell: cellsBeingCalculated.at(-1),
-    currentSheet: sheetName,
     cellFormula,
-    answeringFormula: (ref) => writtenCellAt(ref)?.formula ?? null,
     cellFormat,
+    writtenCellAt,
     shownFormatAt,
-    sheetNames,
-    boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
+    extentOf,
     sheetExtentOf,
     spillAreaOf,
-    drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
   });
-
-  // Evaluate a formula with context: its value, a table included, and where one value is needed,
-  // the one a table stands for (scalarOf).
-  const evaluateValue = (formula: string): FormulaValue => evaluateFormulaFn(formula, evaluationContext());
-  const evaluateTable = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
-  const evaluateKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, evaluationContext());
-  const evaluateTableKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
-
-  // The cells holding something a table would have to spill over: written ones, and spilled ones.
-  const takenCells = (): CellCoordinates[] => [
-    ...data.flatMap((cells, row) => cells.flatMap((cell, col) => (isEmptyCell(cell) ? [] : [{ row, col }]))),
-    ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
-  ];
-
-  /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
-   *  before building it (see EvaluatorContext.refusesTable). */
-  const evaluateAnswer = (formula: string, anchor: CellCoordinates): { value: FormulaValue; refusal: string | null } => {
-    const found: { refusal: string | null } = { refusal: null };
-    const refusesTable = (shape: TableShape): boolean => {
-      // Listing the taken cells costs a pass over the sheet, so only a table too large to build is
-      // checked against them before it is built; a smaller one is checked when it is placed.
-      found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
-      return found.refusal !== null;
-    };
-    const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable, rootEvaluation: evaluateAtRoot });
-    return { value, refusal: found.refusal };
-  };
-  // A formula standing for a cell's whole formula (one element of it over arrays), evaluated as the cell's formula is.
-  const evaluateAtRoot = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), rootEvaluation: evaluateAtRoot });
-  const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
-
-  // Compute one cell into its calculated row. A cell not in {v, f} format is
-  // left as-is (it is already a plain value).
-  const calculateCell = (originalCell: SpreadsheetCell, position: CellPosition): void => {
-    // A blank cell a table spilled into holds the spilled value, which copying the cell would erase.
-    if (spilledCells.has(`${position.row},${position.col}`)) return;
-    if (!isObj(originalCell) || !("v" in originalCell)) return;
-    const value = originalCell.v;
-
-    // A plain value is copied through, so range evaluation reads it.
-    if (typeof value !== "string" || !value.startsWith("=")) {
-      position.cells[position.col] = value;
-      return;
-    }
-
-    const info: FormulaInfo = {
-      cell: { row: position.row, col: position.col },
-      formula: value,
-      dependencies: [], // not tracked: recalculation follows references as it reads them
-      result: 0, // Will be updated below
-    };
-    formulas.push(info);
-    // Route through the protected path so a thrown failure is classified into
-    // errors[] instead of escaping this walk, and a cell already resolved via
-    // another formula's recursion is read from cache (#2359).
-    info.result = resolveFormulaCell(value, position);
-    // Store result as-is (formatting will be applied at the end)
-    position.cells[position.col] = info.result;
-  };
-
-  // Walk every cell of the grid. `calculated` is built as a row-for-row copy of
-  // `data` and never resized, so a missing row cannot happen; skipping one keeps
-  // the walk total rather than asserting the invariant at each cell.
-  const forEachCell = (visit: (originalCell: SpreadsheetCell, position: CellPosition) => void): void => {
-    data.forEach((dataRow, row) => {
-      const cells = calculated[row];
-      if (!cells) return;
-      dataRow.forEach((originalCell, col) => visit(originalCell, { cells, row, col }));
-    });
-  };
-
-  /** A spilled cell is shown as its anchor's formula would show it there: in the cell's own format
-   *  where the sheet gives it one, else the anchor's, and as a date when the anchor's formula is one. */
-  const formatSpilledCell = ({ row, col, anchor }: SpilledCell, showsDateAt: DateDecision): void => {
-    const cells = calculated[row];
-    if (!cells) return;
-    const formula = formulaAt(anchor.row, anchor.col) ?? "";
-    const format = formatCodeAt(data[row]?.[col]) || formatCodeAt(data[anchor.row]?.[anchor.col]);
-    const showsDate = showsDateAt(formula, sheetName);
-    cells[col] = formatCellForDisplay({ v: formula, f: format }, cells[col], preferDDMMYYYY, showsDate);
-  };
 
   const self: OpenSheet = {
     calculated,
@@ -849,46 +448,23 @@ function openSheet(
   };
   // Opened before anything is calculated, so a sheet that reads this one back finds it here.
   opened.set(sheetName, self);
+  const { finish } = sheetFinish({
+    data,
+    calculated,
+    formulas,
+    errors,
+    spilledCells,
+    formulaAt,
+    resolveFormulaCell,
+    sheetName,
+    preferDDMMYYYY,
+    skipFormatting,
+    opened,
+    self,
+    sparklines,
+    showsDateFor,
+  });
 
-  /** The deferred tables of every other sheet opened, until settling one defers no more. */
-  const settleOtherSheets = (): void => {
-    const others = [...opened.values()].filter((other) => other !== self);
-    if (others.map((other) => other.settleDeferredTables()).some(Boolean)) settleOtherSheets();
-  };
-
-  const finish = (): CalculatedSheet => {
-    // Process all cells and calculate formulas; formatting comes at the end. A formula already
-    // evaluated — through another formula, on this sheet or from another — is read back from its
-    // cell by resolveFormulaCell, not run again, and is still listed in `formulas`.
-    forEachCell(calculateCell);
-    settleOtherSheets();
-
-    // Final display-formatting pass: turn raw serials into presentation strings.
-    // Skipped when this sheet is computed only to resolve a cross-sheet reference,
-    // so the referencing cell reads the underlying value, not a display string.
-    const errorPositions = skipFormatting ? undefined : errorPositionsOf(calculated);
-    const shownSparklines = skipFormatting ? [] : sparklines.shown(calculated);
-    const spills = spillAreasOf(spilledCells.values());
-    if (!skipFormatting) {
-      forEachCell((originalCell, { cells, col }) => {
-        const source = isObj(originalCell) && typeof originalCell.v === "string" ? originalCell.v : "";
-        const isFormula = source.startsWith("=");
-        const showsDate = isFormula && showsDateFor(source, sheetName);
-        cells[col] = formatCellForDisplay(originalCell, cells[col], preferDDMMYYYY, showsDate);
-      });
-      spilledCells.forEach((spilled) => formatSpilledCell(spilled, showsDateFor));
-    }
-
-    return {
-      name: sheetName,
-      data: calculated,
-      formulas,
-      errors,
-      ...(errorPositions ? { errorPositions } : {}),
-      ...(shownSparklines.length > 0 ? { sparklines: shownSparklines } : {}),
-      ...(spills.length > 0 ? { spills } : {}),
-    };
-  };
   return { finish };
 }
 
