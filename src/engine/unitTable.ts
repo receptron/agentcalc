@@ -80,6 +80,8 @@ const PRESSURE_PA: readonly UnitRow[] = [
   ["mmHg", 133.322, true],
   ["psi", 6894.7572931683617],
   ["Torr", 133.32236842105263],
+  // Not on Microsoft's page, yet Excel knows it, at its own 98066.51 rather than the exact 98066.5.
+  ["SI_at", 98066.51, true],
 ];
 
 const FORCE_N: readonly UnitRow[] = [
