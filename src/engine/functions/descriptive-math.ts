@@ -73,13 +73,13 @@ function interpolatedPosition(sorted: readonly number[], x: number): number {
 }
 
 /** PERCENTRANK.EXC: x's position over n + 1, truncated to `significance` digits as Excel truncates.
- *  No values or fewer than one digit: #NUM!. An x outside the values: #N/A. */
+ *  Fewer than one digit: #NUM!. An x outside the values, or no values: #N/A. */
 export function percentRankExclusive(values: readonly number[], x: number, significance: number): Result {
   const digits = Math.trunc(significance);
-  if (digits < 1 || values.length === 0) return NUM_ERROR;
+  if (digits < 1) return NUM_ERROR;
   const sorted = ascending(values);
-  const [smallest, largest] = [sorted[0] ?? x, sorted.at(-1) ?? x];
-  if (x < smallest || x > largest) return NA_ERROR;
+  const [smallest, largest] = [sorted[0], sorted.at(-1)];
+  if (smallest === undefined || largest === undefined || x < smallest || x > largest) return NA_ERROR;
   const scale = 10 ** digits;
   // A rank that is exactly k / 10^digits can come out a hair below it; a few ulps keep it there.
   return Math.floor((interpolatedPosition(sorted, x) / (sorted.length + 1)) * scale * (1 + Number.EPSILON * 4)) / scale;

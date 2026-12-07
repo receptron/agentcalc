@@ -754,6 +754,93 @@
       "cell": "Z1",
       "setup": {},
       "expect": 64
+    },
+    {
+      "id": "trimmean_k_arraylit",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TRIMMEAN(A1:A7,{0,0.5})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70
+      },
+      "expect": [[40, 40]]
+    },
+    {
+      "id": "trimmean_k_range2",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=TRIMMEAN(A1:A7,B3:B4)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B3": "=\"2\"",
+        "B4": 0.5
+      },
+      "expect": [["#NUM!"], [40]]
+    },
+    {
+      "id": "prank_x_range",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTRANK(A1:A7,A1:A2)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70
+      },
+      "expect": [[0], [0.166]]
+    },
+    {
+      "id": "prank_inc_x_arr",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTRANK.INC(A1:A7,{10,35})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70
+      },
+      "expect": [[0, 0.416]]
+    },
+    {
+      "id": "prank_sig_arr",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTRANK(A1:A7,35,{1,2})",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70
+      },
+      "expect": [[0.4, 0.41]]
     }
   ]
 }

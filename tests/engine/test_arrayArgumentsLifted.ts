@@ -83,7 +83,8 @@ const isPool = (arg: string | readonly string[]): arg is readonly string[] => Ar
 
 const TEMPLATES: Template[] = [
   ...["LARGE", "SMALL"].map((name) => ({ name, args: ["B2:B6", ["1", "2", "3", "0", "9", '"a"', "TRUE"]] })),
-  ...["PERCENTILE", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC"].map((name) => ({ name, args: ["B2:B6", ["0", "0.25", "1", "1.5", "2"]] })),
+  ...["PERCENTILE", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "TRIMMEAN"].map((name) => ({ name, args: ["B2:B6", ["0", "0.25", "1", "1.5", "2"]] })),
+  ...["PERCENTRANK", "PERCENTRANK.INC", "PERCENTRANK.EXC"].map((name) => ({ name, args: ["B2:B6", ["10", "22", "40", "5", '"a"'], ["1", "2", "0", "3.7"]] })),
   {
     name: "SEQUENCE",
     args: [

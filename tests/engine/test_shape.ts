@@ -10,11 +10,18 @@ import { populationSkewness } from "../../src/engine/functions/descriptive-math.
 import { geometricMean, harmonicMean, kurtosis, percentRank, skewness } from "../../src/engine/functions/shape-math.ts";
 import { valuesOf as valuesOfColumns } from "./formulaColumns.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 
 /** Each formula's value, with `column` down column A and the formulas down column B. */
 const valuesOf = (formulas: string[], column: (number | string)[] = []): unknown[] => valuesOfColumns(formulas, [column]);
 
 const roundedTo = (digits: number, value: unknown): number => Number(Number(value).toFixed(digits));
+
+describe("Excel's recorded answers over data holding no number", () => {
+  recordedCases("percentrank-no-data-excel.json").forEach((recorded) => {
+    it(`${recorded.id}: ${recorded.formula}`, () => assertRecordedCase(recorded));
+  });
+});
 
 describe("Microsoft's worked examples", () => {
   it("SKEW and KURT", () => {
@@ -56,11 +63,12 @@ describe("argument rules", () => {
     assert.deepEqual(valuesOf(["=STANDARDIZE(1,0,0)", "=STANDARDIZE(1,0,-1)"]), ["#NUM!", "#NUM!"]);
   });
 
-  it("answers #N/A for an x outside the data, and #NUM! for no data or fewer than one digit", () => {
+  it("answers #N/A for an x outside the data or no data, and #NUM! for fewer than one digit", () => {
     assert.deepEqual(
       valuesOf(["=PERCENTRANK.INC(A1:A3,0)", "=PERCENTRANK.INC(A1:A3,4)", "=PERCENTRANK.INC(A1:A3,2,0)", "=PERCENTRANK.INC(A5:A6,1)"], [1, 2, 3]),
-      ["#N/A", "#N/A", "#NUM!", "#NUM!"],
+      ["#N/A", "#N/A", "#NUM!", "#N/A"],
     );
+    assert.deepEqual([percentRank([], 1, 3), percentRank([], 1, 0)].map(String), ["#N/A", "#NUM!"]);
   });
 
   it("ranks the only value as 1, and a repeated largest value by the values below it", () => {

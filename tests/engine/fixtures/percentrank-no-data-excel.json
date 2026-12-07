@@ -1,0 +1,56 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US/golden/stats_scalar_argument.golden.json (the same answers are recorded on mac-365-ja_JP and win-365-ja_JP). PERCENTRANK, PERCENTRANK.INC and PERCENTRANK.EXC over data holding no number.",
+  "cases": [
+    {
+      "id": "percentrank_data_blank_cell_arg",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTRANK(B1,35)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "percentrank_inc_data_blank_cell_arg",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTRANK.INC(B1,35)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70
+      },
+      "expect": "#N/A"
+    },
+    {
+      "id": "percentrank_exc_data_blank_cell_arg",
+      "file": "stats_scalar_argument.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=PERCENTRANK.EXC(B1,35)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70
+      },
+      "expect": "#N/A"
+    }
+  ]
+}
