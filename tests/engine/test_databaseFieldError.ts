@@ -45,7 +45,7 @@ const SOURCES: { cell: string; written: string; error?: string }[] = [
   { cell: "3", written: "3" },
   { cell: "v", written: '"v"' },
   { cell: "x", written: '"x"' },
-  { cell: "TRUE", written: "TRUE" },
+  { cell: "=TRUE", written: "TRUE" },
 ];
 const CASES = 120;
 const baseSeed = Number(process.env.DATABASE_FIELD_SEED ?? Date.now() % 1_000_000);
