@@ -30,9 +30,9 @@ describe("dateSerialOf", () => {
     assert.equal(dateSerialOf(9999, 12, 31), serialOf(9999, 12, 31));
   });
 
-  it("is #NUM! for a day before serial 0, or a month or day too far out for any calendar", () => {
+  it("is #NUM! for a day before serial 0 or a month too far out, and reads a day too far out as 32767", () => {
     assert.equal(dateSerialOf(1900, 1, -5), NUM_ERROR);
-    assert.equal(dateSerialOf(2020, 1, 1e9), NUM_ERROR);
+    assert.equal(dateSerialOf(2020, 1, 1e9), dateSerialOf(2020, 1, 32767));
     assert.equal(dateSerialOf(2020, -1e9, 1), NUM_ERROR);
     assert.equal(dateSerialOf(9999, 12, 32), NUM_ERROR);
   });

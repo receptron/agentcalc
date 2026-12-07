@@ -14,7 +14,9 @@ export const HELD_VALUE = "LET.VALUE";
 export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
 /** The call the engine writes for a call of a value that is no function. */
 export const CALLED_VALUE = "LAMBDA.CALLED";
-export const ENGINE_NAMES: ReadonlySet<string> = new Set([HELD_VALUE, OMITTED_ARGUMENT.replace("()", ""), CALLED_VALUE]);
+/** The call the engine writes for a call of a LAMBDA that is handed a LAMBDA, inlined only when it is evaluated. */
+export const DEFERRED_CALL = "LAMBDA.APPLY";
+export const ENGINE_NAMES: ReadonlySet<string> = new Set([HELD_VALUE, OMITTED_ARGUMENT.replace("()", ""), CALLED_VALUE, DEFERRED_CALL]);
 
 /** Whether `name` is a cell reference: A1 notation on Excel's grid (past it, `XYZ1` is a name), or R1C1 notation. */
 export const isCellReferenceName = (name: string): boolean => (CELL_LIKE.test(name) && isOnExcelGrid(name)) || R1C1_REFERENCE.test(name);
