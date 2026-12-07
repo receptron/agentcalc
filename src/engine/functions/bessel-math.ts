@@ -4,10 +4,12 @@
  * J comes from Miller's backward recurrence normalised by 1 = J0 + 2(J2 + J4 + …), or for a large x
  * from Hankel's expansion and the upward recurrence. Y0 and Y1 come from Neumann's expansions over
  * those J values (or Hankel's), then Y climbs upward, which is stable for it. I is its power series,
- * whose terms are all positive. K0 and K1 come from their series (small x) or Steed's continued
- * fraction, then K climbs upward, scaled by e^x so a large x does not underflow on the way.
+ * whose terms are all positive. K0 and K1 come from their series (small x) or the trapezoidal rule on
+ * their integral (besselKIntegral.ts), then K climbs upward, scaled by e^x so a large x does not
+ * underflow on the way.
  */
 
+import { scaledK01ByIntegral } from "./besselKIntegral";
 import { logGamma } from "./special-functions";
 import { normalised, plainValue, scaledExpOfNegative, type ScaledNumber } from "./scaledNumber";
 
@@ -22,7 +24,7 @@ const MILLER_MARGIN_PER_ROOT = 8;
 const MAX_STEPS = 200_000;
 // Backward values are scaled down by this factor whenever one passes it, so none overflows.
 const RESCALE_ABOVE = 1e250;
-// K0 and K1 come from their series up to this x and from Steed's continued fraction above it.
+// K0 and K1 come from their series up to this x and from their integral above it.
 const K_SERIES_UP_TO = 2;
 const EPSILON = Number.EPSILON;
 
@@ -276,48 +278,6 @@ function kSeriesSums(quarterSquare: number): { k0: number; k1: number } {
   return state;
 }
 
-interface SteedState {
-  a: number;
-  b: number;
-  c: number;
-  d: number;
-  h: number;
-  delh: number;
-  q: number;
-  q1: number;
-  q2: number;
-  s: number;
-}
-
-/** One step of Steed's continued fraction; whether it has converged. */
-function steedStep(state: SteedState, i: number): boolean {
-  state.a -= 2 * i;
-  state.c = (-state.a * state.c) / (i + 1);
-  const qNext = (state.q1 - state.b * state.q2) / state.a;
-  [state.q1, state.q2] = [state.q2, qNext];
-  state.q += state.c * qNext;
-  state.b += 2;
-  state.d = 1 / (state.b + state.a * state.d);
-  state.delh = (state.b * state.d - 1) * state.delh;
-  state.h += state.delh;
-  const change = state.q * state.delh;
-  state.s += change;
-  return Math.abs(change / state.s) < EPSILON;
-}
-
-// Steed's fraction at order 0 starts from a1 = ¼ − order² (Numerical Recipes' CF2).
-const STEED_A1 = 0.25;
-
-/** e^x K0(x) and e^x K1(x) for x > K_SERIES_UP_TO, by Steed's continued fraction (Numerical
- *  Recipes' CF2 at order 0). */
-function fractionK01(x: number): { k0: number; k1: number } {
-  const b = 2 * (1 + x);
-  const state: SteedState = { a: -STEED_A1, b, c: STEED_A1, d: 1 / b, h: 1 / b, delh: 1 / b, q: STEED_A1, q1: 0, q2: 1, s: 1 + STEED_A1 / b };
-  for (let i = 1; i < MAX_STEPS && !steedStep(state, i); i += 1);
-  const k0 = Math.sqrt(Math.PI / (2 * x)) / state.s;
-  return { k0, k1: (k0 * (x + 0.5 - STEED_A1 * state.h)) / x };
-}
-
 // Upward K values are scaled down by 2^K_RESCALE_POWER whenever one passes it.
 const K_RESCALE_POWER = 500;
 const K_RESCALE = 2 ** K_RESCALE_POWER;
@@ -338,6 +298,6 @@ export function besselK(x: number, n: number): BesselValue {
   if (n > MAX_STEPS) return null;
   const decay = scaledExpOfNegative(x);
   if (decay.mantissa === 0) return 0;
-  const scaled = scaledK(n, x, x <= K_SERIES_UP_TO ? seriesK01(x) : fractionK01(x));
+  const scaled = scaledK(n, x, x <= K_SERIES_UP_TO ? seriesK01(x) : scaledK01ByIntegral(x));
   return plainValue({ mantissa: scaled.mantissa * decay.mantissa, exponent: scaled.exponent + decay.exponent });
 }
