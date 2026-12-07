@@ -231,9 +231,7 @@ function chainOperands(random: Random): Operand[] {
 /** A generated formula holding one range chain, and the same place holding what that chain answers. */
 export function generatedChain(random: Random): GeneratedChain {
   const operands = chainOperands(random);
-  // A space between a span and its `:` makes threeDReferences.ts read the span alone, a divergence of its own.
-  const colon = (previous: Operand | undefined): string => `${previous?.form === "span" ? "" : pick(random, SPACES)}:${pick(random, SPACES)}`;
-  const written = operands.map((each, index) => (index === 0 ? each.text : `${colon(operands[index - 1])}${each.text}`)).join("");
+  const written = operands.map((each, index) => (index === 0 ? each.text : `${pick(random, SPACES)}:${pick(random, SPACES)}${each.text}`)).join("");
   const place = pick(random, PLACES);
   return { formula: place(written), predicted: place(rangeAnswer(operands) ?? written) };
 }

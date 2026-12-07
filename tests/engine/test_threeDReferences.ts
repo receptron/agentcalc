@@ -29,6 +29,7 @@ describe("withSheetSpansWritten", () => {
     assert.equal(withSheetSpansWritten("LARGE( Jan:Feb!$A$1:B2 ,2)", MONTHS), "LARGE( ('Jan'!$A$1:B2,'Feb'!$A$1:B2) ,2)");
     assert.equal(withSheetSpansWritten("RANK(5,Feb:Mar!A:A)", MONTHS), "RANK(5,('Feb'!A:A,'Mar'!A:A))");
     assert.equal(withSheetSpansWritten("COUNT(Jan:Feb!1:2)", MONTHS), "COUNT(('Jan'!1:2,'Feb'!1:2))");
+    assert.equal(withSheetSpansWritten("SUM(Jan:Feb!A1 : B2)", MONTHS), "SUM(('Jan'!A1:B2,'Feb'!A1:B2))");
   });
 
   it("reads the quoted forms, names in any case, the ends in either order and a span of one sheet", () => {
@@ -40,18 +41,31 @@ describe("withSheetSpansWritten", () => {
     assert.equal(withSheetSpansWritten("SUM('It''s:It''s'!A1)", ["It's"]), "SUM('It''s'!A1)");
   });
 
-  it("is #REF! when an end names no sheet, and #VALUE! where no listed function reads it", () => {
+  it("is #REF! when an end names no sheet or it stands at the top, #NAME? in brackets, #VALUE! as another argument", () => {
     assert.equal(withSheetSpansWritten("SUM(Jan:Dec!A1)", MONTHS), "SUM(#REF!)");
-    assert.equal(withSheetSpansWritten("Jan:Mar!A1", MONTHS), "#VALUE!");
+    assert.equal(withSheetSpansWritten("Jan:Mar!A1", MONTHS), "#REF!");
+    assert.equal(withSheetSpansWritten("-Jan:Mar!A1:B2+1", MONTHS), "-#REF!+1");
+    assert.equal(withSheetSpansWritten("(Jan:Mar!A1)", MONTHS), "(#NAME?)");
+    assert.equal(withSheetSpansWritten("SUM((Jan:Mar!A1:B2,B2))", MONTHS), "SUM((#NAME?,B2))");
+    assert.equal(withSheetSpansWritten("IF(TRUE,(Jan:Mar!A1))", MONTHS), "IF(TRUE,(#NAME?))");
+    assert.equal(withSheetSpansWritten("LAMBDA(r,SUM(r))(Jan:Mar!A1)", MONTHS), "LAMBDA(r,SUM(r))(#VALUE!)");
     assert.equal(withSheetSpansWritten("SUM(Jan:Mar!A1*2)", MONTHS), "SUM(#VALUE!*2)");
     assert.equal(withSheetSpansWritten("VLOOKUP(1,Jan:Mar!A1:B2,2)", MONTHS), "VLOOKUP(1,#VALUE!,2)");
     assert.equal(withSheetSpansWritten("SUMPRODUCT(Jan:Mar!A1)", MONTHS), "SUMPRODUCT(#VALUE!)");
   });
 
   it("leaves alone what is no reference across sheets", () => {
-    ["SUM(Jan!A1:B2)", "SUM(A1:B2)", `"Jan:Mar!A1"&A1`, "SUM(A1:Jan!A2)", "SUM(Jan!A1:Jan!A2)", "Jan:Mar", "SUM(A:B)"].forEach((formula) =>
-      assert.equal(withSheetSpansWritten(formula, MONTHS), formula, formula),
-    );
+    [
+      "SUM(Jan!A1:B2)",
+      "SUM(A1:B2)",
+      `"Jan:Mar!A1"&A1`,
+      "SUM(A1:Jan!A2)",
+      "SUM(Jan!A1:Jan!A2)",
+      "Jan:Mar",
+      "SUM(A:B)",
+      "SUM(Jan:Mar!A1 : #N/A)",
+      "SUM(Jan:Mar!A1:B2 :C3)",
+    ].forEach((formula) => assert.equal(withSheetSpansWritten(formula, MONTHS), formula, formula));
   });
 });
 
@@ -68,10 +82,16 @@ describe("a listed function over a reference across sheets", () => {
     assert.equal(answer("=MEDIAN(Jan:Feb!A1:A3)"), 3);
   });
 
-  it("answers #REF! for a missing sheet and #VALUE! elsewhere, which IFERROR catches", () => {
+  it("answers #REF! for a missing sheet or at the top, #NAME? in brackets, #VALUE! elsewhere, which IFERROR catches", () => {
     assert.equal(answer("=SUM(Jan:Dec!A1)"), "#REF!");
-    assert.equal(answer("=Jan:Mar!A1"), "#VALUE!");
-    assert.equal(answer("=Jan:Mar!A1+1"), "#VALUE!");
+    assert.equal(answer("=Jan:Mar!A1"), "#REF!");
+    assert.equal(answer("=Jan:Mar!A1+1"), "#REF!");
+    assert.equal(answer("=SUM((Jan:Mar!A1:A3))"), "#NAME?");
+    assert.equal(answer("=ERROR.TYPE(SUM((Jan:Mar!A1:A3)))"), 5);
+    assert.equal(answer("=COUNTA((Jan:Mar!A1))"), 1);
+    assert.equal(answer("=SUM(Jan:Mar!A1 : A3)"), answer("=SUM(Jan:Mar!A1:A3)"));
+    assert.equal(answer("=SUM(Jan:Mar!A1 : #N/A)"), "#N/A");
+    assert.equal(answer("=SUM('Jan':'Mar'!A1)"), 111);
     assert.equal(answer("=IFERROR(SUMPRODUCT(Jan:Mar!A1),-1)"), -1);
   });
 });
@@ -137,6 +157,49 @@ describe(`a span answers as its sheets' areas stacked in one column (seed ${base
       const stack = sheet("Stack", columns.slice(from, to + 1).flat());
       const inOne = answer(`=${call.replace("#", `Stack!A1:A${rows}`)}`, [...book, stack]);
       assert.ok(close(across, inOne), `seed ${baseSeed}: ${call} over Page${from}:Page${to}: ${String(across)} vs ${String(inOne)}`);
+    });
+  });
+});
+
+// Where a span stands alone: a whole argument of a listed function reads its areas; in brackets it is #NAME?, at the
+// top level #REF!, as another argument #VALUE!; a sheet missing from the book is #REF! anywhere. A space beside the
+// `:` of its area, or of a chain it joins, changes nothing.
+const SPANS = ["Jan:Mar!A1", "Jan:Mar!A1:A3", "mar:feb!A:A", "Feb:Mar!1:2", "'Jan:Mar'!A2", "'Jan':'My Apr'!A1:A2", "Feb:'My Apr'!A3", "Jan:Dec!A1"];
+const PLACED: readonly (readonly [string, string | null])[] = [
+  ["#", "#REF!"],
+  ["-#", "#REF!"],
+  ["#+1", "#REF!"],
+  ["(#)", "#NAME?"],
+  ["SUM((#))", "#NAME?"],
+  ["SUM((#,B2))", "#NAME?"],
+  ["IF(TRUE,(#))", "#NAME?"],
+  ["ERROR.TYPE(SUM((#)))", "#NAME?"],
+  ["IF(TRUE,#)", "#VALUE!"],
+  ["ROWS(#)", "#VALUE!"],
+  ["SUM(#*2)", "#VALUE!"],
+  ["SUM(#)", null],
+  ["COUNT( # )", null],
+  ["LARGE(#,1)", null],
+];
+const TAILS = ["", ":#N/A", ":5", ":A9"];
+
+/** `text` with a space put, by `random`, on either side of each `:` outside quotes and sheet names. */
+const spaced = (text: string, random: Random): string =>
+  text.replaceAll(/(?<=[A-Za-z0-9$]):(?=[A-Za-z0-9$#])/g, (colon, offset: number) =>
+    text.lastIndexOf("!", offset) === -1 ? colon : `${pick(random, ["", " "])}:${pick(random, ["", " "])}`,
+  );
+
+describe(`where a lone span stands decides its answer (seed ${baseSeed})`, () => {
+  it("as its areas, #NAME?, #REF! or #VALUE!, and a space beside `:` changes nothing", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: GENERATED_RUNS }).forEach(() => {
+      const [span, [place, error], tail] = [pick(random, SPANS), pick(random, PLACED), pick(random, TAILS)];
+      const written = place.replaceAll("#", span + tail);
+      const standsFor = span.includes("Dec") ? "#REF!" : error;
+      const expected = tail === "" && standsFor !== null ? answer(`=${place.replaceAll("#", standsFor)}`) : answer(`=${written}`);
+      const message = `seed ${baseSeed}: =${written}`;
+      assert.deepEqual(answer(`=${spaced(written, random)}`), expected, message);
+      if (tail === "") assert.deepEqual(answer(`=${written}`), expected, message);
     });
   });
 });
