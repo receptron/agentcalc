@@ -10,6 +10,7 @@ import { chooseSection, plainCode, splitFormatSections, splitTextSection } from 
 import { textLetterRun } from "./formatCodeLetters";
 import { eraName, eraYear, japaneseWeekday } from "./japaneseEra";
 import { digitByDigit, doubleByteSystemOf, fieldNumerals, type DoubleByteSystem } from "./doubleByteNumerals";
+import { localeNamesOf, type LocaleNames } from "./localeNames";
 
 type PartKind = "year" | "buddhistYear" | "era" | "eraYear" | "japaneseWeekday" | "month" | "day" | "hour" | "minute" | "second";
 
@@ -18,7 +19,7 @@ type ElapsedUnit = "hour" | "minute" | "second";
 export type DateToken =
   | { kind: PartKind; width: number }
   | { kind: "elapsed"; unit: ElapsedUnit; width: number }
-  | { kind: "meridiem"; am: string; pm: string }
+  | { kind: "meridiem"; am: string; pm: string; /** `AM/PM`, which a locale tag writes in its language. */ isWord: boolean }
   | { kind: "fraction"; digits: number }
   | { kind: "literal"; text: string };
 
@@ -40,7 +41,8 @@ const ERA_FULL_NAME = 3;
 // ja-JP's General: the date reader leaves it to the number path, as `General` is.
 const JAPANESE_GENERAL = /^g\/標準/i;
 // The meridiem codes and what each writes before and after noon; `AM/PM` and `A/P` keep the case of their `A`.
-const MERIDIEMS: Record<string, readonly [string, string]> = { "am/pm": ["AM", "PM"], "a/p": ["A", "P"], "上午/下午": ["上午", "下午"] };
+const AM_PM = "am/pm";
+const MERIDIEMS: Record<string, readonly [string, string]> = { [AM_PM]: ["AM", "PM"], "a/p": ["A", "P"], "上午/下午": ["上午", "下午"] };
 const BUDDHIST_ERA_OFFSET = 543;
 const HOURS_PER_HALF_DAY = 12;
 const SHORT_YEAR_DIVISOR = 100;
@@ -73,7 +75,7 @@ const runLength = (pattern: string, start: number, letter: string): number => {
 
 const meridiemToken = (code: string, lowercase: boolean): DateToken => {
   const [am, pm] = (MERIDIEMS[code] ?? ["AM", "PM"]).map((text) => (lowercase ? text.toLowerCase() : text));
-  return { kind: "meridiem", am: am ?? "", pm: pm ?? "" };
+  return { kind: "meridiem", am: am ?? "", pm: pm ?? "", isWord: code === AM_PM };
 };
 
 /** A meridiem (`AM/PM`, `a/p`, `上午/下午`) at `scan.index`: the next index, or null. */
@@ -208,14 +210,18 @@ export interface DateSection {
   serial: number;
   /** The section's `[DBNum]`, or null. */
   numerals: DoubleByteSystem | null;
+  /** The names the first section's locale tag chooses, or null for English. */
+  names: LocaleNames | null;
 }
 
 /** The date code of the section `serial` falls in (a text section aside, so `yyyy-mm-dd;@` is
  *  a date code), its colours, `_x` and `[$sym-locale]` read as the text they write. */
 export const parseDateFormat = (format: string, serial: number): DateSection | null => {
-  const section = chooseSection(serial, splitTextSection(splitFormatSections(format)).numberSections);
+  const sections = splitFormatSections(format);
+  const section = chooseSection(serial, splitTextSection(sections).numberSections);
   const tokens = section ? parseDatePattern(plainCode(section.code)) : null;
-  return section && tokens ? { tokens, serial: section.value, numerals: doubleByteSystemOf(section.code) } : null;
+  if (!section || !tokens) return null;
+  return { tokens, serial: section.value, numerals: doubleByteSystemOf(section.code), names: localeNamesOf(sections[0] ?? "") };
 };
 
 const padded = (value: number, width: number): string => value.toString().padStart(Math.min(width, 2), "0");
@@ -227,26 +233,36 @@ const named = (names: NameList, index: number, width: number): string => {
 
 const renderYear = (year: number, width: number): string => (width > 2 ? year.toString() : padded(year % SHORT_YEAR_DIVISOR, 2));
 
-const renderMonth = (month: number, width: number): string => {
-  if (width < 3) return padded(month + 1, width);
-  return named(width >= FULL_NAME_WIDTH ? MONTH_NAMES_FULL : MONTH_NAMES_SHORT, month, width);
+const ENGLISH: LocaleNames = {
+  monthsFull: MONTH_NAMES_FULL,
+  monthsShort: MONTH_NAMES_SHORT,
+  daysFull: DAY_NAMES_FULL,
+  daysShort: DAY_NAMES_SHORT,
+  meridiem: ["AM", "PM"],
 };
 
-const renderDay = (date: SerialMoment, width: number): string => {
+const renderMonth = (month: number, width: number, names: LocaleNames): string => {
+  if (width < 3) return padded(month + 1, width);
+  return named(width >= FULL_NAME_WIDTH ? names.monthsFull : names.monthsShort, month, width);
+};
+
+const renderDay = (date: SerialMoment, width: number, names: LocaleNames): string => {
   if (width < 3) return padded(date.day, width);
-  return (width >= FULL_NAME_WIDTH ? DAY_NAMES_FULL : DAY_NAMES_SHORT)[date.weekday] ?? DAY_NAMES_FULL[0];
+  return (width >= FULL_NAME_WIDTH ? names.daysFull : names.daysShort)[date.weekday] ?? names.daysFull[0];
 };
 
 const clockHour = (hours: number, twelveHour: boolean): number => (twelveHour ? hours % HOURS_PER_HALF_DAY || HOURS_PER_HALF_DAY : hours);
 
-const PART_RENDERERS: Record<PartKind, (date: SerialMoment, width: number, twelveHour: boolean) => string> = {
+type PartRenderer = (date: SerialMoment, width: number, twelveHour: boolean, names: LocaleNames) => string;
+
+const PART_RENDERERS: Record<PartKind, PartRenderer> = {
   year: (date, width) => renderYear(date.year, width),
   buddhistYear: (date, width) => renderYear(date.year + BUDDHIST_ERA_OFFSET, width),
   era: eraName,
   eraYear,
   japaneseWeekday: (date, width) => japaneseWeekday(date.weekday, width),
-  month: (date, width) => renderMonth(date.month - 1, width),
-  day: renderDay,
+  month: (date, width, _twelveHour, names) => renderMonth(date.month - 1, width, names),
+  day: (date, width, _twelveHour, names) => renderDay(date, width, names),
   hour: (date, width, twelveHour) => padded(clockHour(date.hour, twelveHour), width),
   minute: (date, width) => padded(date.minute, width),
   second: (date, width) => padded(date.second, width),
@@ -310,12 +326,27 @@ function inDoubleByte(token: DateToken, written: string, system: DoubleByteSyste
   return system === 3 ? digitByDigit(written, system) : fieldNumerals(written, system);
 }
 
-const renderToken = (token: DateToken, shown: ShownTime, twelveHour: boolean): string => {
+type MeridiemToken = Extract<DateToken, { kind: "meridiem" }>;
+
+/** The markers a meridiem writes: `AM/PM` in the locale's language when a tag names one, in the
+ *  case its `a` is written in; other codes as written. */
+const meridiemMarkers = (token: MeridiemToken, names: LocaleNames | null): readonly [string, string] => {
+  if (!token.isWord || names === null) return [token.am, token.pm];
+  const isLowercase = token.am !== token.am.toUpperCase();
+  return isLowercase ? [names.meridiem[0].toLowerCase(), names.meridiem[1].toLowerCase()] : names.meridiem;
+};
+
+const renderMeridiem = (token: MeridiemToken, hour: number, names: LocaleNames | null): string => {
+  const [am, pm] = meridiemMarkers(token, names);
+  return hour >= HOURS_PER_HALF_DAY ? pm : am;
+};
+
+const renderToken = (token: DateToken, shown: ShownTime, twelveHour: boolean, names: LocaleNames | null): string => {
   if (token.kind === "literal") return token.text;
   if (token.kind === "fraction") return `.${shown.fraction}`;
-  if (token.kind === "meridiem") return shown.date.hour >= HOURS_PER_HALF_DAY ? token.pm : token.am;
+  if (token.kind === "meridiem") return renderMeridiem(token, shown.date.hour, names);
   if (token.kind === "elapsed") return renderElapsed(shown.elapsedSeconds, token.unit, token.width);
-  return PART_RENDERERS[token.kind](shown.date, token.width, twelveHour);
+  return PART_RENDERERS[token.kind](shown.date, token.width, twelveHour, names ?? ENGLISH);
 };
 
 /** Whether `serial` falls on a date Excel has, once its time is rounded to the precision `tokens`
@@ -327,10 +358,11 @@ export const isRenderableSerial = (serial: number, tokens: readonly DateToken[] 
   return days >= 0 && days + roundedSeconds / SECONDS_PER_DAY < LAST_SERIAL + 1;
 };
 
-/** Render a date serial with the tokens `parseDatePattern` read, its numbers in a `[DBNum]`'s numerals when given. */
-export const renderDatePattern = (serial: number, tokens: DateToken[], numerals: DoubleByteSystem | null = null): string => {
+/** Render a date serial with the tokens `parseDatePattern` read, its numbers in a `[DBNum]`'s numerals
+ *  and its names in a locale tag's language when given. */
+export const renderDatePattern = (serial: number, tokens: DateToken[], numerals: DoubleByteSystem | null = null, names: LocaleNames | null = null): string => {
   const shown = shownTime(serial, fractionDigits(tokens));
   const twelveHour = tokens.some((token) => token.kind === "meridiem");
-  const written = tokens.map((token) => renderToken(token, shown, twelveHour));
+  const written = tokens.map((token) => renderToken(token, shown, twelveHour, names));
   return (numerals === null ? written : written.map((text, index) => inDoubleByte(tokens[index] ?? { kind: "literal", text }, text, numerals))).join("");
 };

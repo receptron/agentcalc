@@ -45,6 +45,7 @@ import { divZeroError, unknownError, nameError, propagatedError, isFormulaError,
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { JOIN_CALL, joinOperator } from "./joinOperator";
 import { arithmeticOutcome } from "./arithmeticOrder";
+import { snappedAtRoot } from "./rootSnap";
 import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -60,6 +61,8 @@ import { alikeReferenceOf } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike } from "./blankChoice";
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
+import { withRangeChainsBounded, type ChainSheets } from "./rangeChainBounds";
+import { sameSheetName } from "./sheetNames";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
@@ -89,6 +92,13 @@ function orderedAnswer(jsExpr: string, fallback: number | FormulaError): number 
   if (typeof outcome === "number") return outcome;
   if (isFormulaError(outcome)) throw outcome;
   throw outcome.code === "#DIV/0!" ? divZeroError() : propagatedError(outcome.code);
+}
+
+/** A cell formula's answer, its outermost `+`/`-` snapped where it cancels (rootSnap.ts); `expr` is the whole
+ *  formula with every value written in. A part of a formula is answered as it is. */
+function answeredAtRoot(expr: string, value: CellValue, context: EvaluatorContext): CellValue {
+  const atRoot = context.rootEvaluation !== undefined && typeof value === "number" && isSafeArithmetic(expr);
+  return atRoot ? snappedAtRoot(expr, value) : value;
 }
 
 /** Run `new Function` on an expression the callers have already gated with a
@@ -444,6 +454,12 @@ function withFunctionValuesWritten(text: string): string {
   return functionValueUsesWritten(called === inlined ? called : lambdaCallsInlined(called), isFunctionValueName);
 }
 
+/** The sheets a range chain completed by a resolved call may name. */
+const chainSheetsOf = (context: EvaluatorContext): ChainSheets => ({
+  own: context.currentSheet ?? null,
+  isSheetName: (name) => context.sheetNames?.some((sheet) => sameSheetName(sheet, name)) ?? false,
+});
+
 export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
   blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
 
@@ -456,9 +472,8 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const referenced = spreadUnionArguments(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), (call) =>
-    chosenAnswer(call, (text) => formulaCaught(text, context)),
-  );
+  const resolved = withRangeChainsBounded(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context), chainSheetsOf(context));
+  const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
@@ -739,13 +754,13 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   // a superset of the arithmetic allowlist, so a plain `1/0` is handled here —
   // evalValidatedExpression turns its Infinity into #DIV/0! (#2359).
   if (isSafeComparison(expr)) {
-    return evalValidatedExpression(rewriteComparisonEq(expr));
+    return answeredAtRoot(expr, evalValidatedExpression(rewriteComparisonEq(expr)), context);
   }
 
   // Safely evaluate arithmetic expressions (numbers, operators, parens,
   // whitespace, decimal points).
   if (isSafeArithmetic(expr)) {
-    return evalValidatedExpression(expr);
+    return answeredAtRoot(expr, evalValidatedExpression(expr), context);
   }
 
   // If the final expression is a quoted string literal, unwrap it

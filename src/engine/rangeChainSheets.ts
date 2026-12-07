@@ -14,7 +14,7 @@ import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 const REF_ERROR = "#REF!";
 
-interface ChainPart {
+export interface ChainPart {
   sheet: string | null;
   end: FormulaToken;
 }
@@ -28,7 +28,7 @@ function chainPart(tokens: readonly FormulaToken[]): ChainPart | null {
 }
 
 /** A run's parts between its `:`s; null when one is not a part. */
-function partsOf(run: readonly FormulaToken[]): ChainPart[] | null {
+export function partsOf(run: readonly FormulaToken[]): ChainPart[] | null {
   const groups = run.reduce<FormulaToken[][]>(
     (parts, token) => (isOther(token, ":") ? [...parts, []] : [...parts.slice(0, -1), [...(parts.at(-1) ?? []), token]]),
     [[]],
@@ -44,11 +44,11 @@ function namesSheetAfterFirstPart(run: readonly FormulaToken[]): boolean {
 }
 
 /** The sheet name as the workbook would read it: a quoted name without its quotes, a doubled quote as one. */
-const unquoted = (written: string): string => (written.startsWith("'") ? written.slice(1, -1).replaceAll("''", "'") : written);
+export const unquoted = (written: string): string => (written.startsWith("'") ? written.slice(1, -1).replaceAll("''", "'") : written);
 
 /** What a chain is written as, or null to leave it: one naming no sheet after its first part, or a span of sheets
  *  (`Jan:Mar!A1`, `Jan:Mar!A1:A3`). */
-function chainOnOneSheet(parts: readonly ChainPart[], isSheetName: (name: string) => boolean): string | null {
+export function chainOnOneSheet(parts: readonly ChainPart[], isSheetName: (name: string) => boolean): string | null {
   const [first] = parts;
   if (first === undefined || parts.slice(1).every((part) => part.sheet === null)) return null;
   if (first.sheet === null && parts[1]?.sheet !== null && isSheetName(first.end.text)) return null;
