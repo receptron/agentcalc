@@ -15,31 +15,7 @@ import { calendarNamesOf, tagCalendarOf, writesGannen } from "./tagCalendar";
 import { tokensUnderCalendar, tokensWithGannen } from "./calendarTokens";
 import { sectionNumerals } from "./sectionNumerals";
 import type { Numerals } from "./numeralStyles";
-
-type PartKind =
-  | "year"
-  | "buddhistYear"
-  | "taggedBuddhistYear"
-  | "tangunYear"
-  | "thaiYear"
-  | "era"
-  | "eraYear"
-  | "gannenEraYear"
-  | "japaneseWeekday"
-  | "month"
-  | "day"
-  | "hour"
-  | "minute"
-  | "second";
-
-type ElapsedUnit = "hour" | "minute" | "second";
-
-export type DateToken =
-  | { kind: PartKind; width: number }
-  | { kind: "elapsed"; unit: ElapsedUnit; width: number }
-  | { kind: "meridiem"; am: string; pm: string; /** `AM/PM`, which a locale tag writes in its language. */ isWord: boolean }
-  | { kind: "fraction"; digits: number }
-  | { kind: "literal"; text: string };
+import type { DateToken, ElapsedUnit, PartKind } from "./dateToken";
 
 // `a` reaches here only as a run of three or more (formatCodeLetters.ts reads `a` and `aa` as text).
 const PART_LETTERS: Record<string, PartKind> = {
