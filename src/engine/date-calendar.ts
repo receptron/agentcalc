@@ -1,14 +1,14 @@
 /**
  * Calendar rules for WEEKDAY, WEEKNUM, ISOWEEKNUM, DAYS, EDATE, EOMONTH, WORKDAY and NETWORKDAYS, on
  * Excel serial numbers. Pure, so each rule is tested without a sheet. A serial's
- * time of day is dropped first, as Excel does.
+ * time of day is dropped first, as Excel does; WEEKDAY first rounds it to the second, as DAY does.
  *
  * Serials are Excel's (serialCalendar.ts), its 1900-02-29 included. Weekdays are counted off the
  * serial, as Excel counts them, so serial 1 is a Sunday; EDATE and EOMONTH step months of the
  * Gregorian calendar, whose February 1900 ends on the 28th.
  */
 
-import { civilFromSerial, daysInMonth, FIRST_YEAR, serialFromCivil, weekdayOfSerial } from "./serialCalendar";
+import { civilFromSerial, daySerialToTheSecond, daysInMonth, FIRST_YEAR, serialFromCivil, weekdayOfSerial } from "./serialCalendar";
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 const DAYS_PER_WEEK = 7;
@@ -31,11 +31,12 @@ const FIRST_DAY_BY_TYPE: Readonly<Record<number, number>> = { 1: 0, 2: 1, 11: 1,
 const ZERO_BASED_MONDAY_TYPE = 3;
 
 /** WEEKDAY: 1–7 counted from the day the return type starts on (type 1, the
- *  default, starts on Sunday); type 3 counts Monday as 0. Any other type, or a
- *  serial outside Excel's dates, is `#NUM!`. */
+ *  default, starts on Sunday); type 3 counts Monday as 0. The day is read to the
+ *  second (23:59:59.6 is the next day). Any other type, or a serial outside Excel's
+ *  dates before or after that rounding, is `#NUM!`. */
 export function weekdayOf(serial: number, returnType = 1): number | SpreadsheetError {
-  if (!inDateRange(serial)) return NUM_ERROR;
-  const day = jsWeekday(serial);
+  if (!inDateRange(serial) || daySerialToTheSecond(serial) > LAST_SERIAL) return NUM_ERROR;
+  const day = jsWeekday(daySerialToTheSecond(serial));
   if (returnType === ZERO_BASED_MONDAY_TYPE) return (day + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK;
   const first = FIRST_DAY_BY_TYPE[returnType];
   if (first === undefined) return NUM_ERROR;
