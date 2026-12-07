@@ -42,10 +42,10 @@ const LABELLED_SHARE = 0.7;
 const A_CODE = 65;
 const columnLetter = (index: number): string => String.fromCodePoint(A_CODE + index);
 
-const between = (random: Random, low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
+export const between = (random: Random, low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
 
 /** A range on Sheet1 or Sheet2 with corners in A1:H10, sometimes written bottom-right first. */
-function range(random: Random, prefix = pick(random, SHEET_PREFIXES)): string {
+export function range(random: Random, prefix = pick(random, SHEET_PREFIXES)): string {
   const [top, bottom] = [between(random, 1, MAX_RANGE_ROW), between(random, 1, MAX_RANGE_ROW)].toSorted((a, b) => a - b);
   const [left, right] = [between(random, 0, MAX_RANGE_COLUMN - 1), between(random, 0, MAX_RANGE_COLUMN - 1)].toSorted((a, b) => a - b);
   const corners = [`${columnLetter(left ?? 0)}${top}`, `${columnLetter(right ?? 0)}${bottom}`];
@@ -114,7 +114,7 @@ function dataCell(random: Random, row: number, formulaShare: number): GeneratedC
   return random() < formulaShare ? { v: pick(random, FORMULAS) } : pick(random, VALUES);
 }
 
-function dataSheet(random: Random, name: string, formulaShare: number): GeneratedSheet {
+export function dataSheet(random: Random, name: string, formulaShare: number): GeneratedSheet {
   const rows = between(random, 1, MAX_DATA_ROWS);
   const data = Array.from({ length: rows }, (_, row) =>
     Array.from({ length: between(random, 0, MAX_DATA_COLUMNS) }, () => dataCell(random, row, formulaShare)),

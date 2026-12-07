@@ -18,8 +18,8 @@ import { foldedIndexOf, searchFolded, searchFoldedText } from "../searchFold";
 import { patternSource } from "../textFold";
 import { dateTimeValueOf, formulaDateSerial, readingNow } from "../timeText";
 import type { CellValue } from "../types";
-import { textsOf } from "./text-characters";
-import { allRead } from "./table-args";
+import { textRunsOf } from "./text-characters";
+import { concatenatedRuns, firstRunError } from "./textRuns";
 import { withinTextCap } from "../textLengthCap";
 import { withinFormattedTextLength } from "../formattedTextLength";
 import { snappedWhole } from "../digitCount";
@@ -110,9 +110,8 @@ const concatenateHandler: FunctionHandler = (args, context) => withinTextCap("CO
 // CONCAT joins every cell of a range or table it is given, a blank one as "", as TEXTJOIN does;
 // CONCATENATE takes one value in each argument and answers element by element over an array.
 const concatHandler: FunctionHandler = (args, context) => {
-  const pieces = allRead(args.flatMap((arg) => textsOf(arg, context)));
-  if (isSpreadsheetErrorValue(pieces)) return pieces;
-  return withinTextCap("CONCAT", pieces.join(""));
+  const runs = args.flatMap((arg) => textRunsOf(arg, context));
+  return firstRunError(runs) ?? withinTextCap("CONCAT", concatenatedRuns(runs));
 };
 
 const leftHandler: FunctionHandler = (args, context) => {
