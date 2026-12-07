@@ -1,0 +1,23 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/<locale>/golden (Mac and Windows Excel 365). Every recorded case the engine answered otherwise before #1000 and answers as Mac Excel ja-JP now, with the locale(s) it was recorded under.",
+  "cases": [
+    {
+      "id": "text_system_date_tag",
+      "locale": "mac-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(DATE({2024,2024,1900},{3,1,1},{5,2,1})+TIME({13,3,0},{7,4,0},{9,5,0}),\"[$-F800]\"),\"#\"),IFERROR(TEXT({0,1234.5,-1},\"[$-x-sysdate]\"),\"#\"),IFERROR(TEXT(DATE(2024,3,5),\"[$-10F800]dddd\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "2024年3月5日 火曜日|2024年1月2日 火曜日|1900年1月1日 日曜日|1900年1月0日 土曜日|1903年5月18日 月曜日|#|2024年3月5日 火曜日"
+    },
+    {
+      "id": "text_system_time_tag",
+      "locale": "mac-365-ja_JP, win-365-ja_JP",
+      "file": "locale_tokens.golden.json",
+      "formula": "=TEXTJOIN(\"|\",FALSE,IFERROR(TEXT(TIME({3,13,0,23,12},{4,7,0,59,0},{5,9,0,59,1}),\"[$-F400]\"),\"#\"),IFERROR(TEXT({0.5,-1},\"[$-x-systime]\"),\"#\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "3:04:05|13:07:09|0:00:00|23:59:59|12:00:01|12:00:00|#"
+    }
+  ]
+}
