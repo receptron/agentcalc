@@ -58,13 +58,13 @@ function setupGrid(setup: RecordedCase["setup"], formula: string): SheetData {
   return { name: "S", data };
 }
 
-export interface EngineAnswer {
+interface EngineAnswer {
   shape: string;
   cells: CellValue[][];
 }
 
 /** The engine's answer to a recorded case: its spill's shape and the cells from F1. */
-export function engineAnswer(recorded: RecordedCase, rows: number, columns: number): EngineAnswer {
+function engineAnswer(recorded: RecordedCase, rows: number, columns: number): EngineAnswer {
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([setupGrid(recorded.setup, recorded.formula)]);
   const data = sheet?.data ?? [];
   const cells = Array.from({ length: rows }, (_, r) => Array.from({ length: columns }, (_c, c) => data[r]?.[FORMULA_COLUMN + c] ?? ""));

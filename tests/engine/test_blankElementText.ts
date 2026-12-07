@@ -66,7 +66,7 @@ describe(`blank elements over generated sheets (seed ${seed})`, () => {
         sheet,
         pairs.flatMap((pair) => pair.viaElements.map((formula) => ({ formula, spill: 1 }))),
       ).flat();
-      const offsets = pairs.reduce<number[]>((starts, pair, at) => [...starts, (starts[at] ?? 0) + pair.viaElements.length], [0]);
+      const offsets = pairs.reduce<number[]>((starts, pair, at) => starts.concat((starts[at] ?? 0) + pair.viaElements.length), [0]);
       pairs.forEach(({ viaProducer: formula, viaElements: written }, at) => {
         const expected = viaElements.slice(offsets[at], offsets[at + 1]);
         assert.deepEqual(viaProducer[at], expected, `${formula} vs ${written.join(" ")} beside ${JSON.stringify(sheet)}`);
