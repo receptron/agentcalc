@@ -2,8 +2,8 @@
 // kept only where the cell's value is the "" SPARKLINE answers, so a sparkline nested in a formula
 // that answers something else (`=LEN(SPARKLINE(A1:A3))`) is not drawn.
 
-import type { SparklineChart } from "./functions/sparkline-math";
-import type { CellCoordinates } from "./registry";
+import type { SparklineChart } from "./functions/sparklineChart";
+import type { CellCoordinates } from "./cellCoordinates";
 
 /** A cell and the chart drawn in it. */
 export interface SparklineCell {

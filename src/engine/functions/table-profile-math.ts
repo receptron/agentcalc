@@ -6,7 +6,8 @@
 
 import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { correlation, mean, numericPairs, percentileInclusive, type NumericPairs } from "./analysis-math";
+import { correlation, mean, numericPairs, percentileInclusive } from "./analysis-math";
+import type { NumericPairs } from "./numericPairs";
 import { cellIdentity } from "./array-functions-math";
 import { spearman } from "./descriptive-math";
 import { finiteCell } from "./series-transforms-math";

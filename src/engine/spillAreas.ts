@@ -3,7 +3,7 @@
  * the calculation wrote them into. Pure: the calculator hands over what it recorded.
  */
 
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 import type { ReadArea } from "./spillProbe";
 
 /** A formula's table: the formula's cell and the rectangle it spilled across, that cell included. */

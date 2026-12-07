@@ -7,7 +7,8 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, REF_ERROR, VALUE_ERR
 import { holdsNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import type { CellValue } from "../types";
-import { deviationsFrom, mean, meanRemainder, slope, sumOfCrossDeviations, sumOfSquaredDeviations, type NumericPairs } from "./analysis-math";
+import { deviationsFrom, mean, meanRemainder, slope, sumOfCrossDeviations, sumOfSquaredDeviations } from "./analysis-math";
+import type { NumericPairs } from "./numericPairs";
 import { correctedSumOfSquares } from "./centredDeviations";
 import { pairScaled, pairScaledLine, valueOnLine, type Line } from "./pairScale";
 

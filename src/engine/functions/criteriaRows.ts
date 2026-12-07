@@ -3,7 +3,8 @@
  * of stored values only is read once per calculation and answers an equality criteria from its
  * index; any other range is read as before and every row is tested.
  */
-import { blankAwareRangeReader, type CriteriaMatch, type FunctionContext, type ValueOnlyRange } from "../registry";
+import { blankAwareRangeReader, type CriteriaMatch, type FunctionContext } from "../registry";
+import type { ValueOnlyRange } from "../valueOnlyRange";
 import type { CriteriaIndex } from "../criteriaIndex";
 import type { CellValue } from "../types";
 import { denseCells, type SparseCells } from "../sparseCells";

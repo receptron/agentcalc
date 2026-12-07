@@ -3,7 +3,7 @@
  * position. `numericPairs` puts the first array (Excel's array_x) in `ys` and the second in `xs`.
  */
 
-import type { NumericPairs } from "./analysis-math";
+import type { NumericPairs } from "./numericPairs";
 
 type PairTerm = (x: number, y: number) => number;
 

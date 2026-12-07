@@ -1,12 +1,13 @@
 // What a formula is evaluated against: reading cells and ranges, evaluating a nested formula, and
 // where the formula is.
 
-import type { CellCoordinates, ValueOnlyRange } from "./registry";
+import type { ValueOnlyRange } from "./valueOnlyRange";
+import type { CellCoordinates } from "./cellCoordinates";
 import type { CellValue, FormulaValue } from "./types";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { TableShape } from "./arrayExpression";
 import type { ReadArea } from "./spillProbe";
-import type { SparklineChart } from "./functions/sparkline-math";
+import type { SparklineChart } from "./functions/sparklineChart";
 import type { SheetExtent } from "./wholeReferences";
 
 /**
