@@ -1,0 +1,117 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP, mac-365-en_US and win-365-ja_JP golden datetime.golden.json (Excel 365), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: the recorded DATE cases with a month or day near or past the 16-bit range. The three targets record the same answers.",
+  "cases": [
+    {
+      "id": "date_month_32767",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,32767,1)",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "date_month_neg_32768",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(5000,-32768,1)",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "date_month_snap_32767",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,32766.9999999,1)",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "date_month_neg_snap_32768",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(5000,-32767.9999999,1)",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "date_day_32768",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,1,32768)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 78424
+    },
+    {
+      "id": "date_day_1e6",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,1,1000000)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 78424
+    },
+    {
+      "id": "date_day_32767_5",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,1,32767.5)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 78424
+    },
+    {
+      "id": "date_day_neg_32768",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,1,-32768)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 12889
+    },
+    {
+      "id": "date_day_neg_32769",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,1,-32769)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 78424
+    },
+    {
+      "id": "date_day_neg_1e6",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,1,-1000000)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 78424
+    },
+    {
+      "id": "datelim_m32766",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,32766,1)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 1042920
+    },
+    {
+      "id": "datelim_m30000",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2000,30000,1)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 949602
+    },
+    {
+      "id": "datelim_mneg32767",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(5000,-32767,1)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 134897
+    },
+    {
+      "id": "datelim_d32767",
+      "file": "datetime.golden.json",
+      "formula": "=DATE(2025,1,32767)",
+      "cell": "A1",
+      "setup": {},
+      "expect": 78424
+    }
+  ]
+}
