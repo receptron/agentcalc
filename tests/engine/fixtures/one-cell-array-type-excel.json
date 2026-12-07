@@ -149,6 +149,22 @@
         "B2": 4
       },
       "expect": 64
+    },
+    {
+      "id": "lift_let_bound_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(LET(v,{1},ABS(v)))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
+    },
+    {
+      "id": "lift_lambda_param_array_type",
+      "file": "array_lift_shape.golden.json",
+      "formula": "=TYPE(LET(f,LAMBDA(x,ABS(x)),f({1})))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 64
     }
   ]
 }
