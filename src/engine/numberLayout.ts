@@ -82,20 +82,32 @@ interface CommaReading {
   pieces: Piece[];
   grouping: boolean;
   divisor: number;
-  /** Whether a comma here would follow a placeholder, or a comma that scales. */
-  scales: boolean;
 }
+
+type CommaRole = "grouping" | "scaling" | "text";
+
+/** Whether the last piece before `index` that is not a comma is a placeholder outside the exponent. */
+function followsPlaceholder(pieces: Piece[], index: number): boolean {
+  const previous = pieces.slice(0, index).findLast((piece) => piece.kind !== "comma");
+  return previous?.kind === "digit" && previous.part !== "exponent";
+}
+
+function commaRole(pieces: Piece[], index: number): CommaRole {
+  if (isBetweenIntegerDigits(pieces, index)) return "grouping";
+  return followsPlaceholder(pieces, index) ? "scaling" : "text";
+}
+
+const COMMA_TEXT: Piece = { kind: "text", text: "," };
 
 /** A comma between integer placeholders groups thousands; one right after a placeholder (or
  *  after such a comma) scales by a thousand; any other comma is the text ",". */
 function classifyCommas(pieces: Piece[]): CommaReading {
-  const start: CommaReading = { pieces: [], grouping: false, divisor: 1, scales: false };
-  return pieces.reduce<CommaReading>((state, piece, index) => {
-    if (piece.kind !== "comma") return { ...state, pieces: [...state.pieces, piece], scales: piece.kind === "digit" && piece.part !== "exponent" };
-    if (isBetweenIntegerDigits(pieces, index)) return { ...state, grouping: true };
-    if (state.scales) return { ...state, divisor: state.divisor * THOUSAND };
-    return { ...state, pieces: [...state.pieces, { kind: "text", text: "," }] };
-  }, start);
+  const roles = pieces.map((piece, index) => (piece.kind === "comma" ? commaRole(pieces, index) : null));
+  return {
+    pieces: pieces.flatMap((piece, index) => (roles[index] === "text" ? [{ ...COMMA_TEXT }] : piece.kind === "comma" ? [] : [piece])),
+    grouping: roles.includes("grouping"),
+    divisor: roles.reduce((divisor, role) => (role === "scaling" ? divisor * THOUSAND : divisor), 1),
+  };
 }
 
 const digitsOf = (pieces: Piece[], part: Part): Placeholder[] =>

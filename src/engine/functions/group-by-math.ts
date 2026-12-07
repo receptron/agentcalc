@@ -141,6 +141,6 @@ function nodesFrom(groups: readonly Group[], level: number, plan: AxisPlan): Axi
     const inner = nodesFrom(block, level + 1, plan);
     if (level >= Math.abs(plan.depth)) return inner;
     const subtotal: AxisNode = { level, key: block[0]?.key.slice(0, level) ?? [], rows: block.flatMap((group) => group.rows) };
-    return plan.depth < 0 ? [subtotal, ...inner] : [...inner, subtotal];
+    return inner.toSpliced(plan.depth < 0 ? 0 : inner.length, 0, subtotal);
   });
 }
