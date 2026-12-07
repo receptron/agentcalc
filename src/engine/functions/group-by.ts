@@ -11,7 +11,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../
 import type { CellArray, CellValue } from "../types";
 import { groupByTable, hasHeaderRow, type Aggregate, type GroupByOptions } from "./group-by-math";
 import { groupSortPlan, type FieldRelationship, type GroupSortPlan } from "./groupOrder";
-import { groupAggregatorFor } from "./let-lambda";
+import { groupAggregatorFor } from "./groupAggregator";
 import { pivotTable, type PivotLabels, type PivotOptions } from "./pivotLayout";
 import { RELATIVE_TO, relativeToOf, type RelativeTo } from "./pivotRelativeTo";
 import { optionalNumberArg, tableArg } from "./table-args";
