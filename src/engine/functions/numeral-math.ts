@@ -4,6 +4,7 @@
  */
 
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { decimalDigitText } from "./decimalDigits";
 
 const ROMAN_LETTERS: readonly string[] = ["M", "D", "C", "L", "X", "V", "I"];
 const ROMAN_VALUES: readonly number[] = [1000, 500, 100, 50, 10, 5, 1];
@@ -91,12 +92,14 @@ export function baseText(number: number, radix: number, minLength: number): stri
   return value.toString(base).toUpperCase().padStart(length, "0");
 }
 
-/** DECIMAL: `text` (up to 255 characters, letters in either case) read in `radix` (2 to 36).
- *  #NUM! for a digit outside the radix, a radix outside 2 to 36, or text too long. */
+/** DECIMAL: `text` (letters in either case, read through `decimalDigitText`) read in `radix` (2 to 36).
+ *  #NUM! for a digit outside the radix or a radix outside 2 to 36; #VALUE! for text too long. */
 export function decimalValue(text: string, radix: number): number | SpreadsheetError {
   const base = Math.trunc(radix);
-  if (base < LOWEST_RADIX || base > HIGHEST_RADIX || text.length > MAX_TEXT_LENGTH) return NUM_ERROR;
-  const digits = Array.from(text.toUpperCase()).map((char) => parseInt(char, base));
+  if (base < LOWEST_RADIX || base > HIGHEST_RADIX) return NUM_ERROR;
+  const digitText = decimalDigitText(text, base);
+  if (typeof digitText !== "string") return digitText;
+  const digits = Array.from(digitText.toUpperCase()).map((char) => parseInt(char, base));
   if (digits.some((digit) => Number.isNaN(digit))) return NUM_ERROR;
   const value = digits.reduce((sum, digit) => sum * base + digit, 0);
   return Number.isFinite(value) ? value : NUM_ERROR;

@@ -1,0 +1,77 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP,win-365-ja_JP}/golden. Every recorded DECIMAL case that reading leading spaces, the 0x prefix and the length limit as Excel does (#879) made match.",
+  "cases": [
+    {
+      "id": "radix_b_06_decimal_10",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DECIMAL(\" \",10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "radix_b_07_decimal_16",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DECIMAL(\"  \",16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "radix_b_08_decimal_1_2",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DECIMAL(\" 1\",2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "radix_decimal_0x1f_16",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DECIMAL(\"0x1F\",16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 31.0
+    },
+    {
+      "id": "radix_decimal_0x1f_16_5",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DECIMAL(\"0x1F\",16.5)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 31.0
+    },
+    {
+      "id": "radix_b_03_decimal_rept_9_256_10",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DECIMAL(REPT(\"9\",256),10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "radix_b_04_decimal_rept_f_256_16",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DECIMAL(REPT(\"F\",256),16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "radix_b_05_decimal_rept_1_300_2",
+      "file": "math_combinatorics.golden.json",
+      "sets": ["mac-365-en_US", "mac-365-ja_JP", "win-365-ja_JP"],
+      "formula": "=DECIMAL(REPT(\"1\",300),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#VALUE!"
+    }
+  ]
+}
