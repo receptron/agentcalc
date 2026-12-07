@@ -5,7 +5,7 @@
  * taken is never decided; that piece is read this way when it is evaluated on its own.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
 import { besideRangeOperator, closingBracket, indexCallReference, joinedAtRangeOperator } from "./referenceCalls";

@@ -7,7 +7,7 @@ import { scalarOf } from "./cellArray";
 import { dayFirst, numberFromText } from "./numericCoercion";
 import { isBlankElementOperand } from "./blankOperands";
 import { splitTopLevelComparisons } from "./textComparison";
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { propagatedError, isFormulaError, type FormulaError } from "./formulaError";
 import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { errorAnsweredAt } from "./errorOrder";

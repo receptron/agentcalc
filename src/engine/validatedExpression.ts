@@ -5,7 +5,7 @@
 import type { CellValue } from "./types";
 import { concatOperands, concatToSum } from "./concatPrecedence";
 import { isSafeArithmetic, separateRepeatedSigns } from "./translateFormula";
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { divZeroError, unknownError, propagatedError, isFormulaError, type FormulaError } from "./formulaError";
 import { POWER_CALL, powerOperator } from "./powerOperator";
 import { CUT_CALL, JOIN_CALL, joinOperator } from "./joinOperator";

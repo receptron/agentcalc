@@ -34,7 +34,7 @@ import {
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, combinedShape } from "../arrayExpression";
 import { choosesCallables } from "../functionValues";
-import { stripOuterParens } from "../condition";
+import { stripOuterParens } from "../outerParens";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -78,6 +78,13 @@ function valueOf(formula: string, context: FunctionContext): FormulaValue {
     if (isFormulaError(failure)) return spreadsheetError(failure.display);
     throw failure;
   }
+}
+
+/** A formula's value as `valueOf` reads it, an array's blank elements kept (blankElement.ts), so a LAMBDA
+ *  answering one passes it on as LET does. */
+function blankKeepingValueOf(formula: string, context: FunctionContext): FormulaValue {
+  const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue;
+  return valueOf(formula, { ...context, evaluateValue: evaluate });
 }
 
 /** A formula's value as `valueOf` reads it, except that a one-cell array stays a table (`{1}`, `SEQUENCE(1)`),
@@ -175,7 +182,7 @@ function tableSource(table: CellArray, holdings: Holdings): ElementSource {
 function elementSource(arg: string, context: FunctionContext, holdings: Holdings): ElementSource {
   const range = isSoleRangeReference(arg) ? rangeSource(arg) : null;
   if (range) return range;
-  const value = normalizedValue(valueOf(arg, context));
+  const value = normalizedValue(shapedValueOf(arg, context));
   return tableSource(isCellArray(value) ? value : [[value]], holdings);
 }
 
@@ -202,13 +209,13 @@ function functionArgument(arg: string, parameterCount: number, context: Function
   const name = functionName(arg);
   const definition = name === null ? undefined : functionRegistry.get(name);
   if (name === null || !definition || !takesArgumentCount(definition, parameterCount)) return VALUE_ERROR;
-  return (texts) => normalizedValue(valueOf(`${name}(${texts.join(",")})`, context));
+  return (texts) => normalizedValue(blankKeepingValueOf(`${name}(${texts.join(",")})`, context));
 }
 
 /** The LAMBDA's body over these argument texts, evaluated; an optional parameter they leave out is omitted. */
 function callFor(lambda: Lambda, argumentTexts: string[], context: FunctionContext): FormulaValue {
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: argumentTexts[index] ?? `(${OMITTED_ARGUMENT})` }));
-  return normalizedValue(valueOf(substituteNames(lambda.body, bindings), context));
+  return normalizedValue(blankKeepingValueOf(substituteNames(lambda.body, bindings), context));
 }
 
 /** Where one value is wanted, a table of more than one cell is #CALC!. */

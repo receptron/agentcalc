@@ -8,7 +8,7 @@
 
 import { isEscapedAt } from "./escapes";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
 

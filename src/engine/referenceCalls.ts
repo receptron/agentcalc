@@ -7,7 +7,7 @@
 
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { dayFirst } from "./numericCoercion";
