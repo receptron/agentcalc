@@ -1,6 +1,6 @@
 // The cells a table fills when it spills from a formula's cell, to the right and down.
 
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, CellValue } from "./types";
 
 export interface SpillTarget {

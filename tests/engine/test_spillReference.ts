@@ -99,7 +99,7 @@ describe("the spilled area", () => {
     [2, 4, 7].forEach((rows) => assert.equal(answer({ A1: "=SEQUENCE(B12)", B12: rows }, "=ROWS(A1#)"), rows));
   });
   it("is read before the table's own turn comes", () => assert.equal(answer({ C5: "=SEQUENCE(3)" }, "=SUM(C5#)", "A1"), 6));
-  it("a table that could not spill is #REF!", () => assert.equal(answer({ A1: "=SEQUENCE(3)", A2: 5 }, "=SUM(A1#)"), "#REF!"));
+  it("a table that could not spill is #SPILL!, as its anchor shows", () => assert.equal(answer({ A1: "=SEQUENCE(3)", A2: 5 }, "=SUM(A1#)"), "#SPILL!"));
   it("ANCHORARRAY written as a call", () => assert.equal(answer({ A1: "=SEQUENCE(3)" }, "=SUM(ANCHORARRAY(A1))"), 6));
   it("ANCHORARRAY of something not a reference is #VALUE!", () => assert.equal(answer({}, "=ANCHORARRAY(1+1)"), "#VALUE!"));
   it("reads a table on another sheet", () => {

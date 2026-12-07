@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { isHugeTable, NOT_BLANK, PAST_THE_EDGE, spillRefusal } from "../../src/engine/spillRefusal.ts";
 import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
 import { spillTargets } from "../../src/engine/spillTargets.ts";
-import type { CellCoordinates } from "../../src/engine/registry.ts";
+import type { CellCoordinates } from "../../src/engine/cellCoordinates.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const SEED = Number(process.env["SPILL_REFUSAL_SEED"] ?? Date.now() % 100000);

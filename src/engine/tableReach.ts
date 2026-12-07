@@ -3,7 +3,7 @@
  * table spilled into. The next calculation of the same sheet reads it to leave out an early
  * calculation that could not reach the cells read, so the formula is calculated in its turn.
  */
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 import type { ReadArea } from "./spillProbe";
 
 /** Each formula's reach, by its cell's key across the workbook. */

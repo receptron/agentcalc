@@ -3,7 +3,7 @@
  * If that early calculation reads a cell still being calculated, it has no answer yet: what it
  * changed is undone, and it is calculated again in its turn.
  */
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 
 /** The cells a read covers, by their first and last row and column. */
 export interface ReadArea {

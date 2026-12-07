@@ -7,16 +7,7 @@
  */
 
 import type { CellArray, CellValue, FormulaValue } from "./types";
-
-/** The one blank element: an object of its own class, so no number, text, logical value or error is it. */
-export class BlankElement {
-  /** Tells the type apart from any other object a value could be mistaken for. */
-  readonly kind = "blank element";
-
-  toString(): string {
-    return "";
-  }
-}
+import { BlankElement } from "./blankElementClass";
 
 export const BLANK_ELEMENT = new BlankElement();
 
