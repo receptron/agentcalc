@@ -34,7 +34,6 @@ describe("isCellReferenceArgument: references", () => {
     "Sheet2!A1:Sheet2!B2",
     "A1:Sheet2!B2",
     "A:Sheet2!B2",
-    "1:Sheet2!B2",
     "A1:B2:Sheet2!C3",
     " Sheet2!A1",
   ];
@@ -57,6 +56,7 @@ describe("isCellReferenceArgument: no reference", () => {
     "1/0:Sheet2!B2",
     "-1:Sheet2!B2",
     "TRUE:Sheet2!B2",
+    "1:Sheet2!B2",
     "IF(TRUE,5):'My Sheet'!B2:C3",
     "A1:IF(TRUE,5):Sheet2!B2",
     "INDEX(Sheet2!A1:B2,1,1)",

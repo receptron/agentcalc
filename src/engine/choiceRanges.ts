@@ -50,8 +50,8 @@ const caughtEvaluate =
 function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext): string | null {
   const answer = chosenAnswer(text, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
-  const cell = indexCallReference(chosen, context) ?? chosen;
-  return isSpreadsheetError(cell) || (isSoleReference(cell) && !cell.includes(":")) ? cell : null;
+  const cell = indexCallReference(chosen, context, "area") ?? chosen;
+  return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
 }
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and

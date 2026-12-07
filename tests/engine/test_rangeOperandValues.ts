@@ -6,8 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculateWorkbook, errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
-import { findCellRefs } from "../../src/engine/expressionText.ts";
-import { besideRangeOperator, rangeStart, valueBeforeRangeOperator, valueBesideRangeOperator } from "../../src/engine/rangeOperandValues.ts";
+import { besideRangeOperator, decidedRange } from "../../src/engine/rangeOperandValues.ts";
 import { generatedRange, type GeneratedRange } from "./rangeOperandGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -19,33 +18,48 @@ const FORMULA_ROW = 5;
 const FORMULA_COLUMN = 5;
 const ROW_STEP = 10;
 
-const valueAt = (expr: string): number => valueBesideRangeOperator(expr, findCellRefs(expr));
+const decidedAt = (expr: string, before?: number): string | undefined => {
+  const decided = decidedRange(expr, before);
+  return decided === undefined ? undefined : `${decided.kind}@${decided.rangeStart}`;
+};
 
-describe("valueBesideRangeOperator: a value joined to a reference or a value", () => {
-  const found: readonly (readonly [string, number])[] = [
-    ["A1:5", 2],
-    ["A1 : 5", 3],
-    ['A1:"x"', 2],
-    ["A1:true", 2],
-    ["A1:TRUE", 2],
-    ["A1:2.5", 2],
-    ["A1:-1", 2],
-    ["A1:(5)", 2],
-    ["A1:(1+2)", 2],
-    ["5:A1", 1],
-    ['"x":A1', 3],
-    ["(5):A1", 3],
-    ["false:Sheet2!B2", 5],
-    ["1.5:2", 3],
-    ["(5):(5)", 3],
-    ["5:(5)", 1],
-    ["SUM(B1,A1:5)", 9],
-    ["1+A1:5", 4],
+describe("decidedRange: a range decided by a value or an error", () => {
+  const found: readonly (readonly [string, string])[] = [
+    ["A1:5", "literal@0"],
+    ["A1 : 5", "literal@0"],
+    ['A1:"x"', "literal@0"],
+    ["A1:true", "literal@0"],
+    ["A1:TRUE", "literal@0"],
+    ["A1:2.5", "literal@0"],
+    ["A1:-1", "literal@0"],
+    ["A1:(5)", "literal@0"],
+    ["A1:(1+2)", "calculation@0"],
+    ["A1:(B2+1)", "calculation@0"],
+    ["(A1+0):B2", "calculation@0"],
+    ["A1:-B2", "calculation@0"],
+    ["5:A1", "literal@0"],
+    ['"x":A1', "literal@0"],
+    ["(5):A1", "literal@0"],
+    ["false:Sheet2!B2", "literal@0"],
+    ["1.5:2", "literal@0"],
+    ["(5):(5)", "literal@0"],
+    ["5:(5)", "literal@0"],
+    ["A1:{1,2}", "literal@0"],
+    ["A1:#N/A", "error@0"],
+    ["C3:B3:(5)", "literal@0"],
+    ["C3:B3:5", "literal@0"],
+    ["(A1:5):B2", "literal@1"],
+    ["SUM(B1,A1:5)+1:A1", "literal@13"],
+    ["1+A1:5", "literal@2"],
+    ["1+Sheet2!A1:5", "literal@2"],
+    ['1+"a:b":A1', "literal@2"],
+    ["1+(2+3):A1", "calculation@2"],
+    ["1+12.5:A1", "literal@2"],
   ];
-  found.forEach(([expr, colon]) => it(`${expr} has a value at its range operator`, () => assert.equal(valueAt(expr), colon)));
+  found.forEach(([expr, decided]) => it(`${expr} is decided: ${decided}`, () => assert.equal(decidedAt(expr), decided)));
 });
 
-describe("valueBesideRangeOperator: ranges left alone", () => {
+describe("decidedRange: ranges it leaves", () => {
   const kept: readonly string[] = [
     "",
     "A1:B2",
@@ -69,23 +83,29 @@ describe("valueBesideRangeOperator: ranges left alone", () => {
     ":5",
     "A1:(x)",
     "A1:(B2:C3)",
+    "SUM(A1:5)",
+    "IF(FALSE,A1:5,1)",
+    "IF(TRUE,5):B2",
+    "Sheet1:Sheet2!A1",
+    "(A1,B1):C3",
   ];
-  kept.forEach((expr) => it(`${JSON.stringify(expr)} has none`, () => assert.equal(valueAt(expr), -1)));
+  kept.forEach((expr) => it(`${JSON.stringify(expr)} has none`, () => assert.equal(decidedAt(expr), undefined)));
 });
 
-describe("valueBeforeRangeOperator: a value read before the call after a range operator", () => {
-  const cases: readonly (readonly [string, number, number])[] = [
-    ["5:IF(TRUE,1/0)", 2, 0],
-    ['1+"x" :IF(TRUE,1/0)', 7, 2],
-    ["1+(5):IF(TRUE,1/0)", 6, 2],
-    ["TRUE:NA()", 5, 0],
-    ["A1:IF(TRUE,1/0)", 3, -1],
-    ["(A1):NA()", 5, -1],
-    ["x:NA()", 2, -1],
-    ["5+NA()", 2, -1],
-    ["NA()", 0, -1],
+describe("decidedRange: before a call about to be evaluated", () => {
+  const cases: readonly (readonly [string, number, string | undefined])[] = [
+    ["5:IF(TRUE,1/0)", 2, "literal@0"],
+    ['1+"x" :IF(TRUE,1/0)', 7, "literal@2"],
+    ["1+(5):IF(TRUE,1/0)", 6, "literal@2"],
+    ["TRUE:NA()", 5, "literal@0"],
+    ["A1:IF(TRUE,1/0)", 3, undefined],
+    ["(A1):NA()", 5, undefined],
+    ["x:NA()", 2, undefined],
+    ["5+NA()", 2, undefined],
+    ["NA()", 0, undefined],
+    ["NA()+A1:5", 0, undefined],
   ];
-  cases.forEach(([expr, start, rangeAt]) => it(`${expr} at ${start} gives ${rangeAt}`, () => assert.equal(valueBeforeRangeOperator(expr, start), rangeAt)));
+  cases.forEach(([expr, start, decided]) => it(`${expr} before ${start}: ${String(decided)}`, () => assert.equal(decidedAt(expr, start), decided)));
 });
 
 describe("besideRangeOperator", () => {
@@ -95,20 +115,6 @@ describe("besideRangeOperator", () => {
     assert.equal(besideRangeOperator("A1+IF(1)", 3, 8), false);
     assert.equal(besideRangeOperator("", 0, 0), false);
   });
-});
-
-describe("rangeStart: where the range's left operand starts", () => {
-  const starts: readonly (readonly [string, number, number])[] = [
-    ["1+A1:5", 4, 2],
-    ["1+Sheet2!A1:5", 11, 2],
-    ['1+"a:b":A1', 7, 2],
-    ["1+(2+3):A1", 7, 2],
-    ["1+12.5:A1", 6, 2],
-    [":A1", 0, 0],
-  ];
-  starts.forEach(([expr, colon, start]) =>
-    it(`${expr} from ${colon} starts at ${start}`, () => assert.equal(rangeStart(expr, colon, findCellRefs(expr)), start)),
-  );
 });
 
 /** A grid of numbers with `formula` (body, no `=`) below it; the formula's answer, errors by their code. */
