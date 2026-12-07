@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankElementCallsAsZero, isBlankElementOperand } from "../../src/engine/blankOperands.ts";
-import { answersOn, type GeneratedSheet } from "./blankElementTextCases.ts";
+import { itAnswersOnFixedSheet } from "./blankElementTextCases.ts";
 
 describe("isBlankElementOperand", () => {
   it("takes the written blank element, perhaps in brackets, as a blank side", () => {
@@ -29,8 +29,6 @@ describe("blankElementCallsAsZero", () => {
   ];
   cases.forEach(([written, read]) => it(written || "(empty)", () => assert.equal(blankElementCallsAsZero(written), read)));
 });
-
-const FIXED: GeneratedSheet = { cells: [1, "", 3, "", "a"], keys: [1, 2, 3, 4, 5] };
 
 describe("a blank element compared", () => {
   const cases: [string, unknown[]][] = [
@@ -57,9 +55,5 @@ describe("a blank element compared", () => {
     ["=INDEX(A1:A5,{2})+1", [1]],
     ['="ARRAY.BLANK()"&INDEX(A1:A5,{2})', ["ARRAY.BLANK()"]],
   ];
-  const answers = answersOn(
-    FIXED,
-    cases.map(([formula, expected]) => ({ formula, spill: expected.length })),
-  );
-  cases.forEach(([formula, expected], at) => it(formula, () => assert.deepEqual(answers[at], expected)));
+  itAnswersOnFixedSheet(cases);
 });
