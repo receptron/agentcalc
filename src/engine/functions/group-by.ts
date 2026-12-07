@@ -9,8 +9,8 @@ import { bareName } from "../nameBinding";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { groupByTable, hasHeaderRow, type Aggregate } from "./group-by-math";
-import { groupSortPlan, type GroupSortPlan } from "./groupOrder";
+import { groupByTable, hasHeaderRow, type Aggregate, type GroupByOptions } from "./group-by-math";
+import { groupSortPlan, type FieldRelationship, type GroupSortPlan } from "./groupOrder";
 import { groupAggregatorFor } from "./let-lambda";
 import { pivotTable, type PivotLabels, type PivotOptions } from "./pivotLayout";
 import { RELATIVE_TO, relativeToOf, type RelativeTo } from "./pivotRelativeTo";
@@ -49,13 +49,17 @@ function groupSortArg(args: string[], context: FunctionContext, index: number, k
   return groupSortPlan(orders, keyWidth, valueWidth) ?? VALUE_ERROR;
 }
 
-/** An argument of which only 0 is read — GROUPBY's field_relationship (0 a hierarchy, 1 a flat table):
- *  null for 0 or left out, else #VALUE!. */
-function onlyZeroArg(args: string[], context: FunctionContext, index: number): SpreadsheetError | null {
+/** GROUPBY's field_relationship: 0 or left out a hierarchy, 1 a flat table, anything else #VALUE!. */
+function relationshipArg(args: string[], context: FunctionContext, index: number): FieldRelationship | SpreadsheetError {
   const chosen = optionalNumberArg(args, context, index, 0);
   if (typeof chosen !== "number") return chosen;
-  return chosen === 0 ? null : VALUE_ERROR;
+  return chosen === 0 ? "hierarchy" : chosen === 1 ? "table" : VALUE_ERROR;
 }
+
+/** A total_depth as read, or #VALUE! for subtotals (a depth past 1 either way) of a flat table: Excel lays
+ *  out no subtotal without a hierarchy. */
+const depthFor = (depth: number, relationship: FieldRelationship): number | SpreadsheetError =>
+  relationship === "table" && Math.abs(Math.trunc(depth)) >= 2 ? VALUE_ERROR : Math.trunc(depth);
 
 /** PIVOTBY's relative_to: 0 when left out; a number naming none of 0–4 is #VALUE!. */
 function relativeToArg(args: string[], context: FunctionContext, index: number): RelativeTo | SpreadsheetError {
@@ -92,9 +96,39 @@ function tableOfHeight(args: string[], context: FunctionContext, index: number, 
   return table.length === height ? table : VALUE_ERROR;
 }
 
+/** A table's data rows and, when it has a header row, that row's cells. */
+interface Split {
+  data: CellArray;
+  header: CellValue[];
+}
+
 /** The data without its header row when there is one, and the header cells. */
-const split = (table: CellArray, hasHeaders: boolean): { data: CellArray; header: CellValue[] } =>
-  hasHeaders ? { data: table.slice(1), header: table[0] ?? [] } : { data: table, header: [] };
+const split = (table: CellArray, hasHeaders: boolean): Split => (hasHeaders ? { data: table.slice(1), header: table[0] ?? [] } : { data: table, header: [] });
+
+/** GROUPBY's field names to show: the header rows' cells (field_headers 3), made up (2), or none. */
+function groupByHeaders(mode: number, keys: Split, values: Split): CellValue[] | null {
+  if (mode === 3) return [...keys.header, ...values.header];
+  const [keyWidth, valueWidth] = [keys.data[0]?.length ?? 0, values.data[0]?.length ?? 0];
+  return mode === 2 ? [...generatedFieldNames("row", keyWidth), ...generatedFieldNames("value", valueWidth)] : null;
+}
+
+/** GROUPBY's options read from its arguments, and the data rows filter_array keeps. */
+interface GroupByReading extends Omit<GroupByOptions, "headers"> {
+  included: boolean[];
+}
+
+/** GROUPBY's arguments after field_headers, read in order: the first error found, or the options. */
+function groupByOptions(args: string[], context: FunctionContext, keys: Split, values: Split, hasHeaders: boolean): GroupByReading | SpreadsheetError {
+  const totalDepth = optionalNumberArg(args, context, 4, 1);
+  const sortPlan = groupSortArg(args, context, 5, keys.data[0]?.length ?? 0, values.data[0]?.length ?? 0);
+  const included = includedRows(args, context, 6, keys.data.length, hasHeaders);
+  const relationship = relationshipArg(args, context, 7);
+  if (typeof totalDepth !== "number" || isSpreadsheetErrorValue(sortPlan) || isSpreadsheetErrorValue(included) || isSpreadsheetErrorValue(relationship)) {
+    return [totalDepth, sortPlan, included, relationship].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
+  }
+  const depth = depthFor(totalDepth, relationship);
+  return isSpreadsheetErrorValue(depth) ? depth : { totalDepth: depth, sortPlan, relationship, included };
+}
 
 // GROUPBY(row_fields, values, function, [field_headers], [total_depth], [sort_order], [filter_array], [field_relationship])
 const groupByHandler: FunctionHandler = (args, context) => {
@@ -105,24 +139,12 @@ const groupByHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const mode = headerMode(args, context, 3, valuesTable);
   if (isSpreadsheetErrorValue(mode)) return mode;
-  const keys = split(keysTable, mode === 1 || mode === 3);
-  const values = split(valuesTable, mode === 1 || mode === 3);
-  const keyWidth = keys.data[0]?.length ?? 0;
-  const valueWidth = values.data[0]?.length ?? 0;
-  const totalDepth = optionalNumberArg(args, context, 4, 1);
-  const sortPlan = groupSortArg(args, context, 5, keyWidth, valueWidth);
-  const included = includedRows(args, context, 6, keys.data.length, mode === 1 || mode === 3);
-  const relationship = onlyZeroArg(args, context, 7);
-  if (typeof totalDepth !== "number" || isSpreadsheetErrorValue(sortPlan) || isSpreadsheetErrorValue(included) || relationship) {
-    return [totalDepth, sortPlan, included, relationship].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
-  }
-  const headers =
-    mode === 3
-      ? [...keys.header, ...values.header]
-      : mode === 2
-        ? [...generatedFieldNames("row", keyWidth), ...generatedFieldNames("value", valueWidth)]
-        : null;
-  return groupByTable(keys.data, values.data, included, aggregate, { headers, totalDepth: Math.trunc(totalDepth), sortPlan });
+  const hasHeaders = mode === 1 || mode === 3;
+  const [keys, values] = [split(keysTable, hasHeaders), split(valuesTable, hasHeaders)];
+  const reading = groupByOptions(args, context, keys, values, hasHeaders);
+  if (isSpreadsheetErrorValue(reading)) return reading;
+  const { included, ...options } = reading;
+  return groupByTable(keys.data, values.data, included, aggregate, { ...options, headers: groupByHeaders(mode, keys, values) });
 };
 
 /** PIVOTBY's three tables, or #VALUE! when they are not as tall as each other. */

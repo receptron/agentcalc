@@ -149,9 +149,9 @@ describe("GROUPBY", () => {
     assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,SUM,3,0,1,0,1,{0;1;1;1;1;1})")[3], ["East", 10, "", 5]);
   });
 
-  it("is #VALUE! for values of another height and for field_relationship, which is not supported", () => {
+  it("is #VALUE! for values of another height and for a field_relationship other than 0 or 1", () => {
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C5,SUM)"), [["#VALUE!"]]);
-    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,1,1,,1)"), [["#VALUE!"]]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,1,1,,2)"), [["#VALUE!"]]);
   });
 });
 

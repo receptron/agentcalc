@@ -8,7 +8,7 @@
 
 import type { CellArray, CellValue } from "../types";
 import { cellIdentity } from "./array-functions-math";
-import { groupOrder, type GroupSortPlan, type OrderedGroup } from "./groupOrder";
+import { groupOrder, type FieldRelationship, type GroupSortPlan, type OrderedGroup } from "./groupOrder";
 import { GRAND_TOTAL_LABEL, TOTAL_LABEL } from "./groupByLabels";
 
 export type Aggregate = (values: CellArray, whole: CellArray) => CellValue;
@@ -61,6 +61,7 @@ export interface GroupByOptions {
    *  columns allow); negative at the top. */
   totalDepth: number;
   sortPlan: GroupSortPlan;
+  relationship: FieldRelationship;
 }
 
 /** GROUPBY's answer: a row per group (keys, then aggregates), sorted, with totals as asked. */
@@ -68,7 +69,7 @@ export function groupByTable(keys: CellArray, values: CellArray, included: reado
   const keyWidth = keys[0]?.length ?? 0;
   const allRows = included.flatMap((isIncluded, row) => (isIncluded ? [row] : []));
   const valueOf = (rows: readonly number[], col: number): CellValue => aggregate(columnAt(values, col, rows), columnAt(values, col, allRows));
-  const sorted = orderedGroups(groupsOf(keys, included), options.sortPlan, keyWidth, valueOf);
+  const sorted = orderedGroups(groupsOf(keys, included), options.sortPlan, keyWidth, valueOf, options.relationship);
   const depth = Math.abs(options.totalDepth);
   const rowOf = (node: AxisNode): CellValue[] => aggregatedRow(keyPrefix(node.key, keyWidth), values, node.rows, allRows, aggregate);
   const groupRows = axisNodes(sorted, keyWidth, options.totalDepth).map(rowOf);
@@ -82,7 +83,13 @@ const NO_GROUP: Group = { key: [], rows: [] };
 
 /** The groups in the plan's order. Ordering by a value column needs each group's aggregate of it
  *  (`valueOf`) and the aggregate of each of its key prefixes. */
-export function orderedGroups(groups: Group[], plan: GroupSortPlan, keyWidth: number, valueOf: (rows: readonly number[], col: number) => CellValue): Group[] {
+export function orderedGroups(
+  groups: Group[],
+  plan: GroupSortPlan,
+  keyWidth: number,
+  valueOf: (rows: readonly number[], col: number) => CellValue,
+  relationship: FieldRelationship = "hierarchy",
+): Group[] {
   const column = plan.valueColumn;
   const prefixLengths = Array.from({ length: Math.max(keyWidth - 1, 0) }, (_, index) => index + 1);
   const prefixTotals = column === null ? [] : prefixLengths.map((length) => prefixAggregates(groups, length, (rows) => valueOf(rows, column)));
@@ -91,7 +98,7 @@ export function orderedGroups(groups: Group[], plan: GroupSortPlan, keyWidth: nu
     const prefixValues = prefixLengths.map((length) => prefixTotals[length - 1]?.get(prefixIdentity(group.key, length)) ?? "");
     return { key: group.key, value: valueOf(group.rows, column), prefixValues };
   });
-  return groupOrder(toOrder, plan).map((index) => groups[index] ?? NO_GROUP);
+  return groupOrder(toOrder, plan, relationship).map((index) => groups[index] ?? NO_GROUP);
 }
 
 export const prefixIdentity = (key: CellValue[], length: number): string => JSON.stringify(key.slice(0, length).map(cellIdentity));

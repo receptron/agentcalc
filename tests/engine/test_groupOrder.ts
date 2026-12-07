@@ -1,5 +1,5 @@
-// The order of GROUPBY's groups under sort_order (groupOrder.ts), and the header row GROUPBY reads
-// when field_headers is left out.
+// The order of GROUPBY's groups under sort_order (groupOrder.ts), a hierarchy or a flat table, and the header
+// row GROUPBY reads when field_headers is left out.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +24,7 @@ const keysIn = (groups: OrderedGroup[], order: number[]): CellValue[][] => order
 
 describe("groupSortPlan", () => {
   it("left out, every key ascending and no value column", () => {
-    assert.deepEqual(groupSortPlan([], 2, 1), { keyOrders: [1, 1], valueColumn: null, valueOrder: 1 });
+    assert.deepEqual(groupSortPlan([], 2, 1), { keyOrders: [1, 1], valueColumn: null, valueOrder: 1, named: [] });
   });
 
   it("sets each named key's direction, the others staying ascending", () => {
@@ -33,8 +33,16 @@ describe("groupSortPlan", () => {
     assert.deepEqual(plan([-1, 1], 2, 1).keyOrders, [1, 1], "the last naming of a key wins");
   });
 
+  it("keeps the columns in the order sort_order names them", () => {
+    assert.deepEqual(plan([2, -1], 2, 1).named, [
+      { column: 1, direction: 1 },
+      { column: 0, direction: -1 },
+    ]);
+    assert.deepEqual(plan([], 2, 1).named, []);
+  });
+
   it("takes a value column alone", () => {
-    assert.deepEqual(plan([-3], 2, 1), { keyOrders: [1, 1], valueColumn: 0, valueOrder: -1 });
+    assert.deepEqual(plan([-3], 2, 1), { keyOrders: [1, 1], valueColumn: 0, valueOrder: -1, named: [{ column: 2, direction: -1 }] });
   });
 
   it("refuses 0, a column past the answer, and a value column beside another (Excel's groupby_sort_order_vector)", () => {
@@ -118,6 +126,80 @@ describe("groupOrder", () => {
         `seed ${seed}: a permutation`,
       );
     });
+  });
+});
+
+const tableOrder = (groups: OrderedGroup[], orders: number[], valueWidth = 1): CellValue[][] =>
+  keysIn(groups, groupOrder(groups, plan(orders, groups[0]?.key.length ?? 0, valueWidth), "table"));
+
+describe("groupOrder of a flat table (field_relationship 1)", () => {
+  const rows: OrderedGroup[] = [{ key: ["b", "p"] }, { key: ["a", "q"] }, { key: ["b", "a"] }, { key: ["a", "z"] }, { key: ["b", "q"] }];
+  const hierarchy = (orders: number[]): CellValue[][] => keysIn(rows, groupOrder(rows, plan(orders, 2, 1)));
+
+  it("orders whole rows by a later key, then the keys ascending (field_relationship_024, _025)", () => {
+    assert.deepEqual(tableOrder(rows, [2]), [
+      ["b", "a"],
+      ["b", "p"],
+      ["a", "q"],
+      ["b", "q"],
+      ["a", "z"],
+    ]);
+    assert.deepEqual(tableOrder(rows, [-2]), [
+      ["a", "z"],
+      ["a", "q"],
+      ["b", "q"],
+      ["b", "p"],
+      ["b", "a"],
+    ]);
+  });
+
+  it("compares the named columns in the order named (field_relationship_029, _032)", () => {
+    assert.deepEqual(tableOrder(rows, [2, 1]), [
+      ["b", "a"],
+      ["b", "p"],
+      ["a", "q"],
+      ["b", "q"],
+      ["a", "z"],
+    ]);
+    assert.deepEqual(tableOrder(rows, [2, -1]), [
+      ["b", "a"],
+      ["b", "p"],
+      ["b", "q"],
+      ["a", "q"],
+      ["a", "z"],
+    ]);
+  });
+
+  it("orders like the hierarchy when sort_order is left out or names only the first key (field_relationship_021, _023)", () => {
+    [[], [1], [-1], [1, 2]].forEach((orders) => assert.deepEqual(tableOrder(rows, orders), hierarchy(orders), orders.join(",")));
+  });
+
+  it("differs from the hierarchy once a later key is named first", () => {
+    assert.notDeepEqual(tableOrder(rows, [2]), hierarchy([2]));
+  });
+
+  it("orders by a value column alone, with no outer levels, ties by the keys (field_relationship_026)", () => {
+    const valued: OrderedGroup[] = [
+      { key: ["b", "p"], value: 5, prefixValues: [9] },
+      { key: ["a", "q"], value: 2, prefixValues: [6] },
+      { key: ["b", "a"], value: 2, prefixValues: [9] },
+    ];
+    assert.deepEqual(tableOrder(valued, [3]), [
+      ["a", "q"],
+      ["b", "a"],
+      ["b", "p"],
+    ]);
+    assert.deepEqual(tableOrder(valued, [-3]), [
+      ["b", "p"],
+      ["a", "q"],
+      ["b", "a"],
+    ]);
+  });
+
+  it("puts error keys last and keeps a permutation", () => {
+    const groups: OrderedGroup[] = [{ key: ["a", DIV_ZERO_ERROR] }, { key: ["b", "x"] }, { key: ["a", "y"] }];
+    assert.deepEqual(groupOrder(groups, plan([-2], 2, 1), "table"), [2, 1, 0]);
+    assert.deepEqual(groupOrder(groups, plan([2], 2, 1), "table"), [1, 2, 0]);
   });
 });
 
