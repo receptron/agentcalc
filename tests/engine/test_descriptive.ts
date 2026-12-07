@@ -12,6 +12,7 @@ import {
   averageRanks,
   kendall,
   percentileExclusive,
+  percentRankExclusive,
   populationSkewness,
   spearman,
   squaredDeviations,
@@ -103,12 +104,12 @@ describe("argument rules", () => {
     assert.deepEqual(valuesOf(["=QUARTILE.EXC(A1:A5,0)", "=QUARTILE.EXC(A1:A5,4)", "=QUARTILE.EXC(A1:A5,2.9)"], [[1, 2, 3, 4, 5]]), ["#NUM!", "#NUM!", 3]);
   });
 
-  it("PERCENTRANK.EXC is #N/A outside the data and #NUM! below one digit", () => {
-    assert.deepEqual(valuesOf(["=PERCENTRANK.EXC(A1:A3,0)", "=PERCENTRANK.EXC(A1:A3,4)", "=PERCENTRANK.EXC(A1:A3,2,0)"], [[1, 2, 3]]), [
-      "#N/A",
-      "#N/A",
-      "#NUM!",
-    ]);
+  it("PERCENTRANK.EXC is #N/A outside the data or over no data, and #NUM! below one digit", () => {
+    assert.deepEqual(
+      valuesOf(["=PERCENTRANK.EXC(A1:A3,0)", "=PERCENTRANK.EXC(A1:A3,4)", "=PERCENTRANK.EXC(A1:A3,2,0)", "=PERCENTRANK.EXC(D1:D3,2)"], [[1, 2, 3]]),
+      ["#N/A", "#N/A", "#NUM!", "#N/A"],
+    );
+    assert.deepEqual([percentRankExclusive([], 1, 3), percentRankExclusive([], 1, 0)].map(String), ["#N/A", "#NUM!"]);
   });
 
   it("RANK.AVG is #N/A for a number the range does not hold, and ranks ascending on request", () => {

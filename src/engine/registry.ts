@@ -198,7 +198,8 @@ const DATABASE_FUNCTIONS = ["DAVERAGE", "DCOUNT", "DCOUNTA", "DGET", "DMAX", "DM
 // constant answers field by field.
 const LIFTS_NO_REFERENCE = new Set(DATABASE_FUNCTIONS);
 
-const K_TH_OF_A_LIST = ["LARGE", "SMALL", "PERCENTILE", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC"];
+const K_TH_OF_A_LIST = ["LARGE", "SMALL", "PERCENTILE", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC", "TRIMMEAN"];
+const RANK_OF_X_IN_A_LIST = ["PERCENTRANK", "PERCENTRANK.INC", "PERCENTRANK.EXC"];
 
 // Functions that read a list (cash flows, data points, a database) beside arguments that are one value
 // each: a guess, a rate, an x, a field, a k, a flag. An array in one of those makes Excel answer element
@@ -218,6 +219,7 @@ const ONE_VALUE_BESIDE_A_LIST: Readonly<Record<string, readonly number[]>> = {
   GROWTH: [3],
   ...Object.fromEntries(DATABASE_FUNCTIONS.map((name) => [name, [1]])),
   ...Object.fromEntries(K_TH_OF_A_LIST.map((name) => [name, [1]])),
+  ...Object.fromEntries(RANK_OF_X_IN_A_LIST.map((name) => [name, [1, 2]])),
 };
 
 // A lookup value, and the column, row or mode beside it, is one value; the table is read whole.
