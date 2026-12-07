@@ -11,19 +11,11 @@ import { AGGREGATION } from "../../src/engine/functions/etsGrid.ts";
 import { prepareSeries, readPairs, type PreparedSeries } from "../../src/engine/functions/etsSeries.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { lcgRandom as stream } from "./seededRandom.ts";
 
 const MS_PER_DAY = 86400000;
 // Serial 0 is 1899-12-30.
 const SERIAL_EPOCH_MS = Date.UTC(1899, 11, 30);
-
-/** A deterministic stream in [0, 1). */
-function stream(seed: number): () => number {
-  const state = { value: seed };
-  return () => {
-    state.value = (state.value * 1103515245 + 12345) % 2147483648;
-    return state.value / 2147483648;
-  };
-}
 
 const serialOfUtc = (year: number, month: number, day: number): number => (Date.UTC(year, month - 1, day) - SERIAL_EPOCH_MS) / MS_PER_DAY;
 

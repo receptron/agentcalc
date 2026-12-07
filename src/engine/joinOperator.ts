@@ -18,7 +18,7 @@ const JOIN_CALL_NAME = new RegExp(`\\b(?:${JOIN_CALL}|${CUT_CALL})(?=\\()`, "g")
 export const withoutJoinCalls = (expr: string): string => expr.replace(JOIN_CALL_NAME, "");
 
 /** `operand` passed through the join call. */
-export const joinCall = (operand: string): string => `${JOIN_CALL}(${operand})`;
+const joinCall = (operand: string): string => `${JOIN_CALL}(${operand})`;
 
 /** `operands` (already JavaScript) joined left to right, each join cut to the cap as `&` cuts it. */
 export const cutJoins = (operands: string[]): string => operands.reduce((joined, operand) => `${CUT_CALL}(${joined}+${joinCall(operand)})`, '""');

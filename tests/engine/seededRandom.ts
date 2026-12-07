@@ -46,3 +46,15 @@ export function lcgBelow(seed: number): (limit: number) => number {
     return state.value % limit;
   };
 }
+
+const WORD_MULTIPLIER = 1664525;
+const WORD_INCREMENT = 1013904223;
+
+/** The 32-bit linear congruential stream (Numerical Recipes' constants), as numbers in [0, 1). */
+export function wordLcgRandom(seed: number): Random {
+  const state = { value: seed >>> 0 };
+  return () => {
+    state.value = (Math.imul(state.value, WORD_MULTIPLIER) + WORD_INCREMENT) >>> 0;
+    return state.value / UINT32_RANGE;
+  };
+}

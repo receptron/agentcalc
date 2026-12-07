@@ -11,11 +11,7 @@ import { bondPrice, bondYield, type Bond } from "../../src/engine/bondMath.ts";
 import { dayOf, isLastOfMonth } from "../../src/engine/dayCount.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-
-const near = (actual: unknown, expected: number, digits: number, label: string): void => {
-  assert.equal(typeof actual, "number", `${label}: ${String(actual)}`);
-  assert.ok(Math.abs(Number(actual) - expected) <= 10 ** -digits, `${label}: ${String(actual)} is not ${expected}`);
-};
+import { near } from "./closeness.ts";
 
 describe("Microsoft's examples", () => {
   it("the coupon dates", () => {

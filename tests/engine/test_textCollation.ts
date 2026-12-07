@@ -214,6 +214,10 @@ const JAPANESE = Array.from("あぁかがぱアァカガパｱｧｶｶﾞﾊﾟ
 const JAPANESE_ORDERED = [...Array.from("あぁかがぱアァカガパｱｧｶっツゃヤゔヴンんﾝヵヶゐヰをヲ"), "ｶﾞ", "ﾊﾟ", ..."ーｰゝゞヽヾ", ..."亜一阿愛日本東京中熙丼"];
 const COMBINING_MARKS = Array.from({ length: 0x70 }, (_, index) => String.fromCodePoint(0x300 + index));
 const baseSeed = Number(process.env.COLLATION_SEED ?? Date.now() % 1_000_000);
+
+/** compareText orders the two texts as `icu` does. */
+const assertOrdersAs = (icu: Intl.Collator, left: string, right: string): void =>
+  assert.equal(sign(compareText(left, right)), sign(icu.compare(left, right)), `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`);
 const GENERATED_PAIRS = 3000;
 const REPEATED_POOL = 40;
 const SHARED_STEM_LENGTH = 6;
@@ -228,7 +232,7 @@ describe(`compareText over generated text (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_PAIRS }).forEach(() => {
       const [left, right] = [generatedText(random, ASCII_PRINTABLE), generatedText(random, ASCII_PRINTABLE)];
-      assert.equal(sign(compareText(left, right)), sign(icu.compare(left, right)), `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`);
+      assertOrdersAs(icu, left, right);
     });
   });
 
@@ -258,7 +262,7 @@ describe(`compareText over generated text (seed ${baseSeed})`, () => {
     const pool = Array.from({ length: REPEATED_POOL }, () => `${stem}${generatedText(random, [...ASCII_PRINTABLE, ...ACCENTED])}`);
     Array.from({ length: GENERATED_PAIRS }).forEach(() => {
       const [left, right] = [pick(random, pool), pick(random, pool)];
-      assert.equal(sign(compareText(left, right)), sign(icu.compare(left, right)), `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`);
+      assertOrdersAs(icu, left, right);
     });
   });
 
@@ -289,7 +293,7 @@ describe(`compareText over generated text (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed + 7);
     Array.from({ length: GENERATED_PAIRS }).forEach(() => {
       const [left, right] = [generatedText(random, JAPANESE_ORDERED), generatedText(random, JAPANESE_ORDERED)];
-      assert.equal(sign(compareText(left, right)), sign(icu.compare(left, right)), `seed ${baseSeed}: ${JSON.stringify(left)} vs ${JSON.stringify(right)}`);
+      assertOrdersAs(icu, left, right);
     });
   });
 

@@ -45,6 +45,7 @@ import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./whol
 import { internalLiterals } from "./stringLiterals";
 import { withIntersectionsResolved } from "./implicitIntersection";
 import { withIntersectionsWritten } from "./referenceIntersections";
+import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
 import { spillCandidateText, withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
@@ -301,7 +302,7 @@ function openSheet(
   const spillCandidates: CellCoordinates[] = data.flatMap((dataRow, row) =>
     dataRow.flatMap((_, col) => {
       const formula = formulaAt(row, col);
-      const written = formula === null ? null : withIntersectionsResolved(formula.substring(1), { row, col });
+      const written = formula === null ? null : withIntersectionsResolved(withRangeColonSpacesClosed(formula.substring(1)), { row, col });
       return written !== null && arrayOperands(spillCandidateText(withUppercaseReferences(written)), CALL_NAMES).length > 0 ? [{ row, col }] : [];
     }),
   );
@@ -455,12 +456,14 @@ function openSheet(
 
   const isSheetName = (name: string): boolean => sheetNameMatching(sheetNames, name) !== null;
 
-  /** A cell formula's body as Excel reads it: a number literal past 15 significant digits cut to 15,
+  /** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, a number literal past 15 significant digits cut to 15,
    *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a chain of three or more references as
    *  its bounding rectangle, a range chain on the sheet one of its parts names, a reference past the grid as
    *  `#NAME?`, and an intersection of written references as their overlap. */
-  const readAsExcel = (writtenBody: string): string => {
-    const writtenTokens = formulaTokens(writtenBody, SPREADSHEET_ERRORS);
+  const readAsExcel = (typedBody: string): string => {
+    const typedTokens = formulaTokens(typedBody, SPREADSHEET_ERRORS);
+    const writtenBody = withRangeColonSpacesClosed(typedBody, typedTokens);
+    const writtenTokens = writtenBody === typedBody ? typedTokens : formulaTokens(writtenBody, SPREADSHEET_ERRORS);
     if (!operatorsAndSeparatorsInPlace(writtenBody, writtenTokens)) throw refusedSyntaxError();
     const literalTokens = tokensWithLiteralsAsRead(writtenTokens);
     const literalBody = literalTokens === writtenTokens ? writtenBody : literalTokens.map((token) => token.text).join("");

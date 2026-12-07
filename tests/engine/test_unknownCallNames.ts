@@ -8,7 +8,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valueBelow } from "./formulaAnswers.ts";
-import { seededRandom } from "./seededRandom.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
 
 const ROWS = [[3], [4]];
 
@@ -46,12 +46,11 @@ const WRAPPERS = ["#", "#+1", "SUM(#,2)", '#&"!"', "MAX(1,#)*A1", "IF(TRUE,#,0)"
 describe(`a call of a name with digits poisons the formula, a known one does not (seed ${baseSeed})`, () => {
   it("over generated formulas", () => {
     const random = seededRandom(baseSeed);
-    const pick = (list: string[]): string => list[Math.floor(random() * list.length)] ?? "";
     Array.from({ length: 200 }).forEach(() => {
-      const wrapper = pick(WRAPPERS);
-      const argument = pick(["1", "A1", "-2", "A2"]);
+      const wrapper = pick(random, WRAPPERS);
+      const argument = pick(random, ["1", "A1", "-2", "A2"]);
       const written = (name: string): string => `=${wrapper.replace("#", `${name}(${argument})`)}`;
-      const [cell, word, known] = [written(pick(ON_GRID)), written(pick(PAST_GRID)), written(pick(KNOWN))];
+      const [cell, word, known] = [written(pick(random, ON_GRID)), written(pick(random, PAST_GRID)), written(pick(random, KNOWN))];
       assert.equal(valueBelow(ROWS, cell), "#REF!", `seed ${baseSeed}: ${cell}`);
       assert.equal(valueBelow(ROWS, word), "#NAME?", `seed ${baseSeed}: ${word}`);
       assert.ok(!["#NAME?", "#REF!"].includes(String(valueBelow(ROWS, known))), `seed ${baseSeed}: ${known}`);

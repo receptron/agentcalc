@@ -179,14 +179,17 @@ function assertExcelText(number: number, context: string): void {
   assert.ok(width > DECIMAL_WIDTH && fraction.length < digits, `${context} as ${text}`);
 }
 
+/** The generated numbers across the whole double range, without the infinite, NaN and subnormal ones. */
+function generatedNormalNumbers(seed: number): number[] {
+  const random = seededRandom(seed);
+  return Array.from({ length: GENERATED_COUNT }, (_, index) => (generators[index % generators.length] ?? randomBits)(random)).filter(
+    (number) => Number.isFinite(number) && Math.abs(number) >= SMALLEST_NORMAL,
+  );
+}
+
 describe(`the text read back is the number to the digits Excel keeps, in the form its width allows (seed ${baseSeed})`, () => {
   it("for generated numbers across the whole double range", () => {
-    const random = seededRandom(baseSeed);
-    Array.from({ length: GENERATED_COUNT }).forEach((_, index) => {
-      const number = (generators[index % generators.length] ?? randomBits)(random);
-      if (!Number.isFinite(number) || Math.abs(number) < SMALLEST_NORMAL) return;
-      assertExcelText(number, `seed ${baseSeed}: ${number}`);
-    });
+    generatedNormalNumbers(baseSeed).forEach((number) => assertExcelText(number, `seed ${baseSeed}: ${number}`));
   });
 });
 
@@ -204,10 +207,7 @@ describe(`complex numbers' compact form keeps 15 digits, decimal from 1E-06 to b
   });
 
   it("for generated numbers across the whole double range", () => {
-    const random = seededRandom(baseSeed);
-    Array.from({ length: GENERATED_COUNT }).forEach((_, index) => {
-      const number = (generators[index % generators.length] ?? randomBits)(random);
-      if (!Number.isFinite(number) || Math.abs(number) < SMALLEST_NORMAL) return;
+    generatedNormalNumbers(baseSeed).forEach((number) => {
       const text = compactNumberText(number);
       const context = `seed ${baseSeed}: ${number} as ${text}`;
       assert.equal(Number(text), fifteenDigitValue(number), context);

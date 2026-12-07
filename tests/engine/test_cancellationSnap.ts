@@ -6,11 +6,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { snappedAddition, snappedSum } from "../../src/engine/cancellationSnap.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-import { cellAt } from "./cellAccess.ts";
 import { generatedValueList, independentlySnappedSum, plainSum } from "./cancellingLists.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { answerBeside } from "./formulaAnswers.ts";
 
 const ULP_OF_ONE = 2 ** -52;
 const SMALLEST_NORMAL = 2 ** -1022;
@@ -69,12 +67,6 @@ describe("snappedSum", () => {
     assert.equal(snappedSum([-4.5]), -4.5);
   });
 });
-
-/** What `formula` answers in B1 beside `column` in column A. */
-function answerBeside(column: readonly number[], formula: string): CellValue {
-  const data = column.map((value, row) => [{ v: value }, { v: row === 0 ? formula : "" }]);
-  return cellAt(new SpreadsheetEngine().calculate({ name: "S", data }).data, 0, 1);
-}
 
 const baseSeed = Number(process.env.SNAP_SEED ?? Date.now() % 1_000_000);
 const LISTS = 150;

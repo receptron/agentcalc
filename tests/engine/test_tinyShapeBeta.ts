@@ -9,9 +9,7 @@ import { digamma, tinyShapeTail, trigamma } from "../../src/engine/functions/tin
 import { regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
-
-const closeTo = (actual: number, expected: number, tolerance: number, label: string): void =>
-  assert.ok(Math.abs(actual - expected) <= tolerance * Math.abs(expected), `${label}: ${actual} vs ${expected}`);
+import { closeTo } from "./closeness.ts";
 
 /** I_x(a, b), given x as its distance y from 1. */
 const betaBelow = (y: number, a: number, b: number): number => regularizedBetaFromLogs(Math.log1p(-y), Math.log(y), a, b);

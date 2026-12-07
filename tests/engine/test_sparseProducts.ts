@@ -10,13 +10,7 @@ import { numericPairs } from "../../src/engine/functions/analysis-math.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-
-const grid = (columns: number, rows: number, kept: [number, CellValue][]): SparseGrid => ({
-  size: columns * rows,
-  columns,
-  places: kept.map(([place]) => place),
-  values: kept.map(([, value]) => value),
-});
+import { grid } from "./sparseGridCases.ts";
 
 describe("gridOfTable", () => {
   it("keeps every place of a table, row by row", () => {

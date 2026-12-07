@@ -9,6 +9,7 @@ import { numberOrError } from "../../src/engine/registry.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { NUMBER_CALLS } from "./numberCalls.ts";
 
 describe("numberOrError", () => {
   // Text that is no number is #VALUE! and a logical value 1 or 0, as Excel reads them (#298).
@@ -72,22 +73,6 @@ describe("an error given to a math function", () => {
 });
 
 const baseSeed = Number(process.env.NUMBERERRORS_SEED ?? Date.now() % 1_000_000);
-const FUNCTIONS: [string, number][] = [
-  ["ROUND", 2],
-  ["ROUNDUP", 2],
-  ["ROUNDDOWN", 2],
-  ["FLOOR", 2],
-  ["CEILING", 2],
-  ["POWER", 2],
-  ["SQRT", 1],
-  ["MOD", 2],
-  ["INT", 1],
-  ["TRUNC", 2],
-  ["EXP", 1],
-  ["LN", 1],
-  ["LOG", 2],
-  ["LOG10", 1],
-];
 const ERRORS = ["#N/A", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?"];
 const NUMBERS = ["1", "2.5", "4", "10", "0.5"];
 
@@ -96,7 +81,7 @@ describe(`errors in any position (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
     const pick = (from: string[]): string => from[Math.floor(random() * from.length)] ?? "1";
     Array.from({ length: 500 }).forEach(() => {
-      const [name, count] = FUNCTIONS[Math.floor(random() * FUNCTIONS.length)] ?? ["SQRT", 1];
+      const [name, count] = NUMBER_CALLS[Math.floor(random() * NUMBER_CALLS.length)] ?? ["SQRT", 1];
       const args = Array.from({ length: count }, () => (random() < 0.5 ? pick(ERRORS) : pick(NUMBERS)));
       const first = args.find((arg) => arg.startsWith("#"));
       if (first === undefined) return;

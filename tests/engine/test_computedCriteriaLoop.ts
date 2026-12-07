@@ -7,13 +7,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { AT_ONCE, sheet } from "./rawCellSheets.ts";
 
-const AT_ONCE = { timeout: 10_000 };
 const A_CODE = 65;
-
-type Rows = (string | number | boolean | null)[][];
-
-const sheet = (name: string, rows: Rows) => ({ name, data: rows.map((row) => row.map((v) => (typeof v === "string" && v.startsWith("=") ? { v } : v))) });
 
 const calculated = (...sheets: { name: string; data: unknown[][] }[]) => new SpreadsheetEngine().calculateWorkbook(structuredClone(sheets));
 
