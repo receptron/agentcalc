@@ -145,6 +145,48 @@ describe("an array", () => {
   it("its trim modes are read all the same", () => assert.equal(single({}, "=TRIMRANGE({1,2},4)"), "#VALUE!"));
 });
 
+const MODES: readonly TrimMode[] = [0, 1, 2, 3];
+
+describe("a whole column or row", () => {
+  it("keeps the grid's end at an edge it does not trim, where its size is read", () => {
+    assert.equal(single({ B2: 1, B3: 2 }, "=ROWS(TRIMRANGE(B:B,1))"), 1048575);
+    assert.equal(single({ B2: 1, B3: 2 }, "=ROWS(TRIMRANGE(B:B,0))"), 1048576);
+    assert.equal(single({ B2: 1, B3: 2 }, "=ROWS(TRIMRANGE(B:B,2))"), 3);
+    assert.equal(single({ C2: 1 }, "=COLUMNS(TRIMRANGE(2:2,1,1))"), 16382);
+    assert.equal(single({ B2: 1, B3: 2 }, "=COUNTBLANK(TRIMRANGE(B:B,1))"), 1048573);
+  });
+  it("reads only its cells where its values are read", () => {
+    assert.equal(single({ B2: 1, B3: 2 }, "=SUM(TRIMRANGE(B:B,1))"), 3);
+    assert.equal(single({ B2: 1, B3: 2 }, "=COUNTA(TRIMRANGE(B:B,0))"), 2);
+  });
+});
+
+describe("trimmedBounds within the sheet's data", () => {
+  const filled = new Set(["3,1", "4,2"]);
+  const isFilled = (row: number, col: number): boolean => filled.has(`${row},${col}`);
+  const column: RangeBounds = { sheetPrefix: "", startRow: 1, endRow: 1_048_576, startCol: 1, endCol: 2 };
+  const data = { rows: 6, columns: 4 };
+  it("scans only the data and keeps the written edges it does not trim", () => {
+    assert.deepEqual(trimmedBounds(column, isFilled, [1, 1], data), { ...column, startRow: 3 });
+    assert.deepEqual(trimmedBounds(column, isFilled, [2, 0], data), { ...column, endRow: 4 });
+    assert.deepEqual(trimmedBounds(column, isFilled, [3, 3], data), { ...column, startRow: 3, endRow: 4 });
+    assert.deepEqual(trimmedBounds(column, isFilled, [0, 0], data), column);
+  });
+  it("finds nothing held past the data or in a sheet without any", () => {
+    assert.equal(trimmedBounds({ ...column, startRow: 7 }, isFilled, [1, 1], data), null);
+    assert.equal(trimmedBounds({ ...column, startCol: 4, endCol: 9 }, isFilled, [3, 3], data), null);
+    assert.equal(trimmedBounds(column, isFilled, [3, 3], { rows: 0, columns: 0 }), null);
+  });
+  it("answers as the unbounded scan does", () => {
+    const small: RangeBounds = { sheetPrefix: "", startRow: 1, endRow: 9, startCol: 0, endCol: 5 };
+    MODES.forEach((rowMode) =>
+      MODES.forEach((colMode) =>
+        assert.deepEqual(trimmedBounds(small, isFilled, [rowMode, colMode], data), trimmedBounds(small, isFilled, [rowMode, colMode])),
+      ),
+    );
+  });
+});
+
 describe("trimModeOf", () => {
   it("0 to 3, by the whole part", () => assert.deepEqual([0, 1, 2, 3, 2.9, -0.5].map(trimModeOf), [0, 1, 2, 3, 2, 0]));
   it("anything else is no mode", () => assert.deepEqual([4, -1, 3.5e9, Number.NaN].map(trimModeOf), [null, null, null, null]));
@@ -161,7 +203,6 @@ function randomGrid(random: Random): { bounds: RangeBounds; filled: Set<string> 
   return { bounds: { sheetPrefix: "", startRow, endRow: startRow + rows - 1, startCol, endCol: startCol + cols - 1 }, filled };
 }
 
-const MODES: readonly TrimMode[] = [0, 1, 2, 3];
 const GRIDS = 300;
 
 describe("the rule over generated grids", () => {
@@ -172,7 +213,7 @@ describe("the rule over generated grids", () => {
       const { bounds, filled } = randomGrid(random);
       const isFilled = (row: number, col: number): boolean => filled.has(`${row},${col}`);
       const [rowMode, colMode] = [MODES[Math.floor(random() * 4)] ?? 3, MODES[Math.floor(random() * 4)] ?? 3];
-      const trimmed = trimmedBounds(bounds, isFilled, rowMode, colMode);
+      const trimmed = trimmedBounds(bounds, isFilled, [rowMode, colMode]);
       if (filled.size === 0) return assert.equal(trimmed, null);
       assert.ok(trimmed !== null);
       [...filled].forEach((key) => {

@@ -1,7 +1,7 @@
 /**
  * TRIMRANGE's rule: a range without its empty outer rows and columns. Pure: the bounds, whether each
- * cell holds something, and the trim modes in; the trimmed bounds out, or null (#REF!) when nothing
- * is held.
+ * cell holds something, the trim modes and how far the sheet's data reaches in; the trimmed bounds out,
+ * or null (#REF!) when nothing is held.
  */
 
 import type { RangeBounds } from "./formulaRefs";
@@ -36,11 +36,23 @@ function trimmedSide(start: number, end: number, held: [number, number], mode: T
   return [TRIMS_LEADING.has(mode) ? held[0] : start, TRIMS_TRAILING.has(mode) ? held[1] : end];
 }
 
+/** How far a sheet's cells may hold anything: rows 1 to `rows`, columns 0 to `columns` - 1; every cell past is blank. */
+export interface FilledExtent {
+  rows: number;
+  columns: number;
+}
+
+/** The part of `bounds` inside `extent`, where its held cells can be; `bounds` itself when no extent is known. */
+const insideExtent = (bounds: RangeBounds, extent: FilledExtent | undefined): RangeBounds =>
+  extent ? { ...bounds, endRow: Math.min(bounds.endRow, extent.rows), endCol: Math.min(bounds.endCol, extent.columns - 1) } : bounds;
+
 /** `bounds` with its empty outer rows trimmed as `rowMode` says and its empty outer columns as
- *  `colMode` says; null when no cell of it holds anything. */
-export function trimmedBounds(bounds: RangeBounds, isFilled: IsFilled, rowMode: TrimMode, colMode: TrimMode): RangeBounds | null {
-  const columns = between(bounds.startCol, bounds.endCol);
-  const rows = between(bounds.startRow, bounds.endRow);
+ *  `colMode` says; null when no cell of it holds anything. Only the part inside `extent` is scanned;
+ *  an edge left untrimmed stays where `bounds` has it, past the extent too. */
+export function trimmedBounds(bounds: RangeBounds, isFilled: IsFilled, [rowMode, colMode]: [TrimMode, TrimMode], extent?: FilledExtent): RangeBounds | null {
+  const scanned = insideExtent(bounds, extent);
+  const columns = between(scanned.startCol, scanned.endCol);
+  const rows = between(scanned.startRow, scanned.endRow);
   const heldRows = heldSpan(rows, (row) => columns.some((col) => isFilled(row, col)));
   const heldCols = heldSpan(columns, (col) => rows.some((row) => isFilled(row, col)));
   if (heldRows === null || heldCols === null) return null;
