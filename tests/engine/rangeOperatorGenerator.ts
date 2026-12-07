@@ -41,6 +41,7 @@ const referenceOperands: readonly ((target: string, random: Random) => string)[]
   (target) => `IF(TRUE,${target})`,
   (target, random) => `CHOOSE(2,${cell(random)},${target})`,
   (target) => `OFFSET(${target},0,0)`,
+  (target) => `(IF(TRUE,${target}))`,
   (target) => `INDEX(${target}:${target},1,1)`,
 ];
 
@@ -53,6 +54,7 @@ const AREAS: readonly Operand[] = [
   { text: "INDEX(A1:C3,0,2)", is: "reference", cell: "B1:B3" },
   { text: "INDEX(A1:C3,2,0)", is: "reference", cell: "A2:C2" },
   { text: "OFFSET(A1,1,1,2,2)", is: "reference", cell: "B2:C3" },
+  { text: "(INDEX(A1:C3,0,2))", is: "reference", cell: "B1:B3" },
 ];
 
 const VALUES: readonly Operand[] = [
@@ -70,6 +72,7 @@ const VALUES: readonly Operand[] = [
   { text: "IF(TRUE,5)", is: "value" },
   { text: "ABS(-2)", is: "value" },
   { text: "SUM(A1)", is: "value" },
+  { text: "(SUM(A1))", is: "value" },
 ];
 
 const ERRORS: readonly Operand[] = [

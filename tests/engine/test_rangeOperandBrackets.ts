@@ -38,6 +38,9 @@ describe("withRangeOperandBracketsDropped: brackets dropped", () => {
     ["(5):(B2)", "(5):B2"],
     ["(A1):(5)", "A1:(5)"],
     ["(A1):B2:(C3*2)", "A1:B2:(C3*2)"],
+    ["(IF(TRUE,A1:B2)):C3", "IF(TRUE,A1:B2):C3"],
+    ["A1:((INDEX(A1:B2,0,0)))", "A1:INDEX(A1:B2,0,0)"],
+    ["(SUM(A1)):B2", "SUM(A1):B2"],
   ];
   dropped.forEach(([body, expected]) => it(`${body} reads ${expected}`, () => assert.equal(withRangeOperandBracketsDropped(body), expected)));
 });
@@ -67,6 +70,8 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "(A1)B2",
     "(A1) B2",
     "A1:(B2+1)",
+    "(IF(TRUE,A1)+1):B2",
+    "(IF(TRUE,A1)):Sheet2!B2",
   ];
   kept.forEach((body) => it(`${JSON.stringify(body)} is left as written`, () => assert.equal(withRangeOperandBracketsDropped(body), body)));
 });
@@ -92,6 +97,8 @@ describe("the engine: a bracketed reference beside the range operator", () => {
     ["SUM((A1):IF(TRUE,B2))", 26],
     ["(A1):B2", 1],
     ["SUM((A1):(5))", "#VALUE!"],
+    ["SUM((IF(TRUE,A1)):B2)", 26],
+    ["SUM((SUM(A1)):B2)", "#VALUE!"],
   ];
   answers.forEach(([formula, expected]) => it(`=${formula} reads its range`, () => assert.equal(answerOf(formula), expected)));
 });
