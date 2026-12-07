@@ -37,6 +37,10 @@ function tableArgReading(
   return rows ?? [[readValue(arg)]];
 }
 
+/** Whether a table argument is read as one value: neither a reference (`A1`, `A1:B2`) nor an array or a
+ *  call that may answer one (`{#N/A}`, `INDEX(A1:B2,1)`), as `7`, `1/0` and `NA()` are. */
+export const isOneValueArgument = (arg: string): boolean => !isSoleReference(arg) && !answersTable(arg);
+
 /** A table argument. */
 export const tableArg = (args: string[], context: FunctionContext, index: number): CellArray =>
   tableArgReading(args, context, index, (arg) => (context.evaluateOrFail ?? context.evaluateFormula)(arg));
@@ -51,8 +55,8 @@ export function cellGrid(args: string[], context: FunctionContext, index: number
   return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
 }
 
-/** A table argument whose single value is a cell among the others even when its calculation fails:
- *  `HSTACK(A1:A2,1/0)` keeps #DIV/0! beside A1, as it keeps `NA()`. */
+/** A table argument whose single value is read even when its calculation fails: `EXPAND(1/0,2,2)`
+ *  reads #DIV/0! as it reads `NA()`. */
 export const placedTableArg = (args: string[], context: FunctionContext, index: number): CellArray =>
   tableArgReading(args, context, index, (arg) => valueOrError(arg, context));
 
