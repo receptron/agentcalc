@@ -122,7 +122,7 @@ export interface ChosenSection {
   showsSign: boolean;
 }
 
-const hasTextPlaceholder = (section: string): boolean => tokensOf(section).some((token) => !token.isLiteral && token.text === "@");
+export const hasTextPlaceholder = (section: string): boolean => tokensOf(section).some((token) => !token.isLiteral && token.text === "@");
 
 export interface SplitSections {
   /** The sections a number is formatted with: positive, negative and zero. */

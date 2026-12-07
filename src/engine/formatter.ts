@@ -11,6 +11,7 @@ import { plainCode, sectionCondition, splitFormatSections, splitTextSection, wit
 import { formatWithPattern } from "./textFormat";
 import { halfWidthFormatCode } from "./formatCodeWidth";
 import { groupThousands } from "./digitGrouping";
+import { withSystemDateTime } from "./systemDateTimeTag";
 
 // Sections, colours, `_x`, `*x`, `[$…]`, quoted or escaped text: an Excel code
 // the display reads as TEXT does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
@@ -32,7 +33,8 @@ const dateDecidingCode = (format: string): string => plainCode(splitTextSection(
  * time-only `ss` or `h A/P` included), or one the older test already counted.
  */
 export function isDateFormat(format: string): boolean {
-  return parseDateFormat(format, 1) !== null || OLDER_DATE_TEST.test(dateDecidingCode(format));
+  const code = withSystemDateTime(format);
+  return parseDateFormat(code, 1) !== null || OLDER_DATE_TEST.test(dateDecidingCode(code));
 }
 
 const hasConditions = (format: string): boolean => splitFormatSections(format).some((section) => sectionCondition(section) !== undefined);
@@ -137,7 +139,7 @@ export const addThousandSeparators = (formatted: string): string => {
  */
 export function formatNumber(value: number, writtenFormat: string): string {
   if (!writtenFormat) return value.toString();
-  const format = halfWidthFormatCode(writtenFormat);
+  const format = withSystemDateTime(halfWidthFormatCode(writtenFormat));
 
   try {
     const excelCode = excelCodeDisplay(value, format);
