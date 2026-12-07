@@ -5,6 +5,7 @@
  */
 
 import { isColourName } from "./formatColour";
+import { halfWidthFormatCode } from "./formatCodeWidth";
 
 const MAX_SECTIONS = 4;
 // `[DBNum1]`–`[DBNum4]` choose the numerals a section writes (doubleByteNumerals.ts) and write nothing themselves.
@@ -15,7 +16,7 @@ export const GENERAL_NAME = /General|G\/標準/i;
 const WHOLE_GENERAL_NAME = new RegExp(`^(?:${GENERAL_NAME.source})$`, "i");
 
 /** Whether `code` is a General name and nothing else. */
-export const isGeneralName = (code: string): boolean => WHOLE_GENERAL_NAME.test(code);
+export const isGeneralName = (code: string): boolean => WHOLE_GENERAL_NAME.test(halfWidthFormatCode(code));
 // A condition, `[>=1000]`: it chooses a section and writes nothing (see chooseSection).
 const CONDITION = /^(<=|>=|<>|<|>|=)\s*([+-]?(?:\d+\.?\d*|\.\d+))$/;
 const CONDITIONED_SECTIONS = 2;
@@ -34,9 +35,8 @@ export interface CodeToken {
   end: number;
 }
 
-// ja-JP reads the full-width asterisk and low line as the fill and the skip.
-const FILL_MARKS = new Set(["*", "＊"]);
-const SKIP_MARKS = new Set(["_", "＿"]);
+const FILL_MARK = "*";
+const SKIP_MARK = "_";
 
 /** The whole code point after the fill mark at `start`, so a wide fill outside the BMP (`*𠀋`) is one
  *  character; "" at the end of the code. */
@@ -73,11 +73,11 @@ function bracketToken(code: string, start: number): CodeToken | null {
 function tokenAt(code: string, start: number): CodeToken {
   const char = code[start] ?? "";
   // A `*` with no character before its section ends fills with nothing, and leaves the `;` to split.
-  if (FILL_MARKS.has(char) && code[start + 1] === ";") return { text: "", isLiteral: true, source: char, end: start + 1 };
+  if (char === FILL_MARK && code[start + 1] === ";") return { text: "", isLiteral: true, source: char, end: start + 1 };
   const unit = code[start + 1] ?? "";
   if (char === "\\") return markedToken(code, start, unit, unit);
-  if (FILL_MARKS.has(char)) return markedToken(code, start, fillCharacter(code, start), fillCharacter(code, start));
-  if (SKIP_MARKS.has(char)) return markedToken(code, start, unit, " ");
+  if (char === FILL_MARK) return markedToken(code, start, fillCharacter(code, start), fillCharacter(code, start));
+  if (char === SKIP_MARK) return markedToken(code, start, unit, " ");
   const bracket = char === "[" ? bracketToken(code, start) : null;
   if (bracket) return bracket;
   // A mark character written in the code itself is literal too, or restoreLiterals would replace it.
@@ -88,11 +88,13 @@ function tokenAt(code: string, start: number): CodeToken {
   return { text: code.slice(start + 1, close === -1 ? code.length : close), isLiteral: true, source: code.slice(start, end), end };
 }
 
-/** Whether `token` is a fill `*x` (or `＊x`), the mark included. */
-export const isFillToken = (token: CodeToken): boolean => token.isLiteral && FILL_MARKS.has(token.source[0] ?? "");
+/** Whether `token` is a fill `*x`, the mark included. */
+export const isFillToken = (token: CodeToken): boolean => token.isLiteral && token.source.startsWith(FILL_MARK);
 
-/** The tokens of a format code, in order (see tokenAt). */
-export function tokensOf(code: string): CodeToken[] {
+/** The tokens of a format code, in order (see tokenAt), its full-width code characters read in half
+ *  width (formatCodeWidth.ts). */
+export function tokensOf(written: string): CodeToken[] {
+  const code = halfWidthFormatCode(written);
   const tokens: CodeToken[] = [];
   const cursor = { at: 0 };
   while (cursor.at < code.length) {

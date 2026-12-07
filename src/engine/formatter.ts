@@ -9,11 +9,12 @@ import { serialMoment } from "./serialCalendar";
 import { isRenderableSerial, parseDateFormat, parseDatePattern, renderDatePattern } from "./textDateFormat";
 import { plainCode, sectionCondition, splitFormatSections, splitTextSection, withoutSilentBrackets } from "./formatSections";
 import { formatWithPattern } from "./textFormat";
+import { halfWidthFormatCode } from "./formatCodeWidth";
 import { groupThousands } from "./digitGrouping";
 
-// Sections, colours, `_x`, `*x` (ja-JP also `＿x`, `＊x`), `[$…]`, quoted or escaped text: an Excel code
+// Sections, colours, `_x`, `*x`, `[$…]`, quoted or escaped text: an Excel code
 // the display reads as TEXT does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
-const EXCEL_CODE_CHARS = /[;[\]_"\\@*＿＊]/;
+const EXCEL_CODE_CHARS = /[;[\]_"\\@*]/;
 // A placeholder right before `/`, or before a written numerator, makes a fraction code (`# ?/?`, `?/4`,
 // `0 1/8`); a date's `/` follows a letter.
 const FRACTION_CODE = /[#0?](?: +[1-9]\d*)?\/[#0?1-9]/;
@@ -131,11 +132,12 @@ export const addThousandSeparators = (formatted: string): string => {
  * - Dates: MM/DD/YYYY, DD-MMM-YYYY, etc.
  *
  * @param value - The numeric value to format
- * @param format - The Excel format code
+ * @param writtenFormat - The Excel format code, as written
  * @returns Formatted string representation
  */
-export function formatNumber(value: number, format: string): string {
-  if (!format) return value.toString();
+export function formatNumber(value: number, writtenFormat: string): string {
+  if (!writtenFormat) return value.toString();
+  const format = halfWidthFormatCode(writtenFormat);
 
   try {
     const excelCode = excelCodeDisplay(value, format);
