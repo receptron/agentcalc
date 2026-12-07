@@ -18,7 +18,7 @@ import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
 import { fitDataError, gridArg, trendOverTable } from "./linest";
 import { asRegressionFailure } from "./regressionFailure";
-import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
+import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
 import type { NumericPairs } from "./numericPairs";
@@ -39,7 +39,7 @@ function newXValue(arg: string, context: FunctionContext): number | SpreadsheetE
   if (only === undefined || rest.length > 0) return VALUE_ERROR;
   if (only.isScalar) return toScalarNumber(only.value, dayFirst(context));
   if (isSpreadsheetErrorValue(only.value)) return only.value;
-  return holdsNumber(only.value) ? toNumber(only.value) : VALUE_ERROR;
+  return isRangeNumber(only.value) ? toNumber(only.value) : VALUE_ERROR;
 }
 
 /** TREND's one new x, an error read as #VALUE!. */

@@ -4,7 +4,7 @@
  */
 
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
-import { holdsNumber } from "../numericCoercion";
+import { isRangeNumber } from "../numericCoercion";
 import { isFormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
@@ -76,8 +76,8 @@ const logestHandler: FunctionHandler = (args, context) => {
   return [coefficients.map((value) => (typeof value === "number" ? Math.exp(value) : value)), ...stats];
 };
 
-/** The new x values, as numbers in rows; a cell that is not a number, an error included, is #VALUE!. */
-const newXs = (grid: CellValue[][]): number[][] | SpreadsheetError => (grid.flat().every(holdsNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR);
+/** The new x values, as numbers in rows; a cell that is not a number, digit text and an error included, is #VALUE!. */
+const newXs = (grid: CellValue[][]): number[][] | SpreadsheetError => (grid.flat().every(isRangeNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR);
 
 /** const or stats, an error read as #VALUE!. */
 const flagArg = (args: string[], context: FunctionContext, index: number, fallback = false): boolean | SpreadsheetError =>

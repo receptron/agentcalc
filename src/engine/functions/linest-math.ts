@@ -5,7 +5,7 @@
  * a coefficient and standard error of 0 and one more degree of freedom, as Excel documents.
  */
 
-import { holdsNumber } from "../numericCoercion";
+import { isRangeNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -37,8 +37,8 @@ export interface Regression {
 
 const norm = (vector: number[]): number => Math.sqrt(dot(vector, vector));
 
-/** The cells' numbers, or #VALUE! for a cell that is not a number, an error cell included (regressionFailure.ts). */
-const numbersOf = (cells: CellValue[]): number[] | SpreadsheetError => (cells.every(holdsNumber) ? cells.map(toNumber) : VALUE_ERROR);
+/** The cells' numbers, or #VALUE! for a cell that is not a number, digit text and an error cell included (regressionFailure.ts). */
+const numbersOf = (cells: CellValue[]): number[] | SpreadsheetError => (cells.every(isRangeNumber) ? cells.map(toNumber) : VALUE_ERROR);
 
 const columnsOf = (grid: CellValue[][]): CellValue[][] => Array.from({ length: grid[0]?.length ?? 0 }, (_, col) => grid.map((row) => row[col] ?? ""));
 
