@@ -11,6 +11,7 @@ import { DIV_ZERO_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetErr
 import { oddRootPower } from "./oddRoot";
 import { loopPower, reciprocalPower, takesMultiplyLoop } from "./subnormalPower";
 import { fifteenDigitsOf } from "./fifteenDigits";
+import { significanceEdge } from "./significanceEdge";
 
 const DECIMAL_BASE = 10;
 
@@ -76,25 +77,16 @@ export function roundDownTo(value: number, digits: number): number {
   return roundMagnitude(value, digits, Math.floor);
 }
 
-/** Excel's #NUM! case for FLOOR / CEILING: only a positive number with a negative
- *  significance; a negative number with a positive one rounds (CEILING(-2.5,2) is -2). */
-const isPositiveOverNegative = (value: number, significance: number): boolean => value > 0 && significance < 0;
-
 /** Excel FLOOR: the quotient by `significance` rounded down (FLOOR(-2.5,2) is -4,
- *  FLOOR(-2.5,-2) is -2). A zero significance is #DIV/0! — the division is what
- *  FLOOR reports, so it wins over the sign check. */
+ *  FLOOR(-2.5,-2) is -2). A zero significance is #DIV/0! for any number but 0 (significanceEdge.ts). */
 export function floorToSignificance(value: number, significance: number): number | SpreadsheetError {
-  if (significance === 0) return DIV_ZERO_ERROR;
-  if (isPositiveOverNegative(value, significance)) return NUM_ERROR;
-  return toMultiple(value, significance, Math.floor);
+  return significanceEdge(value, significance, DIV_ZERO_ERROR) ?? toMultiple(value, significance, Math.floor);
 }
 
 /** Excel CEILING: the quotient by `significance` rounded up. A zero significance
  *  is 0 — deliberately NOT FLOOR's #DIV/0!, an asymmetry Excel keeps. */
 export function ceilingToSignificance(value: number, significance: number): number | SpreadsheetError {
-  if (significance === 0) return 0;
-  if (isPositiveOverNegative(value, significance)) return NUM_ERROR;
-  return toMultiple(value, significance, Math.ceil);
+  return significanceEdge(value, significance, 0) ?? toMultiple(value, significance, Math.ceil);
 }
 
 /** Excel POWER: a negative base with a non-integer exponent is its real odd root
