@@ -38,17 +38,17 @@ export interface CodeToken {
 const FILL_MARKS = new Set(["*", "＊"]);
 const SKIP_MARKS = new Set(["_", "＿"]);
 
-/** The character (a whole code point) after the mark at `start`, or "" at the end of the code. */
-const characterAfter = (code: string, start: number): string => {
+/** The whole code point after the fill mark at `start`, so a wide fill outside the BMP (`*𠀋`) is one
+ *  character; "" at the end of the code. */
+const fillCharacter = (code: string, start: number): string => {
   const codePoint = code.codePointAt(start + 1);
   return codePoint === undefined ? "" : String.fromCodePoint(codePoint);
 };
 
-/** `\x`, `*x` or `_x` at `start`: the mark and the character after it. */
-function markedToken(code: string, start: number, text: (after: string) => string): CodeToken {
-  const after = characterAfter(code, start);
+/** `\x`, `*x` or `_x` at `start`: the mark and `after`, the character after it. */
+function markedToken(code: string, start: number, after: string, text: string): CodeToken {
   const end = start + 1 + after.length;
-  return { text: text(after), isLiteral: true, source: code.slice(start, end), end };
+  return { text, isLiteral: true, source: code.slice(start, end), end };
 }
 
 /** What a bracket holding `content` writes: nothing for a colour (TEXT's answer carries none) or a `[DBNum]`, `sym` for `[$sym-locale]`
@@ -74,8 +74,10 @@ function tokenAt(code: string, start: number): CodeToken {
   const char = code[start] ?? "";
   // A `*` with no character before its section ends fills with nothing, and leaves the `;` to split.
   if (FILL_MARKS.has(char) && code[start + 1] === ";") return { text: "", isLiteral: true, source: char, end: start + 1 };
-  if (char === "\\" || FILL_MARKS.has(char)) return markedToken(code, start, (after) => after);
-  if (SKIP_MARKS.has(char)) return markedToken(code, start, () => " ");
+  const unit = code[start + 1] ?? "";
+  if (char === "\\") return markedToken(code, start, unit, unit);
+  if (FILL_MARKS.has(char)) return markedToken(code, start, fillCharacter(code, start), fillCharacter(code, start));
+  if (SKIP_MARKS.has(char)) return markedToken(code, start, unit, " ");
   const bracket = char === "[" ? bracketToken(code, start) : null;
   if (bracket) return bracket;
   // A mark character written in the code itself is literal too, or restoreLiterals would replace it.

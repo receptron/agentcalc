@@ -40,6 +40,8 @@ describe("withoutFills", () => {
     assert.equal(withoutFills("_(0_)"), "_(0_)");
     assert.equal(withoutFills("＿円0"), "＿円0");
     assert.equal(withoutFills(""), "");
+    assert.equal(withoutFills("\\𠀋0"), "\\𠀋0");
+    assert.equal(withoutFills("_𠀋0"), "_𠀋0");
   });
 
   it("drops a bare asterisk at the end of the code or before a `;`, and keeps the `;`", () => {
