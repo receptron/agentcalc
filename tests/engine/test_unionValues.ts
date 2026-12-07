@@ -11,6 +11,7 @@ import { indexToColumn } from "../../src/engine/parser.ts";
 import { areaCount, unionPieces } from "../../src/engine/referenceAreas.ts";
 import { readsUnionAreas, spreadUnionArguments } from "../../src/engine/unionArguments.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { isToolPakFunction } from "../../src/engine/emptyArgumentRefusal.ts";
 
 // From this many arguments up, a function is read as taking a list of values (registered ones use 253 to 255, or no limit).
 const MANY_ARGUMENTS = 30;
@@ -59,10 +60,10 @@ describe("a union given to a function that reads lists of values", () => {
 
 // Functions that take any number of arguments but do not read a union area by area: LAMBDA's are
 // parameters; CONCATENATE reads no ranges; HSTACK, VSTACK, SUMPRODUCT, SORTBY, CHOOSECOLS, CHOOSEROWS and
-// ANOVA.TEST read each argument as one array (Excel answers #VALUE! for SUMPRODUCT over a union, and for
-// IMSUM and IMPRODUCT); the *IFS functions pair ranges with criteria; LET, MAP, IFS, CHOOSE and SWITCH
+// ANOVA.TEST read each argument as one array (Excel answers #VALUE! for SUMPRODUCT over a union); an
+// Analysis ToolPak function (GCD, LCM, MULTINOMIAL, IMSUM, IMPRODUCT) reads none (decided by the rule); the *IFS functions pair ranges with criteria; LET, MAP, IFS, CHOOSE and SWITCH
 // evaluate their pieces themselves; AGGREGATE's array form takes a k after the array, which splicing areas
-// in would move; CONCAT and TEXTJOIN are not confirmed in Excel; JOIN, SORTN, FLATTEN, COUNTUNIQUE,
+// in would move; CONCAT and TEXTJOIN answer #VALUE! in Excel; JOIN, SORTN, FLATTEN, COUNTUNIQUE,
 // COUNTUNIQUEIFS and AVERAGE.WEIGHTED come from Google Sheets, which has no union.
 const NOT_UNION_READERS = new Set([
   "LAMBDA",
@@ -78,8 +79,6 @@ const NOT_UNION_READERS = new Set([
   "HSTACK",
   "VSTACK",
   "SUMPRODUCT",
-  "IMSUM",
-  "IMPRODUCT",
   "SORTBY",
   "CHOOSECOLS",
   "CHOOSEROWS",
@@ -105,13 +104,12 @@ describe("the union readers", () => {
       .getAllFunctions()
       .filter((definition) => definition.internal !== true && (definition.maxArgs ?? Infinity) >= MANY_ARGUMENTS)
       .map((definition) => definition.name)
-      .filter((name) => !readsUnionAreas(name, PAST_LEADING_ARGUMENTS) && !NOT_UNION_READERS.has(name));
+      .filter((name) => !readsUnionAreas(name, PAST_LEADING_ARGUMENTS) && !NOT_UNION_READERS.has(name) && !isToolPakFunction(name));
     assert.deepEqual(undecided, []);
   });
 
   it("read a union in the statistics, math and logic they were added for", () => {
     assert.equal(valueBelow(ROWS, "=MODE.MULT((A1:A3,A1))"), 1);
-    assert.equal(valueBelow(ROWS, "=GCD((B1,B2))"), 10);
     assert.equal(valueBelow(ROWS, "=AND((A1,B1))"), true);
   });
 
