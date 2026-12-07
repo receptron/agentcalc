@@ -1,10 +1,9 @@
 /**
- * Rounding, modulo and significance math for the mathematical functions.
+ * Rounding and significance math for the mathematical functions.
  *
  * Pure number-in / (number | formula-error-value)-out helpers. The rounding
  * direction and the domain rules are exactly where the engine diverged from
- * Excel (rounding toward +∞ instead of away from zero, modulo taking the
- * dividend's sign, negative bases and domains slipping through as NaN/∞), so
+ * Excel (rounding toward +∞ instead of away from zero, negative bases and domains slipping through as NaN/∞), so
  * they are worth testing apart from the argument-reading handlers.
  */
 
@@ -96,13 +95,6 @@ export function ceilingToSignificance(value: number, significance: number): numb
   if (significance === 0) return 0;
   if (isPositiveOverNegative(value, significance)) return NUM_ERROR;
   return toMultiple(value, significance, Math.ceil);
-}
-
-/** Excel MOD: result takes the divisor's sign (`MOD(-3, 2) === 1`); dividing by
- *  zero is #DIV/0!, not a silent 0. */
-export function modulo(value: number, divisor: number): number | SpreadsheetError {
-  if (divisor === 0) return DIV_ZERO_ERROR;
-  return value - divisor * Math.floor(value / divisor);
 }
 
 /** Excel POWER: a negative base with a non-integer exponent is its real odd root

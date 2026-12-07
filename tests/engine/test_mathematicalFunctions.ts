@@ -12,13 +12,13 @@ import {
   roundDownTo,
   floorToSignificance,
   ceilingToSignificance,
-  modulo,
   power,
   safeLog,
   safeLog10,
   safeSqrt,
   logWithBase,
 } from "../../src/engine/math-ops.ts";
+import { modulo } from "../../src/engine/excelModulo.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { cellAt } from "./cellAccess.ts";
