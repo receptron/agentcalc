@@ -19,6 +19,8 @@ export type ChosenReading = { kind: "argument"; text: string } | { kind: "value"
 export interface PlacedArguments {
   read: ReadArgument;
   answersTable: (at: number) => boolean;
+  /** Whether the argument answers a blank array element (blankElement.ts), which `read` reads as 0. */
+  isBlankElement: (at: number) => boolean;
 }
 
 /** What the deciding arguments of a call are written with: an array (a range, an array constant), so
@@ -79,6 +81,10 @@ function decided(outcomeOf: OutcomeOf, written: string[], read: ReadArgument, ki
   }
 }
 
+/** The functions answering their first argument's value unless it is an error: a blank is none, so one
+ *  whose first argument is a blank element answers with that argument, as IF answers with the one it chooses. */
+const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
+
 /** What `text` is read as, when it is a choosing call that one value decides; null for anything else. */
 export function chosenReading(text: string, sources: ChoosingSources): ChosenReading | null {
   const call = callParts(text);
@@ -86,8 +92,10 @@ export function chosenReading(text: string, sources: ChoosingSources): ChosenRea
   if (!call || !outcomeOf || !accepts(call.name, call.args, sources.takesArgumentCount)) return null;
   const kind = sources.decidingKind(call.name, text);
   if (kind === "array") return null;
-  const read = decidingReader(kind, call.args, sources.placed(call.args), sources.mayAnswerTable);
+  const placed = sources.placed(call.args);
+  const read = decidingReader(kind, call.args, placed, sources.mayAnswerTable);
   const outcome = decided(outcomeOf, call.args, read, kind);
   if (outcome === null) return null;
-  return "value" in outcome ? { kind: "value", value: outcome.value } : chosenText(call.args[outcome.at] ?? "");
+  if ("at" in outcome) return chosenText(call.args[outcome.at] ?? "");
+  return CATCHERS.has(call.name) && placed.isBlankElement(0) ? chosenText(call.args[0] ?? "") : { kind: "value", value: outcome.value };
 }
