@@ -8,7 +8,8 @@
 import { stripOuterParens } from "./outerParens";
 import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
-import { besideRangeOperator, closingBracket, indexCallReference, joinedAtRangeOperator } from "./referenceCalls";
+import { closingBracket, indexCallReference, joinedAtRangeOperator } from "./referenceCalls";
+import { besideRangeOperator } from "./rangeOperandValues";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";

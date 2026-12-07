@@ -46,12 +46,12 @@ describe("a value with nothing to round is returned as it is", () => {
     assert.equal(floorToSignificance(BEYOND_SAFE_INTEGER, 1e-20), BEYOND_SAFE_INTEGER);
   });
 
-  it("a scale or quotient that overflows does not make Infinity", () => {
+  it("a scale that overflows does not make Infinity; a FLOOR/CEILING quotient that does is #NUM!, as Excel records", () => {
     assert.equal(roundTo(1e300, 20), 1e300);
     assert.equal(roundUpTo(1e300, 20), 1e300);
     assert.equal(roundDownTo(-1e300, 20), -1e300);
-    assert.equal(floorToSignificance(1e300, 1e-20), 1e300);
-    assert.equal(ceilingToSignificance(1e300, 1e-20), 1e300);
+    assert.equal(floorToSignificance(1e300, 1e-20), NUM_ERROR);
+    assert.equal(ceilingToSignificance(1e300, 1e-20), NUM_ERROR);
   });
 
   it("digits so negative that the scale underflows give 0, or #NUM! rounding up", () => {
