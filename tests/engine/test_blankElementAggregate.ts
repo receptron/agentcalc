@@ -25,6 +25,8 @@ describe("a numeric aggregate over a call's blank elements", () => {
     ["=COUNTA(SORT(A1:A3))", [3]],
     ["=SUM(SORT(A1:A3))", [4]],
     ["=SORT(A1:A3)", [1, 3, 0]],
+    ["=NPV(0.1,INDEX(A1:A3,{1;2;3}))=NPV(0.1,A1:A3)", [true]],
+    ["=IRR(INDEX(EXPAND({-100;110},3,1,),{1;3;2}))=IRR({-100;110})", [true]],
   ];
   itAnswersOnFixedSheet(cases);
 });
