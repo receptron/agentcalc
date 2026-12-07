@@ -1,0 +1,724 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0, commit e49de9e): its copy of IronCalc's Excel-saved test workbooks (tests/oracle/external/ironcalc/golden). Every recorded case that matches once an argument written empty in DATE, DAYS360, BINOM.DIST, BINOM.INV, CONFIDENCE.NORM/T, EXPON.DIST, GAMMA.DIST/INV, LOGNORM.DIST/INV, NORM.DIST/INV, NORM.S.DIST, POISSON.DIST, T.DIST.2T, T.INV.2T, T.INV or T.DIST.RT reads as 0, or FALSE for a cumulative flag.",
+  "cases": [
+    {
+      "id": "D62",
+      "file": "calc_tests__DATE_AND_TIME__DATE__Sheet1.golden.json",
+      "formula": "=DATE(,B62,C62)",
+      "cell": "D62",
+      "setup": {
+        "C62": 15.0,
+        "B62": 6.0
+      },
+      "expect": 167.0
+    },
+    {
+      "id": "D63",
+      "file": "calc_tests__DATE_AND_TIME__DATE__Sheet1.golden.json",
+      "formula": "=DATE(A63,,C63)",
+      "cell": "D63",
+      "setup": {
+        "C63": 15.0,
+        "A63": 2025.0
+      },
+      "expect": 45641.0
+    },
+    {
+      "id": "D64",
+      "file": "calc_tests__DATE_AND_TIME__DATE__Sheet1.golden.json",
+      "formula": "=DATE(A64,B64,)",
+      "cell": "D64",
+      "setup": {
+        "B64": 6.0,
+        "A64": 2025.0
+      },
+      "expect": 45808.0
+    },
+    {
+      "id": "D65",
+      "file": "calc_tests__DATE_AND_TIME__DATE__Sheet1.golden.json",
+      "formula": "=DATE(,,)",
+      "cell": "D65",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D68",
+      "file": "calc_tests__DATE_AND_TIME__DAYS_DAYS360__Sheet1.golden.json",
+      "formula": "=DAYS360(A68,)",
+      "cell": "D68",
+      "setup": {
+        "A68": "=DATE(2025,1,10)"
+      },
+      "expect": -45010.0
+    },
+    {
+      "id": "D69",
+      "file": "calc_tests__DATE_AND_TIME__DAYS_DAYS360__Sheet1.golden.json",
+      "formula": "=DAYS360(,)",
+      "cell": "D69",
+      "setup": {},
+      "expect": 0.0
+    },
+    {
+      "id": "E46",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.DIST.golden.json",
+      "formula": "=BINOM.DIST(,B46,C46,D46)",
+      "cell": "E46",
+      "setup": {
+        "D46": true,
+        "C46": 0.3,
+        "B46": 10.0
+      },
+      "expect": 0.028247524899999994
+    },
+    {
+      "id": "E47",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.DIST.golden.json",
+      "formula": "=BINOM.DIST(A47,,C47,D47)",
+      "cell": "E47",
+      "setup": {
+        "D47": true,
+        "C47": 0.3,
+        "A47": 2.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E48",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.DIST.golden.json",
+      "formula": "=BINOM.DIST(A48,B48,,D48)",
+      "cell": "E48",
+      "setup": {
+        "D48": true,
+        "B48": 10.0,
+        "A48": 2.0
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "E49",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.DIST.golden.json",
+      "formula": "=BINOM.DIST(,,,)",
+      "cell": "E49",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "E54",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.DIST.golden.json",
+      "formula": "=BINOM.DIST(A54,B54,C54,)",
+      "cell": "E54",
+      "setup": {
+        "C54": 0.7,
+        "B54": 8.0,
+        "A54": 7.0
+      },
+      "expect": 0.19765031999999993
+    },
+    {
+      "id": "D10",
+      "file": "calc_tests__STATISTICAL__BINOM__BINOM.INV.golden.json",
+      "formula": "=BINOM.INV(A10,B10,)",
+      "cell": "D10",
+      "setup": {
+        "B10": 0.5,
+        "A10": 10.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D44",
+      "file": "calc_tests__STATISTICAL__CONFIDENCE__CONFIDENCE.NORM_CONFIDENCE.T.golden.json",
+      "formula": "=CONFIDENCE.NORM(A44,B44,)",
+      "cell": "D44",
+      "setup": {
+        "B44": 1.0,
+        "A44": 0.05
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E44",
+      "file": "calc_tests__STATISTICAL__CONFIDENCE__CONFIDENCE.NORM_CONFIDENCE.T.golden.json",
+      "formula": "=CONFIDENCE.T(A44,B44,)",
+      "cell": "E44",
+      "setup": {
+        "B44": 1.0,
+        "A44": 0.05
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D45",
+      "file": "calc_tests__STATISTICAL__CONFIDENCE__CONFIDENCE.NORM_CONFIDENCE.T.golden.json",
+      "formula": "=CONFIDENCE.NORM(,B45,C45)",
+      "cell": "D45",
+      "setup": {
+        "C45": 50.0,
+        "B45": 1.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E45",
+      "file": "calc_tests__STATISTICAL__CONFIDENCE__CONFIDENCE.NORM_CONFIDENCE.T.golden.json",
+      "formula": "=CONFIDENCE.T(,B45,C45)",
+      "cell": "E45",
+      "setup": {
+        "C45": 50.0,
+        "B45": 1.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D46",
+      "file": "calc_tests__STATISTICAL__CONFIDENCE__CONFIDENCE.NORM_CONFIDENCE.T.golden.json",
+      "formula": "=CONFIDENCE.NORM(A46,,C46)",
+      "cell": "D46",
+      "setup": {
+        "C46": 50.0,
+        "A46": 0.05
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E46",
+      "file": "calc_tests__STATISTICAL__CONFIDENCE__CONFIDENCE.NORM_CONFIDENCE.T.golden.json",
+      "formula": "=CONFIDENCE.T(A46,,C46)",
+      "cell": "E46",
+      "setup": {
+        "C46": 50.0,
+        "A46": 0.05
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D52",
+      "file": "calc_tests__STATISTICAL__EXPONDIST__EXPON.DIST.golden.json",
+      "formula": "=EXPON.DIST(,B52,C52)",
+      "cell": "D52",
+      "setup": {
+        "C52": true,
+        "B52": 10.0
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "D53",
+      "file": "calc_tests__STATISTICAL__EXPONDIST__EXPON.DIST.golden.json",
+      "formula": "=EXPON.DIST(A53,,C53)",
+      "cell": "D53",
+      "setup": {
+        "C53": true,
+        "A53": 0.2
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D54",
+      "file": "calc_tests__STATISTICAL__EXPONDIST__EXPON.DIST.golden.json",
+      "formula": "=EXPON.DIST(A54,B54,)",
+      "cell": "D54",
+      "setup": {
+        "B54": 10.0,
+        "A54": 0.2
+      },
+      "expect": 1.353352832366127
+    },
+    {
+      "id": "D55",
+      "file": "calc_tests__STATISTICAL__EXPONDIST__EXPON.DIST.golden.json",
+      "formula": "=EXPON.DIST(,,)",
+      "cell": "D55",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E55",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.DIST(,B55,C55,D55)",
+      "cell": "E55",
+      "setup": {
+        "D55": true,
+        "C55": 2.0,
+        "B55": 9.0
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "F55",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.INV(,B55,C55)",
+      "cell": "F55",
+      "setup": {
+        "C55": 2.0,
+        "B55": 9.0
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "E56",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.DIST(A56,,C56,D56)",
+      "cell": "E56",
+      "setup": {
+        "D56": true,
+        "C56": 2.0,
+        "A56": 10.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F56",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.INV(E56,,C56)",
+      "cell": "F56",
+      "setup": {
+        "C56": 2.0,
+        "D56": true,
+        "A56": 10.0,
+        "E56": "=GAMMA.DIST(A56,,C56,D56)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E57",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.DIST(A57,B57,,D57)",
+      "cell": "E57",
+      "setup": {
+        "D57": true,
+        "B57": 9.0,
+        "A57": 10.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F57",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.INV(E57,B57,)",
+      "cell": "F57",
+      "setup": {
+        "B57": 9.0,
+        "D57": true,
+        "A57": 10.0,
+        "E57": "=GAMMA.DIST(A57,B57,,D57)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E58",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.DIST(A58,B58,C58,)",
+      "cell": "E58",
+      "setup": {
+        "C58": 2.0,
+        "B58": 9.0,
+        "A58": 10.0
+      },
+      "expect": 0.032639019674079374
+    },
+    {
+      "id": "F58",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.INV(E58,B58,)",
+      "cell": "F58",
+      "setup": {
+        "B58": 9.0,
+        "C58": 2.0,
+        "A58": 10.0,
+        "E58": "=GAMMA.DIST(A58,B58,C58,)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E59",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.DIST(,,,)",
+      "cell": "E59",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F59",
+      "file": "calc_tests__STATISTICAL__GAMMA__GAMMA.DIST_GAMMA.INV.golden.json",
+      "formula": "=GAMMA.INV(,,)",
+      "cell": "F59",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E60",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.DIST(,B60,C60,D60)",
+      "cell": "E60",
+      "setup": {
+        "D60": true,
+        "C60": 1.2,
+        "B60": 3.5
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F60",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.INV(,B60,C60)",
+      "cell": "F60",
+      "setup": {
+        "C60": 1.2,
+        "B60": 3.5
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E61",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.DIST(A61,,C61,D61)",
+      "cell": "E61",
+      "setup": {
+        "D61": true,
+        "C61": 1.2,
+        "A61": 4.0
+      },
+      "expect": 0.8760050057471365
+    },
+    {
+      "id": "F61",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.INV(E61,,C61)",
+      "cell": "F61",
+      "setup": {
+        "C61": 1.2,
+        "D61": true,
+        "A61": 4.0,
+        "E61": "=LOGNORM.DIST(A61,,C61,D61)"
+      },
+      "expect": 3.999999999999999
+    },
+    {
+      "id": "E62",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.DIST(A62,B62,,D62)",
+      "cell": "E62",
+      "setup": {
+        "D62": true,
+        "B62": 3.5,
+        "A62": 4.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F62",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.INV(E62,B62,)",
+      "cell": "F62",
+      "setup": {
+        "B62": 3.5,
+        "D62": true,
+        "A62": 4.0,
+        "E62": "=LOGNORM.DIST(A62,B62,,D62)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E63",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.DIST(A63,B63,C63,)",
+      "cell": "E63",
+      "setup": {
+        "C63": 1.2,
+        "B63": 3.5,
+        "A63": 4.0
+      },
+      "expect": 0.01761759668181922
+    },
+    {
+      "id": "E64",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.DIST(,,,)",
+      "cell": "E64",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F64",
+      "file": "calc_tests__STATISTICAL__LOGNORM__LOGNORM.DIST_LOGNORM.INV.golden.json",
+      "formula": "=LOGNORM.INV(,,)",
+      "cell": "F64",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E58",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.DIST(,B58,C58,D58)",
+      "cell": "E58",
+      "setup": {
+        "D58": true,
+        "C58": 1.5,
+        "B58": 40.0
+      },
+      "expect": 5.7347825020024226e-157
+    },
+    {
+      "id": "F58",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.INV(E58,B58,C58)",
+      "cell": "F58",
+      "setup": {
+        "C58": 1.5,
+        "B58": 40.0,
+        "D58": true,
+        "E58": "=NORM.DIST(,B58,C58,D58)"
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "E59",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.DIST(A59,,C59,D59)",
+      "cell": "E59",
+      "setup": {
+        "D59": true,
+        "C59": 1.5,
+        "A59": 42.0
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "F59",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.INV(E59,,C59)",
+      "cell": "F59",
+      "setup": {
+        "C59": 1.5,
+        "D59": true,
+        "A59": 42.0,
+        "E59": "=NORM.DIST(A59,,C59,D59)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E60",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.DIST(A60,B60,,D60)",
+      "cell": "E60",
+      "setup": {
+        "D60": true,
+        "B60": 40.0,
+        "A60": 42.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F60",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.INV(E60,B60,)",
+      "cell": "F60",
+      "setup": {
+        "B60": 40.0,
+        "D60": true,
+        "A60": 42.0,
+        "E60": "=NORM.DIST(A60,B60,,D60)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E61",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.DIST(A61,B61,C61,)",
+      "cell": "E61",
+      "setup": {
+        "C61": 1.5,
+        "B61": 40.0,
+        "A61": 42.0
+      },
+      "expect": 0.10934004978399575
+    },
+    {
+      "id": "E62",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.DIST(,,,)",
+      "cell": "E62",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F62",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.DIST_NORM.INV.golden.json",
+      "formula": "=NORM.INV(,,)",
+      "cell": "F62",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "C43",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.S.DIST_NORM.S.INV.golden.json",
+      "formula": "=NORM.S.DIST(,B43)",
+      "cell": "C43",
+      "setup": {
+        "B43": true
+      },
+      "expect": 0.5
+    },
+    {
+      "id": "C44",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.S.DIST_NORM.S.INV.golden.json",
+      "formula": "=NORM.S.DIST(A44,)",
+      "cell": "C44",
+      "setup": {
+        "A44": 1.5
+      },
+      "expect": 0.12951759566589174
+    },
+    {
+      "id": "C45",
+      "file": "calc_tests__STATISTICAL__NORM_DIST__NORM.S.DIST_NORM.S.INV.golden.json",
+      "formula": "=NORM.S.DIST(,)",
+      "cell": "C45",
+      "setup": {},
+      "expect": 0.3989422804014327
+    },
+    {
+      "id": "D56",
+      "file": "calc_tests__STATISTICAL__POISSON__POISSON.DIST.golden.json",
+      "formula": "=POISSON.DIST(,B56,C56)",
+      "cell": "D56",
+      "setup": {
+        "C56": true,
+        "B56": 5.0
+      },
+      "expect": 0.006737946999085467
+    },
+    {
+      "id": "D57",
+      "file": "calc_tests__STATISTICAL__POISSON__POISSON.DIST.golden.json",
+      "formula": "=POISSON.DIST(A57,,C57)",
+      "cell": "D57",
+      "setup": {
+        "C57": true,
+        "A57": 2.0
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "D58",
+      "file": "calc_tests__STATISTICAL__POISSON__POISSON.DIST.golden.json",
+      "formula": "=POISSON.DIST(A58,B58,)",
+      "cell": "D58",
+      "setup": {
+        "B58": 5.0,
+        "A58": 2.0
+      },
+      "expect": 0.08422433748856833
+    },
+    {
+      "id": "D59",
+      "file": "calc_tests__STATISTICAL__POISSON__POISSON.DIST.golden.json",
+      "formula": "=POISSON.DIST(,,)",
+      "cell": "D59",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "C42",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST.2T_T.INV.2T.golden.json",
+      "formula": "=T.DIST.2T(,B42)",
+      "cell": "C42",
+      "setup": {
+        "B42": 10.0
+      },
+      "expect": 1.0
+    },
+    {
+      "id": "D42",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST.2T_T.INV.2T.golden.json",
+      "formula": "=T.INV.2T(,B42)",
+      "cell": "D42",
+      "setup": {
+        "B42": 10.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "C43",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST.2T_T.INV.2T.golden.json",
+      "formula": "=T.DIST.2T(A43,)",
+      "cell": "C43",
+      "setup": {
+        "A43": 1.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D43",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST.2T_T.INV.2T.golden.json",
+      "formula": "=T.INV.2T(C43,)",
+      "cell": "D43",
+      "setup": {
+        "A43": 1.0,
+        "C43": "=T.DIST.2T(A43,)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "C44",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST.2T_T.INV.2T.golden.json",
+      "formula": "=T.DIST.2T(,)",
+      "cell": "C44",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "D44",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST.2T_T.INV.2T.golden.json",
+      "formula": "=T.INV.2T(,)",
+      "cell": "D44",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "E50",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST_T.INV_T.DIST.RT.golden.json",
+      "formula": "=T.INV(,B50)",
+      "cell": "E50",
+      "setup": {
+        "B50": 10.0
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F50",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST_T.INV_T.DIST.RT.golden.json",
+      "formula": "=T.DIST.RT(,B50)",
+      "cell": "F50",
+      "setup": {
+        "B50": 10.0
+      },
+      "expect": 0.5
+    },
+    {
+      "id": "E51",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST_T.INV_T.DIST.RT.golden.json",
+      "formula": "=T.INV(D51,)",
+      "cell": "E51",
+      "setup": {
+        "C51": true,
+        "A51": 1.0,
+        "D51": "=T.DIST(A51,,C51)"
+      },
+      "expect": "#NUM!"
+    },
+    {
+      "id": "F51",
+      "file": "calc_tests__STATISTICAL__T_DIST__T.DIST_T.INV_T.DIST.RT.golden.json",
+      "formula": "=T.DIST.RT(A51,)",
+      "cell": "F51",
+      "setup": {
+        "A51": 1.0
+      },
+      "expect": "#NUM!"
+    }
+  ]
+}
