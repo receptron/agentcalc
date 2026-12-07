@@ -1,7 +1,7 @@
-// The fill `*x` in a format code (#279): x repeated to fill the column. TEXT's answer has no column,
-// so x is written once, where the code was declined and TEXT fell back to the bare number. The cell
-// display, which has no width either, writes it the same way.
-// The generated check: a code with `*x` answers as the same code with `\x`. Rerun with FILL_SEED=<seed>.
+// The fill `*x` in a format code: x repeated to fill the column. TEXT's answer has no column, and
+// Excel writes nothing for it (textFill.ts). The cell display, which draws no fill, writes x once.
+// The generated check: TEXT answers as the code without the fill, the display as the code with `\x`.
+// Rerun with FILL_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -18,26 +18,26 @@ const textOf = (value: number | string, code: string): unknown => {
 };
 
 describe("the fill in TEXT", () => {
-  it("writes the fill character once in Excel's accounting format, every section", () => {
-    assert.equal(textOf(1234.5, ACCOUNTING), " $ 1,234.50 ");
-    assert.equal(textOf(-1234.5, ACCOUNTING), " $ (1,234.50)");
-    assert.equal(textOf(0, ACCOUNTING), " $ -   ");
+  it("writes nothing for the fill in Excel's accounting format, every section", () => {
+    assert.equal(textOf(1234.5, ACCOUNTING), " $1,234.50 ");
+    assert.equal(textOf(-1234.5, ACCOUNTING), " $(1,234.50)");
+    assert.equal(textOf(0, ACCOUNTING), " $-   ");
     assert.equal(textOf("ab", ACCOUNTING), " ab ");
   });
 
-  it("writes it once before, after and inside a number, a date and a text section", () => {
-    assert.equal(textOf(1234.5, "$* #,##0.00"), "$ 1,234.50");
-    assert.equal(textOf(12, "0*-"), "12-");
-    assert.equal(textOf(12, "*x0"), "x12");
-    assert.equal(textOf(43832, "yyyy*-mm"), "2020-01");
-    assert.equal(textOf("ab", "@*."), "ab.");
+  it("writes nothing for it before, after and inside a number, a date and a text section", () => {
+    assert.equal(textOf(1234.5, "$* #,##0.00"), "$1,234.50");
+    assert.equal(textOf(12, "0*-"), "12");
+    assert.equal(textOf(12, "*x0"), "12");
+    assert.equal(textOf(43832, "yyyy*-mm"), "202001");
+    assert.equal(textOf("ab", "@*."), "ab");
   });
 
-  it("reads a quoted or escaped asterisk as the asterisk, and a fill of a code character as that character", () => {
+  it("reads a quoted or escaped asterisk as the asterisk, and a fill of a code character as a fill", () => {
     assert.equal(textOf(12, '"*"0'), "*12");
     assert.equal(textOf(12, "\\*0"), "*12");
-    assert.equal(textOf(12, "*00"), "012");
-    assert.equal(textOf(12, "**0"), "*12");
+    assert.equal(textOf(12, "*00"), "12");
+    assert.equal(textOf(12, "**0"), "12");
   });
 
   it("writes nothing for an asterisk that ends the code or its section", () => {
@@ -54,6 +54,12 @@ describe("the fill in the cell display", () => {
     assert.equal(formatNumber(1234.5, ACCOUNTING), " $ 1,234.50 ");
     assert.equal(formatNumber(-1234.5, ACCOUNTING), " $ (1,234.50)");
     assert.equal(formatNumber(43832, "yyyy*-mm"), "2020-01");
+  });
+
+  it("reads ja-JP's full-width `＊` and `＿` as the fill and the skip", () => {
+    assert.equal(formatNumber(5, "＊-0"), "-5");
+    assert.equal(formatNumber(5, "＿円0"), " 5");
+    assert.equal(formatNumber(43832, "yyyy＊-mm"), "2020-01");
   });
 });
 
@@ -74,7 +80,7 @@ function codeAround(core: string, mark: string, { before, inSecondSection }: Pla
 }
 
 describe(`generated fills (seed ${baseSeed})`, () => {
-  it("answer as the same code with the character escaped, in TEXT and the cell display", () => {
+  it("answer in TEXT as the code without the fill, and in the cell display as the code with the character escaped", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: 300 }).forEach(() => {
       const core = CORES[Math.floor(random() * CORES.length)] ?? "0";
@@ -82,9 +88,10 @@ describe(`generated fills (seed ${baseSeed})`, () => {
       const placement = { before: random() < 0.5, inSecondSection: random() < 0.5 };
       const filled = codeAround(core, `*${fill}`, placement);
       const escaped = codeAround(core, `\\${fill}`, placement);
+      const unfilled = codeAround(core, "", placement);
       const value = VALUES[Math.floor(random() * VALUES.length)] ?? 0;
       const label = `seed ${baseSeed}: ${JSON.stringify(filled)} ${value}`;
-      assert.equal(textOf(value, filled), textOf(value, escaped), label);
+      assert.equal(textOf(value, filled), textOf(value, unfilled), label);
       if (typeof value === "number") assert.equal(formatNumber(value, filled), formatNumber(value, escaped), label);
     });
   });

@@ -1,0 +1,165 @@
+{
+  "source": "formulon tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP}/golden/text_format.golden.json (Mac Excel 365; Windows ja-JP records the same for the one case it has), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every recorded TEXT whose format code holds a fill (*x, or ja-JP's full-width ＊x) or ja-JP's full-width skip ＿x.",
+  "cases": [
+    {
+      "id": "text_asterisk_repeat_dash",
+      "file": "mac-365-en_US/text_format.golden.json",
+      "formula": "=TEXT(42, \"#,##0*-\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "42"
+    },
+    {
+      "id": "text_fill_before_text",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"*x@\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ab"
+    },
+    {
+      "id": "text_fill_after_text",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*-\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ab"
+    },
+    {
+      "id": "text_fill_latin_char",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*é\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ab"
+    },
+    {
+      "id": "text_fill_halfwidth_kana",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*ｱ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ab"
+    },
+    {
+      "id": "text_fill_ambiguous_width",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*α\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ab"
+    },
+    {
+      "id": "text_fill_fullwidth_yen",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*￥\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ab"
+    },
+    {
+      "id": "text_fill_wide_kana_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*あ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_fill_wide_kanji_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*漢\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_fill_fullwidth_letter_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*Ａ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "text_fill_ideographic_space_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@*　\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "number_fill_wide_after_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(5,\"0*あ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "number_fill_wide_before_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(5,\"*あ0\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "number_fill_wide_negative_section_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(-5,\"0;-0*あ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "number_fill_ascii",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(5,\"0*-\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "5"
+    },
+    {
+      "id": "number_fill_fullwidth_star_wide_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(5,\"＊円0\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "number_fill_wide_yen_kanji_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(5,\"*円0\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "number_fill_fullwidth_star_ascii",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(5,\"＊-0\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "5"
+    },
+    {
+      "id": "text_fill_fullwidth_star_wide_error",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(\"ab\",\"@＊あ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "number_skip_fullwidth_underscore",
+      "file": "mac-365-ja_JP/text_format.golden.json",
+      "formula": "=TEXT(5,\"＿円0\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": " 5"
+    }
+  ]
+}

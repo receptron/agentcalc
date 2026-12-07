@@ -10,6 +10,7 @@ import { renderTextSection, splitFormatSections, splitTextSection } from "../for
 import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
 import { chosenSectionMixes } from "../mixedFormatCode";
 import { refusesFormatCode } from "../formatCodeRefusal";
+import { withoutFills } from "../textFill";
 import { dayFirst, formulaNumberText, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "./text-characters-math";
 import { excelLower, excelProper, excelUpper } from "../excelCaseMapping";
@@ -259,8 +260,8 @@ const textThroughFormat = (text: string, format: string): string => {
 
 const textHandler: FunctionHandler = (args, context) => {
   const value = textAsValue(valueOf(context, requiredArg(context, args, 0)), context.preferDDMMYYYY);
-  const format = textArg(context, args, 1);
-  if (refusesFormatCode(format)) return VALUE_ERROR;
+  const format = withoutFills(textArg(context, args, 1));
+  if (format === null || refusesFormatCode(format)) return VALUE_ERROR;
   if (typeof value === "string") return textThroughFormat(value, format);
   if (typeof value !== "number") return toString(value);
   return withinFormattedTextLength(formatAsText(value, format) ?? toString(value));
