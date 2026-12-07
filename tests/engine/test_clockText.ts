@@ -37,6 +37,22 @@ describe("clockAtEnd", () => {
     assert.equal(ms("1:30.5"), 90.5 * SECOND);
   });
 
+  it("reads h:mm.F:x with F as the seconds and their fraction, x left out", () => {
+    assert.equal(ms("1:30.5:00"), HOUR + 30 * MINUTE + 5.5 * SECOND);
+    assert.equal(ms("1:30.25:7"), HOUR + 30 * MINUTE + 25.25 * SECOND);
+    assert.equal(ms("1:30.99:0100"), HOUR + 30 * MINUTE + 99.99 * SECOND);
+    assert.equal(ms("1:30.5 : 00 -"), HOUR + 30 * MINUTE + 5.5 * SECOND);
+    assert.equal(ms("1:30.5:00 PM"), 13 * HOUR + 30 * MINUTE + 5.5 * SECOND);
+    assert.deepEqual(clockAtEnd("2026/1/1 1:30.5:00"), { milliseconds: HOUR + 30 * MINUTE + 5.5 * SECOND, before: "2026/1/1" });
+    assert.deepEqual(clockAtEnd("2026/1/1 1:30.5 : 4 PM"), { milliseconds: 13 * HOUR + 30 * MINUTE + 5.5 * SECOND, before: "2026/1/1" });
+  });
+
+  it("is null for h:mm.F:x with a third field, no minutes, or F or x written long", () => {
+    ["1:30:00.5:00", "1:.5:00", "1.5:00", "1:30.012:00", "1:30.123:00", "1:30.5:001", "1:30.5:", "99:99.5:00", "13:30.5:00 PM"].forEach((text) =>
+      assert.equal(clockAtEnd(text), null, text),
+    );
+  });
+
   it("rounds a fraction of a second half up to the millisecond", () => {
     assert.equal(ms("1:30:00.0005"), HOUR + 30 * MINUTE + 1);
     assert.equal(ms("1:30:00.0004"), HOUR + 30 * MINUTE);

@@ -8,6 +8,7 @@ import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { snappedWhole } from "./digitCount";
 import { fitsValueTextLength } from "./decimalText";
 import { fifteenDigitsOf } from "./fifteenDigits";
+import { asciiDigits } from "./scriptDigits";
 
 const MAX_DECIMALS = 127;
 const PERCENT_SCALE = 100;
@@ -63,24 +64,8 @@ export function yenText(number: number, decimals: number): string | SpreadsheetE
 /** Reads what is left of NUMBERVALUE's text as VALUE reads text; null when it holds no number. */
 export type ValueTextReader = (text: string) => number | null;
 
-// Digits of other scripts NUMBERVALUE reads: Arabic-Indic and Thai from zero, Ethiopic from one.
-const DIGIT_RUNS: readonly { first: number; value: number; count: number }[] = [
-  { first: 0x0660, value: 0, count: 10 },
-  { first: 0x0e50, value: 0, count: 10 },
-  { first: 0x1369, value: 1, count: 9 },
-];
 const ASCII_SPACES = /[ \t\n\r\f\v]+/g;
 const TRAILING_PERCENTS = /%+$/;
-
-/** One character as an ASCII digit when it is a digit of the scripts above, else itself. */
-function asciiDigit(character: string): string {
-  const codePoint = character.codePointAt(0) ?? 0;
-  const run = DIGIT_RUNS.find(({ first, count }) => codePoint >= first && codePoint < first + count);
-  return run === undefined ? character : String(run.value + codePoint - run.first);
-}
-
-/** `text` with other scripts' digits as ASCII digits. */
-const asciiDigits = (text: string): string => Array.from(text, asciiDigit).join("");
 
 /** `body` split at its decimal separator, or null for two of them. */
 function splitAtDecimal(body: string, decimal: string): [string, string | undefined] | null {
