@@ -4,6 +4,8 @@
 // as the same reader over the references the elements stand for, which the engine reads as Excel reads a
 // blank cell: "" where text is read, 0 where a number is.
 
+import { it } from "node:test";
+import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, type Random } from "./seededRandom.ts";
 import { calculatedBelowData, shuffled, type Written } from "./spacedFormulaSheet.ts";
@@ -121,7 +123,7 @@ export function readingPairs(producer: Producer, through: PassingOn = AS_WRITTEN
 }
 
 /** Each formula's answer: `spill` cells down from where it is written, far enough apart for any spill. */
-export function answersOn(sheet: GeneratedSheet, formulas: readonly { formula: string; spill: number }[]): CellValue[][] {
+function answersOn(sheet: GeneratedSheet, formulas: readonly { formula: string; spill: number }[]): CellValue[][] {
   const fill = (write: (row: number, col: number, written: Written) => void): void => {
     sheet.cells.forEach((written, row) => write(row, 0, written));
     sheet.keys.forEach((key, row) => write(row, KEY_COLUMN, key));
@@ -135,7 +137,7 @@ export function answersOn(sheet: GeneratedSheet, formulas: readonly { formula: s
 }
 
 /** One pair answered: the formula over the producer, its answer, and what the formulas over its elements answer. */
-export interface AnsweredPair {
+interface AnsweredPair {
   formula: string;
   written: string[];
   viaProducer: CellValue[];
@@ -143,7 +145,7 @@ export interface AnsweredPair {
 }
 
 /** Every pair answered on `sheet`, the formulas over a producer and over its elements calculated in two sheets. */
-export function answeredPairs(sheet: GeneratedSheet, pairs: readonly ReadingPair[]): AnsweredPair[] {
+function answeredPairs(sheet: GeneratedSheet, pairs: readonly ReadingPair[]): AnsweredPair[] {
   const viaProducer = answersOn(
     sheet,
     pairs.map(({ viaProducer: formula, spill }) => ({ formula, spill })),
@@ -159,4 +161,22 @@ export function answeredPairs(sheet: GeneratedSheet, pairs: readonly ReadingPair
     viaProducer: viaProducer[at] ?? [],
     viaElements: viaElements.slice(offsets[at], offsets[at + 1]),
   }));
+}
+
+const FIXED_SHEET: GeneratedSheet = { cells: [1, "", 3, "", "a"], keys: [1, 2, 3, 4, 5] };
+
+/** One test per case: the formula, on a fixed sheet, answers the expected cells down from where it is written. */
+export function itAnswersOnFixedSheet(cases: readonly [string, unknown[]][]): void {
+  const answers = answersOn(
+    FIXED_SHEET,
+    cases.map(([formula, expected]) => ({ formula, spill: expected.length })),
+  );
+  cases.forEach(([formula, expected], at) => it(formula, () => assert.deepEqual(answers[at], expected)));
+}
+
+/** Each pair's formula over the producer answers as the formulas over its elements. */
+export function assertPairsAgree(sheet: GeneratedSheet, pairs: readonly ReadingPair[]): void {
+  answeredPairs(sheet, pairs).forEach(({ formula, written, viaProducer, viaElements }) => {
+    assert.deepEqual(viaProducer, viaElements, `${formula} vs ${written.join(" ")} beside ${JSON.stringify(sheet)}`);
+  });
 }

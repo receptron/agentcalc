@@ -47,9 +47,9 @@ describe("zh-CN, zh-TW and ko-KR place units against Excel's recorded answers", 
   });
 });
 
-describe("which language a section's [DBNum] reads in", () => {
-  const digitsOf = (first: string, section: string): string | undefined => sectionNumerals(first, section)?.numerals.digits.join("");
+const digitsOf = (first: string, section: string): string | undefined => sectionNumerals(first, section)?.numerals.digits.join("");
 
+describe("which language a section's [DBNum] reads in", () => {
   it("reads a later section's [DBNum] in the first section's tag language", () => {
     assert.equal(digitsOf("[$-412][DBNum4]0", "[DBNum4]0"), "영일이삼사오육칠팔구");
     assert.equal(digitsOf("[$-409]0", "[DBNum1]0"), "0123456789");

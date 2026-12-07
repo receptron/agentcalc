@@ -5,13 +5,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_FORMATTED_TEXT_LENGTH, withinFormattedTextLength } from "../../src/engine/formattedTextLength.ts";
-import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { dollarText, fixedText, yenText } from "../../src/engine/numberText.ts";
 import { formatWithPattern } from "../../src/engine/textFormat.ts";
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-import { cellAt } from "./cellAccess.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { answerBeside, formulaValue } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import "../../src/engine/functions/index.ts";
@@ -92,10 +89,6 @@ describe("FIXED, DOLLAR and TEXT at 254, 255 and 256 characters", () => {
   });
 });
 
-/** What `formula` answers in B1 beside `value` in A1. */
-const answerBeside = (value: number, formula: string): CellValue =>
-  cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: value }, { v: formula }]] } satisfies SheetData).data, 0, 1);
-
 /** A value of any size: huge, small or ordinary, of either sign. */
 const generatedValue = (random: Random): number => {
   const exponent = Math.floor(random() * (2 * LARGEST_EXPONENT + 1)) - LARGEST_EXPONENT;
@@ -117,10 +110,10 @@ describe("generated values: the written text when it fits, else #VALUE!", () => 
     Array.from({ length: GENERATED }).forEach(() => {
       const [value, decimals, noCommas, format] = [generatedValue(random), generatedDecimals(random), random() < 0.5, pick(random, TEXT_FORMATS)];
       const label = `${value} ${decimals} ${noCommas} ${format} seed ${seed}`;
-      assert.equal(answerBeside(value, `=FIXED(A1,${decimals},${noCommas})`), expectedAnswer(fixedText(value, decimals, noCommas)), `FIXED ${label}`);
-      assert.equal(answerBeside(value, `=DOLLAR(A1,${decimals})`), expectedAnswer(yenText(value, decimals)), `DOLLAR ${label}`);
-      assert.equal(answerBeside(value, `=USDOLLAR(A1,${decimals})`), expectedAnswer(dollarText(value, decimals)), `USDOLLAR ${label}`);
-      assert.equal(answerBeside(value, `=TEXT(A1,"${format}")`), expectedAnswer(formatWithPattern(value, format)), `TEXT ${label}`);
+      assert.equal(answerBeside([value], `=FIXED(A1,${decimals},${noCommas})`), expectedAnswer(fixedText(value, decimals, noCommas)), `FIXED ${label}`);
+      assert.equal(answerBeside([value], `=DOLLAR(A1,${decimals})`), expectedAnswer(yenText(value, decimals)), `DOLLAR ${label}`);
+      assert.equal(answerBeside([value], `=USDOLLAR(A1,${decimals})`), expectedAnswer(dollarText(value, decimals)), `USDOLLAR ${label}`);
+      assert.equal(answerBeside([value], `=TEXT(A1,"${format}")`), expectedAnswer(formatWithPattern(value, format)), `TEXT ${label}`);
     });
   });
 });
