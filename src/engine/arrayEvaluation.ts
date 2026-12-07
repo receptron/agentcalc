@@ -93,8 +93,9 @@ function evaluateElement(formula: string, operands: ArrayOperand[], pieces: (str
 /** One element's answer. A table, from a function that spills (`REGEXEXTRACT(A1:A2,"[a-z]",1)`), is its
  *  first cell, as Excel answers TEXTSPLIT over a range with each text's first piece. */
 function elementValue(formula: string, context: EvaluatorContext): CellValue {
-  if (!context.evaluateValue) return context.evaluateFormula(formula);
-  const value = normalizedValue(context.evaluateValue(formula));
+  const evaluate = context.rootEvaluation ?? context.evaluateValue;
+  if (!evaluate) return context.evaluateFormula(formula);
+  const value = normalizedValue(evaluate(formula));
   return isCellArray(value) ? (value[0]?.[0] ?? "") : value;
 }
 

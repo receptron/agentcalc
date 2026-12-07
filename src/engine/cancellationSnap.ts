@@ -23,12 +23,14 @@ function binaryExponent(value: number): number {
 /** The gap between `value` and the next double away from 0 in its binade (finite). */
 const unitInLastPlace = (value: number): number => 2 ** (binaryExponent(value) - MANTISSA_BITS);
 
-/** `left + right`, or 0 when it cancels to under 8 ulps of a finite, non-zero `left`. */
-export function snappedAddition(left: number, right: number): number {
-  const result = left + right;
+/** `result`, an addition with `left` as its left operand, or 0 when it cancelled to under 8 ulps of a finite, non-zero `left`. */
+export function cancellationSnapped(left: number, result: number): number {
   if (left === 0 || !Number.isFinite(left) || !Number.isFinite(result)) return result;
   return Math.abs(result) < SNAP_ULPS * unitInLastPlace(left) ? 0 : result;
 }
+
+/** `left + right`, or 0 when it cancels to under 8 ulps of a finite, non-zero `left`. */
+export const snappedAddition = (left: number, right: number): number => cancellationSnapped(left, left + right);
 
 /** The values added left to right from 0, the final addition snapped. */
 export function snappedSum(values: readonly number[]): number {

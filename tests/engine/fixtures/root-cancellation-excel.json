@@ -1,0 +1,1130 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365; the same answers are recorded for every other locale target and Windows ja_JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every recorded case of cancellation_snap_rule, cancellation_snap_scope and arithmetic_cancellation outside the SUM-family aggregates, where a formula's + or - cancels at its root (answered 0) or below it (the residue kept), compared exactly.",
+  "cases": [
+    {
+      "id": "root_sub_7ulp",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1+7*2^-52)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_sub_8ulp",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1+8*2^-52)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.7763568394002505e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "root_sub_8ulp_negative",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=1-(1+8*2^-52)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.7763568394002505e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "root_sub_7ulp_high_mantissa",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1.99+7*2^-52)-1.99",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_sub_8ulp_high_mantissa",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1.99+8*2^-52)-1.99",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.7763568394002505e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "root_left_in_lower_binade",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(2-2^-51)-(2+5*2^-51)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.6645352591003757e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "root_left_in_upper_binade",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(2+5*2^-51)-(2-2^-51)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_add_left_in_upper_binade",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=-(2+5*2^-51)+(2-2^-51)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_exactly_8ulp_kept",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(2-2^-51)-(2+3*2^-51)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -1.7763568394002505e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "root_left_binade_four",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(4-2^-50)-(4+5*2^-50)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -5.329070518200751e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "root_left_binade_four_swapped",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(4+5*2^-50)-(4-2^-50)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_left_binade_half",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(0.5-2^-53)-(0.5+5*2^-53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -6.661338147750939e-16,
+      "tolerance": 0
+    },
+    {
+      "id": "root_left_binade_half_swapped",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(0.5+5*2^-53)-(0.5-2^-53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_tiny_scale_8ulp",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1E-290+8*2^-1016)-1E-290",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.1392378155556871e-305,
+      "tolerance": 0
+    },
+    {
+      "id": "root_tiny_scale_7ulp",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1E-290+7*2^-1016)-1E-290",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_chain_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=1E16+1.3-1E16",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "parenthesised_root_keeps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1.3+1E16-1E16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2,
+      "tolerance": 0
+    },
+    {
+      "id": "negated_root_keeps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=-(1E16+1.3-1E16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2,
+      "tolerance": 0
+    },
+    {
+      "id": "if_wrapped_keeps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=IF(TRUE,1E16+1.3-1E16)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2,
+      "tolerance": 0
+    },
+    {
+      "id": "chain_final_zero_keeps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=1.3+1E16-1E16+0",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2,
+      "tolerance": 0
+    },
+    {
+      "id": "chain_leading_zero_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=0+1.3+1E16-1E16",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_snap_at_threshold_floor",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=2^-973*(1+2^-50)-2^-973",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_snap_threshold_flushed",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(2^-974*(1+2^-50)-2^-974)*2^600*2^474",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1125899906842624,
+      "tolerance": 0
+    },
+    {
+      "id": "root_subnormal_difference_kept",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1E-300*(1+2^-50)-1E-300)*2^600*2^474",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 167772160,
+      "tolerance": 0
+    },
+    {
+      "id": "root_normal_magnitude_snaps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=1E-200*(1+2^-50)-1E-200",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "parenthesised_normal_magnitude_keeps",
+      "file": "cancellation_snap_rule.golden.json",
+      "formula": "=(1E-200*(1+2^-50)-1E-200)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 8.702506559578674e-216,
+      "tolerance": 0
+    },
+    {
+      "id": "root_array_1x1",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "={0.5}-0.4-0.1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_array_1x2",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "={0.5,1}-0.4-0.1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[0, 0.5]],
+      "tolerance": 0
+    },
+    {
+      "id": "root_array_2x1_second",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "={1;0.5}-0.4-0.1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": [[0.5], [0]],
+      "tolerance": 0
+    },
+    {
+      "id": "root_range_spill",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=A1:A2-0.4-0.1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "C1": 1,
+        "C2": 0.5
+      },
+      "expect": [[0], [-0.9]],
+      "tolerance": 0
+    },
+    {
+      "id": "root_range_1cell",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=A1:A1-0.4-0.1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "C1": 1,
+        "C2": 0.5
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_index_of_array",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=INDEX({0.5,1}-0.4-0.1,1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "root_sequence",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=SEQUENCE(1,1,0.5)-0.4-0.1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_arr_mul",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "={0.5}*1-0.4-0.1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_arr_paren",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=({0.5}-0.4-0.1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "root_arr_in_if",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=IF(TRUE,{0.5}-0.4-0.1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "root_arr_plus_ref",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=B4:B4+B5+B6",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "root_arr_mixed",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "={0.5;0.25}-{0.4;0.2}-{0.1;0.05}",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": [[0], [0]],
+      "tolerance": 0
+    },
+    {
+      "id": "root_seq_two",
+      "file": "cancellation_snap_scope.golden.json",
+      "formula": "=SEQUENCE(2,1,0.5,0.5)-0.4-0.1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 10,
+        "A2": 20,
+        "A3": 30,
+        "A4": 40,
+        "A5": 50,
+        "A6": 60,
+        "A7": 70,
+        "B1": "35",
+        "B2": true,
+        "B3": "2",
+        "B4": 0.5,
+        "B5": -0.4,
+        "B6": -0.1,
+        "B7": "abc"
+      },
+      "expect": [[0], [0.5]],
+      "tolerance": 0
+    },
+    {
+      "id": "plain",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=0.5-0.4-0.1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "paren",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(0.5-0.4-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "times1",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1*(0.5-0.4-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "plus0",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=0.5-0.4-0.1+0",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "abs",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=ABS(0.5-0.4-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "if",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=IF(TRUE,0.5-0.4-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "rev",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=0.1+0.2-0.3",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "rev2",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=0.3-0.1-0.2",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "neg",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=-(0.5-0.4-0.1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "pow_sub",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=((-8)^(1/3))-(-2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "pow_add",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(-8)^(1/3)+2",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "cells_two",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=A1-B1",
+      "cell": "Z1",
+      "setup": {
+        "A1": -1.9999999999999998,
+        "B1": -2
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "cells3",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=A1-B1-C1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "B1": 0.4,
+        "C1": 0.1
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "text",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=TEXT(0.5-0.4-0.1,\"0.00E+00\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-2.78E-17",
+      "tolerance": 0
+    },
+    {
+      "id": "concat",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=0.5-0.4-0.1&\"\"",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-2.77555756156289E-17",
+      "tolerance": 0
+    },
+    {
+      "id": "cmp",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(0.5-0.4-0.1)=0",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false,
+      "tolerance": 0
+    },
+    {
+      "id": "cmp2",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=0.5-0.4-0.1=0",
+      "cell": "Z1",
+      "setup": {},
+      "expect": false,
+      "tolerance": 0
+    },
+    {
+      "id": "div",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(0.5-0.4-0.1)/1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "let",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=LET(x,0.5-0.4-0.1,x)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "big",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1E15+0.3-1E15",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "mul_last",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1-0.9-0.1)*1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": -2.7755575615628914e-17,
+      "tolerance": 0
+    },
+    {
+      "id": "k40",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-40)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9.094947017729282e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "kp40",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-40)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9.094947017729282e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "kr40",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-40)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 9.094947017729282e-11,
+      "tolerance": 0
+    },
+    {
+      "id": "k41",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-41)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4.547473508864641e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "kp41",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-41)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4.547473508864641e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "kr41",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-41)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 4.547473508864641e-11,
+      "tolerance": 0
+    },
+    {
+      "id": "k42",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-42)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.2737367544323206e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "kp42",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-42)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.2737367544323206e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "kr42",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-42)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.2737367544323206e-11,
+      "tolerance": 0
+    },
+    {
+      "id": "k43",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-43)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.1368683772161603e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "kp43",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-43)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.1368683772161603e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "kr43",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-43)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.1368683772161603e-11,
+      "tolerance": 0
+    },
+    {
+      "id": "k44",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-44)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.684341886080802e-14,
+      "tolerance": 0
+    },
+    {
+      "id": "kp44",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-44)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.684341886080802e-14,
+      "tolerance": 0
+    },
+    {
+      "id": "kr44",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-44)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 5.6843418860808015e-12,
+      "tolerance": 0
+    },
+    {
+      "id": "k45",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-45)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.842170943040401e-14,
+      "tolerance": 0
+    },
+    {
+      "id": "kp45",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-45)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.842170943040401e-14,
+      "tolerance": 0
+    },
+    {
+      "id": "kr45",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-45)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 2.8421709430404007e-12,
+      "tolerance": 0
+    },
+    {
+      "id": "k46",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-46)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.4210854715202004e-14,
+      "tolerance": 0
+    },
+    {
+      "id": "kp46",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-46)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.4210854715202004e-14,
+      "tolerance": 0
+    },
+    {
+      "id": "kr46",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-46)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.4210854715202004e-12,
+      "tolerance": 0
+    },
+    {
+      "id": "k47",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-47)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 7.105427357601002e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "kp47",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-47)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 7.105427357601002e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "kr47",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-47)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 7.105427357601002e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "k48",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-48)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3.552713678800501e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "kp48",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-48)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3.552713678800501e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "kr48",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-48)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 3.552713678800501e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "k49",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-49)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.7763568394002505e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "kp49",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-49)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.7763568394002505e-15,
+      "tolerance": 0
+    },
+    {
+      "id": "kr49",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-49)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.7053025658242404e-13,
+      "tolerance": 0
+    },
+    {
+      "id": "k50",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-50)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "kp50",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-50)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "kr50",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-50)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "k51",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-51)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "kp51",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-51)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "kr51",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-51)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "k52",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-52)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "kp52",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-52)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "kr52",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-52)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "k53",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "kp53",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=(1+2^-53)-1",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "kr53",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=100-(100-100*2^-53)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "pos_k50",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=1-(1-2^-50)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "B1": "=0.5-0.4-0.1"
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "neg_top",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=-0.5+0.4+0.1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "B1": "=0.5-0.4-0.1"
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "mixed_mul",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=0.5-0.4-0.1*1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "B1": "=0.5-0.4-0.1"
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "div_last",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=0.3/3-0.1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "B1": "=0.5-0.4-0.1"
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "snap_cell_ref",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=B1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "B1": "=0.5-0.4-0.1"
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "snap_chain",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=B1-0",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "B1": "=0.5-0.4-0.1"
+      },
+      "expect": 0,
+      "tolerance": 0
+    },
+    {
+      "id": "s_mid",
+      "file": "arithmetic_cancellation.golden.json",
+      "formula": "=SUM(0.5,-0.4)-0.1",
+      "cell": "Z1",
+      "setup": {
+        "A1": 0.5,
+        "A2": -0.4,
+        "A3": -0.1,
+        "B1": "=0.5-0.4-0.1"
+      },
+      "expect": 0.0,
+      "tolerance": 0
+    }
+  ]
+}
