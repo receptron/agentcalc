@@ -38,6 +38,10 @@ describe("joinedReadings", () => {
 });
 
 describe("over a range in a formula", () => {
+  it("reads a range larger than a sheet can spill, its blank cells as nothing", () => {
+    const data = [[{ v: "a" }], [{ v: "" }], [{ v: "b" }]];
+    assert.deepEqual(valuesOn([{ name: "D", data }], ["=PHONETIC(D!A1:B600000)", "=PHONETIC(D!A1:XFD1048576)", "=PHONETIC(D!A:A)"]), ["ab", "ab", "ab"]);
+  });
   it("joins row by row and keeps a single cell, a union and a value as before", () => {
     const data = [
       [{ v: "a" }, { v: "b" }],
