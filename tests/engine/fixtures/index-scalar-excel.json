@@ -1,0 +1,176 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-*/golden (Excel 365). Every recorded case that now matches because INDEX reads a value that is no reference as a 1×1 table. Each is recorded alike in every Mac locale and kept once, under mac-365-en_US.",
+  "cases": [
+    {
+      "id": "multinomial_arg1_array_lifted",
+      "file": "argument_shapes_batch2.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(MULTINOMIAL({1,1},2,3),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "avedev_arg1_array_lifted",
+      "file": "argument_shapes_batch3.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(AVEDEV({4,4},5,6,7,8),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "devsq_arg1_array_lifted",
+      "file": "argument_shapes_batch3.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(DEVSQ({-2,-2},-1,0,1,2),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "improduct_arg1_array_lifted",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(IMPRODUCT({\"1+i\",\"1+i\"},\"1+i\",\"1+i\"),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "kurt_arg1_array_lifted",
+      "file": "argument_shapes_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(KURT({1,1},2,3,4,5,6),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "or_arg1_array_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(OR({FALSE,FALSE},FALSE,FALSE),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "single_arg1_array_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(SINGLE({42,42}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "stdev_p_arg1_array_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(STDEV.P({1,1},2,3,4,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "stdev_s_arg1_array_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(STDEV.S({1,1},2,3,4,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "stdevp_arg1_array_lifted",
+      "file": "argument_shapes_batch5.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(STDEVP({1,1},2,3,4,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "var_p_arg1_array_lifted",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(VAR.P({1,1},2,3,4,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "var_s_arg1_array_lifted",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(VAR.S({1,1},2,3,4,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "varp_arg1_array_lifted",
+      "file": "argument_shapes_batch6.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(VARP({1,1},2,3,4,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "filterxml_arg1_array_lifted",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(FILTERXML({\"<r><a>hello</a></r>\",\"<r><a>hello</a></r>\"},\"//a\"),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NAME?"
+    },
+    {
+      "id": "xor_first_arg_array_lifted",
+      "file": "edge_args_batch2.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(XOR({TRUE,TRUE},TRUE),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "mode_first_arg_array_lifted",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(MODE({1,1},2,3),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "mode_sngl_first_arg_array_lifted",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(MODE.SNGL({1,1},2,2,3,3,3),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "skew_first_arg_array_lifted",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(SKEW({1,1},2,3,4,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "skew_p_first_arg_array_lifted",
+      "file": "edge_args_batch4.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(SKEW.P({1,1},2,3,4,5),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    }
+  ]
+}
