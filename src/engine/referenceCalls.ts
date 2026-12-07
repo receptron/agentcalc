@@ -33,6 +33,7 @@ import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRange
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
+import { isCellReferenceArgument } from "./cellReferenceArgument";
 import { besideRangeOperator } from "./rangeOperandValues";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
@@ -318,8 +319,9 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
 }
 
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
- *  by the cell it picks: there INDEX answers a reference, as in Excel, not that cell's value. An INDEX
- *  that picks a whole row or column, or reads an array, is left as written. */
+ *  by the reference it picks: there INDEX answers a reference, as in Excel, not that cell's value. From a
+ *  whole row or column only one cell is followed, which would otherwise be built cell by cell; an INDEX
+ *  that reads an array is left as written. */
 function resolveIndexRanges(formula: string, context: EvaluatorContext): string {
   const starts = matchesStartingNames(blankedLiterals(formula), INDEX_CALL);
   const resolved = starts.reduceRight((text, match) => {
@@ -327,7 +329,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
     const close = closingBracket(blankedLiterals(text), open);
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
-    const reference = indexReference(args, context, "cell");
+    const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
     return joinedAtRangeOperator(text.slice(0, match.index), typeof reference === "string" ? reference : reference.code, text.slice(close + 1));
   }, formula);

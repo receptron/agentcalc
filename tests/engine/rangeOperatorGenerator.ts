@@ -44,6 +44,17 @@ const referenceOperands: readonly ((target: string, random: Random) => string)[]
   (target) => `INDEX(${target}:${target},1,1)`,
 ];
 
+/** References to an area: written, bracketed, or answered by a call choosing, indexing or offsetting one. */
+const AREAS: readonly Operand[] = [
+  { text: "A2:B3", is: "reference", cell: "A2:B3" },
+  { text: "(A2:B3)", is: "reference", cell: "A2:B3" },
+  { text: "IF(TRUE,A1:B2)", is: "reference", cell: "A1:B2" },
+  { text: "CHOOSE(1,B2:C3)", is: "reference", cell: "B2:C3" },
+  { text: "INDEX(A1:C3,0,2)", is: "reference", cell: "B1:B3" },
+  { text: "INDEX(A1:C3,2,0)", is: "reference", cell: "A2:C2" },
+  { text: "OFFSET(A1,1,1,2,2)", is: "reference", cell: "B2:C3" },
+];
+
 const VALUES: readonly Operand[] = [
   { text: "5", is: "value", rowLike: true },
   { text: "2.5", is: "value" },
@@ -91,9 +102,10 @@ const PLACES: readonly ((range: string) => string)[] = [
   (range) => `SUM((${range})/100)`,
 ];
 
-/** One operand: a reference half the time, else a value or an error. */
+/** One operand: a reference half the time (a cell or an area), else a value or an error. */
 function operand(random: Random): Operand {
   if (random() < 1 / 2) {
+    if (random() < 1 / 3) return pick(random, AREAS);
     const target = cell(random);
     return { text: pick(random, referenceOperands)(target, random), is: "reference", cell: target };
   }

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { calculateWorkbook, errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
-import { isChainOfNonReference, rangeChains, wholeReference } from "../../src/engine/rangeOperands.ts";
+import { isRangeWithNonReference, rangeChains, wholeReference } from "../../src/engine/rangeOperands.ts";
 import { readsAsRange } from "../../src/engine/functions/cashFlowArgument.ts";
 import { isCellReferenceArgument } from "../../src/engine/cellReferenceArgument.ts";
 import { generatedChain } from "./rangeOperatorGenerator.ts";
@@ -85,14 +85,16 @@ describe("rangeOperands: text holding no readable range chain", () => {
   none.forEach((text) => it(`${JSON.stringify(text)} has none`, () => assert.deepEqual(chainsOf(text), [])));
 });
 
-describe("wholeReference and isChainOfNonReference", () => {
+describe("wholeReference and isRangeWithNonReference", () => {
   const references: readonly string[] = ["A1", " A1 ", "A1:B2", "(A1)", "(A1:B2)", "Sheet2!A1:B2", "Sheet1:Sheet3!A1", "1:3", "A:A", "A1:B2:C3"];
   references.forEach((text) => it(`${JSON.stringify(text)} is a whole reference`, () => assert.notEqual(wholeReference(formulaTokens(text)), null)));
   const others: readonly string[] = ["", "5", "A", "A1:5", "IF(TRUE,A1):B2", "(A1,B1)", "A1+B2", "A1:B2 B1", "SUM(A1:B2)", "XFE1"];
   others.forEach((text) => it(`${JSON.stringify(text)} is no whole reference`, () => assert.equal(wholeReference(formulaTokens(text)), null)));
-  const chainsOfNonReference: readonly (readonly [string, boolean])[] = [
+  const withNonReference: readonly (readonly [string, boolean])[] = [
     ["A1:5", true],
     ["IF(TRUE,5):B2", true],
+    ["A1:IF(TRUE,A1:B2)", true],
+    ["A1:#N/A", true],
     ["(A1+0):B2", true],
     ["A1:B2", false],
     ["A1", false],
@@ -100,8 +102,8 @@ describe("wholeReference and isChainOfNonReference", () => {
     ["SUM(A1:5)", false],
     ["A1:B2*2", false],
   ];
-  chainsOfNonReference.forEach(([text, expected]) =>
-    it(`${text} is ${expected ? "" : "no "}chain of a non-reference`, () => assert.equal(isChainOfNonReference(formulaTokens(text)), expected)),
+  withNonReference.forEach(([text, expected]) =>
+    it(`${text} is ${expected ? "" : "not "}a range with a non-reference`, () => assert.equal(isRangeWithNonReference(formulaTokens(text)), expected)),
   );
 });
 
@@ -186,6 +188,12 @@ describe("the engine: the range operator's answers", () => {
     ["SUM((A1:IF(1,OFFSET(B2,0,0))))", answerOf("SUM(A1:B2)")],
     ["SUM((A1:CHOOSE(2,B1,5)))", "#VALUE!"],
     ["SUM(1:2)", answerOf("SUM(A1:C2)")],
+    ["SUM(A1:IF(TRUE,B2:C3))", answerOf("SUM(A1:C3)")],
+    ["SUM(INDEX(A1:B2,0,0):C3)", answerOf("SUM(A1:C3)")],
+    ["SUM(A1:INDEX(A1:C3,0,2))", answerOf("SUM(A1:B3)")],
+    ["COUNT(IF(TRUE,A1:B2):2.5)", 0],
+    ["COUNT(OFFSET(B1,0,0):IF(TRUE,1/0))", 0],
+    ["ISREF(INDEX(A1:C3,0,2):A3)", true],
   ];
   it("answers each as the rule says", () => answers.forEach(([formula, expected]) => assert.deepEqual(answerOf(formula), expected, `=${formula}`)));
 });

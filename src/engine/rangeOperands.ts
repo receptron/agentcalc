@@ -266,11 +266,11 @@ export function wholeReference(tokens: readonly FormulaToken[]): RangeOperand[] 
   return operands !== null && operands.every((operand) => operand.kind === "reference") ? operands : null;
 }
 
-/** Whether the whole of `tokens` is one range chain with an operand that is no reference: such a range answers a value's
- *  #VALUE!, an error, or (a call's answer once known) a reference; never a table of its own. */
-export function isChainOfNonReference(tokens: readonly FormulaToken[]): boolean {
+/** Whether the whole of `tokens` is one range chain with an operand that is no reference: one decided by a value or an
+ *  error, or waiting on a call evaluated in turn. Such an argument is evaluated, never read as a table of cells. */
+export function isRangeWithNonReference(tokens: readonly FormulaToken[]): boolean {
   const operands = wholeOperands(tokens);
-  return operands !== null && operands.length > 1 && operands.some((operand) => operand.kind !== "reference");
+  return operands !== null && operands.length > 1 && decidingOperand({ operands }) !== undefined;
 }
 
 /** Which token indices stand inside a call's argument list. */

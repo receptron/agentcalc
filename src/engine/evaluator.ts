@@ -109,7 +109,7 @@ function calledReference(call: string, context: EvaluatorContext): string | null
   if (chosen !== null && chosen.trim() !== call.trim()) return isSoleReference(chosen) ? chosen.trim() : calledReference(chosen, context);
   const resolved = resolveReferenceCalls(call, context);
   if (resolved !== call && isSoleReference(resolved)) return resolved;
-  return indexCallReference(call, context);
+  return indexCallReference(call, context, "area");
 }
 
 /** The failure of a range `decided` by an operand that is a value or an error: that operand's error when it evaluates
