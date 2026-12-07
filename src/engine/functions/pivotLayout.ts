@@ -2,8 +2,8 @@
  * PIVOTBY's answer, laid out as Excel lays it out: when field headers are shown, a row naming the
  * column fields; a row per column field holding the column keys, each tiled once per value column;
  * when shown, a row naming the row fields and the value columns; then the row nodes, each a row of
- * its keys and its cells. Subtotal nodes restate their key prefix; the grand total says `Total`, or
- * `Grand Total` when its axis has subtotals. With several value columns the grand-total column keeps
+ * its keys and its cells. Subtotal nodes restate their key prefix; the grand total says `合計`, or
+ * `総計` when its axis has subtotals (groupByLabels.ts). With several value columns the grand-total column keeps
  * its headers and leaves its cells blank. The rules follow formulon's `render_pivotby_output`
  * (src/eval/groupby_pivotby/pivotby.cpp, Apache-2.0, https://github.com/libraz/formulon), adapted to
  * this engine's groups. Each cell's function is also given the values of the total relative_to

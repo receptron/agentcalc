@@ -15,6 +15,7 @@ import { groupAggregatorFor } from "./let-lambda";
 import { pivotTable, type PivotLabels, type PivotOptions } from "./pivotLayout";
 import { RELATIVE_TO, relativeToOf, type RelativeTo } from "./pivotRelativeTo";
 import { optionalNumberArg, tableArg } from "./table-args";
+import { generatedFieldNames } from "./groupByLabels";
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
@@ -95,8 +96,6 @@ function tableOfHeight(args: string[], context: FunctionContext, index: number, 
 const split = (table: CellArray, hasHeaders: boolean): { data: CellArray; header: CellValue[] } =>
   hasHeaders ? { data: table.slice(1), header: table[0] ?? [] } : { data: table, header: [] };
 
-const generated = (prefix: string, count: number): CellValue[] => Array.from({ length: count }, (_, index) => `${prefix} ${index + 1}`);
-
 // GROUPBY(row_fields, values, function, [field_headers], [total_depth], [sort_order], [filter_array], [field_relationship])
 const groupByHandler: FunctionHandler = (args, context) => {
   const keysTable = tableArg(args, context, 0);
@@ -118,7 +117,7 @@ const groupByHandler: FunctionHandler = (args, context) => {
     return [totalDepth, sortPlan, included, relationship].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
   }
   const headers =
-    mode === 3 ? [...keys.header, ...values.header] : mode === 2 ? [...generated("Row Field", keyWidth), ...generated("Value", valueWidth)] : null;
+    mode === 3 ? [...keys.header, ...values.header] : mode === 2 ? [...generatedFieldNames("row", keyWidth), ...generatedFieldNames("value", valueWidth)] : null;
   return groupByTable(keys.data, values.data, included, aggregate, { headers, totalDepth: Math.trunc(totalDepth), sortPlan });
 };
 
@@ -136,7 +135,7 @@ function pivotLabels(mode: number, headers: CellValue[][], widths: number[]): Pi
   if (mode === 3) return { row, column, value };
   const [rowWidth = 0, columnWidth = 0, valueWidth = 0] = widths;
   if (mode !== 2) return null;
-  return { row: generated("Row Field", rowWidth), column: generated("Column Field", columnWidth), value: generated("Value", valueWidth) };
+  return { row: generatedFieldNames("row", rowWidth), column: generatedFieldNames("column", columnWidth), value: generatedFieldNames("value", valueWidth) };
 }
 
 /** PIVOTBY's arguments after field_headers, read in order: the first error found, or the options. */
@@ -196,7 +195,7 @@ const GROUP_FUNCTIONS = [
     minArgs: 3,
     maxArgs: 8,
     description:
-      "Groups rows by row_fields and aggregates values for each group with a function (SUM, AVERAGE, … or a LAMBDA), sorted, with a Total row (and subtotals for a total_depth past 1); spills",
+      "Groups rows by row_fields and aggregates values for each group with a function (SUM, AVERAGE, … or a LAMBDA), sorted, with a total row labelled 合計 (and subtotals for a total_depth past 1); spills",
     examples: ["GROUPBY(A2:A100, C2:C100, SUM)", "GROUPBY(A1:B100, C1:C100, AVERAGE, 3, 2, -3)"],
   },
   {
@@ -205,7 +204,7 @@ const GROUP_FUNCTIONS = [
     minArgs: 4,
     maxArgs: 11,
     description:
-      "Aggregates values by row_fields down the side and col_fields across the top, with Total rows and columns (and subtotals for a total depth past 1); spills",
+      "Aggregates values by row_fields down the side and col_fields across the top, with total rows and columns labelled 合計 (and subtotals for a total depth past 1); spills",
     examples: ["PIVOTBY(A2:A100, B2:B100, C2:C100, SUM)", "PIVOTBY(A1:A100, B1:B100, C1:C100, COUNT, 3, 0)"],
   },
 ];
