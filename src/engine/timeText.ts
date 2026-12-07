@@ -122,22 +122,30 @@ function timeAtEnd(readable: string, reading: DateReading): DatedTime | null {
   return time === null || date === null ? null : { date, time: time.serial };
 }
 
-/** `readable` split after the spaces at `index`: a time alone and the date after it, or a date and
- *  time and a date after them that is read and left out; null when it is neither. */
+const DASHED_MONTH_DAY = /^\d{1,2}-\d{1,2}$/;
+
+/** The serial of the date written after a time: one beside a time, or a month and day joined by
+ *  `-` read as one joined by `/` (`1:30-5-5`); null when it is none. */
+const dateAfterTime = (text: string, reading: DateReading): number | null =>
+  dateBeforeTime(text, reading) ?? (DASHED_MONTH_DAY.test(text) ? dateBeforeTime(text.replace("-", "/"), reading) : null);
+
+/** `readable` split at `index`, after spaces or a `-`: a time alone and the date after it, or a date
+ *  and time and a date after them that is read and left out; null when it is neither. */
 function splitAtDate(readable: string, index: number, reading: DateReading): DatedTime | null {
   const before = readable.slice(0, index).trimEnd();
   const timed = timeAtEnd(before, reading);
-  const date = timed === null ? null : dateBeforeTime(readable.slice(index), reading);
+  const date = timed === null ? null : dateAfterTime(readable.slice(index), reading);
   if (timed === null || date === null) return null;
   return splitTime(before)?.before === "" ? { date, time: timed.time } : timed;
 }
 
-const SPACES = / +/g;
+// A date follows a time after spaces, or right after the `-` that closes the time.
+const DATE_SPLITS = / +|-/g;
 
-/** A time followed by a date (`1:30 1/2`, `6 PM 2026/7/7`), or a date and time with a date after
- *  them left out (`2026/1/1 1:30 1/2`); null when `readable` is neither. */
+/** A time followed by a date (`1:30 1/2`, `6 PM 2026/7/7`, `1:30-5-5`), or a date and time with a
+ *  date after them left out (`2026/1/1 1:30 1/2`); null when `readable` is neither. */
 function timeBeforeDate(readable: string, reading: DateReading): DatedTime | null {
-  const splits = [...readable.matchAll(SPACES)].map((spaces) => spaces.index + spaces[0].length);
+  const splits = [...readable.matchAll(DATE_SPLITS)].map((split) => split.index + split[0].length);
   return splits.map((index) => splitAtDate(readable, index, reading)).find((found) => found !== null) ?? null;
 }
 
