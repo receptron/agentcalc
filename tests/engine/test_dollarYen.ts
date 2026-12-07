@@ -4,12 +4,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { dollarText, yenText } from "../../src/engine/numberText.ts";
 import { VALUE_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-import { cellAt } from "./cellAccess.ts";
-import { expectAll } from "./formulaAnswers.ts";
+import { answerBeside, expectAll } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import "../../src/engine/functions/index.ts";
@@ -72,10 +69,6 @@ describe("through the engine", () => {
     ]));
 });
 
-/** What `formula` answers in B1 beside `value` in A1. */
-const answerBeside = (value: number, formula: string): CellValue =>
-  cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: value }, { v: formula }]] } satisfies SheetData).data, 0, 1);
-
 /** USDOLLAR's text with the yen sign for the dollar sign and a minus for the parentheses. */
 const asYen = (dollars: string | SpreadsheetError): string | SpreadsheetError =>
   typeof dollars !== "string" ? dollars : dollars.startsWith("(") ? `¥-${dollars.slice(2, -1)}` : `¥${dollars.slice(1)}`;
@@ -103,10 +96,10 @@ describe("generated values: DOLLAR is USDOLLAR in yen", () => {
       const [value, decimals] = [generatedValue(random), generatedDecimals(random)];
       const label = `${value} ${decimals} seed ${seed}`;
       assert.equal(yenText(value, decimals), asYen(dollarText(value, decimals)), `yenText ${label}`);
-      assert.equal(answerBeside(value, `=DOLLAR(A1,${decimals})`), shown(yenText(value, decimals)), `DOLLAR ${label}`);
-      assert.equal(answerBeside(value, `=USDOLLAR(A1,${decimals})`), shown(dollarText(value, decimals)), `USDOLLAR ${label}`);
-      assert.equal(answerBeside(value, "=DOLLAR(A1)"), answerBeside(value, "=DOLLAR(A1,0)"), `DOLLAR default ${label}`);
-      assert.equal(answerBeside(value, "=USDOLLAR(A1)"), answerBeside(value, "=USDOLLAR(A1,2)"), `USDOLLAR default ${label}`);
+      assert.equal(answerBeside([value], `=DOLLAR(A1,${decimals})`), shown(yenText(value, decimals)), `DOLLAR ${label}`);
+      assert.equal(answerBeside([value], `=USDOLLAR(A1,${decimals})`), shown(dollarText(value, decimals)), `USDOLLAR ${label}`);
+      assert.equal(answerBeside([value], "=DOLLAR(A1)"), answerBeside([value], "=DOLLAR(A1,0)"), `DOLLAR default ${label}`);
+      assert.equal(answerBeside([value], "=USDOLLAR(A1)"), answerBeside([value], "=USDOLLAR(A1,2)"), `USDOLLAR default ${label}`);
     });
   });
 });
