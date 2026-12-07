@@ -4,15 +4,16 @@
  * without B check them; the byte rules live in byteText.ts and widthText.ts.
  */
 
-import { functionRegistry, numberArgument, requiredArg, toString, type FunctionDefinition, type FunctionHandler } from "../registry";
+import { functionRegistry, numberArgument, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { byteLength, bytePositionOf, indexAtByte, leftBytes, midBytes, replaceBytes, rightBytes } from "../byteText";
 import { toFullWidth, toHalfWidth } from "../widthText";
 import { byteWildcardIndex } from "../byteSearch";
 import { normalizeCharCount, numberOf, snappedCharCount, startNumberOf, textArg } from "./text";
 import { referenced } from "./workbook-info";
-import { isRefusal } from "./referencedError";
 import { topLeftCell } from "./workbook-info-math";
+import { joinedReadings } from "../phoneticReading";
+import type { CellValue } from "../types";
 
 const CATEGORY = "Text";
 const DEFAULT_COUNT = 1;
@@ -66,15 +67,21 @@ const widthHandler =
   (args, context) =>
     convert(textArg(context, args, 0));
 
-/** PHONETIC: no readings are kept here, so a cell answers its own text, as Excel does for a cell with
- *  none; a number, a logical value, an error value or a blank answers "". */
+/** The cells PHONETIC reads of one area: a range's filled cells in reading order (its blank cells read as
+ *  nothing), or a single cell. */
+const areaCells = (area: string, context: FunctionContext): CellValue[] => {
+  const filled = area.includes(":") ? context.getFilledRangeValues?.(area) : undefined;
+  return filled ?? [context.getCellValue(topLeftCell(area))];
+};
+
+/** PHONETIC: the readings of a one-area reference's cells joined in reading order (phoneticReading.ts); a union
+ *  reads its first area's top-left cell, as before. */
 const phoneticHandler: FunctionHandler = (args, context) => {
   const read = referenced(requiredArg(context, args, 0), context);
   if (read.kind === "error") return read.error;
   if (read.kind === "value") return VALUE_ERROR;
-  const value = context.getCellValue(topLeftCell(read.areas[0] ?? ""));
-  if (isRefusal(value)) return value;
-  return typeof value === "string" ? toString(value) : "";
+  const [area = ""] = read.areas;
+  return joinedReadings(read.areas.length === 1 ? areaCells(area, context) : [context.getCellValue(topLeftCell(area))]);
 };
 
 const definition = (
