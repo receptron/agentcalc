@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { calculateWorkbook, errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
-import { isRangeWithNonReference, rangeChains, wholeReference } from "../../src/engine/rangeOperands.ts";
+import { isRangeWithNonReference, loneSheetSpans, rangeChains, wholeReference } from "../../src/engine/rangeOperands.ts";
 import { readsAsRange } from "../../src/engine/functions/cashFlowArgument.ts";
 import { isCellReferenceArgument } from "../../src/engine/cellReferenceArgument.ts";
 import { generatedChain } from "./rangeOperatorGenerator.ts";
@@ -158,6 +158,37 @@ function answerOf(formula: string): unknown {
   const value = sheet?.data[FORMULA_ROW]?.[FORMULA_COLUMN];
   return errorCodeOf(value) ?? value;
 }
+
+describe("rangeOperands: spans of sheets standing alone", () => {
+  /** The text of each lone span of `text`. */
+  const loneIn = (text: string): string[] => {
+    const tokens = formulaTokens(text);
+    return loneSheetSpans(tokens).map(({ first, last }) =>
+      tokens
+        .slice(first, last + 1)
+        .map((token) => token.text)
+        .join(""),
+    );
+  };
+  const cases: readonly (readonly [string, readonly string[]])[] = [
+    ["SUM(Sheet2:Sheet3!A1)", ["Sheet2:Sheet3!A1"]],
+    ["SUM(Sheet2:Sheet3!A1:B2,C1)", ["Sheet2:Sheet3!A1:B2"]],
+    ["SUM(Sheet2:Sheet3!A1 : B2)", ["Sheet2:Sheet3!A1 : B2"]],
+    ["SUM(Sheet2:Sheet3!A:A)", ["Sheet2:Sheet3!A:A"]],
+    ["SUM('Jan:Mar'!B2)", ["'Jan:Mar'!B2"]],
+    ["SUM('Jan:Mar'!B2:B5)", ["'Jan:Mar'!B2:B5"]],
+    ["SUM('Jan':'Mar'!B2)", ["'Jan':'Mar'!B2"]],
+    ["(Sheet2:Sheet3!A1)+Sheet2:Sheet3!B1", ["Sheet2:Sheet3!A1", "Sheet2:Sheet3!B1"]],
+    ["SUM(Sheet2:Sheet3!A1 : #N/A)", []],
+    ["SUM(Sheet2:Sheet3!A1:B2:C3)", []],
+    ["SUM(A1:Sheet2:Sheet3!B2)", []],
+    ["SUM('Jan:Mar'!B2:#N/A)", []],
+    ["SUM(Sheet2!A1:B2)", []],
+    ["#GETTING_DATA:Sheet2!A2", []],
+    ['"Sheet2:Sheet3!A1"', []],
+  ];
+  it("finds each, its area included, and none joined to more", () => cases.forEach(([text, expected]) => assert.deepEqual(loneIn(text), expected, text)));
+});
 
 describe("the engine: the range operator's answers", () => {
   const answers: readonly (readonly [string, unknown])[] = [

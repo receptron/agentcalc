@@ -35,7 +35,7 @@ export interface RangeChain {
   readonly operands: readonly RangeOperand[];
 }
 
-interface Extent {
+export interface Extent {
   first: number;
   last: number;
 }
@@ -48,9 +48,14 @@ const VALUE_OPERATORS: ReadonlySet<string> = new Set(["+", "-", "*", "/", "^", "
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 const RANGE_OPERATOR = ":";
 const SHEET_MARK = "!";
+// A word right after a `#` the tokenizer did not read as an error (`#GETTING_DATA`) is part of that error, no operand.
+const ERROR_MARK = "#";
 const VALUE_ERROR = "#VALUE!";
 
 const isNamePart = (token: FormulaToken | undefined): boolean => token?.kind === "word" || token?.kind === "sheet";
+// A quoted sheet name holding a `:` outside doubled quotes is a span of sheets (`'Jan:Mar'!A1`).
+const QUOTED_SPAN = /^'(?:[^':]|'')+:(?:[^':]|'')+'$/;
+const isQuotedSpan = (token: FormulaToken | undefined): boolean => token?.kind === "sheet" && QUOTED_SPAN.test(token.text);
 const isEnd = (token: FormulaToken | undefined): boolean =>
   token !== undefined && (token.kind === "word" || token.kind === "number" || token.kind === "error" || token.kind === "text");
 
@@ -84,7 +89,7 @@ function operandEndingAt(tokens: readonly FormulaToken[], last: number): Extent 
     if (open === -1) return undefined;
     return { first: isOther(token, ")") && tokens[open - 1]?.kind === "word" ? open - 1 : open, last };
   }
-  if (!isEnd(token)) return undefined;
+  if (!isEnd(token) || isOther(tokens[last - 1], ERROR_MARK)) return undefined;
   return isOther(tokens[last - 1], SHEET_MARK) && isNamePart(tokens[last - 2]) ? { first: last - 2, last } : { first: last, last };
 }
 
@@ -108,10 +113,19 @@ function operandStartingAt(tokens: readonly FormulaToken[], first: number): Exte
   return isEnd(token) ? { first, last: first } : undefined;
 }
 
+/** A quoted sheet name at `at` that starts a span of sheets (`'Jan':'Mar'!A1`): the operand after `colon` names its
+ *  sheet. Undefined otherwise. */
+function quotedSpanStart(tokens: readonly FormulaToken[], at: number, colon: number): Extent | undefined {
+  const start = nextSolid(tokens, colon + 1, 1);
+  const right = start === -1 ? undefined : operandStartingAt(tokens, start);
+  const startsSpan = tokens[at]?.kind === "sheet" && right !== undefined && isSheetQualified(tokens, right);
+  return startsSpan ? { first: at, last: at } : undefined;
+}
+
 /** The extents of the chain whose first `:` is at `colon`, or undefined when an operand beside it is unreadable. */
 function chainExtents(tokens: readonly FormulaToken[], colon: number): Extent[] | undefined {
   const before = nextSolid(tokens, colon - 1, -1);
-  const left = before === -1 ? undefined : operandEndingAt(tokens, before);
+  const left = before === -1 ? undefined : (operandEndingAt(tokens, before) ?? quotedSpanStart(tokens, before, colon));
   if (left === undefined) return undefined;
   const extents: Extent[] = [left];
   let at = colon;
@@ -173,8 +187,10 @@ function chainAsOperandKind(chain: RangeChain): OperandKind {
 /** An operand's kind before rows and columns are paired: what a bracket group, array, signed value, call or end is. */
 function unpairedOperand(tokens: readonly FormulaToken[], extent: Extent): RangeOperand {
   const token = tokens[extent.first];
-  const sheet = isSheetQualified(tokens, extent) ? (token?.text ?? null) : null;
-  const base = { ...extent, namesSheet: namesSheetIn(tokens, extent), sheet, end: null, bracketed: false, spansSheets: false };
+  const qualified = isSheetQualified(tokens, extent);
+  const spansSheets = qualified && isQuotedSpan(token);
+  const sheet = qualified && !spansSheets ? (token?.text ?? null) : null;
+  const base = { ...extent, namesSheet: namesSheetIn(tokens, extent), sheet, end: null, bracketed: false, spansSheets };
   if (isOther(token, "(")) return { ...base, kind: bracketedKind(tokens, extent), bracketed: true };
   if (isOther(token, "{")) return { ...base, kind: "literal" };
   if (token?.kind === "other") return { ...base, kind: signedKind(tokens, extent) };
@@ -271,6 +287,28 @@ const wholeRun = (content: readonly FormulaToken[]): RangeChain | undefined =>
 
 /** The first operand of `chain` that is no reference: it decides the range's answer. Undefined when all are references. */
 export const decidingOperand = (chain: RangeChain): RangeOperand | undefined => chain.operands.find((operand) => operand.kind !== "reference");
+
+/** Whether a run of operands is a span of sheets standing alone: the span, or the span and the end of its own area. */
+const isLoneSpan = (tokens: readonly FormulaToken[], [span, end, ...rest]: readonly RangeOperand[]): boolean =>
+  span?.spansSheets === true && rest.length === 0 && (end === undefined || (end.kind === "reference" && isAreaEnd(tokens, end, span)));
+
+/** A quoted span of sheets standing at `index` with no `:` beside it (`'Jan:Mar'!A1`), as an extent, or undefined. */
+function quotedSpanAt(tokens: readonly FormulaToken[], index: number, inRuns: ReadonlySet<number>): Extent | undefined {
+  if (inRuns.has(index) || !isQuotedSpan(tokens[index]) || !isOther(tokens[index + 1], SHEET_MARK) || !isEnd(tokens[index + 2])) return undefined;
+  return { first: index, last: index + 2 };
+}
+
+/** Every span of sheets among `tokens` standing alone, not joined by `:` to another operand: its first and last token.
+ *  A span joined to more is its chain's to answer (`chainSheet`). */
+export function loneSheetSpans(tokens: readonly FormulaToken[]): Extent[] {
+  const runs = operandRuns(tokens);
+  const inRuns = new Set(runs.flatMap(({ operands }) => operands.map((operand) => operand.first)));
+  const fromRuns = runs
+    .filter(({ operands }) => isLoneSpan(tokens, operands))
+    .map(({ operands }) => ({ first: operands[0]?.first ?? 0, last: operands.at(-1)?.last ?? 0 }));
+  const quoted = tokens.flatMap((_, index) => quotedSpanAt(tokens, index, inRuns) ?? []);
+  return [...fromRuns, ...quoted].toSorted((left, right) => left.first - right.first);
+}
 
 /** The operands of `tokens` when the whole of them is one operand (perhaps bracketed) or one range chain, rows and
  *  columns paired; null otherwise. Spaces at either end are left out. */
