@@ -1,6 +1,7 @@
-// USDOLLAR and ECMA.CEILING, Excel's compatibility names for DOLLAR and CEILING: the answers Excel
-// recorded in formulon's oracle tests (libraz/formulon, Apache-2.0, Excel 365 for Mac):
-// tests/oracle/targets/mac-365-en_US/golden/{usdollar,argument_shapes_batch6}.golden.json and
+// USDOLLAR, en-US DOLLAR's dollar form in every locale, and ECMA.CEILING, Excel's compatibility name
+// for CEILING: the answers Excel recorded in formulon's oracle tests (libraz/formulon, Apache-2.0,
+// Excel 365 for Mac): tests/oracle/targets/mac-365-en_US/golden/{usdollar,argument_shapes_batch6}.golden.json
+// (ja_JP records the same USDOLLAR answers) and
 // tests/oracle/targets/mac-365-ja_JP/golden/{ecma_ceiling,error_pair_2}.golden.json.
 
 import { describe, it } from "node:test";
@@ -41,7 +42,10 @@ describe("USDOLLAR: answers Excel recorded", () => {
     assert.equal(valueBelow([[1234.5, ""]], "=USDOLLAR(A1,B1)"), "$1,235");
     assert.equal(valueBelow([["", 2]], "=USDOLLAR(A1,B1)"), "$0.00");
   });
-  it("answers as DOLLAR does", () => assert.equal(formulaValue("=USDOLLAR(-98765.4321,3)=DOLLAR(-98765.4321,3)"), true));
+  it("keeps the dollar form where DOLLAR writes ja-JP's yen", () => {
+    assert.equal(formulaValue("=USDOLLAR(-98765.4321,3)"), "($98,765.432)");
+    assert.equal(formulaValue("=DOLLAR(-98765.4321,3)"), "¥-98,765.432");
+  });
 });
 
 describe("ECMA.CEILING: answers Excel recorded", () => {

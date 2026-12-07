@@ -1,6 +1,6 @@
 /**
- * Numbers as text and text as numbers, as Microsoft's FIXED, DOLLAR and NUMBERVALUE pages define
- * them. Pure: values in, text, a number or the error Excel answers out.
+ * Numbers as text and text as numbers, as Microsoft's FIXED, USDOLLAR and NUMBERVALUE pages define
+ * them and ja-JP Excel writes DOLLAR. Pure: values in, text, a number or the error Excel answers out.
  */
 
 import { roundTo } from "./math-ops";
@@ -37,15 +37,27 @@ function decimalParts(value: number, places: number): [string, string | undefine
   return [whole, places === 0 ? undefined : fraction.padEnd(places, "0").slice(0, places)];
 }
 
-/** DOLLAR: FIXED with commas and a dollar sign, a negative amount in parentheses. The currency
- *  format picks its negative section by the sign before rounding, so -0.001 is ($0.00); negative
- *  decimals round the number before it is formatted, so there the rounded sign counts (-4 to -1 is $0). */
+/** Whether a currency amount is written in its negative form. The currency format picks its
+ *  negative section by the sign before rounding, so -0.001 to 2 places is negative; negative
+ *  decimals round the number before it is formatted, so there the rounded sign counts (-4 to -1 is not). */
+function writtenNegative(number: number, decimals: number): boolean {
+  const places = snappedWhole(decimals);
+  return (places < 0 ? roundTo(number, places) : number) < 0;
+}
+
+/** USDOLLAR: FIXED with commas and a dollar sign, a negative amount in parentheses. */
 export function dollarText(number: number, decimals: number): string | SpreadsheetError {
   const amount = fixedText(Math.abs(number), decimals, false);
   if (typeof amount !== "string") return amount;
-  const places = snappedWhole(decimals);
-  const formatted = places < 0 ? roundTo(number, places) : number;
-  return formatted < 0 ? `($${amount})` : `$${amount}`;
+  return writtenNegative(number, decimals) ? `($${amount})` : `$${amount}`;
+}
+
+/** DOLLAR as ja-JP Excel writes it: FIXED with commas after a yen sign (U+00A5), a negative amount
+ *  with a minus after the sign (`¥-1,235`), the negative form chosen as USDOLLAR chooses it. */
+export function yenText(number: number, decimals: number): string | SpreadsheetError {
+  const amount = fixedText(Math.abs(number), decimals, false);
+  if (typeof amount !== "string") return amount;
+  return writtenNegative(number, decimals) ? `¥-${amount}` : `¥${amount}`;
 }
 
 /** Reads what is left of NUMBERVALUE's text as VALUE reads text; null when it holds no number. */

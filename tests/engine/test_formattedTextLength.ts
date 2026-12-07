@@ -1,4 +1,4 @@
-// FIXED, DOLLAR and TEXT answer #VALUE! when they would write a number as more than 255 characters,
+// FIXED, DOLLAR, USDOLLAR and TEXT answer #VALUE! when they would write a number as more than 255 characters,
 // the sign, separators and decimals counted (#809). The generated check: each answer is the written
 // text when it fits and #VALUE! when it does not. Rerun with FORMATTED_LENGTH_SEED=<seed>.
 
@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_FORMATTED_TEXT_LENGTH, withinFormattedTextLength } from "../../src/engine/formattedTextLength.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import { dollarText, fixedText } from "../../src/engine/numberText.ts";
+import { dollarText, fixedText, yenText } from "../../src/engine/numberText.ts";
 import { formatWithPattern } from "../../src/engine/textFormat.ts";
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -61,12 +61,20 @@ describe("FIXED, DOLLAR and TEXT at 254, 255 and 256 characters", () => {
     assert.equal(formulaValue('=FIXED(VALUE("-1E+254"),0,TRUE)'), VALUE_TEXT);
   });
 
-  it("counts DOLLAR's sign, brackets and separators", () => {
+  it("counts USDOLLAR's sign, brackets and separators", () => {
     // 190 digits are 253 characters with their commas: 254 with the dollar sign, 256 in brackets.
-    assert.equal(formulaValue('=DOLLAR(VALUE("1E+189"),0)'), `$1${",000".repeat(63)}`);
-    assert.equal(formulaValue('=DOLLAR(VALUE("-1E+189"),0)'), VALUE_TEXT);
-    assert.equal(formulaValue('=DOLLAR(VALUE("1E+190"),0)'), `$10${",000".repeat(63)}`);
-    assert.equal(formulaValue('=DOLLAR(VALUE("1E+191"),0)'), VALUE_TEXT);
+    assert.equal(formulaValue('=USDOLLAR(VALUE("1E+189"),0)'), `$1${",000".repeat(63)}`);
+    assert.equal(formulaValue('=USDOLLAR(VALUE("-1E+189"),0)'), VALUE_TEXT);
+    assert.equal(formulaValue('=USDOLLAR(VALUE("1E+190"),0)'), `$10${",000".repeat(63)}`);
+    assert.equal(formulaValue('=USDOLLAR(VALUE("1E+191"),0)'), VALUE_TEXT);
+  });
+
+  it("counts DOLLAR's yen sign, minus and separators", () => {
+    // 190 digits are 253 characters with their commas: 254 after the yen sign, 255 with the minus.
+    assert.equal(formulaValue('=DOLLAR(VALUE("1E+189"))'), `¥1${",000".repeat(63)}`);
+    assert.equal(formulaValue('=DOLLAR(VALUE("-1E+189"))'), `¥-1${",000".repeat(63)}`);
+    assert.equal(formulaValue('=DOLLAR(VALUE("-1E+190"))'), VALUE_TEXT);
+    assert.equal(formulaValue('=DOLLAR(VALUE("1E+191"))'), VALUE_TEXT);
   });
 
   it("counts TEXT's decimals and separators", () => {
@@ -77,7 +85,8 @@ describe("FIXED, DOLLAR and TEXT at 254, 255 and 256 characters", () => {
 
   it("leaves short answers and errors as they were", () => {
     assert.equal(formulaValue("=FIXED(1234.567,1)"), "1,234.6");
-    assert.equal(formulaValue("=DOLLAR(-1234.567,-2)"), "($1,200)");
+    assert.equal(formulaValue("=DOLLAR(-1234.567,-2)"), "¥-1,200");
+    assert.equal(formulaValue("=USDOLLAR(-1234.567,-2)"), "($1,200)");
     assert.equal(formulaValue('=TEXT(1,"0."&REPT("0",127))'), `1.${"0".repeat(127)}`);
     assert.equal(formulaValue("=FIXED(1,128)"), VALUE_TEXT);
   });
@@ -104,12 +113,13 @@ describe("generated values: the written text when it fits, else #VALUE!", () => 
   const seed = Number(process.env.FORMATTED_LENGTH_SEED ?? Date.now());
   const random = seededRandom(seed);
 
-  it(`FIXED, DOLLAR and TEXT (seed ${seed})`, () => {
+  it(`FIXED, DOLLAR, USDOLLAR and TEXT (seed ${seed})`, () => {
     Array.from({ length: GENERATED }).forEach(() => {
       const [value, decimals, noCommas, format] = [generatedValue(random), generatedDecimals(random), random() < 0.5, pick(random, TEXT_FORMATS)];
       const label = `${value} ${decimals} ${noCommas} ${format} seed ${seed}`;
       assert.equal(answerBeside(value, `=FIXED(A1,${decimals},${noCommas})`), expectedAnswer(fixedText(value, decimals, noCommas)), `FIXED ${label}`);
-      assert.equal(answerBeside(value, `=DOLLAR(A1,${decimals})`), expectedAnswer(dollarText(value, decimals)), `DOLLAR ${label}`);
+      assert.equal(answerBeside(value, `=DOLLAR(A1,${decimals})`), expectedAnswer(yenText(value, decimals)), `DOLLAR ${label}`);
+      assert.equal(answerBeside(value, `=USDOLLAR(A1,${decimals})`), expectedAnswer(dollarText(value, decimals)), `USDOLLAR ${label}`);
       assert.equal(answerBeside(value, `=TEXT(A1,"${format}")`), expectedAnswer(formatWithPattern(value, format)), `TEXT ${label}`);
     });
   });
