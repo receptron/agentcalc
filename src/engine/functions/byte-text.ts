@@ -8,7 +8,8 @@ import { functionRegistry, numberArgument, requiredArg, toString, type FunctionD
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { byteLength, bytePositionOf, indexAtByte, leftBytes, midBytes, replaceBytes, rightBytes } from "../byteText";
 import { toFullWidth, toHalfWidth } from "../widthText";
-import { locateSubstring, normalizeCharCount, numberOf, snappedCharCount, startNumberOf, textArg } from "./text";
+import { byteWildcardIndex } from "../byteSearch";
+import { normalizeCharCount, numberOf, snappedCharCount, startNumberOf, textArg } from "./text";
 import { referenced } from "./workbook-info";
 import { isRefusal } from "./referencedError";
 import { topLeftCell } from "./workbook-info-math";
@@ -56,8 +57,8 @@ const locateBytesHandler =
     if (index === null) return VALUE_ERROR;
     // An empty find_text matches at start_num itself, inside a double-byte character too, as FIND's does.
     if (find === "") return start;
-    const position = locateSubstring(find, within, index, { caseInsensitive });
-    return isSpreadsheetErrorValue(position) ? position : bytePositionOf(within, position);
+    const found = caseInsensitive ? byteWildcardIndex(find, within, index) : within.indexOf(find, index);
+    return found === -1 ? VALUE_ERROR : bytePositionOf(within, found + 1);
   };
 
 const widthHandler =

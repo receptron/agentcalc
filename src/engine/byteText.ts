@@ -1,74 +1,37 @@
 /**
- * Text measured in bytes, as Excel's B functions measure it with a double-byte language as the default:
- * a double-byte character is two bytes, any other one byte for each UTF-16 unit it takes (an emoji is
- * two, though LEN counts it as one character). A cut through a double-byte
+ * Text measured in bytes, as Mac Excel's B functions measure it with Japanese as the default language:
+ * a BMP character takes the width Mac ja-JP's LENB gives it (lenbWidths.ts), one or two bytes; a
+ * character past the BMP in the CJK extension planes is two, any other one byte for each UTF-16 unit it
+ * takes (an emoji is two, though LEN counts it as one character). A cut through a double-byte
  * character keeps a space for the half inside the count, as LibreOffice does. Pure.
  */
 
-const SINGLE_BYTE_LIMIT = 0x80;
+import { MAC_JA_LENB_TOGGLES } from "./lenbWidths";
+
 const DOUBLE_BYTE = 2;
 const CUT_FILLER = " ";
+const FIRST_ASTRAL = 0x10000;
+const CJK_EXTENSION_FIRST = 0x20000;
+const CJK_EXTENSION_LAST = 0x3134f;
 
-/** Code point ranges LibreOffice's IsDBCS reads as double-byte: Hangul, the CJK blocks, kana and the
- *  full-width forms (not the half-width katakana and Hangul between them). */
-const CJK_RANGES: readonly (readonly [number, number])[] = [
-  [0x1100, 0x11ff],
-  [0x2e80, 0x2fff],
-  [0x3000, 0x303f],
-  [0x3040, 0x31ff],
-  [0x3200, 0x33ff],
-  [0x3400, 0x4dbf],
-  [0x4e00, 0x9fff],
-  [0xa000, 0xa4cf],
-  [0xac00, 0xd7af],
-  [0xf900, 0xfaff],
-  [0xfe30, 0xfe4f],
-  [0xff00, 0xff60],
-  [0xffe0, 0xffe6],
-  [0x20000, 0x3134f],
-];
-
-/** Shift_JIS lead bytes and the trail bytes after them, as code page 932 writes a double-byte character. */
-const LEAD_RANGES: readonly (readonly [number, number])[] = [
-  [0x81, 0x9f],
-  [0xe0, 0xfc],
-];
-const TRAIL_FIRST = 0x40;
-const TRAIL_LAST = 0xfc;
-const TRAIL_GAP = 0x7f;
-
-const inclusiveRange = ([first, last]: readonly [number, number]): number[] => Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
-
-/** The character a Shift_JIS byte pair decodes to, or null for a pair that is no character. */
-function decodedPair(decoder: TextDecoder, lead: number, trail: number): string | null {
-  try {
-    return decoder.decode(new Uint8Array([lead, trail]));
-  } catch {
-    return null;
+/** How many toggles stand at or below the code point: an odd count means width 2. */
+function togglesUpTo(codePoint: number): number {
+  const bounds = { low: 0, high: MAC_JA_LENB_TOGGLES.length };
+  while (bounds.low < bounds.high) {
+    const middle = Math.floor((bounds.low + bounds.high) / 2);
+    if ((MAC_JA_LENB_TOGGLES[middle] ?? Infinity) <= codePoint) bounds.low = middle + 1;
+    else bounds.high = middle;
   }
+  return bounds.low;
 }
 
-/** Every character Shift_JIS writes in two bytes; empty where the runtime has no Shift_JIS decoder. */
-function shiftJisDoubleBytes(): ReadonlySet<string> {
-  try {
-    const decoder = new TextDecoder("shift_jis", { fatal: true });
-    const trails = inclusiveRange([TRAIL_FIRST, TRAIL_LAST]).filter((trail) => trail !== TRAIL_GAP);
-    const leads = LEAD_RANGES.flatMap(inclusiveRange);
-    return new Set(leads.flatMap((lead) => trails.map((trail) => decodedPair(decoder, lead, trail))).filter((each) => each !== null));
-  } catch {
-    return new Set();
-  }
-}
-
-const cache: { doubleBytes?: ReadonlySet<string> } = {};
-const doubleBytes = (): ReadonlySet<string> => (cache.doubleBytes ??= shiftJisDoubleBytes());
-
-const inCjkBlock = (codePoint: number): boolean => CJK_RANGES.some(([first, last]) => codePoint >= first && codePoint <= last);
+const isOdd = (count: number): boolean => count % 2 === 1;
 
 /** Whether one character (one code point) is double-byte. */
 function isDoubleByte(character: string): boolean {
   const codePoint = character.codePointAt(0) ?? 0;
-  return codePoint >= SINGLE_BYTE_LIMIT && (inCjkBlock(codePoint) || doubleBytes().has(character));
+  if (codePoint >= FIRST_ASTRAL) return codePoint >= CJK_EXTENSION_FIRST && codePoint <= CJK_EXTENSION_LAST;
+  return isOdd(togglesUpTo(codePoint));
 }
 
 /** The bytes one character (one code point) counts: two for a double-byte one, else as LEN counts it. */
