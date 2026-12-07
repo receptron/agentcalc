@@ -26,7 +26,7 @@ const MAX_SERIES_TERMS = 1000;
 const SMALL_LEAVE = 0.1;
 
 /** ln n! − (Stirling's formula for it): ln Γ(n + 1) − (n + ½) ln n + n − ln √(2π). */
-export function stirlingRemainder(n: number): number {
+function stirlingRemainder(n: number): number {
   if (n >= SERIES_FROM) return stirlingCorrection(n);
   return WHOLE_REMAINDERS[n] ?? logGamma(n + 1) - (n + 0.5) * Math.log(n) + n - LN_SQRT_2PI;
 }

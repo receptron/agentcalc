@@ -60,8 +60,8 @@ export function computeNper(rate: number, pmt: number, pv: number, fv: number, t
 // inside these bounds. A series with no real solution never does, so exhausting
 // the loop means "no answer" — Excel reports #NUM! there, and returning the last
 // iterate instead would hand back a divergent value or NaN as if it were a rate.
-export const NEWTON_MAX_ITERATIONS = 100;
-export const NEWTON_TOLERANCE = 1e-7;
+const NEWTON_MAX_ITERATIONS = 100;
+const NEWTON_TOLERANCE = 1e-7;
 
 /** Interest rate per period solving the annuity equation, via Newton-Raphson; #VALUE! for a guess
  *  at or below -1 and #NUM! for a rate there, as Excel answers. */

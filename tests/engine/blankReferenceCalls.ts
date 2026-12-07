@@ -66,9 +66,9 @@ const FORMATS = ["", "0", "1", "5", BLANK, "B4"];
 const KNOWN_YS = ["{1;2;3}", "C1:C3", "E1:E5", "{1,2,3}"];
 const KNOWN_XS = [BLANK, "B1", "B3", "B4", "C1:C3", "D1:D3", "{1;2}", "{1,2,3}", "E1:E5", "0", '""', "C1:D3"];
 
-export const LIST_FUNCTIONS = ["MODE", "MODE.SNGL", "MODE.MULT"];
-export const PAIR_FUNCTIONS = ["COVAR", "COVARIANCE.P", "COVARIANCE.S"];
-export const FIT_FUNCTIONS = ["LINEST", "LOGEST", "TREND", "GROWTH"];
+const LIST_FUNCTIONS = ["MODE", "MODE.SNGL", "MODE.MULT"];
+const PAIR_FUNCTIONS = ["COVAR", "COVARIANCE.P", "COVARIANCE.S"];
+const FIT_FUNCTIONS = ["LINEST", "LOGEST", "TREND", "GROWTH"];
 
 const MAX_LIST_ARGS = 4;
 
