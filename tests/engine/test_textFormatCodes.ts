@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { textLetterRun } from "../../src/engine/formatCodeLetters.ts";
 import { refusesFormatCode } from "../../src/engine/formatCodeRefusal.ts";
-import { inNumerals, numeralDigits } from "../../src/engine/numeralSystems.ts";
+import { numeralSystemOf } from "../../src/engine/numeralSystems.ts";
+import { digitByDigit } from "../../src/engine/doubleByteNumerals.ts";
 import { formatNumber } from "../../src/engine/formatter.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 
@@ -89,20 +90,25 @@ describe("refusesFormatCode", () => {
   });
 });
 
+/** `digits` written in the numeral system `code` names (ASCII for none). */
+const inSystem = (digits: string, code: string): string => {
+  const system = numeralSystemOf(code);
+  return system === null ? digits : digitByDigit(digits, system);
+};
+
 describe("numeral systems", () => {
   it("name the digits of the system in a locale code's top byte", () => {
-    assert.equal(inNumerals("1,234.50", numeralDigits("[$-2000000]0")), "١,٢٣٤.٥٠");
-    assert.equal(inNumerals("90", numeralDigits("[$-D000000]0")), "๙๐");
-    assert.equal(inNumerals("10", numeralDigits("[$-9000000]0")), "௧0");
-    assert.equal(inNumerals("1234567890", numeralDigits("[$-1B000000]0")), "一二三四五六七八九〇");
-    assert.equal(inNumerals("6", numeralDigits("[$-24000000]0")), "六");
+    assert.equal(inSystem("1,234.50", "[$-2000000]0"), "١,٢٣٤.٥٠");
+    assert.equal(inSystem("90", "[$-D000000]0"), "๙๐");
+    assert.equal(inSystem("10", "[$-9000000]0"), "௧0");
+    assert.equal(inSystem("1234567890", "[$-1B000000]0"), "一二三四五六七八九〇");
+    assert.equal(inSystem("6", "[$-24000000]0"), "六");
   });
 
   it("leave ASCII digits without one, for a locale alone, an unknown system and no code", () => {
     ["[$-409]0", "[$€-407]0", "[$-x-sysdate]", "[$-1000000]0", "[$-14000000]0", "[$-28000000]0", "0.00", "", "[$-zz]"].forEach((code) =>
-      assert.equal(numeralDigits(code), null, code),
+      assert.equal(numeralSystemOf(code), null, code),
     );
-    assert.equal(inNumerals("123", null), "123");
   });
 });
 

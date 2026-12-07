@@ -9,10 +9,12 @@ import { LAST_SERIAL } from "./date-calendar";
 import { chooseSection, plainCode, splitFormatSections, splitTextSection } from "./formatSections";
 import { textLetterRun } from "./formatCodeLetters";
 import { eraName, eraYear, japaneseWeekday } from "./japaneseEra";
-import { digitByDigit, doubleByteSystemOf, fieldNumerals, type DoubleByteSystem } from "./doubleByteNumerals";
-import { localeNamesOf, type LocaleNames } from "./localeNames";
+import { digitByDigit, fieldNumerals } from "./doubleByteNumerals";
+import { localeNamesOf, writesBuddhistYear, type LocaleNames } from "./localeNames";
+import { sectionNumerals } from "./sectionNumerals";
+import type { Numerals } from "./numeralStyles";
 
-type PartKind = "year" | "buddhistYear" | "era" | "eraYear" | "japaneseWeekday" | "month" | "day" | "hour" | "minute" | "second";
+type PartKind = "year" | "buddhistYear" | "taggedBuddhistYear" | "era" | "eraYear" | "japaneseWeekday" | "month" | "day" | "hour" | "minute" | "second";
 
 type ElapsedUnit = "hour" | "minute" | "second";
 
@@ -204,12 +206,15 @@ export const parseDatePattern = (pattern: string): DateToken[] | null => {
   return tokens.some((token) => token.kind !== "literal") ? tokens : null;
 };
 
+/** `b` under a locale tag that is not Thai: the Gregorian year, still read as a `b` (localeNames.ts). */
+const asTaggedBuddhistYear = (token: DateToken): DateToken => (token.kind === "buddhistYear" ? { kind: "taggedBuddhistYear", width: token.width } : token);
+
 export interface DateSection {
   tokens: DateToken[];
   /** The serial the section shows: a negative section shows the number without its sign. */
   serial: number;
-  /** The section's `[DBNum]`, or null. */
-  numerals: DoubleByteSystem | null;
+  /** The numerals the section writes its fields in (sectionNumerals.ts), or null. */
+  numerals: Numerals | null;
   /** The names the first section's locale tag chooses, or null for English. */
   names: LocaleNames | null;
 }
@@ -221,7 +226,13 @@ export const parseDateFormat = (format: string, serial: number): DateSection | n
   const section = chooseSection(serial, splitTextSection(sections).numberSections);
   const tokens = section ? parseDatePattern(plainCode(section.code)) : null;
   if (!section || !tokens) return null;
-  return { tokens, serial: section.value, numerals: doubleByteSystemOf(section.code), names: localeNamesOf(sections[0] ?? "") };
+  const firstSection = sections[0] ?? "";
+  return {
+    tokens: writesBuddhistYear(firstSection) ? tokens : tokens.map(asTaggedBuddhistYear),
+    serial: section.value,
+    numerals: sectionNumerals(firstSection, section.code)?.numerals ?? null,
+    names: localeNamesOf(firstSection),
+  };
 };
 
 const padded = (value: number, width: number): string => value.toString().padStart(Math.min(width, 2), "0");
@@ -258,6 +269,7 @@ type PartRenderer = (date: SerialMoment, width: number, twelveHour: boolean, nam
 const PART_RENDERERS: Record<PartKind, PartRenderer> = {
   year: (date, width) => renderYear(date.year, width),
   buddhistYear: (date, width) => renderYear(date.year + BUDDHIST_ERA_OFFSET, width),
+  taggedBuddhistYear: (date, width) => renderYear(date.year, width),
   era: eraName,
   eraYear,
   japaneseWeekday: (date, width) => japaneseWeekday(date.weekday, width),
@@ -301,29 +313,44 @@ const shownTime = (serial: number, digits: number): ShownTime => {
 const renderElapsed = (seconds: number, unit: ElapsedUnit, width: number): string => String(Math.floor(seconds / SECONDS_PER_UNIT[unit])).padStart(width, "0");
 
 const NAME_WIDTH = 3;
-const ASCII_SYSTEM = 4;
+const BUDDHIST_KINDS: ReadonlySet<string> = new Set(["buddhistYear", "taggedBuddhistYear"]);
+const YEAR_KINDS: ReadonlySet<string> = new Set(["year", ...BUDDHIST_KINDS]);
 
 /** A full year (`yyyy`, `bbbb`) and a fraction of a second write their digits; `b`/`bb` write
  *  theirs twice, as Excel ja-JP records. */
-function digitsOnlyField(token: DateToken, written: string, system: DoubleByteSystem): string | null {
-  if (token.kind === "fraction" || ((token.kind === "year" || token.kind === "buddhistYear") && token.width >= NAME_WIDTH))
-    return digitByDigit(written, system);
-  return token.kind === "buddhistYear" ? digitByDigit(`${written}${written}`, system) : null;
+function digitsOnlyField(token: DateToken, written: string, numerals: Numerals): string | null {
+  if (token.kind === "fraction" || (YEAR_KINDS.has(token.kind) && "width" in token && token.width >= NAME_WIDTH)) return digitByDigit(written, numerals);
+  return BUDDHIST_KINDS.has(token.kind) ? digitByDigit(`${written}${written}`, numerals) : null;
 }
 
-const CLOCK_FIELDS: ReadonlySet<string> = new Set(["year", "month", "day", "hour", "minute", "second", "eraYear"]);
+const CLOCK_FIELDS: ReadonlySet<string> = new Set(["year", "taggedBuddhistYear", "month", "day", "hour", "minute", "second", "eraYear"]);
 
-/** A numeric field under `[DBNum]`: place units, or digits where Excel writes them; names and text as written. */
-function inDoubleByte(token: DateToken, written: string, system: DoubleByteSystem): string {
-  // ja-JP's `[DBNum4]` writes every field as it stands.
-  if (system === ASCII_SYSTEM) return written;
-  const digitsOnly = digitsOnlyField(token, written, system);
+/** Whether a token writes a number: a clock field (a month or day by its number), a year, an elapsed unit, a fraction. */
+const isNumberField = (token: DateToken): boolean => {
+  if (token.kind === "elapsed" || token.kind === "fraction" || token.kind === "buddhistYear") return true;
+  return CLOCK_FIELDS.has(token.kind) && !((token.kind === "month" || token.kind === "day") && token.width >= NAME_WIDTH);
+};
+
+/** The numerals with the 1 before 十 left out or kept as a clock field writes it. */
+const clockNumerals = (numerals: Numerals): Numerals =>
+  numerals.placeUnits === null
+    ? numerals
+    : { ...numerals, placeUnits: { ...numerals.placeUnits, writesOneBeforeSmallUnit: numerals.placeUnits.writesOneInClockField } };
+
+/** A numeric field in numerals with place units: place units, or digits where Excel writes them. */
+function withPlaceUnitField(token: DateToken, written: string, numerals: Numerals): string {
+  const digitsOnly = digitsOnlyField(token, written, numerals);
   if (digitsOnly !== null) return digitsOnly;
-  if (token.kind === "elapsed") return fieldNumerals(written, system);
-  const isNumber = CLOCK_FIELDS.has(token.kind) && !((token.kind === "month" || token.kind === "day") && token.width >= NAME_WIDTH);
-  if (!isNumber) return written;
+  if (token.kind === "elapsed") return fieldNumerals(written, numerals);
   // `[DBNum3]` writes a date or clock field in full-width digits, without place units.
-  return system === 3 ? digitByDigit(written, system) : fieldNumerals(written, system);
+  return numerals.writesClockFieldDigits ? digitByDigit(written, numerals) : fieldNumerals(written, clockNumerals(numerals));
+}
+
+/** A field in the section's numerals: names and text as written; numbers digit by digit in numerals
+ *  without place units (`[DBNum4]` in ja-JP, Thai digits), else as `withPlaceUnitField` writes them. */
+function inNumerals(token: DateToken, written: string, numerals: Numerals): string {
+  if (!isNumberField(token)) return written;
+  return numerals.placeUnits === null ? digitByDigit(written, numerals) : withPlaceUnitField(token, written, numerals);
 }
 
 type MeridiemToken = Extract<DateToken, { kind: "meridiem" }>;
@@ -360,9 +387,9 @@ export const isRenderableSerial = (serial: number, tokens: readonly DateToken[] 
 
 /** Render a date serial with the tokens `parseDatePattern` read, its numbers in a `[DBNum]`'s numerals
  *  and its names in a locale tag's language when given. */
-export const renderDatePattern = (serial: number, tokens: DateToken[], numerals: DoubleByteSystem | null = null, names: LocaleNames | null = null): string => {
+export const renderDatePattern = (serial: number, tokens: DateToken[], numerals: Numerals | null = null, names: LocaleNames | null = null): string => {
   const shown = shownTime(serial, fractionDigits(tokens));
   const twelveHour = tokens.some((token) => token.kind === "meridiem");
   const written = tokens.map((token) => renderToken(token, shown, twelveHour, names));
-  return (numerals === null ? written : written.map((text, index) => inDoubleByte(tokens[index] ?? { kind: "literal", text }, text, numerals))).join("");
+  return (numerals === null ? written : written.map((text, index) => inNumerals(tokens[index] ?? { kind: "literal", text }, text, numerals))).join("");
 };
