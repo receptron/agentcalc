@@ -21,6 +21,7 @@ import type { ValueOnlyRange } from "./valueOnlyRange";
 import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
 import { calledCriteriaCells } from "./lookupBlankCells";
+import { calledRangeCells } from "./calledRangeCells";
 
 /** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`, or
  *  left out with `skipBlanks`). `emptyText` collects the read positions of the cells holding a
@@ -139,10 +140,7 @@ function readStoredCells(resolved: ResolvedSheetRef): (string | number)[] | null
 export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, evaluateKeepingBlanks, readsAreTraced, undoneProbes }: RangeReadingSources) {
   // The cells of a table a call answers where a range is read (`SUM(SORT(A1:A9))`), kept as a
   // range's would be: the numeric read keeps only numbers.
-  const calledRangeValues = (call: string, rangeOptions: RangeReadOptions): CellValue[] => {
-    const cells = cellsOf(evaluateValue(call));
-    return rangeOptions.numericOnly ? cells.filter((value) => value !== "" && isRangeNumber(value)) : cells;
-  };
+  const calledRangeValues = (call: string, rangeOptions: RangeReadOptions): CellValue[] => calledRangeCells(cellsOf(evaluateKeepingBlanks(call)), rangeOptions);
 
   const collectRangeValues = (range: string, rangeOptions: RangeReadOptions): CellValue[] => {
     if (answersTable(range)) return calledRangeValues(range, rangeOptions);
