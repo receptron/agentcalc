@@ -5,7 +5,7 @@
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
-import { letEvaluatesAlike } from "../blankChoice";
+import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../condition";
@@ -17,7 +17,9 @@ import { isUnion } from "../referenceAreas";
 import { spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace, type ReferenceOf } from "../unionCalls";
-import { indexCallReference, resolvedCall } from "../referenceCalls";
+import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { blankedLiterals } from "../percentOperator";
+import { parseFunctionArgs } from "../expressionText";
 import { referenceThrough } from "../referenceThroughChoice";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
@@ -95,12 +97,43 @@ function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue, ref
   return isCellArray(value) ? null : { kind: "value", value };
 }
 
+const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
+
+/** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
+ *  written; null for any other text and for a call that may answer anew when evaluated again. */
+function pickedArgument(arg: string, context: FunctionContext): string | null {
+  const call = stripOuterParens(arg.trim());
+  const name = (CALLED_NAME.exec(call)?.[1] ?? "").toUpperCase();
+  const pick = functionRegistry.get(name)?.chosenArgument;
+  const open = call.indexOf("(");
+  if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
+  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called))) return null;
+  return pick(parseFunctionArgs(call.slice(open + 1, -1)), {
+    ...context,
+    functionName: name,
+    isBlankReference: context.isBlankReference ?? namesBlankCell(context),
+  });
+}
+
+/** Whether an argument is a reference to one blank cell, for a context that does not say (one built
+ *  from an evaluator's, which a lookup's blank lookup value needs). */
+const namesBlankCell =
+  (context: FunctionContext) =>
+  (arg: string): boolean => {
+    const cell = soleCell(arg);
+    return cell !== null && context.isCellEmpty?.(cell) === true;
+  };
+
 /** What `arg` is read as, when it is a LET call or a choosing call one value decides (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
 export function chosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const evaluate = context.evaluateValue ?? context.evaluateFormula;
   const letReading = letReadingOf(arg, evaluate, (bound) => referenceNamedBy(bound, context));
   if (letReading !== null) return letReading;
-  return chosenReading(arg, { placed: (args) => placedArguments(args, evaluate), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
+  const picked = pickedArgument(arg, context);
+  if (picked !== null) return { kind: "argument", text: picked };
+  // A deciding call answering a one-cell array (`SEQUENCE(1)`) is an array, as a written `{1}` is.
+  const evaluateDeciding = context.evaluateTable ?? evaluate;
+  return chosenReading(arg, { placed: (args) => placedArguments(args, evaluateDeciding), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
 }
 
 const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\((.*)\)\s*$/is;

@@ -16,6 +16,7 @@ import { refusesTableAnswer } from "./hugeTableAnswer";
 import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
+import { BLANK_ELEMENT } from "./blankElement";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -47,6 +48,10 @@ function callValue(text: string, context: EvaluatorContext): { value: FormulaVal
   return { value: normalizedValue(context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text)), isArray: false };
 }
 
+/** Whether one element's formula answers a reference to a blank cell (`XLOOKUP((2),D1:D3,E1:E3)` with E2
+ *  blank): Excel keeps that element blank (blankElement.ts) rather than reading the cell as 0. */
+export type BlankAnswer = (elementFormula: string) => boolean;
+
 /** How an element that is an error stands in its place: as the element's answer, which an operator
  *  passes on (`{1,#N/A}*2`), or written out, for a function that may catch it (`IFERROR`). */
 export type ErrorElements = "answer" | "written";
@@ -77,11 +82,18 @@ function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, e
  *  there, evaluated as any formula is. An element that is an error is written in its place, so the
  *  formula answers it as it answers any error there: an error to its left still comes first
  *  (`1/0+LET(x,1,NA())` is #DIV/0!). A failure is that element's error; the others still answer. */
-function evaluateElement(formula: string, operands: ArrayOperand[], pieces: (string | SpreadsheetError)[], context: EvaluatorContext): CellValue {
+function evaluateElement(
+  formula: string,
+  operands: ArrayOperand[],
+  pieces: (string | SpreadsheetError)[],
+  context: EvaluatorContext,
+  answersBlank?: BlankAnswer,
+): CellValue {
   const elementFormula = operands.reduceRight((text, { start, end }, index) => {
     const piece = pieces[index] ?? "";
     return text.slice(0, start) + (typeof piece === "string" ? piece : piece.code) + text.slice(end);
   }, formula);
+  if (answersBlank?.(elementFormula) === true) return BLANK_ELEMENT;
   try {
     return elementValue(elementFormula, context);
   } catch (failure) {
@@ -185,12 +197,18 @@ export function evaluateOverArrays(formula: string, operands: ArrayOperand[], co
  *  there is no range and every other array is a single value (a call such as `INDEX` that may answer
  *  a table but answered one cell), or one fails to evaluate: the call then reads its arguments as it
  *  always has, catching what it catches. */
-export function evaluateCallOverArrays(call: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): FormulaValue | null {
+export function evaluateCallOverArrays(
+  call: string,
+  operands: ArrayOperand[],
+  context: EvaluatorContext,
+  errors: ErrorElements,
+  answersBlank?: BlankAnswer,
+): FormulaValue | null {
   const tables = tablesOrNull(operands, context, errors);
   if (tables === null) return null;
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
-  return hasRange || !isSingle || keepsOneCell(tables, context) ? evaluateOverTables(call, operands, tables, context) : null;
+  return hasRange || !isSingle || keepsOneCell(tables, context) ? evaluateOverTables(call, operands, tables, context, answersBlank) : null;
 }
 
 /** Whether a one-cell answer over `tables` stays a table: its shape is asked for and an operand is an array. */
@@ -206,7 +224,13 @@ function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, error
   }
 }
 
-function evaluateOverTables(formula: string, operands: ArrayOperand[], tables: OperandTable[], context: EvaluatorContext): FormulaValue {
+function evaluateOverTables(
+  formula: string,
+  operands: ArrayOperand[],
+  tables: OperandTable[],
+  context: EvaluatorContext,
+  answersBlank?: BlankAnswer,
+): FormulaValue {
   const shape = combinedShape(tables.map((table) => table.shape));
   const evaluateAt = (row: number, col: number): CellValue =>
     evaluateElement(
@@ -214,6 +238,7 @@ function evaluateOverTables(formula: string, operands: ArrayOperand[], tables: O
       operands,
       tables.map((table) => pieceAt(table, row, col)),
       context,
+      answersBlank,
     );
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
   if (refusesTableAnswer(shape, ranges, () => evaluateAt(0, 0), context)) return SPILL_ERROR;

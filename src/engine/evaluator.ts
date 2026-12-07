@@ -61,7 +61,7 @@ import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
 import { alikeReferenceOf } from "./functions/chosenArgument";
-import { blankChosen, letEvaluatesAlike } from "./blankChoice";
+import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
 import { withRangeChainsBounded, type ChainSheets } from "./rangeChainBounds";
@@ -79,7 +79,7 @@ import {
   renderOperand,
   substituteCellRefs,
 } from "./expressionText";
-import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { evaluateCallOverArrays, evaluateOverArrays, type BlankAnswer } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
 import { withoutNegativeZero } from "./negativeZero";
 import { withoutUnaryPlus } from "./unaryPlus";
@@ -282,11 +282,27 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
 
+const LOOKUP_CALL = /^(?:INDEX|XLOOKUP)\s*\(/i;
+// The functions answering a reference they pick or choose (blankChoice.ts).
+const REFERENCE_ANSWERING: ReadonlySet<string> = new Set(["INDEX", "XLOOKUP", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
+
+/** For a function answering a reference, taken element by element, whether an element answers a reference
+ *  to a blank cell, which stays a blank element (`COUNT(XLOOKUP(SEQUENCE(3),D1:D3,E1:E3))` skips it); none
+ *  for any other function. */
+function blankAnswerFor(name: string, context: EvaluatorContext): BlankAnswer | undefined {
+  const isCellEmpty = context.isCellEmpty;
+  if (!REFERENCE_ANSWERING.has(name) || !isCellEmpty) return undefined;
+  return (element) => {
+    const reference = chosenReferenceBy(element, context);
+    return reference !== null && soleCell(reference) !== null && isCellEmpty(reference);
+  };
+}
+
 /** The cell or range a choosing call or LET answers (`COUNTA(IF(TRUE,A1:A3))` reads A1:A3),
  *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
 function chosenReferenceBy(text: string, context: EvaluatorContext): string | null {
   const call = callParts(text);
-  if (call === null || !call.args.some(mayNameReference)) return null;
+  if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
   const reference = boundReferenceOf(context)(text);
   return reference !== null && isSoleReference(reference) ? reference : null;
 }
@@ -515,7 +531,10 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
       if (referenced !== formula) return evaluateKeepingBlanks(referenced, context);
       const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
       if (matchOverArray !== null) return evaluateKeepingBlanks(matchOverArray, context);
-      const liftedValue = lifted.length > 0 ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName)) : null;
+      const liftedValue =
+        lifted.length > 0
+          ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context))
+          : null;
       if (liftedValue !== null) return liftedValue;
 
       const writtenArgs = parseFunctionArgs(argsStr);

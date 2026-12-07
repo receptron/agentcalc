@@ -39,6 +39,8 @@ import { isLeftOut, numberArg } from "./table-args";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
+import { lookedUpBounds, lookupDirection } from "../lookedUpReference";
+import { referenceText } from "../referenceArithmetic";
 import { snappedToWhole, snappedWhole } from "../digitCount";
 import { indexPositions, type IndexPositions } from "../indexPositions";
 import { readThroughReference } from "./referencedError";
@@ -390,20 +392,47 @@ function writtenModes(args: string[], context: FunctionContext, matchAt: number,
   return xmatchModes(matchMode, searchMode);
 }
 
-const xlookupHandler: FunctionHandler = (args, context) => {
+/** XLOOKUP's 0-based position in its lookup array, -1 for none, or the error it answers first. */
+function xlookupSearch(args: string[], context: FunctionContext): number | SpreadsheetError {
   const lookupValue = blankKeepingLookupValue(context, requiredArg(context, args, 0));
   if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
   const lookupArrayRange = requiredArg(context, args, 1);
-  const returnArrayRange = requiredArg(context, args, 2);
-  const shapeError = xlookupShapeError(arrayShape(lookupArrayRange, context), arrayShape(returnArrayRange, context));
+  const shapeError = xlookupShapeError(arrayShape(lookupArrayRange, context), arrayShape(requiredArg(context, args, 2), context));
   if (shapeError) return shapeError;
   const modes = writtenModes(args, context, 4, 5);
-  if (isSpreadsheetErrorValue(modes)) return modes;
-  const matchIdx = xPosition(context, lookupArrayRange, lookupValue, modes);
+  return isSpreadsheetErrorValue(modes) ? modes : xPosition(context, lookupArrayRange, lookupValue, modes);
+}
+
+const xlookupHandler: FunctionHandler = (args, context) => {
+  const matchIdx = xlookupSearch(args, context);
   if (isSpreadsheetErrorValue(matchIdx)) return matchIdx;
   if (matchIdx === -1) return notFoundAnswer(args, context);
-  return returnedAt(context, lookupArrayRange, returnArrayRange, matchIdx);
+  return returnedAt(context, requiredArg(context, args, 1), requiredArg(context, args, 2), matchIdx);
 };
+
+/** The argument XLOOKUP answers with as written (chosenReading.ts): the reference of the cell or line it
+ *  finds in a return range written as a reference, or its if_not_found when nothing matches. Null for an
+ *  array of lookup values (it answers element by element), a lookup or return array that is no written
+ *  reference, and any error the lookup answers: the call is then evaluated as it always is. */
+const xlookupChosenArgument = (args: string[], context: FunctionContext): string | null => {
+  const [lookupArg = "", lookupArray = "", returnArray = ""] = args;
+  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
+  const [lookupBounds, returnBounds] = [writtenBounds(lookupArray), writtenBounds(returnArray)];
+  if (lookupBounds === null || returnBounds === null) return null;
+  const matchIdx = xlookupSearch(args, context);
+  if (isSpreadsheetErrorValue(matchIdx)) return null;
+  if (matchIdx === -1) return args[3] === undefined || args[3].trim() === "" ? null : args[3].trim();
+  const found = lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
+  return found === null ? null : referenceText(found);
+};
+
+const XLOOKUP_ARGUMENTS = { min: 3, max: 6 };
+
+/** The bounds of an argument written as one reference (not a union), or null. */
+function writtenBounds(arg: string): RangeBounds | null {
+  const reference = arg.trim();
+  return isSoleReference(reference) && !isUnion(reference) ? referenceBounds(reference) : null;
+}
 
 /** XLOOKUP's answer at the matched position: the matching row or column of a return range of several
  *  of both, else the return array's cell there (#N/A past its end). */
@@ -578,6 +607,7 @@ functionRegistry.register({
 functionRegistry.register({
   name: "XLOOKUP",
   handler: xlookupHandler,
+  chosenArgument: xlookupChosenArgument,
   minArgs: 3,
   maxArgs: 6,
   spills: true,
