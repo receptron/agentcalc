@@ -25,6 +25,7 @@ import { concatenatedRuns, firstRunError } from "./textRuns";
 import { withinTextCap } from "../textLengthCap";
 import { withinFormattedTextLength } from "../formattedTextLength";
 import { snappedWhole } from "../digitCount";
+import { snappedPosition } from "../textPosition";
 import { asciiDigits } from "../scriptDigits";
 import {
   characterIndexOfUnit,
@@ -77,7 +78,7 @@ const replaceNthOccurrence = (text: string, oldText: string, newText: string, nt
 export const substituteText = (text: string, oldText: string, newText: string, instance?: number): string | SpreadsheetError => {
   if (oldText === "") return text;
   if (instance === undefined) return text.split(oldText).join(newText);
-  const nth = Math.trunc(instance);
+  const nth = snappedPosition(instance);
   if (!Number.isFinite(nth) || nth <= 0) return VALUE_ERROR;
   return replaceNthOccurrence(text, oldText, newText, nth);
 };
@@ -188,8 +189,9 @@ const replaceHandler: FunctionHandler = (args, context) => {
   const numChars = numberArgument(requiredArg(context, args, 2), context);
   const newText = textArg(context, args, 3);
   // Excel refuses a start before the first character and a negative count.
-  if (Math.trunc(startNum) < 1 || numChars < 0) return VALUE_ERROR;
-  return withinTextCap("REPLACE", replaceCharacters(oldText, Math.trunc(startNum) - 1, Math.trunc(numChars), newText));
+  const start = snappedPosition(startNum);
+  if (start < 1 || numChars < 0) return VALUE_ERROR;
+  return withinTextCap("REPLACE", replaceCharacters(oldText, start - 1, Math.trunc(numChars), newText));
 };
 
 /** Where `find` first stands in `within` at or after the 0-based `start`, 1-based. FIND compares
@@ -232,7 +234,7 @@ const makeLocateHandler =
   (args, context) => {
     const findText = textArg(context, args, 0);
     const withinText = textArg(context, args, 1);
-    const startPos = args.length === 3 ? Math.trunc(numberOf(context, args, 2)) - 1 : 0;
+    const startPos = args.length === 3 ? snappedPosition(numberOf(context, args, 2)) - 1 : 0;
     return locateCharacters(findText, withinText, startPos, { caseInsensitive });
   };
 

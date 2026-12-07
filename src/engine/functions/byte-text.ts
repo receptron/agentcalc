@@ -11,6 +11,7 @@ import { toFullWidth, toHalfWidth } from "../widthText";
 import { byteWildcardIndex } from "../byteSearch";
 import { searchesNothing } from "../wildcardTokens";
 import { normalizeCharCount, numberOf, snappedCharCount, startNumberOf, textArg } from "./text";
+import { snappedPosition } from "../textPosition";
 import { referenced } from "./workbook-info";
 import { topLeftCell } from "./workbook-info-math";
 import { joinedReadings } from "../phoneticReading";
@@ -42,7 +43,7 @@ const midbHandler: FunctionHandler = (args, context) => {
 
 const replacebHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  const start = Math.trunc(numberArgument(requiredArg(context, args, 1), context));
+  const start = snappedPosition(numberArgument(requiredArg(context, args, 1), context));
   const count = numberArgument(requiredArg(context, args, 2), context);
   const replacement = textArg(context, args, 3);
   return start < FIRST_BYTE || count < 0 ? VALUE_ERROR : replaceBytes(text, start, Math.trunc(count), replacement);
@@ -54,7 +55,7 @@ const locateBytesHandler =
   (args, context) => {
     const find = textArg(context, args, 0);
     const within = textArg(context, args, 1);
-    const start = args.length === 3 ? Math.trunc(numberOf(context, args, 2)) : FIRST_BYTE;
+    const start = args.length === 3 ? snappedPosition(numberOf(context, args, 2)) : FIRST_BYTE;
     const index = Number.isFinite(start) && start >= FIRST_BYTE ? indexAtByte(within, start) : null;
     if (index === null) return VALUE_ERROR;
     // An empty find_text, or a SEARCHB pattern reading as nothing, matches at start_num itself, as FIND's does.
