@@ -4,6 +4,8 @@
  */
 
 import { compactNumberText } from "../generalNumberText";
+import { flushedSubnormal } from "../subnormalFlush";
+import { isCircularPart, shortcutSquaredModulusOf, squaredModulusOf } from "./complexModulus";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface Complex {
@@ -77,51 +79,53 @@ const coshTimes = (x: number, factor: number): number => (Math.abs(x) < LARGE_EX
 const sinhTimes = (x: number, factor: number): number =>
   Math.abs(x) < LARGE_EXPONENT ? Math.sinh(x) * factor : Math.sign(x) * expTimes(Math.abs(x), factor / 2);
 
+/** `rule`, null (#NUM!) where the part it takes sin and cos of is past their limit. */
+const circular =
+  (partOf: (z: Complex) => number, rule: (z: Complex) => Complex) =>
+  (z: Complex): Complex | null =>
+    isCircularPart(partOf(z)) ? rule(z) : null;
+
+const realPart = (z: Complex): number => z.re;
+const imaginaryPart = (z: Complex): number => z.im;
+
 /** e^z. */
-export const exp = (z: Complex): Complex => ({ re: expTimes(z.re, Math.cos(z.im)), im: expTimes(z.re, Math.sin(z.im)) });
+export const exp = circular(imaginaryPart, (z) => ({ re: expTimes(z.re, Math.cos(z.im)), im: expTimes(z.re, Math.sin(z.im)) }));
 
-/** ln |z| for z ≠ 0, without forming |z|, which passes the largest number before its logarithm does. */
-function logModulus(z: Complex): number {
-  const [large, small] = [Math.max(Math.abs(z.re), Math.abs(z.im)), Math.min(Math.abs(z.re), Math.abs(z.im))];
-  const size = Math.hypot(z.re, z.im);
-  return Number.isFinite(size) ? Math.log(size) : Math.log(large) + Math.log1p((small / large) ** 2) / 2;
+/** ln z (principal value), null where Excel's squared modulus overflows or vanishes (z = 0 among them). */
+export function log(z: Complex): Complex | null {
+  if (shortcutSquaredModulusOf(z) !== "finite") return null;
+  return { re: Math.log(modulus(z)), im: argument(z) };
 }
 
-/** ln z (principal value) for z ≠ 0, null for 0. */
-export const log = (z: Complex): Complex | null => (isZero(z) ? null : { re: logModulus(z), im: argument(z) });
+/** `size` · (cos `angle` + i sin `angle`), each part flushed to 0 when subnormal, as Excel's multiply. */
+const polar = (size: number, angle: number): Complex => ({ re: flushedSubnormal(size * Math.cos(angle)), im: flushedSubnormal(size * Math.sin(angle)) });
 
-/** |z|^n. Where |z| itself is past the largest number it is m^n · (1 + r²)^(n/2), with m the larger
- *  part and r the smaller over it: no logarithm, whose exponential would multiply its rounding. */
-function modulusToThe(z: Complex, n: number): number {
-  const size = modulus(z);
-  if (Number.isFinite(size)) return size ** n;
-  const [large, small] = [Math.max(Math.abs(z.re), Math.abs(z.im)), Math.min(Math.abs(z.re), Math.abs(z.im))];
-  return large ** n * (1 + (small / large) ** 2) ** (n / 2);
-}
-
-/** z^n through the polar form, as Excel takes it: |z|^n (cos nθ + i sin nθ). 0^n is 0 for n > 0
- *  and null (#NUM!) otherwise. */
+/** z^n through the polar form, as Excel takes it: |z|^n (cos nθ + i sin nθ). A zero modulus to a
+ *  positive power is 0, to any other null (#NUM!), as is an overflowing one. */
 export function power(z: Complex, n: number): Complex | null {
-  if (isZero(z)) return n > 0 ? { re: 0, im: 0 } : null;
-  const size = modulusToThe(z, n);
-  const angle = n * argument(z);
-  return { re: size * Math.cos(angle), im: size * Math.sin(angle) };
+  const squared = shortcutSquaredModulusOf(z);
+  if (squared === "overflow") return null;
+  if (squared === "vanished") return n > 0 ? { re: 0, im: 0 } : null;
+  return polar(modulus(z) ** n, n * argument(z));
 }
 
-// ½, the power a square root takes.
-const HALF = 0.5;
-
-/** √z through the polar form: √|z| (cos θ/2 + i sin θ/2). */
-export function squareRoot(z: Complex): Complex {
-  const size = Number.isFinite(modulus(z)) ? Math.sqrt(modulus(z)) : modulusToThe(z, HALF);
-  const angle = argument(z) / 2;
-  return { re: size * Math.cos(angle), im: size * Math.sin(angle) };
+/** √z through the polar form: √|z| (cos θ/2 + i sin θ/2); 0 for a zero modulus, null for an
+ *  overflowing one, which IMSQRT forms even for a pure real or pure imaginary number. */
+export function squareRoot(z: Complex): Complex | null {
+  const squared = squaredModulusOf(z);
+  if (squared === "overflow") return null;
+  return squared === "vanished" ? { re: 0, im: 0 } : polar(Math.sqrt(modulus(z)), argument(z) / 2);
 }
 
-export const sin = (z: Complex): Complex => ({ re: coshTimes(z.im, Math.sin(z.re)), im: sinhTimes(z.im, Math.cos(z.re)) });
-export const cos = (z: Complex): Complex => ({ re: coshTimes(z.im, Math.cos(z.re)), im: -sinhTimes(z.im, Math.sin(z.re)) });
-export const sinh = (z: Complex): Complex => ({ re: sinhTimes(z.re, Math.cos(z.im)), im: coshTimes(z.re, Math.sin(z.im)) });
-export const cosh = (z: Complex): Complex => ({ re: coshTimes(z.re, Math.cos(z.im)), im: sinhTimes(z.re, Math.sin(z.im)) });
+const sineOf = (z: Complex): Complex => ({ re: coshTimes(z.im, Math.sin(z.re)), im: sinhTimes(z.im, Math.cos(z.re)) });
+const cosineOf = (z: Complex): Complex => ({ re: coshTimes(z.im, Math.cos(z.re)), im: -sinhTimes(z.im, Math.sin(z.re)) });
+const hyperbolicSineOf = (z: Complex): Complex => ({ re: sinhTimes(z.re, Math.cos(z.im)), im: coshTimes(z.re, Math.sin(z.im)) });
+const hyperbolicCosineOf = (z: Complex): Complex => ({ re: coshTimes(z.re, Math.cos(z.im)), im: sinhTimes(z.re, Math.sin(z.im)) });
+
+export const sin = circular(realPart, sineOf);
+export const cos = circular(realPart, cosineOf);
+export const sinh = circular(imaginaryPart, hyperbolicSineOf);
+export const cosh = circular(imaginaryPart, hyperbolicCosineOf);
 
 const ONE: Complex = { re: 1, im: 0 };
 
@@ -136,18 +140,22 @@ function farSech(z: Complex): Complex {
   return { re: size * Math.cos(z.im), im: -Math.sign(z.re) * size * Math.sin(z.im) };
 }
 
-/** sech z = 1 / cosh z, null at a pole. */
-export function sech(z: Complex): Complex | null {
-  const denominator = cosh(z);
-  return finite(denominator) ? divide(ONE, denominator) : farSech(z);
+/** 1 / `denominator`: past the largest number `far`; null at a pole or past the circular limit. */
+function reciprocal(z: Complex, denominator: Complex, far: () => Complex): Complex | null {
+  if (!finite(denominator)) return far();
+  return isCircularPart(z.im) ? divide(ONE, denominator) : null;
 }
+
+/** sech z = 1 / cosh z, null at a pole. */
+export const sech = (z: Complex): Complex | null => reciprocal(z, hyperbolicCosineOf(z), () => farSech(z));
 
 /** csch z = 1 / sinh z, null at a pole; past sinh's range sinh z = sign(x)·cosh z. */
 export function csch(z: Complex): Complex | null {
-  const denominator = sinh(z);
-  if (finite(denominator)) return divide(ONE, denominator);
-  const far = farSech(z);
-  return { re: Math.sign(z.re) * far.re, im: Math.sign(z.re) * far.im };
+  const far = (): Complex => {
+    const coshReciprocal = farSech(z);
+    return { re: Math.sign(z.re) * coshReciprocal.re, im: Math.sign(z.re) * coshReciprocal.im };
+  };
+  return reciprocal(z, hyperbolicSineOf(z), far);
 }
 
 /** sec z = sech(iz), as cos z = cosh(iz). */
@@ -167,10 +175,12 @@ function doubleAngle(x: number): { sin: number; cos: number } {
 }
 
 /** tan z = (sin 2x + i sinh 2y) / (cos 2x + cosh 2y), null at a pole. Dividing sin z by cos z
- *  instead costs the last digits. Past cosh's range the imaginary part is ±1 and the real part 0. */
+ *  instead costs the last digits. Past cosh's range the imaginary part is ±1 and the real part 0,
+ *  whatever x; short of it, x past the circular limit is null. */
 export function tan(z: Complex): Complex | null {
   const growth = Math.cosh(2 * z.im);
   if (!Number.isFinite(growth)) return { re: 0, im: Math.sign(z.im) };
+  if (!isCircularPart(z.re)) return null;
   const angle = doubleAngle(z.re);
   const denominator = angle.cos + growth;
   return denominator === 0 ? null : { re: angle.sin / denominator, im: Math.sinh(2 * z.im) / denominator };
@@ -181,6 +191,7 @@ export function tan(z: Complex): Complex | null {
 export function cot(z: Complex): Complex | null {
   const growth = Math.cosh(2 * z.im);
   if (!Number.isFinite(growth)) return { re: 0, im: -Math.sign(z.im) };
+  if (!isCircularPart(z.re)) return null;
   const angle = doubleAngle(z.re);
   const denominator = growth - angle.cos;
   if (denominator !== 0) return { re: angle.sin / denominator, im: -Math.sinh(2 * z.im) / denominator };

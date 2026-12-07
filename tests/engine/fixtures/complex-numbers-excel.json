@@ -1,5 +1,5 @@
 {
-  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365), and tests/oracle/external/ironcalc/golden (the values Excel saved in IronCalc's xlsx test workbooks). Every recorded complex-number case the engine answered otherwise before and now matches: a blank cell given to IMSUM/IMPRODUCT read as 0, the parts of complex text read as VALUE reads text, IMSUB/IMDIV given both suffixes #NUM!, an IMPRODUCT that overflows #VALUE!, and a union given to IMSUM/IMPRODUCT #VALUE!. A case recorded alike in more than one target is kept once, under the first; the `1/2+i` case is left out, since a date without its year falls in the current one.",
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US and mac-365-ja_JP/golden (Mac Excel 365), and tests/oracle/external/ironcalc/golden (the values Excel saved in IronCalc's xlsx test workbooks). Every recorded complex-number case the engine answered otherwise before and now matches: a blank cell given to IMSUM/IMPRODUCT read as 0, the parts of complex text read as VALUE reads text, IMSUB/IMDIV given both suffixes #NUM!, an IMPRODUCT that overflows #VALUE!, a union given to IMSUM/IMPRODUCT #VALUE!, and IMLN/IMSQRT/IMPOWER refusing a squared modulus that overflows or vanishes and IMSIN a real part past 2^27; the far IMLN/IMSEC/IMTAN/IMCSCH cases beside them, which already matched, are kept as the other side of those limits. A case recorded alike in more than one target is kept once, under the first; the `1/2+i` case is left out, since a date without its year falls in the current one.",
   "cases": [
     {
       "id": "C8",
@@ -262,6 +262,105 @@
         "A2": 8.0
       },
       "expect": "#VALUE!"
+    },
+    {
+      "id": "im_rules_ln_square_overflow",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMLN(\"1E+200+1E+200i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_ln_square_underflow",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMLN(\"1e-160+1e-160i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_sqrt_pure_imaginary_large",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSQRT(\"1E+300i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_sqrt_square_underflow",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSQRT(\"1e-160+1e-160i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0"
+    },
+    {
+      "id": "im_rules_power_negative_pure_imaginary",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMPOWER(\"1E+300i\",-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "-1E-300i"
+    },
+    {
+      "id": "im_rules_power_square_underflow_negative",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMPOWER(\"1e-160+1e-160i\",-1)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_sin_cap",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSIN(\"1e10+1i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#NUM!"
+    },
+    {
+      "id": "im_rules_ln_pure_imaginary_large",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMLN(\"1E+300i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "690.775527898214+1.5707963267949i"
+    },
+    {
+      "id": "im_rules_sec_far_branch",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMSEC(\"1e10+1e10i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0"
+    },
+    {
+      "id": "im_rules_tan_far_branch",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMTAN(\"1E+300+1E+300i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "i"
+    },
+    {
+      "id": "im_rules_csch_far_branch",
+      "file": "complex.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=IMCSCH(\"1e10+1e10i\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "0"
     }
   ]
 }
