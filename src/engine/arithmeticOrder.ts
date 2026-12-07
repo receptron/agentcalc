@@ -13,6 +13,7 @@
 
 import { power } from "./math-ops";
 import { flushedSubnormal } from "./subnormalFlush";
+import { unaryMinus } from "./unaryMinus";
 import { POWER_CALL } from "./powerOperator";
 import { DIV_ZERO_ERROR, NUM_ERROR, SpreadsheetError, isSpreadsheetErrorValue } from "./spreadsheet-errors";
 
@@ -91,7 +92,7 @@ function signed(cursor: Cursor): Outcome {
   const sign = takeOperator(cursor, "+-");
   if (sign === undefined) return primary(cursor);
   const outcome = signed(cursor);
-  return sign === "-" && !isSpreadsheetErrorValue(outcome) ? -outcome : outcome;
+  return sign === "-" && !isSpreadsheetErrorValue(outcome) ? unaryMinus(outcome) : outcome;
 }
 
 function primary(cursor: Cursor): Outcome {

@@ -10,6 +10,7 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { withoutExponentMarkers } from "./translateFormula";
 import { withoutPowerCalls } from "./powerOperator";
 import { withoutJoinCalls } from "./joinOperator";
+import { numberOperand } from "./numberOperand";
 
 const LINE_BREAK = /[\n\r\u2028\u2029]/g;
 const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = { "\n": "\\n", "\r": "\\r", "\u2028": "\\u2028", "\u2029": "\\u2029" };
@@ -24,7 +25,7 @@ export function renderOperand(value: CellValue | null | undefined): string {
   if (value === null || value === undefined) return "0";
   const text = isSpreadsheetErrorValue(value) ? value.code : value;
   if (typeof text === "string") return `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(LINE_BREAK, escapedLineBreak)}"`;
-  return text.toString();
+  return typeof text === "number" ? numberOperand(text) : text.toString();
 }
 
 /** Replace every quoted string literal with an empty pair of quotes, honouring

@@ -4,6 +4,7 @@
  */
 
 import type { CellValue, FormulaValue } from "./types";
+import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue } from "./cellArray";
 import { answerKeepingOneCell } from "./oneCellTables";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
@@ -66,7 +67,7 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
     const value = rows[row]?.[col] ?? "";
     if (isSpreadsheetErrorValue(value)) return errors === "written" ? value.code : value;
     if (isBlankElement(value)) return BLANK_ELEMENT_CALL;
-    return typeof value === "string" ? renderOperand(value) : `(${String(value)})`;
+    return typeof value === "string" ? renderOperand(value) : bracketedOperand(value);
   };
   return { shape, elementAt };
 }
