@@ -121,13 +121,10 @@ const gcdOfTwo = (a: number, b: number): number => (b === 0 ? a : gcdOfTwo(b, a 
 // Excel's GCD and LCM refuse a value from 2^53 up, the first integer a double cannot follow by its successor.
 const FIRST_UNSAFE_INTEGER = Number.MAX_SAFE_INTEGER + 1;
 
-/** The truncated values of GCD / LCM, or #NUM! for a negative one or one at 2^53 or past it. The bound is
- *  read before the 15-digit rounding, which would take 2^53 down to 9007199254740990. */
-const wholeNonNegatives = (values: number[]): number[] | SpreadsheetError => {
-  if (values.some((value) => value >= FIRST_UNSAFE_INTEGER)) return NUM_ERROR;
-  const wholes = values.map(wholePart);
-  return wholes.some((n) => n < 0) ? NUM_ERROR : wholes;
-};
+/** The truncated values of GCD / LCM, or #NUM! for a negative one or one at 2^53 or past it. Both are
+ *  read before truncating: the 15-digit rounding would take 2^53 down to 9007199254740990, and -0.5 to -0. */
+const wholeNonNegatives = (values: number[]): number[] | SpreadsheetError =>
+  values.some((value) => value < 0 || value >= FIRST_UNSAFE_INTEGER) ? NUM_ERROR : values.map(wholePart);
 
 /** GCD: the greatest common divisor; all zeros (or none) is 0. */
 export function greatestCommonDivisor(values: number[]): number | SpreadsheetError {
