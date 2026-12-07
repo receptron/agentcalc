@@ -27,7 +27,7 @@ export interface Numerals {
 
 const listed = (digits: string): string[] => Array.from(digits);
 
-export const ASCII_NUMERALS: Numerals = { digits: listed("0123456789"), placeUnits: null, writesClockFieldDigits: false };
+const ASCII_NUMERALS: Numerals = { digits: listed("0123456789"), placeUnits: null, writesClockFieldDigits: false };
 
 const FULL_WIDTH = listed("０１２３４５６７８９");
 const JAPANESE_LARGE = ["万", "億", "兆", "京"];

@@ -7,7 +7,7 @@ import type { FormulaValue } from "../types";
 import { roundTo, roundUpTo, roundDownTo, floorToSignificance, ceilingToSignificance, power, safeLog, safeLog10, safeSqrt, logWithBase } from "../math-ops";
 import { modulo } from "../excelModulo";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
-import { roundDigits, truncatedDigits } from "../digitCount";
+import { snappedWhole, truncatedDigits } from "../digitCount";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { zeroTestedSign } from "../subnormalFlush";
 
@@ -17,7 +17,7 @@ const overNumbers =
   (args, context) =>
     rule(args.map((arg) => numberArgument(arg, context)));
 
-const roundHandler = overNumbers(([number = 0, digits = 0]) => roundTo(number, roundDigits(digits)));
+const roundHandler = overNumbers(([number = 0, digits = 0]) => roundTo(number, snappedWhole(digits)));
 
 const roundupHandler = overNumbers(([number = 0, digits = 0]) => roundUpTo(number, truncatedDigits(digits)));
 

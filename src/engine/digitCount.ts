@@ -18,6 +18,3 @@ export const truncatedDigits = (digits: number): number => Math.trunc(digits);
 /** A whole-number argument as Excel reads most of them: snapped to a near whole number, then
  *  truncated toward zero (`INDEX(x,1.9999999)` is row 2, `INDEX(x,1.9)` row 1). */
 export const snappedWhole = (value: number): number => Math.trunc(snappedToWhole(value));
-
-/** ROUND's places: the count read as `snappedWhole` reads it (`ROUND(x,1.9999999)` keeps two). */
-export const roundDigits = snappedWhole;
