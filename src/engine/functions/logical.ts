@@ -74,9 +74,9 @@ const xorHandler = overArgValues(oddlyTrue);
 
 const notHandler: FunctionHandler = (args, context) => negated(context.evaluateFormula(requiredArg(context, args, 0)));
 
-const iferrorHandler = choosingHandler(iferrorOutcome, false);
+const iferrorHandler = choosingHandler(iferrorOutcome, false, "blank kept");
 
-const ifnaHandler = choosingHandler(ifnaOutcome, false);
+const ifnaHandler = choosingHandler(ifnaOutcome, false, "blank kept");
 
 const answerIfs = choosingHandler(ifsOutcome, true);
 

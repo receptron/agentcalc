@@ -581,6 +581,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
           getCalledTableKeepingBlanks: context.getCalledTableKeepingBlanks,
           getRangeNumbersKeepingBlanks: context.getRangeNumbersKeepingBlanks,
           evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
+          evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
           evaluateOrFail: readAheadFirst(readAhead, context.evaluateFormula),
           getRangeGrid: context.getRangeGrid,
           valueOnlyRange: context.valueOnlyRange,

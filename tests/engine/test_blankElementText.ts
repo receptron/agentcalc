@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankElementRead, BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
-import { answersOn, generatedSheet, producers, readingPairs, type GeneratedSheet } from "./blankElementTextCases.ts";
+import { answeredPairs, answersOn, generatedSheet, producers, readingPairs, type GeneratedSheet } from "./blankElementTextCases.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 describe("blankElementRead", () => {
@@ -57,19 +57,9 @@ describe(`blank elements over generated sheets (seed ${seed})`, () => {
   const random = seededRandom(seed);
   Array.from({ length: SHEETS }, () => generatedSheet(random)).forEach((sheet, index) => {
     it(`sheet ${index}: each reader answers for a producer as for the references its elements stand for`, () => {
-      const pairs = producers(sheet, random).flatMap(readingPairs);
-      const viaProducer = answersOn(
-        sheet,
-        pairs.map(({ viaProducer: formula, spill }) => ({ formula, spill })),
-      );
-      const viaElements = answersOn(
-        sheet,
-        pairs.flatMap((pair) => pair.viaElements.map((formula) => ({ formula, spill: 1 }))),
-      ).flat();
-      const offsets = pairs.reduce<number[]>((starts, pair, at) => starts.concat((starts[at] ?? 0) + pair.viaElements.length), [0]);
-      pairs.forEach(({ viaProducer: formula, viaElements: written }, at) => {
-        const expected = viaElements.slice(offsets[at], offsets[at + 1]);
-        assert.deepEqual(viaProducer[at], expected, `${formula} vs ${written.join(" ")} beside ${JSON.stringify(sheet)}`);
+      const pairs = producers(sheet, random).flatMap((producer) => readingPairs(producer));
+      answeredPairs(sheet, pairs).forEach(({ formula, written, viaProducer, viaElements }) => {
+        assert.deepEqual(viaProducer, viaElements, `${formula} vs ${written.join(" ")} beside ${JSON.stringify(sheet)}`);
       });
     });
   });

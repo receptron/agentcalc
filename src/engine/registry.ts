@@ -73,6 +73,8 @@ export interface FunctionContext {
   /** An argument's value as `evaluateValue` reads it, except that a one-cell array stays a table
    *  (`TYPE(SEQUENCE(1))` is 64, as Excel answers). */
   evaluateTable?: ((formula: string) => FormulaValue) | undefined;
+  /** An argument's value as `evaluateTable` reads it, an array's blank elements kept. */
+  evaluateTableKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
   /** A reference's cells row by row, a blank one as "", or the table a call answers. */
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
   /** A reference whose every cell holds a stored text or number (no formula, no blank), read as
@@ -136,7 +138,7 @@ export const answerArgument = (context: FunctionContext, arg: string): FormulaVa
 /** An argument answered whole, a table included (IF, IFERROR and IFNA answer a chosen table as it
  *  is, where `evaluateFormula` reads a table as one value); empty, it is 0. */
 export const answerArgumentWhole = (context: FunctionContext, arg: string): FormulaValue =>
-  arg.trim() === "" ? 0 : (context.evaluateValue ?? context.evaluateFormula)(arg);
+  arg.trim() === "" ? 0 : (context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula)(arg);
 
 /** The range reader that keeps every cell, for functions whose answer depends on
  *  a range's POSITIONS rather than its numbers.

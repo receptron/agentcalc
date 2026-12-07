@@ -90,14 +90,24 @@ export interface ReadingPair {
   viaElements: string[];
 }
 
-export function readingPairs(producer: Producer): ReadingPair[] {
+/** A call wrapped around a value it passes on (`IF(TRUE,x)`, `LET(v,x,v)`); the identity passes it on as written. */
+export type PassingOn = (x: string) => string;
+
+const AS_WRITTEN: PassingOn = (x) => x;
+
+/** Each reader over the producer passed on through `through`, beside the reader over each element passed on alike. */
+export function readingPairs(producer: Producer, through: PassingOn = AS_WRITTEN): ReadingPair[] {
   const { call, elements } = producer;
   const elementPairs = ELEMENT_READERS.map((reader) => ({
-    viaProducer: `=${reader(call)}`,
+    viaProducer: `=${reader(through(call))}`,
     spill: elements.length,
-    viaElements: elements.map((element) => `=${reader(element)}`),
+    viaElements: elements.map((element) => `=${reader(through(element))}`),
   }));
-  const listPairs = LIST_READERS.map((reader) => ({ viaProducer: `=${reader(call)}`, spill: 1, viaElements: [`=${reader(elements.join(","))}`] }));
+  const listPairs = LIST_READERS.map((reader) => ({
+    viaProducer: `=${reader(through(call))}`,
+    spill: 1,
+    viaElements: [`=${reader(elements.map(through).join(","))}`],
+  }));
   return [...elementPairs, ...listPairs];
 }
 
@@ -113,4 +123,31 @@ export function answersOn(sheet: GeneratedSheet, formulas: readonly { formula: s
     formulas.map(({ formula }) => formula),
   );
   return formulas.map(({ spill }, index) => Array.from({ length: spill }, (_, down) => answerAt(index, down)));
+}
+
+/** One pair answered: the formula over the producer, its answer, and what the formulas over its elements answer. */
+export interface AnsweredPair {
+  formula: string;
+  written: string[];
+  viaProducer: CellValue[];
+  viaElements: CellValue[];
+}
+
+/** Every pair answered on `sheet`, the formulas over a producer and over its elements calculated in two sheets. */
+export function answeredPairs(sheet: GeneratedSheet, pairs: readonly ReadingPair[]): AnsweredPair[] {
+  const viaProducer = answersOn(
+    sheet,
+    pairs.map(({ viaProducer: formula, spill }) => ({ formula, spill })),
+  );
+  const viaElements = answersOn(
+    sheet,
+    pairs.flatMap(({ viaElements: written }) => written.map((formula) => ({ formula, spill: 1 }))),
+  ).flat();
+  const offsets = pairs.reduce<number[]>((starts, pair, at) => starts.concat((starts[at] ?? 0) + pair.viaElements.length), [0]);
+  return pairs.map((pair, at) => ({
+    formula: pair.viaProducer,
+    written: pair.viaElements,
+    viaProducer: viaProducer[at] ?? [],
+    viaElements: viaElements.slice(offsets[at], offsets[at + 1]),
+  }));
 }
