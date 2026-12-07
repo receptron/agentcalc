@@ -9,15 +9,13 @@
 import type { CellArray, CellValue } from "../types";
 import { cellIdentity } from "./array-functions-math";
 import { groupOrder, type GroupSortPlan, type OrderedGroup } from "./groupOrder";
+import { GRAND_TOTAL_LABEL, TOTAL_LABEL } from "./groupByLabels";
 
 export type Aggregate = (values: CellArray, whole: CellArray) => CellValue;
 
-const TOTAL = "Total";
-const GRAND_TOTAL = "Grand Total";
-
-/** The label of GROUPBY's grand total row: Excel says `Grand Total` once subtotal rows are laid out
- *  beside it, and `Total` when it is the only total. */
-export const grandTotalLabel = (subtotalLevels: number): string => (subtotalLevels > 0 ? GRAND_TOTAL : TOTAL);
+/** The label of GROUPBY's grand total row: Excel says `総計` (Grand Total) once subtotal rows are laid out
+ *  beside it, and `合計` (Total) when it is the only total. */
+export const grandTotalLabel = (subtotalLevels: number): string => (subtotalLevels > 0 ? GRAND_TOTAL_LABEL : TOTAL_LABEL);
 
 /** Whether the first row of `values` reads as a header row, as Excel decides when field_headers is
  *  left out: some column's first cell is text and its second is not (a number, a logical or blank).

@@ -15,7 +15,7 @@ describe("GROUPBY with PERCENTOF — the recorded answers", () => {
   const shares = [
     ["a", 2 / 3],
     ["b", 1 / 3],
-    ["Total", 1],
+    ["合計", 1],
   ];
 
   it("gives each group its share of all the values, by name or as a LAMBDA", () => {
@@ -23,7 +23,7 @@ describe("GROUPBY with PERCENTOF — the recorded answers", () => {
     assert.deepEqual(alone('=GROUPBY({"a";"b";"a"},{1;2;3},LAMBDA(x,y,PERCENTOF(x,y)),0,1)'), shares);
   });
 
-  // Excel labels the last row "Grand Total" when there are subtotals; only its share is compared here.
+  // Excel labels the last row "総計" when there are subtotals; only its share is compared here.
   it("makes subtotals shares of the grand total too", () => {
     const table = alone('=GROUPBY({"x","b";"y","a";"x","a";"y","b"},{1;2;3;4},PERCENTOF,0,2)');
     assert.deepEqual(table.slice(0, -1), [
@@ -54,17 +54,17 @@ describe("GROUPBY with PERCENTOF — the recorded answers", () => {
       ["a", 3 / 21],
       ["b", 7 / 21],
       ["c", 11 / 21],
-      ["Total", 1],
+      ["合計", 1],
     ]);
   });
 });
 
 describe("PIVOTBY with PERCENTOF — the recorded answers", () => {
   const table = [
-    ["", "p", "q", "Total"],
+    ["", "p", "q", "合計"],
     ["a", 1 / 3, 1, 2 / 3],
     ["b", 2 / 3, "", 1 / 3],
-    ["Total", 1, 1, 1],
+    ["合計", 1, 1, 1],
   ];
 
   it("gives each cell its share of its column, the Total column a share of the grand total", () => {
@@ -113,10 +113,10 @@ describe("what still answers an error", () => {
 
   it("gives PIVOTBY's cells their row's share for relative_to 1, and keeps ROLLING's function of two unsupported", () => {
     assert.deepEqual(alone('=PIVOTBY({"a";"b";"a"},{"p";"q";"q"},{1;2;3},PERCENTOF,0,1,,1,,,1)'), [
-      ["", "p", "q", "Total"],
+      ["", "p", "q", "合計"],
       ["a", 0.25, 0.75, 1],
       ["b", "", 1, 1],
-      ["Total", 1 / 6, 5 / 6, 1],
+      ["合計", 1 / 6, 5 / 6, 1],
     ]);
     assert.deepEqual(alone("=ROLLING({1,2,3},2,PERCENTOF)"), [["#VALUE!"]]);
   });
@@ -139,7 +139,7 @@ describe("the rule — which values are the whole", () => {
     assert.deepEqual(table, [
       ["a", "5/7"],
       ["b", "2/7"],
-      ["Total", "7/7"],
+      ["合計", "7/7"],
     ]);
   });
 
@@ -149,11 +149,11 @@ describe("the rule — which values are the whole", () => {
     const data = { rowKeys: keys, columnKeys: columns, values, included: [true, true, true, true], aggregate: partOfWhole };
     const table = pivotTable(data, { rowDepth: 1, columnDepth: 1, rowPlan: ascending, columnPlan: ascending, labels: null, relativeTo: 0 });
     assert.deepEqual(table, [
-      ["", "p", "q", "Total"],
+      ["", "p", "q", "合計"],
       ["a", "1/3", "4/12", "5/15"],
       ["b", "2/3", "", "2/15"],
       ["c", "", "8/12", "8/15"],
-      ["Total", "3/3", "12/12", "15/15"],
+      ["合計", "3/3", "12/12", "15/15"],
     ]);
   });
 });

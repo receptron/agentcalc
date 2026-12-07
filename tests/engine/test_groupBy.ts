@@ -14,7 +14,7 @@ describe("GROUPBY", () => {
       ["East", 15],
       ["North", 7],
       ["West", 21],
-      ["Total", 43],
+      ["合計", 43],
     ]);
   });
 
@@ -22,7 +22,7 @@ describe("GROUPBY", () => {
     assert.deepEqual(answer("=GROUPBY(A1:A6,C1:C6,SUM)")[0], ["East", 15]);
     assert.deepEqual(answer("=GROUPBY(A1:A6,C1:C6,SUM,3)")[0], ["Region", "Sales"]);
     assert.deepEqual(answer("=GROUPBY(A1:A6,C1:C6,SUM,1)")[0], ["East", 15]);
-    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,2)")[0], ["Row Field 1", "Value 1"]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,2)")[0], ["行フィールド 1", "値 1"]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,5)"), [["#VALUE!"]]);
   });
 
@@ -31,12 +31,12 @@ describe("GROUPBY", () => {
       ["East", 5],
       ["North", 0],
       ["West", 19],
-      ["Total", 19],
+      ["合計", 19],
     ]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,NOPE)"), [["#NAME?"]]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(NOPE))"), [["#NAME?"]]);
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,(NOPE))"), [["#NAME?"]]);
-    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(SUM))").at(-1), ["Total", 43]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(SUM))").at(-1), ["合計", 43]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,A2)"), [["#VALUE!"]], "a cell holding no error");
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,(VLOOKUP))"), [["#VALUE!"]], "a function it cannot call");
     assert.deepEqual(
@@ -54,8 +54,8 @@ describe("GROUPBY", () => {
   it("totals as asked: none, a grand total (also by default, whatever the key columns), subtotals, at the top when negative", () => {
     assert.equal(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,0)").length, 3);
     assert.equal(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,2)").length, 4, "one key column has no subtotals");
-    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,-1)")[0], ["Total", 43]);
-    assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM)").at(-1), ["Total", "", 43]);
+    assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,-1)")[0], ["合計", 43]);
+    assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM)").at(-1), ["合計", "", 43]);
     assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM,0,2)"), [
       ["East", "Ann", 10],
       ["east", "Cy", 5],
@@ -65,10 +65,10 @@ describe("GROUPBY", () => {
       ["West", "Ann", 1],
       ["West", "Bob", 20],
       ["West", "", 21],
-      ["Grand Total", "", 43],
+      ["総計", "", 43],
     ]);
     assert.deepEqual(answer("=GROUPBY(A2:B6,C2:C6,SUM,0,-2)").slice(0, 2), [
-      ["Grand Total", "", 43],
+      ["総計", "", 43],
       ["East", "", 15],
     ]);
   });
@@ -81,19 +81,19 @@ describe("GROUPBY", () => {
       ["A", "", 30],
       ["B", "x", 30],
       ["B", "", 30],
-      ["Grand Total", "", 60],
+      ["総計", "", 60],
     ]);
-    assert.deepEqual(answer('=GROUPBY({"x","b";"y","a";"x","a";"y","b"},{1;2;3;4},PERCENTOF,0,2)', [[""]]).at(-1), ["Grand Total", "", 1]);
-    assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM)', [[""]]).at(-1), ["Total", 6]);
-    assert.deepEqual(answer('=GROUPBY({"b","y";"a","z";"a","y"},{1;2;3},SUM,0,1)', [[""]]).at(-1), ["Total", "", 6]);
-    assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM,0,2)', [[""]]).at(-1), ["Total", 6], "one key column has no subtotals");
+    assert.deepEqual(answer('=GROUPBY({"x","b";"y","a";"x","a";"y","b"},{1;2;3;4},PERCENTOF,0,2)', [[""]]).at(-1), ["総計", "", 1]);
+    assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM)', [[""]]).at(-1), ["合計", 6]);
+    assert.deepEqual(answer('=GROUPBY({"b","y";"a","z";"a","y"},{1;2;3},SUM,0,1)', [[""]]).at(-1), ["合計", "", 6]);
+    assert.deepEqual(answer('=GROUPBY({"a";"a";"b"},{1;2;3},SUM,0,2)', [[""]]).at(-1), ["合計", 6], "one key column has no subtotals");
   });
 
   it("chooses the grand total label from the subtotal levels laid out", () => {
-    assert.equal(grandTotalLabel(0), "Total");
-    assert.equal(grandTotalLabel(-1), "Total", "a depth past the key columns leaves no levels");
-    assert.equal(grandTotalLabel(1), "Grand Total");
-    assert.equal(grandTotalLabel(2), "Grand Total");
+    assert.equal(grandTotalLabel(0), "合計");
+    assert.equal(grandTotalLabel(-1), "合計", "a depth past the key columns leaves no levels");
+    assert.equal(grandTotalLabel(1), "総計");
+    assert.equal(grandTotalLabel(2), "総計");
   });
 
   it("gives a subtotal for each prefix of the keys up to total_depth − 1", () => {
@@ -114,7 +114,7 @@ describe("GROUPBY", () => {
       ["b", "x", "p", 8],
       ["b", "x", "", 8],
       ["b", "", "", 8],
-      ["Grand Total", "", "", 15],
+      ["総計", "", "", 15],
     ]);
     assert.equal(answer("=GROUPBY(A1:C4,D1:D4,SUM,0,2)", rows).length, 4 + 2 + 1);
   });
@@ -122,7 +122,7 @@ describe("GROUPBY", () => {
   it("sorts by a column of the answer, descending when negative, and keeps the rows filter_array keeps", () => {
     assert.deepEqual(
       answer("=GROUPBY(A2:A6,C2:C6,SUM,0,1,-2)").map((row) => row[0]),
-      ["West", "East", "North", "Total"],
+      ["West", "East", "North", "合計"],
     );
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,1,3)"), [["#VALUE!"]]);
     const withError: CellValue[][] = [
@@ -137,14 +137,14 @@ describe("GROUPBY", () => {
       ["East", 1],
       ["North", 1],
       ["West", 1],
-      ["Total", 3],
+      ["合計", 3],
     ]);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,1,1,C2:C4>5)"), [["#VALUE!"]]);
     // With a header row, filter_array runs alongside the fields, its own first row dropped too.
     assert.deepEqual(answer("=GROUPBY(A1:A6,C1:C6,SUM,3,1,1,{0;1;0;1;0;0})"), [
       ["Region", "Sales"],
       ["East", 15],
-      ["Total", 15],
+      ["合計", 15],
     ]);
     assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,SUM,3,0,1,0,1,{0;1;1;1;1;1})")[3], ["East", 10, "", 5]);
   });
@@ -158,11 +158,11 @@ describe("GROUPBY", () => {
 describe("PIVOTBY", () => {
   it("lays column keys across, row keys down, blank where no row has both, with Total rows and columns", () => {
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM)"), [
-      ["", "Ann", "Bob", "Cy", "Total"],
+      ["", "Ann", "Bob", "Cy", "合計"],
       ["East", 10, "", 5, 15],
       ["North", 7, "", "", 7],
       ["West", 1, 20, "", 21],
-      ["Total", 18, 20, 5, 43],
+      ["合計", 18, 20, 5, 43],
     ]);
   });
 
@@ -173,31 +173,31 @@ describe("PIVOTBY", () => {
       ["North", 7, "", ""],
       ["West", 1, 20, ""],
     ]);
-    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,-1,-1,-1,-1)")[0], ["", "Total", "Cy", "Bob", "Ann"]);
-    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,-1,-1,-1)")[1]?.[0], "Total");
-    assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,COUNT)").at(-1), ["Total", 3, 1, 1, 5]);
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,-1,-1,-1,-1)")[0], ["", "合計", "Cy", "Bob", "Ann"]);
+    assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,-1,-1,-1)")[1]?.[0], "合計");
+    assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,COUNT)").at(-1), ["合計", 3, 1, 1, 5]);
   });
 
   it("sorts rows and columns by their totals with the index past the keys", () => {
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,0,1,-2,1,-2)"), [
-      ["", "Bob", "Ann", "Cy", "Total"],
+      ["", "Bob", "Ann", "Cy", "合計"],
       ["West", 20, 1, "", 21],
       ["East", "", 10, 5, 15],
       ["North", "", 7, "", 7],
-      ["Total", 20, 18, 5, 43],
+      ["合計", 20, 18, 5, 43],
     ]);
   });
 
   // As Excel's recorded pivotby_fh2_nohdr and pivotby_fh3_hdr lay them out.
   it("names the fields above the answer in modes 2 (made up) and 3 (the header row's)", () => {
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,C2:C6,SUM,2)").slice(0, 3), [
-      ["", "Column Field 1", "", "", ""],
-      ["", "Ann", "Bob", "Cy", "Total"],
-      ["Row Field 1", "Value 1", "Value 1", "Value 1", "Value 1"],
+      ["", "列フィールド 1", "", "", ""],
+      ["", "Ann", "Bob", "Cy", "合計"],
+      ["行フィールド 1", "値 1", "値 1", "値 1", "値 1"],
     ]);
     assert.deepEqual(answer("=PIVOTBY(A1:A6,B1:B6,C1:C6,SUM,3)").slice(0, 3), [
       ["", "Rep", "", "", ""],
-      ["", "Ann", "Bob", "Cy", "Total"],
+      ["", "Ann", "Bob", "Cy", "合計"],
       ["Region", "Sales", "Sales", "Sales", "Sales"],
     ]);
   });
@@ -205,11 +205,11 @@ describe("PIVOTBY", () => {
   // As Excel's recorded pivotby_multi_values_basic lays it out.
   it("lays several value columns side by side under each column key, the Total column's cells blank", () => {
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,B2:C6,COUNTA)"), [
-      ["", "Ann", "Ann", "Bob", "Bob", "Cy", "Cy", "Total", "Total"],
+      ["", "Ann", "Ann", "Bob", "Bob", "Cy", "Cy", "合計", "合計"],
       ["East", 1, 1, "", "", 1, 1, "", ""],
       ["North", 1, 1, "", "", "", "", "", ""],
       ["West", 1, 1, 1, 1, "", "", "", ""],
-      ["Total", 3, 3, 1, 1, 1, 1, "", ""],
+      ["合計", 3, 3, 1, 1, 1, 1, "", ""],
     ]);
   });
 
@@ -221,16 +221,16 @@ describe("PIVOTBY", () => {
       ["B", "x", "X", 30],
     ];
     assert.deepEqual(answer("=PIVOTBY(A1:B3,C1:C3,D1:D3,SUM,0,2)", rows), [
-      ["", "", "X", "Y", "Total"],
+      ["", "", "X", "Y", "合計"],
       ["A", "x", 10, "", 10],
       ["A", "y", "", 20, 20],
       ["A", "", 10, 20, 30],
       ["B", "x", 30, "", 30],
       ["B", "", 30, "", 30],
-      ["Grand Total", "", 40, 20, 60],
+      ["総計", "", 40, 20, 60],
     ]);
     assert.deepEqual(answer("=PIVOTBY(A1:B3,C1:C3,D1:D3,SUM,0,-2)", rows).slice(1, 4), [
-      ["Grand Total", "", 40, 20, 60],
+      ["総計", "", 40, 20, 60],
       ["A", "", 10, 20, 30],
       ["A", "x", 10, "", 10],
     ]);
@@ -257,7 +257,7 @@ describe("totals by month, as the README shows", () => {
     assert.deepEqual(answer("=GROUPBY(MAP(A1:A3,LAMBDA(d,EOMONTH(d,0))),B1:B3,SUM)", rows), [
       ["01/31/2024", 15],
       ["02/29/2024", 7],
-      ["Total", 22],
+      ["合計", 22],
     ]);
   });
 });
@@ -296,7 +296,7 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
           label,
         ),
       );
-      assert.deepEqual(grouped.at(-1), ["Total", sumOf(() => true)], label);
+      assert.deepEqual(grouped.at(-1), ["合計", sumOf(() => true)], label);
       const pivot = answer(`=PIVOTBY(A1:A${height},B1:B${height},C1:C${height},SUM,0)`, rows);
       const header = pivot[0] ?? [];
       pivot.slice(1, -1).forEach((row) =>

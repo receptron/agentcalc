@@ -73,10 +73,10 @@ describe("pivotTable", () => {
         options({}),
       ),
       [
-        ["", "X", "X", "Y", "Y", "Total", "Total"],
+        ["", "X", "X", "Y", "Y", "合計", "合計"],
         ["A", 4, 40, "", "", "", ""],
         ["B", "", "", 2, 20, "", ""],
-        ["Total", 4, 40, 2, 20, "", ""],
+        ["合計", 4, 40, 2, 20, "", ""],
       ],
     );
   });
@@ -86,7 +86,7 @@ describe("pivotTable", () => {
     const table = pivotTable(data([[1], [2], [3]]), options({ columnDepth: -1, labels }));
     assert.deepEqual(table.slice(0, 3), [
       ["", "", "c", ""],
-      ["", "Total", "X", "Y"],
+      ["", "合計", "X", "Y"],
       ["r", "v", "v", "v"],
     ]);
   });
