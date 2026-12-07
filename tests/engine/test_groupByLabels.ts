@@ -35,7 +35,15 @@ describe("GROUPBY and PIVOTBY answers", () => {
   it("write the labels as Mac and Win ja-JP Excel recorded them", () => {
     assert.deepEqual(spilledBeside('=GROUPBY({"a";"a";"b"},{1;2;3},SUM)', [[""]]).at(-1), ["合計", 6]);
     assert.deepEqual(spilledBeside('=GROUPBY({"A","x";"A","y";"B","x"},{10;20;30},SUM,0,2)', [[""]]).at(-1), ["総計", "", 60]);
-    assert.deepEqual(spilledBeside("=GROUPBY(A1:A4,B1:B4,SUM,2)", [["k", "v"], ["b", 1], ["a", 2], ["b", 3]])[0], ["行フィールド 1", "値 1"]);
+    assert.deepEqual(
+      spilledBeside("=GROUPBY(A1:A4,B1:B4,SUM,2)", [
+        ["k", "v"],
+        ["b", 1],
+        ["a", 2],
+        ["b", 3],
+      ])[0],
+      ["行フィールド 1", "値 1"],
+    );
     assert.equal(formulaValue('=INDEX(PIVOTBY({"x";"y"},{"p";"q"},{1;2},SUM,2),1,2)'), "列フィールド 1");
   });
 });

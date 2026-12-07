@@ -117,7 +117,11 @@ const groupByHandler: FunctionHandler = (args, context) => {
     return [totalDepth, sortPlan, included, relationship].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
   }
   const headers =
-    mode === 3 ? [...keys.header, ...values.header] : mode === 2 ? [...generatedFieldNames("row", keyWidth), ...generatedFieldNames("value", valueWidth)] : null;
+    mode === 3
+      ? [...keys.header, ...values.header]
+      : mode === 2
+        ? [...generatedFieldNames("row", keyWidth), ...generatedFieldNames("value", valueWidth)]
+        : null;
   return groupByTable(keys.data, values.data, included, aggregate, { headers, totalDepth: Math.trunc(totalDepth), sortPlan });
 };
 
