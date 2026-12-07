@@ -17,7 +17,7 @@ import {
   tooFewArgumentsError,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
-import { blankElementsAsZero } from "./blankElement";
+import { blankElementRead, blankElementsAsZero } from "./blankElement";
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
@@ -415,11 +415,13 @@ const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
   sheetNames: context.sheetNames,
 });
 
-/** The value of the call `fullMatch` written at `at` in `expr`; a call that throws is rethrown as
- *  the error Excel answers there. */
-function callValue(expr: string, fullMatch: string, at: number, context: EvaluatorContext): FormulaValue {
+/** The value of the call `fullMatch` written at `at` in `expr`, a blank element read as text where the call
+ *  stands alone in a `&` and as a number anywhere else, as a blank cell is (blankElement.ts); a call that
+ *  throws is rethrown as the error Excel answers there. */
+function callValue(expr: string, fullMatch: string, at: number, context: EvaluatorContext): CellValue {
   try {
-    return context.evaluateFormula(fullMatch);
+    const value = context.evaluateKeepingBlanks ? scalarOf(context.evaluateKeepingBlanks(fullMatch)) : context.evaluateFormula(fullMatch);
+    return blankElementRead(value, standsAloneInConcat(expr, at, at + fullMatch.length) ? "text" : "number");
   } catch (failure) {
     if (isFormulaError(failure)) throw failureAt(expr, at, failure, context);
     throw failure;

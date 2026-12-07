@@ -729,6 +729,7 @@ function openSheet(
     evaluateFormula,
     evaluateValue,
     evaluateTable,
+    evaluateTableKeepingBlanks,
     evaluateKeepingBlanks,
     getCalledTableKeepingBlanks,
     getRangeNumbersKeepingBlanks,
@@ -754,6 +755,7 @@ function openSheet(
   const evaluateValue = (formula: string): FormulaValue => evaluateFormulaFn(formula, evaluationContext());
   const evaluateTable = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
   const evaluateKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, evaluationContext());
+  const evaluateTableKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
 
   // The cells holding something a table would have to spill over: written ones, and spilled ones.
   const takenCells = (): CellCoordinates[] => [

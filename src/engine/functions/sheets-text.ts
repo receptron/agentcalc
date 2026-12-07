@@ -3,7 +3,16 @@
  * an argument is the answer.
  */
 
-import { answersTable, blankAwareRangeReader, functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
+import {
+  answersTable,
+  blankAwareRangeReader,
+  functionRegistry,
+  requiredArg,
+  toString,
+  valueReadAsText,
+  type FunctionContext,
+  type FunctionHandler,
+} from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { isSoleRangeReference } from "../spillCandidate";
 import type { CellValue } from "../types";
@@ -52,8 +61,7 @@ const joinHandler: FunctionHandler = (args, context) => {
 /** REGEXMATCH's text: Sheets reads text only, so a number or a logical value is #VALUE!. */
 function matchedText(args: string[], context: FunctionContext): Read<string> {
   const arg = requiredArg(context, args, 0).trim();
-  if (context.isBlankReference?.(arg)) return "";
-  const value = context.evaluateFormula(arg);
+  const value = valueReadAsText(arg, context);
   if (isSpreadsheetErrorValue(value)) return value;
   return typeof value === "string" ? value : VALUE_ERROR;
 }
