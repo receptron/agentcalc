@@ -9,7 +9,8 @@ import { NAME_CHARACTERS } from "./nameCharacters";
 
 const SHEET = String.raw`'(?:[^']|'')+'|${UNQUOTED_SHEET_NAME}`;
 const END = String.raw`\$?[A-Za-z]{1,3}\$?\d+|\$?[A-Za-z]{1,3}|\$?\d+`;
-const SHEET_AT_BOTH_ENDS = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$'!])(${SHEET})!(${END}):(${SHEET})!(${END})(?![${NAME_CHARACTERS}$(!:])`, "gu");
+// A range continued by `:` on either side is part of a longer chain, read operand by operand (rangeOperands.ts).
+const SHEET_AT_BOTH_ENDS = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$'!:])(${SHEET})!(${END}):(${SHEET})!(${END})(?![${NAME_CHARACTERS}$(!:])`, "gu");
 // A quoted sheet name is matched first, so a `"` inside it (`'A"B'`) is not read as a string literal.
 const QUOTED_NAME_OR_LITERAL = /'(?:[^']|'')*'|"(?:[^"]|"")*"?/g;
 

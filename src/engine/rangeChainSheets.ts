@@ -8,9 +8,10 @@
  */
 
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
-import { endKind, referenceRuns, withRunsReplaced } from "./referenceRuns";
+import { endKind } from "./referenceRuns";
 import { sameSheetName } from "./sheetNames";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
+import { withWholeRunsRewritten } from "./wholeReferenceRuns";
 
 const REF_ERROR = "#REF!";
 
@@ -66,12 +67,9 @@ export function chainOnOneSheet(parts: readonly ChainPart[], isSheetName: (name:
 export function withRangeChainsOnOneSheet(body: string, isSheetName: (name: string) => boolean, read?: readonly FormulaToken[]): string {
   if (!body.includes("!") || !body.includes(":")) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
-  const replacements = new Map<number, { last: number; text: string }>();
-  referenceRuns(tokens).forEach(([first, last]) => {
-    const run = tokens.slice(first, last + 1);
+  const rewritten = withWholeRunsRewritten(tokens, (run) => {
     const parts = namesSheetAfterFirstPart(run) ? partsOf(run) : null;
-    const text = parts === null ? null : chainOnOneSheet(parts, isSheetName);
-    if (text !== null) replacements.set(first, { last, text });
+    return parts === null ? null : chainOnOneSheet(parts, isSheetName);
   });
-  return replacements.size === 0 ? body : withRunsReplaced(tokens, replacements);
+  return rewritten ?? body;
 }

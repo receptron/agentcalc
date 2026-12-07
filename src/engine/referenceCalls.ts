@@ -35,6 +35,7 @@ import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
 import { isCellReferenceArgument } from "./cellReferenceArgument";
 import { besideRangeOperator } from "./rangeOperandValues";
+import { joinedOnSheets } from "./rangeOperandBrackets";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -311,11 +312,12 @@ export function indexCallReference(text: string, context: EvaluatorContext, pick
 const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
 
 /** `before`, `reference` and `after` joined, the spaces beside a range operator next to the reference
- *  dropped (`A1 : A2` is not read as a range here). */
-export function joinedAtRangeOperator(before: string, reference: string, after: string): string {
+ *  dropped (`A1 : A2` is not read as a range here). In a chain naming a sheet the reference keeps its sheet, the
+ *  formula's own (`own`) when it names none (rangeOperandBrackets.ts). */
+export function joinedAtRangeOperator(before: string, reference: string, after: string, own: string | undefined): string {
   const head = before.trimEnd().endsWith(":") ? before.trimEnd() : before;
   const tail = after.trimStart().startsWith(":") ? after.trimStart() : after;
-  return head + reference + tail;
+  return joinedOnSheets(head, reference, tail, own ?? null) ?? head + reference + tail;
 }
 
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
@@ -331,7 +333,12 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
-    return joinedAtRangeOperator(text.slice(0, match.index), typeof reference === "string" ? reference : reference.code, text.slice(close + 1));
+    return joinedAtRangeOperator(
+      text.slice(0, match.index),
+      typeof reference === "string" ? reference : reference.code,
+      text.slice(close + 1),
+      context.currentSheet,
+    );
   }, formula);
   return resolved === formula ? formula : withSheetNamedOnceAtEnds(resolved);
 }
@@ -355,6 +362,8 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext): s
     const close = closingBracket(blankedLiterals(text), open);
     if (close === -1) return text;
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context);
-    return text.slice(0, match.index) + replacement + text.slice(close + 1);
+    const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
+    const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
+    return onSheets ?? before + replacement + after;
   }, formula);
 }
