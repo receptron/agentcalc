@@ -10,6 +10,7 @@ import { collationIdentity } from "../textCollation";
 import type { CellArray, CellValue } from "../types";
 import { fitsInSheet } from "../cellArray";
 import { blankOrder, transposedFlags } from "./sortBlanks";
+import { keptSpan, type Span } from "./sliceSpans";
 
 type TableResult = CellArray | SpreadsheetError;
 
@@ -166,19 +167,7 @@ export function stackVertically(tables: CellArray[]): CellArray {
   return tables.flatMap((table) => table.map((row) => Array.from({ length: width }, (_, col) => row[col] ?? NA_ERROR)));
 }
 
-/** The kept part of a line of `size` for TAKE: the first `count`, or the last when negative. */
-const takenSpan = (count: number, size: number): [number, number] => {
-  const kept = Math.min(Math.abs(Math.trunc(count)), size);
-  return count < 0 ? [size - kept, size] : [0, kept];
-};
-
-/** The kept part for DROP: all but the first `count`, or all but the last when negative. */
-const droppedSpan = (count: number, size: number): [number, number] => {
-  const dropped = Math.min(Math.abs(Math.trunc(count)), size);
-  return count < 0 ? [0, size - dropped] : [dropped, size];
-};
-
-function sliced(table: CellArray, rowSpan: [number, number], colSpan: [number, number]): TableResult {
+function sliced(table: CellArray, rowSpan: Span, colSpan: Span): TableResult {
   const rows = table.slice(...rowSpan).map((row) => row.slice(...colSpan));
   return rows.length === 0 || widthOf(rows) === 0 ? CALC_ERROR : rows;
 }
@@ -187,7 +176,7 @@ function sliced(table: CellArray, rowSpan: [number, number], colSpan: [number, n
  *  the table's size takes all of it. A count left out keeps every row or column. */
 export function takeFrom(table: CellArray, rows: number | undefined, columns: number | undefined): TableResult {
   const width = widthOf(table);
-  return sliced(table, rows === undefined ? [0, table.length] : takenSpan(rows, table.length), columns === undefined ? [0, width] : takenSpan(columns, width));
+  return sliced(table, keptSpan("take", rows, table.length), keptSpan("take", columns, width));
 }
 
 const isPositiveCount = (count: number | undefined): count is number => count !== undefined && Math.trunc(count) >= 1;
@@ -202,7 +191,7 @@ export function constrainTo(table: CellArray, rows: number | undefined, columns:
 /** DROP: all but the first (or last, when negative) rows and columns; dropping everything is #CALC!. */
 export function dropFrom(table: CellArray, rows: number | undefined, columns: number | undefined): TableResult {
   const width = widthOf(table);
-  return sliced(table, droppedSpan(rows ?? 0, table.length), droppedSpan(columns ?? 0, width));
+  return sliced(table, keptSpan("drop", rows, table.length), keptSpan("drop", columns, width));
 }
 
 /** Whether FILTER keeps the row (or column) one include cell stands for: a logical value as it is,

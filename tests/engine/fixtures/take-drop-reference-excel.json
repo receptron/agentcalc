@@ -1,0 +1,32 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0): tests/oracle/targets/mac-365-ja_JP/golden/array_lift_shape.golden.json. TAKE and DROP of a reference answer a reference (ISREF is TRUE), whose one cell a function of values then reads as that cell's value (TYPE of ABS of it is 1, not 64).",
+  "cases": [
+    {
+      "id": "ref_take_one_cell_isref",
+      "file": "array_lift_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ISREF(TAKE(A1:B2,1,1))",
+      "cell": "Z1",
+      "setup": { "A1": -2, "A2": 1, "B1": 3, "B2": 4 },
+      "expect": true
+    },
+    {
+      "id": "ref_take_one_cell_lifted_type",
+      "file": "array_lift_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TYPE(ABS(TAKE(A1:B2,1,1)))",
+      "cell": "Z1",
+      "setup": { "A1": -2, "A2": 1, "B1": 3, "B2": 4 },
+      "expect": 1
+    },
+    {
+      "id": "ref_drop_one_cell_lifted_type",
+      "file": "array_lift_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=TYPE(ABS(DROP(A1:B2,1,1)))",
+      "cell": "Z1",
+      "setup": { "A1": -2, "A2": 1, "B1": 3, "B2": 4 },
+      "expect": 1
+    }
+  ]
+}

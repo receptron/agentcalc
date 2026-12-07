@@ -136,6 +136,13 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   return chosenReading(arg, { placed: (args) => placedArguments(args, evaluateDeciding), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
 }
 
+/** The argument `arg` is read as, written in its place: what a choosing call or LET chooses, the reference
+ *  TAKE, DROP or XLOOKUP answers; `arg` itself when it is no such call. */
+export function writtenInPlace(arg: string, context: FunctionContext): string {
+  const chosen = chosenOf(arg, context);
+  return chosen?.kind === "argument" ? writtenInPlace(chosen.text.trim(), context) : arg;
+}
+
 const REFERENCE_CALL = /^\s*(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\((.*)\)\s*$/is;
 
 /** The reference an OFFSET, INDIRECT or INDEX call `text` names, or its error code; null for other text. */
