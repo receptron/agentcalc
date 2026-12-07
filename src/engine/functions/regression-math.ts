@@ -4,7 +4,7 @@
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { holdsNumber } from "../numericCoercion";
+import { isRangeNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
 import type { CellValue } from "../types";
 import { deviationsFrom, mean, meanRemainder, slope, sumOfCrossDeviations, sumOfSquaredDeviations } from "./analysis-math";
@@ -67,7 +67,7 @@ export const defaultKnownXs = (count: number): number[] => Array.from({ length: 
 
 /**
  * TREND at one new x. Unlike FORECAST it reads the ranges whole, as LINEST does: ranges of
- * different sizes are #REF!, an error cell is that error, and a blank or text cell is #VALUE!
+ * different sizes are #REF!, an error cell is that error, and a blank or text cell (digit text too) is #VALUE!
  * rather than a skipped row. With a constant, an x that never varies is collinear with it and is
  * dropped, as LINEST drops it, leaving the mean of y; through the origin only an all-zero x is.
  */
@@ -76,7 +76,7 @@ export function trendAt(knownYs: CellValue[], knownXs: CellValue[], newX: number
   const cells = [...knownYs, ...knownXs];
   const firstError = cells.find(isSpreadsheetErrorValue);
   if (firstError) return firstError;
-  if (knownYs.length === 0 || !cells.every(holdsNumber)) return VALUE_ERROR;
+  if (knownYs.length === 0 || !cells.every(isRangeNumber)) return VALUE_ERROR;
   const pairs = { ys: knownYs.map(toNumber), xs: knownXs.map(toNumber) };
   const line = withConstant ? lineWithConstant(pairs) : lineThroughOrigin(pairs);
   return isSpreadsheetErrorValue(line) ? line : valueOnLine(line, newX);
