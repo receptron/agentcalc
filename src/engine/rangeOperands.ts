@@ -338,14 +338,16 @@ function endsAreaOf(tokens: readonly FormulaToken[], operand: RangeOperand, prev
   return isAreaEnd(tokens, operand, previous);
 }
 
-/** Whether a span of sheets stands before `chain`'s deciding operand joined to more than the end of its area
- *  (`Sheet2:Sheet3!A1:B2:C3`, `A1:Sheet2:Sheet3!B2`): a span stands alone, so the range is #VALUE!. */
+/** Whether a span of sheets stands, among the references before `chain`'s deciding operand, joined to more than the
+ *  end of its area (`Sheet2:Sheet3!A1:B2:C3`, `A1:Sheet2:Sheet3!B2`): a span stands alone, so the range is #VALUE!.
+ *  A span alone before it leaves the deciding operand to answer (`Sheet2:Sheet3!A1:#N/A` is #N/A). */
 function joinsSpan(tokens: readonly FormulaToken[], { operands }: RangeChain): boolean {
   const deciding = operands.findIndex((operand) => operand.kind !== "reference");
-  const spanAt = operands.findIndex((operand) => operand.spansSheets);
-  if (spanAt === -1 || (deciding !== -1 && deciding < spanAt)) return false;
-  const [span, end] = operands;
-  return !(operands.length === 2 && spanAt === 0 && span !== undefined && end !== undefined && isAreaEnd(tokens, end, span));
+  const joined = deciding === -1 ? operands : operands.slice(0, deciding);
+  const spanAt = joined.findIndex((operand) => operand.spansSheets);
+  if (spanAt === -1 || joined.length === 1) return false;
+  const [span, end] = joined;
+  return !(joined.length === 2 && spanAt === 0 && span !== undefined && end !== undefined && isAreaEnd(tokens, end, span));
 }
 
 /** The ends of a bracketed reference: those of what it holds, read as a chain of its own; null when unreadable. */

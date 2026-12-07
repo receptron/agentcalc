@@ -183,6 +183,11 @@ describe("the engine: a range chain written as plain references, each on its own
     ["Sheet1", "SUM(Sheet1:Sheet2!A1:B2)", 132],
     ["Sheet1", "SUM(Sheet1:Sheet2!A1:B2:C3)", "#VALUE!"],
     ["Sheet1", "SUM(A1:Sheet1:Sheet2!B2)", "#VALUE!"],
+    ["Sheet1", "SUM(Sheet1:Sheet2!A1:#N/A)", "#N/A"],
+    ["Sheet1", "SUM(Sheet1:Sheet2!A1:B2:#N/A)", "#N/A"],
+    ["Sheet1", "SUM(Sheet1:Sheet2!A1:IF(TRUE,1/0))", "#DIV/0!"],
+    ["Sheet1", "SUM(Sheet1:Sheet2!A1:INDEX(A1:B2,2,2))", "#VALUE!"],
+    ["Sheet1", "SUM(Sheet1:Sheet2!A1:B2:C3:#N/A)", "#VALUE!"],
     ["Sheet1", 'SUM(INDIRECT("Sheet1!A1:Sheet2!B2"))', "#REF!"],
   ];
   answers.forEach(([host, formula, expected]) => it(`=${formula} on ${host}`, () => assert.deepEqual(answerOn(host, formula), expected)));

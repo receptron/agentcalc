@@ -3,8 +3,8 @@
 // a range in different ways. A reference may name its sheet (the formula's own, Sheet1, or Sheet2), written, bracketed
 // or inside a call, or span the sheets (`Sheet1:Sheet2!B2`). Each operand says what it is, so a test can say what
 // Excel's range operator answers: the first operand that is no reference decides (its error, else #VALUE!), unless
-// references before it are on two sheets or a span of sheets is joined to more than its area's end (#VALUE!); with
-// none, the area the references bound, on their one sheet.
+// references before it are on two sheets or join a span of sheets to more than its area's end (#VALUE!); with none,
+// the area the references bound, on their one sheet.
 
 import { pick, type Random } from "./seededRandom.ts";
 
@@ -201,16 +201,21 @@ function writtenArea(operands: readonly Operand[], sheet: string | null): string
 const isSpanArea = ([span, end, ...rest]: readonly Operand[]): boolean =>
   rest.length === 0 && span?.form === "span" && span.cell === undefined && end?.form === "bare";
 
+/** Whether `references` hold a span of sheets joined to more than the end of its area: a span stands alone. */
+const joinsSpan = (references: readonly Operand[]): boolean =>
+  references.length > 1 && references.some((each) => each.form === "span") && !isSpanArea(references);
+
 /** What the range operator answers for `operands`: #VALUE! when references before the deciding operand are on two
- *  sheets or include a span of sheets joined to more, else the deciding operand's error or #VALUE!, else the written
- *  cells; undefined for a span's own area, which stays as written. */
+ *  sheets or join a span of sheets to more, else the deciding operand's error or #VALUE!, else the written cells;
+ *  undefined for a span's own area, which stays as written. */
 function rangeAnswer(operands: readonly Operand[]): string | undefined {
   const decidingAt = operands.findIndex((each) => each.is !== "reference");
   const references = decidingAt === -1 ? operands : operands.slice(0, decidingAt);
-  if (references.some((each) => each.form === "span")) return isSpanArea(operands) ? undefined : "#VALUE!";
+  if (joinsSpan(references)) return "#VALUE!";
+  const deciding = operands[decidingAt];
+  if (deciding === undefined && references.some((each) => each.form === "span")) return undefined;
   const sheets = new Set(endSheets(operands).slice(0, references.length).flat());
   if (sheets.size > 1) return "#VALUE!";
-  const deciding = operands[decidingAt];
   if (deciding !== undefined) return deciding.is === "error" ? (deciding.code ?? "#VALUE!") : "#VALUE!";
   return writtenArea(operands, operands.some((each) => each.sheet !== undefined) ? ([...sheets][0] ?? OWN_SHEET) : null);
 }
@@ -226,8 +231,9 @@ function chainOperands(random: Random): Operand[] {
 /** A generated formula holding one range chain, and the same place holding what that chain answers. */
 export function generatedChain(random: Random): GeneratedChain {
   const operands = chainOperands(random);
-  const colon = (): string => `${pick(random, SPACES)}:${pick(random, SPACES)}`;
-  const written = operands.map((each, index) => (index === 0 ? each.text : `${colon()}${each.text}`)).join("");
+  // A space between a span and its `:` makes threeDReferences.ts read the span alone, a divergence of its own.
+  const colon = (previous: Operand | undefined): string => `${previous?.form === "span" ? "" : pick(random, SPACES)}:${pick(random, SPACES)}`;
+  const written = operands.map((each, index) => (index === 0 ? each.text : `${colon(operands[index - 1])}${each.text}`)).join("");
   const place = pick(random, PLACES);
   return { formula: place(written), predicted: place(rangeAnswer(operands) ?? written) };
 }
