@@ -153,10 +153,11 @@ describe("a reference past the grid in a formula", () => {
     ]);
   });
 
-  it("is an error at once where a call's answer makes a range past the grid", { timeout: 10_000 }, () => {
-    answers(["=CHOOSE(1,A1,FALSE):OFFSET(Sheet2!$A1,0,0)", "=SUM(Sheet2!$A1:IF(1,Sheet2!A1:A1,B1)%,A1)"]).forEach((value) =>
-      assert.equal(typeof value, "string"),
-    );
+  it("answers at once where a call's answer completes a range: an error, or the range on one sheet", { timeout: 10_000 }, () => {
+    const [refused, chained] = answers(["=CHOOSE(1,A1,FALSE):OFFSET(Sheet2!$A1,0,0)", "=SUM(Sheet2!$A1:IF(1,Sheet2!A1:A1,B1)%,A1)"]);
+    assert.equal(typeof refused, "string");
+    // IF answers Sheet2!A1:A1, so the chain is Sheet2!A1: 5% and A1's 1.
+    assert.equal(chained, 1.05);
   });
 
   it("is answered at once, never read cell by cell", { timeout: 10_000 }, () => {
