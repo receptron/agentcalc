@@ -6,7 +6,7 @@
  * Pure: evaluation, emptiness and the reference a call picks are injected.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { evaluatesAlike } from "./answersAlike";

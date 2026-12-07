@@ -4,7 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { evaluateCondition, isTruthyCondition, readOperand, renderConditionOperand, splitComparison, stripOuterParens } from "../../src/engine/condition.ts";
+import { evaluateCondition, isTruthyCondition, readOperand, renderConditionOperand, splitComparison } from "../../src/engine/condition.ts";
+import { stripOuterParens } from "../../src/engine/outerParens.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";

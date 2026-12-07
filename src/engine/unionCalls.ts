@@ -4,7 +4,7 @@
  * read by evaluating the conditions, index or case values through `evaluate`, as the call would. Pure.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { parseFunctionArgs, renderOperand } from "./expressionText";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
 import { isValidName } from "./boundNames";

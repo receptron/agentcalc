@@ -7,7 +7,7 @@
  * across sheets a function does not take.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { loneWrittenError } from "./errorLiterals";
 import { isUnion, unionPieces } from "./referenceAreas";
 import { sheetNameMatching } from "./sheetNames";

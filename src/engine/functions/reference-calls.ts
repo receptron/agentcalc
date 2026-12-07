@@ -11,7 +11,7 @@ import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ER
 import { closingBracket, resolvedCall, spilledReference, trimmedReference, trimRangeModes } from "../referenceCalls";
 import { referenceNamedBy } from "./chosenArgument";
 import { areaCount, unionPieces } from "../referenceAreas";
-import { stripOuterParens } from "../condition";
+import { stripOuterParens } from "../outerParens";
 import { parseFunctionArgs } from "../expressionText";
 import { blankedLiterals } from "../percentOperator";
 import type { FormulaValue } from "../types";

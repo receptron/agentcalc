@@ -3,7 +3,7 @@
  * `A3` and `A1:A3`. A union in brackets (`(A1,B1)`) and a bracket holding more (`(A1)+1`) are not.
  */
 
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { isSoleReference } from "./spillCandidate";
 
 /** The reference `arg` holds inside brackets, or `arg` itself when it is anything else. */

@@ -5,7 +5,7 @@
 import { parseRangeBounds, type RangeBounds } from "../formulaRefs";
 import type { CellArray } from "../types";
 import { parseFunctionArgs } from "../expressionText";
-import { stripOuterParens } from "../condition";
+import { stripOuterParens } from "../outerParens";
 import { callParts } from "../unionCalls";
 import { answersTable } from "../registry";
 

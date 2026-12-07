@@ -7,7 +7,7 @@ import { functionRegistry, answersChosenArgument, answersTable } from "./registr
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
-import { stripOuterParens } from "./condition";
+import { stripOuterParens } from "./outerParens";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
