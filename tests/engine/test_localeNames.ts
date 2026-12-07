@@ -1,6 +1,7 @@
 // A locale tag in a date code (`[$-407]mmmm`) names months, weekdays and AM/PM in its language, as
 // Excel's recorded answers show (tests/engine/fixtures/locale-tag-names-excel.json). The generated
-// part checks that a tag changes only the name fields, each to the same month or weekday.
+// part checks that a tag changes only the name fields, each to the same month or weekday, and `b` to
+// the Gregorian year under any tag but a Thai one (a numeral-system tag writes the fields in its digits).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -78,7 +79,7 @@ describe("TEXT and the locale tag", () => {
   });
 });
 
-// ---- generated: a tag changes only the name fields, each to the same month or weekday ----
+// ---- generated: a tag changes only the name fields, each to the same month or weekday, and `b` ----
 
 const TAGS = [
   "",
@@ -122,6 +123,11 @@ function expectedField(part: string, englishField: string, names: LocaleNames, m
   return english ? (localeList(part, names)?.[english.indexOf(englishField)] ?? "") : englishField;
 }
 
+const THAI_TAGS: ReadonlySet<string> = new Set(["[$-7041E]"]);
+const THAI_DIGITS_TAG = "[$-D000000]";
+const THAI_ZERO = 0x0e50;
+const inThaiDigits = (text: string): string => text.replace(/[0-9]/g, (digit) => String.fromCodePoint(THAI_ZERO + Number(digit)));
+
 const render = (serial: number, code: string): string => {
   const date = parseDateFormat(code, serial);
   return date ? renderDatePattern(date.serial, date.tokens, date.numerals, date.names) : "";
@@ -137,12 +143,15 @@ function checkCase(random: () => number, label: string): void {
   const tagged = render(serial, `${tag}${body}`).replace(/^€/, "").split(SEPARATOR);
   const names = localeNamesOf(tag);
   const monthIndex = Number(render(serial, "m")) - 1;
-  const expected = names === null ? untagged : parts.map((part, index) => expectedField(part, untagged[index] ?? "", names, monthIndex));
+  const gregorianB = tag !== "" && !THAI_TAGS.has(tag) ? render(serial, "yy") : null;
+  const named = parts.map((part, index) => (names === null ? (untagged[index] ?? "") : expectedField(part, untagged[index] ?? "", names, monthIndex)));
+  const withB = named.map((field, index) => (parts[index] === "b" && gregorianB !== null ? gregorianB : field));
+  const expected = tag === THAI_DIGITS_TAG ? withB.map(inThaiDigits) : withB;
   assert.deepEqual(tagged, expected, `${label}: ${tag}${body} at ${serial}`);
 }
 
 describe("generated date codes under a locale tag", () => {
-  it("change only their name fields, each to the same month, weekday or half-day", () => {
+  it("change only their name fields, each to the same month, weekday or half-day, and b to the Gregorian year", () => {
     const fromEnv = process.env.LOCALE_NAMES_SEED;
     (fromEnv === undefined ? SEEDS : [Number(fromEnv)]).forEach((seed) => {
       const random = seededRandom(seed);

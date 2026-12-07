@@ -24,8 +24,8 @@ import { formatReadValue, writesNoDigits } from "./subnormalText";
 import { generalDisplayText } from "./generalDisplayText";
 import { readFractionLayout, writeFraction } from "./fractionLayout";
 import { textLetterRun } from "./formatCodeLetters";
-import { inNumerals, numeralDigits } from "./numeralSystems";
-import { digitByDigit, doubleByteSystemOf, generalDigits, generalNumerals, type DoubleByteSystem } from "./doubleByteNumerals";
+import { digitByDigit, generalDigits, generalNumerals } from "./doubleByteNumerals";
+import { sectionNumerals, type SectionNumerals } from "./sectionNumerals";
 
 const NONZERO_DIGIT = /[1-9]/;
 // A bracket no reader took (an elapsed `[h]`) leaves a General section unread, as it leaves a number section.
@@ -57,19 +57,29 @@ const writtenNumber = (masked: string, magnitude: number): WrittenNumber | null 
   return fraction ? { text: writeFraction(fraction, magnitude), signsZeroDigits: writesNoDigits(magnitude) } : null;
 };
 
-/** The magnitude as General writes it: under a `[DBNum]`, every digit with place units (doubleByteNumerals.ts). */
-const generalText = (magnitude: number, system: DoubleByteSystem | null): string => {
-  const digits = system === null ? null : generalDigits(magnitude);
-  const written = system !== null && digits !== null ? generalNumerals(digits, system) : null;
+/** The magnitude as General writes it under a `[DBNum]`: every digit with place units (doubleByteNumerals.ts),
+ *  General's own text past what plain decimals show. */
+const doubleByteGeneral = (magnitude: number, reading: SectionNumerals): string => {
+  const digits = generalDigits(magnitude);
+  const written = digits === null ? null : generalNumerals(digits, reading.numerals);
   return written ?? generalDisplayText(magnitude);
+};
+
+/** The magnitude as General writes it: under a locale code's numerals, General's text in them, with place
+ *  units where they write them and it is a plain decimal (`十万一`, but `一E+一二`). */
+const generalText = (magnitude: number, reading: SectionNumerals | null): string => {
+  if (reading?.isDoubleByte) return doubleByteGeneral(magnitude, reading);
+  const text = generalDisplayText(magnitude);
+  if (reading === null) return text;
+  return generalNumerals(text, reading.numerals) ?? digitByDigit(text, reading.numerals);
 };
 
 /** A section holding a General name: the number as the General display writes it, in the section's text;
  *  a number with no digits (subnormalText.ts) as 0, without a sign. */
-const generalSection = (masked: string, section: ChosenSection): string => {
+const generalSection = (masked: string, section: ChosenSection, reading: SectionNumerals | null): string => {
   const magnitude = writesNoDigits(Math.abs(section.value)) ? 0 : Math.abs(section.value);
   const sign = section.showsSign && section.value < 0 && magnitude !== 0 ? "-" : "";
-  return masked.replace(GENERAL_NAME, `${sign}${generalText(magnitude, doubleByteSystemOf(section.code))}`);
+  return masked.replace(GENERAL_NAME, `${sign}${generalText(magnitude, reading)}`);
 };
 
 /** The minus a section's written number takes. It follows the ROUNDED digits: -0.001 under "0.00"
@@ -77,12 +87,8 @@ const generalSection = (masked: string, section: ChosenSection): string => {
 const numberSign = (section: ChosenSection, text: string, signsZeroDigits: boolean): string =>
   section.showsSign && section.value < 0 && (NONZERO_DIGIT.test(text) || signsZeroDigits) ? "-" : "";
 
-/** Written digits in the section's `[DBNum]`, else in the locale code's numerals. The `[DBNum]` wins,
- *  as it does in a date section, which writes no locale numerals. */
-const inSectionNumerals = (written: string, firstSection: string, section: string): string => {
-  const system = doubleByteSystemOf(section);
-  return system === null ? inNumerals(written, numeralDigits(firstSection)) : digitByDigit(written, system);
-};
+/** Written digits in the section's numerals (sectionNumerals.ts). */
+const inSectionNumerals = (written: string, reading: SectionNumerals | null): string => (reading === null ? written : digitByDigit(written, reading.numerals));
 
 /**
  * Render a number the way Excel's TEXT does: the digit placeholders and what
@@ -104,9 +110,10 @@ export const formatWithPattern = (value: number, pattern: string): string | null
   if (isOnlyLiterals(masked)) return restoreLiterals(masked, literals);
   // Letters that are no code: a number the section shows with its sign gets the minus (`TEXT(-5,"x")` is `-x`).
   if (isTextLetters(masked)) return restoreLiterals(`${section.showsSign && section.value < 0 ? "-" : ""}${masked}`, literals);
-  if (GENERAL_NAME.test(masked)) return UNREAD_BRACKET.test(masked) ? null : restoreLiterals(generalSection(masked, section), literals);
+  const reading = sectionNumerals(allSections[0] ?? "", section.code);
+  if (GENERAL_NAME.test(masked)) return UNREAD_BRACKET.test(masked) ? null : restoreLiterals(generalSection(masked, section, reading), literals);
   const written = writtenNumber(masked, Math.abs(section.value));
   if (written === null || written.text === null) return null;
   const sign = numberSign(section, written.text, written.signsZeroDigits);
-  return restoreLiterals(`${sign}${inSectionNumerals(written.text, allSections[0] ?? "", section.code)}`, literals);
+  return restoreLiterals(`${sign}${inSectionNumerals(written.text, reading)}`, literals);
 };

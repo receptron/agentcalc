@@ -152,6 +152,15 @@ describe(`generated texts (seed ${baseSeed})`, () => {
     });
   });
 
+  it("a count that is no number keeps nothing", () => {
+    const random = seededRandom(baseSeed + 2);
+    Array.from({ length: 50 }).forEach(() => {
+      const text = textOf(random, MIXED);
+      assert.equal(leftBytes(text, Number.NaN), "", `seed ${baseSeed}: ${JSON.stringify(text)}`);
+      assert.equal(rightBytes(text, Number.NaN), "", `seed ${baseSeed}: ${JSON.stringify(text)}`);
+    });
+  });
+
   it("a cut is the count in bytes, and the pieces put back are the text", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: 200 }).forEach(() => {

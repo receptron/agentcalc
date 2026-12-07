@@ -89,7 +89,7 @@ describe("rangeColonSpaces: spaces kept", () => {
 /** Rows of numbers, a different run on each sheet so a misread sheet shows. */
 const numbers = (offset: number): { v: number | string }[][] =>
   Array.from({ length: FORMULA_ROW + 1 }, (_, row) =>
-    Array.from({ length: FORMULA_COLUMN + 1 }, (_, col) => ({ v: row < GRID_SIZE && col < GRID_SIZE ? row * 10 + col + offset : "" })),
+    Array.from({ length: FORMULA_COLUMN + 1 }, (_cell, col) => ({ v: row < GRID_SIZE && col < GRID_SIZE ? row * 10 + col + offset : "" })),
   );
 
 /** Every calculated cell of the sheet holding `formula` (body, no `=`), errors by their code. */
@@ -106,6 +106,9 @@ function answered(formula: string): unknown[][] {
   return (first?.data ?? []).map((row) => row.map((value) => errorCodeOf(value) ?? value));
 }
 
+/** What `formula` (body, no `=`) answers in its own cell. */
+const answerOf = (formula: string): unknown => answered(formula)[FORMULA_ROW]?.[FORMULA_COLUMN];
+
 describe("rangeColonSpaces: the engine reads a spaced range as the range", () => {
   const sameAs: readonly (readonly [string, string])[] = [
     ["SUM(A1 :B2)", "SUM(A1:B2)"],
@@ -120,9 +123,8 @@ describe("rangeColonSpaces: the engine reads a spaced range as the range", () =>
   });
 
   it("keeps the time a text holding ` :` is read as", () => {
-    const at = (formula: string): unknown => answered(formula)[FORMULA_ROW]?.[FORMULA_COLUMN];
-    assert.equal(at('TIMEVALUE("1 :4")'), at('TIMEVALUE("1:4")'));
-    assert.equal(at('"1 :4"'), "1 :4");
+    assert.equal(answerOf('TIMEVALUE("1 :4")'), answerOf('TIMEVALUE("1:4")'));
+    assert.equal(answerOf('"1 :4"'), "1 :4");
   });
 
   it("stores the formula without the spaces, as FORMULATEXT shows it", () => {

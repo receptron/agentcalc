@@ -452,7 +452,7 @@ function longStage(detector: Detector, short: { period: number; power: number })
   const scored = scoredPeaks(detector);
   if (scored.length === 0) return 1;
   if (scored.length === 1) return scored[0]?.period ?? 1;
-  const pool = scored.map((peak) => ({ ...peak }));
+  const pool = scored.map(({ period, power, acf }) => ({ period, power, acf }));
   if (short.period >= 2 && short.period <= SHORT_SPAN) {
     const entry = { period: short.period, power: short.power, acf: acfAt(detector, short.period) };
     const known = pool.find((peak) => peak.period === short.period);

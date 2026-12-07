@@ -895,12 +895,12 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading:
 
 type OrderedMatcher = (test: (order: number) => boolean) => (value: CellValue) => boolean;
 
-/** Matchers of the numbers that sort against `criteriaNumber` as `test` asks. */
+/** Matchers of the numbers that sort against `target` as `test` asks. */
 const orderedNumber =
-  (criteriaNumber: number): OrderedMatcher =>
+  (target: number): OrderedMatcher =>
   (test) =>
   (value) =>
-    holdsNumber(value) && test(toNumber(value) - criteriaNumber);
+    holdsNumber(value) && test(toNumber(value) - target);
 
 /** Matchers of the text cells that sort against `criteriaText` as `test` asks, case-insensitively. */
 // Text that begins with another operator (`">="` read as `>` then `=`) or names a logical value is
