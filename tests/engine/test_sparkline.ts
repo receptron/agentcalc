@@ -4,7 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { DEFAULT_SPARKLINE_OPTIONS, sparklineOptions, sparklineValues, type SparklineOptions } from "../../src/engine/functions/sparkline-math.ts";
+import { DEFAULT_SPARKLINE_OPTIONS, sparklineOptions, sparklineValues } from "../../src/engine/functions/sparkline-math.ts";
+import type { SparklineOptions } from "../../src/engine/functions/sparklineChart.ts";
 import { sparklineColor } from "../../src/engine/functions/sparklineColor.ts";
 import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CalculatedSheet, CellValue } from "../../src/engine/types.ts";

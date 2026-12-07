@@ -5,7 +5,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { log, power, squareRoot, tan, writeComplex, type Complex } from "../../src/engine/functions/complex-math.ts";
+import { log, power, squareRoot, tan, writeComplex } from "../../src/engine/functions/complex-math.ts";
+import type { Complex } from "../../src/engine/functions/complexNumber.ts";
 import { parseComplex } from "../../src/engine/functions/complexText.ts";
 import { numberFromText } from "../../src/engine/numericCoercion.ts";
 import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";

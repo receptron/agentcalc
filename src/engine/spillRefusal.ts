@@ -4,7 +4,7 @@
  */
 import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "./cellArray";
 import type { TableShape } from "./arrayExpression";
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 
 export const PAST_THE_EDGE = "Spill range goes past the edge of the sheet";
 export const NOT_BLANK = "Spill range is not blank";

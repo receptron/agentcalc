@@ -9,7 +9,7 @@
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "./cellArray";
 import { parseRangeBounds } from "./formulaRefs";
 import { columnToIndex, indexToColumn } from "./parser";
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 

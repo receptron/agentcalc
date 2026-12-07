@@ -11,7 +11,7 @@
  */
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import type { NumericPairs } from "./analysis-math";
+import type { NumericPairs } from "./numericPairs";
 
 type Result = number | SpreadsheetError;
 
