@@ -58,7 +58,8 @@ describe("what stays as it was", () => {
 const SKIP = /^(?:RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY|INDIRECT|LAMBDA|LET|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)$/;
 const NAMES = functionRegistry
   .getAllFunctions()
-  .filter(({ name }) => !SKIP.test(name))
+  // The engine's internal calls stand for text it writes (a LAMBDA call deferred), not functions read over references.
+  .filter(({ name, internal }) => !SKIP.test(name) && internal !== true)
   .map(({ name, minArgs, maxArgs }) => ({ name, least: Math.max(1, minArgs ?? 1), most: maxArgs }));
 const REFERENCES = ["A1", "A3", "A1:A3", "B1:B3", "A1:B3", "A2:B4", "B2"];
 const OTHERS = ["2", '">0"', "1", "0", '"x"', "3"];

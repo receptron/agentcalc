@@ -11,7 +11,7 @@ import { parseLambda } from "./nameBinding";
 import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
-import { CALLED_VALUE } from "./boundNames";
+import { CALLED_VALUE, DEFERRED_CALL } from "./boundNames";
 import { isNameSpelling } from "./nameCharacters";
 
 /** Whether a name is a function's, as the registry knows it. */
@@ -137,6 +137,7 @@ function operandSpan({ text, brackets }: Scanned, span: Span): Span {
 const KEEPS_EVERY_ARGUMENT = new Set([
   "LET",
   "LAMBDA",
+  DEFERRED_CALL,
   "IFERROR",
   "IFNA",
   "MAP",
@@ -188,6 +189,8 @@ function isUsedAsValue(scanned: Scanned, span: Span): boolean {
   if (OPERATOR.test(before) || OPERATOR.test(after)) return true;
   const call = enclosingBracket(scanned.brackets, span);
   if (!call?.callee || !"(,".includes(before || " ") || !",)".includes(after || " ")) return false;
+  // A name a LET or LAMBDA binds may stand for a LAMBDA, given the function value as its argument.
+  if (isBoundAt(scanned, call.open, call.callee)) return false;
   return !keepsFunctionValue(call.callee, call.commas.filter((comma) => comma < span.start).length);
 }
 

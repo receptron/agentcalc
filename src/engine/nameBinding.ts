@@ -7,7 +7,7 @@
  */
 
 import { isEscapedAt } from "./escapes";
-import { isValidName, OMITTED_ARGUMENT } from "./boundNames";
+import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./condition";
 import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
@@ -104,11 +104,14 @@ export function parseLambda(text: string): Lambda | null {
   return lambda !== null && params.every(isParameter) ? { params, body: lambda.body } : null;
 }
 
-/** A call's text for a LAMBDA's body: bracketed, unless it is a LAMBDA, which brackets would keep from being called. */
-const asCalledText = (body: string): string => {
-  const lone = stripOuterParens(body);
-  return writtenLambda(lone) === null ? `(${body})` : lone;
+/** The LAMBDA `text` is, written without the brackets around it, or null when it is no LAMBDA. */
+const loneLambda = (text: string): string | null => {
+  const lone = stripOuterParens(text);
+  return writtenLambda(lone) === null ? null : lone;
 };
+
+/** A call's text for a LAMBDA's body: bracketed, unless it is a LAMBDA, which brackets would keep from being called. */
+const asCalledText = (body: string): string => loneLambda(body) ?? `(${body})`;
 
 const sameName = (left: string, right: string): boolean => left.toUpperCase() === right.toUpperCase();
 
@@ -166,14 +169,15 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
     );
     return { replacement: inlined ?? WRONG_ARGUMENT_COUNT, end };
   }
-  const calledText =
-    "text" in binding && sameName(name, binding.name) && !holdsCallableName(binding.text)
-      ? calledBoundText(
-          binding.text,
-          args.map((arg) => substituteName(arg, binding)),
-        )
-      : null;
-  if (calledText !== null) return { replacement: calledText, end };
+  if ("text" in binding && sameName(name, binding.name) && !holdsCallableName(binding.text)) {
+    return {
+      replacement: calledBoundText(
+        binding.text,
+        args.map((arg) => substituteName(arg, binding)),
+      ),
+      end,
+    };
+  }
   if (sameName(name, "LET") || sameName(name, "LAMBDA")) {
     return { replacement: `${text.slice(start, open + 1)}${nestedBindingArguments(name, args, binding).join(", ")})`, end };
   }
@@ -184,10 +188,13 @@ const LAMBDA_WRITTEN = /(?<![A-Za-z0-9_.])LAMBDA\s*\(/gi;
 const writesLambda = (text: string): boolean => matchesStartingNames(text, LAMBDA_WRITTEN).length > 0;
 
 /** What a call of a name bound to `text` (not a function's name) is written as: the bracketed text called, which the
- *  evaluator reads (a reference called is #REF!, a value #VALUE!). Null leaves the call as written when both the text
- *  and an argument hold a LAMBDA: a LAMBDA handed itself (`g(g, n+1)`) would be inlined without end. */
-const calledBoundText = (text: string, argumentTexts: string[]): string | null =>
-  writesLambda(text) && argumentTexts.some(writesLambda) ? null : `(${text})(${argumentTexts.join(", ")})`;
+ *  evaluator reads (a reference called is #REF!, a value #VALUE!). When both the text and an argument hold a LAMBDA
+ *  the call is deferred until it is evaluated: a LAMBDA handed itself (`g(g, n-1)`) would be inlined without end,
+ *  and IF evaluates only the branch it takes. A LAMBDA loses its brackets there, or a recursion adds a pair a level. */
+const calledBoundText = (text: string, argumentTexts: string[]): string =>
+  writesLambda(text) && argumentTexts.some(writesLambda)
+    ? `${DEFERRED_CALL}(${[text, ...argumentTexts].map((written) => loneLambda(written) ?? written).join(", ")})`
+    : `(${text})(${argumentTexts.join(", ")})`;
 
 /** A bare name, bracketed or not (`SUM`, `(SUM)`): what a name bound to a function's name is written as. */
 const BARE_NAME = new RegExp(String.raw`^(?:\(\s*(${NAME_SOURCE})\s*\)|(${NAME_SOURCE}))$`, "u");
