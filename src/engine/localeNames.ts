@@ -122,6 +122,8 @@ const DUTCH: LocaleNames = {
 };
 
 const LOCALE_TAG = /\[\$[^\]-]*-([^\]]*)\]/;
+// Quoted text and an escaped character are literal: a `[$-411]` written there names no locale.
+const LITERAL_TEXT = /"[^"]*(?:"|$)|\\./g;
 // An LCID's low 16 bits name the locale (the bytes above choose a calendar or numerals); its low
 // 10 bits the language, the 6 above them the region.
 const LCID_MASK = 0xffff;
@@ -185,7 +187,7 @@ function namesOfLanguageTag(tag: string): LocaleNames | null {
 /** The names the locale tag in `firstSection` chooses, or null for none, English or an unknown locale.
  *  A tag that is a language code (`de`, though hex) is read as one before as an LCID. */
 export function localeNamesOf(firstSection: string): LocaleNames | null {
-  const tag = LOCALE_TAG.exec(firstSection)?.[1];
+  const tag = LOCALE_TAG.exec(firstSection.replace(LITERAL_TEXT, ""))?.[1];
   if (tag === undefined || tag === "") return null;
   return namesOfLanguageTag(tag) ?? (HEX.test(tag) ? namesOfLcid(tag) : null);
 }

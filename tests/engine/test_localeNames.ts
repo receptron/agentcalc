@@ -47,6 +47,12 @@ describe("localeNamesOf: which tag names which language", () => {
     assert.equal(firstMonth("[$€-407] mmmm"), "Januar");
   });
 
+  it("reads no tag inside quoted text or after a backslash", () => {
+    assert.equal(firstMonth('"[$-411]" mmmm'), undefined);
+    assert.equal(firstMonth("\\[$-411] mmmm"), undefined);
+    assert.equal(firstMonth('"x" [$-407]mmmm'), "Januar");
+  });
+
   it("answers null for no tag, English, an unknown locale and a numeral system alone", () => {
     ["mmmm", "[$-409]mmmm", "[$-ZZZ]mmmm", "[$-]mmmm", "[$-0]mmmm", "[$-D000000]mmmm", "[$-F800]", "[$€]mmmm", "[Red]mmmm", ""].forEach((section) =>
       assert.equal(localeNamesOf(section), null, section),
