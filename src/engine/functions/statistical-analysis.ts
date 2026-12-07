@@ -29,6 +29,7 @@ import type { NumericPairs } from "./numericPairs";
 import { computeAverage } from "./statistical-math";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
+import { rankOrderAscending } from "../rankOrder";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
@@ -75,7 +76,7 @@ export const rankedHandler =
   };
 
 /** `(number, ref, [order])`: where the number stands among the numbers in ref, ascending when order
- *  is given and not 0, descending otherwise. */
+ *  is given and not 0, descending otherwise (rankOrder.ts reads the order). */
 export const rankingHandler =
   (rule: (target: number, values: number[], ascending: boolean) => number | SpreadsheetError): FunctionHandler =>
   (args, context) => {
@@ -83,8 +84,8 @@ export const rankingHandler =
     if (typeof target !== "number") return target;
     const values = collectNumbersOrError([requiredArg(context, args, 1)], context);
     if (!Array.isArray(values)) return values;
-    const order = args.length > 2 ? scalarArg(args, context, 2) : 0;
-    return typeof order === "number" ? rule(target, values, order !== 0) : order;
+    const ascending = args.length > 2 ? rankOrderAscending(context.evaluateFormula(requiredArg(context, args, 2))) : false;
+    return typeof ascending === "boolean" ? rule(target, values, ascending) : ascending;
   };
 
 const rankHandler = rankingHandler(rankOf);
