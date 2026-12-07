@@ -3,7 +3,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { withRangeChainsOnOneSheet } from "../../src/engine/rangeChainSheets.ts";
+import { partsOf, withRangeChainsOnOneSheet } from "../../src/engine/rangeChainSheets.ts";
+import { formulaTokens, type FormulaToken } from "../../src/engine/formulaTokens.ts";
+import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
 import { calculateWorkbook } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -57,5 +60,44 @@ describe("a range chain naming its sheet on a later part, in a cell", () => {
     ]);
     const answered: CellValue[] = [1, 2, 3].map((row) => sheet?.data[row]?.[0] ?? null);
     assert.deepEqual(answered, [11, "#REF!", "#REF!"]);
+  });
+});
+
+const partsSeed = Number(process.env.CHAIN_PARTS_SEED ?? Date.now() % 1_000_000);
+const GENERATED_RUNS = 300;
+const LONGEST_RUN = 8;
+const RUN_PIECES = ["A1", "B2", ":", ":", "Sheet2!", "'My S'!", "$C$3", "!", "Jan", "1", "(", "+"];
+
+describe(`partsOf over generated runs (seed ${partsSeed})`, () => {
+  it("is one part per `:`-separated group, each a lone end or a sheet, `!` and an end", () => {
+    const random = seededRandom(partsSeed);
+    Array.from({ length: GENERATED_RUNS }).forEach(() => {
+      const written = Array.from({ length: Math.floor(random() * LONGEST_RUN) }, () => pick(random, RUN_PIECES)).join("");
+      const run = formulaTokens(written, SPREADSHEET_ERRORS);
+      const groups = run.reduce<FormulaToken[][]>(
+        (found, token) => {
+          if (token.kind === "other" && token.text === ":") found.push([]);
+          else found.at(-1)?.push(token);
+          return found;
+        },
+        [[]],
+      );
+      const isPart = (group: FormulaToken[]): boolean =>
+        group.length === 1 ||
+        (group.length === 3 && (group[0]?.kind === "word" || group[0]?.kind === "sheet") && group[1]?.text === "!" && group[1].kind === "other");
+      const parts = partsOf(run);
+      const message = `seed ${partsSeed}: ${JSON.stringify(written)}`;
+      if (!groups.every(isPart)) return assert.equal(parts, null, message);
+      assert.deepEqual(
+        parts?.map(({ end }) => end),
+        groups.map((group) => group.at(-1)),
+        message,
+      );
+      assert.deepEqual(
+        parts?.map(({ sheet }) => sheet),
+        groups.map((group) => (group.length === 3 ? (group[0]?.text ?? null) : null)),
+        message,
+      );
+    });
   });
 });

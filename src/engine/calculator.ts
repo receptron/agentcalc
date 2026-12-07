@@ -279,17 +279,17 @@ function openSheet(
   const deferredTables = new Map<string, DeferredTable>();
 
   // How far a sheet reaches, for bounding `A:A` and `1:1`; null for a sheet that does not exist.
-  const extentOf = (name: string | null, reach?: ExtentReach): SheetExtent | null => {
+  const extentOf = (name: string | null, readReach?: ExtentReach): SheetExtent | null => {
     const own = name === null ? sheetName : sheetNamed(name);
     const named = own === sheetName ? self : (opened.get(own) ?? openOther(own));
-    return named ? named.extent(reach) : null;
+    return named ? named.extent(readReach) : null;
   };
 
   /** How far the data of the sheet `reference` names reaches, read as far as the reference does. */
   const sheetExtentOf = (reference: string): SheetExtent | null => {
     const bounds = parseRangeBounds(reference);
-    const reach = bounds ? { lastRow: bounds.endRow - 1, lastColumn: bounds.endCol } : undefined;
-    return extentOf(splitSheetReference(reference)?.sheetName ?? null, reach);
+    const rangeReach = bounds ? { lastRow: bounds.endRow - 1, lastColumn: bounds.endCol } : undefined;
+    return extentOf(splitSheetReference(reference)?.sheetName ?? null, rangeReach);
   };
 
   const formulaAt = (row: number, col: number): string | null => {
@@ -448,10 +448,12 @@ function openSheet(
     return unsettled.length > 0;
   };
 
-  const sheetExtent = (reach: ExtentReach = {}): SheetExtent => {
-    ensureSpillsReaching(reach.lastRow ?? Infinity, reach.lastColumn ?? Infinity);
+  const sheetExtent = (extentReach: ExtentReach = {}): SheetExtent => {
+    ensureSpillsReaching(extentReach.lastRow ?? Infinity, extentReach.lastColumn ?? Infinity);
     return { rows: calculated.length, columns: calculated.reduce((longest, row) => Math.max(longest, row.length), 0) };
   };
+
+  const isSheetName = (name: string): boolean => sheetNameMatching(sheetNames, name) !== null;
 
   /** A cell formula's body as Excel reads it: a number literal past 15 significant digits cut to 15,
    *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a chain of three or more references as
@@ -464,7 +466,6 @@ function openSheet(
     const literalBody = literalTokens === writtenTokens ? writtenBody : literalTokens.map((token) => token.text).join("");
     const formulaBody = withTrimReferencesAsCalls(literalBody, literalTokens);
     const tokens = formulaBody === literalBody ? literalTokens : formulaTokens(formulaBody, SPREADSHEET_ERRORS);
-    const isSheetName = (name: string): boolean => sheetNameMatching(sheetNames, name) !== null;
     const bounded = withRangeChainsBounded(formulaBody, { own: sheetName, isSheetName }, tokens);
     const boundedTokens = bounded === formulaBody ? tokens : formulaTokens(bounded, SPREADSHEET_ERRORS);
     const chained = withRangeChainsOnOneSheet(bounded, isSheetName, boundedTokens);
@@ -477,21 +478,21 @@ function openSheet(
   // and turning a thrown failure into a typed errors[] entry plus the Excel
   // error value in the cell — never a swallowed bare string/number (#2359).
   const resolveFormulaCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
-    const cellKey = `${row},${col}`;
+    const positionKey = `${row},${col}`;
     const tracedKey = trace.recording ? traceKeyOf(row, col) : null;
     if (tracedKey !== null && trace.loopCells.has(tracedKey)) return answerLoopCell(formulaText, { cells, row, col });
-    if (calculating.has(cellKey)) {
+    if (calculating.has(positionKey)) {
       loopReads.push(workbookKey(row, col));
       trace.closedLoop = true;
       reportError({ cell: { row, col }, formula: formulaText, error: "Circular reference detected", type: "circular" });
       return 0;
     }
-    if (evaluated.has(cellKey)) return cells[col];
-    calculating.add(cellKey);
+    if (evaluated.has(positionKey)) return cells[col];
+    calculating.add(positionKey);
     inProgress.calculating.add(workbookKey(row, col));
     const loopReadsAtStart = loopReads.length;
     noteCellUndo(row, col);
-    journal.note(() => evaluated.delete(cellKey));
+    journal.note(() => evaluated.delete(positionKey));
     cellsBeingCalculated.push({ row, col });
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
@@ -514,9 +515,9 @@ function openSheet(
     } finally {
       if (tracedKey !== null) trace.stack.pop();
       cellsBeingCalculated.pop();
-      calculating.delete(cellKey);
+      calculating.delete(positionKey);
       inProgress.calculating.delete(workbookKey(row, col));
-      evaluated.add(cellKey);
+      evaluated.add(positionKey);
     }
   };
 
@@ -679,8 +680,8 @@ function openSheet(
   const shownFormatAt = (ref: string, value: number): string | null => {
     const written = writtenCellAt(ref);
     if (written === null) return null;
-    const sheet = splitSheetReference(ref)?.sheetName;
-    const showsDate = written.formula !== null && showsDateFor(written.formula, sheet === undefined ? sheetName : sheetNamed(sheet));
+    const refSheet = splitSheetReference(ref)?.sheetName;
+    const showsDate = written.formula !== null && showsDateFor(written.formula, refSheet === undefined ? sheetName : sheetNamed(refSheet));
     return displayFormatOf(written, value, showsDate, preferDDMMYYYY);
   };
 
@@ -823,12 +824,12 @@ function openSheet(
 
   /** A spilled cell is shown as its anchor's formula would show it there: in the cell's own format
    *  where the sheet gives it one, else the anchor's, and as a date when the anchor's formula is one. */
-  const formatSpilledCell = ({ row, col, anchor }: SpilledCell, showsDateFor: DateDecision): void => {
+  const formatSpilledCell = ({ row, col, anchor }: SpilledCell, showsDateAt: DateDecision): void => {
     const cells = calculated[row];
     if (!cells) return;
     const formula = formulaAt(anchor.row, anchor.col) ?? "";
     const format = formatCodeAt(data[row]?.[col]) || formatCodeAt(data[anchor.row]?.[anchor.col]);
-    const showsDate = showsDateFor(formula, sheetName);
+    const showsDate = showsDateAt(formula, sheetName);
     cells[col] = formatCellForDisplay({ v: formula, f: format }, cells[col], preferDDMMYYYY, showsDate);
   };
 

@@ -70,7 +70,7 @@ export function newProbeJournal(): ProbeJournal {
     undo: (mark) => {
       steps
         .splice(mark)
-        .reverse()
+        .toReversed()
         .forEach((step) => step());
       depth.probes -= 1;
       depth.undone += 1;

@@ -161,12 +161,17 @@ const ppmtHandler: FunctionHandler = makePeriodicComponentHandler(computePpmt);
 // out, and an error among its cells is the answer, as Excel answers `=NPV(0.1,B1:B3)` with B2 `=1/0`.
 // A value written directly counts only when it is a number: Microsoft's NPV page ignores logical
 // values, text (even of a number) and error values among the arguments.
-const collectCashFlows = (valueArgs: string[], context: FunctionContext): number[] | SpreadsheetError =>
-  valueArgs.reduce<number[] | SpreadsheetError>((flows, arg) => {
-    if (isSpreadsheetErrorValue(flows)) return flows;
+function collectCashFlows(valueArgs: string[], context: FunctionContext): number[] | SpreadsheetError {
+  const flows: number[] = [];
+  const failure = valueArgs.reduce<SpreadsheetError | null>((failed, arg) => {
+    if (failed !== null) return failed;
     const more = argumentCashFlows(arg, context);
-    return isSpreadsheetErrorValue(more) ? more : [...flows, ...more];
-  }, []);
+    if (isSpreadsheetErrorValue(more)) return more;
+    flows.push(...more);
+    return null;
+  }, null);
+  return failure ?? flows;
+}
 
 function argumentCashFlows(arg: string, context: FunctionContext): number[] | SpreadsheetError {
   if (isSoleReference(arg)) return referencedCashFlows(blankAwareRangeReader(context)(arg));
