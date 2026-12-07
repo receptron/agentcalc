@@ -1,0 +1,761 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365 ja-JP), commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: every case of union_args.golden.json, a union or a bracketed area given to list functions.",
+  "cases": [
+    {
+      "id": "ua_concat_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=CONCAT((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_concat_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=CONCAT(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_concat_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=CONCAT((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_concat_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=CONCAT(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_concat_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=CONCAT((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "46"
+    },
+    {
+      "id": "ua_concat_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=CONCAT(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "846"
+    },
+    {
+      "id": "ua_textjoin_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=TEXTJOIN(\",\",TRUE,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_textjoin_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=TEXTJOIN(\",\",TRUE,A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_textjoin_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=TEXTJOIN(\",\",TRUE,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_textjoin_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=TEXTJOIN(\",\",TRUE,A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_textjoin_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=TEXTJOIN(\",\",TRUE,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "4,6"
+    },
+    {
+      "id": "ua_textjoin_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=TEXTJOIN(\",\",TRUE,A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "8,4,6"
+    },
+    {
+      "id": "ua_gcd_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=GCD((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_gcd_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=GCD(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_gcd_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=GCD((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_gcd_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=GCD(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_gcd_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=GCD((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 2
+    },
+    {
+      "id": "ua_gcd_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=GCD(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 2
+    },
+    {
+      "id": "ua_lcm_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=LCM((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_lcm_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=LCM(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_lcm_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=LCM((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_lcm_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=LCM(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_lcm_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=LCM((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 12
+    },
+    {
+      "id": "ua_lcm_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=LCM(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 24
+    },
+    {
+      "id": "ua_multinomial_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=MULTINOMIAL((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_multinomial_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=MULTINOMIAL(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_multinomial_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=MULTINOMIAL((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_multinomial_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=MULTINOMIAL(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_multinomial_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=MULTINOMIAL((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 209.99999999999977
+    },
+    {
+      "id": "ua_multinomial_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=MULTINOMIAL(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 9189180.000000019
+    },
+    {
+      "id": "ua_imsum_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=IMSUM((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_imsum_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=IMSUM(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_imsum_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=IMSUM((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_imsum_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=IMSUM(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_imsum_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=IMSUM((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "10"
+    },
+    {
+      "id": "ua_imsum_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=IMSUM(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "18"
+    },
+    {
+      "id": "ua_improduct_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=IMPRODUCT((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_improduct_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=IMPRODUCT(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_improduct_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=IMPRODUCT((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_improduct_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=IMPRODUCT(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_improduct_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=IMPRODUCT((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "24"
+    },
+    {
+      "id": "ua_improduct_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=IMPRODUCT(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "192"
+    },
+    {
+      "id": "ua_sum_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=SUM((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 10
+    },
+    {
+      "id": "ua_sum_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=SUM(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 18
+    },
+    {
+      "id": "ua_sum_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=SUM((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 24
+    },
+    {
+      "id": "ua_sum_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=SUM(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 32
+    },
+    {
+      "id": "ua_sum_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=SUM((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 10
+    },
+    {
+      "id": "ua_sum_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=SUM(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 18
+    },
+    {
+      "id": "ua_count_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=COUNT((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 2
+    },
+    {
+      "id": "ua_count_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=COUNT(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 3
+    },
+    {
+      "id": "ua_count_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=COUNT((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 4
+    },
+    {
+      "id": "ua_count_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=COUNT(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 5
+    },
+    {
+      "id": "ua_count_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=COUNT((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 2
+    },
+    {
+      "id": "ua_count_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=COUNT(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 3
+    },
+    {
+      "id": "ua_and_two_areas_alone",
+      "file": "union_args.golden.json",
+      "formula": "=AND((A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": true
+    },
+    {
+      "id": "ua_and_two_areas_beside",
+      "file": "union_args.golden.json",
+      "formula": "=AND(A2,(A1,B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": true
+    },
+    {
+      "id": "ua_and_same_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=AND((A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": true
+    },
+    {
+      "id": "ua_and_same_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=AND(A2,(A1:A2,A1:A2))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": true
+    },
+    {
+      "id": "ua_and_one_area_alone",
+      "file": "union_args.golden.json",
+      "formula": "=AND((A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": true
+    },
+    {
+      "id": "ua_and_one_area_beside",
+      "file": "union_args.golden.json",
+      "formula": "=AND(A2,(A1:B1))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": true
+    },
+    {
+      "id": "ua_concat_let_bound",
+      "file": "union_args.golden.json",
+      "formula": "=CONCAT(LET(u,(A1,B1),u))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_gcd_let_bound",
+      "file": "union_args.golden.json",
+      "formula": "=GCD(LET(u,(A1,B1),u))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "ua_sum_let_bound",
+      "file": "union_args.golden.json",
+      "formula": "=SUM(LET(u,(A1,B1),u))",
+      "cell": "Z1",
+      "setup": {
+        "A1": 4,
+        "B1": 6,
+        "A2": 8
+      },
+      "expect": 10
+    }
+  ]
+}

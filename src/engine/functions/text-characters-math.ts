@@ -92,14 +92,6 @@ export function characterOfCodePoint(value: number): string | SpreadsheetError {
 /** UNICODE: the code point of the first character; #VALUE! for "". */
 export const codePointOfFirstCharacter = (text: string): number | SpreadsheetError => text.codePointAt(0) ?? VALUE_ERROR;
 
-/** TRIM: `text` without spaces (32) at its ends and with one of each run of them inside. Every other
- *  character is kept, the non-breaking space, tabs and line breaks among them, as in Excel. */
-export const withoutExtraSpaces = (text: string): string =>
-  text
-    .split(" ")
-    .filter((piece) => piece !== "")
-    .join(" ");
-
 /** CLEAN: `text` without the control characters 0–31. */
 export const withoutControlCharacters = (text: string): string =>
   Array.from(text)

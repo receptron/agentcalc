@@ -12,7 +12,7 @@ import { chosenSectionMixes } from "../mixedFormatCode";
 import { refusesFormatCode } from "../formatCodeRefusal";
 import { withoutFills } from "../textFill";
 import { dayFirst, formulaNumberText, numberFromText, parseNumericString } from "../numericCoercion";
-import { withoutExtraSpaces } from "./text-characters-math";
+import { withoutExtraSpaces } from "../trimSpaces";
 import { excelLower, excelProper, excelUpper } from "../excelCaseMapping";
 import { foldedIndexOf, searchFolded, searchFoldedText } from "../searchFold";
 import { patternSource } from "../textFold";
