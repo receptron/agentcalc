@@ -1,0 +1,338 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-ja_JP/golden (Mac Excel 365 ja-JP; win-365-ja_JP records the same answers for ASC of ヴ and ￥). Every recorded ASC, DBCS and JIS case without setup cells.",
+  "cases": [
+    {
+      "id": "asc_arg1_array_lifted",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(ASC({\"Ａ\",\"Ａ\"}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "A"
+    },
+    {
+      "id": "asc_arg1_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": ""
+    },
+    {
+      "id": "dbcs_arg1_array_lifted",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=INDEX(DBCS({\"abc\",\"abc\"}),2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ａｂｃ"
+    },
+    {
+      "id": "dbcs_arg1_blank_cell",
+      "file": "argument_shapes_batch8.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(B2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": ""
+    },
+    {
+      "id": "dbcs_control",
+      "file": "error_args_lookup_shape.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"abc\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ａｂｃ"
+    },
+    {
+      "id": "asc_fullwidth_letter",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"Ａ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "A"
+    },
+    {
+      "id": "asc_fullwidth_ascii_with_space",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"ＡＢＣ　１２３\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ABC 123"
+    },
+    {
+      "id": "asc_voiced_ga",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"ガ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ｶﾞ"
+    },
+    {
+      "id": "asc_semivoiced_row",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"パピプペポ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟ"
+    },
+    {
+      "id": "asc_voiced_vu",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"ヴ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ヴ"
+    },
+    {
+      "id": "asc_hiragana_passthrough",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"ひらがな\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ひらがな"
+    },
+    {
+      "id": "dbcs_alias_ascii",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"ABC\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ＡＢＣ"
+    },
+    {
+      "id": "asc_idempotent_on_halfwidth",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"ABC123\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ABC123"
+    },
+    {
+      "id": "asc_idempotent_on_kanji",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"漢字\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "漢字"
+    },
+    {
+      "id": "asc_mixed_fullhalf",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"ＡB Ｃd\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "AB Cd"
+    },
+    {
+      "id": "asc_with_kanji",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"漢ＡＢ字\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "漢AB字"
+    },
+    {
+      "id": "asc_punctuation",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"！＠＃＄％\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "!@#$%"
+    },
+    {
+      "id": "asc_yen_sign",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"￥\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "\\"
+    },
+    {
+      "id": "asc_full_voiced_row",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"ガギグゲゴ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ｶﾞｷﾞｸﾞｹﾞｺﾞ"
+    },
+    {
+      "id": "dbcs_voiced_recompose",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"ｶﾞ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ガ"
+    },
+    {
+      "id": "dbcs_kanji_passthrough",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"漢字\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "漢字"
+    },
+    {
+      "id": "dbcs_ascii_and_space",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"ABC 123\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ＡＢＣ　１２３"
+    },
+    {
+      "id": "dbcs_semivoiced_row",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"ﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "パピプペポ"
+    },
+    {
+      "id": "dbcs_unvoiced_row",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"ｱｲｳｴｵ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "アイウエオ"
+    },
+    {
+      "id": "dbcs_idempotent_on_fullwidth",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"ＡＢＣ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ＡＢＣ"
+    },
+    {
+      "id": "dbcs_idempotent_on_kanji",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"漢字\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "漢字"
+    },
+    {
+      "id": "dbcs_mixed_halfkata_kanji",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"漢ｱ字\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "漢ア字"
+    },
+    {
+      "id": "dbcs_orphan_dakuten",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"ﾞ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "゛"
+    },
+    {
+      "id": "dbcs_half_punctuation",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"!@#$%\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "！＠＃＄％"
+    },
+    {
+      "id": "dbcs_round_trip",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(DBCS(\"ABC123\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ABC123"
+    },
+    {
+      "id": "dbcs_asc_round_trip",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(ASC(\"ＡＢＣ１２３\"))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ＡＢＣ１２３"
+    },
+    {
+      "id": "dbcs_bool_coerces",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(TRUE)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ＴＲＵＥ"
+    },
+    {
+      "id": "dbcs_error_propagates",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(#DIV/0!)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#DIV/0!"
+    },
+    {
+      "id": "dbcs_long_halfkana_string",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=DBCS(\"ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン"
+    },
+    {
+      "id": "asc_number_coerces_to_text",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(123)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "123"
+    },
+    {
+      "id": "asc_error_propagates",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(#REF!)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "asc_long_kana_string",
+      "file": "width.golden.json",
+      "target": "mac-365-ja_JP",
+      "formula": "=ASC(\"アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン\")",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ"
+    }
+  ]
+}
