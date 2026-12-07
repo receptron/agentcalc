@@ -28,13 +28,14 @@ describe("ZSCORE", () => {
   });
 });
 
+const spilledFlags = (formula: string): unknown[] => spilledBeside(formula, SERIES).flat();
+
 describe("OUTLIERS", () => {
   it("flags values beyond the IQR fences by default, or beyond z standard deviations", () => {
-    const flags = (formula: string): unknown[] => spilledBeside(formula, SERIES).flat();
-    assert.deepEqual(flags("=OUTLIERS(A1:A8)"), [false, false, false, false, true, false, true, false]);
-    assert.deepEqual(flags('=OUTLIERS(A1:A8,"ZScore",1.5)'), [false, false, false, false, true, false, false, false]);
-    assert.deepEqual(flags('=OUTLIERS(A1:A8,"iqr",0)'), [true, false, false, false, true, false, true, true]);
-    assert.deepEqual(flags('=OUTLIERS(A1:A8,"zscore")'), [false, false, false, false, false, false, false, false]);
+    assert.deepEqual(spilledFlags("=OUTLIERS(A1:A8)"), [false, false, false, false, true, false, true, false]);
+    assert.deepEqual(spilledFlags('=OUTLIERS(A1:A8,"ZScore",1.5)'), [false, false, false, false, true, false, false, false]);
+    assert.deepEqual(spilledFlags('=OUTLIERS(A1:A8,"iqr",0)'), [true, false, false, false, true, false, true, true]);
+    assert.deepEqual(spilledFlags('=OUTLIERS(A1:A8,"zscore")'), [false, false, false, false, false, false, false, false]);
   });
 
   it("answers #NUM! where the measure passes the largest number, as Excel answers an overflow", () => {

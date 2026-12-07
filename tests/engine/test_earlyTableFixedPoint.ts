@@ -149,7 +149,7 @@ const recalculatedAlone = (inputs: readonly SheetData[], outputs: readonly Calcu
   const height = Math.max(...outputs.map(({ data }) => data.length), ROWS);
   const sheets = inputs.map((input, sheet) => {
     const rows = Array.from({ length: height }, (_, row) =>
-      COLUMNS.map((_, col) => {
+      COLUMNS.map((_column, col) => {
         if (sheet !== at.sheet) return asConstant(valueAt(outputs[sheet], row, col));
         if (row === at.row && col === at.col) return String(input.data[row]?.[col]?.v ?? "");
         return col === at.col && table.includes(row) ? "" : asConstant(valueAt(outputs[sheet], row, col));

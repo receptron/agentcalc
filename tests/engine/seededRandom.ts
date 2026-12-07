@@ -27,11 +27,22 @@ const LCG_MULTIPLIER = 1103515245;
 const LCG_INCREMENT = 12345;
 const LCG_MODULUS = 2147483648;
 
+const lcgStep = (value: number): number => (value * LCG_MULTIPLIER + LCG_INCREMENT) % LCG_MODULUS;
+
 /** The linear congruential stream the older generated tests draw from, kept so their seeds replay. */
 export function lcgRandom(seed: number): Random {
   const state = { value: seed };
   return () => {
-    state.value = (state.value * LCG_MULTIPLIER + LCG_INCREMENT) % LCG_MODULUS;
+    state.value = lcgStep(state.value);
     return state.value / LCG_MODULUS;
+  };
+}
+
+/** The same stream as whole numbers below each asked limit, a seed of 0 starting from 1. */
+export function lcgBelow(seed: number): (limit: number) => number {
+  const state = { value: seed || 1 };
+  return (limit) => {
+    state.value = lcgStep(state.value);
+    return state.value % limit;
   };
 }

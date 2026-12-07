@@ -245,12 +245,13 @@ function generatedTable(random: () => number): CellArray {
   return Array.from({ length: height }, () => Array.from({ length: width }, cell));
 }
 
+const key = (row: readonly CellValue[]): string => JSON.stringify(row.map((cell) => `${typeof cell}:${String(cell)}`));
+
 describe(`for generated tables (seed ${baseSeed})`, () => {
   it("DROPDUPLICATES keeps rows in order, each key once (first, last) or keys seen once (none)", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: CASES }).forEach(() => {
       const rows = generatedTable(random);
-      const key = (row: readonly CellValue[]): string => JSON.stringify(row.map((cell) => `${typeof cell}:${String(cell)}`));
       const counts = rows.reduce((tally, row) => tally.set(key(row), (tally.get(key(row)) ?? 0) + 1), new Map<string, number>());
       const columns = Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => column);
       const first = withoutDuplicates(rows, columns, "first");

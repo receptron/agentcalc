@@ -17,9 +17,10 @@ describe("VSTACK and HSTACK given a scalar error, against Excel's recorded answe
   });
 });
 
+const oneValue = (value: CellValue) => ({ table: [[value]], oneValue: true });
+
 describe("stackScalarError", () => {
   it("answers the first argument that is one value and an error", () => {
-    const oneValue = (value: CellValue) => ({ table: [[value]], oneValue: true });
     assert.equal(stackScalarError([oneValue(7), oneValue(DIV_ZERO_ERROR)]), DIV_ZERO_ERROR);
     assert.equal(stackScalarError([oneValue(NA_ERROR), oneValue(DIV_ZERO_ERROR)]), NA_ERROR);
     assert.equal(stackScalarError([{ table: [[NA_ERROR]], oneValue: false }, oneValue(DIV_ZERO_ERROR)]), DIV_ZERO_ERROR);
@@ -111,16 +112,18 @@ describe("VSTACK and HSTACK over generated arguments", () => {
   it(`answer the first scalar error alone, else the stacked tables (seed ${SEED})`, () => {
     const next = indices(SEED);
     const pick = (count: number): number => (next.next().value ?? 0) % count;
-    const answeredAlone = Array.from({ length: CALLS }, () => {
-      const picked = Array.from({ length: 1 + pick(MAX_ARGS) }, () => ARGUMENTS[pick(ARGUMENTS.length)] ?? ARGUMENTS[0]);
-      const vertical = pick(2) === 0;
-      const formula = `=${vertical ? "VSTACK" : "HSTACK"}(${picked.map((arg) => arg?.text).join(",")})`;
-      const alone = picked.find((arg) => arg?.alone)?.alone;
-      const tables = picked.map((arg) => arg?.table ?? []);
-      const expected = alone ? [[alone]] : vertical ? vstacked(tables) : hstacked(tables);
-      assert.deepEqual(spilledBeside(formula, ROWS), expected, formula);
-      return alone !== undefined;
-    });
-    assert.ok(answeredAlone.includes(true) && answeredAlone.includes(false), "both kinds generated");
+    const answeredAlone = new Set(
+      Array.from({ length: CALLS }, () => {
+        const picked = Array.from({ length: 1 + pick(MAX_ARGS) }, () => ARGUMENTS[pick(ARGUMENTS.length)] ?? ARGUMENTS[0]);
+        const vertical = pick(2) === 0;
+        const formula = `=${vertical ? "VSTACK" : "HSTACK"}(${picked.map((arg) => arg?.text).join(",")})`;
+        const alone = picked.find((arg) => arg?.alone)?.alone;
+        const tables = picked.map((arg) => arg?.table ?? []);
+        const expected = alone ? [[alone]] : vertical ? vstacked(tables) : hstacked(tables);
+        assert.deepEqual(spilledBeside(formula, ROWS), expected, formula);
+        return alone !== undefined;
+      }),
+    );
+    assert.ok(answeredAlone.has(true) && answeredAlone.has(false), "both kinds generated");
   });
 });

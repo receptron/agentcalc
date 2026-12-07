@@ -69,6 +69,8 @@ const randomSerial = (random: Random): number => Math.floor(random() * LAST_SERI
 const smallSerial = (random: Random): number => Math.floor(random() * EARLY_DAYS) + pick(random, FRACTIONS);
 const anySerial = (random: Random): number => (random() < 0.2 ? smallSerial(random) : randomSerial(random));
 
+const readText = (text: string): number | typeof VALUE_ERROR => (text === "2024-01-04" ? 45295 : VALUE_ERROR);
+
 describe(`generated arguments (seed ${seed})`, () => {
   it("DAYS360 of two serials is DAYS360 of their days read to the second", () => {
     const random = seededRandom(seed);
@@ -109,7 +111,6 @@ describe(`generated arguments (seed ${seed})`, () => {
   it("holidays: an error cell is the answer, then text that is no date is #VALUE!, else the numbers in order", () => {
     const random = seededRandom(seed + 3);
     const CELLS: readonly CellValue[] = [45293, 45300.5, "45301", "", "abc", "2024-01-04", true, NA_ERROR, DIV_ZERO_ERROR];
-    const readText = (text: string): number | typeof VALUE_ERROR => (text === "2024-01-04" ? 45295 : VALUE_ERROR);
     Array.from({ length: CASES }).forEach(() => {
       const cells = Array.from({ length: Math.floor(random() * 5) }, () => pick(random, CELLS));
       const firstError = cells.find(isSpreadsheetErrorValue);

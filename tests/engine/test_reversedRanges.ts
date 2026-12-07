@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { expandRange, parseRangeBounds } from "../../src/engine/formulaRefs.ts";
 import { indexToColumn } from "../../src/engine/parser.ts";
 import { valueBelow } from "./formulaAnswers.ts";
-import { seededRandom } from "./seededRandom.ts";
+import { seededRandom, type Random } from "./seededRandom.ts";
 
 const ROWS = [
   [1, 2, 3, 99],
@@ -35,12 +35,13 @@ describe("a reversed range", () => {
 
 const baseSeed = Number(process.env.REVERSED_SEED ?? Date.now() % 1_000_000);
 
+const corner = (random: Random): string => `${indexToColumn(Math.floor(random() * 40))}${1 + Math.floor(random() * 60)}`;
+
 describe(`any two corners (seed ${baseSeed})`, () => {
   it("cover the same cells in either order", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: 500 }).forEach(() => {
-      const corner = (): string => `${indexToColumn(Math.floor(random() * 40))}${1 + Math.floor(random() * 60)}`;
-      const [first, second] = [corner(), corner()];
+      const [first, second] = [corner(random), corner(random)];
       assert.deepEqual(expandRange(`${second}:${first}`), expandRange(`${first}:${second}`), `seed ${baseSeed}: ${first} ${second}`);
     });
   });

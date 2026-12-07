@@ -46,6 +46,8 @@ const vanishes = (z: Complex): boolean => squareSum(z) === 0;
 const finiteAnswer = (z: Complex | null): boolean => z !== null && Number.isFinite(z.re) && Number.isFinite(z.im);
 const isSubnormal = (x: number): boolean => x !== 0 && Math.abs(x) < SMALLEST_NORMAL;
 
+const beyond = (part: number): boolean => Math.abs(part) >= CIRCULAR_LIMIT;
+
 describe("complex modulus limits, on generated parts", () => {
   it("the squared modulus is past the largest number, 0 or positive exactly as x·x + y·y with subnormal squares as 0", () => {
     GENERATED.forEach((z) => {
@@ -84,7 +86,6 @@ describe("complex modulus limits, on generated parts", () => {
   });
 
   it("the trigonometric functions refuse a circular part from 2^27 on, the settled far answers aside", () => {
-    const beyond = (part: number): boolean => Math.abs(part) >= CIRCULAR_LIMIT;
     GENERATED.forEach((z) => {
       assert.equal(isCircularPart(z.re), !beyond(z.re));
       [sin, cos].forEach((rule) => beyond(z.re) && assert.equal(rule(z), null, JSON.stringify(z)));

@@ -44,6 +44,8 @@ describe("rangeArgumentPlaces", () => {
   });
 });
 
+const errorOf = (arg: string) => (arg === "NA()" ? "#N/A" : undefined);
+
 describe("errorAtRangeArgument", () => {
   it("answers the error written at a range place, bracketed or in any case", () => {
     assert.equal(errorAtRangeArgument("COUNTIF", ["#VALUE!", "1"], noError), "#VALUE!");
@@ -60,7 +62,6 @@ describe("errorAtRangeArgument", () => {
   });
 
   it("answers an earlier lookup value's error first, but never a criteria's", () => {
-    const errorOf = (arg: string) => (arg === "NA()" ? "#N/A" : undefined);
     assert.equal(errorAtRangeArgument("VLOOKUP", ["NA()", "#VALUE!", "1", "0"], errorOf), "#N/A");
     assert.equal(errorAtRangeArgument("VLOOKUP", ["1", "#VALUE!", "NA()", "0"], errorOf), "#VALUE!");
     assert.equal(errorAtRangeArgument("SUMIFS", ["A1:A3", "A1:A3", "NA()", "#REF!", "1"], errorOf), "#REF!");

@@ -21,6 +21,8 @@ function workbook(sheets: Record<string, Cell[][]>): Record<string, CellValue[][
   return Object.fromEntries(calculated.map((sheet) => [sheet.name, sheet.data]));
 }
 
+const formulaOfLength = (length: number): string => `="${"x".repeat(length - 3)}"`;
+
 describe("FORMULATEXT and ISFORMULA", () => {
   it("answer Microsoft's examples", () => {
     const rows: Cell[][] = [["=TODAY()"], [7], ["Hello"], ["=3=4"]];
@@ -81,7 +83,6 @@ describe("FORMULATEXT and ISFORMULA", () => {
   });
 
   it("answer #N/A for a formula longer than 8192 characters, as Microsoft documents, and the formula up to it", () => {
-    const formulaOfLength = (length: number): string => `="${"x".repeat(length - 3)}"`;
     assert.equal(valueBelow([[formulaOfLength(8193)]], "=FORMULATEXT(A1)"), "#N/A");
     assert.equal(valueBelow([[formulaOfLength(8193)]], "=ISFORMULA(A1)"), true);
     assert.equal(valueBelow([[formulaOfLength(8192)]], "=FORMULATEXT(A1)"), formulaOfLength(8192));

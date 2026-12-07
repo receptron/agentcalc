@@ -95,15 +95,16 @@ describe("joinedText (TEXTJOIN)", () => {
   });
 });
 
+const search = (overrides: Partial<DelimiterSearch>): DelimiterSearch => ({
+  delimiters: [" "],
+  instance: 1,
+  instanceGiven: true,
+  ignoreCase: false,
+  matchEnd: false,
+  ...overrides,
+});
+
 describe("textBeside (TEXTBEFORE / TEXTAFTER)", () => {
-  const search = (overrides: Partial<DelimiterSearch>): DelimiterSearch => ({
-    delimiters: [" "],
-    instance: 1,
-    instanceGiven: true,
-    ignoreCase: false,
-    matchEnd: false,
-    ...overrides,
-  });
   const text = "Hello World Again";
 
   it("picks the instance from the start or, negative, from the end", () => {

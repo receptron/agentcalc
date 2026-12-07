@@ -173,6 +173,8 @@ describe("polishedRoot", () => {
   });
 });
 
+const nearTenth = (rate: number | null): boolean => rate !== null && Math.abs(rate - 0.1) < 1e-15;
+
 describe("isRoot and firstRoot", () => {
   const values = [-1000, 1100];
   it("isRoot takes a rate whose value is small beside its terms, above -1", () => {
@@ -207,7 +209,6 @@ describe("isRoot and firstRoot", () => {
 
   it("firstRoot polishes each candidate in turn and answers the first that is a root", () => {
     const series = periodic(values);
-    const nearTenth = (rate: number | null): boolean => rate !== null && Math.abs(rate - 0.1) < 1e-15;
     assert.ok(nearTenth(firstRoot(series, terms(values), [() => null, () => 0.0999999])));
     assert.ok(nearTenth(firstRoot(series, terms(values), [() => 5e9, () => 0.0999999])));
     assert.equal(firstRoot(series, terms(values), [() => null]), null);

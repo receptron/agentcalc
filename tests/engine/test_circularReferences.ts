@@ -12,7 +12,8 @@ import type { CalculatedSheet, CellValue, SheetData } from "../../src/engine/typ
 import { seededRandom } from "./seededRandom.ts";
 
 const reads = (edges: Record<string, string[]>): Map<string, Set<string>> => new Map(Object.entries(edges).map(([key, read]) => [key, new Set(read)]));
-const sorted = (loops: string[][]): string[][] => loops.map((loop) => [...loop].sort()).sort((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
+
+const sorted = (loops: string[][]): string[][] => loops.map((loop) => [...loop].toSorted()).toSorted((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
 
 describe("circularLoops", () => {
   it("finds no loop where nothing reads back", () => {

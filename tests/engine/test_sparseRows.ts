@@ -145,9 +145,10 @@ describe("sparseCriteria", () => {
   });
 });
 
+const always: RecordTest = () => true;
+const firstIsA: RecordTest = (record) => (record[0] ?? "") === "a";
+
 describe("blankRecordsMeeting", () => {
-  const always: RecordTest = () => true;
-  const firstIsA: RecordTest = (record) => (record[0] ?? "") === "a";
   const table = { labels: ["k"], records: [["a"]], blankRecords: 7 };
   it("counts every blank record when a blank one meets an alternative", () => {
     assert.equal(blankRecordsMeeting(table, [[firstIsA], [always]]), 7);

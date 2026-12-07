@@ -18,32 +18,33 @@ const zero = aFamilyNumbers("zero", false);
 const skipped = aFamilyNumbers("skipped", false);
 const SOURCES: ValueSource[] = ["written", "reference", "arrayConstant"];
 
+const asReference = (value: CellValue): SourcedValue => ({ value, source: "reference" });
+const asWritten = (value: CellValue): SourcedValue => ({ value, source: "written" });
+const asArrayElement = (value: CellValue): SourcedValue => ({ value, source: "arrayConstant" });
+
 describe("aFamilyNumbers", () => {
   it("reads a reference's logical as 1 or 0 and its text as 0, and skips a blank", () => {
-    const reference = (value: CellValue): SourcedValue => ({ value, source: "reference" });
     assert.deepEqual(
-      [true, false, "x", "12", "", 4].map((value) => skipped(reference(value))),
+      [true, false, "x", "12", "", 4].map((value) => skipped(asReference(value))),
       [[1], [0], [0], [0], [], [4]],
     );
   });
 
   it("reads a written value as SUM does: number text its number, other text and empty text #VALUE!", () => {
-    const written = (value: CellValue): SourcedValue => ({ value, source: "written" });
     assert.deepEqual(
-      [true, false, "12", "x", "", -2].map((value) => skipped(written(value))),
+      [true, false, "12", "x", "", -2].map((value) => skipped(asWritten(value))),
       [[1], [0], [12], [VALUE_ERROR], [VALUE_ERROR], [-2]],
     );
   });
 
   it("counts only an array constant's numbers, AVERAGEA its text as 0", () => {
-    const element = (value: CellValue): SourcedValue => ({ value, source: "arrayConstant" });
     const values: CellValue[] = [true, false, "x", "1", "", 0.5];
     assert.deepEqual(
-      values.map((value) => skipped(element(value))),
+      values.map((value) => skipped(asArrayElement(value))),
       [[], [], [], [], [], [0.5]],
     );
     assert.deepEqual(
-      values.map((value) => zero(element(value))),
+      values.map((value) => zero(asArrayElement(value))),
       [[], [], [0], [0], [0], [0.5]],
     );
   });

@@ -129,7 +129,7 @@ describe(`generated properties (seed ${baseSeed})`, () => {
       const life = 1 + Math.floor(random() * MAX_LIFE);
       const args = { cost, salvage: random() * cost, life, factor: between(random, 0.1, 4), noSwitch: random() < 0.5 };
       const bound = (): number => (args.noSwitch ? random() * life : Math.floor(random() * (life + 1)));
-      const [a, b] = [bound(), bound()].sort((x, y) => x - y);
+      const [a, b] = [bound(), bound()].toSorted((x, y) => x - y);
       const whole = vdb({ ...args, start: 0, end: life });
       const message = `seed ${baseSeed}: ${JSON.stringify({ ...args, a, b })}`;
       assert.ok(

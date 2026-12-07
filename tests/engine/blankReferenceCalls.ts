@@ -53,7 +53,7 @@ export function answerOf(formula: string, calculate: SheetCalculator = calculate
   const formulaCell = data[FORMULA_ROW]?.[FORMULA_COL];
   if (formulaCell) formulaCell.v = formula;
   const grid = calculate({ name: "S", data });
-  return Array.from({ length: ANSWER_HEIGHT }, (_, r) => Array.from({ length: ANSWER_WIDTH }, (_, c) => grid[FORMULA_ROW + r]?.[FORMULA_COL + c] ?? ""));
+  return Array.from({ length: ANSWER_HEIGHT }, (_, r) => Array.from({ length: ANSWER_WIDTH }, (_cell, c) => grid[FORMULA_ROW + r]?.[FORMULA_COL + c] ?? ""));
 }
 
 export const BLANK = "B2";

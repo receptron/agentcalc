@@ -50,15 +50,15 @@ describe("what stays as it was", () => {
   });
 });
 
-describe("blankChosen", () => {
-  const reader = (empty: string[], picked: string | null) => ({
-    evaluate: () => 0,
-    isCellEmpty: (cell: string) => empty.includes(cell),
-    isBuiltIn: () => true,
-    mayAnswerTable: () => false,
-    referenceOf: () => picked,
-  });
+const reader = (empty: string[], picked: string | null) => ({
+  evaluate: () => 0,
+  isCellEmpty: (cell: string) => empty.includes(cell),
+  isBuiltIn: () => true,
+  mayAnswerTable: () => false,
+  referenceOf: () => picked,
+});
 
+describe("blankChosen", () => {
   it("follows a reference call to the empty cell it picks", () => {
     assert.equal(blankChosen("INDEX(A1:A3,3)", reader(["A3"], "A3")), "A3");
     assert.equal(blankChosen("(OFFSET(A1,2,0))", reader(["A3"], "A3")), "A3");

@@ -24,8 +24,9 @@ describe("spillAreasOf", () => {
   });
 });
 
+const sheetOf = (data: unknown[][]) => ({ name: "S", data: normalizeData(data) });
+
 describe("calculateSheet's spills", () => {
-  const sheetOf = (data: unknown[][]) => ({ name: "S", data: normalizeData(data) });
   it("lists each table that spilled, and nothing for a table that could not", () => {
     const sheet = sheetOf([[{ v: "=SEQUENCE(2,3)" }, null, null, { v: '=SPLIT("a,b",",")' }], [], [{ v: "=SEQUENCE(2)" }], [{ v: 1 }]]);
     assert.deepEqual(calculateSheet(sheet, [sheet]).spills, [

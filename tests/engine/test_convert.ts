@@ -274,7 +274,7 @@ describe("names with more than one reading", () => {
   const LENGTHS = unitsOf("length");
 
   it("are only pc among every unit name, bare or behind any prefix", () => {
-    const written = [...new Set(ALL_NAMES.flatMap((name) => [name, ...PREFIX_SWEEP.map((prefix) => prefix + name)]))];
+    const written = [...new Set(ALL_NAMES.flatMap((name) => [name].concat(PREFIX_SWEEP.map((prefix) => prefix + name))))];
     assert.deepEqual(
       written.filter((name) => unitReadings(name).length > 1),
       ["pc"],

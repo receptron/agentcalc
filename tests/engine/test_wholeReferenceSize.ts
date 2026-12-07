@@ -119,10 +119,10 @@ describe("readsGridSize", () => {
   });
 });
 
-describe("boundWholeReferences where the grid's size is read", () => {
-  const extentOf: ExtentOf = (name) => (name === "Nope" ? null : { rows: 3, columns: 4 });
-  const bound = (formula: string): string => boundWholeReferences(formula, extentOf);
+const extentOf: ExtentOf = (name) => (name === "Nope" ? null : { rows: 3, columns: 4 });
+const bound = (formula: string): string => boundWholeReferences(formula, extentOf);
 
+describe("boundWholeReferences where the grid's size is read", () => {
   it("writes the reference out to the whole grid, and the rest to the data as before", () => {
     assert.equal(bound("ROWS(A:A)"), "ROWS(A1:A1048576)");
     assert.equal(bound("COLUMNS(Data!2:3)"), "COLUMNS(Data!A2:XFD3)");

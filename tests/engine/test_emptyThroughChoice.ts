@@ -108,9 +108,10 @@ describe("blankChosen", () => {
   });
 });
 
+const draws = (formula: string) => valueBelow([[5, "", "t"]], formula);
+
 describe("random draws", () => {
   it("are the same as when the empty cell is not chosen ahead", () => {
-    const draws = (formula: string) => valueBelow([[5, "", "t"]], formula);
     // The draw decides between the empty cell and 1; the second RAND is the formula's second draw either way.
     const chosen = draws('=IF(RAND()<0.5,B1,1)&"|"&RAND()');
     const shown = draws('=IF(RAND()<0.5,0,1)&"|"&RAND()');

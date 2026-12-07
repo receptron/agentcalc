@@ -17,6 +17,8 @@ const read = (text: string): readonly [number, number, string | null] | null => 
   return parsed === null ? null : [parsed.value.re, parsed.value.im, parsed.suffix];
 };
 
+const writtenOf = (value: Complex | null): string => (value === null ? "null" : writeComplex(value, "i"));
+
 describe("complex-number functions", () => {
   it("answer Microsoft's examples", () => {
     expectAll([
@@ -159,7 +161,6 @@ describe("complex-number functions", () => {
       ["=IMLN(COMPLEX(1.7E+308,1.7E+308))", "#NUM!"],
     ]);
     const LARGE = 1.7e308;
-    const writtenOf = (value: Complex | null): string => (value === null ? "null" : writeComplex(value, "i"));
     // Excel forms |z|² as x·x + y·y, which overflows here, and takes no circular part past 2^27.
     assert.equal(writtenOf(tan({ re: LARGE, im: 1 })), "null");
     assert.equal(writtenOf(log({ re: LARGE, im: LARGE })), "null");

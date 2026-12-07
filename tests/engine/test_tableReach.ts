@@ -49,7 +49,7 @@ describe("sameReach", () => {
       ["x", AREA],
       ["y", { top: 0, left: 0, bottom: 0, right: 0 }],
     ]);
-    assert.equal(sameReach(a, new Map([...a].reverse())), true);
+    assert.equal(sameReach(a, new Map([...a].toReversed())), true);
     assert.equal(sameReach(new Map(), new Map()), true);
   });
 

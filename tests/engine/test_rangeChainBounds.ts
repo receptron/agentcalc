@@ -97,17 +97,18 @@ describe("range chains, against Excel's recorded answers", () => {
   });
 });
 
+const crossSheetData = (start: number): SheetData["data"] => [
+  [{ v: start }, { v: start + 1 }],
+  [{ v: start + 2 }, { v: start + 3 }],
+];
+
 /** Each formula's value at Sheet1!Z1 of its own workbook of three sheets, the data on Sheet2 and Sheet3. */
 function crossSheetValue(formula: string): CellValue {
-  const data = (start: number): SheetData["data"] => [
-    [{ v: start }, { v: start + 1 }],
-    [{ v: start + 2 }, { v: start + 3 }],
-  ];
   const formulaRow = [...Array.from({ length: 25 }, () => ({ v: "" })), { v: formula }];
   const sheets: SheetData[] = [
     { name: "Sheet1", data: [formulaRow] },
-    { name: "Sheet2", data: data(1) },
-    { name: "Sheet3", data: data(10) },
+    { name: "Sheet2", data: crossSheetData(1) },
+    { name: "Sheet3", data: crossSheetData(10) },
   ];
   const formulaSheet = new SpreadsheetEngine().calculateWorkbook(sheets)[0];
   assert.ok(formulaSheet, "the formula sheet is calculated");
@@ -152,7 +153,7 @@ function dataCell(row: number, column: number): { v: string | number } {
 /** Each formula's value, one per row of column Z from row 41, beside the data block on Sheet1. */
 function valuesBeside(formulas: string[]): CellValue[] {
   const data = Array.from({ length: FIRST_FORMULA_ROW + formulas.length }, (_, row) =>
-    row < DATA_ROWS ? Array.from({ length: DATA_COLUMNS }, (_, column) => dataCell(row, column)) : [],
+    row < DATA_ROWS ? Array.from({ length: DATA_COLUMNS }, (_cell, column) => dataCell(row, column)) : [],
   );
   formulas.forEach((formula, index) => {
     data[FIRST_FORMULA_ROW + index] = [...Array.from({ length: FORMULA_COLUMN }, () => ({ v: "" })), { v: formula }];

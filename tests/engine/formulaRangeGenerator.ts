@@ -90,7 +90,7 @@ export function formulaRangeWorkbook(random: Random, spell: RangeSpelling): Shee
   const lookups = rows.map((row) => LOOKUP_COLUMNS.map((_, column) => lookupCell(random, spell, (row - 1) * LOOKUP_COLUMNS.length + column)));
   const other = rows.map((row) => [pick(random, ["k1", "k2", 1, formula(`="k"&ROW()`), formula("=S!A1")]), amountCell(random, row)]);
   return [
-    { name: "S", data: keysAndAmounts.map((pair, index) => [...pair, ...(lookups[index] ?? [])]) },
+    { name: "S", data: keysAndAmounts.map((pair, index) => pair.concat(lookups[index] ?? [])) },
     { name: "T", data: other },
   ];
 }

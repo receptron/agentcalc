@@ -116,12 +116,13 @@ describe("sparklineOptions", () => {
   });
 });
 
+const blankAt = (row: number, col: number): boolean => row === 0 && col === 1;
+
 describe("sparklineValues", () => {
   const data: CellValue[][] = [
     [1, "", "x"],
     [true, NA_ERROR, -2.5],
   ];
-  const blankAt = (row: number, col: number): boolean => row === 0 && col === 1;
   it("numbers row by row; blanks and other cells left out by default", () =>
     assert.deepEqual(sparklineValues(data, DEFAULT_SPARKLINE_OPTIONS, blankAt), [1, -2.5]));
   it("empty zero draws a blank as 0", () => assert.deepEqual(sparklineValues(data, { ...DEFAULT_SPARKLINE_OPTIONS, empty: "zero" }, blankAt), [1, 0, -2.5]));
@@ -153,8 +154,9 @@ describe("sparklineValues", () => {
     ));
 });
 
+const valuesOf = (rows: (string | number)[][]): number[][] | undefined => calculated(rows).sparklines?.map(({ chart }) => chart.values);
+
 describe("blank cells and empty text in the data", () => {
-  const valuesOf = (rows: (string | number)[][]): number[][] | undefined => calculated(rows).sparklines?.map(({ chart }) => chart.values);
   it("a blank cell of a reference follows empty", () =>
     assert.deepEqual(valuesOf([[1, "", 3, '=SPARKLINE(A1:C1,{"empty","zero"})', "=SPARKLINE(A1:C1)"]]), [
       [1, 0, 3],
