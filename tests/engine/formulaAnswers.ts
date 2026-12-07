@@ -9,9 +9,21 @@ import { cellAt } from "./cellAccess.ts";
 export const formulaValue = (formula: string): CellValue =>
   cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] } satisfies SheetData).data, 0, 0);
 
+/** What TEXT answers for `value`, a number or a text, and `code`. */
+export const textOf = (value: number | string, code: string): CellValue => {
+  const written = typeof value === "number" ? String(value) : `"${value}"`;
+  return formulaValue(`=TEXT(${written},"${code.replaceAll('"', '""')}")`);
+};
+
 /** Each formula, alone in A1, answers its expected value. */
 export const expectAll = (cases: readonly (readonly [string, unknown])[]): void =>
   cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
+
+/** What `formula` answers in B1 beside `column` in column A. */
+export function answerBeside(column: readonly number[], formula: string): CellValue {
+  const data = column.map((value, row) => [{ v: value }, { v: row === 0 ? formula : "" }]);
+  return cellAt(new SpreadsheetEngine().calculate({ name: "S", data }).data, 0, 1);
+}
 
 /** What `formula` answers in column A of the row after `rows`. */
 export function valueBelow(rows: (string | number)[][], formula: string): CellValue {
@@ -31,3 +43,11 @@ export function spilledBeside(formula: string, rows: CellValue[][]): CellValue[]
 /** The cells of a `rows` × `columns` block from A1, row by row. */
 export const rowMajorCells = (rows: number, columns: number): { row: number; col: number }[] =>
   Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_cell, col) => ({ row, col }))).flat();
+
+/** Each formula's value, one per row of column A on sheet "F", after the data sheets. */
+export function valuesOn(dataSheets: SheetData[], formulas: string[]): CellValue[] {
+  const sheets: SheetData[] = [...dataSheets, { name: "F", data: formulas.map((formula) => [{ v: formula }]) }];
+  const formulaSheet = new SpreadsheetEngine().calculateWorkbook(sheets).at(-1);
+  assert.ok(formulaSheet, "the formula sheet is calculated");
+  return formulas.map((_, row) => cellAt(formulaSheet.data, row, 0));
+}

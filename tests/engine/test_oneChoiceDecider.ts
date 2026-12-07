@@ -58,9 +58,9 @@ describe("the union reading", () => {
   });
 });
 
-describe("the empty-cell reading of IFERROR and IFNA", () => {
-  const reader = (values: Values) => ({ ...recordingEvaluate(values), isCellEmpty: (ref: string) => ref === "D1", isBuiltIn: () => true });
+const reader = (values: Values) => ({ ...recordingEvaluate(values), isCellEmpty: (ref: string) => ref === "D1", isBuiltIn: () => true });
 
+describe("the empty-cell reading of IFERROR and IFNA", () => {
   it("falls back to the empty cell exactly where the function does", () => {
     const values: Values = { DIV: spreadsheetError("#DIV/0!"), NA: spreadsheetError("#N/A"), ONE: 1 };
     assert.equal(blankChosen("IFERROR(DIV,D1)", reader(values)), "D1");

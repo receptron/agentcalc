@@ -254,10 +254,11 @@ const TWO_SAMPLE_FORMULAS = (a: string, b: string): string[] => [
   ...["F.TEST", "MANNWHITNEY.TEST", "KS.TEST"].flatMap((name) => [`=${name}(${a},${b})`, `=${name}(${b},${a})`]),
 ];
 
+const divide = (fails: boolean): string | null => (fails ? "#DIV/0!" : null);
+
 /** Each answer of TWO_SAMPLE_FORMULAS that is #DIV/0! for samples without spread (F.TEST's page), or null for a probability. */
 function noSpreadErrors(a: number[], b: number[]): (string | null)[] {
   const [flatA, flatB] = [hasNoSpread(a), hasNoSpread(b)];
-  const divide = (fails: boolean): string | null => (fails ? "#DIV/0!" : null);
   const pooled = divide(flatA && flatB);
   const either = divide(flatA || flatB);
   const allEqual = divide(flatA && flatB && a[0] === b[0]);

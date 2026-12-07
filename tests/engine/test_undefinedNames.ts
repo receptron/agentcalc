@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valueBelow } from "./formulaAnswers.ts";
-import { seededRandom } from "./seededRandom.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
 
 const ROWS = [[3], [4]];
 
@@ -52,11 +52,10 @@ const SHAPES = ["#", "#+1", "A1*#", '#&"!"', "#=A2", "SUM(#,2)", "CONCAT(#,A1)",
 describe(`an undefined name makes the formula #NAME?, a value in its place does not (seed ${baseSeed})`, () => {
   it("over generated formulas", () => {
     const random = seededRandom(baseSeed);
-    const pick = (list: string[]): string => list[Math.floor(random() * list.length)] ?? "";
     Array.from({ length: 200 }).forEach(() => {
-      const shape = pick(SHAPES);
-      const undefinedName = `=${shape.replace("#", pick(NAMES))}`;
-      const value = `=${shape.replace("#", pick(VALUES))}`;
+      const shape = pick(random, SHAPES);
+      const undefinedName = `=${shape.replace("#", pick(random, NAMES))}`;
+      const value = `=${shape.replace("#", pick(random, VALUES))}`;
       assert.equal(valueBelow(ROWS, undefinedName), "#NAME?", `seed ${baseSeed}: ${undefinedName}`);
       assert.notEqual(valueBelow(ROWS, value), "#NAME?", `seed ${baseSeed}: ${value}`);
     });

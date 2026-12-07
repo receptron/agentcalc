@@ -3,8 +3,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine, errorCodeOf, type CellValue } from "../../src/engine/index.ts";
+import { errorCodeOf, type CellValue } from "../../src/engine/index.ts";
 import { assertRelativelyClose } from "./closeness.ts";
+import { calculatedAround, hasRecordedFields } from "./recordedExcelCases.ts";
 import { referenceCases } from "./referenceFixture.ts";
 
 type Written = string | number | boolean;
@@ -18,30 +19,14 @@ interface RecordedCase {
   expect: number | { error: string };
 }
 
-const isRecordedCase = (value: unknown): value is RecordedCase =>
-  typeof value === "object" && value !== null && "id" in value && "formula" in value && "cell" in value && "setup" in value && "expect" in value;
+const isRecordedCase = (value: unknown): value is RecordedCase => hasRecordedFields(value, ["id", "formula", "cell", "setup", "expect"]);
 
 const RECORDED_CASES = referenceCases("accrint-excel.json", isRecordedCase);
 
-const ADDRESS = /^([A-Z]+)(\d+)$/;
-const columnIndex = (letters: string): number => [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
-const position = (address: string): { row: number; col: number } => {
-  const [, letters = "A", digits = "1"] = ADDRESS.exec(address) ?? [];
-  return { row: Number(digits) - 1, col: columnIndex(letters) };
-};
-
 /** What the recorded formula answers at its cell beside its setup cells. */
 function answer(recorded: RecordedCase): CellValue {
-  const placed = [...Object.entries(recorded.setup), [recorded.cell, recorded.formula] as const].map(([address, value]) => ({ ...position(address), value }));
-  const height = Math.max(...placed.map(({ row }) => row + 1));
-  const width = Math.max(...placed.map(({ col }) => col + 1));
-  const data = Array.from({ length: height }, () => Array.from({ length: width }, (): { v: Written } => ({ v: "" })));
-  placed.forEach(({ row, col, value }) => {
-    const cell = data[row]?.[col];
-    if (cell) cell.v = value;
-  });
-  const at = position(recorded.cell);
-  return new SpreadsheetEngine().calculateWorkbook([{ name: "Sheet1", data }])[0]?.data[at.row]?.[at.col] ?? "";
+  const { calculated, at } = calculatedAround(recorded, 1, 1);
+  return calculated[at.row]?.[at.col] ?? "";
 }
 
 describe("ACCRINT against Excel's recorded answers", () => {

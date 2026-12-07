@@ -10,19 +10,10 @@ import { guessHeaderRows, majorityType, typedTable } from "../../src/engine/quer
 import { compareValues, holds, patternOf } from "../../src/engine/query/queryConditions.ts";
 import { runQuery } from "../../src/engine/query/queryRun.ts";
 import { columnIds } from "../../src/engine/functions/query.ts";
-import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+import { answer, SALES } from "./salesTable.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const SALES: CellValue[][] = [
-  ["Region", "Rep", "Sales"],
-  ["East", "Ann", 10],
-  ["West", "Bob", 20],
-  ["east", "Cy", 5],
-  ["North", "Ann", 7],
-  ["West", "Ann", 1],
-];
-
-const answer = (formula: string, rows: CellValue[][] = SALES): CellValue[][] => spilledBeside(formula, rows);
 const fails = (run: () => unknown): void => assert.throws(run, QueryFailure);
 
 describe("reading a query", () => {
@@ -167,36 +158,37 @@ describe("the data", () => {
   });
 });
 
-describe("conditions", () => {
-  const row = (values: Record<string, CellValue | null>) => (id: string) => {
-    const value = values[id];
-    return value === undefined || typeof value === "object" ? null : value;
-  };
-  const where = (query: string) => parseQuery(`where ${query}`).where ?? assert.fail("no condition");
+const rowReading = (values: Record<string, CellValue | null>) => (id: string) => {
+  const value = values[id];
+  return value === undefined || typeof value === "object" ? null : value;
+};
 
+const whereOf = (query: string) => parseQuery(`where ${query}`).where ?? assert.fail("no condition");
+
+describe("conditions", () => {
   it("compares text by code unit, case and all", () => {
-    assert.equal(holds(where("A = 'East'"), row({ A: "east" })), false);
-    assert.equal(holds(where("A < 'a'"), row({ A: "Z" })), true);
+    assert.equal(holds(whereOf("A = 'East'"), rowReading({ A: "east" })), false);
+    assert.equal(holds(whereOf("A < 'a'"), rowReading({ A: "Z" })), true);
     assert.ok(compareValues(null, 1) < 0 && compareValues(1, null) > 0 && compareValues(null, null) === 0);
   });
 
   it("treats a null side as unknown, as SQL does, so not does not keep it", () => {
-    assert.equal(holds(where("A > 1"), row({ A: null })), false);
-    assert.equal(holds(where("not A > 1"), row({ A: null })), false);
-    assert.equal(holds(where("A > 1 or B = 1"), row({ A: null, B: 1 })), true);
-    assert.equal(holds(where("A is null"), row({ A: null })), true);
-    assert.equal(holds(where("A is not null"), row({ A: 0 })), true);
+    assert.equal(holds(whereOf("A > 1"), rowReading({ A: null })), false);
+    assert.equal(holds(whereOf("not A > 1"), rowReading({ A: null })), false);
+    assert.equal(holds(whereOf("A > 1 or B = 1"), rowReading({ A: null, B: 1 })), true);
+    assert.equal(holds(whereOf("A is null"), rowReading({ A: null })), true);
+    assert.equal(holds(whereOf("A is not null"), rowReading({ A: 0 })), true);
   });
 
   it("tests text: contains, starts with, ends with, like and matches over the whole text", () => {
-    const text = row({ A: "Hello world" });
-    assert.equal(holds(where("A contains 'lo w'"), text), true);
-    assert.equal(holds(where("A starts with 'Hell'"), text), true);
-    assert.equal(holds(where("A ends with 'World'"), text), false);
-    assert.equal(holds(where("A like 'H_llo%'"), text), true);
-    assert.equal(holds(where("A like 'world'"), text), false);
-    assert.equal(holds(where("A matches '.*o w.*'"), text), true);
-    assert.equal(holds(where("A matches 'o w'"), text), false);
+    const text = rowReading({ A: "Hello world" });
+    assert.equal(holds(whereOf("A contains 'lo w'"), text), true);
+    assert.equal(holds(whereOf("A starts with 'Hell'"), text), true);
+    assert.equal(holds(whereOf("A ends with 'World'"), text), false);
+    assert.equal(holds(whereOf("A like 'H_llo%'"), text), true);
+    assert.equal(holds(whereOf("A like 'world'"), text), false);
+    assert.equal(holds(whereOf("A matches '.*o w.*'"), text), true);
+    assert.equal(holds(whereOf("A matches 'o w'"), text), false);
     assert.equal(patternOf("like", "a.c").test("abc"), false);
   });
 });

@@ -127,10 +127,10 @@ describe("doubleDecliningBalance's domain", () => {
   });
 });
 
-describe("variableDecliningBalance's domain", () => {
-  const vdb = (overrides: Partial<VdbArguments>) =>
-    variableDecliningBalance({ cost: 2400, salvage: 300, life: 10, start: 0, end: 5, factor: 2, noSwitch: false, ...overrides });
+const vdb = (overrides: Partial<VdbArguments>) =>
+  variableDecliningBalance({ cost: 2400, salvage: 300, life: 10, start: 0, end: 5, factor: 2, noSwitch: false, ...overrides });
 
+describe("variableDecliningBalance's domain", () => {
   it("takes a factor of 0 as straight line from the start", () => {
     assert.equal(vdb({ factor: 0 }), 1050);
     assert.equal(vdb({ factor: 0, start: 2.5 }), 525);

@@ -41,7 +41,7 @@ const BASE_SEED = 559;
 /** The position the lookups' scan finds, from the first cell (1) or the last (-1). */
 function scannedPosition(cells: readonly CellValue[], lookupValue: CellValue, direction: 1 | -1): number {
   const order = cells.map((_, position) => position);
-  const found = (direction === 1 ? order : order.reverse()).find((position) => isSameLookupValue(cells[position] ?? null, lookupValue));
+  const found = (direction === 1 ? order : order.toReversed()).find((position) => isSameLookupValue(cells[position] ?? null, lookupValue));
   return found ?? -1;
 }
 

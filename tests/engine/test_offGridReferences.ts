@@ -57,9 +57,9 @@ describe("isAreaOnExcelGrid", () => {
   });
 });
 
-describe("boundNames", () => {
-  const significant = (body: string) => formulaTokens(body).filter((token) => token.text.trim() !== "");
+const significant = (body: string) => formulaTokens(body).filter((token) => token.text.trim() !== "");
 
+describe("boundNames", () => {
   it("is each name a LET binds and each LAMBDA parameter, uppercased", () => {
     assert.deepEqual([...boundNames(significant("LET(abcd1,1,xfe2,abcd1+1,xfe2)"))], ["ABCD1", "XFE2"]);
     assert.deepEqual([...boundNames(significant("LAMBDA(xfe1, y, xfe1+y)(1,2)"))], ["XFE1", "Y"]);

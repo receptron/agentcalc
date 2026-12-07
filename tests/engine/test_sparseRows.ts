@@ -9,13 +9,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { blankRecordsMeeting, denseDatabase, everyRecord, sparseCriteria, sparseDatabase } from "../../src/engine/functions/databaseTables.ts";
 import { matchingRecords, type RecordTest } from "../../src/engine/functions/database-math.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-
-const grid = (columns: number, rows: number, kept: [number, CellValue][]): SparseGrid => ({
-  size: columns * rows,
-  columns,
-  places: kept.map(([place]) => place),
-  values: kept.map(([, value]) => value),
-});
+import { grid } from "./sparseGridCases.ts";
 
 describe("rowsOfSparse", () => {
   it("puts each kept cell at its row and column, a gap between kept cells blank", () => {
@@ -145,9 +139,10 @@ describe("sparseCriteria", () => {
   });
 });
 
+const always: RecordTest = () => true;
+const firstIsA: RecordTest = (record) => (record[0] ?? "") === "a";
+
 describe("blankRecordsMeeting", () => {
-  const always: RecordTest = () => true;
-  const firstIsA: RecordTest = (record) => (record[0] ?? "") === "a";
   const table = { labels: ["k"], records: [["a"]], blankRecords: 7 };
   it("counts every blank record when a blank one meets an alternative", () => {
     assert.equal(blankRecordsMeeting(table, [[firstIsA], [always]]), 7);

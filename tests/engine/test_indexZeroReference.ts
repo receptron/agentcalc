@@ -18,7 +18,7 @@ const sheetCells = (): { v: string | number }[][] =>
 
 /** What `formula` answers in E1 of sheet S, a sheet Data beside it holding the same cells. */
 function answer(formula: string): CellValue {
-  const own = sheetCells().map((row, at) => [...row, { v: at === 0 ? formula : "" }]);
+  const own = sheetCells().map((row, at) => row.concat({ v: at === 0 ? formula : "" }));
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([
     { name: "S", data: own },
     { name: "Data", data: sheetCells() },

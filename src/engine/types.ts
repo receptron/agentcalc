@@ -54,7 +54,7 @@ export interface CircularCell {
   col: number;
 }
 
-export interface CellRef {
+interface CellRef {
   row: number;
   col: number;
   sheet?: string; // For cross-sheet refs
@@ -63,17 +63,6 @@ export interface CellRef {
     row: boolean;
     col: boolean;
   };
-}
-
-export interface RangeRef {
-  start: CellRef;
-  end: CellRef;
-}
-
-export interface EvaluationContext {
-  currentSheet: string;
-  sheets: Map<string, SpreadsheetCell[][]>;
-  calculatedValues?: Map<string, CellValue>; // Cache
 }
 
 export interface FormulaInfo {

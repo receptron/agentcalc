@@ -18,7 +18,7 @@ const written = (value: number, code: string): string | null => {
 describe("fractions", () => {
   it("write a mixed number with the last convergent in bounds", () => {
     assert.equal(written(1.25, "# ?/?"), "1 1/4");
-    assert.equal(written(3.14159, "# ???/???"), "3  16/113");
+    assert.equal(written(314159 / 100000, "# ???/???"), "3  16/113");
     assert.equal(written(Math.PI, "# ??/??"), "3  1/7 ");
     assert.equal(written(0.1, "# ?/?"), "0    ");
     assert.equal(written(0.99, "00 00/00"), "00 98/99");

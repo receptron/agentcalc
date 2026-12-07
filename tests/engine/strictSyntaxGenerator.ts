@@ -5,10 +5,10 @@
 import { expression } from "./formulaGenerator.ts";
 import { pick, type Random } from "./seededRandom.ts";
 
-export const REFUSED_OPERATORS = ["**", "&&", "==", "!=", "//", "^^", "=<", "><", "=>"];
-export const REFUSED_SEPARATORS = [",", ";"];
+const REFUSED_OPERATORS = ["**", "&&", "==", "!=", "//", "^^", "=<", "><", "=>"];
+const REFUSED_SEPARATORS = [",", ";"];
 
-export const OFF_GRID_REFERENCES = [
+const OFF_GRID_REFERENCES = [
   "XFE1",
   "$XFE$1",
   "xfe1",
@@ -29,7 +29,7 @@ export const OFF_GRID_REFERENCES = [
 ];
 
 // Valid formulas beside the refused and off-grid ones: each reads in Excel, and must here as it did before.
-export const VALID_EDGES = [
+const VALID_EDGES = [
   "1++2",
   "1--2",
   "1%%",

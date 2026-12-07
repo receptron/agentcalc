@@ -17,7 +17,7 @@ const SHEET: readonly (string | number | null)[][] = [
 
 /** Column C of the calculated sheet, with `formula` written in C1. */
 function columnC(formula: string): CellValue[] {
-  const data: Row[] = SHEET.map((line, row) => [...line.map((v) => ({ v })), { v: row === 0 ? formula : null }]);
+  const data: Row[] = SHEET.map((line, row) => line.map((v) => ({ v })).concat({ v: row === 0 ? formula : null }));
   return new SpreadsheetEngine().calculate({ name: "S", data }).data.map((line) => line[2] ?? null);
 }
 

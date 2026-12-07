@@ -4,20 +4,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { sameSheetName, sheetIndexMatching, sheetNameMatching } from "../../src/engine/sheetNames.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { calculated, sheetOf, type Written } from "./writtenSheets.ts";
 
-type Written = string | number;
-const sheet = (name: string, rows: Written[][]): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
-const calculated = (sheets: SheetData[]) => new SpreadsheetEngine().calculateWorkbook(sheets);
-const DATA = sheet("Data", [
+const DATA = sheetOf("Data", [
   [2, "=1/0"],
   [5, "x"],
 ]);
 
 /** What `formula`, written in A1 of a sheet beside Data, answers. */
-const answer = (formula: string, others: SheetData[] = [DATA]): CellValue => calculated([...others, sheet("S", [[formula]])]).at(-1)?.data[0]?.[0] ?? "";
+const answer = (formula: string, others: SheetData[] = [DATA]): CellValue => calculated([...others, sheetOf("S", [[formula]])]).at(-1)?.data[0]?.[0] ?? "";
 
 describe("sheetNameMatching", () => {
   it("finds the sheet whatever the case", () => {
@@ -62,7 +59,7 @@ describe("a reference whose sheet name is written in another case", () => {
   });
 
   it("reads the other sheet as written: a formula cell is never blank, and a SUBTOTAL there is skipped", () => {
-    const written = sheet("Data", [[1, '=""'], ["=SUBTOTAL(9,A1)"]]);
+    const written = sheetOf("Data", [[1, '=""'], ["=SUBTOTAL(9,A1)"]]);
     assert.equal(answer("=ISBLANK(data!B1)", [written]), false);
     assert.equal(answer("=SUBTOTAL(9,data!A1:A2)", [written]), 1);
   });
@@ -72,14 +69,14 @@ describe("a reference whose sheet name is written in another case", () => {
   });
 
   it("reaches the sheet spelled exactly so when two differ only in case", () => {
-    const both = [sheet("Data", [[1]]), sheet("DATA", [[2]])];
+    const both = [sheetOf("Data", [[1]]), sheetOf("DATA", [[2]])];
     assert.equal(answer("=Data!A1", both), 1);
     assert.equal(answer("=DATA!A1", both), 2);
     assert.equal(answer("=data!A1", both), 1);
   });
 
   it("is still seen by SUBTOTAL as its own and another SUBTOTAL's cell", () => {
-    const [own] = calculated([sheet("Sums", [[1], ["=SUBTOTAL(9,A1)"], ["=SUBTOTAL(9,sums!A1:A2)"]])]);
+    const [own] = calculated([sheetOf("Sums", [[1], ["=SUBTOTAL(9,A1)"], ["=SUBTOTAL(9,sums!A1:A2)"]])]);
     assert.deepEqual(
       own?.data.map((row) => row[0]),
       [1, 1, 1],
@@ -88,7 +85,7 @@ describe("a reference whose sheet name is written in another case", () => {
 
   it("is seen by SUBTOTAL and AGGREGATE as naming their own cell, a circular reference", () => {
     ["Sums", "sums"].forEach((name) => {
-      const [own] = calculated([sheet("Sums", [[1], [`=SUBTOTAL(9,${name}!A1:A2)`], [`=AGGREGATE(9,0,${name}!A1:A3)`]])]);
+      const [own] = calculated([sheetOf("Sums", [[1], [`=SUBTOTAL(9,${name}!A1:A2)`], [`=AGGREGATE(9,0,${name}!A1:A3)`]])]);
       assert.deepEqual(
         own?.data.map((row) => row[0]),
         [1, "#REF!", "#REF!"],
@@ -100,13 +97,13 @@ describe("a reference whose sheet name is written in another case", () => {
   it("shows a date it reads from the other sheet as a date", () => {
     const dates = { name: "Data", data: [[{ v: "2025-03-04" }], [{ v: 45000, f: "yyyy-mm-dd" }]] };
     ["Data", "data"].forEach((name) => {
-      const read = calculated([dates, sheet("S", [[`=${name}!A1`, `=${name}!A2`, `=${name}!A1+1`]])])[1];
+      const read = calculated([dates, sheetOf("S", [[`=${name}!A1`, `=${name}!A2`, `=${name}!A1+1`]])])[1];
       assert.deepEqual(read?.data[0], ["03/04/2025", "03/15/2023", "03/05/2025"], name);
     });
   });
 
   it("closes a circular reference the loop detection finds", () => {
-    const [first, second] = calculated([sheet("A", [["=b!A1+1"]]), sheet("B", [["=a!A1+1"]])]);
+    const [first, second] = calculated([sheetOf("A", [["=b!A1+1"]]), sheetOf("B", [["=a!A1+1"]])]);
     assert.equal(first?.data[0]?.[0], "#REF!");
     assert.equal(second?.data[0]?.[0], "#REF!");
     assert.deepEqual(first?.circularLoops, [
@@ -140,16 +137,17 @@ function workbook(seed: number, spell: (random: Random) => (name: string) => str
   return names.map((name, index) => {
     const values: Written[] = [Math.floor(random() * 9), pick(random, [3, "t", "=1/0"])];
     const formulas = index === 0 ? [] : [readingFormula(random, pick(random, names.slice(0, index)), spell(respell))];
-    return sheet(name, [values, [...formulas, 4]]);
+    return sheetOf(name, [values, [...formulas, 4]]);
   });
 }
+
+const values = (sheets: SheetData[]) => calculated(sheets).map((each) => each.data);
 
 describe(`a reference reaches the same values whatever case its sheet name is written in (seed ${baseSeed})`, () => {
   it("for generated workbooks", () => {
     Array.from({ length: 150 }, (_, offset) => baseSeed + offset * 2).forEach((seed) => {
       const exact = workbook(seed, () => (name) => name);
       const variant = workbook(seed, (random) => (name) => recased(random, name));
-      const values = (sheets: SheetData[]) => calculated(sheets).map((each) => each.data);
       assert.deepEqual(values(variant), values(exact), `seed ${seed}: ${JSON.stringify(variant)}`);
     });
   });

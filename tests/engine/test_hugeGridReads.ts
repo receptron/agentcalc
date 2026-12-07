@@ -9,12 +9,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-
-const AT_ONCE = { timeout: 10_000 };
-
-type Rows = (string | number | boolean | null)[][];
-
-const sheet = (name: string, rows: Rows) => ({ name, data: rows.map((row) => row.map((v) => (typeof v === "string" && v.startsWith("=") ? { v } : v))) });
+import { AT_ONCE, sheet, type Rows } from "./rawCellSheets.ts";
 
 const RECORDS: Rows = [
   ["k", "v"],

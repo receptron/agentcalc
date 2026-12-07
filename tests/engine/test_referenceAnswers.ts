@@ -6,10 +6,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { calculateSheet } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { calculatedBelowData, shuffled, type Written } from "./spacedFormulaSheet.ts";
 
 describe("INDEX and XLOOKUP answering references, against Excel's recorded answers", () => {
   recordedCases("reference-answers-excel.json").forEach((recorded) => {
@@ -19,12 +19,9 @@ describe("INDEX and XLOOKUP answering references, against Excel's recorded answe
 
 // ---- generated: columns of mixed cells, keys to look up, and readers over each call ----
 
-type Written = string | number | boolean;
 const WRITTEN: Written[] = ["", "", "", '=""', 0, 1, 2, -3, 2.5, "a", true, false, "=NA()"];
 const ROWS = 5;
 const SHEETS = 40;
-const FORMULA_COLUMN = 9;
-const FORMULA_SPACING = 7;
 const MISSING_KEY = 99;
 const READERS = ["COUNT", "COUNTA", "COUNTBLANK", "SUM", "AVERAGE", "MIN", "MAX", "ISREF", "ROWS", "COLUMNS", "ISBLANK", "LEN", "AND", "N"];
 
@@ -35,12 +32,6 @@ interface GeneratedSheet {
   columns: Record<"A" | "B" | "E", Written[]>;
   keys: number[];
 }
-
-const shuffled = (random: Random, items: readonly number[]): number[] =>
-  items.reduce<number[]>((order, item) => {
-    const at = Math.floor(random() * (order.length + 1));
-    return [...order.slice(0, at), item, ...order.slice(at)];
-  }, []);
 
 const generatedSheet = (random: Random): GeneratedSheet => ({
   columns: {
@@ -57,21 +48,15 @@ const generatedSheet = (random: Random): GeneratedSheet => ({
 type MixedColumn = keyof GeneratedSheet["columns"];
 const MIXED_COLUMNS: readonly MixedColumn[] = ["A", "B", "E"];
 const COLUMN_INDEX: Record<MixedColumn | "D", number> = { A: 0, B: 1, D: 3, E: 4 };
-const EMPTY: Written = "";
 
 /** Each formula's answer at its own cell, far enough apart for a spill. */
 function answers(sheet: GeneratedSheet, formulas: readonly string[]): CellValue[] {
-  const height = formulas.length * FORMULA_SPACING + ROWS;
-  const data = Array.from({ length: height }, () => Array.from({ length: FORMULA_COLUMN + 1 }, () => ({ v: EMPTY })));
-  const write = (row: number, col: number, written: Written): void => {
-    const cell = data[row]?.[col];
-    if (cell) cell.v = written;
+  const fill = (write: (row: number, col: number, written: Written) => void): void => {
+    MIXED_COLUMNS.forEach((letter) => sheet.columns[letter].forEach((written, row) => write(row, COLUMN_INDEX[letter], written)));
+    sheet.keys.forEach((key, row) => write(row, COLUMN_INDEX.D, key));
   };
-  MIXED_COLUMNS.forEach((letter) => sheet.columns[letter].forEach((written, row) => write(row, COLUMN_INDEX[letter], written)));
-  sheet.keys.forEach((key, row) => write(row, COLUMN_INDEX.D, key));
-  formulas.forEach((formula, index) => write(ROWS + index * FORMULA_SPACING, FORMULA_COLUMN, formula));
-  const calculated = calculateSheet({ name: "S", data }, undefined, { skipFormatting: true }).data;
-  return formulas.map((_, index) => calculated[ROWS + index * FORMULA_SPACING]?.[FORMULA_COLUMN] ?? "");
+  const answerAt = calculatedBelowData(ROWS, fill, formulas);
+  return formulas.map((_, index) => answerAt(index, 0));
 }
 
 /** A call answering a reference, and that reference worked out from the sheet. */

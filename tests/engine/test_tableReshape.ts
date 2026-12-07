@@ -124,6 +124,15 @@ describe("DROPDUPLICATES", () => {
   });
 });
 
+/** HEADER and BODY melted with id and name kept, the rest named month and sales. */
+const MELTED_BY_TWO_IDS = [
+  ["id", "name", "month", "sales"],
+  ["x", "p", "jan", 1],
+  ["y", "q", "jan", 2],
+  ["x", "p", "feb", 3],
+  ["y", "q", "feb", ""],
+];
+
 describe("MELT", () => {
   const HEADER = ["id", "name", "jan", "feb"];
   const BODY: CellArray = [
@@ -144,13 +153,7 @@ describe("MELT", () => {
   });
 
   it("answers pandas' melt with two id columns and its own names, and with no id column", () => {
-    assert.deepEqual(melted(HEADER, BODY, [0, 1], { variable: "month", value: "sales" }), [
-      ["id", "name", "month", "sales"],
-      ["x", "p", "jan", 1],
-      ["y", "q", "jan", 2],
-      ["x", "p", "feb", 3],
-      ["y", "q", "feb", ""],
-    ]);
+    assert.deepEqual(melted(HEADER, BODY, [0, 1], { variable: "month", value: "sales" }), MELTED_BY_TWO_IDS);
     assert.deepEqual(
       melted(
         ["jan", "feb"],
@@ -177,15 +180,8 @@ describe("MELT", () => {
 
   it("reads its id columns as a count or as headers in a sheet", () => {
     const sheet: CellValue[][] = [HEADER, ...BODY];
-    const twoIds = [
-      ["id", "name", "month", "sales"],
-      ["x", "p", "jan", 1],
-      ["y", "q", "jan", 2],
-      ["x", "p", "feb", 3],
-      ["y", "q", "feb", ""],
-    ];
-    assert.deepEqual(spilledBeside('=MELT(A1:D3,2,"month","sales")', sheet), twoIds);
-    assert.deepEqual(spilledBeside('=MELT(A1:D3,{"id","name"},"month","sales")', sheet), twoIds);
+    assert.deepEqual(spilledBeside('=MELT(A1:D3,2,"month","sales")', sheet), MELTED_BY_TWO_IDS);
+    assert.deepEqual(spilledBeside('=MELT(A1:D3,{"id","name"},"month","sales")', sheet), MELTED_BY_TWO_IDS);
     assert.deepEqual(spilledBeside('=MELT(A1:D3,"id")', sheet)[0], ["id", "variable", "value"]);
   });
 
@@ -245,12 +241,13 @@ function generatedTable(random: () => number): CellArray {
   return Array.from({ length: height }, () => Array.from({ length: width }, cell));
 }
 
+const key = (row: readonly CellValue[]): string => JSON.stringify(row.map((cell) => `${typeof cell}:${String(cell)}`));
+
 describe(`for generated tables (seed ${baseSeed})`, () => {
   it("DROPDUPLICATES keeps rows in order, each key once (first, last) or keys seen once (none)", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: CASES }).forEach(() => {
       const rows = generatedTable(random);
-      const key = (row: readonly CellValue[]): string => JSON.stringify(row.map((cell) => `${typeof cell}:${String(cell)}`));
       const counts = rows.reduce((tally, row) => tally.set(key(row), (tally.get(key(row)) ?? 0) + 1), new Map<string, number>());
       const columns = Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => column);
       const first = withoutDuplicates(rows, columns, "first");

@@ -6,13 +6,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { addWorkdays, countWorkdays, SATURDAY_AND_SUNDAY, type Weekend } from "../../src/engine/date-calendar.ts";
 import { NETWORKDAYS_WEEKEND_ERROR, weekendOf as weekendAnswering, WORKDAY_WEEKEND_ERROR } from "../../src/engine/weekendArgument.ts";
-import { dateToSerial } from "../../src/engine/date-utils.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { serialOf } from "./dateSerials.ts";
 
-const serialOf = (year: number, month: number, day: number): number => dateToSerial(new Date(Date.UTC(year, month - 1, day)));
 const weekendOf = (value: CellValue): Weekend | SpreadsheetError => weekendAnswering(value, WORKDAY_WEEKEND_ERROR);
 const days = (weekend: Weekend | unknown): number[] => (weekend instanceof Set ? [...weekend].map(Number).toSorted() : []);
 

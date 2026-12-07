@@ -73,9 +73,9 @@ describe("intersectedArea", () => {
   });
 });
 
-describe("withIntersectionsWritten", () => {
-  const written = (body: string): string => withIntersectionsWritten(body, SHEET);
+const written = (body: string): string => withIntersectionsWritten(body, SHEET);
 
+describe("withIntersectionsWritten", () => {
   it("writes an intersection of written references as their overlap", () => {
     assert.equal(written("SUM(A1:C3 B1:B5)"), "SUM(B1:B3)");
     assert.equal(written("A1:C3   B2:B2"), "B2");

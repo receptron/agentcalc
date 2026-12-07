@@ -8,34 +8,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { intersectionCell, withIntersectionsResolved, type Rectangle } from "../../src/engine/implicitIntersection.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-import { expression } from "./formulaGenerator.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
+import { answer, itLeavesAsWritten } from "./letterGridSheet.ts";
 
-type Placed = Readonly<Record<string, string | number>>;
-
-const COLUMN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const SHEET_ROWS = 12;
-const SHEET_COLUMNS = 26;
 const SEED = Number(process.env["INTERSECTION_SEED"] ?? Date.now() % 100000);
 const GENERATED_CASES = 500;
 const SPAN = 8;
-
-const position = (ref: string): { row: number; col: number } => ({ row: Number(ref.slice(1)) - 1, col: COLUMN_LETTERS.indexOf(ref.charAt(0)) });
-
-/** What the formula at `at` answers in its own cell, on a sheet holding `placed`. */
-function answer(placed: Placed, formula: string, at = "Z1"): CellValue {
-  const data = Array.from({ length: SHEET_ROWS }, () => Array.from({ length: SHEET_COLUMNS }, (): { v: string | number | null } => ({ v: null })));
-  Object.entries({ ...placed, [at]: formula }).forEach(([ref, value]) => {
-    const { row, col } = position(ref);
-    const line = data[row];
-    if (line === undefined || col < 0) throw new Error(`no cell ${ref} in the test sheet`);
-    line[col] = { v: value };
-  });
-  const grid = new SpreadsheetEngine().calculate({ name: "S", data }).data;
-  const { row, col } = position(at);
-  return grid[row]?.[col] ?? null;
-}
 
 const randomArea = (random: Random): Rectangle => {
   const [rowA, rowB, colA, colB] = Array.from({ length: 4 }, () => Math.floor(random() * SPAN));
@@ -100,14 +78,7 @@ describe("withIntersectionsResolved", () => {
   cases.forEach(([written, read]) => it(`${written} at D3 reads as ${read}`, () => assert.equal(withIntersectionsResolved(written, at), read)));
 
   const untouched = ['"x@y.com"&A1', "'a@b'!A1", "ISSINGLE(A1)", "SINGLE(1+1)", "SINGLE(SEQUENCE(3))", "A1:A5", ""];
-  untouched.forEach((written) => it(`${JSON.stringify(written)} is left as written`, () => assert.equal(withIntersectionsResolved(written, at), written)));
-
-  it(`leaves every generated formula without one as written (seed ${SEED})`, () => {
-    const random = seededRandom(SEED);
-    Array.from({ length: GENERATED_CASES }, () => expression(random)).forEach((formula) =>
-      assert.equal(withIntersectionsResolved(formula, at), formula, formula),
-    );
-  });
+  itLeavesAsWritten((written) => withIntersectionsResolved(written, at), untouched, SEED, GENERATED_CASES);
 });
 
 describe("answers Excel recorded", () => {

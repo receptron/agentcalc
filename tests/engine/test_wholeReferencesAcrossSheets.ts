@@ -6,25 +6,16 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { SheetData } from "../../src/engine/index.ts";
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "../../src/engine/excelGrid.ts";
-import { cellAt } from "./cellAccess.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { pairedFormula, pairedSheets } from "./wholeReferenceGenerator.ts";
+import { valuesOn } from "./formulaAnswers.ts";
 
 const AT_ONCE = { timeout: 20_000 };
 const baseSeed = Number(process.env.WHOLE_ACROSS_SEED ?? Date.now() % 1_000_000);
 const WORKBOOKS = 40;
 const FORMULAS_PER_WORKBOOK = 12;
-
-/** Each formula's value, one per row of column A on sheet "F", after the data sheets. */
-function valuesOn(dataSheets: SheetData[], formulas: string[]): CellValue[] {
-  const sheets: SheetData[] = [...dataSheets, { name: "F", data: formulas.map((formula) => [{ v: formula }]) }];
-  const formulaSheet = new SpreadsheetEngine().calculateWorkbook(sheets).at(-1);
-  assert.ok(formulaSheet, "the formula sheet is calculated");
-  return formulas.map((_, row) => cellAt(formulaSheet.data, row, 0));
-}
 
 const sheet = (name: string, rows: (number | string | null)[][]): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
 const TALL = sheet("P", [[1, 5], [2, 6], [3, 7], [4]]);

@@ -35,20 +35,21 @@ describe("dateToSerial", () => {
   it("is NaN for an invalid date", () => assert.ok(Number.isNaN(dateToSerial(new Date(Number.NaN)))));
 });
 
-describe("dateToSerial / serialMoment round-trip", () => {
-  const partsOf = (date: Date) => [
-    date.getUTCFullYear(),
-    date.getUTCMonth() + 1,
-    date.getUTCDate(),
-    date.getUTCHours(),
-    date.getUTCMinutes(),
-    date.getUTCSeconds(),
-  ];
-  const momentParts = (serial: number) => {
-    const moment = serialMoment(serial);
-    return [moment.year, moment.month, moment.day, moment.hour, moment.minute, moment.second];
-  };
+const partsOf = (date: Date) => [
+  date.getUTCFullYear(),
+  date.getUTCMonth() + 1,
+  date.getUTCDate(),
+  date.getUTCHours(),
+  date.getUTCMinutes(),
+  date.getUTCSeconds(),
+];
 
+const momentParts = (serial: number) => {
+  const moment = serialMoment(serial);
+  return [moment.year, moment.month, moment.day, moment.hour, moment.minute, moment.second];
+};
+
+describe("dateToSerial / serialMoment round-trip", () => {
   it("round-trips days across month, year and leap boundaries, with a time of day", () => {
     const dates = [
       utc(1900, 1, 1),

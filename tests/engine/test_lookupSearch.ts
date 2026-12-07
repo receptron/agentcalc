@@ -206,9 +206,9 @@ describe("firstMatchingText", () => {
   });
 });
 
-describe("through the lookups", () => {
-  const column = (cells: unknown[]): unknown[][] => cells.map((cell) => [cell]);
+const column = (cells: unknown[]): unknown[][] => cells.map((cell) => [cell]);
 
+describe("through the lookups", () => {
   it("answers a lookup value's error before anything else", () => {
     assert.equal(valueBelow(column([10, 20]), "=MATCH(#REF!,A1:A2,0)"), "#REF!");
     assert.equal(valueBelow([[10, 1]], "=VLOOKUP(1/0,A1:B1,3,FALSE)"), "#DIV/0!");
@@ -261,7 +261,7 @@ describe(`generated (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
     const numberOf = (): number => Math.floor(random() * 10);
     Array.from({ length: 2000 }).forEach(() => {
-      const values = Array.from({ length: Math.floor(random() * 9) }, numberOf).sort((left, right) => left - right);
+      const values = Array.from({ length: Math.floor(random() * 9) }, numberOf).toSorted((left, right) => left - right);
       const target = numberOf();
       const message = `seed ${baseSeed}: ${JSON.stringify(values)} ${target}`;
       const atOrBelow = values.findLastIndex((value) => value <= target);

@@ -46,7 +46,7 @@ function readOne(args: string[], context: FunctionContext, index: number, readin
 }
 
 /** Every argument read in order, or the first error among them (the rest then left unread). */
-export function readAll(args: string[], context: FunctionContext, readings: readonly Reading[]): Values | SpreadsheetError {
+function readAll(args: string[], context: FunctionContext, readings: readonly Reading[]): Values | SpreadsheetError {
   return readings.reduce<Values | SpreadsheetError>((read, reading, index) => {
     if (isSpreadsheetErrorValue(read)) return read;
     const value = readOne(args, context, index, reading);

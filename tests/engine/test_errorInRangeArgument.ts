@@ -8,7 +8,7 @@ import { computedRangeError, errorAtRangeArgument, rangeArgumentPlaces, type Ran
 import { spreadsheetError, type SpreadsheetErrorCode } from "../../src/engine/spreadsheet-errors.ts";
 import { holdsOffsetOfCalculation } from "../../src/engine/referenceCalls.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
-import { pick, seededRandom } from "./seededRandom.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const ROWS: (string | number)[][] = [
   [1, 10, "=1/0"],
@@ -44,6 +44,8 @@ describe("rangeArgumentPlaces", () => {
   });
 });
 
+const errorOf = (arg: string) => (arg === "NA()" ? "#N/A" : undefined);
+
 describe("errorAtRangeArgument", () => {
   it("answers the error written at a range place, bracketed or in any case", () => {
     assert.equal(errorAtRangeArgument("COUNTIF", ["#VALUE!", "1"], noError), "#VALUE!");
@@ -60,7 +62,6 @@ describe("errorAtRangeArgument", () => {
   });
 
   it("answers an earlier lookup value's error first, but never a criteria's", () => {
-    const errorOf = (arg: string) => (arg === "NA()" ? "#N/A" : undefined);
     assert.equal(errorAtRangeArgument("VLOOKUP", ["NA()", "#VALUE!", "1", "0"], errorOf), "#N/A");
     assert.equal(errorAtRangeArgument("VLOOKUP", ["1", "#VALUE!", "NA()", "0"], errorOf), "#VALUE!");
     assert.equal(errorAtRangeArgument("SUMIFS", ["A1:A3", "A1:A3", "NA()", "#REF!", "1"], errorOf), "#REF!");
@@ -157,13 +158,21 @@ const GENERATED_CALLS = 300;
 const BRACKETED_SHARE = 0.5;
 const baseSeed = Number(process.env.RANGE_ERROR_SEED ?? Date.now() % 1_000_000);
 
+type Call = (typeof CALLS)[number];
+
+/** Runs `check` on generated calls, each with a range place and an error value to write there. */
+function forEachGeneratedPlacement(check: (random: Random, call: Call, place: number, code: string) => void): void {
+  const random = seededRandom(baseSeed);
+  Array.from({ length: GENERATED_CALLS }).forEach(() => {
+    const call = pick(random, CALLS);
+    const place = pick(random, rangeArgumentPlaces(call.name, call.args.length));
+    check(random, call, place, pick(random, WRITTEN));
+  });
+}
+
 describe(`an error at a range place is the answer, after a lookup value's error (seed ${baseSeed})`, () => {
   it("for generated calls", () => {
-    const random = seededRandom(baseSeed);
-    Array.from({ length: GENERATED_CALLS }).forEach(() => {
-      const call = pick(random, CALLS);
-      const place = pick(random, rangeArgumentPlaces(call.name, call.args.length));
-      const code = pick(random, WRITTEN);
+    forEachGeneratedPlacement((random, call, place, code) => {
       const lookup = pick(random, LOOKUP_VALUES);
       const written = random() < BRACKETED_SHARE ? code : `(${code.toLowerCase()})`;
       const args = call.args.map((arg, at) => (at === place ? written : at === call.valueAt ? lookup.text : arg));
@@ -295,11 +304,7 @@ const HANDING: readonly { text: string; skips?: string }[] = [
 
 describe(`a range place answers alike however its value is given (seed ${baseSeed})`, () => {
   it("an error a calculation gives answers as the error written", () => {
-    const random = seededRandom(baseSeed);
-    Array.from({ length: GENERATED_CALLS }).forEach(() => {
-      const call = pick(random, CALLS);
-      const place = pick(random, rangeArgumentPlaces(call.name, call.args.length));
-      const code = pick(random, WRITTEN);
+    forEachGeneratedPlacement((random, call, place, code) => {
       const at = (text: string) => `=${call.name}(${call.args.map((arg, index) => (index === place ? text : arg)).join(",")})`;
       const given = at(pick(random, GIVING)(code));
       assert.equal(answer(given), answer(at(code)), `seed ${baseSeed}: ${given}`);
