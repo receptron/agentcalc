@@ -40,7 +40,9 @@ describe("withTypedInternalNamesUnknown", () => {
   });
 
   it("leaves an engine name that names a sheet, a name on a sheet, or a table column", () => {
-    ["LET.VALUE!A1", "Sheet1!LET.VALUE", "Sheet1! LET.VALUE", "T[LET.VALUE]", "LET.VALUE !A1"].forEach((body) => assert.equal(rule(body), body, body));
+    ["LET.VALUE!A1", "Sheet1!LET.VALUE", "Sheet1! LET.VALUE", "T[LET.VALUE]", "LET.VALUE[A1]", "LET.VALUE !A1"].forEach((body) =>
+      assert.equal(rule(body), body, body),
+    );
   });
 
   it("drops a call of an engine name whatever stands before it", () => {

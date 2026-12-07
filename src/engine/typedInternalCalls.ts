@@ -12,9 +12,9 @@ const UNKNOWN_NAME = "#NAME?";
 /** Every engine name has a `.`, so a formula without one writes none. */
 const NAME_PART_SEPARATOR = ".";
 
-// A name beside these is a sheet name (`LET.VALUE!A1`), a name scoped to a sheet, or a table's column: not a function.
+// A name beside these is a sheet name (`LET.VALUE!A1`), a name scoped to a sheet, a table or its column: not a function.
 const QUALIFIERS_BEFORE = new Set(["!", "["]);
-const QUALIFIERS_AFTER = new Set(["!", "]"]);
+const QUALIFIERS_AFTER = new Set(["!", "[", "]"]);
 
 interface Reading {
   readonly written: string[];
