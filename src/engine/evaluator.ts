@@ -3,6 +3,10 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
+import { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead } from "./argumentReadAhead";
+import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
+import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
+import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference } from "./operandOutcomes";
 
 import {
   CALL_NAMES,
@@ -13,7 +17,6 @@ import {
   isFunctionValueName,
   liftedOperands,
   answersChosenArgument,
-  answersTable,
   tooFewArgumentsError,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
@@ -27,302 +30,45 @@ import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
-import { argumentArrayOperands, arrayOperands, type ArrayOperand } from "./arrayExpression";
+import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray } from "./arrayMatchType";
-import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
+import { isSoleRangeReference } from "./spillCandidate";
 import { dayFirst, numberFromText } from "./numericCoercion";
-import { concatOperands, concatToSum, topLevelGroups } from "./concatPrecedence";
+import { topLevelGroups } from "./concatPrecedence";
 import { isEscapedAt } from "./escapes";
 import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "./blankOperands";
-import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison, separateRepeatedSigns } from "./translateFormula";
+import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison } from "./translateFormula";
 import { foldComparisons, splitTopLevelComparisons } from "./textComparison";
 import { standsAloneInConcat } from "./concatOperand";
 import { stripOuterParens } from "./condition";
 import { closesBeforeEnd } from "./callExtent";
-import { emptyArgumentsAsRead, isToolPakFunction, refusedEmptyArgument } from "./emptyArgumentRefusal";
-import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "./toolpakLogicalRefusal";
-import { errorFreeArrayConstant } from "./errorFreeArrayConstant";
-import { divZeroError, unknownError, nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
-import { POWER_CALL, powerOperator } from "./powerOperator";
-import { CUT_CALL, JOIN_CALL, joinOperator } from "./joinOperator";
-import { cutToTextCap } from "./textLengthCap";
-import { arithmeticOutcome } from "./arithmeticOrder";
-import { snappedAtRoot } from "./rootSnap";
+import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { nameError, propagatedError, isFormulaError, undefinedNameError } from "./formulaError";
 import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
-import { errorAnsweredAt } from "./errorOrder";
 import { failureAsValue } from "./argumentFailure";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
-import { DEFERRED_CALL } from "./boundNames";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
-import { callParts, chosenAnswer, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
-import { alikeReferenceOf } from "./functions/chosenArgument";
-import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
-import { evaluatesAlike } from "./answersAlike";
-import { holdsOffsetOfCalculation, resolveReferenceCalls } from "./referenceCalls";
+import { chosenAnswer } from "./unionCalls";
+import { resolveReferenceCalls } from "./referenceCalls";
 import { withRangeChainsBounded, type ChainSheets } from "./rangeChainBounds";
 import { sameSheetName } from "./sheetNames";
-import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, namesMissingSheet } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
-import {
-  endOfStringLiteral,
-  findCellRefs,
-  isSafeConcatExpression,
-  maskStringLiterals,
-  parseFunctionArgs,
-  renderOperand,
-  substituteCellRefs,
-} from "./expressionText";
-import { evaluateCallOverArrays, evaluateOverArrays, type BlankAnswer } from "./arrayEvaluation";
+import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
+import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { percentAsDivision } from "./percentOperator";
-import { withoutNegativeZero } from "./negativeZero";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { withoutReferenceBrackets } from "./bracketedReference";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
-
-/** What an arithmetic expression answers operator by operator (`=1/0+(-1)^0.5` is #DIV/0!,
- *  `=1E300*1E300` #NUM!, `=EXP(-720)*1` 0), or `fallback` when it is not one arithmeticOutcome reads. */
-function orderedAnswer(jsExpr: string, fallback: number | FormulaError): number {
-  const outcome = arithmeticOutcome(jsExpr) ?? fallback;
-  if (typeof outcome === "number") return outcome;
-  if (isFormulaError(outcome)) throw outcome;
-  throw outcome.code === "#DIV/0!" ? divZeroError() : propagatedError(outcome.code);
-}
-
-/** A cell formula's answer, its outermost `+`/`-` snapped where it cancels (rootSnap.ts); `expr` is the whole
- *  formula with every value written in. A part of a formula is answered as it is. */
-function answeredAtRoot(expr: string, value: CellValue, context: EvaluatorContext): CellValue {
-  const atRoot = context.rootEvaluation !== undefined && typeof value === "number" && isSafeArithmetic(expr);
-  return atRoot ? snappedAtRoot(expr, value) : value;
-}
-
-/** Run `new Function` on an expression the callers have already gated with a
- *  character allowlist. A JS parse/eval failure becomes #ERROR! — a genuinely
- *  broken formula that used to be swallowed into a bare string (#2359). A number
- *  answer is taken operator by operator, which JavaScript's Infinity and NaN do
- *  not tell apart: a division by zero is #DIV/0!, an overflow #NUM!, the first one met wins. */
-function evalValidatedExpression(jsExpr: string): CellValue {
-  let result: unknown;
-  try {
-    // eslint-disable -- sonarjs/code-eval
-    result = new Function(POWER_CALL, JOIN_CALL, CUT_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator, joinOperator, cutToTextCap);
-  } catch (error) {
-    if (isFormulaError(error)) return withoutNegativeZero(orderedAnswer(jsExpr, error));
-    throw unknownError();
-  }
-  if (typeof result === "number") return withoutNegativeZero(orderedAnswer(jsExpr, Number.isFinite(result) ? result : divZeroError()));
-  if (typeof result === "string" || typeof result === "boolean") return result;
-  throw unknownError();
-}
-
-/** A `&` expression joined with Excel's precedence, or null when it holds no `&` or its structure
- *  is not safe to run. The STRUCTURE is validated with literals masked — a literal may hold any
- *  character, so masking is what lets `=A1&"!"` and escaped operands through while still
- *  rejecting a genuinely unsafe expression. Numbers and booleans join too (`=A1&B1` with two
- *  numbers is "23", not 5), so a `&` is enough; the expression need not hold a quoted string. */
-function evaluateConcat(expr: string): CellValue | null {
-  if (!expr.includes("&")) return null;
-  const result = concatToSum(expr);
-  if (!isSafeConcatExpression(result)) return null;
-  // An arithmetic operand answers like an expression of its own: 1/0 is #DIV/0!.
-  concatOperands(expr).filter(isSafeArithmetic).forEach(evalValidatedExpression);
-  return evalValidatedExpression(result);
-}
-
-const BOOLEAN_OPERAND = /^\(*\s*(true|false)\s*\)*$/i;
-
-/** One side of a comparison as a value, or null when it is not one this evaluator can read — the
- *  whole formula then comes back as its text, as it did before comparisons took text. */
-function comparisonOperandValue(operand: string): CellValue | null {
-  const booleanWord = BOOLEAN_OPERAND.exec(operand)?.[1];
-  if (booleanWord !== undefined) return booleanWord.toLowerCase() === "true";
-  const joined = evaluateConcat(operand);
-  if (joined !== null) return joined;
-  // A literal may come wrapped, `("a")` or a text cell as `(A1)`; brackets that wrap all of it change nothing.
-  if (isSafeArithmetic(operand) || isLoneLiteral(stripOuterParens(operand))) return evalValidatedExpression(operand);
-  return null;
-}
-
-const isCellValue = (value: CellValue | null): value is CellValue => value !== null;
-
-/** For each side of a top-level comparison, whether it is nothing but a reference to a blank
- *  cell. Read before the substitution, which reads a blank as 0; null without a comparison. */
-function blankComparisonSides(expr: string, context: EvaluatorContext): boolean[] | null {
-  const comparison = splitTopLevelComparisons(expr);
-  const isCellEmpty = context.isCellEmpty;
-  if (!comparison || !isCellEmpty) return null;
-  return comparison.operands.map((operand) => {
-    const ref = loneReference(operand);
-    return (ref !== null && isCellEmpty(ref)) || isBlankElementOperand(operand);
-  });
-}
-
-/** The reference an operand is, perhaps in brackets, or null when it is anything more. */
-function loneReference(operand: string): string | null {
-  const inner = stripOuterParens(operand).trim();
-  const [only, ...rest] = findCellRefs(inner);
-  return only && rest.length === 0 && only.start === 0 && only.ref.length === inner.length ? only.ref : null;
-}
-
-/** What `text` evaluates to, a table included, a failed calculation as its error value. */
-function formulaCaught(text: string, context: EvaluatorContext): FormulaValue {
-  return failureAsValue(context.evaluateFormula)(text);
-}
-
-/** The value of `text`, a failed calculation as its error value. */
-function valueCaught(text: string, context: EvaluatorContext): CellValue {
-  try {
-    return scalarOf(context.evaluateFormula(text));
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
-}
-
-/** The error an operand's value is; text spelling one counts only from a lone reference to a typed cell. */
-function operandErrorCode(operand: string, value: FormulaValue, context: EvaluatorContext): SpreadsheetErrorCode | null {
-  return cellErrorCode(value, isTypedCell(loneReference(operand), context));
-}
-
-/** The value of an operand to the left of an error; a lone reference to a typed `#N/A` is that error. */
-function operandValueCaught(operand: string, context: EvaluatorContext): CellValue {
-  const value = valueCaught(operand, context);
-  const code = operandErrorCode(operand, value, context);
-  return code === null ? value : spreadsheetError(code);
-}
-
-/** What to throw when the operand written at `at` in `expr` fails with `failure`: Excel evaluates
- *  the operands to its left first, and the first of them that errors decides (`=1/0+NA()`). */
-function failureAt(expr: string, at: number, failure: FormulaError, context: EvaluatorContext): FormulaError {
-  const answered = errorAnsweredAt(expr, at, failure.display, {
-    evaluate: (operand) => operandValueCaught(operand, context),
-    isNumberText: (text) => numberFromText(text, dayFirst(context)) !== null,
-  });
-  return answered === failure.display ? failure : propagatedError(answered);
-}
-
-/** The value of the bracketed part from `open` to `close`, its failure caught. */
-function groupOutcome(expr: string, open: number, close: number, context: EvaluatorContext): CellValue | FormulaError {
-  try {
-    const value = context.evaluateFormula(expr.slice(open + 1, close));
-    return isSpreadsheetErrorValue(value) ? propagatedError(value.code) : value;
-  } catch (failure) {
-    if (isFormulaError(failure)) return failure;
-    throw failure;
-  }
-}
-
-/** What `text` evaluates to with any failure as an error value: a lookahead must never fail where the
- *  call itself would be caught (`ISBLANK(IFS(TRUE,B1,TRUE))`). */
-function outcomeOf(text: string, context: EvaluatorContext): FormulaValue {
-  try {
-    return context.evaluateFormula(text);
-  } catch (failure) {
-    return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
-  }
-}
-
-/** What `text` evaluates to, a table kept whole (`A1:A3*1` is its three values, not one of them), with
- *  any failure as an error value. */
-function tableOutcomeOf(text: string, context: EvaluatorContext): FormulaValue {
-  if (!context.evaluateValue) return outcomeOf(text, context);
-  try {
-    return context.evaluateValue(text);
-  } catch (failure) {
-    return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
-  }
-}
-
-/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
-function blankChosenBy(text: string, context: EvaluatorContext): string | null {
-  const isCellEmpty = context.isCellEmpty;
-  if (!isCellEmpty) return null;
-  const cell = blankChosen(text, {
-    evaluate: (part) => outcomeOf(part, context),
-    isCellEmpty,
-    isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
-    mayAnswerTable: answersTable,
-    referenceOf: boundReferenceOf(context),
-  });
-  // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
-  // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
-  return cell !== null && !isSpreadsheetErrorValue(outcomeOf(text, context)) ? cell : null;
-}
-
-// What a value a LET binds is written as while only the reference its calculation answers is looked for.
-const STAND_IN = (): FormulaValue => 0;
-
-/** The reference a call a LET binds answers (`INDEX(A1:A5,3)` → `A3`), as LET's handler binds it. */
-const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...context, functionName: "LET" });
-
-/** The range the LET call `text` answers, through LETs nested in its calculation, its values written in
- *  by `evaluate` and its calls answering a reference by `referenceOf`; or null. */
-function letRange(text: string, evaluate: (text: string) => FormulaValue, referenceOf?: ReferenceOf): string | null {
-  const written = letWrittenInPlace(text, evaluate, { mayAnswerTable: answersTable, referenceOf });
-  if (written === null) return null;
-  const inner = stripOuterParens(written);
-  return isSoleRangeReference(inner) ? inner : letRange(inner, evaluate, referenceOf);
-}
-
-/** The range the LET call `text` answers, written in place (`LET(x,A1:C1,x)` → `A1:C1`), or null. Its
- *  values are evaluated only when the calculation, written with stand-ins for them, is a range. */
-function letRangeBy(text: string, context: EvaluatorContext): string | null {
-  const call = callParts(text);
-  if (call?.name !== "LET" || !letEvaluatesAlike(text, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
-  const referenceOf = boundReferenceOf(context);
-  return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
-}
-
-const LOOKUP_CALL = /^(?:INDEX|XLOOKUP)\s*\(/i;
-// The functions answering a reference they pick or choose (blankChoice.ts).
-const REFERENCE_ANSWERING: ReadonlySet<string> = new Set(["INDEX", "XLOOKUP", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
-
-/** For a function answering a reference, taken element by element, whether an element answers a reference
- *  to a blank cell, which stays a blank element (`COUNT(XLOOKUP(SEQUENCE(3),D1:D3,E1:E3))` skips it); none
- *  for any other function. */
-function blankAnswerFor(name: string, context: EvaluatorContext): BlankAnswer | undefined {
-  const isCellEmpty = context.isCellEmpty;
-  if (!REFERENCE_ANSWERING.has(name) || !isCellEmpty) return undefined;
-  return (element) => {
-    const reference = chosenReferenceBy(element, context);
-    return reference !== null && soleCell(reference) !== null && isCellEmpty(reference);
-  };
-}
-
-/** The cell or range a choosing call or LET answers (`COUNTA(IF(TRUE,A1:A3))` reads A1:A3),
- *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
-function chosenReferenceBy(text: string, context: EvaluatorContext): string | null {
-  const call = callParts(text);
-  if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
-  const reference = boundReferenceOf(context)(text);
-  return reference !== null && isSoleReference(reference) ? reference : null;
-}
-
-/** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
- *  call, a LET or an INDEX call answers, or a cell or range a choosing call or LET answers; null for
- *  anything else. */
-const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | null =>
-  blankChosenBy(text, context) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context);
-
-/** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
- *  written as the reference, read as it is; a call that is the whole formula stays, as a cell showing
- *  it shows 0 for an empty cell. */
-function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
-  return operands.reduceRight((text, { kind, start, end }) => {
-    const whole = start === 0 && end === formula.length;
-    const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
-    return reference === null ? text : text.slice(0, start) + reference + text.slice(end);
-  }, formula);
-}
 
 /** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
 function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
@@ -333,87 +79,6 @@ function matchOverArrayCall(funcName: string, argsStr: string, formula: string, 
     evaluate: failureAsValue(context.evaluateFormula),
   });
 }
-
-// These evaluate an argument only when they need it, so one is never evaluated ahead for them.
-const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
-
-/** A function's arguments, a choosing call that answers a reference handed over as that reference, as
- *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
-function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
-  if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return args.map(withoutReferenceBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
-}
-
-/** The error the argument `arg` is, read as one value, if any. */
-/** What a call refusing an argument written empty raises: an error an earlier argument is, read left
- *  to right as Excel reads them, or #N/A. A table is not an error (`=LCM({1,2},)`). */
-function emptyArgumentError(earlierArgs: string[], context: EvaluatorContext): FormulaError {
-  const earlierError = earlierArgs.reduce<SpreadsheetErrorCode | null>(
-    (found, arg) => found ?? operandErrorCode(arg, tableOutcomeOf(arg, context), context),
-    null,
-  );
-  return propagatedError(earlierError ?? "#N/A");
-}
-
-function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErrorCode | undefined {
-  try {
-    const value = context.evaluateFormula(arg);
-    return isSpreadsheetErrorValue(value) ? value.code : undefined;
-  } catch (failure) {
-    if (isFormulaError(failure)) return failure.display;
-    throw failure;
-  }
-}
-
-/** The values of arguments read ahead of a call, by their text, so the call does not evaluate them again. */
-type ReadAhead = Map<string, CellValue>;
-
-const LOGICAL_LITERAL = /^\s*(TRUE|FALSE)\s*$/i;
-
-/** Whether an argument is read ahead: not a range of cells, nor one that may answer otherwise when
- *  evaluated again (a draw); in a place taking an array, only one cell or a logical written there,
- *  since anything else may be a whole array computed for nothing. */
-const readsAhead = (arg: string, arrayPlace: boolean): boolean =>
-  !isSoleRangeReference(arg) &&
-  evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
-  (!arrayPlace || isSoleReference(arg) || LOGICAL_LITERAL.test(arg));
-
-/** An argument's value read ahead of the call, or undefined when it is not read. An array constant
- *  holding no error, in a place taking an array, is read as its rows: it is not the error answered first. */
-function argumentReading(arg: string, arrayPlace: boolean, context: EvaluatorContext, readAhead: ReadAhead): ArgumentReading {
-  if (!readsAhead(arg, arrayPlace)) return arrayPlace ? errorFreeArrayConstant(arg) : undefined;
-  try {
-    const value = context.evaluateFormula(arg);
-    readAhead.set(arg.trim(), value);
-    return value;
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
-}
-
-/** Whether an Analysis ToolPak function answers #VALUE! for a logical among its arguments. */
-const refusesLogicalAhead = (name: string, args: readonly string[], context: EvaluatorContext, readAhead: ReadAhead): boolean =>
-  isToolPakFunction(name) &&
-  refusesLogicalArgument(name, args.length, (place) => argumentReading(args[place] ?? "", takesArrayAt(name, place), context, readAhead));
-
-/** `evaluate`, answering an argument read ahead with the value it was read as. */
-const readAheadFirst =
-  (readAhead: ReadAhead, evaluate: (formula: string) => CellValue) =>
-  (formula: string): CellValue => {
-    const known = readAhead.get(formula.trim());
-    return known === undefined ? evaluate(formula) : known;
-  };
-
-/** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
- *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
- *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
-const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
-  referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
-  evaluate: (arg) => tableOutcomeOf(arg, context),
-  sheetNames: context.sheetNames,
-});
 
 /** The value of the call `fullMatch` written at `at` in `expr`, a blank element read as text where the call
  *  stands alone in a `&` and as a number anywhere else, as a blank cell is (blankElement.ts); a call that
@@ -529,8 +194,8 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
     if (func && isValidFunction) {
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedOperands(normalizedFuncName, formula);
-      const referenced = referencedOperands(formula, lifted, context);
-      if (referenced !== formula) return evaluateKeepingBlanks(referenced, context);
+      const withReferences = referencedOperands(formula, lifted, context);
+      if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
       const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
       if (matchOverArray !== null) return evaluateKeepingBlanks(matchOverArray, context);
       const liftedValue =
@@ -619,8 +284,8 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
   const operands = arrayOperands(formula, CALL_NAMES);
   if (operands.length > 0) {
-    const referenced = referencedOperands(formula, operands, context);
-    if (referenced !== formula) return evaluateKeepingBlanks(referenced, context);
+    const withReferences = referencedOperands(formula, operands, context);
+    if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
     return evaluateOverArrays(formula, operands, context);
   }
 
@@ -642,10 +307,10 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
       searchIndex = endOfStringLiteral(expr, searchIndex);
       continue;
     }
-    const [, funcName] = expr.substring(searchIndex).match(CALL_START) ?? [];
-    const nameStart = funcName === undefined ? searchIndex : nameStartBefore(expr, searchIndex);
-    if (nameStart < searchIndex) throw undefinedNameError(expr.slice(nameStart, searchIndex + (funcName ?? "").length));
-    if (funcName === undefined || !isCallableName(funcName)) {
+    const [, calledName] = expr.substring(searchIndex).match(CALL_START) ?? [];
+    const nameStart = calledName === undefined ? searchIndex : nameStartBefore(expr, searchIndex);
+    if (nameStart < searchIndex) throw undefinedNameError(expr.slice(nameStart, searchIndex + (calledName ?? "").length));
+    if (calledName === undefined || !isCallableName(calledName)) {
       // No more functions found, move to next character
       searchIndex++;
       if (searchIndex >= expr.length) break;
@@ -653,7 +318,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
     }
 
     const funcStartIndex = searchIndex;
-    const argsStartIndex = searchIndex + funcName.length + 1;
+    const argsStartIndex = searchIndex + calledName.length + 1;
 
     // Find matching closing parenthesis
     let depth = 1;
