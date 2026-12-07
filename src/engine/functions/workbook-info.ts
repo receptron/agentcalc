@@ -11,7 +11,7 @@ import { storedFormula } from "../storedFormula";
 import type { FormulaValue } from "../types";
 import { caughtValue } from "./information";
 import { namedReference } from "./reference-calls";
-import { sheetNumber, sheetOfArea, topLeftCell } from "./workbook-info-math";
+import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./workbook-info-math";
 
 const CATEGORY = "Information";
 
@@ -66,24 +66,24 @@ const isFormulaHandler: FunctionHandler = (args, context) => {
 
 const isRefHandler: FunctionHandler = (args, context) => referenced(requiredArg(context, args, 0), context).kind === "areas";
 
-/** SHEET: the current sheet's number; a reference's sheet; a sheet named by text, #N/A for no such sheet;
- *  #REF! for a value that is neither, as SHEETS answers. */
+/** SHEET: the current sheet's number; a reference's sheet; a sheet named by text, #N/A for no such sheet
+ *  and for any other value. */
 const sheetHandler: FunctionHandler = (args, context) => {
   const [arg] = args;
   if (arg === undefined || arg.trim() === "") return sheetNumber(currentSheetOf(context), sheetNamesOf(context)) ?? NA_ERROR;
   const read = referenced(arg, context);
   if (read.kind === "error") return read.error;
   const name = read.kind === "areas" ? sheetOfArea(read.areas[0] ?? "", currentSheetOf(context)) : read.value;
-  return typeof name === "string" ? (sheetNumber(name, sheetNamesOf(context)) ?? NA_ERROR) : REF_ERROR;
+  return sheetNumberOfValue(name, sheetNamesOf(context));
 };
 
-/** SHEETS: the workbook's number of sheets; the sheets a reference spans; #REF! for no reference. */
+/** SHEETS: the workbook's number of sheets; the sheets a reference spans; #N/A for no reference. */
 const sheetsHandler: FunctionHandler = (args, context) => {
   const [arg] = args;
   if (arg === undefined || arg.trim() === "") return sheetNamesOf(context).length;
   const read = referenced(arg, context);
   if (read.kind === "error") return read.error;
-  if (read.kind === "value") return REF_ERROR;
+  if (read.kind === "value") return NA_ERROR;
   return new Set(read.areas.map((area) => sheetNumber(sheetOfArea(area, currentSheetOf(context)), sheetNamesOf(context)))).size;
 };
 

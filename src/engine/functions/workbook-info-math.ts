@@ -6,6 +6,8 @@
 import { columnToIndex, indexToColumn } from "../parser";
 import { sheetIndexMatching } from "../sheetNames";
 import { splitSheetReference } from "../sheetReference";
+import { NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { FormulaValue } from "../types";
 
 const FIRST_ROW = 1;
 const FIRST_COLUMN = 0;
@@ -42,4 +44,10 @@ export const sheetOfArea = (reference: string, currentSheet: string): string => 
 export function sheetNumber(name: string, sheetNames: readonly string[]): number | null {
   const index = sheetIndexMatching(sheetNames, name);
   return index === -1 ? null : index + 1;
+}
+
+/** SHEET of a value that is no reference: text is a sheet's name, its number or #N/A for none; any
+ *  other value (a number, a logical, an array, which is not lifted) is #N/A, as Excel answers. */
+export function sheetNumberOfValue(value: FormulaValue, sheetNames: readonly string[]): number | SpreadsheetError {
+  return typeof value === "string" ? (sheetNumber(value, sheetNames) ?? NA_ERROR) : NA_ERROR;
 }
