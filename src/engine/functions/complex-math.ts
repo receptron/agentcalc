@@ -84,8 +84,18 @@ const circular =
 const realPart = (z: Complex): number => z.re;
 const imaginaryPart = (z: Complex): number => z.im;
 
-/** e^z. */
-export const exp = circular(imaginaryPart, (z) => ({ re: expTimes(z.re, Math.cos(z.im)), im: expTimes(z.re, Math.sin(z.im)) }));
+// Past this e^x overflows; Excel's IMEXP holds it at the largest number when z has an imaginary part.
+const OVERFLOW_EXPONENT = Math.log(Number.MAX_VALUE);
+
+/** e^re · factor as IMEXP takes it: e^re past the largest number is held at it unless `held` is false. */
+export const heldExpTimes = (x: number, factor: number, held: boolean): number =>
+  held && x > OVERFLOW_EXPONENT ? Number.MAX_VALUE * factor : expTimes(x, factor);
+
+/** e^z; e^re held at the largest number for a z with an imaginary part (`IMEXP("1e3+1i")`), a real one's overflow #NUM!. */
+export const exp = circular(imaginaryPart, (z) => {
+  const held = z.im !== 0;
+  return { re: heldExpTimes(z.re, Math.cos(z.im), held), im: heldExpTimes(z.re, Math.sin(z.im), held) };
+});
 
 /** ln z (principal value), null where Excel's squared modulus overflows or vanishes (z = 0 among them). */
 export function log(z: Complex): Complex | null {
