@@ -34,9 +34,9 @@ import { blankElementRead } from "./blankElement";
 import { switchCases } from "./functions/choose-math";
 import type { SparklineChart } from "./functions/sparklineChart";
 export type { CellValue };
-export type CellGetter = (ref: string) => CellValue;
+type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
-export type RawRangeGetter = (range: string) => CellValue[];
+type RawRangeGetter = (range: string) => CellValue[];
 
 export interface FunctionContext {
   /** The registry name the formula invoked, so a handler can report a failure
