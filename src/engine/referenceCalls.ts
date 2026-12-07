@@ -33,6 +33,7 @@ import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRange
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
+import { besideRangeOperator } from "./rangeOperandValues";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -307,10 +308,6 @@ export function indexCallReference(text: string, context: EvaluatorContext, pick
 }
 
 const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
-
-/** Whether the text beside `start` (before it) or `end` (after it), past spaces, is the range operator. */
-export const besideRangeOperator = (text: string, start: number, end: number): boolean =>
-  text.slice(0, start).trimEnd().endsWith(":") || text.slice(end).trimStart().startsWith(":");
 
 /** `before`, `reference` and `after` joined, the spaces beside a range operator next to the reference
  *  dropped (`A1 : A2` is not read as a range here). */

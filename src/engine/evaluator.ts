@@ -45,7 +45,7 @@ import { stripOuterParens } from "./outerParens";
 import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
-import { nameError, propagatedError, isFormulaError, undefinedNameError } from "./formulaError";
+import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -71,6 +71,7 @@ import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
+import { rangeStart, valueBeforeRangeOperator, valueBesideRangeOperator } from "./rangeOperandValues";
 
 /** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
 function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
@@ -94,6 +95,11 @@ function callValue(expr: string, fullMatch: string, at: number, context: Evaluat
     throw failure;
   }
 }
+
+/** The failure of a range starting at `rangeAt` of `expr` with a value for an operand: Excel's #VALUE!,
+ *  unless an operand to the range's left fails first. */
+const rangeValueFailure = (expr: string, rangeAt: number, context: EvaluatorContext): FormulaError =>
+  failureAt(expr, rangeAt, propagatedError(VALUE_ERROR.code), context);
 
 /** `expr` with each top-level bracketed part evaluated and written as its
  *  value. A part that is only a reference is left for the substitution, which knows a blank
@@ -360,6 +366,9 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
         searchIndex = funcStartIndex + blankCell.length;
         continue;
       }
+      // A value before a range operator fails the range before the call after it is evaluated.
+      const valueRangeStart = valueBeforeRangeOperator(expr, funcStartIndex);
+      if (valueRangeStart !== -1) throw rangeValueFailure(expr, valueRangeStart, context);
       const result = callValue(expr, fullMatch, funcStartIndex, context);
       // A nested call that errored poisons the expression the same way an
       // errored reference does — substituting it produced `"#NUM!"+1` text.
@@ -382,6 +391,10 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   // An error written among the operands is the answer, as an errored call's is.
   const writtenError = firstWrittenErrorAt(expr);
   if (writtenError !== undefined) throw failureAt(expr, writtenError.at, propagatedError(writtenError.code), context);
+
+  const groupedRefs = findCellRefs(expr);
+  const valueInRange = valueBesideRangeOperator(expr, groupedRefs);
+  if (valueInRange !== -1) throw rangeValueFailure(expr, rangeStart(expr, valueInRange, groupedRefs), context);
 
   // A bracketed part is a value of its own, as a call is: `("a"="b")&"x"` joins the comparison's
   // answer, where the whole formula used to come back as its text.
