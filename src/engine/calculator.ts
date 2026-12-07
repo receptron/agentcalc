@@ -8,7 +8,7 @@ import { displayFormatOf, formatCellForDisplay, type WrittenCell } from "./cellF
 import { spillAreasOf } from "./spillAreas";
 import { dateDecision, type DateDecision } from "./dateDisplay";
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
-import { parseSingleCellRef } from "./formulaRefs";
+import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type {
   SheetData,
   CellValue,
@@ -37,6 +37,7 @@ import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { withRangeChainsOnOneSheet } from "./rangeChainSheets";
 import { withRangeChainsBounded } from "./rangeChainBounds";
+import { withTrimReferencesAsCalls } from "./trimReferences";
 import { withSheetSpansWritten } from "./threeDReferences";
 import { CALL_NAMES, functionRegistry, type CellCoordinates } from "./registry";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
@@ -283,6 +284,13 @@ function openSheet(
     return named ? named.extent(reach) : null;
   };
 
+  /** How far the data of the sheet `reference` names reaches, read as far as the reference does. */
+  const sheetExtentOf = (reference: string): SheetExtent | null => {
+    const bounds = parseRangeBounds(reference);
+    const reach = bounds ? { lastRow: bounds.endRow - 1, lastColumn: bounds.endCol } : undefined;
+    return extentOf(splitSheetReference(reference)?.sheetName ?? null, reach);
+  };
+
   const formulaAt = (row: number, col: number): string | null => {
     const cell = data[row]?.[col];
     const value = isObj(cell) ? cell.v : undefined;
@@ -445,14 +453,16 @@ function openSheet(
   };
 
   /** A cell formula's body as Excel reads it: a number literal past 15 significant digits cut to 15,
-   *  refused (#ERROR!) where an operator or separator is out of place, a chain of three or more references as
+   *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a chain of three or more references as
    *  its bounding rectangle, a range chain on the sheet one of its parts names, a reference past the grid as
    *  `#NAME?`, and an intersection of written references as their overlap. */
   const readAsExcel = (writtenBody: string): string => {
     const writtenTokens = formulaTokens(writtenBody, SPREADSHEET_ERRORS);
     if (!operatorsAndSeparatorsInPlace(writtenBody, writtenTokens)) throw refusedSyntaxError();
-    const tokens = tokensWithLiteralsAsRead(writtenTokens);
-    const formulaBody = tokens === writtenTokens ? writtenBody : tokens.map((token) => token.text).join("");
+    const literalTokens = tokensWithLiteralsAsRead(writtenTokens);
+    const literalBody = literalTokens === writtenTokens ? writtenBody : literalTokens.map((token) => token.text).join("");
+    const formulaBody = withTrimReferencesAsCalls(literalBody, literalTokens);
+    const tokens = formulaBody === literalBody ? literalTokens : formulaTokens(formulaBody, SPREADSHEET_ERRORS);
     const isSheetName = (name: string): boolean => sheetNameMatching(sheetNames, name) !== null;
     const bounded = withRangeChainsBounded(formulaBody, { own: sheetName, isSheetName }, tokens);
     const boundedTokens = bounded === formulaBody ? tokens : formulaTokens(bounded, SPREADSHEET_ERRORS);
@@ -732,6 +742,7 @@ function openSheet(
     shownFormatAt,
     sheetNames,
     boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
+    sheetExtentOf,
     spillAreaOf,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
   });
@@ -758,9 +769,11 @@ function openSheet(
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
       return found.refusal !== null;
     };
-    const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable });
+    const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable, rootEvaluation: evaluateAtRoot });
     return { value, refusal: found.refusal };
   };
+  // A formula standing for a cell's whole formula (one element of it over arrays), evaluated as the cell's formula is.
+  const evaluateAtRoot = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), rootEvaluation: evaluateAtRoot });
   const evaluateFormula = (formula: string): CellValue => scalarOf(evaluateValue(formula));
 
   // Compute one cell into its calculated row. A cell not in {v, f} format is

@@ -7,6 +7,7 @@ import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { TableShape } from "./arrayExpression";
 import type { ReadArea } from "./spillProbe";
 import type { SparklineChart } from "./functions/sparkline-math";
+import type { SheetExtent } from "./wholeReferences";
 
 /**
  * Evaluation context for formulas
@@ -57,12 +58,17 @@ export interface EvaluatorContext {
   /** `A:A` or `1:1` bounded to its sheet's data, as written ones are before a formula is evaluated:
    *  a reference INDIRECT names arrives after that. */
   boundWholeReferences?: ((reference: string) => string) | undefined;
+  /** How far the data of the sheet a reference names reaches, as far as the reference does; null for no such sheet. */
+  sheetExtentOf?: ((reference: string) => SheetExtent | null) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the
    *  whole formula, cannot spill from the cell (spillRefusal.ts). Asked before building the table,
    *  which is then not built: the formula answers #SPILL!. */
   refusesTable?: ((shape: TableShape) => boolean) | undefined;
+  /** Only for a cell's own formula, never a part of it: evaluates a formula standing for the whole one (one
+   *  element of it over arrays) the same way. Its presence makes the outermost `+`/`-` snap a cancellation (rootSnap.ts). */
+  rootEvaluation?: ((formula: string) => FormulaValue) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
 }

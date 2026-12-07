@@ -11,7 +11,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { substituteText, takeLeft, takeRight, toProperCase } from "../../src/engine/functions/text.ts";
+import { substituteText, takeLeft, takeRight } from "../../src/engine/functions/text.ts";
+import { excelProper } from "../../src/engine/excelCaseMapping.ts";
 import { VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 
@@ -132,36 +133,36 @@ describe("takeLeft — negative count is an error", () => {
   });
 });
 
-describe("toProperCase — word boundaries include punctuation", () => {
+describe("excelProper — word boundaries include punctuation", () => {
   it("capitalises after an apostrophe and a hyphen, not only spaces", () => {
-    assert.equal(toProperCase("o'neil-jr"), "O'Neil-Jr");
+    assert.equal(excelProper("o'neil-jr"), "O'Neil-Jr");
   });
 
   it("capitalises the first letter of each space-separated word", () => {
-    assert.equal(toProperCase("hello world"), "Hello World");
+    assert.equal(excelProper("hello world"), "Hello World");
   });
 
   it("lowercases the remaining letters of an all-caps word", () => {
-    assert.equal(toProperCase("HELLO"), "Hello");
+    assert.equal(excelProper("HELLO"), "Hello");
   });
 
   it("treats a digit as a non-letter boundary", () => {
-    assert.equal(toProperCase("abc2def"), "Abc2Def");
+    assert.equal(excelProper("abc2def"), "Abc2Def");
   });
 
   it("returns an empty string for empty input", () => {
-    assert.equal(toProperCase(""), "");
+    assert.equal(excelProper(""), "");
   });
 
   // A decomposed accented letter is a base letter + a combining mark; the mark
   // must not read as a word boundary and capitalize the next letter (#2388).
   it("keeps a decomposed accented letter as one word", () => {
-    assert.equal(toProperCase("e\u0301clair"), "E\u0301clair", "NFD: e + combining acute");
-    assert.equal(toProperCase("\u00e9clair"), "\u00c9clair", "NFC composed form");
+    assert.equal(excelProper("e\u0301clair"), "E\u0301clair", "NFD: e + combining acute");
+    assert.equal(excelProper("\u00e9clair"), "\u00c9clair", "NFC composed form");
   });
 
   it("leaves leading punctuation in place and capitalises the first letter", () => {
-    assert.equal(toProperCase("'hello"), "'Hello");
+    assert.equal(excelProper("'hello"), "'Hello");
   });
 });
 

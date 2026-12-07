@@ -8,7 +8,6 @@
 const SURROGATE = /[\uD800-\uDFFF]/;
 const HIGH_SURROGATE = /^[\uD800-\uDBFF]$/;
 const LOW_SURROGATE = /^[\uDC00-\uDFFF]$/;
-const BMP_RUN = /[^\u{10000}-\u{10FFFF}]+/gu;
 
 /** The number of characters in the text. */
 export const characterLength = (text: string): number => (SURROGATE.test(text) ? Array.from(text).length : text.length);
@@ -46,7 +45,3 @@ export const midCharacters = (text: string, from: number, count: number): string
 /** The text with `count` characters from the 0-based character `from` replaced by `replacement`. */
 export const replaceCharacters = (text: string, from: number, count: number, replacement: string): string =>
   [text.slice(0, unitOffsetOfCharacter(text, from)), replacement, text.slice(unitOffsetOfCharacter(text, from + count))].join("");
-
-/** The text case-mapped by `map` except its characters outside the BMP, which Excel's UPPER and LOWER
- *  leave as they are (`LOWER("𐐀")` is "𐐀"). */
-export const caseMappedInsideBmp = (text: string, map: (run: string) => string): string => text.replace(BMP_RUN, (run) => map(run));

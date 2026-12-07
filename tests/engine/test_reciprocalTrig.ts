@@ -37,9 +37,9 @@ describe("Microsoft's examples", () => {
 });
 
 describe("domains", () => {
-  it("#DIV/0! at 0 for COT, CSC, COTH and CSCH, and #NUM! from 2^27 or for ACOTH within 1", () => {
+  it("#DIV/0! at 0 for COT, CSC, COTH and CSCH, and #NUM! from 2^27 for the circular ones or for ACOTH within 1", () => {
     ["=COT(0)", "=CSC(0)", "=COTH(0)", "=CSCH(0)"].forEach((formula) => assert.equal(formulaValue(formula), "#DIV/0!", formula));
-    ["=COT(2^27)", "=SEC(-2^27)", "=CSCH(2^27)", "=ACOTH(0.5)", "=ACOTH(1)", "=ACOTH(-1)"].forEach((formula) =>
+    ["=COT(2^27)", "=SEC(-2^27)", "=CSC(2^27)", "=ACOTH(0.5)", "=ACOTH(1)", "=ACOTH(-1)"].forEach((formula) =>
       assert.equal(formulaValue(formula), "#NUM!", formula),
     );
     assert.equal(formulaValue("=SEC(0)"), 1);

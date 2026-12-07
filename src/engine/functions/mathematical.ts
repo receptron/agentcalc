@@ -4,19 +4,8 @@
 
 import { functionRegistry, numberArgument, requiredArg, type FunctionHandler } from "../registry";
 import type { FormulaValue } from "../types";
-import {
-  roundTo,
-  roundUpTo,
-  roundDownTo,
-  floorToSignificance,
-  ceilingToSignificance,
-  modulo,
-  power,
-  safeLog,
-  safeLog10,
-  safeSqrt,
-  logWithBase,
-} from "../math-ops";
+import { roundTo, roundUpTo, roundDownTo, floorToSignificance, ceilingToSignificance, power, safeLog, safeLog10, safeSqrt, logWithBase } from "../math-ops";
+import { modulo } from "../excelModulo";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { roundDigits, truncatedDigits } from "../digitCount";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";

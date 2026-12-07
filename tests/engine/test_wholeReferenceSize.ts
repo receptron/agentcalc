@@ -72,6 +72,19 @@ describe("readsGridSize", () => {
     assert.equal(readsGridSize("OFFSET(", ",0,2)", ROW), true);
   });
 
+  it("reads TRIMRANGE's range as the call is read, so an edge the call keeps stays at the grid's end", () => {
+    assert.equal(readsGridSize("ROWS(TRIMRANGE(", ",1))", COLUMN), true);
+    assert.equal(readsGridSize("ROWS(TRIMRANGE(", "))", COLUMN), true);
+    assert.equal(readsGridSize("COLUMNS(trimrange( ", ",1,1))", ROW), true);
+    assert.equal(readsGridSize("ROWS((TRIMRANGE(", ",1)))", COLUMN), true);
+    assert.equal(readsGridSize("INDEX(TRIMRANGE(", ",1),10)", COLUMN), true);
+    assert.equal(readsGridSize("SUM(TRIMRANGE(", ",1))", COLUMN), false);
+    assert.equal(readsGridSize("TRIMRANGE(", ",1)", COLUMN), false);
+    assert.equal(readsGridSize("ROWS(TRIMRANGE(", ",1)+1)", COLUMN), false);
+    assert.equal(readsGridSize("ROWS(TRIMRANGE(", ",1", COLUMN), false);
+    assert.equal(readsGridSize("ROWS(XTRIMRANGE(", ",1))", COLUMN), false);
+  });
+
   it("reads the data where a whole line could be picked, built cell by cell", () => {
     const cases: [string, string, WholeAxis][] = [
       ["INDEX(", ",0)", COLUMN],

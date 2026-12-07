@@ -13,6 +13,7 @@ import { refusesFormatCode } from "../formatCodeRefusal";
 import { withoutFills } from "../textFill";
 import { dayFirst, formulaNumberText, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "./text-characters-math";
+import { excelLower, excelProper, excelUpper } from "../excelCaseMapping";
 import { foldedIndexOf, searchFolded, searchFoldedText } from "../searchFold";
 import { patternSource } from "../textFold";
 import { dateTimeValueOf, formulaDateSerial, readingNow } from "../timeText";
@@ -23,7 +24,6 @@ import { MAX_TEXT_LENGTH } from "./text-characters-math";
 import { withinFormattedTextLength } from "../formattedTextLength";
 import { snappedWhole } from "../digitCount";
 import {
-  caseMappedInsideBmp,
   characterIndexOfUnit,
   characterLength,
   leftCharacters,
@@ -32,23 +32,6 @@ import {
   rightCharacters,
   unitOffsetOfCharacter,
 } from "./code-point-text-math";
-
-// A letter or a combining mark. A decomposed accented letter (e + U+0301) is two
-// code points; counting the mark as part of the word stops PROPER from treating
-// the base letter that follows it as a new word (éclair → Éclair, not ÉClair).
-const isWordCharacter = (char: string): boolean => /[\p{L}\p{M}]/u.test(char);
-
-// Excel PROPER capitalises a letter at the start of the text or after any
-// non-letter (space, punctuation, digit) and lowercases the rest — so word
-// boundaries include "'" and "-", which a space-only split misses.
-export const toProperCase = (text: string): string => {
-  const chars = Array.from(text);
-  const cased = chars.map((char, index) => {
-    const previous = chars[index - 1];
-    return previous === undefined || !isWordCharacter(previous) ? char.toUpperCase() : char.toLowerCase();
-  });
-  return cased.join("");
-};
 
 // Excel LEFT/RIGHT reject a negative count with #VALUE!; 0 and over-length
 // counts keep substring's clamping.
@@ -171,17 +154,17 @@ const lenHandler: FunctionHandler = (args, context) => {
 
 const upperHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  return caseMappedInsideBmp(text, (run) => run.toUpperCase());
+  return excelUpper(text);
 };
 
 const lowerHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  return caseMappedInsideBmp(text, (run) => run.toLowerCase());
+  return excelLower(text);
 };
 
 const properHandler: FunctionHandler = (args, context) => {
   const text = textArg(context, args, 0);
-  return toProperCase(text);
+  return excelProper(text);
 };
 
 const trimHandler: FunctionHandler = (args, context) => {

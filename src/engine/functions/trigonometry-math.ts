@@ -9,7 +9,7 @@ const DEGREES_PER_HALF_TURN = 180;
 
 /** `rule`, with #NUM! where `inDomain` fails. */
 const within =
-  (inDomain: (x: number) => boolean, rule: (x: number) => number) =>
+  (inDomain: (x: number) => boolean, rule: (x: number) => number | SpreadsheetError) =>
   (x: number): number | SpreadsheetError =>
     inDomain(x) ? rule(x) : NUM_ERROR;
 
@@ -17,7 +17,8 @@ const isUnit = (x: number): boolean => Math.abs(x) <= 1;
 
 export const arcSine = within(isUnit, Math.asin);
 export const arcCosine = within(isUnit, Math.acos);
-export const inverseHyperbolicCosine = within((x) => x >= 1, Math.acosh);
+// Excel takes ln(x + sqrt(x^2 - 1)), so ACOSH(1E+200) is #NUM! where x^2 overflows.
+export const inverseHyperbolicCosine = within((x) => x >= 1 && Number.isFinite(x * x), Math.acosh);
 export const inverseHyperbolicTangent = within((x) => Math.abs(x) < 1, Math.atanh);
 export const sqrtOfPiTimes = within(
   (x) => x >= 0,
@@ -42,23 +43,31 @@ export const arcTangentOfPoint = (x: number, y: number): number | SpreadsheetErr
 export const toRadians = (degrees: number): number => (degrees / DEGREES_PER_HALF_TURN) * Math.PI;
 export const toDegrees = (radians: number): number => (radians / Math.PI) * DEGREES_PER_HALF_TURN;
 
-// COT, CSC, SEC, COTH, CSCH and SECH take a number below 2^27 in absolute value (Microsoft's pages).
-const RECIPROCAL_LIMIT = 2 ** 27;
+// SIN, COS, TAN, COT, CSC and SEC take a number below 2^27 in absolute value: SIN(134217727.5) answers,
+// SIN(134217728) is #NUM! (recorded). The hyperbolic reciprocals have no such limit (COTH(9999999999999) is 1).
+export const CIRCULAR_ARGUMENT_LIMIT = 2 ** 27;
 
-/** 1 / `rule(x)`: #NUM! past the limit or for an answer that overflows, #DIV/0! where `rule` is 0. */
+const isCircularArgument = (x: number): boolean => Math.abs(x) < CIRCULAR_ARGUMENT_LIMIT;
+
+export const sine = within(isCircularArgument, Math.sin);
+export const cosine = within(isCircularArgument, Math.cos);
+export const tangent = within(isCircularArgument, Math.tan);
+
+/** 1 / `rule(x)`: #DIV/0! where `rule` is 0, and 0 (never -0) where it overflows. */
 const reciprocalOf =
   (rule: (x: number) => number) =>
   (x: number): number | SpreadsheetError => {
-    if (Math.abs(x) >= RECIPROCAL_LIMIT) return NUM_ERROR;
     const denominator = rule(x);
     if (denominator === 0) return DIV_ZERO_ERROR;
-    const answer = 1 / denominator;
+    const answer = 1 / denominator + 0;
     return Number.isFinite(answer) ? answer : NUM_ERROR;
   };
 
-export const cotangent = reciprocalOf(Math.tan);
-export const cosecant = reciprocalOf(Math.sin);
-export const secant = reciprocalOf(Math.cos);
+const circularReciprocalOf = (rule: (x: number) => number) => within(isCircularArgument, reciprocalOf(rule));
+
+export const cotangent = circularReciprocalOf(Math.tan);
+export const cosecant = circularReciprocalOf(Math.sin);
+export const secant = circularReciprocalOf(Math.cos);
 export const hyperbolicCotangent = reciprocalOf(Math.tanh);
 export const hyperbolicCosecant = reciprocalOf(Math.sinh);
 export const hyperbolicSecant = reciprocalOf(Math.cosh);

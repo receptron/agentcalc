@@ -1,0 +1,182 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-ja_JP/golden/dynamic_array_reshape.golden.json (Mac Excel 365, ja-JP; en-US and Win ja-JP record the same answers). Every recorded trim-range reference on one sheet; the engine refused them (#VALUE!, #NAME?) before. A case without a recorded cell was calculated at Z1.",
+  "cases": [
+    {
+      "id": "trimref_trailing_sum",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=SUM(A1:.A10)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3
+      },
+      "expect": 6
+    },
+    {
+      "id": "trimref_trailing_rows",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A1:.A10)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3
+      },
+      "expect": 3
+    },
+    {
+      "id": "trimref_both_rows",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A1.:.A10)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 2
+    },
+    {
+      "id": "trimref_leading_rows",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A1.:A10)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 9
+    },
+    {
+      "id": "trimref_whole_column",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A:.A)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": 2,
+        "A3": 3
+      },
+      "expect": 3
+    },
+    {
+      "id": "trimref_columns",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=COLUMNS(A1:.E1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B1": 2,
+        "C1": 3
+      },
+      "expect": 3
+    },
+    {
+      "id": "trimref_whole_column_leading",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A.:A)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 1048575
+    },
+    {
+      "id": "trimref_whole_column_both",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A.:.A)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 2
+    },
+    {
+      "id": "trimref_two_dimensional",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A1:.C10)&\"x\"&COLUMNS(A1:.C10)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B2": 2
+      },
+      "expect": "2x2"
+    },
+    {
+      "id": "trimref_all_blank",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A1:.A10)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": "#REF!"
+    },
+    {
+      "id": "trimref_interior_gap",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A1:.A10)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A5": 2
+      },
+      "expect": 5
+    },
+    {
+      "id": "trimref_both_sum",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=SUM(A1.:.A10)",
+      "cell": "Z1",
+      "setup": {
+        "A2": 1,
+        "A3": 2
+      },
+      "expect": 3
+    },
+    {
+      "id": "trimref_whole_row",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=COLUMNS(1:.1)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "C1": 2
+      },
+      "expect": 26
+    },
+    {
+      "id": "trimref_whole_row_outside",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=COLUMNS(1:.1)",
+      "cell": "Z2",
+      "setup": {
+        "A1": 1,
+        "C1": 2
+      },
+      "expect": 3
+    },
+    {
+      "id": "trimref_whole_columns_two",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A:.B)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "B4": 2
+      },
+      "expect": 4
+    },
+    {
+      "id": "trimref_formula_empty_text",
+      "file": "dynamic_array_reshape.golden.json",
+      "formula": "=ROWS(A1:.A10)",
+      "cell": "Z1",
+      "setup": {
+        "A1": 1,
+        "A2": "=\"\""
+      },
+      "expect": 2
+    }
+  ]
+}
