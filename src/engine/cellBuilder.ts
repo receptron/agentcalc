@@ -14,6 +14,7 @@ import type { SpreadsheetCell } from "./types.js";
 import { FUNCTION_NAME_SOURCE } from "./functionName.js";
 import { functionRegistry } from "./registry.js";
 import { dateSerialFromText } from "./dateText.js";
+import { typedNumberValue } from "./literalDigits.js";
 // Registers the functions, so typed text knows LOG10 before any sheet is calculated.
 import "./functions/index.js";
 
@@ -77,7 +78,7 @@ export function parseNonStringInput(raw: string): number | string {
   // A date typed in (`2025-01-15`, `2025-01`) is a date, not a subtraction; the calculation reads it as one.
   if (dateSerialFromText(input) !== null) return input;
   if (looksLikeFormula(input)) return `=${input}`;
-  return STRICT_NUMBER.test(input) ? Number(input) : input;
+  return STRICT_NUMBER.test(input) ? typedNumberValue(input) : input;
 }
 
 /**

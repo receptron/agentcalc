@@ -11,6 +11,7 @@ import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { valuesOf as valuesBeside } from "./formulaColumns.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 // A reference far below the doubles' resolution near 1 has no relative error to speak of.
@@ -250,7 +251,8 @@ describe(`properties over generated parameters (seed ${baseSeed})`, () => {
     const cases = Array.from({ length: GENERATED_CASES / 4 }, () => {
       const [alpha, beta] = [pick(random, [0.1, 0.5, 1, 2, 8]), pick(random, [0.5, 1, 3, 10, 40])];
       const p = 1 - 10 ** -(LARGEST_TAIL_DECADE + Math.floor(random() * TAIL_DECADES)) * (1 + random());
-      const [quantile] = valuesOf([`=BETA.INV(${p},${alpha},${beta})`]);
+      // p and the gap in cells: a cell holds a double whole, where a literal keeps 15 of its digits.
+      const [quantile] = valuesBeside([`=BETA.INV(A1,${alpha},${beta})`], [[p]]);
       return { alpha, beta, p, gap: 1 - Number(quantile) };
     });
     // Past this gap a double no longer holds 1 − x to the tolerance, whatever BETA.INV answers.
@@ -258,7 +260,7 @@ describe(`properties over generated parameters (seed ${baseSeed})`, () => {
     assert.ok(representable.length > 0, `seed ${baseSeed}: no case was representable`);
     representable.forEach(({ alpha, beta, p, gap }) => {
       // The upper tail at the quantile, as the mirrored lower tail: no 1 − (a cumulative near 1) to lose digits.
-      const [tail] = valuesOf([`=BETA.DIST(${gap},${beta},${alpha},TRUE)`]);
+      const [tail] = valuesBeside([`=BETA.DIST(A1,${beta},${alpha},TRUE)`], [[gap]]);
       assert.ok(isClose(tail, 1 - p, TAIL_TOLERANCE), `seed ${baseSeed}: BETA.INV(${p},${alpha},${beta}) leaves ${String(tail)}, not ${1 - p}`);
     });
   });
