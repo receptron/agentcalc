@@ -105,9 +105,10 @@ describe("numberValueOf", () => {
 });
 
 describe("through the engine", () => {
-  it("FIXED and DOLLAR take two decimals when left out", () => {
+  it("FIXED takes two decimals when left out, DOLLAR none", () => {
     assert.equal(formulaValue("=FIXED(1234.567)"), "1,234.57");
-    assert.equal(formulaValue("=DOLLAR(1234.567,1)"), "$1,234.6");
+    assert.equal(formulaValue("=DOLLAR(1234.567,1)"), "¥1,234.6");
+    assert.equal(formulaValue("=DOLLAR(1234.567)"), "¥1,235");
     assert.equal(formulaValue('=NUMBERVALUE("2.500,27",",",".")'), 2500.27);
   });
 

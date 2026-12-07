@@ -43,7 +43,7 @@ describe("element by element", () => {
     assert.deepEqual(spilledBeside("=UNICHAR(B1:B2)", ROWS), [["A"], ["B"]]);
     assert.deepEqual(spilledBeside("=UNICODE(A1:A2)", ROWS), [[97], [98]]);
     assert.deepEqual(spilledBeside("=FIXED(C1:C2,1)", ROWS), [["1,234.5"], ["-2.0"]]);
-    assert.deepEqual(spilledBeside("=DOLLAR(C1:C2)", ROWS), [["$1,234.50"], ["($2.00)"]]);
+    assert.deepEqual(spilledBeside("=DOLLAR(C1:C2)", ROWS), [["¥1,235"], ["¥-2"]]);
     assert.deepEqual(spilledBeside('=NUMBERVALUE({"1.5","2.5"})', [[""]]), [[1.5, 2.5]]);
     assert.deepEqual(spilledBeside("=T(A1:A2)", ROWS), [["a"], ["b"]]);
   });
