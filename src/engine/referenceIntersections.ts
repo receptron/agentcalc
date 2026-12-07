@@ -8,6 +8,7 @@
 
 import { EXCEL_COLUMNS, EXCEL_ROWS, isOnExcelGrid } from "./excelGrid";
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
+import { isQuotedSpan } from "./rangeOperands";
 import { columnToIndex, indexToColumn } from "./parser";
 import { endKind, referenceRuns, withRunsReplaced, type EndKind } from "./referenceRuns";
 import { sameSheetName, unquotedSheetName } from "./sheetNames";
@@ -61,9 +62,11 @@ function endsOf(tokens: readonly FormulaToken[]): { kind: EndKind; ends: string[
   return { kind, ends };
 }
 
-/** The area a run of tokens writes (`A1:C3`, `Sheet2!B:B`, `'My data'!2:3`), or null for anything else. */
+/** The area a run of tokens writes (`A1:C3`, `Sheet2!B:B`, `'My data'!2:3`), or null for anything else, a span of
+ *  sheets (`'Jan:Mar'!A1`) included: that is the 3-D pass's to write. */
 export function writtenArea(tokens: readonly FormulaToken[]): WrittenArea | null {
   const [first, second] = tokens;
+  if (isQuotedSpan(first)) return null;
   const named = (first?.kind === "word" || first?.kind === "sheet") && isOther(second, "!");
   const parsed = endsOf(named ? tokens.slice(2) : tokens);
   if (parsed === null) return null;

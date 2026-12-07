@@ -55,7 +55,8 @@ const VALUE_ERROR = "#VALUE!";
 const isNamePart = (token: FormulaToken | undefined): boolean => token?.kind === "word" || token?.kind === "sheet";
 // A quoted sheet name holding a `:` outside doubled quotes is a span of sheets (`'Jan:Mar'!A1`).
 const QUOTED_SPAN = /^'(?:[^':]|'')+:(?:[^':]|'')+'$/;
-const isQuotedSpan = (token: FormulaToken | undefined): boolean => token?.kind === "sheet" && QUOTED_SPAN.test(token.text);
+/** Whether `token` is a quoted span of sheets (`'Jan:Mar'`): no sheet name holds a `:`. */
+export const isQuotedSpan = (token: FormulaToken | undefined): boolean => token?.kind === "sheet" && QUOTED_SPAN.test(token.text);
 const isEnd = (token: FormulaToken | undefined): boolean =>
   token !== undefined && (token.kind === "word" || token.kind === "number" || token.kind === "error" || token.kind === "text");
 

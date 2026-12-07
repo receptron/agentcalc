@@ -33,9 +33,27 @@ describe("writtenArea", () => {
   });
 
   it("is null for anything that writes no area", () => {
-    ["", "B", "2", "TRUE", "A1:B", "A1:2", "XFE1", "A1:XFE2", "A1048577", "Jan:Mar!A1", "#REF!", "1.5", "A1:", ":A1", "A1!B2!C3", "Sheet2!", "x"].forEach(
-      (text) => assert.equal(area(text), null, text),
-    );
+    [
+      "",
+      "B",
+      "2",
+      "TRUE",
+      "A1:B",
+      "A1:2",
+      "XFE1",
+      "A1:XFE2",
+      "A1048577",
+      "Jan:Mar!A1",
+      "'Jan:Mar'!A1",
+      "'Jan:Mar'!A1:B2",
+      "#REF!",
+      "1.5",
+      "A1:",
+      ":A1",
+      "A1!B2!C3",
+      "Sheet2!",
+      "x",
+    ].forEach((text) => assert.equal(area(text), null, text));
   });
 });
 
