@@ -1,0 +1,365 @@
+{
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/mac-365-en_US/golden (Mac Excel 365). Every recorded case_map case of UPPER, LOWER and PROPER; every other recorded locale, Mac and Win ja-JP included, answers the same.",
+  "cases": [
+    {
+      "id": "case_map_upper_latin",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"é\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "É"
+    },
+    {
+      "id": "case_map_upper_sharp_s",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"ß\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ß"
+    },
+    {
+      "id": "case_map_upper_final_sigma_forms",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"σς\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ΣΣ"
+    },
+    {
+      "id": "case_map_upper_titlecase_digraph",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"ǅ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Ǆ"
+    },
+    {
+      "id": "case_map_upper_dotless_i",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"ı\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "I"
+    },
+    {
+      "id": "case_map_upper_fullwidth",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"ａｂ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ＡＢ"
+    },
+    {
+      "id": "case_map_upper_cyrillic",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"щ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Щ"
+    },
+    {
+      "id": "case_map_upper_greek",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"αβγ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ΑΒΓ"
+    },
+    {
+      "id": "case_map_upper_greek_tonos",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"άέ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ΑΕ"
+    },
+    {
+      "id": "case_map_upper_ligature",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"ﬁ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ﬁ"
+    },
+    {
+      "id": "case_map_upper_circled",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"ⓐ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Ⓐ"
+    },
+    {
+      "id": "case_map_upper_georgian",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"ა\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ა"
+    },
+    {
+      "id": "case_map_upper_supplementary",
+      "file": "text.golden.json",
+      "formula": "=UPPER(\"𐐨\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "𐐨"
+    },
+    {
+      "id": "case_map_lower_latin",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"É\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "é"
+    },
+    {
+      "id": "case_map_lower_dotted_capital_i",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"İ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "i"
+    },
+    {
+      "id": "case_map_lower_sigma_alone",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"Σ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ς"
+    },
+    {
+      "id": "case_map_lower_sigma_final",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ΑΣ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ας"
+    },
+    {
+      "id": "case_map_lower_sigma_initial",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ΣΑ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "σα"
+    },
+    {
+      "id": "case_map_lower_sigma_before_period",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ΑΣ.\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ας."
+    },
+    {
+      "id": "case_map_lower_sigma_before_paren",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ΑΣ(Α\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ασ(α"
+    },
+    {
+      "id": "case_map_lower_sigma_before_digit",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ΑΣ1\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ασ1"
+    },
+    {
+      "id": "case_map_lower_sigma_before_space",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ΑΣ Α\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ας α"
+    },
+    {
+      "id": "case_map_lower_sigma_double",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ΑΣΣ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ασς"
+    },
+    {
+      "id": "case_map_lower_sigma_word",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ΟΔΥΣΣΕΥΣ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "οδυσσευς"
+    },
+    {
+      "id": "case_map_lower_titlecase_digraph",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ǅ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ǆ"
+    },
+    {
+      "id": "case_map_lower_cyrillic",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"Щ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "щ"
+    },
+    {
+      "id": "case_map_lower_fullwidth",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"Ａ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ａ"
+    },
+    {
+      "id": "case_map_lower_circled",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"Ⓐ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ⓐ"
+    },
+    {
+      "id": "case_map_lower_sharp_s_capital",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"ẞ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ẞ"
+    },
+    {
+      "id": "case_map_lower_supplementary",
+      "file": "text.golden.json",
+      "formula": "=LOWER(\"𐐀\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "𐐀"
+    },
+    {
+      "id": "case_map_proper_accented",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"éa aé\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Éa Aé"
+    },
+    {
+      "id": "case_map_proper_digraph",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"ǆa\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Ǆa"
+    },
+    {
+      "id": "case_map_proper_sharp_s",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"ßa\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ßa"
+    },
+    {
+      "id": "case_map_proper_sigma_words",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"ΑΣ ΣΑ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Ας Σα"
+    },
+    {
+      "id": "case_map_proper_tonos",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"άΑ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Άα"
+    },
+    {
+      "id": "case_map_proper_ideograph_then_latin",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"日a\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "日a"
+    },
+    {
+      "id": "case_map_proper_digit_boundary",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"a1b\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "A1B"
+    },
+    {
+      "id": "case_map_proper_dotted_capital_i",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"İ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "I"
+    },
+    {
+      "id": "case_map_proper_fullwidth",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"ａｂ ＡＢ\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Ａｂ Ａｂ"
+    },
+    {
+      "id": "case_map_proper_circled",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"Ⓐb\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "ⓐB"
+    },
+    {
+      "id": "case_map_proper_apostrophe",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"a'b\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "A'B"
+    },
+    {
+      "id": "case_map_proper_combining",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"éa\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "Éa"
+    },
+    {
+      "id": "case_map_len_upper_sharp_s",
+      "file": "text.golden.json",
+      "formula": "=LEN(UPPER(\"ß\"))",
+      "cell": "A1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "case_map_len_upper_ligature",
+      "file": "text.golden.json",
+      "formula": "=LEN(UPPER(\"ﬁ\"))",
+      "cell": "A1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "case_map_proper_hiragana_then_latin",
+      "file": "text.golden.json",
+      "formula": "=PROPER(\"あbc\")",
+      "cell": "A1",
+      "setup": {},
+      "expect": "あbc"
+    }
+  ]
+}
