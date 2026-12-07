@@ -62,11 +62,12 @@ describe("INDIRECT of text whose sheet part is no sheet name", () => {
 });
 
 describe("R1C1 text naming its sheet at both ends", () => {
-  it("is written with the sheet once, #REF! for two sheets, other text as written", () => {
+  it("is written with the sheet once, other text (two sheets among it) as written", () => {
     assert.equal(withSheetNamedOnceInR1C1("Jan!R1C1:Jan!R2C1"), "Jan!R1C1:R2C1");
     assert.equal(withSheetNamedOnceInR1C1("'My S'!R1:'my s'!R[2]"), "'My S'!R1:R[2]");
-    assert.equal(withSheetNamedOnceInR1C1("Jan!C1:Feb!C2"), "#REF!");
-    ["Jan!R1C1:R2C1", "R1C1", "Jan!A1:Jan!A2", "Jan!R1C1:Jan!R2C1:Jan!R3C1"].forEach((text) => assert.equal(withSheetNamedOnceInR1C1(text), text, text));
+    ["Jan!C1:Feb!C2", "Jan!R1C1:R2C1", "R1C1", "Jan!A1:Jan!A2", "Jan!R1C1:Jan!R2C1:Jan!R3C1"].forEach((text) =>
+      assert.equal(withSheetNamedOnceInR1C1(text), text, text),
+    );
   });
 
   it("reads through INDIRECT as the range written with the sheet once", () => {

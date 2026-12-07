@@ -3,13 +3,14 @@
  * `A1:B2`, `(A1:B2):C3` the range chain `A1:B2:C3`; brackets inside brackets go one pair at a time (`((A1)):B2`). A
  * bracketed call is the call, beside a sheet or not: what it answers decides (`(IF(TRUE,A1:B2)):C3` is `A1:C3`).
  * Brackets only group, so they matter only for the sheet: a range chain naming a sheet anywhere keeps them, since
- * `(Sheet2!A1):B2` leaves B2 on the formula's own sheet while `Sheet2!A1:B2` would not. Such a chain is written with
- * every end on its sheet (`Sheet2!A1:Sheet1!B2` is #VALUE!), as is a call's answer written in beside `:`. What is a
+ * `(Sheet2!A1):B2` leaves B2 on the formula's own sheet while `Sheet2!A1:B2` would not. Every range chain naming a
+ * sheet, written plainly or not, is written with its ends on their one sheet (`A1:Sheet2!B2` on Sheet2 is
+ * `Sheet2!A1:B2`; `Sheet2!A1:Sheet1!B2` is #VALUE!), as is a call's answer written in beside `:`. What is a
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
 
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
-import { chainSheet, rangeChains, wholeReference, type RangeChain, type RangeOperand } from "./rangeOperands";
+import { chainSheet, rangeChains, wholeReference, writtenDecision, type RangeChain, type RangeOperand } from "./rangeOperands";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { isSpreadsheetError, SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
@@ -63,35 +64,35 @@ interface Rewrite {
   readonly text: string;
 }
 
-const WRITTEN_END_KINDS: ReadonlySet<string> = new Set(["word", "number", "error"]);
-
-/** Whether an operand is written as a reference run writes it (an end, perhaps after `Sheet!`, or a span of sheets):
- *  a chain of such operands is read by the rules for written chains (rangeChainSheets.ts, rangeChainBounds.ts). */
-const isWritten = (tokens: readonly FormulaToken[], { first, last, bracketed, kind }: RangeOperand): boolean =>
-  !bracketed &&
-  kind !== "call" &&
-  tokens
-    .slice(first, last + 1)
-    .every((token) => WRITTEN_END_KINDS.has(token.kind) || token.kind === "sheet" || isOther(token, SHEET_MARK) || isOther(token, RANGE_OPERATOR));
-
-/** What a chain naming a sheet and holding an operand that is not written (brackets, a call, a text, a sign) is
- *  written as: every end on its sheet, #VALUE! for references on two sheets; undefined to leave it as written. */
+/** What a chain naming a sheet is written as: its ends on their one sheet (`Sheet2!A1:B2`, every end named in a longer
+ *  chain, which rangeChainBounds.ts then bounds), #VALUE! for references on two sheets, the error a value or error
+ *  written in it decides; undefined to leave it as written. */
 function sheetedChain(tokens: readonly FormulaToken[], chain: RangeChain, own: string | null): Rewrite | undefined {
   const { operands } = chain;
-  if (operands.every((operand) => isWritten(tokens, operand)) || !operands.some((operand) => operand.namesSheet)) return undefined;
-  const onSheet = chainSheet(tokens, chain, own);
-  if (onSheet === undefined) return undefined;
-  const text = onSheet === "two sheets" ? VALUE_ERROR : onSheet.ends.map((end) => `${onSheet.sheet}${SHEET_MARK}${end}`).join(RANGE_OPERATOR);
-  return { first: operands[0]?.first ?? 0, last: operands.at(-1)?.last ?? 0, text };
+  if (!operands.some((operand) => operand.namesSheet)) return undefined;
+  const text = chainText(tokens, chain, own);
+  const [first, last] = [operands[0]?.first ?? 0, operands.at(-1)?.last ?? 0];
+  return text === undefined || text === textOf(tokens.slice(first, last + 1)) ? undefined : { first, last, text };
 }
+
+/** A chain's text as `chainSheet` or `writtenDecision` answers it, or undefined when neither can yet. */
+function chainText(tokens: readonly FormulaToken[], chain: RangeChain, own: string | null): string | undefined {
+  const onSheet = chainSheet(tokens, chain, own);
+  if (onSheet === "two sheets") return VALUE_ERROR;
+  return onSheet === undefined ? writtenDecision(tokens, chain, own) : onSheetText(onSheet.sheet, onSheet.ends);
+}
+
+/** Ends on one sheet as one reference: the sheet once before two ends, else before each. */
+const onSheetText = (sheet: string, ends: readonly string[]): string =>
+  ends.length === 2 ? `${sheet}${SHEET_MARK}${ends.join(RANGE_OPERATOR)}` : ends.map((end) => `${sheet}${SHEET_MARK}${end}`).join(RANGE_OPERATOR);
 
 const holds = (outer: Rewrite, inner: Rewrite): boolean => outer !== inner && outer.first <= inner.first && inner.last <= outer.last;
 
-/** A formula body with each range chain that names a sheet and holds an operand that is not written written with
- *  every end on its sheet, or #VALUE! where its references are on two (`chainSheet`); `own` is the formula's sheet, null when
- *  unknown. The same string when there is none. */
+/** A formula body with each range chain that names a sheet written with its ends on their one sheet, or #VALUE! where
+ *  its references are on two (`chainSheet`); `own` is the formula's sheet, null when unknown. The same string when
+ *  there is none. */
 export function withSheetedChainsWritten(body: string, own: string | null, read?: readonly FormulaToken[]): string {
-  if (!body.includes("(") || !body.includes(SHEET_MARK) || !body.includes(RANGE_OPERATOR)) return body;
+  if (!body.includes(SHEET_MARK) || !body.includes(RANGE_OPERATOR)) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
   const rewrites = rangeChains(tokens).flatMap((chain) => sheetedChain(tokens, chain, own) ?? []);
   const outermost = rewrites.filter((rewrite) => !rewrites.some((other) => holds(other, rewrite))).toSorted((left, right) => left.first - right.first);

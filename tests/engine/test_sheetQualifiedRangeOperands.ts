@@ -1,14 +1,14 @@
-// A sheet-qualified operand of the range operator beside a call or in brackets keeps its sheet: Excel reads a chain
-// operand by operand, each reference on its own sheet, and references on two sheets make the range #VALUE!.
+// A sheet-qualified operand of the range operator keeps its sheet, in brackets, beside a call or written plainly
+// (`A1:Sheet2!B2`): Excel reads a chain operand by operand, each reference on its own sheet, and references on two
+// sheets, or a span of sheets joined to more than its area's end, make the range #VALUE!.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculateWorkbook, errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
-import { chainSheet, isSheetRunInLongerChain, rangeChains, type ChainSheet } from "../../src/engine/rangeOperands.ts";
+import { chainSheet, rangeChains, type ChainSheet } from "../../src/engine/rangeOperands.ts";
 import { joinedOnSheets, withSheetedChainsWritten } from "../../src/engine/rangeOperandBrackets.ts";
-import { referenceRuns } from "../../src/engine/referenceRuns.ts";
 import { withSheetSpansWritten } from "../../src/engine/threeDReferences.ts";
 import { withSheetNamedOnceAtEnds } from "../../src/engine/sheetRangeEnds.ts";
 
@@ -41,38 +41,66 @@ describe("chainSheet: the one sheet a chain's references are on", () => {
     ["(Sheet2!A1):5", "Sheet2", undefined],
     ["(Sheet2!A1):B2", null, undefined],
     ["(A1):B2", "Sheet1", undefined],
-    ["Jan:Mar!A1:(Sheet2!B2)", "Sheet1", undefined],
+    ["Jan:Mar!A1:(Sheet2!B2)", "Sheet1", "two sheets"],
+    ["Jan:Mar!A1:B2", "Sheet1", undefined],
+    ["#N/A:Jan:Mar!A1:B2", "Sheet1", undefined],
     ["x:(Sheet2!B2)", "Sheet2", undefined],
+    ["A1:Sheet2!B2", "Sheet1", "two sheets"],
+    ["A1:Sheet2!B2", "Sheet2", { sheet: "Sheet2", ends: ["A1", "B2"] }],
+    ["A:B:Sheet2!C1", "Sheet2", { sheet: "Sheet2", ends: ["A", "B", "C1"] }],
+    ["A:Sheet2!C1:D2", "Sheet2", undefined],
+    ["A1:Sheet2:Sheet3!B2", "Sheet1", "two sheets"],
+    ["Sheet2:Sheet3!A1:B2:C3", "Sheet2", "two sheets"],
+    ["Sheet2:Sheet3!A:A", "Sheet2", undefined],
   ];
   cases.forEach(([text, own, expected]) => it(`${text} on ${String(own)}`, () => assert.deepEqual(sheetOf(text, own), expected)));
 });
 
 describe("withSheetedChainsWritten", () => {
-  const cases: readonly (readonly [string, string, string])[] = [
-    ["SUM((Sheet2!A1):C3)", "Sheet2", "SUM(Sheet2!A1:Sheet2!C3)"],
+  const cases: readonly (readonly [string, string | null, string])[] = [
+    ["SUM((Sheet2!A1):C3)", "Sheet2", "SUM(Sheet2!A1:C3)"],
     ["SUM((Sheet2!A1):C3)", "Sheet1", "SUM(#VALUE!)"],
-    ["A1:(Sheet1!B2)", "Sheet1", "Sheet1!A1:Sheet1!B2"],
+    ["A1:(Sheet1!B2)", "Sheet1", "Sheet1!A1:B2"],
     ["SUM(A1:(Sheet2!C3))+(Sheet2!A1):B1", "Sheet1", "SUM(#VALUE!)+#VALUE!"],
     ["((Sheet2!A1):B2):C3", "Sheet2", "Sheet2!A1:Sheet2!B2:Sheet2!C3"],
     ["B2:Sheet2!C3:IF(TRUE,D4)", "Sheet1", "#VALUE!"],
     ["SUM(A1:B2)", "Sheet1", "SUM(A1:B2)"],
+    ["A1:5:#N/A+Sheet2!A1", "Sheet1", "A1:5:#N/A+Sheet2!A1"],
     ["(A1):B2", "Sheet1", "(A1):B2"],
-    ["A1:Sheet2!B2", "Sheet1", "A1:Sheet2!B2"],
+    ["A1:Sheet2!B2", "Sheet1", "#VALUE!"],
+    ["A1:Sheet2!B2", "Sheet2", "Sheet2!A1:B2"],
+    ["SUM(Sheet1!A1:Sheet2!B2)", null, "SUM(#VALUE!)"],
+    ["Sheet2!A1:sheet2!B2", null, "Sheet2!A1:B2"],
+    ["Sheet2!A1:B2:C3", "Sheet2", "Sheet2!A1:Sheet2!B2:Sheet2!C3"],
+    ["Sheet2!A1:B2:C3", "Sheet1", "#VALUE!"],
+    ["SUM(Sheet2:Sheet3!A:A:B2)", "Sheet1", "SUM(#VALUE!)"],
+    ["A1:Sheet2:Sheet3!B2", "Sheet1", "#VALUE!"],
+    ["A:B:Sheet2!C1", "Sheet2", "Sheet2!A:Sheet2!B:Sheet2!C1"],
+    ["Sheet2!A1:B2", "Sheet1", "Sheet2!A1:B2"],
+    ["SUM(Sheet2:Sheet3!A1:B2)", "Sheet1", "SUM(Sheet2:Sheet3!A1:B2)"],
+    ["A1:Sheet2!B2", null, "A1:Sheet2!B2"],
+    ["5:Sheet2!B2", "Sheet1", "#VALUE!"],
+    ["SUM(TRUE:Sheet2!B2)", "Sheet1", "SUM(#VALUE!)"],
+    ["A1:Sheet2!#REF!", "Sheet1", "#REF!"],
+    ["Sheet2!A1:C3:#N/A", "Sheet1", "#N/A"],
+    ["A1:Sheet2!B2:#N/A", "Sheet1", "#VALUE!"],
+    ["A1:Sheet2!B2:#N/A", null, "A1:Sheet2!B2:#N/A"],
+    ["A1:Sheet2!B2:IF(TRUE,C3)", "Sheet2", "A1:Sheet2!B2:IF(TRUE,C3)"],
     ["(Sheet2!A1):IF(TRUE,B2)", "Sheet2", "(Sheet2!A1):IF(TRUE,B2)"],
     ['"(Sheet2!A1):C3"', "Sheet1", '"(Sheet2!A1):C3"'],
     ["", "Sheet1", ""],
   ];
-  cases.forEach(([body, own, expected]) => it(`${body} on ${own} is ${expected}`, () => assert.equal(withSheetedChainsWritten(body, own), expected)));
+  cases.forEach(([body, own, expected]) => it(`${body} on ${String(own)} is ${expected}`, () => assert.equal(withSheetedChainsWritten(body, own), expected)));
 });
 
 describe("joinedOnSheets: a call's answer written in beside `:`", () => {
   it("keeps the answer's sheet, the formula's own when it names none, in a chain naming a sheet", () => {
-    assert.equal(joinedOnSheets("SUM(", "A1", ":Sheet1!B2)", "Sheet1"), "SUM(Sheet1!A1:Sheet1!B2)");
+    assert.equal(joinedOnSheets("SUM(", "A1", ":Sheet1!B2)", "Sheet1"), "SUM(Sheet1!A1:B2)");
     assert.equal(joinedOnSheets("SUM(", "A1", ":Sheet1!B2)", "Sheet2"), "SUM(#VALUE!)");
     assert.equal(joinedOnSheets("SUM(", "Sheet2!A1", ":B2)", "Sheet1"), "SUM(#VALUE!)");
     assert.equal(joinedOnSheets("SUM(", "Sheet2!A1:B2", ":Sheet2!C3)", "Sheet1"), "SUM(Sheet2!A1:Sheet2!B2:Sheet2!C3)");
     assert.equal(joinedOnSheets("SUM(", "A1", ":My!B2)", "My S"), "SUM(#VALUE!)");
-    assert.equal(joinedOnSheets("", "A1", ":'My S'!B2", "My S"), "'My S'!A1:'My S'!B2");
+    assert.equal(joinedOnSheets("", "A1", ":'My S'!B2", "My S"), "'My S'!A1:B2");
     assert.equal(joinedOnSheets("(Sheet2!A1):", "B2", ":OFFSET(C3,0,0)", "Sheet2"), "(Sheet2!A1):(Sheet2!B2):OFFSET(C3,0,0)");
   });
 
@@ -84,36 +112,6 @@ describe("joinedOnSheets: a call's answer written in beside `:`", () => {
     assert.equal(joinedOnSheets("SUM(", "", ":Sheet2!B2)", "Sheet1"), null);
     assert.equal(joinedOnSheets("SUM(1,", "A1", ")+Sheet2!B2", "Sheet1"), null);
   });
-});
-
-/** Each reference run of `text` naming a sheet, as `run=verdict`. */
-function runsIn(text: string): string[] {
-  const tokens = formulaTokens(text);
-  const chains = rangeChains(tokens);
-  const written = ([first, last]: readonly [number, number]): string =>
-    tokens
-      .slice(first, last + 1)
-      .map((token) => token.text)
-      .join("");
-  return referenceRuns(tokens)
-    .filter((run) => written(run).includes("!"))
-    .map((run) => `${written(run)}=${String(isSheetRunInLongerChain(tokens, chains, run))}`);
-}
-
-describe("isSheetRunInLongerChain: a written run that is only part of its chain", () => {
-  const cases: readonly (readonly [string, readonly string[]])[] = [
-    ["IF(TRUE,A1):B2:Sheet2!C3", ["B2:Sheet2!C3=true"]],
-    ["(A1):Sheet2!B2", ["Sheet2!B2=true"]],
-    ["IF(TRUE,A1):-1:Sheet2!B2", ["1:Sheet2!B2=true"]],
-    ['"x":Sheet2!A1:Sheet2!B2', ["Sheet2!A1:Sheet2!B2=true"]],
-    ["A1:Sheet2!B2", ["A1:Sheet2!B2=false"]],
-    ["5:Sheet2!B2", ["5:Sheet2!B2=false"]],
-    ["(A1:Sheet2!B2):C3", ["A1:Sheet2!B2=false"]],
-    ["OFFSET(A1:Sheet2!B2,0,0)", ["A1:Sheet2!B2=false"]],
-    ["Sheet2!A1+B2", ["Sheet2!A1=false"]],
-    ["IF(TRUE,A1):B2:C3", []],
-  ];
-  cases.forEach(([text, expected]) => it(text, () => assert.deepEqual(runsIn(text), expected)));
 });
 
 describe("the passes after it leave a range continued by `:`", () => {
@@ -162,6 +160,30 @@ describe("the engine: a sheet-qualified operand beside a call or in brackets", (
     ["Sheet1", "SUM(OFFSET(A1,1,1,2,2):Sheet2!B2:Sheet1!A2)", "#VALUE!"],
     ["Sheet1", "ISREF((Sheet2!A1):C3)", false],
     ["Sheet1", 'IFERROR(SUM((Sheet2!A1):C3),"e")', "e"],
+  ];
+  answers.forEach(([host, formula, expected]) => it(`=${formula} on ${host}`, () => assert.deepEqual(answerOn(host, formula), expected)));
+});
+
+describe("the engine: a range chain written as plain references, each on its own sheet", () => {
+  const answers: readonly (readonly [string, string, unknown])[] = [
+    ["Sheet1", "SUM(A1:Sheet2!B2)", "#VALUE!"],
+    ["Sheet2", "SUM(A1:Sheet2!B2)", 120],
+    ["Sheet1", "SUM(Sheet1!A1:Sheet2!B2)", "#VALUE!"],
+    ["Sheet2", "SUM(Sheet2!A1:sheet2!B2)", 120],
+    ["Sheet1", "SUM(5:Sheet2!B2)", "#VALUE!"],
+    ["Sheet1", "SUM(TRUE:Sheet2!B2)", "#VALUE!"],
+    ["Sheet1", "SUM(A1:Sheet2!#REF!)", "#REF!"],
+    ["Sheet1", "SUM(A1:B2:Sheet2!C3)", "#VALUE!"],
+    ["Sheet2", "SUM(A1:B2:Sheet2!C3)", 450],
+    ["Sheet1", "SUM(Sheet2!A1:B2:C3)", "#VALUE!"],
+    ["Sheet2", "SUM(Sheet2!A1:B2:C3)", 450],
+    ["Sheet1", "SUM(B:C:Sheet1!C1)", 33],
+    ["Sheet2", "SUM(B:C:Sheet1!C1)", "#VALUE!"],
+    ["Sheet2", "SUM(Sheet1!A:A:B2)", "#VALUE!"],
+    ["Sheet1", "SUM(Sheet1:Sheet2!A1:B2)", 132],
+    ["Sheet1", "SUM(Sheet1:Sheet2!A1:B2:C3)", "#VALUE!"],
+    ["Sheet1", "SUM(A1:Sheet1:Sheet2!B2)", "#VALUE!"],
+    ["Sheet1", 'SUM(INDIRECT("Sheet1!A1:Sheet2!B2"))', "#REF!"],
   ];
   answers.forEach(([host, formula, expected]) => it(`=${formula} on ${host}`, () => assert.deepEqual(answerOn(host, formula), expected)));
 });

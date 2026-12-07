@@ -1,6 +1,7 @@
 /**
- * A range whose two ends both name a sheet (`Data!A1:Data!A3`, as Excel accepts it and as a resolved INDEX or
- * choosing call leaves it), written so every reader reads it: the sheet once, `Data!A1:A3`.
+ * A range whose two ends both name one sheet (`Data!A1:Data!A3`, as Excel accepts it and as a resolved INDEX or
+ * choosing call leaves it), written so every reader reads it: the sheet once, `Data!A1:A3`. Ends on two sheets are
+ * left as written: what such a range answers is rangeOperands.ts's to say.
  */
 
 import { sameSheetName } from "./sheetNames";
@@ -14,8 +15,6 @@ const SHEET_AT_BOTH_ENDS = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$'!:])($
 // A quoted sheet name is matched first, so a `"` inside it (`'A"B'`) is not read as a string literal.
 const QUOTED_NAME_OR_LITERAL = /'(?:[^']|'')*'|"(?:[^"]|"")*"?/g;
 
-const REF_ERROR = "#REF!";
-
 type EndKind = "cell" | "column" | "row";
 
 function kindOf(end: string): EndKind {
@@ -26,15 +25,14 @@ function kindOf(end: string): EndKind {
 /** The sheet name as the workbook would read it: a quoted name without its quotes, a doubled quote as one. */
 const unquoted = (written: string): string => (written.startsWith("'") ? written.slice(1, -1).replaceAll("''", "'") : written);
 
-/** What one matched range is written as: the sheet once, `#REF!` for two sheets, or as written for ends of two kinds. */
+/** What one matched range is written as: the sheet once, or as written for two sheets or ends of two kinds. */
 function rewritten(whole: string, firstSheet: string, start: string, secondSheet: string, end: string): string {
-  if (kindOf(start) !== kindOf(end)) return whole;
-  if (!sameSheetName(unquoted(firstSheet), unquoted(secondSheet))) return REF_ERROR;
+  if (kindOf(start) !== kindOf(end) || !sameSheetName(unquoted(firstSheet), unquoted(secondSheet))) return whole;
   return `${firstSheet}!${start}:${end}`;
 }
 
-/** `formula` with each range whose two ends name a sheet written with the sheet once, or `#REF!` where the two
- *  ends name different sheets. Names are compared without case, as Excel compares them; string literals are left alone. */
+/** `formula` with each range whose two ends name one sheet written with the sheet once. Names are compared without
+ *  case, as Excel compares them; string literals are left alone. */
 export function withSheetNamedOnceAtEnds(formula: string): string {
   if (!formula.includes("!")) return formula;
   const outsideText = formula.replace(QUOTED_NAME_OR_LITERAL, (piece) => (piece.startsWith('"') ? " ".repeat(piece.length) : piece));
@@ -54,10 +52,10 @@ export function withSheetNamedOnceAtEnds(formula: string): string {
 const R1C1_END = String.raw`R(?:\[-?\d+\]|\d+)?C(?:\[-?\d+\]|\d+)?|R(?:\[-?\d+\]|\d+)?|C(?:\[-?\d+\]|\d+)?`;
 const R1C1_SHEET_AT_BOTH_ENDS = new RegExp(String.raw`^(${SHEET})!(${R1C1_END}):(${SHEET})!(${R1C1_END})$`, "iu");
 
-/** R1C1 text that is one range naming a sheet at both ends (`Data!R1C1:Data!R2C1`), the sheet named once;
- *  `#REF!` for two sheets; any other text as written. INDIRECT's text in R1C1 style is read through it. */
+/** R1C1 text that is one range naming one sheet at both ends (`Data!R1C1:Data!R2C1`), the sheet named once; any
+ *  other text as written. INDIRECT's text in R1C1 style is read through it. */
 export function withSheetNamedOnceInR1C1(text: string): string {
   const [, firstSheet = "", start = "", secondSheet = "", end = ""] = R1C1_SHEET_AT_BOTH_ENDS.exec(text) ?? [];
-  if (firstSheet === "") return text;
-  return sameSheetName(unquoted(firstSheet), unquoted(secondSheet)) ? `${firstSheet}!${start}:${end}` : REF_ERROR;
+  if (firstSheet === "" || !sameSheetName(unquoted(firstSheet), unquoted(secondSheet))) return text;
+  return `${firstSheet}!${start}:${end}`;
 }
