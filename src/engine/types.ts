@@ -6,7 +6,7 @@ import type { SpreadsheetError } from "./spreadsheet-errors";
 import type { ErrorPosition } from "./errorPositions";
 import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
-import type { BlankElement } from "./blankElement";
+import type { BlankElement } from "./blankElementClass";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
  *  formula error is never stored — it only exists as a computed result. */

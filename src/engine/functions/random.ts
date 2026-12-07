@@ -4,7 +4,8 @@
  * (random-math.ts), so the numbers hold still from one calculation to the next.
  */
 
-import { functionRegistry, type CellCoordinates, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import type { CellCoordinates } from "../cellCoordinates";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { hashKey, randomBetween, randomTable, uniformStream } from "./random-math";
 import { allRead, booleanArg, numberArg, optionalNumberArg } from "./table-args";

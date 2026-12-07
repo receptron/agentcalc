@@ -18,8 +18,8 @@ import {
   rowsMeetingAll,
   rSquared,
   slope,
-  type NumericPairs,
 } from "../../src/engine/functions/analysis-math.ts";
+import type { NumericPairs } from "../../src/engine/functions/numericPairs.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { assertWithin } from "./closeness.ts";
 

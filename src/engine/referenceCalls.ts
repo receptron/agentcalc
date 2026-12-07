@@ -18,6 +18,7 @@ import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type
 import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
+import { spillReadFailure } from "./spillReadFailure";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
 const INDEX_AREA_ARGUMENT = 3;
@@ -209,8 +210,8 @@ export function trimmedReference(args: string[], context: EvaluatorContext): str
 }
 
 /** ANCHORARRAY(reference) as the reference of the area its one cell's formula answered into: the cell
- *  itself for one value, the cells its table spilled into for a table. #REF! for a reference of more than
- *  one cell, a cell holding no formula, or a table that could not spill; null when it names no reference. */
+ *  itself for one value, the cells its table spilled into for a table. #SPILL! for a table that could not
+ *  spill; #REF! for a reference of more than one cell or a cell holding no formula; null when it names no reference. */
 function anchorArrayReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
   if (args.length !== 1) return VALUE_ERROR;
   const reference = stripOuterParens(args[0] ?? "");
@@ -222,7 +223,7 @@ function anchorArrayReference(args: string[], context: EvaluatorContext): string
   const area = context.spillAreaOf?.(reference) ?? null;
   return area
     ? referenceText({ sheetPrefix: bounds.sheetPrefix, startRow: area.top + 1, endRow: area.bottom + 1, startCol: area.left, endCol: area.right })
-    : REF_ERROR;
+    : spillReadFailure(context.getCellValue(reference));
 }
 
 /** The reference ANCHORARRAY answers for the anchor written `anchor`, or the error code it answers:

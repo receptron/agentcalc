@@ -12,13 +12,8 @@ import { correctedSumOfProducts, correctedSumOfSquares } from "./centredDeviatio
 import { overflowSafe } from "./overflowSafe";
 import { snappedToWhole } from "../digitCount";
 import { pairScaled } from "./pairScale";
+import type { NumericPairs } from "./numericPairs";
 import { sampleMean } from "./sampleMean";
-
-/** The numeric pairs two ranges share by position: `ys[i]` and `xs[i]` came from the same row. */
-export interface NumericPairs {
-  ys: number[];
-  xs: number[];
-}
 
 const MIN_PAIRS = 2;
 const PERCENT_MAX = 1;

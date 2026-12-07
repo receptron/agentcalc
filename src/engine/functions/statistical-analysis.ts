@@ -31,9 +31,9 @@ import {
   rowsMeetingAll,
   rSquared,
   slope,
-  type NumericPairs,
   type RangeCondition,
 } from "./analysis-math";
+import type { NumericPairs } from "./numericPairs";
 import { computeAverage } from "./statistical-math";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";

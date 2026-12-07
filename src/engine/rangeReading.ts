@@ -12,11 +12,12 @@ import { isSoleReference } from "./spillCandidate";
 import { isRecord } from "./guards";
 import { isEmptyCell } from "./cellEmpty";
 import { isRangeNumber } from "./numericCoercion";
-import { answersTable, type CellCoordinates } from "./registry";
+import { answersTable } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 import { invalidRefError } from "./formulaError";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { OpenSheet, ResolvedSheetRef } from "./openSheetTypes";
-import type { ValueOnlyRange } from "./registry";
+import type { ValueOnlyRange } from "./valueOnlyRange";
 import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
 
