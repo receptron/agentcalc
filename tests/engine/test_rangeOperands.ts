@@ -194,6 +194,12 @@ describe("the engine: the range operator's answers", () => {
     ["COUNT(IF(TRUE,A1:B2):2.5)", 0],
     ["COUNT(OFFSET(B1,0,0):IF(TRUE,1/0))", 0],
     ["ISREF(INDEX(A1:C3,0,2):A3)", true],
+    ["ISREF(TRUE:TRUE)", false],
+    ["ISREF(false:TRUE)", false],
+    ["AREAS(TRUE:TRUE)", "#VALUE!"],
+    ["INDEX(TRUE:TRUE,1,1)", "#VALUE!"],
+    ["COUNTA(TRUE:TRUE)", 1],
+    ["ISREF(TRU:TRU)", true],
   ];
   it("answers each as the rule says", () => answers.forEach(([formula, expected]) => assert.deepEqual(answerOf(formula), expected, `=${formula}`)));
 });
