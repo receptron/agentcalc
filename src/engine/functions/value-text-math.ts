@@ -49,8 +49,8 @@ export function arrayText(rows: readonly (readonly CellValue[])[], format: Value
   return `{${body}}`;
 }
 
-// RFC 3986's unreserved characters, which a URL carries as they are.
-const UNRESERVED = /^[A-Za-z0-9\-_.~]$/;
+// The characters Excel's ENCODEURL keeps: RFC 3986's unreserved ones but the tilde, which Excel writes as %7E.
+const UNRESERVED = /^[A-Za-z0-9\-_.]$/;
 const HEX_RADIX = 16;
 const BYTE_DIGITS = 2;
 
