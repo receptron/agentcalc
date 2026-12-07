@@ -4,6 +4,7 @@
  */
 
 import { writesNoDigits } from "./subnormalText";
+import { atFifteenDigits } from "./fifteenDigits";
 
 // General shows a number in at most 11 characters, the sign not counted.
 const DISPLAY_WIDTH = 11;
@@ -13,6 +14,8 @@ const SCIENTIFIC_DIGITS = 6;
 // fewer, at E-99 too: 1.2346E+99. Its coercion drops a digit at the same point (generalNumberText.ts).
 const SHORT_EXPONENT_FROM = 99;
 const EXPONENT_DIGITS = 2;
+// Below this the decimal form is taken only when it is exact: 1.0000001E-05 is 1E-05, 1.2345E-05 is 0.000012345.
+const EXACT_DECIMAL_BELOW = 1e-4;
 const TRAILING_FRACTION_ZEROS = /\.?0+$/;
 
 const withoutTrailingZeros = (text: string): string => (text.includes(".") ? text.replace(TRAILING_FRACTION_ZEROS, "") : text);
@@ -40,11 +43,13 @@ function decimalText(magnitude: number): string | null {
   return text.length > DISPLAY_WIDTH ? null : text;
 }
 
-/** The form nearer `magnitude`: decimal when it is at least as near as scientific, and not 0. */
+/** The form nearer `magnitude`: decimal when it is at least as near as scientific, and not 0; below
+ *  1E-04, decimal only when it writes the 15-digit value exactly. */
 function nearerForm(magnitude: number): string {
   const decimal = decimalText(magnitude);
   const scientific = scientificText(magnitude);
   if (decimal === null || Number(decimal) === 0) return scientific;
+  if (magnitude < EXACT_DECIMAL_BELOW) return Number(decimal) === atFifteenDigits(magnitude) ? decimal : scientific;
   return Math.abs(Number(decimal) - magnitude) <= Math.abs(Number(scientific) - magnitude) ? decimal : scientific;
 }
 

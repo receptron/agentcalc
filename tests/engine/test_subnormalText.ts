@@ -134,9 +134,9 @@ describe("a normal number near the bottom of the range", () => {
     assert.equal(generalDisplayText(-SMALLEST_NORMAL), "-2.2251E-308");
   });
 
-  it("keeps declining a code it does not read when it has digits to place", () => {
-    assert.equal(formatWithPattern(SMALLEST_NORMAL, "000.0E+00"), null);
-    assert.equal(formatWithPattern(5, "000.0E+00"), null);
+  it("writes the digits under a multi-digit mantissa, its zeros padding", () => {
+    assert.equal(formatWithPattern(SMALLEST_NORMAL, "000.0E+00"), "022.3E-309");
+    assert.equal(formatWithPattern(5, "000.0E+00"), "005.0E+00");
   });
 
   it("writes a subnormal that a percent scales back to normal with its digits", () => {

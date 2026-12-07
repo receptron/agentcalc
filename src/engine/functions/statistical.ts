@@ -17,7 +17,17 @@ import {
   type FunctionHandler,
   type RangeGetter,
 } from "../registry";
-import { computeSnappedAverage, computeMedian, computeMode, computeModes, sampleStdev, sampleVariance } from "./statistical-math";
+import {
+  computeSnappedAverage,
+  computeMedian,
+  computeMode,
+  computeModes,
+  modeWrittenNumbers,
+  sampleStdev,
+  sampleVariance,
+  writtenValueNumber,
+  type WrittenValueReading,
+} from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
@@ -113,12 +123,13 @@ export const collectNumbersOrError = (
   args: string[],
   context: FunctionContext,
   keeps: RangeValueTest = isRangeNumber,
+  readsWritten: WrittenValueReading = writtenValueNumber,
   readError: CollectedErrorReading = asCollected,
 ): number[] | SpreadsheetError => {
   const areas = args.flatMap(unionAreas);
-  if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(areas, context, readError);
+  if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(areas, context, readsWritten, readError);
   const read = collectArgumentValues(areas, context, context.getFilledRangeValues ?? context.getRangeValuesKeepingBlanks).flatMap(
-    aggregateNumber(keeps, dayFirst(context), readError),
+    aggregateNumber(keeps, dayFirst(context), readsWritten, readError),
   );
   return read.find(isSpreadsheetErrorValue) ?? read.filter((value): value is number => typeof value === "number");
 };
@@ -130,16 +141,21 @@ const unionAreas = (arg: string): string[] => (isUnion(arg.trim()) ? (unionPiece
  *  Excel reads it there — a logical value as 1 or 0, numeric text as its number, other text as
  *  #VALUE! — while a range's text, logical values and blanks are skipped. */
 const aggregateNumber =
-  (keeps: RangeValueTest, preferDDMMYYYY: boolean, readError: CollectedErrorReading) =>
+  (keeps: RangeValueTest, preferDDMMYYYY: boolean, readsWritten: WrittenValueReading, readError: CollectedErrorReading) =>
   ({ value, isScalar }: ArgumentValue): (number | SpreadsheetError)[] => {
     if (isSpreadsheetErrorValue(value)) return [readError(value, isScalar)];
-    if (isScalar) return [toScalarNumber(value, preferDDMMYYYY)];
+    if (isScalar) return readsWritten(value, preferDDMMYYYY);
     return keeps(value) ? [toNumber(value)] : [];
   };
 
 /** A host without the blank-aware read cannot tell a blank from a 0 in one read, so its errors
  *  come from the raw read and its numbers from the numeric read — two reads, for that host only. */
-function numbersOrErrorWithoutBlankRead(args: string[], context: FunctionContext, readError: CollectedErrorReading): number[] | SpreadsheetError {
+function numbersOrErrorWithoutBlankRead(
+  args: string[],
+  context: FunctionContext,
+  readsWritten: WrittenValueReading,
+  readError: CollectedErrorReading,
+): number[] | SpreadsheetError {
   const perArgument = args
     .map((rawArg) => rawArg?.trim() ?? "")
     .filter((arg) => arg !== "")
@@ -148,8 +164,9 @@ function numbersOrErrorWithoutBlankRead(args: string[], context: FunctionContext
         const error = context.getRangeValuesRaw?.(arg).find(isSpreadsheetErrorValue);
         return { error: error && readError(error, false), numbers: context.getRangeValues(arg).map(toNumber) };
       }
-      const number = toScalarNumber(context.evaluateFormula(arg), dayFirst(context));
-      return typeof number === "number" ? { numbers: [number] } : { error: readError(number, true), numbers: [] };
+      const read = readsWritten(context.evaluateFormula(arg), dayFirst(context));
+      const error = read.find(isSpreadsheetErrorValue);
+      return { error: error && readError(error, true), numbers: read.filter((value): value is number => typeof value === "number") };
     });
   return perArgument.find(({ error }) => error)?.error ?? perArgument.flatMap(({ numbers }) => numbers);
 }
@@ -171,9 +188,9 @@ export const overWholeNumbers =
 /** The handler's rule over the numbers of its arguments, or the first error among them. */
 
 export const overNumbers =
-  (rule: (values: number[]) => CellValue, keeps: RangeValueTest = isRangeNumber): FunctionHandler =>
+  (rule: (values: number[]) => CellValue, keeps: RangeValueTest = isRangeNumber, readsWritten: WrittenValueReading = writtenValueNumber): FunctionHandler =>
   (args, context) => {
-    const values = collectNumbersOrError(args, context, keeps);
+    const values = collectNumbersOrError(args, context, keeps, readsWritten);
     return Array.isArray(values) ? rule(values) : values;
   };
 
@@ -211,17 +228,17 @@ const blankFirst =
   (handler: FunctionHandler): FunctionHandler =>
   (args, context) => {
     const errorAmong = (before: string[]): SpreadsheetError | undefined => {
-      const values = collectNumbersOrError(before, context);
+      const values = collectNumbersOrError(before, context, isRangeNumber, modeWrittenNumbers);
       return Array.isArray(values) ? undefined : values;
     };
     return blankReferenceAnswer(args, context.isBlankReference, errorAmong) ?? handler(args, context);
   };
 
-const modeHandler = blankFirst(overNumbers(computeMode));
+const modeHandler = blankFirst(overNumbers(computeMode, isRangeNumber, modeWrittenNumbers));
 
 // MODE.MULT answers a column, one mode per row.
 const modeMultHandler: FunctionHandler = blankFirst((args, context) => {
-  const values = collectNumbersOrError(args, context);
+  const values = collectNumbersOrError(args, context, isRangeNumber, modeWrittenNumbers);
   if (!Array.isArray(values)) return values;
   const modes = computeModes(values);
   return Array.isArray(modes) ? modes.map((mode) => [mode]) : modes;

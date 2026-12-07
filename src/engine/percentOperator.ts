@@ -8,9 +8,11 @@
 
 import { errorStartBefore } from "./errorLiterals";
 import { endOfStringLiteral } from "./expressionText";
+import { UNQUOTED_SHEET_NAME_CHARACTERS } from "./sheetReference";
 
-const OPERAND_CHAR = /[\w.$!:]/;
-const NAME_RUN = /[\w.$!:]*$/;
+// A sheet name may hold letters and digits of any script (`日本!B1%`).
+const OPERAND_CHAR = new RegExp(`[${UNQUOTED_SHEET_NAME_CHARACTERS}$!:]`, "u");
+const NAME_RUN = new RegExp(`[${UNQUOTED_SHEET_NAME_CHARACTERS}$!:]*$`, "u");
 const SIGNED_EXPONENT = /\d[eE][+-]$/;
 
 /** `text` with the inside of each string literal blanked to `_`, the length unchanged, so the

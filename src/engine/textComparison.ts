@@ -10,6 +10,7 @@
 import type { CellValue } from "./types";
 import { placesOf } from "./concatPrecedence";
 import { compareText } from "./textCollation";
+import { compareAtFifteenDigits } from "./fifteenDigitOrder";
 
 export type ExcelComparisonOperator = "=" | "<>" | "<" | ">" | "<=" | ">=";
 
@@ -80,8 +81,14 @@ const OUTCOME: Readonly<Record<ExcelComparisonOperator, (ordering: number) => bo
   ">=": (ordering) => ordering >= 0,
 };
 
+/** `compareCellValues`, two numbers taken at 15 significant digits as the operators take them (sorting stays exact). */
+function operatorOrdering(left: CellValue, right: CellValue): number {
+  if (typeof left === "number" && typeof right === "number") return compareAtFifteenDigits(left, right);
+  return compareCellValues(left, right);
+}
+
 export function applyComparison(operator: ExcelComparisonOperator, left: CellValue, right: CellValue): boolean {
-  return OUTCOME[operator](compareCellValues(left, right));
+  return OUTCOME[operator](operatorOrdering(left, right));
 }
 
 /** Fold a chain left to right; `values` holds one more entry than `operators`. */

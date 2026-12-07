@@ -46,18 +46,26 @@ const MAX_AGGREGATE_ARGS = 255;
 export const scalarArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
   toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
 
+/** How one side of a pairing reads its argument: by default as a range, blank cells kept. */
+export type PairSideReader = (context: FunctionContext) => (arg: string) => CellValue[];
+
 /** `(known_y, known_x)` from argument `first` on, read raw so the two ranges stay paired by position. */
-export const pairsFrom = (args: string[], context: FunctionContext, first = 0): NumericPairs | SpreadsheetError => {
-  const readRaw = blankAwareRangeReader(context);
+export const pairsFrom = (
+  args: string[],
+  context: FunctionContext,
+  first = 0,
+  sideReader: PairSideReader = blankAwareRangeReader,
+): NumericPairs | SpreadsheetError => {
+  const readRaw = sideReader(context);
   const [yValues, xValues] = [readRaw(requiredArg(context, args, first)), readRaw(requiredArg(context, args, first + 1))];
   // The first error in either range is the answer; the pairing alone would skip it.
   return [...yValues, ...xValues].find(isSpreadsheetErrorValue) ?? numericPairs(yValues, xValues);
 };
 
 export const pairedHandler =
-  (rule: (pairs: NumericPairs) => number | SpreadsheetError): FunctionHandler =>
+  (rule: (pairs: NumericPairs) => number | SpreadsheetError, sideReader?: PairSideReader): FunctionHandler =>
   (args, context) => {
-    const pairs = pairsFrom(args, context);
+    const pairs = pairsFrom(args, context, 0, sideReader);
     return "ys" in pairs ? rule(pairs) : pairs;
   };
 

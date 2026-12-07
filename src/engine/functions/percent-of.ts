@@ -8,10 +8,11 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isRangeNumber } from "../numericCoercion";
 import type { SpreadsheetError } from "../spreadsheet-errors";
 import { collectNumbersOrError } from "./statistical";
+import { writtenValueNumber } from "./statistical-math";
 import { percentOf, percentOfError } from "./percent-of-math";
 
 const numbersOf = (arg: string | undefined, context: FunctionContext): number[] | SpreadsheetError =>
-  collectNumbersOrError([arg ?? ""], context, isRangeNumber, percentOfError);
+  collectNumbersOrError([arg ?? ""], context, isRangeNumber, writtenValueNumber, percentOfError);
 
 const percentOfHandler: FunctionHandler = (args, context) => {
   const subset = numbersOf(args[0], context);

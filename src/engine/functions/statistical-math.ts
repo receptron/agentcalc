@@ -3,7 +3,9 @@
  * be unit-tested directly.
  */
 
-import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { toScalarNumber } from "../numericCoercion";
+import type { CellValue } from "../types";
 import { correctedSumOfSquares } from "./centredDeviations";
 import { snappedSum } from "../cancellationSnap";
 import { overflowSafe } from "./overflowSafe";
@@ -57,6 +59,19 @@ function middleValues(sorted: number[]): number[] {
  * Map insertion order preserves.
  */
 const MODE_REPEAT_THRESHOLD = 2;
+
+/** A value written as an aggregate's argument, read as a number: logical values as 1 or 0, numeric text
+ *  as its number, other text as #VALUE!. */
+export type WrittenValueReading = (value: CellValue, preferDDMMYYYY: boolean) => (number | SpreadsheetError)[];
+
+export const writtenValueNumber: WrittenValueReading = (value, preferDDMMYYYY) => [toScalarNumber(value, preferDDMMYYYY)];
+
+/** MODE's family reads a written value as other aggregates do, except text that is no number, which it
+ *  leaves out: Excel's MODE(1,2,"x") is #N/A, not #VALUE!. */
+export const modeWrittenNumbers: WrittenValueReading = (value, preferDDMMYYYY) => {
+  const read = toScalarNumber(value, preferDDMMYYYY);
+  return typeof value === "string" && isSpreadsheetErrorValue(read) ? [] : [read];
+};
 
 /** MODE.MULT: every value that occurs most often, at least twice, in the order each first occurs;
  *  #N/A when no value repeats. */

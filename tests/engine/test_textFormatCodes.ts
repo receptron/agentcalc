@@ -41,6 +41,15 @@ describe("refusesFormatCode", () => {
     ["x/x", "/", "0/", "Д/ММ/ГГГГ", "0.0 ?/?", "#.##0 ?/?", "0:0", ":0", '"x":0'].forEach((code) => assert.equal(refusesFormatCode(code), true, code));
   });
 
+  it("refuses more than 127 decimals, and a section ending in ja-JP's escape `!`", () => {
+    [`0.${"0".repeat(128)}`, `0.${"#".repeat(128)}`, `0;0.${"?".repeat(128)}`, `0.${"0".repeat(128)}E+00`, "0;0;0;@!", "0!"].forEach((code) =>
+      assert.equal(refusesFormatCode(code), true, code),
+    );
+    [`0.${"0".repeat(127)}`, `0."${"0".repeat(128)}"`, '0;0;0;@"!"', "0;0;0;@\\!", "!0"].forEach((code) => assert.equal(refusesFormatCode(code), false, code));
+    assert.equal(formulaValue('=TEXT(1,"0."&REPT("0",128))'), "#VALUE!");
+    assert.equal(formulaValue('=TEXT("hello","0;0;0;@!")'), "#VALUE!");
+  });
+
   it("refuses a text section holding a digit, a placeholder or a date part", () => {
     ["@ 9", "@ 0", "text is @", "0;0;0;@ #"].forEach((code) => assert.equal(refusesFormatCode(code), true, code));
   });

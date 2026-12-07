@@ -31,8 +31,9 @@ function exactSignificantDigits(magnitude: number): string {
   return scaled.toString().replace(TRAILING_ZEROS, "");
 }
 
-/** `magnitude` (finite, above 0) in scientific form with `digits` significant digits, split. */
-function scientificParts(magnitude: number, digits: number): FifteenDigits {
+/** `magnitude` (finite, above 0) in scientific form with `digits` significant digits, split; an exact
+ *  tie rounds away from 0. */
+export function scientificParts(magnitude: number, digits: number): FifteenDigits {
   const [mantissa = "0", exponent = "0"] = magnitude.toExponential(digits - 1).split("e");
   return { digits: mantissa.replace(".", ""), exponent: Number(exponent) };
 }

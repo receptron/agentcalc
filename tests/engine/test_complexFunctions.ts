@@ -151,18 +151,21 @@ describe("complex-number functions", () => {
       ['=IMCOSH("710.5+i")', "9.95030097923166E+307+1.54966756076966E+308i"],
       ['=IMSINH("710.5+i")', "9.95030097923166E+307+1.54966756076966E+308i"],
       ["=IMEXP(COMPLEX(710,0.7853981633974483))", "1.5796728482882E+308+1.5796728482882E+308i"],
-      ["=IMTAN(1.7E+308)", "-0.740795736984425"],
-      ["=IMCOT(1.7E+308)", "-1.34989977678695"],
+      // Past 2^27 the circular part is refused, as TAN(1.7E+308) is.
+      ["=IMTAN(1.7E+308)", "#NUM!"],
+      ["=IMCOT(1.7E+308)", "#NUM!"],
       // A part written past 1E+308 is text VALUE does not read, as Excel's IMABS("1E+308+1E+308i") is #NUM!.
       ["=IMTAN(COMPLEX(1.7E+308,1))", "#NUM!"],
       ["=IMLN(COMPLEX(1.7E+308,1.7E+308))", "#NUM!"],
     ]);
     const LARGE = 1.7e308;
     const writtenOf = (value: Complex | null): string => (value === null ? "null" : writeComplex(value, "i"));
-    assert.equal(writtenOf(tan({ re: LARGE, im: 1 })), "-0.235996284525574+0.894739885892661i");
-    assert.equal(writtenOf(log({ re: LARGE, im: LARGE })), "710.073410483508+0.785398163397448i");
-    assert.equal(writtenOf(squareRoot({ re: -LARGE, im: LARGE })), "5.93364582712122E+153+1.43250882301546E+154i");
-    assert.equal(writtenOf(power({ re: LARGE, im: LARGE }, 0.5)), "1.43250882301546E+154+5.93364582712122E+153i");
+    // Excel forms |z|² as x·x + y·y, which overflows here, and takes no circular part past 2^27.
+    assert.equal(writtenOf(tan({ re: LARGE, im: 1 })), "null");
+    assert.equal(writtenOf(log({ re: LARGE, im: LARGE })), "null");
+    assert.equal(writtenOf(squareRoot({ re: -LARGE, im: LARGE })), "null");
+    assert.equal(writtenOf(power({ re: LARGE, im: LARGE }, 0.5)), "null");
+    assert.equal(writtenOf(log({ re: LARGE, im: 0 })), "709.726836893228");
   });
 
   it("never answer #ERROR! however large or small the parts", () => {

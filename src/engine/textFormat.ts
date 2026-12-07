@@ -19,7 +19,7 @@ import {
   splitFormatSections,
   splitTextSection,
 } from "./formatSections";
-import { type NumberLayout, readNumberLayout, writeNumberLayout, writesDigitlessExponent } from "./numberLayout";
+import { readNumberLayout, writeNumberLayout, writesDigitlessExponent } from "./numberLayout";
 import { formatReadValue, writesNoDigits } from "./subnormalText";
 import { generalDisplayText } from "./generalDisplayText";
 import { readFractionLayout, writeFraction } from "./fractionLayout";
@@ -48,17 +48,10 @@ interface WrittenNumber {
   signsZeroDigits: boolean;
 }
 
-/** The digit layout of a masked section for `magnitude`. Exponent form with no digits places none, so
- *  any mantissa is read for it, where one the reader declines (`000.0E+00`) stays declined otherwise. */
-const numberLayoutFor = (masked: string, magnitude: number): NumberLayout | null => {
-  const anyMantissa = readNumberLayout(masked, true);
-  return anyMantissa !== null && writesDigitlessExponent(anyMantissa, magnitude) ? anyMantissa : readNumberLayout(masked);
-};
-
 /** A masked number section written for `magnitude`: digit placeholders, else a fraction; null when
  *  it is neither. */
 const writtenNumber = (masked: string, magnitude: number): WrittenNumber | null => {
-  const layout = numberLayoutFor(masked, magnitude);
+  const layout = readNumberLayout(masked);
   if (layout) return { text: writeNumberLayout(layout, magnitude), signsZeroDigits: writesDigitlessExponent(layout, magnitude) };
   const fraction = readFractionLayout(masked);
   return fraction ? { text: writeFraction(fraction, magnitude), signsZeroDigits: writesNoDigits(magnitude) } : null;

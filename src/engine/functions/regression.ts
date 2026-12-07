@@ -3,7 +3,16 @@
  * COVARIANCE.S/.P. The rules live in regression-math.ts; this file reads the arguments.
  */
 
-import { flagArgument, blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import {
+  answersTable,
+  flagArgument,
+  blankAwareRangeReader,
+  functionRegistry,
+  requiredArg,
+  toNumber,
+  type FunctionContext,
+  type FunctionHandler,
+} from "../registry";
 import { collectArgumentValues } from "./statistical";
 import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
@@ -13,6 +22,9 @@ import { dayFirst, holdsNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
 import type { NumericPairs } from "./analysis-math";
+import { isSoleReference } from "../spillCandidate";
+import { cellsOf } from "../cellArray";
+import type { CellValue } from "../types";
 
 const forecastHandler: FunctionHandler = (args, context) => {
   const x = scalarArg(args, context, 0);
@@ -61,9 +73,15 @@ const trendHandler: FunctionHandler = (args, context) => {
   return isOneValue ? trendAtOneX(args, context) : trendOverTable(args, context);
 };
 
+/** A covariance argument's values: a reference's or a table's cells, or the value written (`COVAR(1,2)` pairs 1 with 2). */
+const covarianceSides =
+  (context: FunctionContext) =>
+  (arg: string): CellValue[] =>
+    isSoleReference(arg) || answersTable(arg) ? blankAwareRangeReader(context)(arg) : cellsOf(context.evaluateFormula(arg));
+
 /** A covariance: an argument naming one blank cell is #VALUE!, after an error in the range before it. */
 const covarianceHandler = (rule: (pairs: NumericPairs) => number | SpreadsheetError): FunctionHandler => {
-  const paired = pairedHandler(rule);
+  const paired = pairedHandler(rule, covarianceSides);
   return (args, context) => {
     const errorAmong = (before: string[]): SpreadsheetError | undefined =>
       collectArgumentValues(before, context, blankAwareRangeReader(context))
