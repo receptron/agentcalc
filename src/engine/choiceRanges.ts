@@ -15,6 +15,7 @@ import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 import { chosenAnswer, type Evaluate } from "./unionCalls";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { matchesStartingNames } from "./nameCharacters";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH)\s*\(/gi;
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH)\s*\(/i;
@@ -64,7 +65,7 @@ function resolvedAt(text: string, start: number, nameLength: number, context: Ev
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
 export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;
-  const starts = [...blankedLiterals(formula).matchAll(CHOOSING_CALL)];
+  const starts = matchesStartingNames(blankedLiterals(formula), CHOOSING_CALL);
   const resolved = starts.reduceRight((text, match) => resolvedAt(text, match.index ?? 0, match[0].length, context), formula);
   return resolved === formula ? formula : withSheetNamedOnceAtEnds(resolved);
 }

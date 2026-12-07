@@ -8,10 +8,11 @@
 import { endOfStringLiteral } from "./expressionText";
 import { percentOperandStart } from "./percentOperator";
 import { internalLiterals } from "./stringLiterals";
+import { WORD_CHARACTERS } from "./nameCharacters";
 
 const SPILL_CALL = "ANCHORARRAY";
 // What a spilled reference's operand ends on: a name or reference character, or a closing bracket.
-const OPERAND_END = /[\w$)]$/;
+const OPERAND_END = new RegExp(String.raw`[${WORD_CHARACTERS}$)]$`, "u");
 
 /** `text` with the operand it ends on as the anchor of an ANCHORARRAY call, or null when no operand ends there. */
 function withSpillApplied(text: string): string | null {

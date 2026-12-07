@@ -12,6 +12,7 @@ import { endOfQuotedSheetName, UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
 import { literalText } from "./stringLiterals";
+import { NAME_CHARACTERS } from "./nameCharacters";
 
 export type ArrayOperandKind = "range" | "constant" | "call";
 
@@ -34,8 +35,8 @@ export interface CallNames {
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const RANGE_START = new RegExp(String.raw`^(?:${UNQUOTED_SHEET_NAME}!)?[$A-Z0-9]+:[$A-Z0-9]+`, "iu");
 const RANGE_BODY = /^[$A-Z0-9]+:[$A-Z0-9]+/i;
-const WORD = /^[\p{L}\p{N}_.$]+/u;
-const CONTINUES_WORD = /[\p{L}\p{N}_.$(]/u;
+const WORD = new RegExp(`^[${NAME_CHARACTERS}$]+`, "u");
+const CONTINUES_WORD = new RegExp(`[${NAME_CHARACTERS}$(]`, "u");
 
 /** Index just past the bracket that closes the one opening at `start`, skipping string literals;
  *  the text's length when it never closes. */

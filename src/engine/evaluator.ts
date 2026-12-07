@@ -21,7 +21,8 @@ import { blankElementsAsZero } from "./blankElement";
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
-const LEFTOVER_NAME = /[\p{L}_][\p{L}\p{N}_.]*/u;
+const LEFTOVER_NAME = new RegExp(NAME_SOURCE, "u");
+const FOLLOWS_NAME = new RegExp(String.raw`[${NAME_CHARACTERS}$]$`, "u");
 import type { CellValue, FormulaValue } from "./types";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, answersArray } from "./oneCellTables";
@@ -85,6 +86,7 @@ import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutReferenceBrackets } from "./bracketedReference";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
+import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 
 /** What an arithmetic expression answers operator by operator (`=1/0+(-1)^0.5` is #DIV/0!,
  *  `=1E300*1E300` #NUM!, `=EXP(-720)*1` 0), or `fallback` when it is not one arithmeticOutcome reads. */
@@ -415,7 +417,7 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
     // A bracket right after a name is not a group: the calls are already replaced by their
     // values, so what is left (`A1(2)`) is malformed and stays so.
     const inner = expr.slice(open + 1, close).trim();
-    const followsName = /[\w.$]$/.test(expr.slice(0, open));
+    const followsName = FOLLOWS_NAME.test(expr.slice(0, open));
     // A `:` makes a range; one inside a literal (`("x"<>"C:")`) does not.
     return !followsName && inner !== "" && !maskStringLiterals(inner).includes(":") && loneReference(inner) === null;
   });

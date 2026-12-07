@@ -10,9 +10,10 @@ import { parseFunctionArgs } from "./expressionText";
 import { substituteNames, type Binding } from "./nameBinding";
 import { isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./condition";
+import { NAME_SOURCE } from "./nameCharacters";
 
 const LET_CALL = /^\s*LET\s*\(([\s\S]*)\)\s*$/i;
-const CALL = /^\s*[A-Z_][A-Z0-9_.]*\s*\(([\s\S]*)\)\s*$/i;
+const CALL = new RegExp(String.raw`^\s*${NAME_SOURCE}\s*\(([\s\S]*)\)\s*$`, "u");
 
 /** Whether `text` is one call and nothing more (`CHOOSE(1,x)`, not `LEN(x)+1`). */
 const isSingleCall = (text: string): boolean => {

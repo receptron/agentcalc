@@ -8,6 +8,8 @@
  * range is read as the call is, so an edge the call keeps stays at the grid's end (`ROWS(TRIMRANGE(A:A,1))`). Pure.
  */
 
+import { matchStartingName } from "./nameCharacters";
+
 /** Which way the reference spans the grid, and whether it is one column or row. */
 export interface WholeAxis {
   byRows: boolean;
@@ -78,7 +80,7 @@ export function withoutGrouping(before: string, after: string): [string, string]
 /** The text on either side of the TRIMRANGE call whose range the reference is, or null when it is no
  *  TRIMRANGE's range. The call answers a reference along the same lines, keeping the edges it does not trim. */
 function aroundTrimRange(before: string, after: string): [string, string] | null {
-  const call = TRIMRANGE_CALL_BEFORE.exec(before);
+  const call = matchStartingName(before, TRIMRANGE_CALL_BEFORE);
   if (call === null) return null;
   const { close } = argumentCuts(after);
   return close < 0 ? null : [before.slice(0, call.index), after.slice(close + 1)];
@@ -92,9 +94,9 @@ export function readsGridSize(writtenBefore: string, writtenAfter: string, axis:
   const [before, after] = ungrouped;
   const aroundCall = aroundTrimRange(before, after);
   if (aroundCall !== null) return readsGridSize(...aroundCall, axis);
-  if (SIZE_CALL_BEFORE.test(before)) return CLOSES_CALL.test(after);
-  const isIndex = INDEX_CALL_BEFORE.test(before);
-  if (!isIndex && !OFFSET_CALL_BEFORE.test(before)) return false;
+  if (matchStartingName(before, SIZE_CALL_BEFORE)) return CLOSES_CALL.test(after);
+  const isIndex = matchStartingName(before, INDEX_CALL_BEFORE) !== null;
+  if (!isIndex && !matchStartingName(before, OFFSET_CALL_BEFORE)) return false;
   const later = laterArguments(after);
   if (later === null) return false;
   return isIndex ? indexPicksOnePlace(later, axis) : offsetMovesOff(later, axis);

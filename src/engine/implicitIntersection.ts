@@ -11,6 +11,7 @@ import { parseRangeBounds } from "./formulaRefs";
 import { columnToIndex, indexToColumn } from "./parser";
 import type { CellCoordinates } from "./registry";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
+import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 
 /** A rectangle by its first and last row (1-based) and column (0-based). */
 export interface Rectangle {
@@ -24,13 +25,13 @@ const SHEET_PREFIX = String.raw`(?:'(?:[^']|'')+'|${UNQUOTED_SHEET_NAME})!`;
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
 const BODY = String.raw`${CELL}(?::${CELL})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+`;
 // A reference at the start of the text, not glued to more of a name, a call or a range.
-const REFERENCE_AT = new RegExp(String.raw`^(${SHEET_PREFIX})?(${BODY})(?![\p{L}\p{N}_.(!:$])`, "u");
-const NAME_AT = /^[\p{L}_][\p{L}\p{N}_.]*/u;
+const REFERENCE_AT = new RegExp(String.raw`^(${SHEET_PREFIX})?(${BODY})(?![${NAME_CHARACTERS}(!:$])`, "u");
+const NAME_AT = new RegExp(`^${NAME_SOURCE}`, "u");
 const SCALAR_AT = /^(?:"(?:[^"]|"")*"|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)/;
 const SINGLE_CALL_AT = /^SINGLE\s*\(/i;
 const WHOLE_COLUMNS = /^\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})$/;
 const WHOLE_ROWS = /^\$?(\d+):\$?(\d+)$/;
-const NAME_CHARACTER = /[\p{L}\p{N}_.$]/u;
+const NAME_CHARACTER = new RegExp(`[${NAME_CHARACTERS}$]`, "u");
 const VALUE_ERROR_TEXT = "#VALUE!";
 
 /** The line of a span a formula's own line picks: the span's only line, or its own line inside it, or none. */

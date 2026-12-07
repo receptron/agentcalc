@@ -1,0 +1,37 @@
+{
+  "source": "Excel 365 for Mac (ja_JP, en_US) and for Windows (ja_JP), recorded by formulon",
+  "cases": [
+    {
+      "id": "identifier_japanese",
+      "file": "mac-365-ja_JP/let.golden.json",
+      "formula": "=LET(りんご, 100, りんご*2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 200.0
+    },
+    {
+      "id": "name_of_86_kanji",
+      "file": "mac-365-ja_JP/let.golden.json",
+      "formula": "=LET(漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢,1,漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1.0
+    },
+    {
+      "id": "identifier_japanese",
+      "file": "mac-365-en_US/let.golden.json",
+      "formula": "=LET(りんご, 100, りんご*2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 200.0
+    },
+    {
+      "id": "identifier_japanese",
+      "file": "win-365-ja_JP/let.golden.json",
+      "formula": "=LET(りんご, 100, りんご*2)",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 200.0
+    }
+  ]
+}

@@ -4,6 +4,7 @@
  */
 
 import { bareSheetNameAt } from "./sheetReference";
+import { NAME_CHARACTERS } from "./nameCharacters";
 
 export type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
 
@@ -15,8 +16,7 @@ export interface FormulaToken {
 // The error literals every Excel reads in a formula; the engine also reads its own (`#SPILL!`, `#CALC!`).
 const EXCEL_ERROR_LITERALS: readonly string[] = ["#DIV/0!", "#VALUE!", "#NULL!", "#NAME?", "#NUM!", "#REF!", "#N/A"];
 
-const WORD_START = /[A-Za-z_$\\]/;
-const WORD_REST = /[A-Za-z0-9_.$\\]+/y;
+const WORD = new RegExp(String.raw`[\p{L}_$\\][${NAME_CHARACTERS}$\\]*`, "uy");
 const NUMBER = /\d+(?:\.\d*)?(?:[Ee][+-]?\d+)?|\.\d+(?:[Ee][+-]?\d+)?/y;
 const QUOTED: Readonly<Record<string, RegExp>> = { '"': /"(?:[^"]|"")*(?:"|$)/y, "'": /'(?:[^']|'')*(?:'|$)/y };
 
@@ -42,7 +42,8 @@ function tokenAt(text: string, start: number, errorLiterals: readonly string[]):
   // A sheet name is read whole, so `Z0日!B1` is not cut into the cell `Z0`.
   const sheetName = bareSheetNameAt(text, start);
   if (sheetName !== null) return { kind: "word", text: sheetName };
-  if (WORD_START.test(char)) return { kind: "word", text: matchAt(WORD_REST, text, start) ?? char };
+  const word = matchAt(WORD, text, start);
+  if (word !== undefined) return { kind: "word", text: word };
   const number = matchAt(NUMBER, text, start);
   return number === undefined ? { kind: "other", text: char } : { kind: "number", text: number };
 }

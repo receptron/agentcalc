@@ -9,10 +9,11 @@
 import { isEscapedAt } from "./escapes";
 import { isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./condition";
+import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
 
-const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_.]*/;
-const IDENTIFIER_BEFORE = /[A-Za-z0-9_.$!'"]/;
+const IDENTIFIER = new RegExp(`^${NAME_SOURCE}`, "u");
+const IDENTIFIER_BEFORE = new RegExp(`[${NAME_CHARACTERS}$!'"]`, "u");
 
 /** A LAMBDA written as text: its parameters and its body. */
 export interface Lambda {
@@ -179,16 +180,17 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
   return null;
 }
 
-const LAMBDA_WRITTEN = /(?<![A-Za-z0-9_.])LAMBDA\s*\(/i;
+const LAMBDA_WRITTEN = /(?<![A-Za-z0-9_.])LAMBDA\s*\(/gi;
+const writesLambda = (text: string): boolean => matchesStartingNames(text, LAMBDA_WRITTEN).length > 0;
 
 /** What a call of a name bound to `text` (not a function's name) is written as: the bracketed text called, which the
  *  evaluator reads (a reference called is #REF!, a value #VALUE!). Null leaves the call as written when both the text
  *  and an argument hold a LAMBDA: a LAMBDA handed itself (`g(g, n+1)`) would be inlined without end. */
 const calledBoundText = (text: string, argumentTexts: string[]): string | null =>
-  LAMBDA_WRITTEN.test(text) && argumentTexts.some((arg) => LAMBDA_WRITTEN.test(arg)) ? null : `(${text})(${argumentTexts.join(", ")})`;
+  writesLambda(text) && argumentTexts.some(writesLambda) ? null : `(${text})(${argumentTexts.join(", ")})`;
 
 /** A bare name, bracketed or not (`SUM`, `(SUM)`): what a name bound to a function's name is written as. */
-const BARE_NAME = /^(?:\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)|([A-Za-z_][A-Za-z0-9_.]*))$/;
+const BARE_NAME = new RegExp(String.raw`^(?:\(\s*(${NAME_SOURCE})\s*\)|(${NAME_SOURCE}))$`, "u");
 
 /** The name `text` is when it is nothing but one (`(SUM)` is `SUM`), or null. */
 export const bareName = (text: string): string | null => {
@@ -217,7 +219,7 @@ export function substituteName(text: string, binding: Binding): string {
   const state = { index: 0 };
   while (state.index < text.length) {
     const char = text[state.index] ?? "";
-    const before = text[state.index - 1] ?? "";
+    const before = characterBefore(text, state.index);
     const identifier = IDENTIFIER_BEFORE.test(before) ? undefined : IDENTIFIER.exec(text.slice(state.index))?.[0];
     if (char === '"' || char === "'" || identifier === undefined) {
       const end = char === '"' || char === "'" ? endOfQuoted(text, state.index) : state.index + 1;
@@ -245,11 +247,13 @@ export const substituteNames = (text: string, bindings: readonly Binding[]): str
 
 /** Where the first `LAMBDA(…)` written outside quotes starts, from `from`, or -1. */
 function nextLambda(text: string, from: number): number {
-  return findOutsideQuotes(text, from, (index) => !IDENTIFIER_BEFORE.test(text[index - 1] ?? "") && /^LAMBDA\s*\(/i.test(text.slice(index)));
+  return findOutsideQuotes(text, from, (index) => !IDENTIFIER_BEFORE.test(characterBefore(text, index)) && /^LAMBDA\s*\(/i.test(text.slice(index)));
 }
 
+const CALLED_BRACKET = new RegExp(String.raw`[${NAME_CHARACTERS}$!'")\]]\s*$`, "u");
+
 /** Whether the bracket opening at `open` groups an expression, rather than holding a call's arguments. */
-const isGroupingBracket = (text: string, open: number): boolean => !/[A-Za-z0-9_.$!'")\]]\s*$/.test(text.slice(0, open));
+const isGroupingBracket = (text: string, open: number): boolean => !CALLED_BRACKET.test(text.slice(0, open));
 
 /** `text` with each grouping bracket that holds nothing but a LAMBDA and is called written without it:
  *  `(LAMBDA(x, x))(1)` is `LAMBDA(x, x)(1)`. */
