@@ -10,6 +10,7 @@
 import { accruedInterest } from "../accruedInterest";
 import { couponDaysAnswer, couponPeriod, daysBeforeSettlement, daysToNextCoupon, yearAfter } from "../bondDayCount";
 import { isBeforeCalendar, reportedCouponDate } from "../couponCalendar";
+import { maturityDatesHold } from "../maturityTerms";
 import {
   bondDuration,
   bondPrice,
@@ -81,14 +82,14 @@ const durationHandler = (modified: boolean): FunctionHandler =>
     return checked(bond, coupon >= 0 && yld >= 0, () => scheduled(bond, () => bondDuration(bond, coupon, yld, modified)));
   });
 
-/** PRICEMAT and YIELDMAT: settlement, maturity, issue, rate, yld or pr, [basis]. */
+/** PRICEMAT and YIELDMAT: settlement, maturity, issue, rate, yld or pr, [basis]; issue before settlement. */
 const maturityHandler = (
   accepts: (rate: number, value: number) => boolean,
   rule: (bond: Bond, issue: number, rate: number, value: number) => number,
 ): FunctionHandler =>
   valuesHandler(["date", "date", "date", "number", "number", "basis"], ([settlement = 0, maturity = 0, issue = 0, rate = 0, value = 0, basis = 0]) => {
     const bond = { settlement, maturity, frequency: 1, basis };
-    return checked(bond, accepts(rate, value), () => rule(bond, issue, rate, value));
+    return maturityDatesHold({ issue, settlement, maturity }) && accepts(rate, value) ? rule(bond, issue, rate, value) : NUM_ERROR;
   });
 
 /** The Treasury bill functions: settlement before maturity, at most a year on, and a value above 0. */
