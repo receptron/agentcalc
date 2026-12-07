@@ -1,6 +1,6 @@
 // PRICEMAT and YIELDMAT answer only when issue < settlement < maturity (#986): Excel records issue after and on
 // settlement as #NUM!, and a blank settlement (0) is before any issue. The generated check: over dates in any
-// order, the answer is #NUM! exactly when that order fails, else the maturity formula's. Rerun with
+// order, the answer is #NUM! exactly when that order fails, else the maturity formula's (#NUM! where it has no value). Rerun with
 // MATURITY_DATES_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -49,6 +49,10 @@ describe("maturityDatesHold", () => {
   });
 });
 
+/** The maturity formula's value, or #NUM! where it has none (a 30/360 count of no days between settlement and maturity). */
+const expectAnswer = (actual: unknown, formula: number, label: string): void =>
+  Number.isFinite(formula) ? near(actual, formula, MATCHING_DIGITS, label) : assert.equal(actual, "#NUM!", label);
+
 const someDay = (random: Random): number => FIRST_DAY + Math.floor(random() * DAY_SPAN);
 
 describe("generated dates in any order", () => {
@@ -66,8 +70,8 @@ describe("generated dates in any order", () => {
           assert.equal(yld, "#NUM!", label);
           return;
         }
-        near(price, maturityPrice(bond, issue, RATE, YIELD), MATCHING_DIGITS, label);
-        near(yld, maturityYield(bond, issue, RATE, PRICE), MATCHING_DIGITS, label);
+        expectAnswer(price, maturityPrice(bond, issue, RATE, YIELD), label);
+        expectAnswer(yld, maturityYield(bond, issue, RATE, PRICE), label);
       },
     );
   });
