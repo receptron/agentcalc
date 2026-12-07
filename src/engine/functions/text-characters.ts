@@ -30,7 +30,8 @@ import {
   repeated,
   withoutControlCharacters,
 } from "./text-characters-math";
-import { joinedText, textBeside, type DelimiterSearch } from "./text-delimiters-math";
+import { textBeside, type DelimiterSearch } from "./text-delimiters-math";
+import { firstRunError, joinedRuns, sparseTextRuns, type TextRun } from "./textRuns";
 import { splitText } from "./text-split-math";
 
 const CATEGORY = "Text";
@@ -49,12 +50,20 @@ const tableTexts = (text: string, evaluate: (formula: string) => FormulaValue): 
 
 /** Every cell an argument stands for, as text: a range's (a blank one ""), a table's (a blank element ""),
  *  or its one value. */
-export function textsOf(arg: string, context: FunctionContext): Read<string>[] {
+function textsOf(arg: string, context: FunctionContext): Read<string>[] {
   const text = arg.trim();
   if (isSoleRangeReference(text)) return blankAwareRangeReader(context)(text).map(asText);
   const evaluateTable = context.evaluateKeepingBlanks ?? context.evaluateValue;
   if (answersTable(text) && evaluateTable) return tableTexts(text, evaluateTable);
   return [asText(valueReadAsText(text, context))];
+}
+
+/** The texts an argument stands for as runs: a range reaching past the sheet as its cells inside the
+ *  sheet and counts of blank cells (textRuns.ts), anything else as `textsOf` reads it. */
+export function textRunsOf(arg: string, context: FunctionContext): TextRun[] {
+  const text = arg.trim();
+  const sparse = isSoleRangeReference(text) ? context.getSparseRangeValues?.(text) : null;
+  return sparse ? sparseTextRuns(sparse, asText) : [{ texts: textsOf(text, context) }];
 }
 
 const ofText =
@@ -84,8 +93,8 @@ const textJoinHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(ignoreEmpty)) return ignoreEmpty;
   const delimiters = allRead(textsOf(requiredArg(context, args, 0), context));
   if (isSpreadsheetErrorValue(delimiters)) return delimiters;
-  const pieces = allRead(args.slice(2).flatMap((arg) => textsOf(arg, context)));
-  return isSpreadsheetErrorValue(pieces) ? pieces : joinedText(delimiters, ignoreEmpty, pieces);
+  const runs = args.slice(2).flatMap((arg) => textRunsOf(arg, context));
+  return firstRunError(runs) ?? joinedRuns(delimiters, ignoreEmpty, runs);
 };
 
 /** match_mode and match_end take 0 or 1 only; anything else is #VALUE!. */

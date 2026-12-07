@@ -6,6 +6,7 @@
 import { expandRangeOrCell, rangeOrCellArea } from "./formulaRefs";
 import { areaCells, areaCellsInGrid, areaSize, isAreaInGrid, reachOf, unitedReach, type CellArea, type CellPlace, type GridReach } from "./cellArea";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
+import { areaRuns, isInsideRun, type InsideRun } from "./areaRuns";
 import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
 import { cellsOf, isCellArray } from "./cellArray";
 import { isSoleReference } from "./spillCandidate";
@@ -37,16 +38,9 @@ function ensureSpillsCovering(sheet: OpenSheet, { firstRow, lastRow, firstCol, l
   if (lastRow >= 0) sheet.ensureSpillsReaching(lastRow, lastCol, { row: firstRow, col: firstCol });
 }
 
-/** Cells read in reading order, put back into the rows they came from. */
-function rowsOfCells(coords: readonly CellCoordinates[], values: readonly CellValue[]): CellValue[][] {
-  const rows = new Map<number, CellValue[]>();
-  coords.forEach(({ row }, index) => {
-    const cells = rows.get(row) ?? [];
-    cells.push(values[index] ?? "");
-    rows.set(row, cells);
-  });
-  return Array.from(rows.values());
-}
+/** Cells read in reading order, put back into rows of `width` cells. */
+const rowsOfWidth = (values: readonly CellValue[], width: number): CellValue[][] =>
+  Array.from({ length: Math.ceil(values.length / width) }, (_, row) => values.slice(row * width, (row + 1) * width));
 
 export const isFormulaSource = (cell: unknown): boolean => isRecord(cell) && typeof cell["v"] === "string" && cell["v"].startsWith("=");
 
@@ -62,11 +56,17 @@ interface AreaSource {
   sourceRows: SpreadsheetCell[][] | undefined;
 }
 
+interface CellReading {
+  cell: unknown;
+  rawValue: CellValue;
+  isBlank: boolean;
+}
+
 /** One cell of a range: what it holds in the calculated grid, its value as `=A1` reads it, and
  *  whether it is blank. A position past the end of a short row, or below the last row, is a blank
  *  cell. Blankness is told by the sheet as written, as isCellEmpty tells it: a formula cell is never
  *  blank (its `=" "` included), and a calculated error, which has no `v`, is a value. */
-function cellReading({ sheetData, read, sourceRows }: AreaSource, { row, col }: CellPlace): { cell: unknown; rawValue: CellValue; isBlank: boolean } {
+function cellReading({ sheetData, read, sourceRows }: AreaSource, { row, col }: CellPlace): CellReading {
   const gridRow = row >= 0 ? sheetData[row] : undefined;
   const cell = gridRow && col >= 0 ? gridRow[col] : undefined;
   const rawValue = read(cell, gridRow ? { cells: gridRow, row, col } : undefined);
@@ -92,6 +92,34 @@ function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): Sp
     values: readings.map(({ rawValue, isBlank }) => (isBlank ? "" : rawValue)),
     emptyText: new Set(places.filter((_place, index) => holdsEmptyText(readings[index]))),
   };
+}
+
+/** The places of an inside run, left to right. */
+const runPlaces = ({ row, firstCol, lastCol }: InsideRun): CellPlace[] =>
+  Array.from({ length: lastCol - firstCol + 1 }, (_, offset) => ({ row, col: firstCol + offset }));
+
+/** One cell read, added to `values` as `options` keep it. The numeric read keeps a number only: a blank
+ *  cell dropped keeps SUM unchanged while AVERAGE's denominator and COUNT's tally leave it out.
+ *  Every other read keeps each cell in place, so SUMIF's criteria and value ranges stay row-aligned. */
+function pushCellRead(values: CellValue[], { cell, rawValue, isBlank }: CellReading, options: RangeReadOptions): void {
+  if (options.numericOnly) {
+    if (!isEmptyCell(cell) && isRangeNumber(rawValue)) values.push(rawValue);
+    return;
+  }
+  if (options.skipBlanks === true && isBlank) return;
+  if (holdsEmptyText({ rawValue, isBlank })) options.emptyText?.push(values.length);
+  values.push(options.keepBlanks === true && isBlank ? "" : rawValue);
+}
+
+/** `count` places past the grid, added to `values` as one of them reads: every such place is a blank
+ *  cell no read can calculate, so one is read for all. A read that leaves blanks out adds none. */
+function pushPlacesPastGrid(values: CellValue[], count: number, source: AreaSource, options: RangeReadOptions): void {
+  if (options.numericOnly || options.skipBlanks === true) return;
+  const pastGrid = Math.max(source.sheetData.length, source.sourceRows?.length ?? 0);
+  const { rawValue } = cellReading(source, { row: pastGrid, col: 0 });
+  const start = values.length;
+  values.length = start + count;
+  values.fill(options.keepBlanks === true ? "" : rawValue, start);
 }
 
 /** One read of a range's cells (null when they are not all texts and numbers), the count of undone
@@ -154,28 +182,12 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     ensureSpillsCovering(owner, area);
 
     const sourceRows = sourceSheetOf(range);
-    // A read that skips blank cells visits only the part of a huge range inside the sheet.
-    const skipsBlanks = rangeOptions.numericOnly || rangeOptions.skipBlanks === true;
-    const coords = skipsBlanks ? areaCellsInGrid(area, unitedReach(sheetData, sourceRows ?? [])) : areaCells(area);
     const source = { sheetData, read, sourceRows };
     const values: CellValue[] = [];
-    for (const place of coords) {
-      const { cell, rawValue, isBlank } = cellReading(source, place);
-      if (rangeOptions.numericOnly) {
-        // A blank cell is not a value. Dropping it from the NUMERIC list keeps
-        // SUM unchanged (a blank read as 0) while stopping it from inflating
-        // AVERAGE's denominator and COUNT's tally (#2358). The raw list keeps
-        // every cell so SUMIF/AVERAGEIF's criteria and value ranges stay
-        // row-aligned; dropping there would shift indexes and aggregate the
-        // wrong rows (Codex review).
-        if (!isEmptyCell(cell) && isRangeNumber(rawValue)) {
-          values.push(rawValue);
-        }
-      } else if (!(rangeOptions.skipBlanks && isBlank)) {
-        if (holdsEmptyText({ rawValue, isBlank })) rangeOptions.emptyText?.push(values.length);
-        values.push(rangeOptions.keepBlanks && isBlank ? "" : rawValue);
-      }
-    }
+    areaRuns(area, unitedReach(sheetData, sourceRows ?? [])).forEach((run) => {
+      if (isInsideRun(run)) runPlaces(run).forEach((place) => pushCellRead(values, cellReading(source, place), rangeOptions));
+      else pushPlacesPastGrid(values, run.blanks, source, rangeOptions);
+    });
     return values;
   };
 
@@ -268,9 +280,9 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
       return isCellArray(value) ? value : [[value]];
     }
     const resolved = resolveSheetData(range);
-    const coords = resolved ? expandRangeOrCell(resolved.ref) : null;
-    if (!coords) throw invalidRefError(range);
-    return rowsOfCells(coords, collectRangeValues(range, { numericOnly: false, keepBlanks: true }));
+    const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+    if (!area) throw invalidRefError(range);
+    return rowsOfWidth(collectRangeValues(range, { numericOnly: false, keepBlanks: true }), area.lastCol - area.firstCol + 1);
   };
 
   // A range's cells as written are fixed for the calculation, so whether they are all stored values
