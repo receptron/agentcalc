@@ -37,7 +37,8 @@ describe("reading field_relationship", () => {
   it("refuses subtotals of a flat table, but not of a hierarchy, nor a grand total", () => {
     ["2", "-2", "3"].forEach((depth) => assert.equal(firstCell(`0,${depth},,,1`), "#VALUE!", depth));
     ["2", "-2"].forEach((depth) => assert.notEqual(firstCell(`0,${depth},,,0`), "#VALUE!", depth));
-    ["0", "1", "-1", "1.9"].forEach((depth) => assert.notEqual(firstCell(`0,${depth},,,1`), "#VALUE!", depth));
+    ["0", "1", "-1"].forEach((depth) => assert.notEqual(firstCell(`0,${depth},,,1`), "#VALUE!", depth));
+    assert.equal(firstCell("0,1.9,,,1"), "#VALUE!", "a depth that is not whole");
   });
 });
 
