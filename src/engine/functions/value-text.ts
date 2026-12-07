@@ -10,6 +10,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../
 import type { CellArray, CellValue } from "../types";
 import { caughtValue } from "./information";
 import { namesOneBlankCell } from "../blankReferenceArgument";
+import { soleErrorOf } from "./soleError";
 import { arrayText, encodedUrl, valueText, valueTextFormat, type BlankPlaces, type ValueTextFormat } from "./value-text-math";
 
 const CATEGORY = "Text";
@@ -50,12 +51,14 @@ const valueToTextHandler: FunctionHandler = (args, context) => {
 };
 
 // Excel answers #VALUE! for one blank cell, though `ARRAYTOTEXT("")` is "".
+// An array that is one error value is that error, ahead of the format's failure.
 const arrayToTextHandler: FunctionHandler = (args, context) => {
-  const format = formatOf(args[1], context);
-  if (isSpreadsheetErrorValue(format)) return format;
   const arg = requiredArg(context, args, 0);
+  const table = tableOf(arg, context);
+  const format = soleErrorOf(table) ?? formatOf(args[1], context);
+  if (isSpreadsheetErrorValue(format)) return format;
   if (namesOneBlankCell(arg, context.isBlankReference)) return VALUE_ERROR;
-  return arrayText(tableOf(arg, context), format, format === "strict" ? blankPlacesOf(arg, context) : undefined);
+  return arrayText(table, format, format === "strict" ? blankPlacesOf(arg, context) : undefined);
 };
 
 const encodeUrlHandler: FunctionHandler = (args, context) => {

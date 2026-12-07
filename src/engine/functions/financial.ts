@@ -7,6 +7,7 @@ import {
   functionRegistry,
   answersTable,
   blankAwareRangeReader,
+  rawRangeReader,
   requiredArg,
   toNumber,
   type FunctionContext,
@@ -17,7 +18,8 @@ import { referencedCashFlows } from "../cashFlowCells";
 import { annuityAnswer, discountVanishes, paymentRefused, paymentTiming, periodInRange } from "../annuityChecks";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isFormulaError } from "../formulaError";
-import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { soleErrorOfCells } from "./soleError";
 import { computeFv, computePmt, computeIpmt, computePpmt, computePv, computeNper, computeRate, computeNpv, computeIrr } from "../financial-math";
 
 // The annuity functions all read some mandatory numeric operands followed by
@@ -195,11 +197,13 @@ const npvHandler: FunctionHandler = (args, context) => {
  * Calculates the internal rate of return for a series of cash flows.
  * IRR(values, [guess])
  */
+/** IRR reads its guess before its values, as Excel records; values that are one error value are #VALUE!. */
 const irrHandler: FunctionHandler = (args, context) => {
-  const values = context.getRangeValues(requiredArg(context, args, 0)).map(toNumber);
   const guessGiven = args.length === 2;
   const guess = guessGiven ? numberArgument(requiredArg(context, args, 1), context) : 0.1;
-
+  const valuesArg = requiredArg(context, args, 0);
+  if (soleErrorOfCells(rawRangeReader(context)(valuesArg))) return VALUE_ERROR;
+  const values = context.getRangeValues(valuesArg).map(toNumber);
   // No number to work on, as when every value is text, is Excel's #NUM!.
   return values.length === 0 ? NUM_ERROR : computeIrr(values, guess, guessGiven);
 };

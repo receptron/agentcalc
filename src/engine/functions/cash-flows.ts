@@ -8,7 +8,8 @@
 import { cellsOf } from "../cellArray";
 import { datedCashFlows } from "../cashFlowCells";
 import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr, xnpvRateRefused } from "../cashFlowMath";
-import { blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, functionRegistry, rawRangeReader, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { soleErrorOfCells } from "./soleError";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -32,12 +33,15 @@ const cumulativeHandler =
     return rule({ rate, nper, pv, startPeriod, endPeriod, type });
   };
 
+/** MIRR reads its two rates before its values, as Excel records; values that are one error value are that error. */
 const mirrHandler: FunctionHandler = (args, context) => {
-  const values = context.getRangeValues(requiredArg(context, args, 0)).map(toNumber);
   const rates = numberArgs(args.slice(1), context, 2);
   if (isSpreadsheetErrorValue(rates)) return rates;
+  const valuesArg = requiredArg(context, args, 0);
+  const valuesError = soleErrorOfCells(rawRangeReader(context)(valuesArg));
+  if (valuesError) return valuesError;
   const [financeRate = 0, reinvestRate = 0] = rates;
-  return modifiedIrr(values, financeRate, reinvestRate);
+  return modifiedIrr(context.getRangeValues(valuesArg).map(toNumber), financeRate, reinvestRate);
 };
 
 interface DatedFlows {

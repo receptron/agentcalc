@@ -72,12 +72,12 @@ const reptHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(times) ? times : repeated(text, times);
 };
 
-/** TEXTJOIN(delimiter, ignore_empty, text1, …). */
+/** TEXTJOIN(delimiter, ignore_empty, text1, …): ignore_empty's failure first, then the delimiter's, as Excel records. */
 const textJoinHandler: FunctionHandler = (args, context) => {
-  const delimiters = allRead(textsOf(requiredArg(context, args, 0), context));
-  if (isSpreadsheetErrorValue(delimiters)) return delimiters;
   const ignoreEmpty = booleanArg(args, context, 1);
   if (isSpreadsheetErrorValue(ignoreEmpty)) return ignoreEmpty;
+  const delimiters = allRead(textsOf(requiredArg(context, args, 0), context));
+  if (isSpreadsheetErrorValue(delimiters)) return delimiters;
   const pieces = allRead(args.slice(2).flatMap((arg) => textsOf(arg, context)));
   return isSpreadsheetErrorValue(pieces) ? pieces : joinedText(delimiters, ignoreEmpty, pieces);
 };
