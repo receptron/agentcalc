@@ -34,7 +34,7 @@ const matchAt = (pattern: RegExp, text: string, at: number): string | null => {
   return pattern.exec(text)?.[0] ?? null;
 };
 
-const nextNonSpace = (text: string, from: number): number => {
+export const nextNonSpace = (text: string, from: number): number => {
   const offset = text.slice(from).search(/\S/);
   return offset === -1 ? text.length : from + offset;
 };

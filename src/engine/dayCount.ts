@@ -70,7 +70,7 @@ function usThirty360(from: Day, to: Day): number {
 }
 
 /** Whether `to` is no more than a year after `from`. */
-const withinAYear = (from: Day, to: Day): boolean =>
+export const withinAYear = (from: Day, to: Day): boolean =>
   from.year === to.year || (to.year === from.year + 1 && (from.month > to.month || (from.month === to.month && from.day >= to.day)));
 
 const daysInYear = (year: number): number => (isLeapYear(year) ? DAYS_PER_LEAP_YEAR : DAYS_PER_YEAR_365);
