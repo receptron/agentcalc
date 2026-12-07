@@ -31,6 +31,7 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 import { reachesPastGrid } from "./offGridReferences";
+import { matchesStartingNames } from "./nameCharacters";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -76,7 +77,7 @@ const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
  *  read ahead of its evaluation, such a call names no reference (#VALUE!), though evaluated it does. */
 export function holdsOffsetOfCalculation(text: string): boolean {
   const blanked = blankedLiterals(text);
-  return [...blanked.matchAll(OFFSET_CALL)].some((match) => {
+  return matchesStartingNames(blanked, OFFSET_CALL).some((match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     const close = closingBracket(blanked, open);
     const base = (parseFunctionArgs(text.slice(open + 1, close === -1 ? text.length : close))[0] ?? "").trim();
@@ -316,7 +317,7 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
  *  by the cell it picks: there INDEX answers a reference, as in Excel, not that cell's value. An INDEX
  *  that picks a whole row or column, or reads an array, is left as written. */
 function resolveIndexRanges(formula: string, context: EvaluatorContext): string {
-  const starts = [...blankedLiterals(formula).matchAll(INDEX_CALL)];
+  const starts = matchesStartingNames(blankedLiterals(formula), INDEX_CALL);
   const resolved = starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     const close = closingBracket(blankedLiterals(text), open);
@@ -342,7 +343,7 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
-  const starts = [...blankedLiterals(formula).matchAll(REFERENCE_CALL)];
+  const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
   return starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     const close = closingBracket(blankedLiterals(text), open);

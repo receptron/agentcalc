@@ -1,8 +1,8 @@
 /** Which names a LET or a LAMBDA's parameters may bind. */
 
 import { isOnExcelGrid } from "./excelGrid";
+import { isNameSpelling } from "./nameCharacters";
 
-const NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 const CELL_LIKE = /^[A-Za-z]{1,3}\d+$/;
 // R1C1 notation with a row or column number, or both letters: RC, R1, C1, R1C, RC1, R1C1. A lone R or C is
 // no reference in A1 notation, and Excel binds it (`LAMBDA(r, c, r*c)`).
@@ -25,4 +25,4 @@ export const isLogicalName = (name: string): boolean => LOGICAL.test(name);
 /** Whether `name` may be bound: letters, digits, `_` and `.`, starting with a letter or `_`, and not a cell
  *  reference, a logical value, or a call the engine writes. */
 export const isValidName = (name: string): boolean =>
-  NAME.test(name) && !isCellReferenceName(name) && !isLogicalName(name) && !ENGINE_NAMES.has(name.toUpperCase());
+  isNameSpelling(name) && !isCellReferenceName(name) && !isLogicalName(name) && !ENGINE_NAMES.has(name.toUpperCase());

@@ -4,10 +4,12 @@
  * with its references upper-cased, once, before anything else sees it.
  */
 
+import { NAME_CHARACTERS } from "./nameCharacters";
+
 // A string literal or quoted sheet name (a doubled quote stays inside it), a word (`.` and `$` belong to it:
 // `T.DIST.2T`, `$A$1`), or a run of anything else.
-const TOKEN = /"(?:[^"]|"")*"?|'(?:[^']|'')*'?|[A-Za-z0-9_.$]+|[^"'A-Za-z0-9_.$]+/g;
-const WORD = /^[A-Za-z0-9_.$]+$/;
+const TOKEN = new RegExp(String.raw`"(?:[^"]|"")*"?|'(?:[^']|'')*'?|[${NAME_CHARACTERS}$]+|[^"'${NAME_CHARACTERS}$]+`, "gu");
+const WORD = new RegExp(String.raw`^[${NAME_CHARACTERS}$]+$`, "u");
 const CELL = /^\$?[A-Za-z]{1,3}\$?\d+$/;
 const COLUMN = /^\$?[A-Za-z]{1,3}$/;
 

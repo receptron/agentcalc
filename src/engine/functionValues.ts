@@ -12,6 +12,7 @@ import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
 import { CALLED_VALUE } from "./boundNames";
+import { isNameSpelling } from "./nameCharacters";
 
 /** Whether a name is a function's, as the registry knows it. */
 export type IsFunctionName = (name: string) => boolean;
@@ -39,7 +40,6 @@ interface Scanned {
 const VALUE_ERROR_TEXT = "#VALUE!";
 const REF_ERROR_TEXT = "#REF!";
 const OPERATOR = /[-+*/^&=<>%]/;
-const NAME_ONLY = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 const CELL_ONLY = /^\$?[A-Za-z]{1,3}\$?\d+$/;
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 const FUTURE_PREFIX = /^_XL(?:FN|WS)\./;
@@ -218,7 +218,7 @@ export function functionValueUsesWritten(text: string, isFunctionName: IsFunctio
 /** Whether `text` is nothing but a function's name, bracketed or not (`SUM`, `(sum)`). */
 export function isBareFunctionName(text: string, isFunctionName: IsFunctionName): boolean {
   const name = stripOuterParens(text);
-  return NAME_ONLY.test(name) && !CELL_ONLY.test(name) && !LOGICAL.test(name) && isFunctionName(name);
+  return isNameSpelling(name) && !CELL_ONLY.test(name) && !LOGICAL.test(name) && isFunctionName(name);
 }
 
 /** Whether `text` is a function value: a function's name or a valid LAMBDA, not called. */
@@ -229,7 +229,7 @@ export const isFunctionValueText = (text: string, isFunctionName: IsFunctionName
 const isGridCell = (text: string): boolean => CELL_ONLY.test(text) && isOnExcelGrid(text);
 
 /** Whether `text` is a name that is not a reference or a logical (`SUM`, `f`, `XYZ1`). */
-const isPlainName = (text: string): boolean => NAME_ONLY.test(text) && !LOGICAL.test(text) && !isGridCell(text);
+const isPlainName = (text: string): boolean => isNameSpelling(text) && !LOGICAL.test(text) && !isGridCell(text);
 
 /** Whether a choice of IF or CHOOSE can be called by writing the call after it: a name or a LAMBDA. */
 function isCallableChoice(choice: string): boolean {

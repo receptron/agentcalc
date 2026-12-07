@@ -3,9 +3,11 @@
  * record and calculates it again for each record, its relative row references moved down.
  */
 
+import { NAME_CHARACTERS, WORD_CHARACTERS } from "../nameCharacters";
+
 // A cell reference outside a string: not part of a longer name (`LOG10(`), a number (`1E5`) or a
 // `$`-anchored token, and not a function call.
-const CELL_REFERENCE = /(?<![\w.$])(\$?[A-Za-z]{1,3})(\$?)(\d+)(?![\w(])/g;
+const CELL_REFERENCE = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$])(\$?[A-Za-z]{1,3})(\$?)(\d+)(?![${WORD_CHARACTERS}(])`, "gu");
 
 /** Whether the reference at `offset` already names its sheet, or ends a range (`A1:B2`), whose sheet
  *  is the first end's. */

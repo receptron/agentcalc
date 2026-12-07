@@ -7,6 +7,7 @@
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isUnion, unionPieces } from "./referenceAreas";
+import { NAME_CHARACTERS } from "./nameCharacters";
 
 // Functions whose every argument is a list of values, so a union's areas read as separate arguments.
 const UNION_READERS = new Set([
@@ -68,8 +69,9 @@ const EVALUATES_ITS_PIECES = /^(?:LET|LAMBDA|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)$
 
 // A union is written as a bracket opening an argument: right after a call's bracket or a comma.
 const MAY_HOLD_UNION = /[(,]\s*\(/;
-const NAME_BEFORE = /(?<![\w.$])([A-Za-z][A-Za-z0-9.]*)\s*$/;
+const NAME_BEFORE = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$])([A-Za-z][A-Za-z0-9.]*)\s*$`, "u");
 const ARGUMENT_START = /[(,]\s*$/;
+const UNION_OPEN = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$]\s*)\(`, "gu");
 const ARGUMENT_END = /\s*[,)]/y;
 
 /** Whether an argument ends at `from`: only spaces before the next `,` or `)`. */
@@ -109,7 +111,7 @@ function argumentClose(blanked: string, index: number): number {
 /** Whether a union is written somewhere between `from` and `to`: a bracket, not a call's, holding one. */
 function holdsUnion(formula: string, blanked: string, from: number, to: number): boolean {
   // A call's own bracket (`CHOOSE(A2,A1:A3,B1)`) holds its arguments, not a union.
-  const opens = Array.from(blanked.slice(from, to).matchAll(/(?<![\w.$]\s*)\(/g), (match) => from + match.index);
+  const opens = Array.from(blanked.slice(from, to).matchAll(UNION_OPEN), (match) => from + match.index);
   return opens.some((open) => {
     const close = closingBracket(blanked, open);
     return close !== -1 && isUnion(formula.slice(open, close + 1));

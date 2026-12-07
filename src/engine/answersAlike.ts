@@ -4,11 +4,12 @@
  */
 
 import { blankedLiterals } from "./percentOperator";
+import { NAME_SOURCE } from "./nameCharacters";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
 const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY"]);
-const CALL_NAME = /([A-Za-z_][\w.]*)\s*\(/g;
+const CALL_NAME = new RegExp(String.raw`(${NAME_SOURCE})\s*\(`, "gu");
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
  *  not answer anew. */

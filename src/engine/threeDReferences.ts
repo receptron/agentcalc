@@ -6,6 +6,7 @@
 
 import { sheetIndexMatching } from "./sheetNames";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
+import { NAME_CHARACTERS } from "./nameCharacters";
 
 // Microsoft's "Create a reference to the same cell range on multiple worksheets", with the older names of the
 // listed STDEV.S, STDEV.P, VAR.S and VAR.P.
@@ -58,7 +59,7 @@ const NAME = String.raw`${QUOTED}|${UNQUOTED_SHEET_NAME}`;
 const QUOTED_SPAN = String.raw`'((?:[^':\n]|'')+):((?:[^':\n]|'')+)'`;
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
 const AREA = String.raw`${CELL}(?::${CELL})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+`;
-const SPAN = new RegExp(String.raw`(?<![\p{L}\p{N}_.$'!:])(?:${QUOTED_SPAN}|(${NAME}):(${NAME}))!(${AREA})(?![\p{L}\p{N}_.$(!:])`, "gu");
+const SPAN = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$'!:])(?:${QUOTED_SPAN}|(${NAME}):(${NAME}))!(${AREA})(?![${NAME_CHARACTERS}$(!:])`, "gu");
 // A quoted sheet name is kept, so a `"` inside it is not read as a string literal; a string literal is blanked.
 const QUOTED_NAME_OR_LITERAL = /'(?:[^']|'')*'|"(?:[^"]|"")*"?/g;
 // An unquoted name that is a cell reference is one: Excel writes such a sheet name in quotes.

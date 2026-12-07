@@ -10,6 +10,7 @@
 import { errorLengthAt } from "./errorLiterals";
 import { endOfStringLiteral } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
+import { NAME_CHARACTERS } from "./nameCharacters";
 
 export interface Span {
   start: number;
@@ -27,7 +28,7 @@ interface Stacks {
 const UNARY_PRECEDENCE = 6;
 const BINARY_PRECEDENCE: Record<string, number> = { "^": 5, "*": 4, "/": 4, "+": 3, "-": 3, "&": 2, "=": 1, "<>": 1, "<": 1, ">": 1, "<=": 1, ">=": 1 };
 const OPERATOR_AT = /<>|<=|>=|[\^*/+\-&=<>]/y;
-const NAME_CHAR = /[\w.$!:]/;
+const NAME_CHAR = new RegExp(String.raw`[${NAME_CHARACTERS}$!:]`, "u");
 const BARE_EXPONENT = /^(?:\d+\.?\d*|\.\d+)[eE]$/;
 const CLOSING: Record<string, string> = { "(": ")", "{": "}" };
 

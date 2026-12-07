@@ -7,7 +7,8 @@ import { stripOuterParens } from "./condition";
 import { endOfStringLiteral } from "./expressionText";
 import { isOnExcelGrid } from "./excelGrid";
 import { ENGINE_NAMES } from "./boundNames";
-import { bareSheetNameAt } from "./sheetReference";
+import { bareSheetNameAt, UNQUOTED_SHEET_NAME } from "./sheetReference";
+import { characterBefore, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 
 /** A name written in a formula: a function's or a bound name, or a cell reference (`A1`, `$B$2`). */
 export interface WrittenName {
@@ -21,11 +22,11 @@ export interface WrittenName {
   followedBy: string;
 }
 
-const NAME_AT = /[A-Za-z_][A-Za-z0-9_.]*/y;
-const CELL_AT = /\$?[A-Za-z]{1,3}\$?\d+(?![A-Za-z0-9_.])/y;
+const NAME_AT = new RegExp(NAME_SOURCE, "uy");
+const CELL_AT = new RegExp(String.raw`\$?[A-Za-z]{1,3}\$?\d+(?![${NAME_CHARACTERS}])`, "uy");
 const ERROR_AT = /#[A-Za-z0-9_/!?]*/y;
 // A character before a name that makes it part of something longer: a number's exponent, a sheet's cell, a range's end.
-const PART_OF_LONGER = /[A-Za-z0-9_.$!:#'"[\]]/;
+const PART_OF_LONGER = new RegExp(String.raw`[${NAME_CHARACTERS}$!:#'"[\]]`, "u");
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 
 const matchAt = (pattern: RegExp, text: string, at: number): string | null => {
@@ -51,7 +52,7 @@ function wordAt(text: string, start: number): { word: string; isReference: boole
 
 /** The name written at `start`, or null when none starts there. */
 function nameAt(text: string, start: number): WrittenName | null {
-  if (PART_OF_LONGER.test(text[start - 1] ?? "")) return null;
+  if (PART_OF_LONGER.test(characterBefore(text, start))) return null;
   const written = wordAt(text, start);
   if (written === null) return null;
   const end = start + written.word.length;
@@ -92,9 +93,9 @@ const mayAnswerFunction = (written: WrittenName, isFunctionName: (name: string) 
   return name === "LAMBDA" || !(isFunctionName(name) || ENGINE_NAMES.has(name));
 };
 
-const SHEET = "(?:[A-Za-z_][A-Za-z0-9_.]*!|'(?:[^']|'')+'!)?";
+const SHEET = String.raw`(?:${UNQUOTED_SHEET_NAME}!|'(?:[^']|'')+'!)?`;
 const CELL = "\\$?[A-Za-z]{1,3}\\$?\\d+";
-const REFERENCE_TEXT = new RegExp(`^${SHEET}(${CELL})(?::(${CELL}))?$`);
+const REFERENCE_TEXT = new RegExp(`^${SHEET}(${CELL})(?::(${CELL}))?$`, "u");
 
 /** Whether `text` is a cell or range on Excel's grid, on a sheet or not (`A1`, `Sheet1!A1:B2`); past the grid it is a name. */
 const isReferenceText = (text: string): boolean => {

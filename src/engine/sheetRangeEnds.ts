@@ -4,10 +4,12 @@
  */
 
 import { sameSheetName } from "./sheetNames";
+import { UNQUOTED_SHEET_NAME } from "./sheetReference";
+import { NAME_CHARACTERS } from "./nameCharacters";
 
-const SHEET = String.raw`'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*`;
+const SHEET = String.raw`'(?:[^']|'')+'|${UNQUOTED_SHEET_NAME}`;
 const END = String.raw`\$?[A-Za-z]{1,3}\$?\d+|\$?[A-Za-z]{1,3}|\$?\d+`;
-const SHEET_AT_BOTH_ENDS = new RegExp(String.raw`(?<![\p{L}\p{N}_.$'!])(${SHEET})!(${END}):(${SHEET})!(${END})(?![\p{L}\p{N}_.$(!:])`, "gu");
+const SHEET_AT_BOTH_ENDS = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$'!])(${SHEET})!(${END}):(${SHEET})!(${END})(?![${NAME_CHARACTERS}$(!:])`, "gu");
 // A quoted sheet name is matched first, so a `"` inside it (`'A"B'`) is not read as a string literal.
 const QUOTED_NAME_OR_LITERAL = /'(?:[^']|'')*'|"(?:[^"]|"")*"?/g;
 
