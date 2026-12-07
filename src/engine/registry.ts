@@ -813,7 +813,7 @@ const escapeRegExpChar = (char: string): string => (REGEXP_METACHARACTERS.test(c
 const CRITERIA_TOKEN = /~([\s\S])|[\s\S]/g;
 
 /** A wildcard pattern (`*`, `?`, `~` escaping the next character) as a regular expression's source. */
-export const criteriaRegexSource = (pattern: string): string =>
+const criteriaRegexSource = (pattern: string): string =>
   pattern.replace(CRITERIA_TOKEN, (token, escaped: string | undefined) => {
     if (escaped !== undefined) return escapeRegExpChar(escaped);
     if (token === "*") return ".*";
@@ -828,7 +828,7 @@ export interface PatternReading {
   foldsEveryPattern: boolean;
 }
 
-export const CRITERIA_READING: PatternReading = { fold: composedCharacterFold, foldsEveryPattern: false };
+const CRITERIA_READING: PatternReading = { fold: composedCharacterFold, foldsEveryPattern: false };
 
 /** Match text the way a criteria does: equal as compareText finds it, or, where the pattern holds a
  *  wildcard (`*` any run, `?` one character, `~` escaping the next), by the pattern once both are folded. */
@@ -974,13 +974,4 @@ export function criteriaMatchArg(context: FunctionContext, args: string[], index
   const parsed = parseCriteria(text, context.preferDDMMYYYY);
   const { blank, emptyText } = blankReadings(text, parsed(""));
   return { matches: (cell) => (cell === "" ? blank : parsed(cell)), equality: equalityCriteria(text, context.preferDDMMYYYY), matchesEmptyText: emptyText };
-}
-
-/** The matcher for the criteria argument at `index`.
- *
- *  A criteria is an expression like any other argument: `">=2"`, `C1`, `">="&C1`. Reading its
- *  source text instead matched `C1` against the letters "C1", so a criteria held in a cell or
- *  built with `&` matched nothing and the function answered a silent 0. */
-export function criteriaArg(context: FunctionContext, args: string[], index: number): (value: CellValue) => boolean {
-  return criteriaMatchArg(context, args, index).matches;
 }

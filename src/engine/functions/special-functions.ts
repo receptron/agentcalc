@@ -218,7 +218,7 @@ const ERFC_SHAPE = 0.5;
 const SCALED_ERFC_FROM = 1.5;
 
 /** e^(z²)·erfc(z) for z ≥ 0, without erfc's underflow for a large z (erfc(z) = Q(½, z²)). */
-export function scaledErfc(z: number): number {
+function scaledErfc(z: number): number {
   const square = z * z;
   if (square < SCALED_ERFC_FROM) return Math.exp(square) * regularizedGammaUpper(ERFC_SHAPE, square);
   return Math.exp(ERFC_SHAPE * Math.log(square) - logGamma(ERFC_SHAPE)) * upperGammaFractionSum(ERFC_SHAPE, square);

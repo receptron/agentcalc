@@ -40,6 +40,44 @@ describe("referenceThrough", () => {
   });
 });
 
+const CALL_NAMES = ["SUM", "if", "LET", "x.y", "_a", ""];
+const ENCLOSING_CASES = 300;
+const MAX_STEPS = 12;
+// The share of steps that open a call, and (up to the second bound) that close a bracket.
+const OPENS_BELOW = 0.4;
+const CLOSES_BELOW = 0.75;
+const enclosingSeed = Number(process.env.ENCLOSING_SEED ?? Date.now() % 1_000_000);
+
+interface BracketStep {
+  written: string;
+  /** Where the step starts, and the calls holding that position (outermost first). */
+  at: number;
+  open: string[];
+}
+
+/** Text written a step at a time: a call opened (`NAME(`), a bracket closed (more than are open, at
+ *  times), or a plain character; each step notes the calls left open before it, and an empty last
+ *  step those open at the end. Every position inside a step is held by the calls open before it:
+ *  a call's own bracket is its step's last character. */
+function generatedBrackets(random: Random): BracketStep[] {
+  const open: string[] = [];
+  const state = { at: 0 };
+  const steps = Array.from({ length: 1 + Math.floor(random() * MAX_STEPS) }, (): BracketStep => {
+    const step = { at: state.at, open: [...open] };
+    const choice = random();
+    const name = pick(random, CALL_NAMES);
+    const written = choice < OPENS_BELOW ? `${name}(` : choice < CLOSES_BELOW ? ")" : pick(random, ["1", ",", " ", "+"]);
+    if (choice < OPENS_BELOW) open.push(name.toUpperCase());
+    else if (choice < CLOSES_BELOW) open.pop();
+    state.at += written.length;
+    return { ...step, written };
+  });
+  return [...steps, { at: state.at, open, written: "" }];
+}
+
+/** Each position of `step` (its start, for the empty last step) with the calls holding it. */
+const positionsOf = (step: BracketStep): number[] => Array.from({ length: Math.max(1, step.written.length) }, (_, offset) => step.at + offset);
+
 describe("enclosingCalls", () => {
   it("names the calls holding a position, outermost first", () => {
     const text = "SUM(A1:IF(c,LET(x,1,A2:CHOOSE(x,B1)),0))";
@@ -47,6 +85,17 @@ describe("enclosingCalls", () => {
     assert.deepEqual(enclosingCalls(text, text.indexOf("IF")), ["SUM"]);
     assert.deepEqual(enclosingCalls(text, 0), []);
     assert.deepEqual(enclosingCalls("1+(2*IF(", 4), [""]);
+  });
+
+  it(`names, at every position of generated text, the calls opened and not yet closed (seed ${enclosingSeed})`, () => {
+    const random = seededRandom(enclosingSeed);
+    Array.from({ length: ENCLOSING_CASES }).forEach(() => {
+      const steps = generatedBrackets(random);
+      const text = steps.map((step) => step.written).join("");
+      steps.forEach((step) =>
+        positionsOf(step).forEach((at) => assert.deepEqual(enclosingCalls(text, at), step.open, `seed ${enclosingSeed}: ${text} at ${at}`)),
+      );
+    });
   });
 });
 

@@ -20,10 +20,10 @@ export interface Ymd {
   day: number;
 }
 
-export const floorDiv = (numerator: number, denominator: number): number => Math.floor(numerator / denominator);
+const floorDiv = (numerator: number, denominator: number): number => Math.floor(numerator / denominator);
 
 /** v truncated toward zero, or null at or past 2^53 in size. */
-export const wholeCount = (value: number): number | null => (Math.abs(value) < MAX_WHOLE_COUNT ? Math.trunc(value) : null);
+const wholeCount = (value: number): number | null => (Math.abs(value) < MAX_WHOLE_COUNT ? Math.trunc(value) : null);
 
 // Serial 0 is 1899-12-30: formulon steps ETS timelines on the real calendar, without Excel's 1900-02-29.
 const SPREADSHEET_EPOCH_DAYS = daysFromCivil(1899, 12, 30);

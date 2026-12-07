@@ -73,13 +73,14 @@ function leapDayBetween(from: Day, to: Day): boolean {
 const countsLeapYear = (from: Day, to: Day): boolean =>
   (from.year === to.year && isLeapYear(from.year)) || (to.month === FEBRUARY && to.day === LEAP_DAY) || leapDayBetween(from, to);
 
+const firstJanuary = (year: number): number => daysFromCivil(year, 1, 1);
+
 /** The year length actual/actual divides by for a span: 365 or 366 within a year, else the
  *  average length of the calendar years it touches. */
 function actualYearLength(start: number, end: number): number {
   const [from, to] = [dayOf(start), dayOf(end)];
   if (withinAYear(from, to)) return countsLeapYear(from, to) ? DAYS_PER_LEAP_YEAR : DAYS_PER_YEAR_365;
   // Gregorian year lengths: 1900 counts 365 days here though it has 366 serials.
-  const firstJanuary = (year: number): number => daysFromCivil(year, 1, 1);
   return (firstJanuary(to.year + 1) - firstJanuary(from.year)) / (to.year - from.year + 1);
 }
 

@@ -20,7 +20,7 @@ const WEEKDAY_OF_SERIAL_ZERO = 6;
 /** The year Excel's serials start in, which has a 29 February. */
 export const FIRST_YEAR = 1900;
 /** Excel's 1900-02-29. */
-export const PHANTOM_LEAP_DAY = 60;
+const PHANTOM_LEAP_DAY = 60;
 /** 1900-03-01, the first serial that counts real days only. */
 const FIRST_REAL_COUNT = 61;
 
