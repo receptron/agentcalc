@@ -20,6 +20,7 @@ import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
 import { alikeReferenceOf } from "./chosenArgument";
+import { initialReference } from "./accumulatorStart";
 import {
   CALC_ERROR,
   isSpreadsheetErrorValue,
@@ -275,9 +276,14 @@ const byLineHandler =
 interface Accumulation {
   callee: Callee;
   initial: FormulaValue;
+  startingReference: string | null;
   source: ElementSource;
   holdings: Holdings;
 }
+
+/** The accumulator as the LAMBDA is given it at `step`: a reference initial value as written on the first, else the value held. */
+const accumulatorText = ({ startingReference, holdings }: Accumulation, accumulator: FormulaValue, step: number): string =>
+  step === 0 && startingReference !== null ? startingReference : hold(accumulator, holdings);
 
 // REDUCE / SCAN([initial], array, lambda(accumulator, value)): an initial value left out is 0, as a
 // blank argument reads in arithmetic.
@@ -287,12 +293,23 @@ const accumulatingHandler =
     const callee = functionArgument(requiredArg(context, args, 2), 2, context);
     if (isSpreadsheetErrorValue(callee)) return callee;
     const initial = args[0]?.trim() ? valueOf(args[0], context) : 0;
-    return withHoldings((holdings) => accumulate({ callee, initial, holdings, source: elementSource(requiredArg(context, args, 1), context, holdings) }));
+    return withHoldings((holdings) =>
+      accumulate({
+        callee,
+        initial,
+        startingReference: initialReference(args[0]),
+        holdings,
+        source: elementSource(requiredArg(context, args, 1), context, holdings),
+      }),
+    );
   };
 
 // REDUCE: the LAMBDA over every element in reading order.
-const reduceHandler = accumulatingHandler(({ callee, initial, source, holdings }) =>
-  elementTexts(source).reduce<FormulaValue>((accumulator, text) => callee([hold(accumulator, holdings), text]), initial),
+const reduceHandler = accumulatingHandler((accumulation) =>
+  elementTexts(accumulation.source).reduce<FormulaValue>(
+    (accumulator, text, step) => accumulation.callee([accumulatorText(accumulation, accumulator, step), text]),
+    accumulation.initial,
+  ),
 );
 
 /** Every element's text in reading order. */
@@ -302,10 +319,11 @@ function elementTexts(source: ElementSource): string[] {
 
 // SCAN: REDUCE's accumulator after each element, in the array's shape. An accumulator that is a table
 // is #CALC! there, and carried on as that error.
-const scanHandler = accumulatingHandler(({ callee, initial, source, holdings }) => {
+const scanHandler = accumulatingHandler((accumulation) => {
+  const { callee, initial, source } = accumulation;
   const steps: CellValue[] = [];
-  elementTexts(source).reduce<FormulaValue>((accumulator, text) => {
-    const next = singleCell(callee([hold(accumulator, holdings), text]));
+  elementTexts(source).reduce<FormulaValue>((accumulator, text, step) => {
+    const next = singleCell(callee([accumulatorText(accumulation, accumulator, step), text]));
     steps.push(next);
     return next;
   }, initial);
