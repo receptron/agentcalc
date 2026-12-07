@@ -15,8 +15,9 @@ import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher } from "./textFold";
 import { blankReadings, CRITERIA_OPERATOR } from "./criteriaBlank";
-import type { ExactMatchIndex } from "./exactMatchIndex";
-import type { CriteriaIndex, EqualityCriteria } from "./criteriaIndex";
+import type { EqualityCriteria } from "./criteriaIndex";
+import type { CellCoordinates } from "./cellCoordinates";
+import type { ValueOnlyRange } from "./valueOnlyRange";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
 import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
@@ -31,19 +32,11 @@ import { generalNumberText } from "./generalNumberText";
 import { scalarOf } from "./cellArray";
 import { blankElementRead } from "./blankElement";
 import { switchCases } from "./functions/choose-math";
-import type { SparklineChart } from "./functions/sparkline-math";
+import type { SparklineChart } from "./functions/sparklineChart";
 export type { CellValue };
 export type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
 export type RawRangeGetter = (range: string) => CellValue[];
-
-/** A range of stored values only: its cells in reading order, their exact-match index, and their
- *  index for equality criteria. */
-export interface ValueOnlyRange {
-  values: readonly CellValue[];
-  index: () => ExactMatchIndex;
-  criteria: () => CriteriaIndex;
-}
 
 export interface FunctionContext {
   /** The registry name the formula invoked, so a handler can report a failure
@@ -116,11 +109,6 @@ export interface FunctionContext {
    *  table of this shape cannot spill from the cell, asked before building it (spillRefusal.ts). When
    *  it cannot, the cell answers #SPILL! whatever the call answers. */
   refusesTable?: ((shape: TableShape) => boolean) | undefined;
-}
-
-export interface CellCoordinates {
-  row: number;
-  col: number;
 }
 
 /** The too-few-arguments error, raised by the evaluator from the registry's

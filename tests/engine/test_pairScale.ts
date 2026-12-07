@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { pairScaled, scaleExponent, timesPowerOfTwo } from "../../src/engine/functions/pairScale.ts";
-import type { NumericPairs } from "../../src/engine/functions/analysis-math.ts";
+import type { NumericPairs } from "../../src/engine/functions/numericPairs.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import type { CellValue } from "../../src/engine/types.ts";

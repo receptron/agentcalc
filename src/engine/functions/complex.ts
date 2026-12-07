@@ -34,10 +34,10 @@ import {
   subtract,
   tan,
   writeComplex,
-  type Complex,
   type ReadComplex,
   type Suffix,
 } from "./complex-math";
+import type { Complex } from "./complexNumber";
 import { argumentValue, isLeftOut, strictNumber, type Read } from "./engineeringArguments";
 import { parseComplex, type PartReader } from "./complexText";
 import { dayFirst, numberFromText } from "../numericCoercion";

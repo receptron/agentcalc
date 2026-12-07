@@ -7,11 +7,7 @@ import { compactNumberText } from "../generalNumberText";
 import { flushedSubnormal } from "../subnormalFlush";
 import { isCircularPart, shortcutSquaredModulusOf, squaredModulusOf } from "./complexModulus";
 import { timesPowerOfTwo } from "./scaledNumber";
-
-export interface Complex {
-  readonly re: number;
-  readonly im: number;
-}
+import type { Complex } from "./complexNumber";
 
 export type Suffix = "i" | "j";
 

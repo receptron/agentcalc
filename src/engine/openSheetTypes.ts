@@ -3,7 +3,7 @@
  * for reading, and where a reference reads from.
  */
 import type { CellValue, SpreadsheetCell } from "./types";
-import type { CellCoordinates } from "./registry";
+import type { CellCoordinates } from "./cellCoordinates";
 import type { ReadArea } from "./spillProbe";
 import { type ExtentReach, type SheetExtent } from "./wholeReferences";
 
