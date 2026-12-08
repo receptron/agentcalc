@@ -1,7 +1,7 @@
 // A cell's display format with Excel's sections, colours, `_x`, `[$…]` and `;@` (#276): Excel's
 // own built-in codes showed as the code itself (`[Red]0`) or with `;@` left on a date.
-// The generated check: a plain one-section code is displayed exactly as the display's own reading
-// always did. Rerun with DISPLAYCODES_SEED=<seed>.
+// The generated checks: a colour never changes what is shown, and a number code before `;@` is shown
+// as TEXT writes it. Rerun with DISPLAYCODES_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -42,8 +42,8 @@ describe("formatNumber with Excel's codes", () => {
     assert.equal(formatNumber(43832, "0;yyyy-mm-dd"), "43832");
   });
 
-  it("keeps its own reading for a plain code, and for a code TEXT's reader declines", () => {
-    assert.equal(formatNumber(0.5, "0%"), "50.00%");
+  it("reads a plain code as TEXT does, and keeps its own reading for a bracket neither reader reads", () => {
+    assert.equal(formatNumber(0.5, "0%"), "50%");
     assert.equal(formatNumber(1234.5, "$#,##0.00"), "$1,234.50");
     assert.equal(formatNumber(1.5, "[d]h:mm"), OLD_UNREAD_BRACKET_DISPLAY);
   });
