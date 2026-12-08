@@ -1,12 +1,6 @@
 /**
- * Excel number-format patterns for the TEXT function.
- *
- * Deliberately separate from `formatter.formatNumber`, which renders CELL
- * display values: the two disagree on defaults — Excel's `TEXT(0.5,"0%")` is
- * `"50%"`, while a cell carrying the format `0%` has always displayed
- * `"50.00%"` — so sharing the whole path would move every formatted cell in
- * every stored workbook. The display reads a code through here only when it has
- * sections, colours or literal text, which its own reading never handled.
+ * Excel number-format patterns for the TEXT function, and for the cell display
+ * (`formatter.formatNumber`): Excel writes a number code the same way in both.
  */
 
 import {
