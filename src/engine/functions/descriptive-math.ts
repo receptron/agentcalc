@@ -115,9 +115,16 @@ export const spearman = ({ ys, xs }: NumericPairs): Result => correlation({ ys: 
 
 const sign = (value: number): number => Math.sign(value);
 
-/** KENDALL: Kendall's τ-b, ties in either side taken out of the denominator, as scipy's default.
- *  Fewer than two pairs, or a side that never varies: #DIV/0!. */
-export function kendall({ ys, xs }: NumericPairs): Result {
+/** Kendall's pair counts: the sum of concordances (+1 concordant, −1 discordant, 0 tied in either
+ *  side), and how many pairs differ in y and in x. */
+export interface KendallTotals {
+  concordance: number;
+  untiedY: number;
+  untiedX: number;
+}
+
+/** The pair counts of Kendall's τ over every pair of points. */
+export function kendallTotals({ ys, xs }: NumericPairs): KendallTotals {
   const totals = { concordance: 0, untiedY: 0, untiedX: 0 };
   ys.forEach((y, i) =>
     ys.slice(i + 1).forEach((laterY, offset) => {
@@ -127,6 +134,13 @@ export function kendall({ ys, xs }: NumericPairs): Result {
       totals.untiedX += dx === 0 ? 0 : 1;
     }),
   );
+  return totals;
+}
+
+/** KENDALL: Kendall's τ-b, ties in either side taken out of the denominator, as scipy's default.
+ *  Fewer than two pairs, or a side that never varies: #DIV/0!. */
+export function kendall(pairs: NumericPairs): Result {
+  const totals = kendallTotals(pairs);
   const denominator = Math.sqrt(totals.untiedY * totals.untiedX);
   return denominator === 0 ? DIV_ZERO_ERROR : totals.concordance / denominator;
 }
