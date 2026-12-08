@@ -23,11 +23,11 @@ interface Margins {
 }
 
 /** The hypergeometric law of the top-left count a, with rows n1 = a + b and n2 = c + d and first
- *  column n = a + c fixed; the mode as scipy takes it. */
+ *  column n = a + c fixed; the mode as scipy takes it, in exact integers (the product passes 2^53). */
 function marginsOf([a, b, c, d]: readonly number[]): Margins {
   const [n1, n2, n] = [a + b, c + d, a + c];
   const draws = { sampleSize: n, successes: n1, population: n1 + n2 };
-  return { draws, lowest: Math.max(0, n - n2), highest: Math.min(n, n1), mode: Math.floor(((n + 1) * (n1 + 1)) / (n1 + n2 + 2)) };
+  return { draws, lowest: Math.max(0, n - n2), highest: Math.min(n, n1), mode: Number((BigInt(n + 1) * BigInt(n1 + 1)) / BigInt(n1 + n2 + 2)) };
 }
 
 /** Σ P(X = x) from `start` outward by `step` (away from the mode), until the support ends or the terms

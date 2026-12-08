@@ -9,6 +9,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { numberArg } from "./distribution-args";
+import { HYPERGEOMETRIC_COUNT_LIMIT } from "./distribution-domains";
 import { FISHER_ALTERNATIVES, fisherExact, type FisherAlternative } from "./fisher-exact-math";
 import { bartlett, kruskalWallis, LEVENE_CENTERS, levene, oneSampleT } from "./group-tests-math";
 import { overSamples, readRanges } from "./hypothesis-tests";
@@ -57,7 +58,8 @@ const oneSampleTHandler: FunctionHandler = (args, context) => {
 };
 
 /** The four counts of a 2×2 table, row by row: another shape is #N/A, an error cell the answer, a
- *  cell that is not a number #VALUE!, and a count below 0 or not whole #NUM!. */
+ *  cell that is not a number #VALUE!, and a count below 0 or not whole, or a total HYPGEOM.DIST
+ *  refuses, #NUM!. */
 function tableCounts(args: string[], context: FunctionContext): Read<number[]> {
   const grid = cellGrid(args, context, 0);
   const cells = grid.flat();
@@ -66,7 +68,8 @@ function tableCounts(args: string[], context: FunctionContext): Read<number[]> {
   if (grid.length !== TABLE_SIDE || grid.some((row) => row.length !== TABLE_SIDE)) return NA_ERROR;
   const counts = cells.filter((cell): cell is number => typeof cell === "number");
   if (counts.length !== cells.length) return VALUE_ERROR;
-  return counts.every((count) => count >= 0 && Number.isInteger(count)) ? counts : NUM_ERROR;
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  return counts.every((count) => count >= 0 && Number.isInteger(count)) && total < HYPERGEOMETRIC_COUNT_LIMIT ? counts : NUM_ERROR;
 }
 
 const fisherHandler: FunctionHandler = (args, context) => {

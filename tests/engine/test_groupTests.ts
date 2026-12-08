@@ -265,6 +265,23 @@ describe("FISHER.TEST's table and alternative", () => {
     assert.equal(answer('=FISHER.TEST({0,4;0,6},"greater")'), 1);
     assert.equal(answer('=FISHER.TEST({0,3;0,5},"less")'), 1);
   });
+
+  // The hypergeometric mass of counts near 2^31 keeps about nine digits, HYPGEOM.DIST's as much as scipy's.
+  const LARGE_COUNT_TOLERANCE = 1e-7;
+
+  it("FISHER.TEST counts tables as large as HYPGEOM.DIST does, and refuses larger ones", () => {
+    [
+      [2147483640, 1, 1, 1],
+      [1000000000, 3, 2, 5],
+      [123456789, 7, 0, 5],
+    ].forEach((counts) => {
+      const formulas = ['"two-sided"', '"less"', '"greater"'].map((alternative) => `=FISHER.TEST({${counts.join(",").replace(/,(?=[^,]*,[^,]*$)/, ";")}},${alternative})`);
+      enumeratedFisher(counts).forEach((expected, at) => assert.ok(isClose(answer(formulas[at] ?? ""), expected, LARGE_COUNT_TOLERANCE, 1e-300), formulas[at]));
+    });
+    assert.equal(answer("=FISHER.TEST({1000000000,3;2,1000000000})"), 0);
+    assert.equal(answer("=FISHER.TEST({2147483640,5;1,1})"), "#NUM!");
+    assert.equal(answer("=FISHER.TEST({1E+100,1;1,1})"), "#NUM!");
+  });
 });
 
 describe("TTEST.1SAMP's tails", () => {
@@ -410,7 +427,8 @@ describe(`generated samples (seed ${baseSeed}; rerun with GROUP_TESTS_SEED=${bas
   });
 });
 
-const binomial = (n: number, k: number): bigint => Array.from({ length: k }, (_, i) => i).reduce((product, i) => (product * BigInt(n - i)) / BigInt(i + 1), 1n);
+const binomial = (n: number, k: number): bigint =>
+  Array.from({ length: Math.min(k, n - k) }, (_, i) => i).reduce((product, i) => (product * BigInt(n - i)) / BigInt(i + 1), 1n);
 
 // Digits kept past the leading one when a ratio of two integers is turned into a double.
 const RATIO_DIGITS = 25;
@@ -426,7 +444,8 @@ function ratio(numerator: bigint, denominator: bigint): number {
 function enumeratedFisher([a = 0, b = 0, c = 0, d = 0]: readonly number[]): number[] {
   const [n1, n2, n] = [a + b, c + d, a + c];
   if (n1 === 0 || n2 === 0 || n === 0 || b + d === 0) return [1, 1, 1];
-  const support = Array.from({ length: Math.min(n, n1) + 1 }, (_, x) => x).filter((x) => n - x >= 0 && n - x <= n2);
+  const lowest = Math.max(0, n - n2);
+  const support = Array.from({ length: Math.min(n, n1) - lowest + 1 }, (_, offset) => lowest + offset);
   const weight = (x: number): bigint => binomial(n1, x) * binomial(n2, n - x);
   const total = support.reduce((sum, x) => sum + weight(x), 0n);
   const share = (xs: number[]): number =>
