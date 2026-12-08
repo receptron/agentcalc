@@ -9,6 +9,7 @@
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
 
+import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { chainSheet, rangeChains, wholeReference, writtenDecision, type RangeChain, type RangeOperand } from "./rangeOperands";
 import { quotedSheetName } from "./sheetNameQuoting";
@@ -125,13 +126,15 @@ const chainNamesSheetAt = (tokens: readonly FormulaToken[], index: number): bool
 
 /** `before`, the reference a call answered and `after` joined, where the reference stands in a range chain naming a
  *  sheet: written bracketed on its sheet (the formula's own, `own`, when it names none) and the chain read as
- *  `withSheetedChainsWritten` reads it. Null when the chain names no sheet, `own` is unknown, or the answer is an error. */
+ *  `withSheetedChainsWritten` reads it. Null when the chain names no sheet, `own` is unknown, or the answer is an error.
+ *  `before` and `after` are in the evaluator's form (evaluatorFormTokens.ts). */
 export function joinedOnSheets(before: string, reference: string, after: string, own: string | null): string | null {
   const answer = formulaTokens(reference, SPREADSHEET_ERRORS);
   if (own === null || isSpreadsheetError(reference.trim()) || wholeReference(answer) === null) return null;
-  const tokens = formulaTokens(before + reference + after, SPREADSHEET_ERRORS);
+  const tokens = evaluatorFormTokens(before + reference + after);
   const at = tokenAt(tokens, before.length);
   if (at === -1 || !chainNamesSheetAt(tokens, at)) return null;
   const onSheet = answer.some((token) => isOther(token, SHEET_MARK)) ? reference : `${quotedSheetName(own)}${SHEET_MARK}${reference}`;
-  return withSheetedChainsWritten(`${before}(${onSheet})${after}`, own);
+  const joined = `${before}(${onSheet})${after}`;
+  return withSheetedChainsWritten(joined, own, evaluatorFormTokens(joined));
 }
