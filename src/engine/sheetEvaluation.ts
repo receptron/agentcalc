@@ -19,6 +19,7 @@ import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
 import type { SpilledCell } from "./sheetSpills";
 import type { NameScope } from "./definedNameExpansion";
+import type { PivotFound } from "./pivotLookup";
 
 /** What evaluating a formula of one opened sheet reads from it. */
 interface EvaluationSources {
@@ -44,6 +45,7 @@ interface EvaluationSources {
   spillAreaOf: (ref: string) => ReadArea | null;
   /** The defined names the sheet's formulas see; null when the workbook defines none. */
   nameScope: NameScope | null;
+  pivotTableAt: (ref: string) => PivotFound | null;
 }
 
 /** How a formula of the opened sheet `sources` describes is evaluated. */
@@ -70,6 +72,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetExtentOf,
     spillAreaOf,
     nameScope,
+    pivotTableAt,
   } = sources;
 
   const {
@@ -128,6 +131,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     sheetExtentOf,
     spillAreaOf,
+    pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     definedNames: nameScope ?? undefined,
   });

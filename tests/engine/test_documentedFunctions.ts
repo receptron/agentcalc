@@ -61,7 +61,18 @@ const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMS
   ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT`.split(/\s+/);
 
 // Significance functions an agent reaches for to say whether a finding could be chance.
-const SIGNIFICANCE_FUNCTIONS = ["CORREL.TEST", "OLS", "OLS.RESID", "VIF"];
+const SIGNIFICANCE_FUNCTIONS = [
+  "CORREL.TEST",
+  "OLS",
+  "OLS.RESID",
+  "VIF",
+  "TTEST.1SAMP",
+  "KRUSKAL.TEST",
+  "LEVENE.TEST",
+  "BARTLETT.TEST",
+  "FISHER.TEST",
+  "TUKEY.HSD",
+];
 
 // A header row over three columns of numbers, as large as the examples' ranges.
 const EXAMPLE_ROWS = 100;
@@ -176,6 +187,6 @@ describe("the fields that define a workbook's functions and names", () => {
   it("are in the tool definition, and only they were left out of the scan above", () => {
     const sheetProperties = TOOL_DEFINITION.parameters.properties.sheets.items.properties;
     DEFINING_FIELDS.forEach((field) => assert.ok(field in sheetProperties));
-    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "conditionalFormats", "functions", "names"]);
+    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "conditionalFormats", "merges", "functions", "names", "pivots"]);
   });
 });

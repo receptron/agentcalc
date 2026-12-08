@@ -1,0 +1,88 @@
+/**
+ * GETPIVOTDATA's rules once its arguments are read: which value field `data_field` names, which source
+ * rows the field/item pairs select, and when what they describe is no cell the pivot draws (#REF!, as
+ * Excel answers). Names and items compare as GROUPBY's keys do, text without case. Pure.
+ */
+
+import { isSpreadsheetErrorValue, REF_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellArray, CellValue } from "../types";
+import type { PivotFunction, PivotTable } from "../pivotTables";
+import { cellIdentity } from "./array-functions-math";
+
+/** Excel's caption for a value field's function, as in `Sum of Sales`. */
+const CAPTIONS: Readonly<Record<PivotFunction, string>> = {
+  SUM: "Sum",
+  COUNT: "Count Numbers",
+  COUNTA: "Count",
+  AVERAGE: "Average",
+  MAX: "Max",
+  MIN: "Min",
+  PRODUCT: "Product",
+  MEDIAN: "Median",
+  "STDEV.S": "StdDev",
+  "STDEV.P": "StdDevp",
+  "VAR.S": "Var",
+  "VAR.P": "Varp",
+};
+
+/** A field and the item it is held to. */
+export interface PivotPair {
+  field: CellValue;
+  item: CellValue;
+}
+
+/** The source rows a GETPIVOTDATA call aggregates, and the column of the value field. */
+export interface PivotSelection {
+  rows: number[];
+  valueColumn: number;
+}
+
+const sameText = (a: CellValue, b: string): boolean => cellIdentity(typeof a === "number" ? String(a) : a) === cellIdentity(b);
+
+/** The value field `dataField` names: its name, or `<caption> of <name>` (`Sum of Sales`, `SUM of Sales`). */
+function valueFieldNamed(pivot: PivotTable, dataField: CellValue): string | undefined {
+  const named = [CAPTIONS[pivot.aggregation], pivot.aggregation].map((caption) => (field: string) => `${caption} of ${field}`);
+  return pivot.values.find((field) => sameText(dataField, field) || named.some((caption) => sameText(dataField, caption(field))));
+}
+
+/** The header column holding `field`, the first when two do, or -1: text matched as XMATCH matches it in the pivot's formula. */
+const headerColumn = (header: readonly CellValue[], field: string): number => header.findIndex((cell) => cellIdentity(cell) === cellIdentity(field));
+
+/** Where each pair's field is among `fields`, or -1 for none. */
+const placesIn = (fields: readonly string[], pairs: readonly PivotPair[]): number[] =>
+  pairs.map((pair) => fields.findIndex((field) => sameText(pair.field, field))).filter((place) => place >= 0);
+
+/** Whether `places` are the first fields of their axis, each once: the levels the pivot draws a total for. */
+const isLeadingRun = (places: readonly number[]): boolean => places.toSorted((a, b) => a - b).every((place, index) => place === index);
+
+/** Whether the pairs describe a cell the pivot draws: each field one of its row or column fields, given
+ *  once, the row and the column fields each a leading run; with several value fields under column fields,
+ *  the column grand total is blank in PIVOTBY's layout. */
+function describesDrawnCell(pivot: PivotTable, pairs: readonly PivotPair[]): boolean {
+  const rows = placesIn(pivot.rows, pairs);
+  const columns = placesIn(pivot.columns, pairs);
+  if (rows.length + columns.length !== pairs.length || !isLeadingRun(rows) || !isLeadingRun(columns)) return false;
+  return !(columns.length === 0 && pivot.columns.length > 0 && pivot.values.length > 1);
+}
+
+/** The pivot's own name for the field a pair gives, or undefined for none of its row or column fields. */
+const pivotFieldOf = (pivot: PivotTable, pair: PivotPair): string | undefined => [...pivot.rows, ...pivot.columns].find((field) => sameText(pair.field, field));
+
+/** The rows of `body` (the source below its header) whose cells hold every pair's item; #REF! for a field the header lacks. */
+function rowsHolding(pivot: PivotTable, header: readonly CellValue[], body: CellArray, pairs: readonly PivotPair[]): number[] | SpreadsheetError {
+  const columns = pairs.map((pair) => headerColumn(header, pivotFieldOf(pivot, pair) ?? ""));
+  if (columns.some((col) => col < 0)) return REF_ERROR;
+  const holds = (row: readonly CellValue[]): boolean => pairs.every((pair, index) => cellIdentity(row[columns[index] ?? -1] ?? "") === cellIdentity(pair.item));
+  return body.flatMap((row, index) => (holds(row) ? [index] : []));
+}
+
+/** What `dataField` and `pairs` select from the pivot's source `grid` (its header row first), or #REF!. */
+export function pivotSelection(pivot: PivotTable, grid: CellArray, dataField: CellValue, pairs: readonly PivotPair[]): PivotSelection | SpreadsheetError {
+  const [header = [], ...body] = grid;
+  const valueField = valueFieldNamed(pivot, dataField);
+  const valueColumn = valueField === undefined ? -1 : headerColumn(header, valueField);
+  if (valueColumn < 0 || !describesDrawnCell(pivot, pairs)) return REF_ERROR;
+  const rows = rowsHolding(pivot, header, body, pairs);
+  if (isSpreadsheetErrorValue(rows)) return rows;
+  return rows.length === 0 ? REF_ERROR : { rows, valueColumn };
+}

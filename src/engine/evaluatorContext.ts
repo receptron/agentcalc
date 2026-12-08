@@ -7,6 +7,7 @@ import type { CellValue, FormulaValue } from "./types";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { TableShape } from "./arrayExpression";
 import type { ReadArea } from "./spillProbe";
+import type { PivotFound } from "./pivotLookup";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { SheetExtent } from "./wholeReferences";
 import type { NameScope } from "./definedNameExpansion";
@@ -70,6 +71,8 @@ export interface EvaluatorContext {
   sheetExtentOf?: ((reference: string) => SheetExtent | null) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
+  /** The pivot table holding a referenced cell; see FunctionContext. */
+  pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the
    *  whole formula, cannot spill from the cell (spillRefusal.ts). Asked before building the table,
    *  which is then not built: the formula answers #SPILL!. */
