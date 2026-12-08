@@ -56,11 +56,15 @@ function letterAt(letters: string, index: number): string {
   return listed[tail + ((index - tail) % period)] ?? "V";
 }
 
+/** The class letter of argument `index` (0-based) of the built-in `name`: `V` for one not listed. */
+export function parameterLetter(name: string, index: number): string {
+  const letters = LETTERS.get(name.toUpperCase());
+  return letters === undefined ? "V" : letterAt(letters, index);
+}
+
 /** Whether the built-in `name` keeps a reference given as its argument `index` (0-based) a reference; `oneCell`
  *  says the reference is one cell. */
 export function keepsReference(name: string, index: number, oneCell: boolean): boolean {
-  const letters = LETTERS.get(name.toUpperCase());
-  if (letters === undefined) return false;
-  const letter = letterAt(letters, index);
+  const letter = parameterLetter(name, index);
   return KEEPS_REFERENCE.has(letter) || (letter === KEEPS_ONE_CELL && oneCell);
 }
