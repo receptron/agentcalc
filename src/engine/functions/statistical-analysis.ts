@@ -4,7 +4,7 @@
  * analysis-math.ts; this file reads the ranges and registers the names.
  */
 
-import { blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { numberArgumentAt, blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { criteriaMatchArg, type CriteriaMatch } from "../criteriaMatching";
 import { candidateRows, readCriteriaCells, readCriteriaRange, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMeetingAll, type SparseCells, type SparseCondition } from "../sparseCells";
@@ -28,16 +28,16 @@ import {
 import type { NumericPairs } from "./numericPairs";
 import { computeAverage } from "./statistical-math";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
-import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
+import { isRangeNumber } from "../numericCoercion";
 import { rankOrderAscending } from "../rankOrder";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { PAIRED_PLACES } from "../requiredPlace";
 
 const MAX_AGGREGATE_ARGS = 255;
 
 /** A scalar argument as a number, or the error it evaluated to (`#VALUE!` for text). */
-export const scalarArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
-  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
+export const scalarArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError => numberArgumentAt(context, args, index);
 
 /** How one side of a pairing reads its argument: by default as a range, blank cells kept. */
 export type PairSideReader = (context: FunctionContext) => (arg: string) => CellValue[];
@@ -204,6 +204,7 @@ interface AnalysisFunction {
   maxArgs: number;
   description: string;
   examples: string[];
+  groupSize?: number;
 }
 
 const ANALYSIS_FUNCTIONS: AnalysisFunction[] = [
@@ -300,6 +301,7 @@ const ANALYSIS_FUNCTIONS: AnalysisFunction[] = [
     handler: sumifsHandler,
     minArgs: 3,
     maxArgs: MAX_AGGREGATE_ARGS,
+    groupSize: PAIRED_PLACES,
     description: "Sums the cells whose rows meet every condition",
     examples: ['SUMIFS(C2:C100, A2:A100, "East", B2:B100, ">10")'],
   },
@@ -308,6 +310,7 @@ const ANALYSIS_FUNCTIONS: AnalysisFunction[] = [
     handler: countifsHandler,
     minArgs: 2,
     maxArgs: MAX_AGGREGATE_ARGS,
+    groupSize: PAIRED_PLACES,
     description: "Counts the rows that meet every condition",
     examples: ['COUNTIFS(A2:A100, "East", B2:B100, ">10")'],
   },
@@ -316,6 +319,7 @@ const ANALYSIS_FUNCTIONS: AnalysisFunction[] = [
     handler: extremeIfsHandler(Math.max),
     minArgs: 3,
     maxArgs: MAX_AGGREGATE_ARGS,
+    groupSize: PAIRED_PLACES,
     description: "Returns the largest value whose row meets every condition (0 when none does)",
     examples: ['MAXIFS(C2:C100, A2:A100, "East")'],
   },
@@ -324,6 +328,7 @@ const ANALYSIS_FUNCTIONS: AnalysisFunction[] = [
     handler: extremeIfsHandler(Math.min),
     minArgs: 3,
     maxArgs: MAX_AGGREGATE_ARGS,
+    groupSize: PAIRED_PLACES,
     description: "Returns the smallest value whose row meets every condition (0 when none does)",
     examples: ['MINIFS(C2:C100, A2:A100, "East")'],
   },
@@ -332,6 +337,7 @@ const ANALYSIS_FUNCTIONS: AnalysisFunction[] = [
     handler: averageifsHandler,
     minArgs: 3,
     maxArgs: MAX_AGGREGATE_ARGS,
+    groupSize: PAIRED_PLACES,
     description: "Averages the cells whose rows meet every condition",
     examples: ['AVERAGEIFS(C2:C100, A2:A100, "East")'],
   },

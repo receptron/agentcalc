@@ -11,6 +11,7 @@ import type { CellArray, CellValue } from "../types";
 import { countUnique, everyColumnAscending, flattened, sortN, TIES, type SortnKey } from "./sheets-arrays-math";
 import { matchedValues } from "./statistical-analysis";
 import { allRead, booleanArg, cellGrid, numberArg, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { PAIRED_PLACES } from "../requiredPlace";
 
 const LOOKUP = "Lookup & Reference";
 const STATISTICAL = "Statistical";
@@ -117,6 +118,7 @@ const countUniqueIfsHandler: FunctionHandler = (args, context) => {
     handler: countUniqueIfsHandler,
     minArgs: 3,
     maxArgs: MAX_ARGS,
+    groupSize: PAIRED_PLACES,
     description: "How many distinct values range holds in the rows meeting every criterion, the criteria read as COUNTIFS reads them",
     examples: ['COUNTUNIQUEIFS(B2:B100, A2:A100, "East", C2:C100, ">10")'],
     category: STATISTICAL,

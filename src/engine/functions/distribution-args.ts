@@ -3,15 +3,13 @@
  * of freedom truncated as Excel truncates them.
  */
 
-import { flagArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { numberArgumentAt, flagArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { type SpreadsheetError } from "../spreadsheet-errors";
 
 type Result = number | SpreadsheetError;
 
 /** The argument at `index` as a number, or the error it evaluated to. */
-export const numberArg = (args: string[], context: FunctionContext, index: number): Result =>
-  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
+export const numberArg = (args: string[], context: FunctionContext, index: number): Result => numberArgumentAt(context, args, index);
 
 /** The argument at `index` read as Excel's truthiness, or the error it evaluated to: coerced
  *  first, an error cell would read as TRUE and the formula answer as if it were fine. */

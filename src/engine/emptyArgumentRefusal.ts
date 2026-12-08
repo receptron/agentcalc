@@ -58,6 +58,7 @@ export const refusedEmptyArgument = (name: string, args: readonly string[], requ
 };
 
 const ZERO = "0";
+const ONE = "1";
 const FALSE = "FALSE";
 
 /** Every one of `count` places reading an empty argument as 0, then a cumulative flag reading it as FALSE. */
@@ -66,7 +67,8 @@ const blankPlaces = (count: number, flag = false): Readonly<Record<number, strin
 
 /** What an empty argument in a place of a built-in function reads as, by place, as Excel's recorded
  *  answers show (`=DAYS(,5)` is -5, `=WEEKDAY(10,)` #NUM!, `=NORM.S.DIST(,)` the density at 0).
- *  TEXTJOIN reads an empty ignore_empty as TRUE: `=TEXTJOIN(",",,"a","","b")` is "a,b". */
+ *  TEXTJOIN reads an empty ignore_empty as TRUE: `=TEXTJOIN(",",,"a","","b")` is "a,b"; MAKEARRAY an empty
+ *  count as 1 (`=MAKEARRAY(2,,LAMBDA(r,c,r))` is {1;2}), though a blank cell there is #VALUE!. */
 const EMPTY_PLACE_READINGS: Readonly<Record<string, Readonly<Record<number, string>>>> = {
   DATE: blankPlaces(3),
   DAYS: blankPlaces(2),
@@ -96,6 +98,7 @@ const EMPTY_PLACE_READINGS: Readonly<Record<string, Readonly<Record<number, stri
   "T.INV": blankPlaces(2),
   "T.INV.2T": blankPlaces(2),
   TEXTJOIN: { 1: "TRUE" },
+  MAKEARRAY: { 0: ONE, 1: ONE },
 };
 
 /** The arguments as written, each empty one in a place listed for the function named `name` replaced
