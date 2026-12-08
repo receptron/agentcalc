@@ -124,12 +124,12 @@ export function bartlett(groups: number[][]): Result {
 
 /** TTEST.1SAMP: Student's t of the mean against mu, t = (x̄ − mu) / (s / √n) with n − 1 degrees of
  *  freedom; one tail is the tail beyond |t|, as T.TEST's. Fewer than two values, or values that
- *  never vary: #DIV/0!, as T.TEST. */
+ *  never vary: #DIV/0!, as T.TEST. A difference past the largest number makes t infinite, and p 0, as scipy. */
 export function oneSampleT(values: number[], mu: number, tails: 1 | 2): Result {
   if (values.length < 2) return DIV_ZERO_ERROR;
   const exponent = scaleExponent(values);
   const { count, mean, variance } = summarize(scaledBy(values, exponent));
   const t = (mean - timesPowerOfTwo(mu, -exponent)) / Math.sqrt(variance / count);
-  if (!(variance > 0) || !Number.isFinite(t)) return DIV_ZERO_ERROR;
+  if (!(variance > 0)) return DIV_ZERO_ERROR;
   return tTestProbability({ t, df: count - 1 }, tails);
 }

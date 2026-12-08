@@ -208,6 +208,11 @@ describe("reading the ranges", () => {
     assert.equal(answer("=TTEST.1SAMP(A1:A1,4)", [[5]]), "#DIV/0!");
   });
 
+  it("TTEST.1SAMP is 0 when the mean's distance from mu passes the largest number, as scipy", () => {
+    assert.equal(answer("=TTEST.1SAMP(A1:A2,1.7976931348623157E+308)", [[1, 2]]), 0);
+    assert.equal(answer("=TTEST.1SAMP(A1:A2,-1.7976931348623157E+308,1)", [[1, 2]]), 0);
+  });
+
   it("answers values near the largest and smallest numbers as their scaled copies", () => {
     [1e300, 1e-300].forEach((factor) => {
       ["LEVENE.TEST", "BARTLETT.TEST", "KRUSKAL.TEST"].forEach((name) =>
