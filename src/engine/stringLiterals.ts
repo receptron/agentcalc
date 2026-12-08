@@ -27,7 +27,7 @@ function readExcelLiteral(formula: string, start: number): { end: number; text: 
 }
 
 /** Where the `'…'` opening at `start` ends: a sheet name, `''` standing for one `'`. */
-function endOfApostrophes(formula: string, start: number): number {
+export function endOfApostrophes(formula: string, start: number): number {
   const cursor = { at: start + 1 };
   while (cursor.at < formula.length) {
     if (formula[cursor.at] === APOSTROPHE && formula[cursor.at + 1] !== APOSTROPHE) return cursor.at + 1;
