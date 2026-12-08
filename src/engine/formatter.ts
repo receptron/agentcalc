@@ -14,7 +14,7 @@ import { groupThousands } from "./digitGrouping";
 import { withSystemDateTime } from "./systemDateTimeTag";
 
 // Sections, colours, `_x`, `*x`, `[$…]`, quoted or escaped text: an Excel code
-// the display reads as TEXT does. A plain one-section code keeps the display it always had, defaults included (`0%` is 50.00%).
+// whose date reading the Excel date reader alone decides; a plain code also takes the older test (isDateFormat).
 const EXCEL_CODE_CHARS = /[;[\]_"\\@*]/;
 // A placeholder right before `/`, or before a written numerator, makes a fraction code (`# ?/?`, `?/4`,
 // `0 1/8`); a date's `/` follows a letter.
@@ -153,40 +153,9 @@ export function formatNumber(value: number, writtenFormat: string): string {
   }
 }
 
-/** The display's own reading of a code: a few fixed shapes, each with its own defaults. */
+/** A code with no sections, colours or literal text: a date as the date reader writes it, any other
+ *  code as TEXT writes it (`0%` is 50%, as in Excel); one TEXT's reader declines as the number's own digits. */
 function ownReading(value: number, format: string): string {
-  // Check if it's a date format
-  if (isDateFormat(format)) {
-    return formatExcelDate(value, format);
-  }
-
-  // Handle currency formats
-  if (format.includes("$")) {
-    const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
-    const magnitude = Math.abs(value).toFixed(decimals >= 0 ? decimals : 0);
-    const grouped = format.includes(",") ? addThousandSeparators(magnitude) : magnitude;
-    const withSymbol = "$" + grouped;
-    return value < 0 ? "-" + withSymbol : withSymbol;
-  }
-
-  // Handle percentage
-  if (format.includes("%")) {
-    const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
-    return (value * 100).toFixed(decimals >= 0 ? decimals : 2) + "%";
-  }
-
-  // Handle comma separator
-  if (format.includes(",")) {
-    const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
-    const grouped = addThousandSeparators(Math.abs(value).toFixed(decimals >= 0 ? decimals : 0));
-    return value < 0 ? "-" + grouped : grouped;
-  }
-
-  // Handle decimal places
-  const decimals = (format.match(/\.0+/) || [""])[0].length - 1;
-  if (decimals >= 0) {
-    return value.toFixed(decimals);
-  }
-
-  return value.toString();
+  if (isDateFormat(format)) return formatExcelDate(value, format);
+  return formatWithPattern(value, format) ?? value.toString();
 }
