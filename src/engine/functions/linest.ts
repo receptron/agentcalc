@@ -77,7 +77,8 @@ const logestHandler: FunctionHandler = (args, context) => {
 };
 
 /** The new x values, as numbers in rows; a cell that is not a number, digit text and an error included, is #VALUE!. */
-export const newXs = (grid: CellValue[][]): number[][] | SpreadsheetError => (grid.flat().every(isRangeNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR);
+export const newXs = (grid: CellValue[][]): number[][] | SpreadsheetError =>
+  grid.flat().every(isRangeNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR;
 
 /** const or stats, an error read as #VALUE!. */
 const flagArg = (args: string[], context: FunctionContext, index: number, fallback = false): boolean | SpreadsheetError =>

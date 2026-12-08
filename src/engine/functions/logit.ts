@@ -61,7 +61,8 @@ const predictHandler: FunctionHandler = (args, context) => {
     handler: predictHandler,
     minArgs: 1,
     maxArgs: 4,
-    description: "The probability of 1 the logistic regression of a 0/1 known_y gives at each new x (known_x when new_x is left out), laid out as TREND; spills (not an Excel function)",
+    description:
+      "The probability of 1 the logistic regression of a 0/1 known_y gives at each new x (known_x when new_x is left out), laid out as TREND; spills (not an Excel function)",
     examples: ["LOGIT.PREDICT(B2:B100, C2:C100, C101:C110)"],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));

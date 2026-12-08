@@ -20,7 +20,8 @@ const ABSOLUTE_FLOOR = 1e-12;
 const isClose = (actual: unknown, expected: number, tolerance = RELATIVE_TOLERANCE, floor = ABSOLUTE_FLOOR): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + floor;
 
-const sameCell = (actual: CellValue | undefined, expected: unknown): boolean => (typeof expected === "number" ? isClose(actual, expected) : actual === expected);
+const sameCell = (actual: CellValue | undefined, expected: unknown): boolean =>
+  typeof expected === "number" ? isClose(actual, expected) : actual === expected;
 
 type Cell = number | string;
 
@@ -40,8 +41,7 @@ const isObject = (value: unknown): value is object => typeof value === "object" 
 const isCell = (cell: unknown): cell is Cell => typeof cell === "number" || typeof cell === "string";
 const isRows = (value: unknown): value is Cell[][] => Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every(isCell));
 const isPrediction = (value: unknown): value is Prediction | undefined =>
-  value === undefined ||
-  (isObject(value) && typeof Reflect.get(value, "formula") === "string" && isRows([Reflect.get(value, "expected")]));
+  value === undefined || (isObject(value) && typeof Reflect.get(value, "formula") === "string" && isRows([Reflect.get(value, "expected")]));
 const isLogitCase = (value: unknown): value is LogitCase =>
   isObject(value) &&
   typeof Reflect.get(value, "formula") === "string" &&
@@ -113,12 +113,7 @@ describe("LOGIT's arguments", () => {
   });
 
   it("answers what OLS answers for a blank, text or an error in the data, a known_x of another shape, and a bad flag", () => {
-    [
-      withCell(EXAMPLE, 3, 0, ""),
-      withCell(EXAMPLE, 3, 1, "a"),
-      withCell(EXAMPLE, 3, 1, "=1/0"),
-      withCell(EXAMPLE, 3, 0, "=NA()"),
-    ].forEach((rows) => {
+    [withCell(EXAMPLE, 3, 0, ""), withCell(EXAMPLE, 3, 1, "a"), withCell(EXAMPLE, 3, 1, "=1/0"), withCell(EXAMPLE, 3, 0, "=NA()")].forEach((rows) => {
       const ols = firstCell(`=OLS(A1:A${LAST},B1:B${LAST})`, rows);
       assert.match(String(ols), /^#/);
       assert.equal(firstCell(`=LOGIT(A1:A${LAST},B1:B${LAST})`, rows), ols);
@@ -162,11 +157,7 @@ describe("LOGIT's arguments", () => {
   });
 
   it("lays LOGIT.PREDICT out as TREND: a row of new x answers a row, known_x when new_x is left out", () => {
-    const row = spilledBeside("=LOGIT.PREDICT(A1:T1,A2:T2,A3:C3)", [
-      PASSED,
-      HOURS,
-      [1, 2, 3, ...PASSED.slice(3).map(() => "")],
-    ]);
+    const row = spilledBeside("=LOGIT.PREDICT(A1:T1,A2:T2,A3:C3)", [PASSED, HOURS, [1, 2, 3, ...PASSED.slice(3).map(() => "")]]);
     assert.equal(row.length, 1);
     assert.ok(isClose(row[0]?.[1], 0.25570318264090997));
     const fitted = spilledBeside(`=LOGIT.PREDICT(A1:A${LAST},B1:B${LAST})`, EXAMPLE);
@@ -236,7 +227,9 @@ interface Generated {
 function generated(random: Random, size: number, width: number): Generated {
   const columns = Array.from({ length: width }, () => Array.from({ length: size }, () => Math.round((random() * 8 - 3) * 4) / 4));
   const betas = columns.map(() => random() * 2 - 1);
-  const ys = Array.from({ length: size }, (_, row) => (random() < logistic(columns.reduce((sum, column, k) => sum + (column[row] ?? 0) * (betas[k] ?? 0), 0.3)) ? 1 : 0));
+  const ys = Array.from({ length: size }, (_, row) =>
+    random() < logistic(columns.reduce((sum, column, k) => sum + (column[row] ?? 0) * (betas[k] ?? 0), 0.3)) ? 1 : 0,
+  );
   return { ys, design: [ys.map(() => 1), ...columns] };
 }
 
@@ -252,7 +245,9 @@ function separatedBy(xs: number[], ys: number[]): boolean {
 function checkFit({ ys, design }: Generated, table: CellValue[][], label: string): void {
   const coefficients = design.map((_, k) => Number(table[k + 1]?.[1]));
   const fitted = ys.map((_, row) => logistic(design.reduce((sum, column, k) => sum + (column[row] ?? 0) * (coefficients[k] ?? 0), 0)));
-  const information = design.map((left) => design.map((right) => left.reduce((sum, x, row) => sum + x * (right[row] ?? 0) * (fitted[row] ?? 0) * (1 - (fitted[row] ?? 0)), 0)));
+  const information = design.map((left) =>
+    design.map((right) => left.reduce((sum, x, row) => sum + x * (right[row] ?? 0) * (fitted[row] ?? 0) * (1 - (fitted[row] ?? 0)), 0)),
+  );
   const whole = determinant(information);
   design.forEach((column, k) => {
     const score = column.reduce((sum, x, row) => sum + x * ((ys[row] ?? 0) - (fitted[row] ?? 0)), 0);
