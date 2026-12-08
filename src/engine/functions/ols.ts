@@ -23,22 +23,22 @@ const flagArg = (args: string[], context: FunctionContext, index: number, fallba
 const optionalGrid = (args: string[], context: FunctionContext, index: number): CellValue[][] | null =>
   isLeftOut(args, index) ? null : gridArg(requiredArg(context, args, index), context);
 
-interface OlsData {
+export interface OlsData {
   data: RegressionData;
   withConstant: boolean;
   yName: CellValue;
   names: CellValue[];
 }
 
-/** known_y, known_x (1, 2, 3, … when left out), const and, at `headerAt`, has_header. */
-function olsData(args: string[], context: FunctionContext, headerAt: number | null): OlsData | SpreadsheetError {
+/** known_y, known_x (1, 2, 3, … when left out), const at `constAt` and, at `headerAt`, has_header. */
+export function olsData(args: string[], context: FunctionContext, headerAt: number | null, constAt = 2): OlsData | SpreadsheetError {
   const hasHeader = headerAt === null ? false : flagArg(args, context, headerAt, false);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const [yGrid, xGrid] = [gridArg(requiredArg(context, args, 0), context), optionalGrid(args, context, 1)];
   const read = hasHeader ? withoutHeader(yGrid, xGrid) : { yGrid, xGrid, yName: "", names: null };
   const data = regressionData(read.yGrid, read.xGrid);
   if (isSpreadsheetErrorValue(data)) return data;
-  const withConstant = flagArg(args, context, 2, true);
+  const withConstant = flagArg(args, context, constAt, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
   return { data, withConstant, yName: read.yName, names: read.names ?? defaultNames(data.columns.length) };
 }
