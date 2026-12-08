@@ -3,9 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { evaluatorFormTokens, withEvaluatorLiteralsBlanked } from "../../src/engine/evaluatorFormTokens.ts";
 import {
-  evaluatorFormTokens,
-  withEvaluatorLiteralsBlanked,
   withRangeChainsBoundedInEvaluatorForm,
   withSheetNamedOnceInEvaluatorForm,
   withSheetsWrittenInEvaluatorForm,
@@ -100,6 +99,13 @@ describe("a formula with a quote in its text", () => {
     assert.equal(formulaValue(`=ROWS(INDEX(C1:C2,1):C2)&"a"" S!A1:S!A2"`), `2a" S!A1:S!A2`);
   });
 
+  it("answers the text as written beside a call resolved to a reference on a sheet", () => {
+    assert.equal(answer(`=ROWS(INDEX(Data!A1:A3,1):Data!A3)&"a"" S!A1:S!A2"`), `3a" S!A1:S!A2`);
+    assert.equal(answer(`="a"" S!A1:S!A2"&ROWS(INDEX(Data!A1:A3,1):Data!A3)`), `a" S!A1:S!A23`);
+    assert.equal(answer(`=ROWS(OFFSET(Data!A1,0,0,3,1):Data!A3)&"a"" S!A1:S!A2"`), `3a" S!A1:S!A2`);
+    assert.equal(answer(`=ROWS(INDIRECT("Data!A1:Data!A3"):Data!A3)&"a"" S!A1:S!A2"`), `3a" S!A1:S!A2`);
+  });
+
   it("still reads a range naming a sheet beside it", () => {
     assert.equal(answer(`=SUM(Data!A1:Data!A3)&"x"""`), `6x"`);
     assert.equal(answer(`="a"" Data!A1:Data!A3"&ROWS(Data!A1:Data!A3)`), `a" Data!A1:Data!A33`);
@@ -136,6 +142,9 @@ const PLACES: readonly ((written: string, text: string) => readonly [string, Cel
   (written, text) => [`=SUM(C1:C2)&${written}`, `0${text}`],
   (written, text) => [`=ROWS(INDEX(C1:C2,1):C2)&${written}`, `2${text}`],
   (written, text) => [`=ROWS(IF(TRUE,C1):C2)&${written}`, `2${text}`],
+  (written, text) => [`=ROWS(INDEX(Data!A1:A3,1):Data!A3)&${written}`, `3${text}`],
+  (written, text) => [`=ROWS(OFFSET(Data!A1,0,0,3,1):Data!A3)&${written}`, `3${text}`],
+  (written, text) => [`=${written}&ROWS(IF(TRUE,Data!A1):Data!A3)`, `${text}3`],
 ];
 
 function generatedText(random: Random): string {
@@ -148,7 +157,7 @@ describe(`generated literals (seed ${baseSeed})`, () => {
     Array.from({ length: CASES }).forEach(() => {
       const text = generatedText(random);
       const [formula, expected] = pick(random, PLACES)(`"${text.replaceAll('"', '""')}"`, text);
-      assert.equal(formulaValue(formula), expected, `seed ${baseSeed}: ${formula}`);
+      assert.equal(answer(formula), expected, `seed ${baseSeed}: ${formula}`);
     });
   });
 });
