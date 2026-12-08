@@ -1,12 +1,10 @@
 /**
  * SUMPRODUCT over sparse reads whose unkept places hold a column's filler rather than a blank cell (an
- * expression answered row by row past the sheet, rowLocalExpression.ts). The kept places are summed as
- * sumOfSparseProducts sums them; every unkept place of a column adds the product of the fillers there.
- * Added in one step, those products give the sum a dense read gives only when no addition rounds: every
- * product a whole number and the total of their sizes within the integers a double holds exactly.
- * Otherwise the answer is null and the caller reads densely. Pure.
+ * expression answered row by row past the sheet, rowLocalExpression.ts). The sum is added as a dense read
+ * adds it — each row's products in column order from 0, then the rows in order — but a row no grid keeps a
+ * place in has the same sum as every other such row, worked out once and added once per row. Pure.
  */
-import { numberIn, sameShape, sumByRows, sumOfSparseProducts } from "./sparseProducts";
+import { numberIn, sameShape, sumOfSparseProducts } from "./sparseProducts";
 import { unitedPlaces, type SparseGrid } from "./sparseCells";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
@@ -36,25 +34,26 @@ function firstErrorIn(grid: SparseGrid): SpreadsheetError | undefined {
   return isSpreadsheetErrorValue(cell) ? cell : undefined;
 }
 
-/** How many places of each column no grid keeps. */
-const unkeptPerColumn = (kept: readonly number[], size: number, columns: number): number[] =>
-  kept.reduce(
-    (counts, place) => counts.with(place % columns, (counts[place % columns] ?? 0) - 1),
-    Array.from({ length: columns }, () => size / columns),
-  );
-
-/** The sum of the products when no addition can round: every product whole and their sizes' total exact. */
-function exactSum(keptProducts: readonly number[], fillerTerms: readonly { count: number; product: number }[]): number | null {
-  const products = [...keptProducts, ...fillerTerms.map(({ product }) => product)];
-  const sizes =
-    keptProducts.reduce((total, product) => total + Math.abs(product), 0) +
-    fillerTerms.reduce((total, { count, product }) => total + count * Math.abs(product), 0);
-  if (!products.every(Number.isInteger) || sizes > Number.MAX_SAFE_INTEGER) return null;
-  return keptProducts.reduce((sum, product) => sum + product, 0) + fillerTerms.reduce((sum, { count, product }) => sum + count * product, 0);
+/** Adds `rowSum` to `sum` once for each of `count` rows, as a dense read adds them one by one. */
+function addedRows(sum: number, rowSum: number, count: number): number {
+  const total = { sum };
+  // Adding +0 to a sum that started at +0 leaves it as it is.
+  if (rowSum !== 0) Array.from({ length: count }).forEach(() => (total.sum += rowSum));
+  return total.sum;
 }
 
-/** SUMPRODUCT over grids some of which have fillers; null when the sum cannot be given exactly as a dense read gives it. */
-export function sumOfFilledProducts(grids: readonly SparseGrid[]): number | SpreadsheetError | null {
+/** The sum over a grid of `rows` rows in reading order: the rows holding a kept place summed column by
+ *  column, every other row adding `unkeptRowSum`. */
+function sumInReadingOrder(keptRows: readonly number[], rows: number, rowSumAt: (row: number) => number, unkeptRowSum: number): number {
+  const reached = keptRows.reduce(({ sum, next }, row) => ({ sum: addedRows(sum, unkeptRowSum, row - next) + rowSumAt(row), next: row + 1 }), {
+    sum: 0,
+    next: 0,
+  });
+  return addedRows(reached.sum, unkeptRowSum, rows - reached.next);
+}
+
+/** SUMPRODUCT over grids some of which have fillers, added in the order a dense read adds the products. */
+export function sumOfFilledProducts(grids: readonly SparseGrid[]): number | SpreadsheetError {
   if (!grids.some(({ fillers }) => fillers !== undefined)) return sumOfSparseProducts(grids);
   if (!sameShape(grids)) return VALUE_ERROR;
   const error = grids.map(firstErrorIn).find((found) => found !== undefined);
@@ -62,11 +61,10 @@ export function sumOfFilledProducts(grids: readonly SparseGrid[]): number | Spre
   const readers = grids.map(filledCellAt);
   const productAt = (place: number): number => readers.reduce((product, at) => product * numberIn(at(place)), 1);
   const { size, columns } = grids[0] ?? { size: 0, columns: 1 };
-  const kept = unitedPlaces(grids.map(({ places }) => places));
+  const columnIndexes = Array.from({ length: columns }, (_, column) => column);
+  const rowSumAt = (row: number): number => columnIndexes.reduce((rowSum, column) => rowSum + productAt(row * columns + column), 0);
   const fillerProduct = (column: number): number => grids.reduce((product, grid) => product * numberIn(fillerAt(grid, column)), 1);
-  const fillerTerms = unkeptPerColumn(kept, size, columns)
-    .map((count, column) => ({ count, product: fillerProduct(column) }))
-    .filter(({ count, product }) => count > 0 && product !== 0);
-  if (fillerTerms.length === 0) return sumByRows(kept, columns, productAt);
-  return exactSum(kept.map(productAt), fillerTerms);
+  const unkeptRowSum = columnIndexes.reduce((rowSum, column) => rowSum + fillerProduct(column), 0);
+  const keptRows = [...new Set(unitedPlaces(grids.map(({ places }) => places)).map((place) => Math.floor(place / columns)))];
+  return columns === 0 ? 0 : sumInReadingOrder(keptRows, size / columns, rowSumAt, unkeptRowSum);
 }
