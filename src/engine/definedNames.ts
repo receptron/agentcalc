@@ -76,6 +76,9 @@ export function nameSpellingProblem(name: string): string | null {
   return null;
 }
 
+/** Whether a definition is written as a formula (`=…`), whose references a structural edit rewrites; else it is a constant. */
+export const isFormulaDefinition = (refersTo: string): boolean => refersTo.trimStart().startsWith("=");
+
 /** A definition as a formula's body: `=Inputs!$B$1` is `Inputs!$B$1`; text without `=` is a constant, a number or text. */
 export function definitionBody(refersTo: string): string {
   const trimmed = refersTo.trim();
