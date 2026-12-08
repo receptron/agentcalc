@@ -196,7 +196,7 @@ export function dropFrom(table: CellArray, rows: number | undefined, columns: nu
 
 /** Whether FILTER keeps the row (or column) one include cell stands for: a logical value as it is,
  *  a number unless it is 0; text is #VALUE!, and an error cell is that error. */
-function includes(cell: CellValue): boolean | SpreadsheetError {
+export function includes(cell: CellValue): boolean | SpreadsheetError {
   if (isSpreadsheetErrorValue(cell)) return cell;
   if (typeof cell === "boolean") return cell;
   return typeof cell === "number" ? cell !== 0 : VALUE_ERROR;
