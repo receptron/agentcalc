@@ -60,6 +60,9 @@ const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTR
 const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
   ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT`.split(/\s+/);
 
+// Significance functions an agent reaches for to say whether a finding could be chance.
+const SIGNIFICANCE_FUNCTIONS = ["CORREL.TEST"];
+
 // A header row over three columns of numbers, as large as the examples' ranges.
 const EXAMPLE_ROWS = 100;
 const EXAMPLE_SPREAD = 50;
@@ -68,11 +71,9 @@ const EXAMPLE_TABLE = [
   ...Array.from({ length: EXAMPLE_ROWS - 1 }, (_, row) => [row, (row * 7) % EXAMPLE_SPREAD, (row * row) % EXAMPLE_SPREAD]),
 ];
 
-/** The guidance's example calls of the analysis functions, "=NAME(…)". */
-const analysisExamples = (text: string): string[] =>
-  [...text.matchAll(new RegExp(`=(${FUNCTION_NAME_SOURCE})\\([^)]*\\)`, "g"))]
-    .filter((match) => ANALYSIS_FUNCTIONS.includes(match[1] ?? ""))
-    .map((match) => match[0]);
+/** The guidance's example calls of the named functions, "=NAME(…)". */
+const examplesCalling = (names: string[], text: string): string[] =>
+  [...text.matchAll(new RegExp(`=(${FUNCTION_NAME_SOURCE})\\([^)]*\\)`, "g"))].filter((match) => names.includes(match[1] ?? "")).map((match) => match[0]);
 
 /** The names in prose lists such as "functions (SUM, AVERAGE, IF, etc.)", which are not written as calls. */
 const listedFunctions = (text: string): string[] =>
@@ -116,11 +117,25 @@ describe("documented functions match the registry", () => {
   });
 
   it("each example call of an analysis function in the model guidance spills an answer over a table, not an error", () => {
-    const examples = analysisExamples(SYSTEM_PROMPT);
+    const examples = examplesCalling(ANALYSIS_FUNCTIONS, SYSTEM_PROMPT);
     assert.ok(examples.length > 0, "the guidance has example calls");
     examples.forEach((formula) => {
       const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
       assert.ok(answer.length > 1 && !answer.every(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+    });
+  });
+
+  it("the model guidance names the significance functions, and each example answers a value over a table, not an error", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      SIGNIFICANCE_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+    const examples = examplesCalling(SIGNIFICANCE_FUNCTIONS, SYSTEM_PROMPT);
+    assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
+      assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
     });
   });
 
