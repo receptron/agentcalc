@@ -21,6 +21,8 @@ export interface EvaluatorContext {
   getFilledRangeValues?: ((range: string) => CellValue[]) | undefined;
   getCriteriaRangeCells?: ((range: string) => CriteriaCells) | undefined;
   getSparseRangeValues?: ((range: string) => SparseGrid | null) | undefined;
+  /** An expression over tall ranges past the sheet answered row by row, as a sparse read with fillers (rowLocalExpression.ts). */
+  getRowLocalExpression?: ((expression: string) => SparseGrid | null) | undefined;
   /** Whether each cell of a range (row and column within it) is blank past the sheet, reading it calculating nothing. */
   blankPastSheet?: ((range: string) => ((row: number, col: number) => boolean) | null) | undefined;
   countFilledCells?: ((range: string) => number) | undefined;

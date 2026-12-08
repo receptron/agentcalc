@@ -266,6 +266,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
           getFilledRangeValues: context.getFilledRangeValues,
           getCriteriaRangeCells: context.getCriteriaRangeCells,
           getSparseRangeValues: context.getSparseRangeValues,
+          getRowLocalExpression: context.getRowLocalExpression,
           countFilledCells: context.countFilledCells,
           evaluateFormula: readAheadFirst(readAhead, failureAsValue(context.evaluateFormula, failsWhole)),
           evaluateValue: context.evaluateValue && failureAsValue(context.evaluateValue, failsWhole),

@@ -52,6 +52,9 @@ export interface FunctionContext {
   /** A reference reaching past the sheet, its blank cells there left out (see sparseCells.ts); null
    *  for any other argument, which `getRangeValuesKeepingBlanks` reads. */
   getSparseRangeValues?: ((range: string) => SparseGrid | null) | undefined;
+  /** An expression over tall ranges past the sheet answered row by row, as a sparse read whose unkept
+   *  places hold its columns' fillers (rowLocalExpression.ts); null for any other expression. */
+  getRowLocalExpression?: ((expression: string) => SparseGrid | null) | undefined;
   /** How many cells of a range hold something, a formula's "" included (COUNTA). */
   countFilledCells?: ((range: string) => number) | undefined;
   /** An argument's value, a calculation that fails answered as its error value. */

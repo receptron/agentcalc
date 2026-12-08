@@ -9,7 +9,8 @@ import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 import type { SparseGrid } from "../sparseCells";
-import { gridOfTable, sumOfSparseProducts } from "../sparseProducts";
+import { gridOfTable } from "../sparseProducts";
+import { sumOfFilledProducts } from "../filledProducts";
 import { determinant, frequencyOverBins, identity, inverse, multiply, sumOfProducts, type Matrix } from "./matrix-math";
 import { numberArg, tableArg } from "./table-args";
 import { fitsInSheet } from "../cellArray";
@@ -72,9 +73,12 @@ const frequencyHandler: FunctionHandler = (args, context) => {
 /** A SUMPRODUCT argument: a range reaching past the sheet read sparsely, else its table. */
 function productArg(args: string[], context: FunctionContext, index: number): SparseGrid | CellArray {
   const arg = requiredArg(context, args, index);
-  const sparse = isSoleRangeReference(arg) ? context.getSparseRangeValues?.(arg) : null;
+  const sparse = isSoleRangeReference(arg) ? context.getSparseRangeValues?.(arg) : rowLocalArg(arg, context);
   return sparse ?? tableArg(args, context, index);
 }
+
+/** An argument that is an expression answering a table, read row by row past the sheet when it can be. */
+const rowLocalArg = (arg: string, context: FunctionContext): SparseGrid | null => (answersTable(arg) ? (context.getRowLocalExpression?.(arg) ?? null) : null);
 
 const isTable = (read: SparseGrid | CellArray): read is CellArray => Array.isArray(read);
 
@@ -82,11 +86,17 @@ const isTable = (read: SparseGrid | CellArray): read is CellArray => Array.isArr
  *  whole keeps all of them; one with rows of different lengths has no shape in common, #VALUE!). */
 const sumproductHandler: FunctionHandler = (args, context) => {
   const reads = args.map((_, index) => productArg(args, context, index));
+  const readsWhole = (): (SparseGrid | CellArray)[] => reads.map((read, index) => (!isTable(read) && read.fillers ? tableArg(args, context, index) : read));
+  return sumOfReads(reads) ?? sumOfReads(readsWhole()) ?? VALUE_ERROR;
+};
+
+/** The sum of products over the reads; null when an expression read row by row cannot give it exactly. */
+function sumOfReads(reads: (SparseGrid | CellArray)[]): number | SpreadsheetError | null {
   const tables = reads.filter(isTable);
   if (tables.length === reads.length) return sumOfProducts(tables);
   const grids = reads.map((read) => (isTable(read) ? gridOfTable(read) : read));
-  return grids.every((grid) => grid !== null) ? sumOfSparseProducts(grids) : VALUE_ERROR;
-};
+  return grids.every((grid) => grid !== null) ? sumOfFilledProducts(grids) : VALUE_ERROR;
+}
 
 interface MatrixFunction {
   name: string;
