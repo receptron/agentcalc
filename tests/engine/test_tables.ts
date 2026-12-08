@@ -41,6 +41,7 @@ describe("a workbook's tables", () => {
       sheet("S", [
         { name: "A1", range: "A1:C3" },
         { name: "Sales Data", range: "A1:C3" },
+        { name: "r", range: "A1:C3" },
         { name: "T", range: "Other!A1:C3" },
         { name: "T", range: "A1" },
         { name: "T", range: "A1:C1" },
@@ -52,8 +53,9 @@ describe("a workbook's tables", () => {
       sheet("Other", [{ name: "Inner", range: "B2:B4" }]),
     ];
     assert.deepEqual(reasons(sheets), [
-      "A1: a table name starts with a letter or _, then letters, digits, . and _, and is not a cell reference, TRUE or FALSE",
-      "Sales Data: a table name starts with a letter or _, then letters, digits, . and _, and is not a cell reference, TRUE or FALSE",
+      "A1: a table name starts with a letter or _, then letters, digits, . and _, and is not a cell reference, R, C, TRUE or FALSE",
+      "Sales Data: a table name starts with a letter or _, then letters, digits, . and _, and is not a cell reference, R, C, TRUE or FALSE",
+      "r: a table name starts with a letter or _, then letters, digits, . and _, and is not a cell reference, R, C, TRUE or FALSE",
       'T: range "Other!A1:C3" is not a range such as A1:C10 on the table\'s own sheet',
       'T: range "A1" is not a range such as A1:C10 on the table\'s own sheet',
       "T: a table needs a header row and at least one data row, and its totals row when it has one",

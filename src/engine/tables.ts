@@ -92,9 +92,13 @@ export function columnNames(headers: readonly string[]): string[] {
   });
 }
 
+// Excel keeps R and C for the row and column of R1C1 references (`R[1]C[1]`), so no table takes them.
+const RESERVED_NAMES: ReadonlySet<string> = new Set(["R", "C"]);
+
 /** `spec` on `sheet` as a table, or why it cannot be one. */
 function tableOf(spec: TableSpec, sheet: TabledSheet): Table | string {
-  if (!isValidName(spec.name)) return "a table name starts with a letter or _, then letters, digits, . and _, and is not a cell reference, TRUE or FALSE";
+  if (!isValidName(spec.name) || RESERVED_NAMES.has(spec.name.toUpperCase()))
+    return "a table name starts with a letter or _, then letters, digits, . and _, and is not a cell reference, R, C, TRUE or FALSE";
   const bounds = spec.range.includes("!") ? null : parseRangeBounds(spec.range.trim());
   if (bounds === null || !isAreaOnExcelGrid(bounds)) return `range "${spec.range}" is not a range such as A1:C10 on the table's own sheet`;
   const [top, bottom] = [Math.min(bounds.startRow, bounds.endRow) - 1, Math.max(bounds.startRow, bounds.endRow) - 1];
