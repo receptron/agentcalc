@@ -194,6 +194,8 @@ export function tan(z: Complex): Complex | null {
 
 /** Below this, cosh 2y − cos 2x has cancelled digits, as both terms are near 1. */
 const CANCELLING_DIFFERENCE = 1;
+/** The smallest normal double: a denominator below it has lost digits to underflow. */
+const SMALLEST_NORMAL = 2 ** -1022;
 
 /** cosh 2y − cos 2x, through the equal 2(sinh² y + sin² x) where the difference would cancel. */
 function cotDenominator(z: Complex, growth: number, angleCos: number): number {
@@ -202,14 +204,14 @@ function cotDenominator(z: Complex, growth: number, angleCos: number): number {
 }
 
 /** cot z = (sin 2x − i sinh 2y) / (cosh 2y − cos 2x), null at a pole, as tan is taken. Where the
- *  denominator underflows though cot z is a number, it is 1 / tan z. */
+ *  denominator underflows (subnormal or 0) though cot z is a number, it is 1 / tan z. */
 export function cot(z: Complex): Complex | null {
   const growth = Math.cosh(2 * z.im);
   if (!Number.isFinite(growth)) return { re: 0, im: -Math.sign(z.im) };
   if (!isCircularPart(z.re)) return null;
   const angle = doubleAngle(z.re);
   const denominator = cotDenominator(z, growth, angle.cos);
-  if (denominator !== 0) return { re: angle.sin / denominator, im: -Math.sinh(2 * z.im) / denominator };
+  if (denominator >= SMALLEST_NORMAL) return { re: angle.sin / denominator, im: -Math.sinh(2 * z.im) / denominator };
   const tangent = tan(z);
   return tangent === null ? { re: 0, im: 0 } : divide(ONE, tangent);
 }
