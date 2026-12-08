@@ -60,11 +60,12 @@ describe("a union given to a function that reads lists of values", () => {
 
 // Functions that take any number of arguments but do not read a union area by area: LAMBDA's are
 // parameters; CONCATENATE reads no ranges; HSTACK, VSTACK, SUMPRODUCT, SORTBY, CHOOSECOLS, CHOOSEROWS and
-// ANOVA.TEST read each argument as one array (Excel answers #VALUE! for SUMPRODUCT over a union); an
+// ANOVA.TEST (and KRUSKAL.TEST, LEVENE.TEST, BARTLETT.TEST and TUKEY.HSD, one group per argument) read each argument as one array (Excel answers #VALUE! for SUMPRODUCT over a union); an
 // Analysis ToolPak function (GCD, LCM, MULTINOMIAL, IMSUM, IMPRODUCT) reads none (decided by the rule); the *IFS functions pair ranges with criteria; LET, MAP, IFS, CHOOSE and SWITCH
 // evaluate their pieces themselves; AGGREGATE's array form takes a k after the array, which splicing areas
 // in would move; CONCAT and TEXTJOIN answer #VALUE! in Excel; JOIN, SORTN, FLATTEN, COUNTUNIQUE,
-// COUNTUNIQUEIFS and AVERAGE.WEIGHTED come from Google Sheets, which has no union.
+// COUNTUNIQUEIFS and AVERAGE.WEIGHTED come from Google Sheets, which has no union; GETPIVOTDATA takes
+// field and item pairs, not value lists.
 const NOT_UNION_READERS = new Set([
   "LAMBDA",
   "CONCATENATE",
@@ -83,6 +84,10 @@ const NOT_UNION_READERS = new Set([
   "CHOOSECOLS",
   "CHOOSEROWS",
   "ANOVA.TEST",
+  "KRUSKAL.TEST",
+  "LEVENE.TEST",
+  "BARTLETT.TEST",
+  "TUKEY.HSD",
   "SUMIFS",
   "COUNTIFS",
   "MAXIFS",
@@ -94,6 +99,7 @@ const NOT_UNION_READERS = new Set([
   "CHOOSE",
   "SWITCH",
   "AGGREGATE",
+  "GETPIVOTDATA",
 ]);
 // Past any function's leading arguments: a function reading value lists from there reads a union there.
 const PAST_LEADING_ARGUMENTS = 254;

@@ -77,7 +77,7 @@ export const textOf = (tokens: readonly FormulaToken[], from: number, to: number
     .join("");
 
 /** The sheet prefix at `index` (`Data!`, `'Q1 Data'!`, `Jan:Mar!`, `Jan : Mar!`): the sheets it names and the index past its `!`. */
-function prefixAt(tokens: readonly FormulaToken[], index: number): { sheets: string[]; next: number } | null {
+export function prefixAt(tokens: readonly FormulaToken[], index: number): { sheets: string[]; next: number } | null {
   const first = namesIn(tokens[index]);
   if (first.length === 0) return null;
   if (isOther(tokens[index + 1], "!")) return { sheets: first, next: index + 2 };
@@ -112,4 +112,17 @@ export function referenceAt(tokens: readonly FormulaToken[], index: number): For
     return { start: first.end, end: second.end, separator, length: second.next - index };
   }
   return isCell(first.end.atom) ? { start: first.end, end: null, separator: "", length: first.next - index } : null;
+}
+
+const BRACKET_DEPTH: Readonly<Record<string, number>> = { "[": 1, "]": -1 };
+
+/** The index just past the `]` closing the `[` at `index`, nested brackets counted; the end when none closes. */
+export function closingBracket(tokens: readonly FormulaToken[], index: number): number {
+  let depth = 0;
+  for (let at = index; at < tokens.length; at += 1) {
+    const token = tokens[at];
+    depth += token?.kind === "other" ? (BRACKET_DEPTH[token.text] ?? 0) : 0;
+    if (depth === 0) return at + 1;
+  }
+  return tokens.length;
 }

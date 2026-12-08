@@ -11,11 +11,11 @@ import type { CellValue } from "./types";
 import { placesOf } from "./concatPrecedence";
 import { compareText } from "./textCollation";
 import { compareAtFifteenDigits } from "./fifteenDigitOrder";
+import { isComparisonMarkAt } from "./comparisonMark";
 
 export type ExcelComparisonOperator = "=" | "<>" | "<" | ">" | "<=" | ">=";
 
 const OPERATORS: readonly ExcelComparisonOperator[] = ["<>", "<=", ">=", "=", "<", ">"];
-const COMPARISON_CHARS = "=<>!";
 
 export interface ComparisonChain {
   operands: string[];
@@ -31,7 +31,7 @@ interface OperatorRun {
 function topLevelOperatorRuns(expr: string): OperatorRun[] {
   const runs: OperatorRun[] = [];
   placesOf(expr).forEach((place, index) => {
-    if (place.inLiteral || place.depth !== 0 || !COMPARISON_CHARS.includes(place.char)) return;
+    if (place.inLiteral || place.depth !== 0 || !isComparisonMarkAt(expr, index)) return;
     const last = runs.at(-1);
     if (last !== undefined && last.start + last.text.length === index) last.text += place.char;
     else runs.push({ start: index, text: place.char });
