@@ -68,6 +68,21 @@ describe("pivotSelection", () => {
     assert.deepEqual(read("sum of sales"), [3, "SUM"]);
     assert.equal(read("Sum of Qty"), REF_ERROR);
     assert.equal(read("Average of Sales"), REF_ERROR);
+    const counted = pivotOf({
+      columns: [],
+      values: [
+        { field: "Qty", function: "COUNT" },
+        { field: "Qty", function: "COUNTA" },
+      ],
+    });
+    const countOf = (name: string) => {
+      const selection = pivotSelection(counted, GRID, name, []);
+      return "rows" in selection ? selection.aggregation : selection;
+    };
+    assert.equal(countOf("Count of Qty"), "COUNTA");
+    assert.equal(countOf("COUNT of Qty"), "COUNTA");
+    assert.equal(countOf("Count Numbers of Qty"), "COUNT");
+    assert.equal(countOf("COUNTA of Qty"), "COUNTA");
   });
 
   it("is #REF! for what the pivot draws no cell for", () => {
