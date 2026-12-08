@@ -61,8 +61,8 @@ const VALUES: CellValue[] = ["", 1, -2, 0, "x", true, 4.5];
 
 /** Sheet1: column A holds 1 to 6 (XLOOKUP's keys), B to E values drawn by `random`. */
 function dataSheet(random: Random): SheetData {
-  const data = Array.from({ length: GRID_ROWS }, (_, row) =>
-    Array.from({ length: GRID_COLUMNS }, (_, col): { v: CellValue } => ({ v: col === 0 ? row + 1 : pick(random, VALUES) })),
+  const data = Array.from({ length: GRID_ROWS }, (_row, row) =>
+    Array.from({ length: GRID_COLUMNS }, (_cell, col): { v: CellValue } => ({ v: col === 0 ? row + 1 : pick(random, VALUES) })),
   );
   return { name: "Sheet1", data };
 }
