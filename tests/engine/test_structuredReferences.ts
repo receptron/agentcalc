@@ -75,8 +75,20 @@ describe("a structured reference", () => {
   });
 
   it("leaves text, sheet names, calls, other names' brackets and brackets outside a table alone", () => {
-    const kept = ['"Table1[Amount]"', "'Table1'!A1", "Table1(2)", "R[1]C[1]", "Sales[Amount]", "[@Amount]", "Table1x+Table1.y", "x.Table1"];
+    const kept = [
+      '"Table1[Amount]"',
+      "'Table1'!A1",
+      "[Book.xlsx]S!A1",
+      "[1]Data!B2+1",
+      "Table1(2)",
+      "R[1]C[1]",
+      "Sales[Amount]",
+      "[@Amount]",
+      "Table1x+Table1.y",
+      "x.Table1",
+    ];
     kept.forEach((written) => assert.equal(withStructuredReferences(written, withTotals, at(9, 9)), written, written));
+    assert.equal(withStructuredReferences("[Book.xlsx]S!A1+[Amount]", withTotals, at(2, 2)), "[Book.xlsx]S!A1+B2:B4");
     assert.equal(withStructuredReferences("Table1", new Map(), at(9, 9)), "Table1");
   });
 });

@@ -35,6 +35,8 @@ const WORD = new RegExp(`[\\p{L}_][${NAME_CHARACTERS}]*`, "uy");
 const QUOTED = /"(?:[^"]|"")*"?|'(?:[^']|'')*'?/y;
 // After a table's name, what makes the name a call, a sheet or a part of a longer reference rather than the table.
 const NOT_BARE_AFTER = new Set(["(", "!", "["]);
+// A bracket group a sheet name follows is a workbook (`[Book.xlsx]Sheet1!A1`), not a structured reference.
+const BOOK_PREFIX_END = new RegExp(`[${NAME_CHARACTERS}']`, "u");
 
 /** The rows each item combination names, or null when the table has no such row. */
 const ITEM_ROWS: Readonly<Record<string, (table: Table) => Span | null>> = {
@@ -148,7 +150,9 @@ function pieceAt(text: string, start: number, context: Rewrite): Piece {
   const word = matchAt(WORD, text, start);
   if (word !== undefined) return wordPiece(text, start, word, context);
   if (text[start] !== "[") return { text: text[start] ?? "", end: start + 1 };
-  return specifierPiece(text, start, tableHolding(context.tables, context.cell), context.cell) ?? groupPiece(text, start);
+  const group = groupPiece(text, start);
+  if (BOOK_PREFIX_END.test(text[group.end] ?? "")) return group;
+  return specifierPiece(text, start, tableHolding(context.tables, context.cell), context.cell) ?? group;
 }
 
 const BINDING_CALL = /\b(?:LET|LAMBDA)\s*\(/iu;
