@@ -1,6 +1,6 @@
-// IMLOG, IMTANH and IMCOTH (Google Sheets) against Python's cmath (fixtures/complex-sheets-reference.json,
+// IMLOG, IMTANH and IMCOTH (Google Sheets), and IMCOT that IMCOTH is built on, against Python's cmath (fixtures/complex-sheets-reference.json,
 // from tests/tools/generate_complex_sheets_reference.py): z near the origin, at moderate sizes and
-// where tanh has nearly reached ±1, in bases from fractions to large ones.
+// where tanh has nearly reached ±1, and very close to 0, in bases from fractions to large ones.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -19,6 +19,7 @@ interface ReferenceCase {
   log: Pair;
   tanh: Pair;
   coth: Pair;
+  cot: Pair;
 }
 
 const isPair = (value: unknown): value is Pair => Array.isArray(value) && value.length === 2 && value.every((part) => typeof part === "number");
@@ -26,7 +27,7 @@ const isPair = (value: unknown): value is Pair => Array.isArray(value) && value.
 const isReferenceCase = (value: unknown): value is ReferenceCase =>
   typeof value === "object" &&
   value !== null &&
-  ["z", "log", "tanh", "coth"].every((key) => isPair(Reflect.get(value, key))) &&
+  ["z", "log", "tanh", "coth", "cot"].every((key) => isPair(Reflect.get(value, key))) &&
   typeof Reflect.get(value, "base") === "number";
 
 const cases = referenceCases("complex-sheets-reference.json", isReferenceCase);
@@ -62,5 +63,9 @@ describe("Google Sheets complex functions against cmath", () => {
 
   it("IMCOTH(z) is coth z", () => {
     cases.forEach(({ z, coth }) => assertNear(`=IMCOTH("${complexText(z)}")`, coth));
+  });
+
+  it("IMCOT(z) is cot z", () => {
+    cases.forEach(({ z, cot }) => assertNear(`=IMCOT("${complexText(z)}")`, cot));
   });
 });

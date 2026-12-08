@@ -1,11 +1,12 @@
 # /// script
 # requires-python = ">=3.10"
 # ///
-"""Reference values of IMLOG, IMTANH and IMCOTH (Python's cmath) for the Google Sheets complex functions.
+"""Reference values of IMLOG, IMTANH and IMCOTH (Python's cmath) for the Google Sheets complex functions,
+and of IMCOT, whose cotangent IMCOTH is built on.
 
 Writes tests/engine/fixtures/complex-sheets-reference.json, which tests/engine/test_complexSheetsReference.ts
-compares the engine against. z is drawn near the origin, at moderate sizes and where tanh has
-nearly reached ±1; the bases include fractions, e and large ones. The draw is seeded, so the values
+compares the engine against. z is drawn near the origin, at moderate sizes, where tanh has
+nearly reached ±1, and very close to 0 (where a cotangent's denominator would cancel); the bases include fractions, e and large ones. The draw is seeded, so the values
 regenerate exactly (run `yarn format` afterwards for the committed layout).
 Regenerate with:  python3 tests/tools/generate_complex_sheets_reference.py
 """
@@ -19,6 +20,7 @@ from pathlib import Path
 SEED = 1113
 CASES_PER_REGION = 40
 REGIONS = [1.0, 20.0, 300.0]
+TINY_EXPONENTS = (-12.0, -2.0)
 BASES = [0.001, 0.5, 2.0, 3.5, math.e, 10.0, 1e5]
 OUT = Path(__file__).resolve().parent.parent / "engine" / "fixtures" / "complex-sheets-reference.json"
 
@@ -36,6 +38,13 @@ def draws(rng):
     for size in REGIONS:
         for _ in range(CASES_PER_REGION):
             yield complex(fifteen_digits(rng.uniform(-size, size)), fifteen_digits(rng.uniform(-math.pi, math.pi)))
+    for _ in range(CASES_PER_REGION):
+        yield complex(tiny(rng), tiny(rng))
+
+
+def tiny(rng):
+    """A part of either sign between 10^-12 and 10^-2, spread evenly over the exponents."""
+    return fifteen_digits(rng.choice([-1, 1]) * 10 ** rng.uniform(*TINY_EXPONENTS))
 
 
 def case(rng, z):
@@ -46,6 +55,7 @@ def case(rng, z):
         "log": parts(cmath.log(z) / math.log(base)),
         "tanh": parts(cmath.tanh(z)),
         "coth": parts(1 / cmath.tanh(z)),
+        "cot": parts(1 / cmath.tan(z)),
     }
 
 

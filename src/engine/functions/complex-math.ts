@@ -192,14 +192,15 @@ export function tan(z: Complex): Complex | null {
   return denominator === 0 ? null : { re: angle.sin / denominator, im: Math.sinh(2 * z.im) / denominator };
 }
 
-/** cot z = (sin 2x − i sinh 2y) / (cosh 2y − cos 2x), null at a pole, as tan is taken. Near 0 the
- *  denominator cancels to nothing though cot z is a number, so there it is 1 / tan z. */
+/** cot z = (sin 2x − i sinh 2y) / (cosh 2y − cos 2x), null at a pole, as tan is taken. The denominator
+ *  is taken as 2(sinh² y + sin² x), equal to it, because the difference loses digits near 0; where
+ *  both underflow, cot z is 1 / tan z. */
 export function cot(z: Complex): Complex | null {
   const growth = Math.cosh(2 * z.im);
   if (!Number.isFinite(growth)) return { re: 0, im: -Math.sign(z.im) };
   if (!isCircularPart(z.re)) return null;
   const angle = doubleAngle(z.re);
-  const denominator = growth - angle.cos;
+  const denominator = 2 * (Math.sinh(z.im) ** 2 + Math.sin(z.re) ** 2);
   if (denominator !== 0) return { re: angle.sin / denominator, im: -Math.sinh(2 * z.im) / denominator };
   const tangent = tan(z);
   return tangent === null ? { re: 0, im: 0 } : divide(ONE, tangent);
