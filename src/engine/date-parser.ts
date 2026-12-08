@@ -73,7 +73,7 @@ const readsDayFirst = (first: number, second: number, preferDDMMYYYY: boolean): 
 /**
  * Parse a month name to month number (1-12)
  */
-function parseMonthName(monthStr: string): number | null {
+export function parseMonthName(monthStr: string): number | null {
   const month = monthStr.toLowerCase();
 
   // Try short names
