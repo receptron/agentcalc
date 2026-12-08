@@ -21,6 +21,7 @@ import type { OpenSheet, ResolvedSheetRef } from "./openSheetTypes";
 import type { ValueOnlyRange } from "./valueOnlyRange";
 import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
+import { criteriaOrderIndex, type CriteriaOrderIndex } from "./criteriaOrderIndex";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { keptRangeReads, type RangeToRead } from "./keptRangeReads";
@@ -190,6 +191,7 @@ interface ValueOnlyRead {
   undone: number;
   index?: ExactMatchIndex;
   criteria?: CriteriaIndex;
+  order?: CriteriaOrderIndex;
 }
 
 /** A range kept for `valueOnlyRange`: the far corner a spill would have to reach, its formula cells,
@@ -452,7 +454,12 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     const read = currentRead(entry, resolved);
     const cells = read?.cells;
     if (!read || !cells) return null;
-    return { values: cells, index: () => (read.index ??= exactMatchIndex(cells)), criteria: () => (read.criteria ??= criteriaIndex(cells)) };
+    return {
+      values: cells,
+      index: () => (read.index ??= exactMatchIndex(cells)),
+      criteria: () => (read.criteria ??= criteriaIndex(cells)),
+      order: () => (read.order ??= criteriaOrderIndex(cells)),
+    };
   };
 
   return {
