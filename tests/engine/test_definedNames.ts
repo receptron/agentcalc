@@ -281,6 +281,26 @@ describe("a defined name's scope", () => {
     assert.equal(valueIn(spaced, 1, "A3"), 4);
   });
 
+  it("leaves a name the definition's scope does not hold undefined, whichever sheet uses the definition", () => {
+    const sheets = [
+      sheetOf("S", [["=W(1)", "=Plus"]], [{ name: "L", refersTo: "=2", scope: "sheet" }, workbookName("W", "=LAMBDA(x, x+L)"), workbookName("Plus", "=L+1")]),
+      sheetOf("T", [["=W(1)", "=Rated"]], [{ name: "L", refersTo: "=5", scope: "sheet" }, workbookName("Rated", "=ROUND(RATE(10,-100,800), 2)")]),
+      sheetOf("U", [[0]], [{ name: "Rate", refersTo: "=1", scope: "sheet" }]),
+    ];
+    assert.equal(valueIn(sheets, 0, "A1"), "#NAME?");
+    assert.equal(valueIn(sheets, 0, "B1"), "#NAME?");
+    assert.equal(valueIn(sheets, 1, "A1"), "#NAME?");
+    assert.equal(valueIn(sheets, 1, "B1"), 0.04);
+  });
+
+  it("calls a sheet's own LAMBDA calling itself from another sheet, and not a name of the same spelling there", () => {
+    const sheets = [
+      sheetOf("Inputs", [[0]], [{ name: "Tally", refersTo: "=LAMBDA(n, IF(n<1, 0, 1+Tally(n-1)))", scope: "sheet" }]),
+      sheetOf("Use", [["=Inputs!Tally(3)"]], [{ name: "Tally", refersTo: "=LAMBDA(n, 100)", scope: "sheet" }]),
+    ];
+    assert.equal(valueIn(sheets, 1, "A1"), 3);
+  });
+
   it("reads the names a definition uses in the definition's own scope", () => {
     const sheets = [
       sheetOf("A", [["=Shown"]], [workbookName("Shown", "=Base*2"), workbookName("Base", "=10")]),

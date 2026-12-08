@@ -7,6 +7,7 @@
 
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { startsColumnRange } from "./sheetlessReferences";
+import { quotedSheetName } from "./sheetNameQuoting";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
 import {
   hasNames,
@@ -26,6 +27,9 @@ export interface NameScope {
   seen: ReadonlyMap<string, DefinedName>;
   isFunctionName: (name: string) => boolean;
 }
+
+// A name a definition's own scope does not hold, as an undefined name answers.
+const UNDEFINED_NAME = "#NAME?";
 
 // A name reaching itself other than as a named LAMBDA's call: as a cell on a circular reference does here.
 const CIRCULAR_NAME = "#REF!";
@@ -102,17 +106,44 @@ function bindingOf(defined: DefinedName, expansion: Expansion): Binding {
   return { name: defined.name, text: `(${text})`, keepsCalls: expansion.scope.isFunctionName(defined.name), keepsLineRanges: true };
 }
 
+/** In a definition, each spelling another scope defines that the definition's own does not: undefined there, #NAME?,
+ *  rather than left for the formula's sheet to read as its own name when the text is evaluated. */
+function hiddenBindings(tokens: readonly FormulaToken[], expansion: Expansion): Binding[] {
+  if (expansion.stack.length === 0) return [];
+  const { table, seen } = expansion.scope;
+  const spellings = new Set([...table.workbook.keys(), ...[...table.sheets.values()].flatMap((own) => [...own.keys()])]);
+  const words = new Set(tokens.flatMap((token) => (token.kind === "word" ? [token.text.toUpperCase()] : [])));
+  return [...words]
+    .filter((word) => spellings.has(word) && !seen.has(word))
+    .map((name) => ({ name, text: UNDEFINED_NAME, keepsCalls: expansion.scope.isFunctionName(name), keepsLineRanges: true }));
+}
+
+/** `text` with each call of a sheet's own LAMBDA being written out (its call of itself) written `Sheet!Name(…)`, so
+ *  the call, evaluated later on whichever sheet uses it, reads that sheet's name. */
+function withOwnCallsQualified(text: string, expansion: Expansion): string {
+  const tokens = formulaTokens(text);
+  const ownOpen = (token: FormulaToken | undefined): DefinedName | undefined => {
+    const defined = token?.kind === "word" ? expansion.scope.seen.get(token.text.toUpperCase()) : undefined;
+    return defined?.scope === "sheet" && expansion.stack.includes(defined) ? defined : undefined;
+  };
+  return tokens
+    .map((token, index) => {
+      const defined = ownOpen(token);
+      const isCall = isOther(tokens[index + 1], "(") && !isOther(tokens[index - 1], "!");
+      return defined !== undefined && isCall ? `${quotedSheetName(defined.sheet)}!${token.text}` : token.text;
+    })
+    .join("");
+}
+
 /** `text` with the names `expansion` sees written in, a name already being written out left as itself. */
 function expandedText(text: string, expansion: Expansion): string {
   const tokens = formulaTokens(text);
   const used = usedNames(tokens, expansion.scope.seen, expansion.scope.table);
-  if (used.length === 0) return text;
-  const bindings = [...expansion.scope.seen.values()].filter((defined) => used.includes(defined) && !isOpen(defined, expansion));
-  const qualified = withQualifiedNamesWritten(tokens, expansion);
-  return substituteNames(
-    qualified,
-    bindings.map((defined) => bindingOf(defined, expansion)),
-  );
+  const hidden = hiddenBindings(tokens, expansion);
+  if (used.length === 0 && hidden.length === 0) return text;
+  const bound = [...expansion.scope.seen.values()].filter((defined) => used.includes(defined));
+  const written = bound.filter((defined) => !isOpen(defined, expansion)).map((defined) => bindingOf(defined, expansion));
+  return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, expansion), expansion), [...hidden, ...written]);
 }
 
 /** `text`, a formula's body on the sheet `scope` is for, with the defined names it uses written in. */
