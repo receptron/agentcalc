@@ -159,6 +159,14 @@ function nonEmptyReadable(text: string): string | null {
   return readable === "" ? null : readable;
 }
 
+/** A time written alone (`6 pm`, `18:30`, `25:00`), as a fraction of a day; null when anything
+ *  else, such as a date, is written with it. */
+export function timeAloneOf(text: string): number | null {
+  const readable = nonEmptyReadable(text);
+  const split = readable === null ? null : splitTime(readable);
+  return split !== null && split.before.trim() === "" ? split.serial : null;
+}
+
 /** DATEVALUE: the serial of the date `text` holds, the whole days of a time after it added (a
  *  time alone is 0, `9999:59` 416); null when none. */
 export function dateValueOf(text: string, reading: DateReading): number | null {
