@@ -6,19 +6,12 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { standsAloneInConcat } from "../../src/engine/concatOperand.ts";
 import { isBlankCell } from "../../src/engine/cellEmpty.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { normalizeData, SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 import { seededRandom, pick } from "./seededRandom.ts";
-
-/** standsAloneInConcat for the first occurrence of `ref` in `expr`. */
-const alone = (expr: string, ref = "A1"): boolean => {
-  const start = expr.indexOf(ref);
-  assert.ok(start >= 0, `${ref} is in ${expr}`);
-  return standsAloneInConcat(expr, start, start + ref.length);
-};
+import { aloneInConcat as alone, JOINED_OPERANDS } from "./joinedOperands.ts";
 
 describe("standsAloneInConcat", () => {
   it("is true for an operand of &, on either side", () => {
@@ -129,25 +122,6 @@ describe("a blank cell in a & join", () => {
   });
 });
 
-// Row: A1 blank, B1 = 2, C1 = "t". An operand is written with the text Excel joins for it.
-interface JoinedOperand {
-  text: string;
-  joins: string;
-}
-const OPERANDS: readonly JoinedOperand[] = [
-  { text: "A1", joins: "" },
-  { text: "(A1)", joins: "" },
-  { text: " A1 ", joins: "" },
-  { text: "A1+1", joins: "1" },
-  { text: "A1*B1", joins: "0" },
-  { text: "-A1", joins: "0" },
-  { text: "(A1-B1)", joins: "-2" },
-  { text: "B1", joins: "2" },
-  { text: "C1", joins: "t" },
-  { text: '"q"', joins: "q" },
-  { text: "Z9", joins: "" },
-];
-
 const GENERATED_CASES = 300;
 const baseSeed = Number(process.env.EMPTY_CONCAT_SEED ?? Date.now() % 1_000_000);
 
@@ -155,7 +129,7 @@ describe("& joins over generated operands", () => {
   it(`join a blank as nothing and a computed blank as its number (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CASES }).forEach((_, caseIndex) => {
-      const operands = Array.from({ length: 2 + Math.floor(random() * 3) }, () => pick(random, OPERANDS));
+      const operands = Array.from({ length: 2 + Math.floor(random() * 3) }, () => pick(random, JOINED_OPERANDS));
       const formula = `=${operands.map((operand) => operand.text).join("&")}`;
       const expected = operands.map((operand) => operand.joins).join("");
       assert.equal(calcRow(["", 2, "t"], formula), expected, `seed ${baseSeed} case ${caseIndex}: ${formula}`);

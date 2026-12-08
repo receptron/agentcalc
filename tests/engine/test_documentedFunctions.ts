@@ -58,13 +58,26 @@ const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTR
 
 // pandas-style analysis functions an agent reaches for to look at or clean data in one formula.
 const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
-  ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT`.split(/\s+/);
+  ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT DROPNA DUPLICATED DROPDUPLICATES`.split(/\s+/);
 
 // Timestamp functions an agent reaches for to read log and API times in the user's zone.
 const TIMESTAMP_FUNCTIONS = ["ISO.TODATE", "TZ.CONVERT"];
 
 // Significance functions an agent reaches for to say whether a finding could be chance.
-const SIGNIFICANCE_FUNCTIONS = ["CORREL.TEST", "OLS", "OLS.RESID", "VIF"];
+const SIGNIFICANCE_FUNCTIONS = [
+  "CORREL.TEST",
+  "OLS",
+  "OLS.RESID",
+  "VIF",
+  "TTEST.1SAMP",
+  "KRUSKAL.TEST",
+  "LEVENE.TEST",
+  "BARTLETT.TEST",
+  "FISHER.TEST",
+  "TUKEY.HSD",
+  "LOGIT",
+  "LOGIT.PREDICT",
+];
 
 // A header row over three columns of numbers, as large as the examples' ranges.
 const EXAMPLE_ROWS = 100;
@@ -190,6 +203,6 @@ describe("the workbook-functions field", () => {
   it("is in the tool definition, and only it was left out of the scan above", () => {
     const sheetProperties = TOOL_DEFINITION.parameters.properties.sheets.items.properties;
     assert.ok("functions" in sheetProperties);
-    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "functions"]);
+    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "conditionalFormats", "merges", "functions", "pivots"]);
   });
 });
