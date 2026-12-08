@@ -7,6 +7,7 @@
 import { parseRangeBounds } from "./formulaRefs";
 import { isValidName } from "./boundNames";
 import { isAreaOnExcelGrid } from "./excelGrid";
+import { storedValue } from "./bareCells";
 
 /** One table a sheet stores: its header row is the first row of `range`, its totals row the last when `totalsRow`. */
 export interface TableSpec {
@@ -45,7 +46,7 @@ export interface TableSet {
 export interface TabledSheet {
   name: string;
   tables?: unknown;
-  data: readonly (readonly ({ v?: unknown } | undefined)[] | undefined)[];
+  data: readonly (readonly unknown[] | undefined)[];
 }
 
 // Excel names a column whose header cell is empty `Column1`, `Column2`, … by its place in the table.
@@ -101,7 +102,7 @@ function tableOf(spec: TableSpec, sheet: TabledSheet): Table | string {
   const totalsRow = spec.totalsRow === true ? bottom : null;
   if (bottom - top + 1 < MIN_ROWS + (totalsRow === null ? 0 : 1))
     return "a table needs a header row and at least one data row, and its totals row when it has one";
-  const headers = Array.from({ length: right - left + 1 }, (_, offset) => headerText(sheet.data[top]?.[left + offset]?.v));
+  const headers = Array.from({ length: right - left + 1 }, (_, offset) => headerText(storedValue(sheet.data[top]?.[left + offset])));
   const lastDataRow = totalsRow === null ? bottom : bottom - 1;
   return { name: spec.name, sheet: sheet.name, headerRow: top, firstDataRow: top + 1, lastDataRow, totalsRow, firstCol: left, columns: columnNames(headers) };
 }

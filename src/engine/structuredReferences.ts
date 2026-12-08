@@ -10,6 +10,9 @@ import { lastColOf, lastRowOf, type Table } from "./tables";
 import { followsNameCharacter, NAME_CHARACTERS } from "./nameCharacters";
 import { indexToColumn } from "./parser";
 import { quotedSheetName } from "./sheetNameQuoting";
+import { formulaTokens, isWhitespace, otherText, type FormulaToken } from "./formulaTokens";
+import { boundNames } from "./offGridReferences";
+import { bareCellAsObject } from "./bareCells";
 import type { SpreadsheetCell } from "./types";
 
 /** The cell a formula is written in; rows and columns 0-based. */
@@ -148,13 +151,34 @@ function pieceAt(text: string, start: number, context: Rewrite): Piece {
   return specifierPiece(text, start, tableHolding(context.tables, context.cell), context.cell) ?? groupPiece(text, start);
 }
 
+const BINDING_CALL = /\b(?:LET|LAMBDA)\s*\(/iu;
+
+/** The tokens outside every bracket group, so a structured reference's commas do not split a call's arguments. */
+function tokensOutsideBrackets(text: string): FormulaToken[] {
+  const depth = { value: 0 };
+  return formulaTokens(text).filter((token) => {
+    const char = otherText(token);
+    if (char === "[") depth.value += 1;
+    if (char === "]") depth.value -= 1;
+    return depth.value === 0 && char !== "]" && !isWhitespace(token);
+  });
+}
+
+/** `tables` less those a LET or LAMBDA in the formula binds a name of: as in Excel, the bound name is the one read. */
+function tablesInScope(text: string, tables: ReadonlyMap<string, Table>): ReadonlyMap<string, Table> {
+  if (!BINDING_CALL.test(text)) return tables;
+  const bound = boundNames(tokensOutsideBrackets(text));
+  return bound.size === 0 ? tables : new Map(Array.from(tables).filter(([key]) => !bound.has(key)));
+}
+
 /** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference. */
 export function withStructuredReferences(text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell): string {
   if (tables.size === 0 || !(text.includes("[") || Array.from(tables.keys()).some((name) => text.toUpperCase().includes(name)))) return text;
+  const visible = tablesInScope(text, tables);
   const pieces: string[] = [];
   const at = { index: 0 };
   while (at.index < text.length) {
-    const piece = pieceAt(text, at.index, { tables, cell });
+    const piece = pieceAt(text, at.index, { tables: visible, cell });
     pieces.push(piece.text);
     at.index = piece.end;
   }
@@ -167,9 +191,10 @@ export function cellsWithTablesWritten(cells: SpreadsheetCell[][], sheet: string
   if (tables.size === 0) return cells;
   return cells.map((row, rowIndex) =>
     row.map((cell, col) => {
-      const v = cell?.v;
+      const stored = bareCellAsObject(cell);
+      const v = stored?.v;
       if (typeof v !== "string" || !v.startsWith("=")) return cell;
-      return { ...cell, v: `=${withStructuredReferences(v.slice(1), tables, { sheet, row: rowIndex, col })}` };
+      return { ...stored, v: `=${withStructuredReferences(v.slice(1), tables, { sheet, row: rowIndex, col })}` };
     }),
   );
 }

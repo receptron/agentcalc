@@ -31,6 +31,11 @@ describe("a workbook's tables", () => {
     assert.deepEqual(tables.get("T")?.columns, ["2024", "TRUE", "Column3", "Q1", "Column5"]);
   });
 
+  it("reads header cells written as bare values", () => {
+    const bare: TabledSheet = { name: "S", tables: [{ name: "T", range: "A1:C2" }], data: [["x", 7, true]] };
+    assert.deepEqual(tableSetOf([bare]).tables.get("T")?.columns, ["x", "7", "TRUE"]);
+  });
+
   it("refuses a bad name, a range that is not one, a table too short, a name twice and an overlap, keeping the first", () => {
     const sheets = [
       sheet("S", [
