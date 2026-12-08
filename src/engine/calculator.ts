@@ -14,6 +14,7 @@ import { tokensWithLiteralsAsRead } from "./literalDigits";
 import { withOffGridReferencesAsNames } from "./offGridReferences";
 import { isObj } from "./guards";
 import { parseNumericString } from "./numericCoercion";
+import { isCodeText } from "./codeText";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
@@ -34,7 +35,7 @@ import { errorMessage } from "./guards";
 import { classifyThrownError, refusedSyntaxError } from "./formulaError";
 import { isSpreadsheetErrorValue, REF_ERROR, SPREADSHEET_ERRORS, spreadsheetError } from "./spreadsheet-errors";
 import type { CellPosition, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
-import { preprocessDates } from "./sheetPreparation";
+import { preprocessWrittenText } from "./sheetPreparation";
 import { isFormulaSource } from "./rangeReading";
 import { cellKey, newReadTrace, noteRead, tracedLoops, untracedCalculation, type ReadTrace } from "./readTrace";
 import { newCalculationInProgress, type CalculationInProgress, type ReadArea } from "./spillProbe";
@@ -161,12 +162,12 @@ function openSheet(
   const normalizedData = normalizeData(sheet.data);
 
   // Pre-process dates before calculation
-  const processedData = preprocessDates(normalizedData, preferDDMMYYYY);
+  const processedData = preprocessWrittenText(normalizedData, preferDDMMYYYY);
 
   // Also preprocess all sheets if provided
   const processedAllSheets = allSheets?.map((s) => ({
     ...s,
-    data: preprocessDates(normalizeData(s.data), preferDDMMYYYY),
+    data: preprocessWrittenText(normalizeData(s.data), preferDDMMYYYY),
   }));
 
   const data = processedData;
@@ -351,10 +352,11 @@ function openSheet(
     if (typeof cell === "number") return cell;
 
     // Text that is a number as typed ("1,200", "25%", "$1,000") reads as that number; any other text
-    // stays text — "2023-01" is not 2023, and "Tokyo, Japan" is not 0. An empty string is 0.
+    // stays text — "2023-01" is not 2023, "Tokyo, Japan" is not 0, and a code ("007", a 20-digit ID)
+    // is not the number it spells. An empty string is 0.
     if (typeof cell === "string") {
       if (cell.trim() === "") return 0;
-      return parseNumericString(cell) ?? cell;
+      return isCodeText(cell) ? cell : (parseNumericString(cell) ?? cell);
     }
 
     // Handle new cell format {v, f}; a cell without `v` holds nothing.
