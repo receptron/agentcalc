@@ -1,0 +1,1382 @@
+{
+  "seed": 20261208,
+  "pandas": "3.0.5",
+  "cases": [
+    { "formula": "DROPNA", "arg": "{2,1},\"ALL\",TRUE", "header": true, "values": [[3, null]], "expected": [[3, null]] },
+    { "formula": "DUPLICATED", "arg": "{1,2},\"first\"", "header": false, "values": [[3, null]], "expected": [[false]] },
+    {
+      "formula": "DROPNA",
+      "arg": "{1},\"any\"",
+      "header": false,
+      "values": [["b"], [null], [null], [null], [2], [null], [1], [2]],
+      "expected": [["b"], [2], [1], [2]]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"last\"",
+      "header": false,
+      "values": [["b"], [null], [null], [null], [2], [null], [1], [2]],
+      "expected": [[false], [true], [true], [true], [true], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"ANY\"",
+      "header": false,
+      "values": [
+        ["b", "A", 3],
+        [null, "A", "a"],
+        ["a", 3, "A"]
+      ],
+      "expected": [
+        ["b", "A", 3],
+        ["a", 3, "A"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{2,1},\"last\"",
+      "header": false,
+      "values": [
+        ["b", "A", 3],
+        [null, "A", "a"],
+        ["a", 3, "A"]
+      ],
+      "expected": [[false], [false], [false]]
+    },
+    { "formula": "DROPNA", "arg": "{1,3},\"all\"", "header": false, "values": [[3, 1, 2]], "expected": [[3, 1, 2]] },
+    { "formula": "DUPLICATED", "arg": ",\"none\"", "header": false, "values": [[3, 1, 2]], "expected": [[false]] },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\"",
+      "header": false,
+      "values": [
+        ["b", "b"],
+        [2, "a"],
+        ["A", "A"],
+        ["A", "A"],
+        [3, 1]
+      ],
+      "expected": [
+        ["b", "b"],
+        [2, "a"],
+        ["A", "A"],
+        ["A", "A"],
+        [3, 1]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        ["b", "b"],
+        [2, "a"],
+        ["A", "A"],
+        ["A", "A"],
+        [3, 1]
+      ],
+      "expected": [[false], [false], [false], [true], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        ["A", 1, null],
+        [null, "b", 3],
+        [3, "A", 3],
+        [3, "A", 3],
+        ["a", 2, 2],
+        ["A", 1, null],
+        [null, 2, 2],
+        ["A", 1, null]
+      ],
+      "expected": [
+        [3, "A", 3],
+        [3, "A", 3],
+        ["a", 2, 2]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{3,2},\"first\"",
+      "header": false,
+      "values": [
+        ["A", 1, null],
+        [null, "b", 3],
+        [3, "A", 3],
+        [3, "A", 3],
+        ["a", 2, 2],
+        ["A", 1, null],
+        [null, 2, 2],
+        ["A", 1, null]
+      ],
+      "expected": [[false], [false], [false], [true], [false], [true], [true], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\",TRUE",
+      "header": true,
+      "values": [
+        [1, 3, "A"],
+        ["b", "b", 1],
+        [1, 1, null]
+      ],
+      "expected": [
+        [1, 3, "A"],
+        ["b", "b", 1]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        [1, 3, "A"],
+        ["b", "b", 1],
+        [1, 1, null]
+      ],
+      "expected": [[false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        [2, 2],
+        [2, 2]
+      ],
+      "expected": [
+        [2, 2],
+        [2, 2]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1},\"none\"",
+      "header": false,
+      "values": [
+        [2, 2],
+        [2, 2]
+      ],
+      "expected": [[true], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"ALL\"",
+      "header": false,
+      "values": [
+        [1, "A", 3, "A"],
+        ["b", "b", "A", 1],
+        [3, "A", "A", 2],
+        ["b", "b", "b", 1],
+        [3, 2, "b", 1],
+        [1, "b", "A", 3],
+        ["a", "A", 2, 1],
+        ["a", "a", 1, 2],
+        [1, "A", 3, "A"],
+        [1, "A", "b", "b"]
+      ],
+      "expected": [
+        [1, "A", 3, "A"],
+        ["b", "b", "A", 1],
+        [3, "A", "A", 2],
+        ["b", "b", "b", 1],
+        [3, 2, "b", 1],
+        [1, "b", "A", 3],
+        ["a", "A", 2, 1],
+        ["a", "a", 1, 2],
+        [1, "A", 3, "A"],
+        [1, "A", "b", "b"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{2},\"none\"",
+      "header": false,
+      "values": [
+        [1, "A", 3, "A"],
+        ["b", "b", "A", 1],
+        [3, "A", "A", 2],
+        ["b", "b", "b", 1],
+        [3, 2, "b", 1],
+        [1, "b", "A", 3],
+        ["a", "A", 2, 1],
+        ["a", "a", 1, 2],
+        [1, "A", 3, "A"],
+        [1, "A", "b", "b"]
+      ],
+      "expected": [[true], [true], [true], [true], [false], [true], [true], [false], [true], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        [null, null, "b"],
+        [null, "a", "b"],
+        ["b", null, "A"],
+        [null, "A", "A"]
+      ],
+      "expected": []
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{3,2,1},\"first\"",
+      "header": false,
+      "values": [
+        [null, null, "b"],
+        [null, "a", "b"],
+        ["b", null, "A"],
+        [null, "A", "A"]
+      ],
+      "expected": [[false], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\",TRUE",
+      "header": true,
+      "values": [[null], [null], ["a"], [null], [1], [1], [1], [null]],
+      "expected": [["a"], [1], [1], [1]]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [[null], [null], ["a"], [null], [1], [1], [1], [null]],
+      "expected": [[false], [true], [false], [true], [false], [true], [true], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{1,4},\"ANY\"",
+      "header": false,
+      "values": [
+        ["b", "a", "A", "a"],
+        ["b", "b", 1, "a"],
+        ["b", "b", 1, "a"],
+        ["b", "a", "A", "a"],
+        [1, 1, 2, "b"],
+        [3, "a", "b", "a"]
+      ],
+      "expected": [
+        ["b", "a", "A", "a"],
+        ["b", "b", 1, "a"],
+        ["b", "b", 1, "a"],
+        ["b", "a", "A", "a"],
+        [1, 1, 2, "b"],
+        [3, "a", "b", "a"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{4,2,1},\"first\"",
+      "header": false,
+      "values": [
+        ["b", "a", "A", "a"],
+        ["b", "b", 1, "a"],
+        ["b", "b", 1, "a"],
+        ["b", "a", "A", "a"],
+        [1, 1, 2, "b"],
+        [3, "a", "b", "a"]
+      ],
+      "expected": [[false], [false], [true], [true], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        [2, "a", 3],
+        ["a", "a", "a"],
+        ["a", "b", "a"],
+        ["a", 1, 2],
+        ["a", 2, 2],
+        ["a", 2, 2],
+        ["a", "b", "b"],
+        [1, 2, "A"],
+        ["A", 3, "b"]
+      ],
+      "expected": [
+        [2, "a", 3],
+        ["a", "a", "a"],
+        ["a", "b", "a"],
+        ["a", 1, 2],
+        ["a", 2, 2],
+        ["a", 2, 2],
+        ["a", "b", "b"],
+        [1, 2, "A"],
+        ["A", 3, "b"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        [2, "a", 3],
+        ["a", "a", "a"],
+        ["a", "b", "a"],
+        ["a", 1, 2],
+        ["a", 2, 2],
+        ["a", 2, 2],
+        ["a", "b", "b"],
+        [1, 2, "A"],
+        ["A", 3, "b"]
+      ],
+      "expected": [[false], [false], [false], [false], [false], [true], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{2,1},\"any\"",
+      "header": false,
+      "values": [
+        ["b", 3],
+        [2, 3],
+        [2, 2],
+        ["a", 2],
+        [1, 3]
+      ],
+      "expected": [
+        ["b", 3],
+        [2, 3],
+        [2, 2],
+        ["a", 2],
+        [1, 3]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1,2},\"first\"",
+      "header": false,
+      "values": [
+        ["b", 3],
+        [2, 3],
+        [2, 2],
+        ["a", 2],
+        [1, 3]
+      ],
+      "expected": [[false], [false], [false], [false], [false]]
+    },
+    { "formula": "DROPNA", "arg": "{1},\"any\"", "header": false, "values": [["a"]], "expected": [["a"]] },
+    { "formula": "DUPLICATED", "arg": ",\"none\"", "header": false, "values": [["a"]], "expected": [[false]] },
+    {
+      "formula": "DROPNA",
+      "arg": "{1,2},\"all\"",
+      "header": false,
+      "values": [
+        ["A", 3, null, 1],
+        [1, 1, 1, null],
+        ["b", 3, 3, 3],
+        ["A", 3, null, 1],
+        ["A", "a", "b", 3],
+        [null, "b", "A", 1],
+        [3, "A", null, "A"],
+        ["A", "b", "a", null],
+        [null, "b", "a", 2],
+        ["b", 3, null, 2]
+      ],
+      "expected": [
+        ["A", 3, null, 1],
+        [1, 1, 1, null],
+        ["b", 3, 3, 3],
+        ["A", 3, null, 1],
+        ["A", "a", "b", 3],
+        [null, "b", "A", 1],
+        [3, "A", null, "A"],
+        ["A", "b", "a", null],
+        [null, "b", "a", 2],
+        ["b", 3, null, 2]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{2,3,1,4},\"last\"",
+      "header": false,
+      "values": [
+        ["A", 3, null, 1],
+        [1, 1, 1, null],
+        ["b", 3, 3, 3],
+        ["A", 3, null, 1],
+        ["A", "a", "b", 3],
+        [null, "b", "A", 1],
+        [3, "A", null, "A"],
+        ["A", "b", "a", null],
+        [null, "b", "a", 2],
+        ["b", 3, null, 2]
+      ],
+      "expected": [[true], [false], [false], [false], [false], [false], [false], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{1,3,4,2},\"ANY\"",
+      "header": false,
+      "values": [
+        ["a", "b", "a", 1],
+        [3, 3, "A", "A"],
+        ["a", "b", "a", 1],
+        [3, 3, "A", "A"],
+        ["a", 2, 3, 3]
+      ],
+      "expected": [
+        ["a", "b", "a", 1],
+        [3, 3, "A", "A"],
+        ["a", "b", "a", 1],
+        [3, 3, "A", "A"],
+        ["a", 2, 3, 3]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{3,1},\"last\"",
+      "header": false,
+      "values": [
+        ["a", "b", "a", 1],
+        [3, 3, "A", "A"],
+        ["a", "b", "a", 1],
+        [3, 3, "A", "A"],
+        ["a", 2, 3, 3]
+      ],
+      "expected": [[true], [true], [false], [false], [false]]
+    },
+    { "formula": "DROPNA", "arg": ",\"all\"", "header": false, "values": [[3, "A"]], "expected": [[3, "A"]] },
+    { "formula": "DUPLICATED", "arg": "{1,2},\"last\"", "header": false, "values": [[3, "A"]], "expected": [[false]] },
+    {
+      "formula": "DROPNA",
+      "arg": "{4,2,1},\"all\",TRUE",
+      "header": true,
+      "values": [
+        [null, null, "a", 1],
+        [null, null, null, 3],
+        ["a", 3, null, null]
+      ],
+      "expected": [
+        [null, null, "a", 1],
+        [null, null, null, 3],
+        ["a", 3, null, null]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"last\"",
+      "header": false,
+      "values": [
+        [null, null, "a", 1],
+        [null, null, null, 3],
+        ["a", 3, null, null]
+      ],
+      "expected": [[false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        [1, "A"],
+        [3, "b"]
+      ],
+      "expected": [
+        [1, "A"],
+        [3, "b"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        [1, "A"],
+        [3, "b"]
+      ],
+      "expected": [[false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\"",
+      "header": false,
+      "values": [
+        ["a", 1, "A", "A"],
+        [3, "b", 2, "a"],
+        [3, "b", 2, "a"],
+        ["b", 2, "A", 1],
+        [2, 1, "a", "A"],
+        ["a", 1, "A", "A"]
+      ],
+      "expected": [
+        ["a", 1, "A", "A"],
+        [3, "b", 2, "a"],
+        [3, "b", 2, "a"],
+        ["b", 2, "A", 1],
+        [2, 1, "a", "A"],
+        ["a", 1, "A", "A"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{3,4,1},\"first\"",
+      "header": false,
+      "values": [
+        ["a", 1, "A", "A"],
+        [3, "b", 2, "a"],
+        [3, "b", 2, "a"],
+        ["b", 2, "A", 1],
+        [2, 1, "a", "A"],
+        ["a", 1, "A", "A"]
+      ],
+      "expected": [[false], [false], [true], [false], [false], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{2},\"any\",TRUE",
+      "header": true,
+      "values": [
+        [null, "b"],
+        [null, null],
+        [3, 1],
+        ["A", null],
+        [null, 1],
+        ["A", null],
+        [null, null]
+      ],
+      "expected": [
+        [null, "b"],
+        [3, 1],
+        [null, 1]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1},\"none\"",
+      "header": false,
+      "values": [
+        [null, "b"],
+        [null, null],
+        [3, 1],
+        ["A", null],
+        [null, 1],
+        ["A", null],
+        [null, null]
+      ],
+      "expected": [[true], [true], [false], [true], [true], [true], [true]]
+    },
+    { "formula": "DROPNA", "arg": "{1},\"ALL\"", "header": false, "values": [[2], [null]], "expected": [[2]] },
+    { "formula": "DUPLICATED", "arg": "{1},\"last\"", "header": false, "values": [[2], [null]], "expected": [[false], [false]] },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\",TRUE",
+      "header": true,
+      "values": [[1], [1], ["a"], [1], ["A"], [1], ["b"], ["a"], [3], ["b"]],
+      "expected": [[1], [1], ["a"], [1], ["A"], [1], ["b"], ["a"], [3], ["b"]]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1},\"last\"",
+      "header": false,
+      "values": [[1], [1], ["a"], [1], ["A"], [1], ["b"], ["a"], [3], ["b"]],
+      "expected": [[true], [true], [true], [true], [false], [false], [true], [false], [false], [false]]
+    },
+    { "formula": "DROPNA", "arg": ",\"any\"", "header": false, "values": [[null], [null]], "expected": [] },
+    { "formula": "DUPLICATED", "arg": "{1},\"none\"", "header": false, "values": [[null], [null]], "expected": [[true], [true]] },
+    {
+      "formula": "DROPNA",
+      "arg": "{1},\"any\"",
+      "header": false,
+      "values": [[2], ["A"], ["b"], [3], [2], ["A"], [2], [3], ["A"], [3]],
+      "expected": [[2], ["A"], ["b"], [3], [2], ["A"], [2], [3], ["A"], [3]]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [[2], ["A"], ["b"], [3], [2], ["A"], [2], [3], ["A"], [3]],
+      "expected": [[false], [false], [false], [false], [true], [true], [true], [true], [true], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{3},\"all\"",
+      "header": false,
+      "values": [
+        ["b", 1, "A", "A"],
+        [3, "b", "a", "A"],
+        [1, "A", "b", 3],
+        [3, 2, "A", "a"],
+        ["A", 1, 3, 3],
+        [3, 2, "A", "a"],
+        ["b", 1, "A", "A"],
+        [1, "a", "A", 1],
+        [3, 2, "A", "a"]
+      ],
+      "expected": [
+        ["b", 1, "A", "A"],
+        [3, "b", "a", "A"],
+        [1, "A", "b", 3],
+        [3, 2, "A", "a"],
+        ["A", 1, 3, 3],
+        [3, 2, "A", "a"],
+        ["b", 1, "A", "A"],
+        [1, "a", "A", 1],
+        [3, 2, "A", "a"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"none\"",
+      "header": false,
+      "values": [
+        ["b", 1, "A", "A"],
+        [3, "b", "a", "A"],
+        [1, "A", "b", 3],
+        [3, 2, "A", "a"],
+        ["A", 1, 3, 3],
+        [3, 2, "A", "a"],
+        ["b", 1, "A", "A"],
+        [1, "a", "A", 1],
+        [3, 2, "A", "a"]
+      ],
+      "expected": [[true], [false], [false], [true], [false], [true], [true], [false], [true]]
+    },
+    { "formula": "DROPNA", "arg": "{1},\"any\"", "header": false, "values": [[null], [3], ["b"], ["b"], [null]], "expected": [[3], ["b"], ["b"]] },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1},\"first\"",
+      "header": false,
+      "values": [[null], [3], ["b"], ["b"], [null]],
+      "expected": [[false], [false], [false], [true], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"ANY\"",
+      "header": false,
+      "values": [
+        [3, 3],
+        ["A", "A"]
+      ],
+      "expected": [
+        [3, 3],
+        ["A", "A"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{2,1},\"first\"",
+      "header": false,
+      "values": [
+        [3, 3],
+        ["A", "A"]
+      ],
+      "expected": [[false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{1},\"all\"",
+      "header": false,
+      "values": [[3], [3], [3], [null], [3], ["b"], [null], [null], [null], [2]],
+      "expected": [[3], [3], [3], [3], ["b"], [2]]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"last\"",
+      "header": false,
+      "values": [[3], [3], [3], [null], [3], ["b"], [null], [null], [null], [2]],
+      "expected": [[true], [true], [true], [true], [false], [false], [true], [true], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"ALL\"",
+      "header": false,
+      "values": [
+        [null, null],
+        [null, "b"],
+        [2, "A"]
+      ],
+      "expected": [
+        [null, "b"],
+        [2, "A"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1},\"none\"",
+      "header": false,
+      "values": [
+        [null, null],
+        [null, "b"],
+        [2, "A"]
+      ],
+      "expected": [[true], [true], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{3,2},\"all\"",
+      "header": false,
+      "values": [
+        [null, "a", 2],
+        ["b", "A", null],
+        [null, null, "a"],
+        ["b", 2, null]
+      ],
+      "expected": [
+        [null, "a", 2],
+        ["b", "A", null],
+        [null, null, "a"],
+        ["b", 2, null]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"none\"",
+      "header": false,
+      "values": [
+        [null, "a", 2],
+        ["b", "A", null],
+        [null, null, "a"],
+        ["b", 2, null]
+      ],
+      "expected": [[false], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"ALL\"",
+      "header": false,
+      "values": [
+        [null, null],
+        [null, null],
+        [3, 3]
+      ],
+      "expected": [[3, 3]]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1,2},\"none\"",
+      "header": false,
+      "values": [
+        [null, null],
+        [null, null],
+        [3, 3]
+      ],
+      "expected": [[true], [true], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        [1, "A", 1],
+        [2, "a", "A"],
+        [2, "a", "A"],
+        [1, "A", 1]
+      ],
+      "expected": [
+        [1, "A", 1],
+        [2, "a", "A"],
+        [2, "a", "A"],
+        [1, "A", 1]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        [1, "A", 1],
+        [2, "a", "A"],
+        [2, "a", "A"],
+        [1, "A", 1]
+      ],
+      "expected": [[false], [false], [true], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{1,2},\"any\"",
+      "header": false,
+      "values": [
+        [3, 2],
+        [3, null],
+        [null, null],
+        ["b", null],
+        [3, null],
+        [null, null],
+        ["A", null],
+        ["b", 3]
+      ],
+      "expected": [
+        [3, 2],
+        ["b", 3]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"none\"",
+      "header": false,
+      "values": [
+        [3, 2],
+        [3, null],
+        [null, null],
+        ["b", null],
+        [3, null],
+        [null, null],
+        ["A", null],
+        ["b", 3]
+      ],
+      "expected": [[false], [true], [true], [false], [true], [true], [false], [false]]
+    },
+    { "formula": "DROPNA", "arg": "{1},\"ALL\"", "header": false, "values": [["a"]], "expected": [["a"]] },
+    { "formula": "DUPLICATED", "arg": "{1},\"first\"", "header": false, "values": [["a"]], "expected": [[false]] },
+    { "formula": "DROPNA", "arg": "{1},\"all\"", "header": false, "values": [[2]], "expected": [[2]] },
+    { "formula": "DUPLICATED", "arg": "{1},\"none\"", "header": false, "values": [[2]], "expected": [[false]] },
+    { "formula": "DROPNA", "arg": ",\"any\"", "header": false, "values": [[2], [2], [3], ["b"]], "expected": [[2], [2], [3], ["b"]] },
+    { "formula": "DUPLICATED", "arg": ",\"first\"", "header": false, "values": [[2], [2], [3], ["b"]], "expected": [[false], [true], [false], [false]] },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        [null, null],
+        ["a", null],
+        ["b", null],
+        [2, null],
+        ["a", 1],
+        [1, 1],
+        [null, 2],
+        ["b", "b"],
+        [3, null],
+        [null, "a"]
+      ],
+      "expected": [
+        ["a", 1],
+        [1, 1],
+        ["b", "b"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        [null, null],
+        ["a", null],
+        ["b", null],
+        [2, null],
+        ["a", 1],
+        [1, 1],
+        [null, 2],
+        ["b", "b"],
+        [3, null],
+        [null, "a"]
+      ],
+      "expected": [[false], [false], [false], [false], [false], [false], [false], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\"",
+      "header": false,
+      "values": [
+        [null, null, "a", 1],
+        [3, null, null, null],
+        [null, null, "a", 1],
+        [null, "a", null, "A"],
+        [3, null, null, null],
+        [null, 3, null, "a"],
+        [null, "A", null, null],
+        [null, null, null, null]
+      ],
+      "expected": [
+        [null, null, "a", 1],
+        [3, null, null, null],
+        [null, null, "a", 1],
+        [null, "a", null, "A"],
+        [3, null, null, null],
+        [null, 3, null, "a"],
+        [null, "A", null, null]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        [null, null, "a", 1],
+        [3, null, null, null],
+        [null, null, "a", 1],
+        [null, "a", null, "A"],
+        [3, null, null, null],
+        [null, 3, null, "a"],
+        [null, "A", null, null],
+        [null, null, null, null]
+      ],
+      "expected": [[false], [false], [true], [false], [true], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{1},\"all\",TRUE",
+      "header": true,
+      "values": [[1], ["b"], [3], ["b"], ["A"], ["b"], [2]],
+      "expected": [[1], ["b"], [3], ["b"], ["A"], ["b"], [2]]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1},\"first\"",
+      "header": false,
+      "values": [[1], ["b"], [3], ["b"], ["A"], ["b"], [2]],
+      "expected": [[false], [false], [false], [true], [false], [true], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        [2, 2],
+        [1, 1],
+        [null, "b"],
+        [1, 1],
+        [1, null],
+        [null, "A"],
+        [null, 2],
+        [1, null]
+      ],
+      "expected": [
+        [2, 2],
+        [1, 1],
+        [1, 1]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1,2},\"first\"",
+      "header": false,
+      "values": [
+        [2, 2],
+        [1, 1],
+        [null, "b"],
+        [1, 1],
+        [1, null],
+        [null, "A"],
+        [null, 2],
+        [1, null]
+      ],
+      "expected": [[false], [false], [false], [true], [false], [false], [false], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"any\"",
+      "header": false,
+      "values": [
+        [2, null],
+        ["b", null]
+      ],
+      "expected": []
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{2},\"first\"",
+      "header": false,
+      "values": [
+        [2, null],
+        ["b", null]
+      ],
+      "expected": [[false], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\"",
+      "header": false,
+      "values": [
+        [null, "a"],
+        [1, 3],
+        [null, "a"],
+        ["b", 3],
+        [null, null]
+      ],
+      "expected": [
+        [null, "a"],
+        [1, 3],
+        [null, "a"],
+        ["b", 3]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        [null, "a"],
+        [1, 3],
+        [null, "a"],
+        ["b", 3],
+        [null, null]
+      ],
+      "expected": [[false], [false], [true], [false], [false]]
+    },
+    { "formula": "DROPNA", "arg": ",\"ALL\",TRUE", "header": true, "values": [["a", 2, 2]], "expected": [["a", 2, 2]] },
+    { "formula": "DUPLICATED", "arg": "{1,3},\"last\"", "header": false, "values": [["a", 2, 2]], "expected": [[false]] },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\"",
+      "header": false,
+      "values": [
+        [null, 2, null],
+        [null, 2, null],
+        [null, 3, null],
+        [null, null, "A"]
+      ],
+      "expected": [
+        [null, 2, null],
+        [null, 2, null],
+        [null, 3, null],
+        [null, null, "A"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"last\"",
+      "header": false,
+      "values": [
+        [null, 2, null],
+        [null, 2, null],
+        [null, 3, null],
+        [null, null, "A"]
+      ],
+      "expected": [[true], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{2,1},\"all\",TRUE",
+      "header": true,
+      "values": [
+        [3, "A"],
+        [3, "b"],
+        [3, 3],
+        [1, "A"],
+        ["b", 3],
+        [3, 3],
+        [3, 3],
+        [2, "A"]
+      ],
+      "expected": [
+        [3, "A"],
+        [3, "b"],
+        [3, 3],
+        [1, "A"],
+        ["b", 3],
+        [3, 3],
+        [3, 3],
+        [2, "A"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"first\"",
+      "header": false,
+      "values": [
+        [3, "A"],
+        [3, "b"],
+        [3, 3],
+        [1, "A"],
+        ["b", 3],
+        [3, 3],
+        [3, 3],
+        [2, "A"]
+      ],
+      "expected": [[false], [false], [false], [false], [false], [true], [true], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\"",
+      "header": false,
+      "values": [
+        [null, 3, null],
+        [null, null, 1],
+        [null, 3, null],
+        [3, "b", "a"],
+        [null, 3, null]
+      ],
+      "expected": [
+        [null, 3, null],
+        [null, null, 1],
+        [null, 3, null],
+        [3, "b", "a"],
+        [null, 3, null]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"none\"",
+      "header": false,
+      "values": [
+        [null, 3, null],
+        [null, null, 1],
+        [null, 3, null],
+        [3, "b", "a"],
+        [null, 3, null]
+      ],
+      "expected": [[true], [false], [true], [false], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\"",
+      "header": false,
+      "values": [
+        ["A", null],
+        [2, 1],
+        ["b", null]
+      ],
+      "expected": [
+        ["A", null],
+        [2, 1],
+        ["b", null]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1},\"first\"",
+      "header": false,
+      "values": [
+        ["A", null],
+        [2, 1],
+        ["b", null]
+      ],
+      "expected": [[false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\",TRUE",
+      "header": true,
+      "values": [
+        [null, null, null],
+        [null, "A", null],
+        [null, "A", null]
+      ],
+      "expected": [
+        [null, "A", null],
+        [null, "A", null]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{2,3},\"last\"",
+      "header": false,
+      "values": [
+        [null, null, null],
+        [null, "A", null],
+        [null, "A", null]
+      ],
+      "expected": [[false], [true], [false]]
+    },
+    { "formula": "DROPNA", "arg": ",\"all\"", "header": false, "values": [[null, null]], "expected": [] },
+    { "formula": "DUPLICATED", "arg": "{1},\"none\"", "header": false, "values": [[null, null]], "expected": [[false]] },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"ANY\"",
+      "header": false,
+      "values": [
+        [1, "b", "A", "A"],
+        ["a", "b", 2, "b"],
+        ["a", "b", 2, "b"]
+      ],
+      "expected": [
+        [1, "b", "A", "A"],
+        ["a", "b", 2, "b"],
+        ["a", "b", 2, "b"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{4,2,3,1},\"none\"",
+      "header": false,
+      "values": [
+        [1, "b", "A", "A"],
+        ["a", "b", 2, "b"],
+        ["a", "b", 2, "b"]
+      ],
+      "expected": [[false], [true], [true]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{4},\"all\"",
+      "header": false,
+      "values": [
+        [2, "b", "a", "a"],
+        ["b", null, null, 2],
+        ["A", null, "a", "a"],
+        [1, 2, "A", 3],
+        [1, null, 2, "b"],
+        ["A", null, "a", "a"],
+        ["a", null, null, null],
+        ["A", 3, "b", "a"]
+      ],
+      "expected": [
+        [2, "b", "a", "a"],
+        ["b", null, null, 2],
+        ["A", null, "a", "a"],
+        [1, 2, "A", 3],
+        [1, null, 2, "b"],
+        ["A", null, "a", "a"],
+        ["A", 3, "b", "a"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"none\"",
+      "header": false,
+      "values": [
+        [2, "b", "a", "a"],
+        ["b", null, null, 2],
+        ["A", null, "a", "a"],
+        [1, 2, "A", 3],
+        [1, null, 2, "b"],
+        ["A", null, "a", "a"],
+        ["a", null, null, null],
+        ["A", 3, "b", "a"]
+      ],
+      "expected": [[false], [false], [true], [false], [false], [true], [false], [false]]
+    },
+    { "formula": "DROPNA", "arg": "{2,1},\"any\",TRUE", "header": true, "values": [["a", "a"]], "expected": [["a", "a"]] },
+    { "formula": "DUPLICATED", "arg": ",\"first\"", "header": false, "values": [["a", "a"]], "expected": [[false]] },
+    {
+      "formula": "DROPNA",
+      "arg": "{2,1},\"ALL\",TRUE",
+      "header": true,
+      "values": [
+        [2, "b", 2],
+        [2, "b", 2],
+        [3, 2, 1],
+        ["b", 1, 2],
+        ["A", 1, 1],
+        [3, "A", 3],
+        [2, "b", 2],
+        [2, "a", "b"]
+      ],
+      "expected": [
+        [2, "b", 2],
+        [2, "b", 2],
+        [3, 2, 1],
+        ["b", 1, 2],
+        ["A", 1, 1],
+        [3, "A", 3],
+        [2, "b", 2],
+        [2, "a", "b"]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"none\"",
+      "header": false,
+      "values": [
+        [2, "b", 2],
+        [2, "b", 2],
+        [3, 2, 1],
+        ["b", 1, 2],
+        ["A", 1, 1],
+        [3, "A", 3],
+        [2, "b", 2],
+        [2, "a", "b"]
+      ],
+      "expected": [[true], [true], [false], [false], [false], [false], [true], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": "{3},\"ANY\"",
+      "header": false,
+      "values": [
+        [3, "a", "A", "b"],
+        ["a", 3, 3, "a"],
+        ["A", "A", "a", 2],
+        ["b", 3, "a", 1],
+        ["b", "A", "A", 2],
+        [2, "A", 1, "a"],
+        [3, 1, "A", 2],
+        [1, "a", 1, "a"],
+        [2, 2, "A", 3]
+      ],
+      "expected": [
+        [3, "a", "A", "b"],
+        ["a", 3, 3, "a"],
+        ["A", "A", "a", 2],
+        ["b", 3, "a", 1],
+        ["b", "A", "A", 2],
+        [2, "A", 1, "a"],
+        [3, 1, "A", 2],
+        [1, "a", 1, "a"],
+        [2, 2, "A", 3]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{3,1,4,2},\"last\"",
+      "header": false,
+      "values": [
+        [3, "a", "A", "b"],
+        ["a", 3, 3, "a"],
+        ["A", "A", "a", 2],
+        ["b", 3, "a", 1],
+        ["b", "A", "A", 2],
+        [2, "A", 1, "a"],
+        [3, 1, "A", 2],
+        [1, "a", 1, "a"],
+        [2, 2, "A", 3]
+      ],
+      "expected": [[false], [false], [false], [false], [false], [false], [false], [false], [false]]
+    },
+    {
+      "formula": "DROPNA",
+      "arg": ",\"all\"",
+      "header": false,
+      "values": [
+        ["b", "b", null],
+        [null, "b", null]
+      ],
+      "expected": [
+        ["b", "b", null],
+        [null, "b", null]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": ",\"last\"",
+      "header": false,
+      "values": [
+        ["b", "b", null],
+        [null, "b", null]
+      ],
+      "expected": [[false], [false]]
+    },
+    { "formula": "DROPNA", "arg": "{1},\"any\"", "header": false, "values": [["a"], [3], [3]], "expected": [["a"], [3], [3]] },
+    { "formula": "DUPLICATED", "arg": "{1},\"first\"", "header": false, "values": [["a"], [3], [3]], "expected": [[false], [false], [true]] },
+    { "formula": "DROPNA", "arg": ",\"all\"", "header": false, "values": [[1], [3], [3], ["a"]], "expected": [[1], [3], [3], ["a"]] },
+    { "formula": "DUPLICATED", "arg": "{1},\"none\"", "header": false, "values": [[1], [3], [3], ["a"]], "expected": [[false], [true], [true], [false]] },
+    {
+      "formula": "DROPNA",
+      "arg": "{2},\"ALL\"",
+      "header": false,
+      "values": [
+        [2, 1],
+        ["b", "A"],
+        ["b", 2],
+        [null, 1],
+        ["b", "A"],
+        [2, 3]
+      ],
+      "expected": [
+        [2, 1],
+        ["b", "A"],
+        ["b", 2],
+        [null, 1],
+        ["b", "A"],
+        [2, 3]
+      ]
+    },
+    {
+      "formula": "DUPLICATED",
+      "arg": "{1},\"first\"",
+      "header": false,
+      "values": [
+        [2, 1],
+        ["b", "A"],
+        ["b", 2],
+        [null, 1],
+        ["b", "A"],
+        [2, 3]
+      ],
+      "expected": [[false], [false], [true], [false], [true], [true]]
+    }
+  ]
+}
