@@ -61,6 +61,7 @@ import "./address";
 import "./array-functions";
 import "./sheets-arrays";
 import "./group-by";
+import "./getPivotData";
 import "./query";
 import "./matrix";
 import "./calculus";
