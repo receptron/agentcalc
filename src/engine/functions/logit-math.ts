@@ -1,0 +1,185 @@
+/**
+ * LOGIT's rules: logistic regression of a 0/1 outcome, fitted by Newton's method on the
+ * log-likelihood (iteratively reweighted least squares) as statsmodels' `sm.Logit(y, X).fit()`
+ * fits it, and its summary: each coefficient with its standard error, z, p and 95% interval, then
+ * the pseudo r², the log-likelihood, the null log-likelihood, the likelihood-ratio test's p, the
+ * observations and degrees of freedom. Separated data, perfectly or almost, are #NUM! rather than
+ * coefficients running off to infinity: Newton does not settle, or settles only once probabilities
+ * round to 0 or 1, where the information matrix is singular.
+ */
+
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { chiSquareUpper } from "./distribution-families-math";
+import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
+import { inverse, type Matrix } from "./matrix-math";
+import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
+
+type Read<T> = T | SpreadsheetError;
+
+const HEADER = ["coef", "std err", "z", "P>|z|", "[0.025", "0.975]"];
+// The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
+const TAIL_SHARE = 0.025;
+const MAX_ITERATIONS = 100;
+// Newton's step is done when it moves no coefficient by more than this share of its size (or of 1).
+const STEP_TOLERANCE = 1e-11;
+// A coefficient whose variance, times its own information, passes this (its variance inflation in
+// the weighted fit) is not identified: once probabilities round to 0 or 1 under quasi-separation,
+// Newton stops moving while the information matrix is singular to within rounding.
+const MAX_INFLATION = 1e10;
+
+/** The data of a fit: the outcomes, 0 or 1, and the design's columns, the constant (1s) first. */
+export interface LogitData {
+  ys: number[];
+  design: number[][];
+}
+
+/** A settled fit: the coefficients in the design's order, the inverse of the information matrix,
+ *  and the log-likelihood. */
+export interface LogitFit {
+  coefficients: number[];
+  covariance: Matrix;
+  logLikelihood: number;
+}
+
+/** ln(1 + e^η), without overflow for a large η. */
+const softplus = (eta: number): number => (eta > 0 ? eta + Math.log1p(Math.exp(-eta)) : Math.log1p(Math.exp(eta)));
+
+/** 1 / (1 + e^−η), without overflow either way. */
+const logistic = (eta: number): number => (eta >= 0 ? 1 / (1 + Math.exp(-eta)) : Math.exp(eta) / (1 + Math.exp(eta)));
+
+const linear = (design: readonly number[][], beta: readonly number[], row: number): number =>
+  design.reduce((sum, column, j) => sum + (column[row] ?? 0) * (beta[j] ?? 0), 0);
+
+/** Σ y·η − ln(1 + e^η) over the observations. */
+export const logLikelihoodAt = ({ ys, design }: LogitData, beta: readonly number[]): number =>
+  ys.reduce((sum, y, row) => {
+    const eta = linear(design, beta, row);
+    return sum + y * eta - softplus(eta);
+  }, 0);
+
+/** The gradient Xᵀ(y − p) and the information matrix XᵀWX, W = p(1 − p), at beta. */
+function derivatives({ ys, design }: LogitData, beta: readonly number[]): { gradient: number[]; information: Matrix } {
+  const fitted = ys.map((_, row) => logistic(linear(design, beta, row)));
+  const weights = fitted.map((p) => p * (1 - p));
+  const gradient = design.map((column) => column.reduce((sum, x, row) => sum + x * ((ys[row] ?? 0) - (fitted[row] ?? 0)), 0));
+  const information = design.map((left) => design.map((right) => left.reduce((sum, x, row) => sum + x * (right[row] ?? 0) * (weights[row] ?? 0), 0)));
+  return { gradient, information };
+}
+
+const settled = (step: readonly number[], beta: readonly number[]): boolean =>
+  step.every((change, j) => Math.abs(change) <= STEP_TOLERANCE * Math.max(1, Math.abs(beta[j] ?? 0)));
+
+const identified = (information: Matrix, covariance: Matrix): boolean =>
+  covariance.every((row, j) => {
+    const inflation = (row[j] ?? Number.NaN) * (information[j]?.[j] ?? Number.NaN);
+    return inflation > 0 && inflation < MAX_INFLATION;
+  });
+
+interface Newton {
+  beta: number[];
+  done: boolean;
+}
+
+/** One Newton step from beta, or #NUM! when the information matrix is singular. */
+function newtonStep(data: LogitData, state: Newton): Read<Newton> {
+  const { gradient, information } = derivatives(data, state.beta);
+  const covariance = inverse(information);
+  if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
+  const step = covariance.map((row) => row.reduce((sum, value, j) => sum + value * (gradient[j] ?? 0), 0));
+  const beta = state.beta.map((value, j) => value + (step[j] ?? 0));
+  if (!beta.every(Number.isFinite)) return NUM_ERROR;
+  return { beta, done: settled(step, beta) };
+}
+
+/** Newton's steps from `state` until one settles, at most `remaining` more. */
+function newtonFrom(data: LogitData, state: Newton, remaining: number): Read<Newton> {
+  if (state.done || remaining === 0) return state;
+  const next = newtonStep(data, state);
+  return isSpreadsheetErrorValue(next) ? next : newtonFrom(data, next, remaining - 1);
+}
+
+/** The maximum-likelihood fit from coefficients of 0; #NUM! when it does not settle within
+ *  MAX_ITERATIONS steps (quasi-separation, where a coefficient keeps growing) or fails on the way. */
+export function fitLogit(data: LogitData): Read<LogitFit> {
+  const final = newtonFrom(data, { beta: data.design.map(() => 0), done: false }, MAX_ITERATIONS);
+  if (isSpreadsheetErrorValue(final) || !final.done) return NUM_ERROR;
+  const { information } = derivatives(data, final.beta);
+  const covariance = inverse(information);
+  if (isSpreadsheetErrorValue(covariance) || !identified(information, covariance)) return NUM_ERROR;
+  return { coefficients: final.beta, covariance, logLikelihood: logLikelihoodAt(data, final.beta) };
+}
+
+/** The design over x columns, a column of 1s first when there is a constant; a column of values
+ *  near the largest or smallest number is divided by a power of two near its largest (an exact
+ *  step that keeps XᵀWX finite). */
+export function logitDesign(ys: number[], columns: readonly number[][], withConstant: boolean): { data: LogitData; exponents: number[] } {
+  const exponents = columns.map(scaleExponent);
+  const scaled = columns.map((column, index) => scaledBy(column, exponents[index] ?? 0));
+  const ones = withConstant ? [ys.map(() => 1)] : [];
+  return { data: { ys, design: [...ones, ...scaled] }, exponents: [...ones.map(() => 0), ...exponents] };
+}
+
+/** The constant-only log-likelihood statsmodels reports as LL-Null: n·(ȳ ln ȳ + (1 − ȳ) ln(1 − ȳ)). */
+export function nullLogLikelihood(ys: readonly number[]): number {
+  const n = ys.length;
+  const share = ys.reduce((sum, y) => sum + y, 0) / n;
+  return n * (share * Math.log(share) + (1 - share) * Math.log1p(-share));
+}
+
+/** One coefficient's row: name, coefficient, standard error, z, two-sided p and the interval. */
+function coefficientRow(name: CellValue, coefficient: number, error: number): CellValue[] {
+  const z = coefficient / error;
+  const reach = normalUpperQuantile(TAIL_SHARE) * error;
+  return [name, coefficient, error, z, 2 * normalUpperTail(Math.abs(z)), coefficient - reach, coefficient + reach];
+}
+
+/** What LOGIT summarises: the fit at the data's scale, the outcomes, and the names. */
+export interface LogitSummary {
+  fit: LogitFit;
+  exponents: number[];
+  ys: number[];
+  withConstant: boolean;
+  yName: CellValue;
+  names: CellValue[];
+}
+
+/** The coefficient rows, the constant first, each coefficient and error multiplied back to the
+ *  scale of its x. */
+function coefficientRows({ fit, exponents, withConstant, names }: LogitSummary): CellValue[][] {
+  const labels = [...(withConstant ? ["const"] : []), ...names];
+  return labels.map((label, j) => {
+    const back = (value: number): number => timesPowerOfTwo(value, -(exponents[j] ?? 0));
+    return coefficientRow(label, back(fit.coefficients[j] ?? 0), back(Math.sqrt(fit.covariance[j]?.[j] ?? 0)));
+  });
+}
+
+/** The label and value rows under the coefficient table, as statsmodels' summary heads them. */
+function summaryRows({ fit, ys }: LogitSummary): CellValue[][] {
+  const nullLikelihood = nullLogLikelihood(ys);
+  // statsmodels' discrete models take one degree for a constant whether or not the design has one.
+  const modelDegrees = fit.coefficients.length - 1;
+  const ratio = 2 * (fit.logLikelihood - nullLikelihood);
+  const blank = HEADER.slice(1).map(() => "");
+  return [
+    ["Pseudo R-squ.", 1 - fit.logLikelihood / nullLikelihood],
+    ["Log-Likelihood", fit.logLikelihood],
+    ["LL-Null", nullLikelihood],
+    ["LLR p-value", modelDegrees > 0 ? chiSquareUpper(ratio, modelDegrees) : NUM_ERROR],
+    ["No. Observations", ys.length],
+    ["Df Residuals", ys.length - fit.coefficients.length],
+    ["Df Model", modelDegrees],
+  ].map((row) => row.concat(blank));
+}
+
+/** LOGIT: the coefficient table under a header row, then the summary rows. */
+export const logitSummary = (summary: LogitSummary): CellValue[][] => [[summary.yName, ...HEADER], ...coefficientRows(summary), ...summaryRows(summary)];
+
+/** The fitted probability at one set of x values, in the fit's own scale. */
+export function probabilityAt(fit: LogitFit, exponents: readonly number[], withConstant: boolean, xs: readonly number[]): number {
+  const values = [...(withConstant ? [1] : []), ...xs];
+  return logistic(values.reduce((sum, x, j) => sum + timesPowerOfTwo(x, -(exponents[j] ?? 0)) * (fit.coefficients[j] ?? 0), 0));
+}
+
+/** Outcomes that are each 0 or 1, holding both (one alone is separated by any constant). */
+export const isBinaryOutcome = (ys: readonly number[]): boolean => ys.every((y) => y === 0 || y === 1) && ys.includes(0) && ys.includes(1);

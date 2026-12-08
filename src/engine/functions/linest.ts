@@ -77,7 +77,7 @@ const logestHandler: FunctionHandler = (args, context) => {
 };
 
 /** The new x values, as numbers in rows; a cell that is not a number, digit text and an error included, is #VALUE!. */
-const newXs = (grid: CellValue[][]): number[][] | SpreadsheetError => (grid.flat().every(isRangeNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR);
+export const newXs = (grid: CellValue[][]): number[][] | SpreadsheetError => (grid.flat().every(isRangeNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR);
 
 /** const or stats, an error read as #VALUE!. */
 const flagArg = (args: string[], context: FunctionContext, index: number, fallback = false): boolean | SpreadsheetError =>
@@ -86,7 +86,7 @@ const flagArg = (args: string[], context: FunctionContext, index: number, fallba
 /** The fit's predictions at new x laid out as Excel lays them: for one variable, one per cell of
  *  new_x; for several, one per row of new_x (a column of y) or per column (a row of y), new_x
  *  holding one value per variable there, or #REF!. */
-function predictions(data: RegressionData, grid: number[][], at: (xs: number[]) => CellValue): FormulaValue {
+export function predictions(data: RegressionData, grid: number[][], at: (xs: number[]) => CellValue): FormulaValue {
   if (data.columns.length === 1) return grid.map((row) => row.map((x) => at([x])));
   const variables = data.columns.length;
   if (!data.byRows) return grid.every((row) => row.length === variables) ? grid.map((row) => [at(row)]) : REF_ERROR;
@@ -95,7 +95,7 @@ function predictions(data: RegressionData, grid: number[][], at: (xs: number[]) 
 }
 
 /** known_x as new_x when new_x is left out: the x written, or 1, 2, 3, … laid out as known_y is. */
-function defaultNewXs(args: string[], context: FunctionContext): CellValue[][] {
+export function defaultNewXs(args: string[], context: FunctionContext): CellValue[][] {
   const written = optionalGrid(args, context, 1);
   if (written) return written;
   const yGrid = gridArg(requiredArg(context, args, 0), context);
