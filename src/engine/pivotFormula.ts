@@ -38,11 +38,10 @@ function pivotCall(pivot: PivotTable, functionText: string): string {
 /** The one function every value field takes, or null when they differ. */
 const sharedFunction = (pivot: PivotTable): string | null => (new Set(pivot.functions).size === 1 ? (pivot.functions[0] ?? null) : null);
 
-/** The row of function names a row of functions adds (1-based): just above the row naming the fields. */
-const functionNamesRow = (pivot: PivotTable): number => (pivot.columns.length === 0 ? 1 : pivot.columns.length + 2);
-
-/** The bound table `name` without its 1-based row `row`. */
-const withoutRow = (name: string, row: number): string => (row === 1 ? `DROP(${name},1)` : `VSTACK(TAKE(${name},${row - 1}),DROP(${name},${row}))`);
+/** The bound table `name` without the row of function names a row of functions adds: the one just above the
+ *  row naming the fields, found by its first row field (with no source rows, PIVOTBY folds its column key rows). */
+const withoutFunctionNames = (pivot: PivotTable, name: string): string =>
+  `FILTER(${name},SEQUENCE(ROWS(${name}))<>IFERROR(XMATCH(${textConstant(pivot.rows[0] ?? "")},TAKE(${name},,1),0)-1,0))`;
 
 /** LET bindings, each `name,value,` in order, and the expression after them. */
 interface LetTail {
@@ -59,7 +58,7 @@ function diagonalPick(pivot: PivotTable): LetTail {
   const pick = `HSTACK(SEQUENCE(1,${keys}),${keys}+INT(pivot_step/${count})*${count * count}+MOD(pivot_step,${count})*${count + 1}+1)`;
   const steps = `SEQUENCE(1,(COLUMNS(pivot_all)-${keys})/${count},0)`;
   return {
-    bindings: `pivot_drawn,${drawn},pivot_all,${withoutRow("pivot_drawn", functionNamesRow(pivot))},pivot_step,${steps},`,
+    bindings: `pivot_drawn,${drawn},pivot_all,${withoutFunctionNames(pivot, "pivot_drawn")},pivot_step,${steps},`,
     result: `CHOOSECOLS(pivot_all,${pick})`,
   };
 }
