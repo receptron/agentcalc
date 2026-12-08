@@ -278,6 +278,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
           getFilledRangeValues: context.getFilledRangeValues,
           getCriteriaRangeCells: context.getCriteriaRangeCells,
           getSparseRangeValues: context.getSparseRangeValues,
+          getRowLocalExpression: context.getRowLocalExpression,
           countFilledCells: context.countFilledCells,
           evaluateFormula: readAheadFirst(readAhead, failureAsValue(context.evaluateFormula, failsWhole)),
           evaluateValue: context.evaluateValue && failureAsValue(context.evaluateValue, failsWhole),

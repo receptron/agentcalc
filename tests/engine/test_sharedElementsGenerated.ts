@@ -5,15 +5,13 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { paddedWorkbook, type GeneratedSheet } from "./gridReadGenerator.ts";
+import { columnAnswers, paddedWorkbook, type GeneratedSheet } from "./gridReadGenerator.ts";
 import { FORMULA_COLUMN, PADDED_COLUMNS, PADDED_ROWS, sharedElementsWorkbook } from "./sharedElementsGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const SEEDS = 16;
 
-const formulaAnswers = (sheets: GeneratedSheet[]) =>
-  (new SpreadsheetEngine().calculateWorkbook(structuredClone(sheets))[0]?.data ?? []).map((row) => row[FORMULA_COLUMN]);
+const formulaAnswers = (sheets: GeneratedSheet[]) => columnAnswers(sheets, FORMULA_COLUMN);
 
 describe("generated expressions over ranges past the sheet", () => {
   it(`answer as the same sheets written out with blank cells (seeds 0–${SEEDS - 1})`, () => {

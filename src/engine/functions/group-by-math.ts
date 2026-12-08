@@ -10,6 +10,7 @@ import type { CellArray, CellValue } from "../types";
 import { cellIdentity } from "./array-functions-math";
 import { groupOrder, type FieldRelationship, type GroupSortPlan, type OrderedGroup } from "./groupOrder";
 import { GRAND_TOTAL_LABEL, TOTAL_LABEL } from "./groupByLabels";
+import { aggregateLines, lineLabel, type AggregateColumn, type GroupFunctions } from "./groupFunctionLayout";
 
 export type Aggregate = (values: CellArray, whole: CellArray) => CellValue;
 
@@ -46,17 +47,15 @@ export function groupsOf(keys: CellArray, included: readonly boolean[]): Group[]
 }
 
 /** Column `col` of `values` at `rows`, as a column. */
-export const columnAt = (values: CellArray, col: number, rows: readonly number[]): CellArray => rows.map((row) => [values[row]?.[col] ?? ""]);
+const columnAt = (values: CellArray, col: number, rows: readonly number[]): CellArray => rows.map((row) => [values[row]?.[col] ?? ""]);
 
-/** One output row: the key cells, then each value column aggregated over `rows`, a share of `wholeRows`. */
-const aggregatedRow = (key: CellValue[], values: CellArray, rows: readonly number[], wholeRows: readonly number[], aggregate: Aggregate): CellValue[] => [
-  ...key,
-  ...Array.from({ length: values[0]?.length ?? 0 }, (_, col) => aggregate(columnAt(values, col, rows), columnAt(values, col, wholeRows))),
-];
+/** An aggregate column over `rows`, a share of `wholeRows`; blank when there is no such column. */
+export const aggregatedCell = (values: CellArray, column: AggregateColumn | undefined, rows: readonly number[], wholeRows: readonly number[]): CellValue =>
+  column ? column.aggregate(columnAt(values, column.col, rows), columnAt(values, column.col, wholeRows)) : "";
 
 export interface GroupByOptions {
-  /** Header cells to show above the answer, or null for none. */
-  headers: CellValue[] | null;
+  /** The rows to show above the answer: function labels, field names, or none. */
+  headers: CellArray;
   /** 0 none; 1 a grand total; n also subtotals for the first 1 … n − 1 keys (as many as the key
    *  columns allow); negative at the top. */
   totalDepth: number;
@@ -64,19 +63,34 @@ export interface GroupByOptions {
   relationship: FieldRelationship;
 }
 
-/** GROUPBY's answer: a row per group (keys, then aggregates), sorted, with totals as asked. */
-export function groupByTable(keys: CellArray, values: CellArray, included: readonly boolean[], aggregate: Aggregate, options: GroupByOptions): CellArray {
+/** GROUPBY's data, once its arguments are read. */
+export interface GroupByData {
+  keys: CellArray;
+  values: CellArray;
+  included: readonly boolean[];
+  functions: GroupFunctions;
+}
+
+/** GROUPBY's answer: the rows of each group (keys, then aggregates; a row per function down), sorted, with totals as asked. */
+export function groupByTable(data: GroupByData, options: GroupByOptions): CellArray {
+  const { keys, values, included, functions } = data;
   const keyWidth = keys[0]?.length ?? 0;
   const allRows = included.flatMap((isIncluded, row) => (isIncluded ? [row] : []));
-  const valueOf = (rows: readonly number[], col: number): CellValue => aggregate(columnAt(values, col, rows), columnAt(values, col, allRows));
+  const lines = aggregateLines(functions, values[0]?.length ?? 0);
+  const valueOf = (rows: readonly number[], col: number): CellValue => aggregatedCell(values, lines[0]?.[col], rows, allRows);
+  const rowsOf = (key: CellValue[], rows: readonly number[]): CellArray =>
+    lines.map((line, index) =>
+      keyPrefix(key, keyWidth).concat(
+        lineLabel(functions, index),
+        line.map((column) => aggregatedCell(values, column, rows, allRows)),
+      ),
+    );
   const sorted = orderedGroups(groupsOf(keys, included), options.sortPlan, keyWidth, valueOf, options.relationship);
+  const groupRows = axisNodes(sorted, keyWidth, options.totalDepth).flatMap((node) => rowsOf(node.key, node.rows));
   const depth = Math.abs(options.totalDepth);
-  const rowOf = (node: AxisNode): CellValue[] => aggregatedRow(keyPrefix(node.key, keyWidth), values, node.rows, allRows, aggregate);
-  const groupRows = axisNodes(sorted, keyWidth, options.totalDepth).map(rowOf);
-  const label = grandTotalLabel(Math.min(depth, keyWidth) - 1);
-  const grandTotal = depth >= 1 ? [aggregatedRow(keyPrefix([label], keyWidth), values, allRows, allRows, aggregate)] : [];
+  const grandTotal = depth >= 1 ? rowsOf([grandTotalLabel(Math.min(depth, keyWidth) - 1)], allRows) : [];
   const body = options.totalDepth < 0 ? [...grandTotal, ...groupRows] : [...groupRows, ...grandTotal];
-  return options.headers ? [options.headers, ...body] : body;
+  return [...options.headers, ...body];
 }
 
 const NO_GROUP: Group = { key: [], rows: [] };

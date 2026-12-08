@@ -8,6 +8,7 @@
 
 import { pick, type Random } from "./seededRandom.ts";
 import { place, type GeneratedCell, type GeneratedSheet } from "./gridReadGenerator.ts";
+import { valueCompounds } from "./expressionKinds.ts";
 
 /** Heights at or past the sharing threshold, and a few small ones that pair badly with them. */
 const HEIGHTS = [4096, 4100, 4100, 4500, 3, 20];
@@ -49,13 +50,7 @@ function atom(random: Random, height: number): string {
 function compound(random: Random, height: number, depth: number): string {
   const inner = (): string => expression(random, height, depth + 1);
   const kinds = [
-    () => `${inner()}${pick(random, OPERATORS)}${inner()}`,
-    () => `(${inner()}${pick(random, OPERATORS)}${inner()})`,
-    () => `--(${inner()})`,
-    () => `-${inner()}`,
-    () => `${pick(random, VALUE_CALLS)}(${inner()})`,
-    () => `IF(${inner()},${inner()},${inner()})`,
-    () => `IFERROR(${inner()},0)`,
+    ...valueCompounds(random, inner, OPERATORS, VALUE_CALLS),
     () => `${pick(random, REFERENCE_CALLS)}(${formulaRange(random, height)})`,
     () => `(${inner()} ${pick(random, OPERATORS)} ${inner()})`,
     () => `(${formulaRange(random, height)} ${formulaRange(random, height)})`,
