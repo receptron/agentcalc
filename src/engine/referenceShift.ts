@@ -28,7 +28,7 @@ export interface FormulaHome {
 }
 
 /** The change along its axis, with that axis's grid edge. */
-export const gridAxisChange = (change: SheetAxisChange): AxisChange => ({
+const gridAxisChange = (change: SheetAxisChange): AxisChange => ({
   kind: change.kind,
   at: change.at,
   count: change.count,
