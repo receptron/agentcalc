@@ -16,6 +16,7 @@ import {
   cos,
   cosh,
   cot,
+  coth,
   csc,
   csch,
   divide,
@@ -33,6 +34,7 @@ import {
   squareRoot,
   subtract,
   tan,
+  tanh,
   writeComplex,
   type ReadComplex,
   type Suffix,
@@ -103,13 +105,30 @@ const realHandler =
     return isSpreadsheetErrorValue(read) ? read : rule(read.value);
   };
 
-/** ln z / ln base, for IMLOG10 and IMLOG2. */
+/** ln z / ln base, for IMLOG, IMLOG10 and IMLOG2. */
 const logInBase =
   (base: number) =>
   (z: Complex): Complex | null => {
     const natural = log(z);
     return natural === null ? null : { re: natural.re / Math.log(base), im: natural.im / Math.log(base) };
   };
+
+/** IMLOG's base: a positive real number other than 1, whose logarithm is 0 (#DIV/0!, as LOG's base 1 is). */
+function logBase(arg: string, context: FunctionContext): Read<number> {
+  const base = strictNumber(arg, context);
+  if (isSpreadsheetErrorValue(base)) return base;
+  if (base <= 0) return NUM_ERROR;
+  return base === 1 ? DIV_ZERO_ERROR : base;
+}
+
+/** IMLOG(value, base), from Google Sheets: ln value / ln base, written with the value's suffix. */
+const imlogHandler: FunctionHandler = (args, context) => {
+  const read = complexArgument(requiredArg(context, args, 0), context);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const base = logBase(requiredArg(context, args, 1), context);
+  if (isSpreadsheetErrorValue(base)) return base;
+  return written(logInBase(base)(read.value), read.suffix ?? "i");
+};
 
 const impowerHandler: FunctionHandler = (args, context) => {
   const read = complexArgument(requiredArg(context, args, 0), context);
@@ -220,6 +239,7 @@ const DEFINITIONS: FunctionDefinition[] = [
   describe("IMSQRT", "Returns the square root of a complex number", 'IMSQRT("1+i")', unary(squareRoot), ONE_ARGUMENT),
   describe("IMEXP", "Returns e raised to a complex number", 'IMEXP("1+i")', unary(exp), ONE_ARGUMENT),
   describe("IMLN", "Returns the natural logarithm of a complex number", 'IMLN("3+4i")', unary(log), ONE_ARGUMENT),
+  describe("IMLOG", "Returns the logarithm of a complex number in a given base", 'IMLOG("1+i", 3.5)', imlogHandler, TWO_ARGUMENTS),
   describe("IMLOG10", "Returns the base-10 logarithm of a complex number", 'IMLOG10("3+4i")', unary(logInBase(10)), ONE_ARGUMENT),
   describe("IMLOG2", "Returns the base-2 logarithm of a complex number", 'IMLOG2("3+4i")', unary(logInBase(2)), ONE_ARGUMENT),
   describe("IMSIN", "Returns the sine of a complex number", 'IMSIN("4+3i")', unary(sin), ONE_ARGUMENT),
@@ -230,6 +250,8 @@ const DEFINITIONS: FunctionDefinition[] = [
   describe("IMCSC", "Returns the cosecant of a complex number", 'IMCSC("4+3i")', unary(csc), ONE_ARGUMENT),
   describe("IMSINH", "Returns the hyperbolic sine of a complex number", 'IMSINH("4+3i")', unary(sinh), ONE_ARGUMENT),
   describe("IMCOSH", "Returns the hyperbolic cosine of a complex number", 'IMCOSH("4+3i")', unary(cosh), ONE_ARGUMENT),
+  describe("IMTANH", "Returns the hyperbolic tangent of a complex number", 'IMTANH("3+2i")', unary(tanh), ONE_ARGUMENT),
+  describe("IMCOTH", "Returns the hyperbolic cotangent of a complex number", 'IMCOTH("3+2i")', unary(coth), ONE_ARGUMENT),
   describe("IMSECH", "Returns the hyperbolic secant of a complex number", 'IMSECH("4+3i")', unary(sech), ONE_ARGUMENT),
   describe("IMCSCH", "Returns the hyperbolic cosecant of a complex number", 'IMCSCH("4+3i")', unary(csch), ONE_ARGUMENT),
 ];
