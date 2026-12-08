@@ -41,7 +41,7 @@ describe("sumOfFilledProducts", () => {
       filled(1, 1000, [[0.5]], [1]),
       filled(1, 1000, [[1]], [Number.MAX_SAFE_INTEGER]),
       filled(2, 300, [[0.2, 0.3]], [0.1, 0.7]),
-    ].forEach((grid) => assert.ok(Object.is(sumOfFilledProducts([grid]), sumOfProducts([tableOf(grid)]))));
+    ].forEach((filledGrid) => assert.ok(Object.is(sumOfFilledProducts([filledGrid]), sumOfProducts([tableOf(filledGrid)]))));
   });
   it("answers the first error in reading order, a filler's standing at its column's first unkept place", () => {
     assert.equal(sumOfFilledProducts([filled(2, 10, [[1, 2]], [NA_ERROR, 1])]), NA_ERROR);
