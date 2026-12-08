@@ -11,6 +11,7 @@ import "./statistical-analysis";
 import "./regression";
 import "./linest";
 import "./ols";
+import "./dummies";
 import "./logit";
 import "./time-series";
 import "./series-transforms";

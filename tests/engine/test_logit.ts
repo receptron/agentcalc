@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { isObject, isRows, type ReferenceCell } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import { isBinaryOutcome, nullLogLikelihood } from "../../src/engine/functions/logit-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -23,8 +24,6 @@ const isClose = (actual: unknown, expected: number, tolerance = RELATIVE_TOLERAN
 const sameCell = (actual: CellValue | undefined, expected: unknown): boolean =>
   typeof expected === "number" ? isClose(actual, expected) : actual === expected;
 
-type Cell = number | string;
-
 interface Prediction {
   formula: string;
   expected: number[];
@@ -32,14 +31,11 @@ interface Prediction {
 
 interface LogitCase {
   formula: string;
-  rows: Cell[][];
-  expected: Cell[][];
+  rows: ReferenceCell[][];
+  expected: ReferenceCell[][];
   predict?: Prediction;
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isCell = (cell: unknown): cell is Cell => typeof cell === "number" || typeof cell === "string";
-const isRows = (value: unknown): value is Cell[][] => Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every(isCell));
 const isPrediction = (value: unknown): value is Prediction | undefined =>
   value === undefined || (isObject(value) && typeof Reflect.get(value, "formula") === "string" && isRows([Reflect.get(value, "expected")]));
 const isLogitCase = (value: unknown): value is LogitCase =>
