@@ -8,8 +8,8 @@ import { areaCells, areaCellsInGrid, areaSize, isAreaInGrid, reachOf, unitedReac
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import { areaRuns, isInsideRun, type InsideRun } from "./areaRuns";
 import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
-import { cellsOf, isCellArray } from "./cellArray";
-import { isSoleReference } from "./spillCandidate";
+import { cellsOf, isCellArray, rowsOfRange } from "./cellArray";
+import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isRecord } from "./guards";
 import { isEmptyCell } from "./cellEmpty";
 import { isRangeNumber } from "./numericCoercion";
@@ -371,10 +371,11 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     return Array.from({ length: Math.abs(bounds.endCol - bounds.startCol) + 1 }, (_, col) => col).every((col) => blankAt(rowWithin, col));
   };
 
-  /** The table an expression answers, or null when evaluating it fails. */
+  /** The table an expression answers — a lone range as a table argument reads it, a blank cell as 0 — or
+   *  null when evaluating it fails. */
   const tableOrNull = (expression: string): CellValue[][] | null => {
     try {
-      return getRangeGrid(expression);
+      return isSoleRangeReference(expression) ? rowsOfRange(expression, getRangeValuesRaw) : getRangeGrid(expression);
     } catch (failure) {
       if (isFormulaError(failure)) return null;
       throw failure;
