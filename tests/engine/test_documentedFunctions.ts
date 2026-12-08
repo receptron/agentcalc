@@ -63,6 +63,9 @@ const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMS
 // Significance functions an agent reaches for to say whether a finding could be chance.
 const SIGNIFICANCE_FUNCTIONS = ["CORREL.TEST"];
 
+// Numerical functions over sampled data, as numpy computes them.
+const NUMERICAL_FUNCTIONS = ["TRAPEZOID", "GRADIENT"];
+
 // A header row over three columns of numbers, as large as the examples' ranges.
 const EXAMPLE_ROWS = 100;
 const EXAMPLE_SPREAD = 50;
@@ -135,6 +138,20 @@ describe("documented functions match the registry", () => {
     );
     const examples = examplesCalling(SIGNIFICANCE_FUNCTIONS, SYSTEM_PROMPT);
     assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
+      assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+    });
+  });
+
+  it("the model guidance names the numerical functions, and each example answers over a table, not an error", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      NUMERICAL_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+    const examples = examplesCalling(NUMERICAL_FUNCTIONS, SYSTEM_PROMPT);
+    assert.deepEqual(new Set(examples.map((formula) => formula.slice(1, formula.indexOf("(")))), new Set(NUMERICAL_FUNCTIONS));
     examples.forEach((formula) => {
       const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
       assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);

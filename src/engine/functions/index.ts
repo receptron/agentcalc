@@ -62,6 +62,7 @@ import "./sheets-arrays";
 import "./group-by";
 import "./query";
 import "./matrix";
+import "./calculus";
 import "./date";
 import "./date-text";
 import "./day-count";
