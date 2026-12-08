@@ -180,8 +180,10 @@ const oneLevelDeeper = recursionLimit();
 /** A formula's value as `evaluateFormula` answers it, an array's blank elements kept (blankElement.ts):
  *  only for the readers that tell one from a 0. */
 export function evaluateKeepingBlanks(writtenFormula: string, context: EvaluatorContext): FormulaValue {
-  // A defined name still standing is a named LAMBDA's call of itself: written out now, one recursion level deeper.
-  const named = context.definedNames === undefined ? writtenFormula : withDefinedNames(writtenFormula, context.definedNames);
+  // A defined name still standing is a named LAMBDA's call of itself: written out now, one recursion level deeper. A call
+  // in brackets is evaluated again without them, where it is written out, so that one call counts one level.
+  const expands = context.definedNames !== undefined && callInBrackets(writtenFormula.trim()) === null;
+  const named = expands && context.definedNames !== undefined ? withDefinedNames(writtenFormula, context.definedNames) : writtenFormula;
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 

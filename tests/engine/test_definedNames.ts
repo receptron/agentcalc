@@ -273,10 +273,14 @@ describe("a defined name's scope", () => {
   });
 });
 
+// Deeper than half the recursion limit: reached only when each call counts one level.
+const DEEP_CALLS = 150;
+
 describe("a named LAMBDA calling itself, and a circular name", () => {
   const names = [
     workbookName("Factorial", "=LAMBDA(n, IF(n<2, 1, n*Factorial(n-1)))"),
     workbookName("Forever", "=LAMBDA(x, Forever(x))"),
+    workbookName("CountDown", "=LAMBDA(n, IF(n<1, 0, CountDown(n-1)))"),
     workbookName("IsEven", "=LAMBDA(n, IF(n=0, TRUE, IsOdd(n-1)))"),
     workbookName("IsOdd", "=LAMBDA(n, IF(n=0, FALSE, IsEven(n-1)))"),
     workbookName("Ping", "=Pong+1"),
@@ -290,6 +294,8 @@ describe("a named LAMBDA calling itself, and a circular name", () => {
     assert.equal(answer("=Factorial(1)", names), 1);
     assert.equal(answer("=IsEven(10)", names), true);
     assert.equal(answer("=IsOdd(7)", names), true);
+    // A call that is a whole IF branch counts one recursion level, not one for its brackets and one without.
+    assert.equal(answer(`=CountDown(${DEEP_CALLS})`, names), 0);
     assert.equal(answer("=UsesFact", names), 25);
     assert.equal(answer("=SUM(MAP(A1:A2, Factorial))", names), 40344);
   });
