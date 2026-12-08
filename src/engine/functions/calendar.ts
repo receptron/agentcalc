@@ -22,9 +22,9 @@ import {
 } from "../date-calendar";
 import { NETWORKDAYS_WEEKEND_ERROR, weekendOf, WORKDAY_WEEKEND_ERROR } from "../weekendArgument";
 import { dateTimeArgument, dayFirst, toScalarNumber } from "../numericCoercion";
-import { holidayDates } from "../holidayArgument";
+import { holidayDates, refusesHolidayValue } from "../holidayArgument";
 import { readingNow } from "../timeText";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { snappedWhole } from "../digitCount";
 
 type ArgumentReader = (args: string[], context: FunctionContext, index: number) => number | SpreadsheetError;
@@ -42,8 +42,9 @@ const numbersOrError = (values: (number | SpreadsheetError)[]): number[] | Sprea
  *  (holidayArgument.ts), or one date. */
 function holidaysArg(args: string[], context: FunctionContext, index: number): number[] | SpreadsheetError {
   if (args.length <= index) return [];
-  const cells = rawRangeReader(context)(requiredArg(context, args, index));
-  if (cells.length === 0) return numbersOrError([dateArg(args, context, index)]);
+  const arg = requiredArg(context, args, index);
+  const cells = rawRangeReader(context)(arg);
+  if (cells.length === 0) return refusesHolidayValue(context.evaluateFormula(arg)) ? VALUE_ERROR : numbersOrError([dateArg(args, context, index)]);
   return holidayDates(cells, (text) => dateTimeArgument(text, readingNow(context.preferDDMMYYYY)));
 }
 
