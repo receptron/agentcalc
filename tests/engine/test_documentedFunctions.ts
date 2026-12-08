@@ -10,6 +10,8 @@ import { isRegisteredFunction, registeredFunctionsByCategory } from "../../src/c
 import { SYSTEM_PROMPT, TOOL_DEFINITION } from "../../src/core/definition.ts";
 import { samples } from "../../src/core/samples.ts";
 import { FUNCTION_NAME_SOURCE } from "../../src/engine/functionName.ts";
+import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
 
 const README_PATH = path.join(import.meta.dirname, "../../README.md");
 // The engine upper-cases a name before looking it up, so match any case. The
@@ -46,11 +48,38 @@ const formulasIn = (value: unknown): string[] => {
   return [];
 };
 
+// Upper case only, so a prose word in the list ("etc.") is not taken for a name.
+const LISTED_NAME = new RegExp(`^(?:${FUNCTION_NAME_SOURCE})$`);
+
+// Google Sheets functions an agent writes from Sheets habit.
+const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTRAIN COUNTUNIQUE COUNTUNIQUEIFS
+  ISBETWEEN AVERAGE.WEIGHTED MARGINOFERROR EPOCHTODATE TO_DATE TO_PERCENT TO_DOLLARS TO_PURE_NUMBER TO_TEXT
+  ADD MINUS MULTIPLY DIVIDE EQ NE GT GTE LT LTE UMINUS UPLUS UNARY_PERCENT`.split(/\s+/);
+
+// pandas-style analysis functions an agent reaches for to look at or clean data in one formula.
+const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
+  ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT`.split(/\s+/);
+
+// Significance functions an agent reaches for to say whether a finding could be chance.
+const SIGNIFICANCE_FUNCTIONS = ["CORREL.TEST"];
+
+// A header row over three columns of numbers, as large as the examples' ranges.
+const EXAMPLE_ROWS = 100;
+const EXAMPLE_SPREAD = 50;
+const EXAMPLE_TABLE = [
+  ["a", "b", "c"],
+  ...Array.from({ length: EXAMPLE_ROWS - 1 }, (_, row) => [row, (row * 7) % EXAMPLE_SPREAD, (row * row) % EXAMPLE_SPREAD]),
+];
+
+/** The guidance's example calls of the named functions, "=NAME(…)". */
+const examplesCalling = (names: string[], text: string): string[] =>
+  [...text.matchAll(new RegExp(`=(${FUNCTION_NAME_SOURCE})\\([^)]*\\)`, "g"))].filter((match) => names.includes(match[1] ?? "")).map((match) => match[0]);
+
 /** The names in prose lists such as "functions (SUM, AVERAGE, IF, etc.)", which are not written as calls. */
 const listedFunctions = (text: string): string[] =>
   [...text.matchAll(/functions \(([^)]*)\)/g)]
     .flatMap((match) => (match[1] ?? "").split(",").map((item) => item.trim()))
-    .filter((item) => /^[A-Z][A-Z0-9]*$/.test(item));
+    .filter((item) => LISTED_NAME.test(item));
 
 describe("documented functions match the registry", () => {
   it("the README lists every registered function under its category, and nothing else", () => {
@@ -69,6 +98,57 @@ describe("documented functions match the registry", () => {
       called.filter((name) => !isRegisteredFunction(name)),
       [],
     );
+  });
+
+  it("the model guidance names the Google Sheets functions an agent writes from habit", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      SHEETS_HABIT_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+  });
+
+  it("the model guidance names the pandas-style analysis functions", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      ANALYSIS_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+  });
+
+  it("each example call of an analysis function in the model guidance spills an answer over a table, not an error", () => {
+    const examples = examplesCalling(ANALYSIS_FUNCTIONS, SYSTEM_PROMPT);
+    assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
+      assert.ok(answer.length > 1 && !answer.every(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+    });
+  });
+
+  it("the model guidance names the significance functions, and each example answers a value over a table, not an error", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      SIGNIFICANCE_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+    const examples = examplesCalling(SIGNIFICANCE_FUNCTIONS, SYSTEM_PROMPT);
+    assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
+      assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+    });
+  });
+
+  it("a listed name is read whole, with `_` and `.` parts, and a prose word is not one", () => {
+    assert.deepEqual(listedFunctions("functions (ARRAY_CONSTRAIN, AVERAGE.WEIGHTED, T.DIST.2T, SUM, etc.)"), [
+      "ARRAY_CONSTRAIN",
+      "AVERAGE.WEIGHTED",
+      "T.DIST.2T",
+      "SUM",
+    ]);
+    assert.deepEqual(listedFunctions("functions (Sum, A_, .X, 1A)"), ["A_"]);
+    assert.deepEqual(listedFunctions("functions ()"), []);
+    assert.deepEqual(listedFunctions("no list here"), []);
   });
 
   it("the bundled samples only call registered functions", () => {

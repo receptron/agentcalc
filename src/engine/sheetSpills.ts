@@ -20,6 +20,7 @@ import { noteReadBy, type ReadTrace } from "./readTrace";
 import { blockingCells, tableReachesArea, type CalculationInProgress, type DeferredTable, type ReadArea } from "./spillProbe";
 import { knownNotToReach, reachOfAnswer, type TableReach } from "./tableReach";
 import type { ExtentReach, SheetExtent } from "./wholeReferences";
+import { isSameStamp, type ReadStamp } from "./keptReadStamp";
 
 /** A cell a table spilled into, and the formula cell it spilled from. */
 export interface SpilledCell {
@@ -216,9 +217,19 @@ export function sheetSpills(sources: SpillSources) {
     return unsettled.length > 0;
   };
 
+  // A row grows only when a table spills and shrinks only when a probe is undone, so the longest is
+  // measured again only when one of those counts moved, not on every whole reference read.
+  const longestRow: { stamp: ReadStamp | null; columns: number } = { stamp: null, columns: 0 };
+  const longestRowLength = (): number => {
+    const stamp: ReadStamp = { undone: journal.undoneProbes(), spilled: spilledCells.size };
+    if (longestRow.stamp && isSameStamp(longestRow.stamp, stamp)) return longestRow.columns;
+    Object.assign(longestRow, { stamp, columns: calculated.reduce((longest, row) => Math.max(longest, row.length), 0) });
+    return longestRow.columns;
+  };
+
   const sheetExtent = (extentReach: ExtentReach = {}): SheetExtent => {
     ensureSpillsReaching(extentReach.lastRow ?? Infinity, extentReach.lastColumn ?? Infinity);
-    return { rows: calculated.length, columns: calculated.reduce((longest, row) => Math.max(longest, row.length), 0) };
+    return { rows: calculated.length, columns: longestRowLength() };
   };
 
   return { spilledCells, unspilledTables, placeResult, ensureSpillsReaching, spillsPendingReaching, noteCellUndo, settleDeferredTables, sheetExtent };

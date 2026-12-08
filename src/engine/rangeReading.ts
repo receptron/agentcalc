@@ -23,6 +23,8 @@ import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactM
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
+import { keptRangeReads, type RangeToRead } from "./keptRangeReads";
+import { readCalculatesNothing } from "./keptReadStamp";
 import { rowLocalTallRanges, type TallRanges } from "./rowLocalExpression";
 import { isFormulaError } from "./formulaError";
 
@@ -98,6 +100,21 @@ function sparseCellsOf(area: CellArea, source: AreaSource, reach: GridReach): Sp
   };
 }
 
+/** The sparse read of an area reaching past the grid; null for one inside it, which is read whole. */
+function sparseReadPastGrid(area: CellArea, source: AreaSource): SparseGrid | null {
+  const reach = unitedReach(source.sheetData, source.sourceRows ?? []);
+  return isAreaInGrid(area, reach) ? null : sparseCellsOf(area, source, reach);
+}
+
+/** A sparse read whose lists a caller may change without touching the one kept. */
+const copiedSparseGrid = ({ size, columns, places, values, emptyText }: SparseGrid): SparseGrid => ({
+  size,
+  columns,
+  places: [...places],
+  values: [...values],
+  emptyText: new Set(emptyText),
+});
+
 /** The places of an inside run, left to right. */
 const runPlaces = ({ row, firstCol, lastCol }: InsideRun): CellPlace[] =>
   Array.from({ length: lastCol - firstCol + 1 }, (_, offset) => ({ row, col: firstCol + offset }));
@@ -148,6 +165,25 @@ function areaValues(area: CellArea, source: AreaSource, options: RangeReadOption
   return values;
 }
 
+/** A range's cells as one kind of read keeps them, and the read positions holding a formula's empty text. */
+interface AreaRead {
+  values: CellValue[];
+  emptyText: number[];
+}
+
+/** The area's cells as `options` keep them, with where a formula's empty text stands. */
+function areaRead(area: CellArea, source: AreaSource, options: RangeReadOptions): AreaRead {
+  const emptyText: number[] = [];
+  return { values: areaValues(area, source, { ...options, emptyText }), emptyText };
+}
+
+/** A range's text and the kind of read made of it, which together name the cells the read gives. */
+const readKindKey = (range: string, { numericOnly, keepBlanks = false, skipBlanks = false }: RangeReadOptions): string =>
+  JSON.stringify([range, numericOnly, keepBlanks, skipBlanks]);
+
+/** The range as the kept reads see it: its far corner is the cell a spill would have to reach. */
+const rangeToRead = (range: string, sheet: OpenSheet, area: CellArea): RangeToRead => ({ range, sheet, corner: { row: area.lastRow, col: area.lastCol } });
+
 /** One read of a range's cells (null when they are not all texts and numbers), the count of undone
  *  probes it was made at, and the indexes built over it. */
 interface ValueOnlyRead {
@@ -194,6 +230,17 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
   // range's would be: the numeric read keeps only numbers.
   const calledRangeValues = (call: string, rangeOptions: RangeReadOptions): CellValue[] => calledRangeCells(cellsOf(evaluateKeepingBlanks(call)), rangeOptions);
 
+  const formulaCellsOf = (range: string): CellPlace[] => {
+    const resolved = resolveSheetData(range);
+    const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+    const sourceRows = sourceSheetOf(range);
+    if (!area || !sourceRows) return [];
+    return areaCellsInGrid(area, reachOf(sourceRows)).filter(({ row, col }) => isFormulaSource(sourceRows[row]?.[col]));
+  };
+  const keeper = keptRangeReads({ readsAreTraced, undoneProbes, formulaCellsOf });
+  const keptAreaReads = keeper<AreaRead>(({ values, emptyText }) => ({ values: [...values], emptyText: [...emptyText] }));
+  const keptSparseReads = keeper<SparseGrid | null>((grid) => grid && copiedSparseGrid(grid));
+
   const collectRangeValues = (range: string, rangeOptions: RangeReadOptions): CellValue[] => {
     if (answersTable(range)) return calledRangeValues(range, rangeOptions);
     const resolved = resolveSheetData(range);
@@ -204,7 +251,10 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     if (!area) return [];
     ensureSpillsCovering(owner, area);
 
-    return areaValues(area, { sheetData, read, sourceRows: sourceSheetOf(range) }, rangeOptions);
+    const source = { sheetData, read, sourceRows: sourceSheetOf(range) };
+    const { values, emptyText } = keptAreaReads(readKindKey(range, rangeOptions), rangeToRead(range, owner, area), () => areaRead(area, source, rangeOptions));
+    emptyText.forEach((place) => rangeOptions.emptyText?.push(place));
+    return values;
   };
 
   // Helper to get numeric-only range values (legacy behavior)
@@ -266,10 +316,8 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     const area = resolved ? rangeOrCellArea(resolved.ref) : null;
     if (!resolved || !area) return null;
     ensureSpillsCovering(resolved.sheet, area);
-    const sourceRows = sourceSheetOf(range);
-    const reach = unitedReach(resolved.sheetData, sourceRows ?? []);
-    if (isAreaInGrid(area, reach)) return null;
-    return sparseCellsOf(area, { sheetData: resolved.sheetData, read: resolved.read, sourceRows }, reach);
+    const source = { sheetData: resolved.sheetData, read: resolved.read, sourceRows: sourceSheetOf(range) };
+    return keptSparseReads(range, rangeToRead(range, resolved.sheet, area), () => sparseReadPastGrid(area, source));
   };
 
   /** Whether the cell at each place of a range (row and column within it) reads as blank and reading
@@ -308,11 +356,12 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
   const rangeReadsCalculateNothing = (range: string): boolean => {
     const resolved = resolveSheetData(range);
     const area = resolved ? rangeOrCellArea(resolved.ref) : null;
-    const sourceRows = sourceSheetOf(range) ?? [];
-    if (!resolved || !area || readsAreTraced() || resolved.sheet.spillsPendingReaching(area.lastRow, area.lastCol)) return false;
-    return areaCellsInGrid(area, reachOf(sourceRows)).every(
-      ({ row, col }) => !isFormulaSource(sourceRows[row]?.[col]) || resolved.sheet.isCalculated(row, col),
-    );
+    if (!resolved || !area) return false;
+    return readCalculatesNothing({
+      traced: readsAreTraced(),
+      spillPending: resolved.sheet.spillsPendingReaching(area.lastRow, area.lastCol),
+      formulasAnswered: formulaCellsOf(range).every(({ row, col }) => resolved.sheet.isCalculated(row, col)),
+    });
   };
 
   /** The first row (1-based) of the tall ranges past every sheet they lie on, or null when a range

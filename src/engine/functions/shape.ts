@@ -3,8 +3,7 @@
  * read as SUM reads them, and the rules in shape-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { numberArgumentAt, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import type { SpreadsheetError } from "../spreadsheet-errors";
 import { collectNumbersOrError } from "./statistical";
 import { geometricMean, harmonicMean, kurtosis, percentRank, skewness, standardize } from "./shape-math";
@@ -12,8 +11,7 @@ import { geometricMean, harmonicMean, kurtosis, percentRank, skewness, standardi
 const MAX_AGGREGATE_ARGS = 255;
 const DEFAULT_SIGNIFICANCE = 3;
 
-const numberArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
-  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
+const numberArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError => numberArgumentAt(context, args, index);
 
 const sampleHandler =
   (rule: (values: number[]) => number | SpreadsheetError): FunctionHandler =>

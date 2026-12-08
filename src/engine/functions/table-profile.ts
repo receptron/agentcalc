@@ -4,13 +4,12 @@
  * The rules live in table-profile-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { correlationMatrix, describeColumns, valueCounts, type CorrelationMethod } from "./table-profile-math";
-import { booleanArg, cellGrid, isLeftOut, type Read } from "./table-args";
-
-const METHODS: readonly CorrelationMethod[] = ["pearson", "spearman"];
+import { correlationMatrix, describeColumns, valueCounts } from "./table-profile-math";
+import { correlationMethodArg } from "./correlation-tests";
+import { booleanArg, cellGrid, type Read } from "./table-args";
 
 interface Columns {
   columns: CellValue[][];
@@ -28,15 +27,6 @@ function columnsArg(args: string[], context: FunctionContext, headerAt: number):
   return hasHeader ? { columns, headers: Array.from({ length: width }, (_, column) => grid[0]?.[column] ?? "") } : { columns };
 }
 
-/** CORRMATRIX's method: "pearson" (the default) or "spearman", in any case; anything else #VALUE!. */
-function methodArg(args: string[], context: FunctionContext): Read<CorrelationMethod> {
-  if (isLeftOut(args, 1)) return "pearson";
-  const value = context.evaluateFormula(requiredArg(context, args, 1));
-  if (isSpreadsheetErrorValue(value)) return value;
-  const method = typeof value === "string" ? METHODS.find((name) => name === value.toLowerCase()) : undefined;
-  return method ?? VALUE_ERROR;
-}
-
 // VALUECOUNTS(values, [normalize])
 const valueCountsHandler: FunctionHandler = (args, context) => {
   const normalize = booleanArg(args, context, 1, false);
@@ -51,7 +41,7 @@ const describeHandler: FunctionHandler = (args, context) => {
 
 // CORRMATRIX(range, [method], [has_header])
 const corrMatrixHandler: FunctionHandler = (args, context): CellArray | SpreadsheetError => {
-  const method = methodArg(args, context);
+  const method = correlationMethodArg(args, context, 1);
   if (isSpreadsheetErrorValue(method)) return method;
   const table = columnsArg(args, context, 2);
   return isSpreadsheetErrorValue(table) ? table : correlationMatrix(table.columns, method, table.headers);
@@ -82,7 +72,7 @@ const corrMatrixHandler: FunctionHandler = (args, context): CellArray | Spreadsh
     minArgs: 1,
     maxArgs: 3,
     description:
-      'The correlation of every pair of columns over the rows where both hold a number, "pearson" (the default) or "spearman", as pandas\' corr; headers from the first row when has_header is TRUE; spills (not an Excel function)',
-    examples: ["CORRMATRIX(B2:E100)", 'CORRMATRIX(B1:E100, "spearman", TRUE)'],
+      'The correlation of every pair of columns over the rows where both hold a number, "pearson" (the default), "spearman" or "kendall", as pandas\' corr; headers from the first row when has_header is TRUE; spills (not an Excel function)',
+    examples: ["CORRMATRIX(B2:E100)", 'CORRMATRIX(B1:E100, "spearman", TRUE)', 'CORRMATRIX(B2:E100, "kendall")'],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));

@@ -7,7 +7,7 @@
  * the function's answer.
  */
 
-import { functionRegistry, rawRangeReader, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { numberArgumentAt, functionRegistry, rawRangeReader, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import {
   addMonths,
   addWorkdays,
@@ -21,10 +21,11 @@ import {
   type Weekend,
 } from "../date-calendar";
 import { NETWORKDAYS_WEEKEND_ERROR, weekendOf, WORKDAY_WEEKEND_ERROR } from "../weekendArgument";
-import { dateTimeArgument, dayFirst, toScalarNumber } from "../numericCoercion";
-import { holidayDates } from "../holidayArgument";
+import { dateTimeArgument } from "../numericCoercion";
+import { holidayDates, refusesHolidayValue } from "../holidayArgument";
+import type { CellValue } from "../types";
 import { readingNow } from "../timeText";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { snappedWhole } from "../digitCount";
 
 type ArgumentReader = (args: string[], context: FunctionContext, index: number) => number | SpreadsheetError;
@@ -32,18 +33,23 @@ type ArgumentReader = (args: string[], context: FunctionContext, index: number) 
 // A date (`2025-01` as text is that date) and a count or a code (`2025-01` there is #VALUE!).
 const dateArg: ArgumentReader = (args, context, index) =>
   dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
-const numberArg: ArgumentReader = (args, context, index) => toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
+const numberArg: ArgumentReader = (args, context, index) => numberArgumentAt(context, args, index);
 
 /** The numbers, or the first error among them. */
 const numbersOrError = (values: (number | SpreadsheetError)[]): number[] | SpreadsheetError =>
   values.find(isSpreadsheetErrorValue) ?? values.filter((value): value is number => typeof value === "number");
 
+/** The holiday of a holidays argument that is one value, evaluated once: a logical is refused. */
+const oneHoliday = (value: CellValue, context: FunctionContext): number[] | SpreadsheetError =>
+  refusesHolidayValue(value) ? VALUE_ERROR : numbersOrError([dateTimeArgument(value, readingNow(context.preferDDMMYYYY))]);
+
 /** The holiday dates in the optional argument at `index`: those of a range or an array
  *  (holidayArgument.ts), or one date. */
 function holidaysArg(args: string[], context: FunctionContext, index: number): number[] | SpreadsheetError {
   if (args.length <= index) return [];
-  const cells = rawRangeReader(context)(requiredArg(context, args, index));
-  if (cells.length === 0) return numbersOrError([dateArg(args, context, index)]);
+  const arg = requiredArg(context, args, index);
+  const cells = rawRangeReader(context)(arg);
+  if (cells.length === 0) return oneHoliday(context.evaluateFormula(arg), context);
   return holidayDates(cells, (text) => dateTimeArgument(text, readingNow(context.preferDDMMYYYY)));
 }
 

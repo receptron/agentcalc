@@ -8,11 +8,24 @@
 //     print(pd.cut(x,[0,3,6,9],labels=['lo','mid','hi']).tolist(), pd.cut([0,10],[0,5,10]).astype(str).tolist());
 //     print(pd.qcut(x,2,retbins=True)[1].tolist(), pd.qcut(x,4,labels=False).tolist(), pd.cut(x,3,labels=False).tolist());
 //     print(pd.cut([0.1,0.7,0.35],3,retbins=True)[1].tolist(), pd.cut([5,5],2,retbins=True)[1].tolist());
-//     print(pd.cut([0,0],2,retbins=True)[1].tolist(), pd.cut([1,7,5],3,right=False,retbins=True)[1].tolist())"
+//     print(pd.cut([0,0],2,retbins=True)[1].tolist(), pd.cut([1,7,5],3,right=False,retbins=True)[1].tolist());
+//     print(pd.qcut([6],1,labels=False).tolist(), pd.qcut([1,2,3],[0.5,0.5],labels=False).tolist());
+//     print(pd.cut([5,6],[5,5],labels=False).tolist(), pd.cut([1,2],[5]).tolist())"
+// pandas raises on a repeated edge only among more than two, and keeps one bin whose two edges coincide.
+// A single edge bounds no bin: pandas answers NaN for every value, and the engine refuses it.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { binned, equalWidthEdges, evenFractions, intervalText, quantileEdges, type BinLabels, type BinSides } from "../../src/engine/functions/binning-math.ts";
+import {
+  acceptedEdges,
+  binned,
+  equalWidthEdges,
+  evenFractions,
+  intervalText,
+  quantileEdges,
+  type BinLabels,
+  type BinSides,
+} from "../../src/engine/functions/binning-math.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
@@ -77,6 +90,9 @@ describe("binning", () => {
   });
 });
 
+const COLUMN = X.map((value) => [value]);
+const flat = (rows: CellValue[][]): CellValue[] => rows.map((row) => row[0] ?? "");
+
 describe("QCUT's edges", () => {
   it("are pandas' quantiles, the first bin holding its lowest edge", () => {
     const halves = quantileEdges(X, evenFractions(2));
@@ -88,16 +104,53 @@ describe("QCUT's edges", () => {
     assert.deepEqual(binned(X, quarters, QUANTILE, { kind: "codes" }), [0, 3, 2, 1, 3, 0]);
   });
 
-  it("are #NUM! when two edges coincide (pandas raises), for a fraction outside 0..1, or no values", () => {
+  it("are #NUM! when a repeat is among more than two edges (pandas raises), for a fraction outside 0..1, or no values", () => {
     assert.equal(quantileEdges([1, 1, 1, 2], evenFractions(2)), NUM_ERROR);
+    assert.equal(quantileEdges([5, 5, 5], evenFractions(2)), NUM_ERROR);
+    assert.equal(quantileEdges(X, [0.5, 0.5, 1]), NUM_ERROR);
     assert.equal(quantileEdges(X, [0, 1.5]), NUM_ERROR);
     assert.equal(quantileEdges(X, [-0.5, 1]), NUM_ERROR);
     assert.equal(quantileEdges([], [0, 1]), NUM_ERROR);
   });
+
+  it("keep one bin whose two edges coincide, as pandas does: its lowest edge belongs to it", () => {
+    assert.deepEqual(quantileEdges([6], evenFractions(1)), [6, 6]);
+    assert.deepEqual(binned([1, 2, 3], [2, 2], QUANTILE, { kind: "codes" }), [NA_ERROR, 0, NA_ERROR]);
+    assert.deepEqual(binned([7, 7], [7, 7], QUANTILE, INTERVALS), ["[7, 7]", "[7, 7]"]);
+  });
 });
 
-const COLUMN = X.map((value) => [value]);
-const flat = (rows: CellValue[][]): CellValue[] => rows.map((row) => row[0] ?? "");
+describe("Accepted edges", () => {
+  it("rise strictly, or are two that do not fall", () => {
+    [
+      [0, 1],
+      [-3, 0, 2.5, 9],
+      [5, 5],
+      [-1e308, 1e308],
+    ].forEach((edges) => assert.equal(acceptedEdges(edges), true, JSON.stringify(edges)));
+  });
+
+  it("are refused when they fall, repeat among more than two, or are fewer than two", () => {
+    [[1, 0], [0, 1, 1], [5, 5, 5], [0, 2, 1], [3, 3, 4], [], [5]].forEach((edges) => assert.equal(acceptedEdges(edges), false, JSON.stringify(edges)));
+  });
+});
+
+describe("Coinciding edges in a formula", () => {
+  it("are one bin of QCUT holding its edge, and one empty bin of CUT, as pandas", () => {
+    assert.deepEqual(flat(spilledBeside("=QCUT(A1, 1, FALSE)", [[6]])), [0]);
+    assert.deepEqual(flat(spilledBeside("=QCUT(A1:A3, {0.5,0.5}, FALSE)", [[1], [2], [3]])), ["#N/A", 0, "#N/A"]);
+    assert.deepEqual(flat(spilledBeside("=CUT(A1:A2, {5,5}, FALSE)", [[5], [6]])), ["#N/A", "#N/A"]);
+    assert.deepEqual(flat(spilledBeside("=CUT(A1:A2, {5,5}, FALSE, FALSE)", [[5], [6]])), ["#N/A", "#N/A"]);
+  });
+
+  it("are still refused among more edges, falling, or alone", () => {
+    assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, {0,5,5,9})"), "#VALUE!");
+    assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, {9,0})"), "#VALUE!");
+    assert.equal(valueBelow(COLUMN, "=CUT(A1:A6, {5})"), "#VALUE!");
+    assert.equal(valueBelow(COLUMN, "=QCUT(A1:A6, {0.5})"), "#NUM!");
+    assert.equal(valueBelow([[5], [5], [5]], "=QCUT(A1:A3, 2)"), "#NUM!");
+  });
+});
 
 describe("CUT and QCUT as formulas", () => {
   it("answer pandas' bins along the column, with every labels form", () => {

@@ -6,10 +6,9 @@
 
 import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { correlation, mean, numericPairs, percentileInclusive } from "./analysis-math";
-import type { NumericPairs } from "./numericPairs";
+import { mean, numericPairs, percentileInclusive } from "./analysis-math";
 import { cellIdentity } from "./array-functions-math";
-import { spearman } from "./descriptive-math";
+import { correlationCoefficient, type CorrelationMethod } from "./correlation-tests-math";
 import { finiteCell } from "./series-transforms-math";
 import { sampleStdev } from "./statistical-math";
 
@@ -60,14 +59,10 @@ export function describeColumns(columns: readonly CellValue[][], headers?: reado
   return failed ?? labelled(DESCRIBE_LABELS, columns.map(columnSummary), headers);
 }
 
-/** CORRMATRIX's two methods: Pearson's r, or Spearman's on average ranks. */
-export type CorrelationMethod = "pearson" | "spearman";
-
 function pairCorrelation(left: CellValue[], right: CellValue[], method: CorrelationMethod): CellValue {
   const pairs = numericPairs(left, right);
   if (isSpreadsheetErrorValue(pairs)) return pairs;
-  const measure: (pairs: NumericPairs) => number | SpreadsheetError = method === "pearson" ? correlation : spearman;
-  return finiteCell(measure(pairs));
+  return finiteCell(correlationCoefficient(method)(pairs));
 }
 
 /** CORRMATRIX: the correlation of every pair of columns, over the rows where both hold a number;
