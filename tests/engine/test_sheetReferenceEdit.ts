@@ -71,6 +71,8 @@ describe("withSheetChange, delete", () => {
       ["=SUM(A1:Jan!B2)", remove("Jan"), "=SUM(#REF!)"],
       ["=SUM(Feb!A1:Jan!B2)", remove("Jan"), "=SUM(#REF!)"],
       ["=Jan!Total+Jan!#REF!", remove("Jan"), "=#REF!+#REF!"],
+      ["=SUM(Jan!A1#)+Jan!A1:B2#+Jan!Total#", remove("Jan"), "=SUM(#REF!)+#REF!+#REF!"],
+      ["=Feb!A1#", remove("Jan"), "=Feb!A1#"],
       ["=Feb!A1+A1", remove("Jan"), "=Feb!A1+A1"],
       ["=[1]Jan!A1+[1]Jan!Total+Jan!A1", remove("Jan"), "=[1]Jan!A1+[1]Jan!Total+#REF!"],
     ]);

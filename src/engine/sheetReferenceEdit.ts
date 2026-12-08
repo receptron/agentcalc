@@ -61,6 +61,9 @@ function referenceIsGone(reference: FormulaReference | null, sheetNames: readonl
 
 const OPERAND_KINDS: ReadonlySet<FormulaToken["kind"]> = new Set(["word", "number", "error"]);
 
+/** The index past a spill operator (`A1#`) at `index`, which belongs to the reference before it. */
+const pastSpill = (tokens: readonly FormulaToken[], index: number): number => (isOther(tokens[index], "#") ? index + 1 : index);
+
 /** The text a rewritten prefix starting at `index` contributes, and the index past what it consumed. */
 function rewrittenPrefix(
   tokens: readonly FormulaToken[],
@@ -73,7 +76,7 @@ function rewrittenPrefix(
   const outcome = prefixOutcome(prefix.sheets, sheetNames, change);
   if (outcome.kind === "names") return { text: writtenSheetPrefix(outcome.names), next: prefix.next };
   if (outcome.kind === "same") return { text: textOf(tokens, index, prefix.next), next: prefix.next };
-  return { text: REF_ERROR, next: pastOperand(tokens, prefix.next) };
+  return { text: REF_ERROR, next: pastSpill(tokens, pastOperand(tokens, prefix.next)) };
 }
 
 /** The index past the name, cell or error a sheet prefix ending before `index` qualifies. */
@@ -99,7 +102,7 @@ function stepAt(tokens: readonly FormulaToken[], index: number, sheetNames: read
     return { text: textOf(tokens, index, next), next };
   }
   const reference = referenceAt(tokens, index);
-  if (referenceIsGone(reference, sheetNames, change)) return { text: REF_ERROR, next: index + reference.length };
+  if (referenceIsGone(reference, sheetNames, change)) return { text: REF_ERROR, next: pastSpill(tokens, index + reference.length) };
   return rewrittenPrefix(tokens, index, sheetNames, change) ?? { text: tokens[index]?.text ?? "", next: index + 1 };
 }
 
