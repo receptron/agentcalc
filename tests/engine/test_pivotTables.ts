@@ -9,7 +9,16 @@ describe("readPivotTables", () => {
     const { pivots, problems } = readPivotTables([VALID]);
     assert.deepEqual(problems, []);
     assert.deepEqual(pivots, [
-      { source: "Data!A1:E50", at: "H2", anchor: { row: 1, col: 7 }, rows: ["Region"], columns: ["Quarter"], values: ["Sales"], functions: ["SUM"] },
+      {
+        source: "Data!A1:E50",
+        at: "H2",
+        anchor: { row: 1, col: 7 },
+        rows: ["Region"],
+        columns: ["Quarter"],
+        values: ["Sales"],
+        functions: ["SUM"],
+        filters: [],
+      },
     ]);
   });
 
@@ -23,6 +32,7 @@ describe("readPivotTables", () => {
       columns: [],
       values: ["Sales", "Qty"],
       functions: ["SUM", "SUM"],
+      filters: [],
     });
   });
 
