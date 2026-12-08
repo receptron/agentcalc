@@ -10,6 +10,7 @@ import "./percent-of";
 import "./statistical-analysis";
 import "./regression";
 import "./linest";
+import "./ols";
 import "./time-series";
 import "./series-transforms";
 import "./series-fill";
