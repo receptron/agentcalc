@@ -32,23 +32,30 @@ function closingBracket(tokens: readonly FormulaToken[], index: number): number 
   return tokens.length;
 }
 
-/** The index past a bracketed run and the reference it qualifies (`[1]Data!A1` is a cell of another workbook). */
-function pastBrackets(tokens: readonly FormulaToken[], index: number): number {
+type Rewrite = (reference: FormulaReference) => string | null;
+
+/** A bracketed run as written, then the reference it qualifies (`[1]Data!A1` is a cell of another workbook), rewritten
+ *  by `rewriteQualified` when one is given; with the index past both. */
+function bracketedText(tokens: readonly FormulaToken[], index: number, rewriteQualified: Rewrite | null): { text: string; next: number } {
   const close = closingBracket(tokens, index);
-  return close + (referenceAt(tokens, close)?.length ?? 0);
+  const qualified = referenceAt(tokens, close);
+  const next = close + (qualified?.length ?? 0);
+  const rewritten = qualified && rewriteQualified ? rewriteQualified(qualified) : null;
+  return { text: textOf(tokens, index, close) + (rewritten ?? textOf(tokens, close, next)), next };
 }
 
-/** `formula` with each reference written as `rewrite` answers, or as written where it answers null. Text in
- *  square brackets (a table's column, `Table1[A1]`) and what a bracket qualifies (another workbook's `[1]Data!A1`) are left alone. */
-export function withReferencesRewritten(formula: string, rewrite: (reference: FormulaReference) => string | null): string {
+/** `formula` with each reference written as `rewrite` answers, or as written where it answers null. Text in square
+ *  brackets (a table's column, `Table1[A1]`) is left alone; what a bracket qualifies (another workbook's `[1]Data!A1`)
+ *  is rewritten only when `qualifiedToo` is set. */
+export function withReferencesRewritten(formula: string, rewrite: Rewrite, qualifiedToo = false): string {
   const tokens = formulaTokens(formula);
   const out: string[] = [];
   let index = 0;
   while (index < tokens.length) {
-    const reference = referenceAt(tokens, index);
-    const next = isOther(tokens[index], "[") ? pastBrackets(tokens, index) : index + (reference?.length ?? 1);
-    const rewritten = reference === null ? null : rewrite(reference);
-    out.push(rewritten ?? textOf(tokens, index, next));
+    const bracketed = isOther(tokens[index], "[") ? bracketedText(tokens, index, qualifiedToo ? rewrite : null) : null;
+    const reference = bracketed ? null : referenceAt(tokens, index);
+    const next = bracketed?.next ?? index + (reference?.length ?? 1);
+    out.push(bracketed?.text ?? (reference ? rewrite(reference) : null) ?? textOf(tokens, index, next));
     index = next;
   }
   return out.join("");

@@ -64,11 +64,19 @@ describe("copiedFormula", () => {
     ]);
   });
 
-  it("leaves text in quotes, a table's columns, another workbook's cells, calls and names alone", () => {
+  it("moves another workbook's relative references too, as Excel does", () => {
+    check([
+      ["=[1]Data!A1+A1", 1, 0, "=[1]Data!A2+A2"],
+      ["=[Book.xlsx]Sheet1!$A1:B2", 1, 1, "=[Book.xlsx]Sheet1!$A2:C3"],
+      ["=[1]Data!A1", -1, 0, "=[1]Data!#REF!"],
+    ]);
+  });
+
+  it("leaves text in quotes, a table's columns, calls and names alone", () => {
     check([
       ['="A1"&A1', 1, 0, '="A1"&A2'],
       ["=Table1[A1]+A1", 1, 1, "=Table1[A1]+B2"],
-      ["=[1]Data!A1+A1", 1, 0, "=[1]Data!A1+A2"],
+      ["=Table1[[#This Row],[A1]]*B1", 1, 0, "=Table1[[#This Row],[A1]]*B2"],
       ["=LOG10(A1)", 1, 0, "=LOG10(A2)"],
       ["=TRUE+5", 3, 3, "=TRUE+5"],
     ]);

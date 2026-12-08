@@ -2,7 +2,7 @@
  * A formula as Excel writes it when the cell is copied (filled, pasted) `rows` down and `columns` right:
  * each relative row and column moves by that much, a `$` part stays, and a reference with a part moved
  * off the grid becomes `#REF!`, its sheet prefix kept. Every sheet's references move, a 3-D one
- * included. Text in quotes and in square brackets is left alone. Pure.
+ * included, as is another workbook's (`[1]Data!A1`). Text in quotes and a table's columns are left alone. Pure.
  */
 
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
@@ -41,5 +41,5 @@ function copiedReference(reference: FormulaReference, offset: CopyOffset): strin
 /** `formula` (with or without its `=`) as written in a cell `offset` away from the one it was copied from. */
 export function copiedFormula(formula: string, offset: CopyOffset): string {
   if (offset.rows === 0 && offset.columns === 0) return formula;
-  return withReferencesRewritten(formula, (reference) => copiedReference(reference, offset));
+  return withReferencesRewritten(formula, (reference) => copiedReference(reference, offset), true);
 }
