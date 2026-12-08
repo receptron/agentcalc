@@ -157,8 +157,9 @@ describe("withReferencesShifted, what is not a reference", () => {
   });
 });
 
+const offset = (formula: string, down: number, right: number): string => withReferencesOffset(formula, { rows: down, cols: right });
+
 describe("withReferencesOffset", () => {
-  const offset = (formula: string, rows: number, cols: number): string => withReferencesOffset(formula, { rows, cols });
   it("moves relative parts and keeps absolute ones", () => {
     assert.equal(offset("=A1+$A1+A$1+$A$1", 2, 1), "=B3+$A3+B$1+$A$1");
     assert.equal(offset("=SUM(B2:B4)>AVERAGE($B$2:$B$9)", 1, 0), "=SUM(B3:B5)>AVERAGE($B$2:$B$9)");
