@@ -11,7 +11,7 @@
  * and a domain of two or more labels whose last is letters. A URL is such a domain, or with a
  * scheme an IPv4 address, with an optional scheme Google lists, port, path, query and fragment;
  * `mailto:` takes an email address, `news:` and `aim:` anything without a space. Google's list of
- * top-level domains is unpublished, so any of two or more letters is taken.
+ * top-level domains is unpublished, so any of 2 to 63 letters (a DNS label's limit) is taken.
  */
 
 import { parseDate, parseMonthName } from "../date-parser";

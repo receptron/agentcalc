@@ -127,6 +127,7 @@ describe("the email and URL rules", () => {
       "a@.co",
       "a@b..co",
       `${"x".repeat(65)}@b.co`,
+      `a@b.${"x".repeat(64)}`,
     ].forEach((text) => assert.equal(isEmailText(text), false, text));
   });
 
