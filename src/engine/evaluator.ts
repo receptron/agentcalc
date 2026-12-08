@@ -293,6 +293,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
           sheetNames: context.sheetNames,
           spillAreaOf: context.spillAreaOf,
           isRowHidden: context.isRowHidden,
+          pivotTableAt: context.pivotTableAt,
           drawSparkline: context.drawSparkline,
           refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
         }),

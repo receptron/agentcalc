@@ -18,6 +18,7 @@ import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
 import type { SpilledCell } from "./sheetSpills";
+import type { PivotFound } from "./pivotLookup";
 
 /** What evaluating a formula of one opened sheet reads from it. */
 interface EvaluationSources {
@@ -42,6 +43,7 @@ interface EvaluationSources {
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
   isRowHidden: (ref: string) => boolean;
+  pivotTableAt: (ref: string) => PivotFound | null;
 }
 
 /** How a formula of the opened sheet `sources` describes is evaluated. */
@@ -68,6 +70,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetExtentOf,
     spillAreaOf,
     isRowHidden,
+    pivotTableAt,
   } = sources;
 
   const {
@@ -127,6 +130,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetExtentOf,
     spillAreaOf,
     isRowHidden,
+    pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
   });
 

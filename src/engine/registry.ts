@@ -14,6 +14,7 @@ import type { CellCoordinates } from "./cellCoordinates";
 import type { ValueOnlyRange } from "./valueOnlyRange";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
+import type { PivotFound } from "./pivotLookup";
 import { isSpreadsheetErrorValue, SPREADSHEET_ERRORS, type SpreadsheetError } from "./spreadsheet-errors";
 import { formulaTokens } from "./formulaTokens";
 import { isRangeWithNonReference } from "./rangeOperands";
@@ -108,6 +109,8 @@ export interface FunctionContext {
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
   /** Whether the cell a reference names is on a row its sheet hides (hiddenRows.ts). */
   isRowHidden?: ((ref: string) => boolean) | undefined;
+  /** The pivot table whose drawn area holds the one cell a reference names, or null (GETPIVOTDATA). */
+  pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
   /** Only for a call that is the cell's whole formula, of a function that `asksSpillRoom`: whether a

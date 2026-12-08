@@ -7,6 +7,7 @@ import type { ErrorPosition } from "./errorPositions";
 import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
+import type { PivotTable } from "./pivotTables";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
  *  formula error is never stored — it only exists as a computed result. */
@@ -38,6 +39,8 @@ export interface SheetData {
   data: SpreadsheetCell[][];
   /** The rows the sheet hides, which SUBTOTAL 101–111 and AGGREGATE's odd options leave out (hiddenRows.ts). */
   hiddenRows?: readonly RowSpan[];
+  /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
+  pivots?: PivotTable[];
 }
 
 export interface CalculatedSheet {
