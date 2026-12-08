@@ -26,3 +26,14 @@ describe("generated SUMPRODUCT expressions over tall ranges past the sheet", () 
     });
   });
 });
+
+describe("SUMPRODUCT expressions past the sheet that answer a single value", () => {
+  it("answer as written out with blank cells, a single value never taken for one row of the ranges", () => {
+    // Ranges starting below the sheet's last row: the rows kept are none, so one row past the sheet would be the whole cut.
+    const formulas = ["=SUMPRODUCT(IF($A$3,B3:B2500,1/0),B3:B2500)", "=SUMPRODUCT(IF($A$3,B3:B2500,2),B3:B2500)", "=SUMPRODUCT(IF($A$1,B3:B2500,2),B3:B2500)"];
+    formulas.forEach((formula) => {
+      const sheets: GeneratedSheet[] = [{ name: "Sheet1", data: [[1, 2, null, null, null, null, null, { v: formula }]] }];
+      assert.deepEqual(formulaAnswers(sheets)[0], formulaAnswers(paddedWorkbook(sheets, PADDED_ROWS, PADDED_COLUMNS))[0], formula);
+    });
+  });
+});

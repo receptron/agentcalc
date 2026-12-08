@@ -347,16 +347,18 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
   };
 
   /** An expression over tall ranges reaching past the sheet that answers row by row (rowLocalExpression.ts),
-   *  as a sparse read: evaluated over its ranges cut one row past the sheet, the rows above kept and the
-   *  last standing, column by column, for every row below. Null for any other expression. */
+   *  as a sparse read: evaluated over its ranges cut two rows past the sheet, the rows above kept and the
+   *  first past the sheet standing, column by column, for every row below. Two rows, so that an answer
+   *  read from no tall range (a single value) is never taken for one row of the ranges. Null for any
+   *  other expression. */
   const getRowLocalExpression = (expression: string): SparseGrid | null => {
     const tall = rowLocalTallRanges(expression);
     const pastRow = tall ? firstRowPastSheets(tall) : null;
-    if (!tall || pastRow === null || pastRow >= tall.lastRow) return null;
+    if (!tall || pastRow === null || pastRow + 1 >= tall.lastRow) return null;
     const keptRows = pastRow - tall.firstRow;
-    const table = tableOrNull(tall.cutAt(pastRow));
+    const table = tableOrNull(tall.cutAt(pastRow + 1));
     const columns = table?.[0]?.length ?? 0;
-    if (!table || table.length !== keptRows + 1 || !table.every((row) => row.length === columns)) return null;
+    if (!table || table.length !== keptRows + 2 || !table.every((row) => row.length === columns)) return null;
     const values = table.slice(0, keptRows).flat();
     const size = (tall.lastRow - tall.firstRow + 1) * columns;
     return { size, columns, places: values.map((_value, place) => place), values, fillers: table[keptRows] };
