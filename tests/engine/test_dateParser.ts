@@ -146,13 +146,17 @@ describe("parseDate — validity and range", () => {
     assert.equal(parseDate("2025-02-29"), null);
   });
 
-  // The window is 1900–2100 inclusive; outside it a well-formed date is
-  // rejected rather than converted.
-  it("enforces the 1900–2100 year window", () => {
+  // Excel's calendar runs from 1900 through 9999; outside it a well-formed date
+  // is rejected rather than converted.
+  it("enforces the 1900–9999 year window", () => {
     assertParsesTo("1900-01-01", 1900, 1, 1);
     assertParsesTo("2100-12-31", 2100, 12, 31);
+    assertParsesTo("2101-01-01", 2101, 1, 1);
+    assertParsesTo("9999/12/31", 9999, 12, 31);
+    assertParsesTo("Dec 31, 9999", 9999, 12, 31);
     assert.equal(parseDate("1899-12-31"), null);
-    assert.equal(parseDate("2101-01-01"), null);
+    assert.equal(parseDate("10000-01-01"), null);
+    assert.equal(parseDate("2100-02-29"), null);
   });
 
   it("returns null for anything isDateLike rejects", () => {
