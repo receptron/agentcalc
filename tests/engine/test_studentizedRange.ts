@@ -60,7 +60,7 @@ describe("the studentized range", () => {
 
   it("answers an mpmath evaluation of the double integral, where scipy is off in the tenth digit", () => {
     // mpmath at 30 digits (mp.quad over the same integrals): 0.00093715764992800706.
-    assert.ok(isClose(studentizedRangeUpper(6, 10, 5000), 0.00093715764992800706, 1e-12));
+    assert.ok(isClose(studentizedRangeUpper(6, 10, 5000), 0.000937157649928007, 1e-12));
   });
 
   it("is 1 at q ≤ 0, and falls as q grows", () => {

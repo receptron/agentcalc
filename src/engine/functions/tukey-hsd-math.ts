@@ -22,7 +22,7 @@ interface GroupSummary {
 
 /** Every pair of group indexes i < j, in the order statsmodels lists them. */
 const pairsOf = (count: number): [number, number][] =>
-  Array.from({ length: count }, (_, i) => Array.from({ length: count - i - 1 }, (_, offset): [number, number] => [i, i + offset + 1])).flat();
+  Array.from({ length: count }, (_row, i) => Array.from({ length: count - i - 1 }, (_column, offset): [number, number] => [i, i + offset + 1])).flat();
 
 /** One row: groups i + 1 and j + 1, the mean of j less that of i, its p value and interval. */
 function pairRow([i, j]: [number, number], groups: GroupSummary[], meanSquare: number, critical: number, exponent: number): CellValue[] {

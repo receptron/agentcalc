@@ -108,6 +108,7 @@ const ISSUE = [
 ];
 const answer = (formula: string, columns: (number | string)[][] = ISSUE): CellValue | undefined => valuesOf([formula], columns)[0];
 const GROUPS = "A1:A5,B1:B5,C1:C5";
+const scaledIssue = (factor: number): number[][] => ISSUE.map((group) => group.map((value) => value * factor));
 
 describe("the issue's examples", () => {
   it("answers scipy's p values", () => {
@@ -184,12 +185,11 @@ describe("reading the ranges", () => {
   });
 
   it("answers values near the largest and smallest numbers as their scaled copies", () => {
-    const scaled = (factor: number): number[][] => ISSUE.map((group) => group.map((value) => value * factor));
     [1e300, 1e-300].forEach((factor) => {
       ["LEVENE.TEST", "BARTLETT.TEST", "KRUSKAL.TEST"].forEach((name) =>
-        assert.ok(isClose(answer(`=${name}(${GROUPS})`, scaled(factor)), Number(answer(`=${name}(${GROUPS})`)), 1e-12), `${name} ${factor}`),
+        assert.ok(isClose(answer(`=${name}(${GROUPS})`, scaledIssue(factor)), Number(answer(`=${name}(${GROUPS})`)), 1e-12), `${name} ${factor}`),
       );
-      assert.ok(isClose(answer(`=TTEST.1SAMP(A1:A5,${7 * factor})`, scaled(factor)), Number(answer("=TTEST.1SAMP(A1:A5,7)")), 1e-12), `t ${factor}`);
+      assert.ok(isClose(answer(`=TTEST.1SAMP(A1:A5,${7 * factor})`, scaledIssue(factor)), Number(answer("=TTEST.1SAMP(A1:A5,7)")), 1e-12), `t ${factor}`);
     });
   });
 });

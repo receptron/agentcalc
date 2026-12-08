@@ -31,7 +31,7 @@ const tooFewGroups = (groups: readonly number[][]): boolean => groups.length < M
 
 /** Each group's sum of ranks among all the values, ties sharing their mean rank. */
 function rankSums(groups: readonly number[][], ranks: readonly number[]): number[] {
-  const starts = groups.reduce<number[]>((offsets, group, index) => [...offsets, (offsets[index] ?? 0) + group.length], [0]);
+  const starts = groups.map((_, index) => groups.slice(0, index).reduce((sum, earlier) => sum + earlier.length, 0));
   return groups.map((group, index) => ranks.slice(starts[index], (starts[index] ?? 0) + group.length).reduce((sum, rank) => sum + rank, 0));
 }
 
