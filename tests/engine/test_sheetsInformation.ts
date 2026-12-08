@@ -84,13 +84,29 @@ describe("the date-text rule", () => {
       "20 Jul",
       "Sep. 3",
     ].forEach((text) => assert.equal(isDateText(text, READING), true, text));
-    ["2024-01-10 12:00", "Jan 10, 2024 9:30 PM", " 2024-01-10 ", "July 20 1969 6 pm", "2024-01-10 6 PM", "July 20 6:30 am", "2024-01-10   18:00:05"].forEach((text) => assert.equal(isDateText(text, READING), true, text));
+    ["2024-01-10 12:00", "Jan 10, 2024 9:30 PM", " 2024-01-10 ", "July 20 1969 6 pm", "2024-01-10 6 PM", "July 20 6:30 am", "2024-01-10   18:00:05"].forEach(
+      (text) => assert.equal(isDateText(text, READING), true, text),
+    );
   });
 
   it("refuses a month alone, a day the month lacks, a time alone and other text", () => {
-    ["July", "Feb 30", "Feb 29", "2024-13-13", "2023-02-29", "12:00", "", "2024-01-10 noon", "2024-01-10 6", "6 pm 2024-01-10", "Feb 30 6 pm", "Smarch 3", "2024", "45000", "1/2/3/4"].forEach((text) =>
-      assert.equal(isDateText(text, READING), false, text),
-    );
+    [
+      "July",
+      "Feb 30",
+      "Feb 29",
+      "2024-13-13",
+      "2023-02-29",
+      "12:00",
+      "",
+      "2024-01-10 noon",
+      "2024-01-10 6",
+      "6 pm 2024-01-10",
+      "Feb 30 6 pm",
+      "Smarch 3",
+      "2024",
+      "45000",
+      "1/2/3/4",
+    ].forEach((text) => assert.equal(isDateText(text, READING), false, text));
   });
 
   it("a yearless day is read in the year given", () => {
