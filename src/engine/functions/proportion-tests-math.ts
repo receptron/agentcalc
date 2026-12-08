@@ -43,9 +43,10 @@ export interface McNemarOptions {
 /** McNemar's test on the discordant counts b (top right) and c (bottom left) of [[a, b], [c, d]].
  *  Exact: twice the binomial lower tail of the smaller at one half, at most 1. Otherwise the
  *  chi-square tail of (|b − c| − 1)² / (b + c), without the 1 when uncorrected; no discordant pairs
- *  there is #DIV/0!. */
+ *  there is #DIV/0!. Discordant counts past the largest number are #NUM!. */
 export function mcnemar([, b = 0, c = 0]: readonly number[], { exact, correction }: McNemarOptions): number | SpreadsheetError {
   const discordant = b + c;
+  if (!Number.isFinite(discordant)) return NUM_ERROR;
   if (exact) return Math.min(1, TWO_SIDES * binomialCdf(Math.min(b, c), discordant, HALF));
   if (discordant === 0) return DIV_ZERO_ERROR;
   const statistic = (Math.abs(b - c) - (correction ? CONTINUITY : 0)) ** 2 / discordant;

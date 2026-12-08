@@ -162,6 +162,7 @@ describe("reading the table", () => {
   it("is #NUM! for counts whose total passes the largest number", () => {
     assert.equal(answer("=CHISQ.CONTINGENCY({1E+308,1E+308;1,1})"), "#NUM!");
     assert.equal(answer("=PROPORTIONS.ZTEST({1E+308,1},{1E+308,1E+308})"), "#NUM!");
+    ["", ",FALSE", ",FALSE,FALSE"].forEach((flags) => assert.equal(answer(`=MCNEMAR.TEST({1,1E+308;1E+308,1}${flags})`), "#NUM!", flags));
   });
 
   it("MCNEMAR.TEST takes a 2x2 table only, and reads its flags as FISHER.TEST's caller would", () => {
