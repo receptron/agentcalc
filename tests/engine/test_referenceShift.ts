@@ -126,6 +126,9 @@ describe("withReferencesShifted, sheets", () => {
       ["=SUM('Jan:Mar'!A5)", rows("insert", 1, 1, "Jan"), "=SUM('Jan:Mar'!A5)"],
       ["=SUM(Jan : Mar!A5)", rows("insert", 1, 1, "Jan"), "=SUM(Jan : Mar!A5)"],
       ["=SUM(Jan:Mar!A5:B6)", rows("insert", 1, 1, "Mar"), "=SUM(Jan:Mar!A5:B6)"],
+      ["=SUM(Data!A1:Mar!A3)", rows("insert", 2), "=SUM(Data!A1:Mar!A3)"],
+      ["=SUM(Mar!A1:Data!A3)", rows("insert", 2), "=SUM(Mar!A1:Data!A3)"],
+      ["=SUM(Data!A1:data!A3)", rows("insert", 2), "=SUM(Data!A1:data!A4)"],
     ]);
   });
 
@@ -146,6 +149,10 @@ describe("withReferencesShifted, what is not a reference", () => {
       ["=#REF!+A5", rows("insert", 1), "=#REF!+A6"],
       ["=A5", rows("insert", 9), "=A5"],
       ["=1+2", rows("insert", 1), "=1+2"],
+      ["=SUM(Table1[A1])+A5", rows("insert", 1), "=SUM(Table1[A1])+A6"],
+      ["=Table1[[#This Row],[B2]]*B2", rows("insert", 1), "=Table1[[#This Row],[B2]]*B3"],
+      ["=[1]Data!A5+A5", rows("insert", 1), "=[1]Data!A5+A6"],
+      ["=A5+[B2", rows("insert", 1), "=A6+[B2"],
     ]);
   });
 });

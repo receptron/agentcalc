@@ -7,8 +7,8 @@
 
 import { shiftedSpan, type AxisChange, type IndexSpan } from "./axisShift";
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
-import { formulaTokens } from "./formulaTokens";
-import { referenceAt, type AxisPart, type FormulaReference, type ReferenceAtom, type ReferenceEnd } from "./formulaReferenceSpans";
+import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
+import { referenceAt, textOf, type AxisPart, type FormulaReference, type ReferenceAtom, type ReferenceEnd } from "./formulaReferenceSpans";
 import { indexToColumn } from "./parser";
 import { sheetNameMatching } from "./sheetNames";
 
@@ -35,13 +35,13 @@ const gridAxisChange = (change: SheetAxisChange): AxisChange => ({
   last: change.axis === "row" ? EXCEL_ROWS : EXCEL_COLUMNS,
 });
 
-/** Whether a reference reads the changed sheet: by its own prefix, or with none from a formula on that sheet. 3-D spans never. */
+/** Whether a reference reads the changed sheet: by its own prefix, or with none from a formula on that sheet. A 3-D
+ *  span never does, whether written as one prefix (`Jan:Mar!A1`) or as two ends on different sheets (`Jan!A1:Mar!A3`). */
 function readsChangedSheet(reference: FormulaReference, home: FormulaHome, change: SheetAxisChange): boolean {
   const ends = reference.end === null ? [reference.start] : [reference.start, reference.end];
-  if (ends.some((end) => end.sheets.length > 1)) return false;
-  const written = ends.find((end) => end.sheets.length === 1)?.sheets[0];
-  const sheet = written === undefined ? home.sheet : sheetNameMatching(home.sheetNames, written);
-  return sheet === change.sheet;
+  const named = ends.flatMap((end) => end.sheets).map((written) => sheetNameMatching(home.sheetNames, written));
+  if (named.some((sheet) => sheet !== named[0])) return false;
+  return (named.length === 0 ? home.sheet : named[0]) === change.sheet;
 }
 
 const axisPart = (atom: ReferenceAtom, axis: SheetAxisChange["axis"]): AxisPart | undefined => (axis === "row" ? atom.row : atom.column);
@@ -79,23 +79,37 @@ function shiftedReference(reference: FormulaReference, home: FormulaHome, change
   return referenceText(reference, change.axis, span);
 }
 
-/** `formula` with every reference to the changed sheet moved; the formula as it was when none moves. */
+const BRACKET_DEPTH: Readonly<Record<string, number>> = { "[": 1, "]": -1 };
+
+/** The index just past the `]` closing the `[` at `index`, nested brackets counted; the end when none closes. */
+function closingBracket(tokens: readonly FormulaToken[], index: number): number {
+  let depth = 0;
+  for (let at = index; at < tokens.length; at += 1) {
+    const token = tokens[at];
+    depth += token?.kind === "other" ? (BRACKET_DEPTH[token.text] ?? 0) : 0;
+    if (depth === 0) return at + 1;
+  }
+  return tokens.length;
+}
+
+/** The index past a bracketed run and the reference it qualifies (`[1]Data!A1` is a cell of another workbook). */
+function pastBrackets(tokens: readonly FormulaToken[], index: number): number {
+  const close = closingBracket(tokens, index);
+  return close + (referenceAt(tokens, close)?.length ?? 0);
+}
+
+/** `formula` with every reference to the changed sheet moved; the formula as it was when none moves. Text in
+ *  square brackets (a table's column, `Table1[A1]`) and what a bracket qualifies (another workbook's `[1]Data!A1`) are left alone. */
 export function withReferencesShifted(formula: string, home: FormulaHome, change: SheetAxisChange): string {
   const tokens = formulaTokens(formula);
   const out: string[] = [];
   let index = 0;
   while (index < tokens.length) {
     const reference = referenceAt(tokens, index);
-    const length = reference?.length ?? 1;
+    const next = isOther(tokens[index], "[") ? pastBrackets(tokens, index) : index + (reference?.length ?? 1);
     const shifted = reference === null ? null : shiftedReference(reference, home, change);
-    out.push(
-      shifted ??
-        tokens
-          .slice(index, index + length)
-          .map((token) => token.text)
-          .join(""),
-    );
-    index += length;
+    out.push(shifted ?? textOf(tokens, index, next));
+    index = next;
   }
   return out.join("");
 }
