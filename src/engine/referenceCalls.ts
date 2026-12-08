@@ -36,6 +36,8 @@ import { matchesStartingNames } from "./nameCharacters";
 import { isCellReferenceArgument } from "./cellReferenceArgument";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { joinedOnSheets } from "./rangeOperandBrackets";
+import { offsetBase } from "./offsetBase";
+import type { ReferenceOf } from "./unionCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -124,14 +126,14 @@ function rangeArgumentError(name: string, args: string[], context: EvaluatorCont
   return failed === undefined ? undefined : spreadsheetError(failed);
 }
 
-/** OFFSET(reference, rows, cols, [height], [width]) as the reference it names, or its error. */
-function offsetReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
+/** OFFSET(reference, rows, cols, [height], [width]) as the reference it names, or its error; a reference a
+ *  call answers is read through `referenceOf`. */
+function offsetReference(args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf): string | SpreadsheetError {
   if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
   const failed = rangeArgumentError("OFFSET", args, context);
   if (failed !== undefined) return failed;
-  const reference = stripOuterParens(args[0] ?? "");
-  const base = isSoleReference(reference) ? referenceBounds(reference) : null;
-  if (!base) return VALUE_ERROR;
+  const base = offsetBase(stripOuterParens(args[0] ?? ""), referenceOf);
+  if (base === null || isSpreadsheetErrorValue(base)) return base ?? VALUE_ERROR;
   const [rows, cols, height, width] = [numberAt(args, 1, context, 0), numberAt(args, 2, context, 0), numberAt(args, 3, context), numberAt(args, 4, context)];
   const error = [rows, cols, height, width].find(isSpreadsheetErrorValue);
   if (error) return error;
@@ -237,18 +239,20 @@ export function spilledReference(anchor: string, context: EvaluatorContext): str
   return typeof reference === "string" ? reference : reference.code;
 }
 
-const REFERENCE_OF_CALL: Readonly<Record<string, (args: string[], context: EvaluatorContext) => string | SpreadsheetError | null>> = {
-  OFFSET: offsetReference,
-  INDIRECT: indirectReference,
-  TRIMRANGE: trimRangeReference,
-  ANCHORARRAY: anchorArrayReference,
-};
+const REFERENCE_OF_CALL: Readonly<Record<string, (args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf) => string | SpreadsheetError | null>> =
+  {
+    OFFSET: offsetReference,
+    INDIRECT: indirectReference,
+    TRIMRANGE: trimRangeReference,
+    ANCHORARRAY: anchorArrayReference,
+  };
 
 /** The text a reference call is replaced by: its reference, or its error written out; the call as
- *  written when it names no reference (TRIMRANGE of an array). */
-export function resolvedCall(name: string, argumentText: string, context: EvaluatorContext): string {
+ *  written when it names no reference (TRIMRANGE of an array). `referenceOf` reads the reference a call
+ *  answers where OFFSET's reference is one. */
+export function resolvedCall(name: string, argumentText: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
   const args = argumentText.trim() === "" ? [] : parseFunctionArgs(argumentText);
-  const reference = (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context);
+  const reference = (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context, referenceOf);
   if (reference === null) return `${name}(${argumentText})`;
   return typeof reference === "string" ? reference : reference.code;
 }
@@ -346,22 +350,22 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, innermost first
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
  *  string literals is left alone. */
-export function resolveReferenceCalls(formula: string, context: EvaluatorContext): string {
+export function resolveReferenceCalls(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
   if (RESOLVED_PIECE_BY_PIECE.test(blankedLiterals(formula))) return formula;
   const withIndexRanges = /\bINDEX\s*\(/i.test(formula) ? resolveIndexRanges(formula, context) : formula;
-  const resolved = resolveOffsetAndIndirect(withIndexRanges, context);
+  const resolved = resolveOffsetAndIndirect(withIndexRanges, context, referenceOf);
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceAtEnds(resolved);
 }
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
-function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext): string {
+function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
   return starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     const close = closingBracket(blankedLiterals(text), open);
     if (close === -1) return text;
-    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context);
+    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, referenceOf);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;
