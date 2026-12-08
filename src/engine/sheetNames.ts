@@ -24,3 +24,16 @@ export function sheetIndexMatching(names: readonly string[], written: string): n
   const name = sheetNameMatching(names, written);
   return name === null ? -1 : names.indexOf(name);
 }
+
+// A sheet name Excel writes bare: a name's spelling, and not one it could read as a cell, an R1C1
+// reference or a boolean.
+const PLAIN_SHEET_NAME = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
+const READS_AS_SOMETHING_ELSE = /^(?:[A-Za-z]{1,3}\d+|[Rr]\d*(?:[Cc]\d*)?|[Cc]\d*|TRUE|FALSE)$/i;
+
+const needsQuotes = (name: string): boolean => !PLAIN_SHEET_NAME.test(name) || READS_AS_SOMETHING_ELSE.test(name);
+
+/** The prefix naming one sheet, or a 3-D span of two, with its `!`: a span that needs quotes is quoted whole (`'Q 1:Q 2'!`), as Excel writes it. */
+export function writtenSheetPrefix(names: readonly string[]): string {
+  const joined = names.join(":");
+  return names.some(needsQuotes) ? `'${joined.replaceAll("'", "''")}'!` : `${joined}!`;
+}
