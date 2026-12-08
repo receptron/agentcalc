@@ -27,7 +27,7 @@ export interface NameScope {
 }
 
 // A name reaching itself other than as a named LAMBDA's call: as a cell on a circular reference does here.
-export const CIRCULAR_NAME = "#REF!";
+const CIRCULAR_NAME = "#REF!";
 
 const keyOf = (defined: DefinedName): string => `${defined.scope}|${defined.sheet.toUpperCase()}|${defined.name.toUpperCase()}`;
 

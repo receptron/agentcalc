@@ -51,10 +51,13 @@ interface UnionCase {
 
 const isUnionCase = (value: unknown): value is UnionCase => hasRecordedFields(value, ["id", "formula", "names", "setup", "expect"]);
 
+const UNION_GRID_ROWS = 4;
+const UNION_GRID_COLUMNS = 26;
+const blankGrid = (): Written[][] => Array.from({ length: UNION_GRID_ROWS }, () => Array.from({ length: UNION_GRID_COLUMNS }, (): Written => ""));
+
 /** A recorded case's workbook: Sheet1 and Sheet2 with its setup cells, the formula in Z1 of Sheet1, its names on Sheet1. */
 function recordedWorkbook(recorded: UnionCase): SheetData[] {
-  const grid = (): Written[][] => Array.from({ length: 4 }, () => Array.from({ length: 26 }, (): Written => ""));
-  const sheets = { Sheet1: grid(), Sheet2: grid() };
+  const sheets = { Sheet1: blankGrid(), Sheet2: blankGrid() };
   Object.entries({ ...recorded.setup, Z1: recorded.formula }).forEach(([address, value]) => {
     const [sheet, cell] = address.includes("!") ? address.split("!") : ["Sheet1", address];
     const { row, col } = cellPosition(cell ?? "A1");
@@ -191,13 +194,13 @@ describe("a defined name in a formula", () => {
   });
 });
 
-describe("a defined name's scope", () => {
-  const book = (): SheetData[] => [
-    sheetOf("Inputs", [[100], ["=Rate"], ["=Local"], ["=Inputs!Local"]], [workbookName("Rate", "=B1"), { name: "Local", refersTo: "=7", scope: "sheet" }]),
-    sheetOf("Report", [[0, 3], ["=Rate"], ["=Local"], ["=Inputs!Local"], ["=Report!Local"]], [{ name: "Rate", refersTo: "=1", scope: "sheet" }]),
-    sheetOf("Other", [["=Rate"], ["=Local"], ["=Inputs!Local*2"]]),
-  ];
+const book = (): SheetData[] => [
+  sheetOf("Inputs", [[100], ["=Rate"], ["=Local"], ["=Inputs!Local"]], [workbookName("Rate", "=B1"), { name: "Local", refersTo: "=7", scope: "sheet" }]),
+  sheetOf("Report", [[0, 3], ["=Rate"], ["=Local"], ["=Inputs!Local"], ["=Report!Local"]], [{ name: "Rate", refersTo: "=1", scope: "sheet" }]),
+  sheetOf("Other", [["=Rate"], ["=Local"], ["=Inputs!Local*2"]]),
+];
 
+describe("a defined name's scope", () => {
   it("is the workbook's from any sheet, and a sheet's own from that sheet, winning over the workbook's", () => {
     assert.equal(valueIn(book(), 1, "A2"), 1);
     assert.equal(valueIn(book(), 2, "A1"), 0);
@@ -226,7 +229,14 @@ describe("a defined name's scope", () => {
 
   it("puts whole columns and rows on the sheet holding the name, and leaves a call spelled as a cell alone", () => {
     const lines = [
-      sheetOf("Inputs", [[100, 2], [0, 3]], [workbookName("Column", "=SUM(B:B)"), workbookName("Row", "=SUM(1:1)"), workbookName("Digits", "=LOG10(A1)")]),
+      sheetOf(
+        "Inputs",
+        [
+          [100, 2],
+          [0, 3],
+        ],
+        [workbookName("Column", "=SUM(B:B)"), workbookName("Row", "=SUM(1:1)"), workbookName("Digits", "=LOG10(A1)")],
+      ),
       sheetOf("Use", [[1, 1], ["=Column"], ["=Row"], ["=Digits"]]),
     ];
     assert.equal(valueIn(lines, 1, "A2"), 5);

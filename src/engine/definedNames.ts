@@ -17,7 +17,7 @@ export interface DefinedNameSpec {
 }
 
 /** A name that cannot be used, and why. */
-export interface DefinedNameProblem {
+interface DefinedNameProblem {
   name: string;
   sheet: string;
   reason: string;

@@ -4,7 +4,7 @@
 import { NUM_ERROR } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
-export const MAX_RECURSION_DEPTH = 200;
+const MAX_RECURSION_DEPTH = 200;
 
 const exhaustsStack = (failure: unknown): boolean => failure instanceof RangeError && /call stack/i.test(failure.message);
 
