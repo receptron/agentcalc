@@ -1,14 +1,14 @@
 /**
  * An ISO 8601 timestamp, as APIs and logs write one, as a date serial in UTC:
  * `YYYY-MM-DD`, then optionally `T` (or a space) and `HH:MM`, `:SS` and a fraction of a second,
- * then optionally `Z` or an offset `±HH:MM` (`±HHMM`, `±HH`). With no offset the time is read as
+ * then, after a time, optionally `Z` or an offset `±HH:MM` (`±HHMM`, `±HH`). With no offset the time is read as
  * written. The day must exist from 1900 through 9999 and the time be 00:00 to 23:59:59.999…; an
  * offset is at most 23:59. Pure.
  */
 
 import { serialOfWrittenDay } from "./writtenDateParts";
 
-const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:[.,]\d+)?))?)?(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:[.,]\d+)?))?(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i;
 const OFFSET = /^([+-])(\d{2}):?(\d{2})?$/;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
