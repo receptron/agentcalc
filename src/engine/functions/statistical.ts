@@ -39,7 +39,7 @@ import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
 import { stripOuterParens } from "../outerParens";
 import { wholeNumbersOrError } from "./wholeNumberReading";
-import { readCriteriaCells, rowsMatching, sparseOf, type CriteriaRead } from "./criteriaRows";
+import { orderedCount, orderedSum, readCriteriaCells, rowsMatching, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
 import { isCellReferenceArgument } from "../cellReferenceArgument";
@@ -250,7 +250,7 @@ const countifHandler: FunctionHandler = (args, context) => {
   const criteria = criteriaMatchArg(context, args, 1);
   return "sparse" in range
     ? countMeetingAll([{ cells: range.sparse, matches: criteria.matches, matchesEmptyText: criteria.matchesEmptyText }])
-    : rowsMatching(range.dense, criteria).length;
+    : (orderedCount(range, criteria) ?? rowsMatching(range.dense, criteria).length);
 };
 
 /** The criteria range, the matcher and the value range SUMIF and AVERAGEIF both
@@ -307,6 +307,8 @@ const aggregateMatchedRows = (matchedRows: readonly number[], valueAt: (row: num
 
 const sumifHandler: FunctionHandler = (args, context) => {
   const { criteriaRange, valueRange, criteria } = readConditionalRanges(args, context);
+  const ordered = orderedSum(criteriaRange, criteria, valueRange);
+  if (ordered !== null) return ordered;
   const { rows, valueAt } = matchedRowValues(criteriaRange, valueRange, criteria);
   const { sum, error } = aggregateMatchedRows(rows, valueAt);
   return error ?? sum;

@@ -1,0 +1,106 @@
+/**
+ * OLS, OLS.RESID and VIF: not Excel or Sheets functions; statsmodels' regression summary, its
+ * residuals and the variance inflation factors, fitted by LINEST's own least squares (a collinear x
+ * left out as LINEST leaves it). The rules live in ols-math.ts and vif-math.ts.
+ */
+
+import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { isRangeNumber } from "../numericCoercion";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { fitRegression, linestTable, regressionData, type RegressionData } from "./linest-math";
+import { gridArg } from "./linest";
+import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
+import { defaultNames, olsSummary, withoutHeader, type OlsFit } from "./ols-math";
+import { asRegressionFailure } from "./regressionFailure";
+import { booleanArg, isLeftOut } from "./table-args";
+import { varianceInflation } from "./vif-math";
+
+/** const or has_header, an error read as #VALUE!, as LINEST reads its flags. */
+const flagArg = (args: string[], context: FunctionContext, index: number, fallback: boolean): boolean | SpreadsheetError =>
+  asRegressionFailure(booleanArg(args, context, index, fallback));
+
+const optionalGrid = (args: string[], context: FunctionContext, index: number): CellValue[][] | null =>
+  isLeftOut(args, index) ? null : gridArg(requiredArg(context, args, index), context);
+
+interface OlsData {
+  data: RegressionData;
+  withConstant: boolean;
+  yName: CellValue;
+  names: CellValue[];
+}
+
+/** known_y, known_x (1, 2, 3, … when left out), const and, at `headerAt`, has_header. */
+function olsData(args: string[], context: FunctionContext, headerAt: number | null): OlsData | SpreadsheetError {
+  const hasHeader = headerAt === null ? false : flagArg(args, context, headerAt, false);
+  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
+  const [yGrid, xGrid] = [gridArg(requiredArg(context, args, 0), context), optionalGrid(args, context, 1)];
+  const read = hasHeader ? withoutHeader(yGrid, xGrid) : { yGrid, xGrid, yName: "", names: null };
+  const data = regressionData(read.yGrid, read.xGrid);
+  if (isSpreadsheetErrorValue(data)) return data;
+  const withConstant = flagArg(args, context, 2, true);
+  if (isSpreadsheetErrorValue(withConstant)) return withConstant;
+  return { data, withConstant, yName: read.yName, names: read.names ?? defaultNames(data.columns.length) };
+}
+
+/** LINEST's fit with stats over the data, at the data's own scale. */
+function olsFit({ data, withConstant, yName, names }: OlsData): OlsFit {
+  const scaled = scaledRegression(data);
+  const fit = fitRegression(scaled.data, withConstant);
+  const table = unscaledTable(linestTable(fit, scaled.data, true), scaled);
+  return { table, residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant, yName, names };
+}
+
+// OLS(known_y, [known_x], [const], [has_header])
+const olsHandler: FunctionHandler = (args, context) => {
+  const read = olsData(args, context, 3);
+  return isSpreadsheetErrorValue(read) ? read : olsSummary(olsFit(read));
+};
+
+// OLS.RESID(known_y, [known_x], [const]): each y less its fitted value, laid out as known_y.
+const residualsHandler: FunctionHandler = (args, context) => {
+  const read = olsData(args, context, null);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const { residuals } = olsFit(read);
+  return read.data.byRows ? [residuals] : residuals.map((residual) => [residual]);
+};
+
+/** known_x's columns as numbers; a cell that is not a number, an error included, is #VALUE!. */
+function numberColumns(grid: CellValue[][]): number[][] | SpreadsheetError {
+  if (!grid.flat().every(isRangeNumber)) return VALUE_ERROR;
+  return Array.from({ length: grid[0]?.length ?? 0 }, (_, column) => grid.map((row) => toNumber(row[column] ?? "")));
+}
+
+// VIF(known_x): one factor per column of known_x, in a row beneath them.
+const vifHandler: FunctionHandler = (args, context) => {
+  const columns = numberColumns(gridArg(requiredArg(context, args, 0), context));
+  return isSpreadsheetErrorValue(columns) ? columns : [varianceInflation(columns)];
+};
+
+[
+  {
+    name: "OLS",
+    handler: olsHandler,
+    minArgs: 1,
+    maxArgs: 4,
+    description:
+      "The regression summary statsmodels gives: each coefficient (the constant first) with its standard error, t, p and 95% interval, then r², adjusted r², F and its p, Durbin-Watson, the observations and residual degrees of freedom; names from the first row when has_header is TRUE; spills (not an Excel function)",
+    examples: ["OLS(B2:B100, C2:E100)", "OLS(B1:B100, C1:E100, TRUE, TRUE)"],
+  },
+  {
+    name: "OLS.RESID",
+    handler: residualsHandler,
+    minArgs: 1,
+    maxArgs: 3,
+    description: "Each y less the value the least-squares fit gives it, laid out as known_y; spills (not an Excel function)",
+    examples: ["OLS.RESID(B2:B100, C2:E100)"],
+  },
+  {
+    name: "VIF",
+    handler: vifHandler,
+    minArgs: 1,
+    maxArgs: 1,
+    description: "Each column's variance inflation factor, 1 / (1 − R²) of it regressed on the other columns, as statsmodels; spills (not an Excel function)",
+    examples: ["VIF(C2:E100)"],
+  },
+].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
