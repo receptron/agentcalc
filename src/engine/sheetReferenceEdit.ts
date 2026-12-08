@@ -3,11 +3,11 @@
  * Renaming writes the new name wherever the old one is named (any case, quoted or not, either end of a
  * 3-D span), quoted only where the new name needs it. Deleting turns a reference to that sheet into
  * `#REF!`; a 3-D span loses the sheet, a deleted end moving one sheet inward in tab order. Text in
- * quotes is left alone. Pure.
+ * quotes or square brackets, and another workbook's sheet (`[1]Jan!A1`), are left alone. Pure.
  */
 
-import { formulaTokens, type FormulaToken } from "./formulaTokens";
-import { prefixAt, referenceAt, type FormulaReference } from "./formulaReferenceSpans";
+import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
+import { closingBracket, prefixAt, referenceAt, textOf, type FormulaReference } from "./formulaReferenceSpans";
 import { sheetNameMatching, writtenSheetPrefix } from "./sheetNames";
 
 /** A sheet renamed to `to`, or deleted; `sheet` is its name as the workbook holds it. */
@@ -59,12 +59,6 @@ function referenceIsGone(reference: FormulaReference | null, sheetNames: readonl
   return ends.some((end) => end.sheets.length > 0 && prefixOutcome(end.sheets, sheetNames, change).kind === "gone");
 }
 
-const textOf = (tokens: readonly FormulaToken[], from: number, to: number): string =>
-  tokens
-    .slice(from, to)
-    .map((token) => token.text)
-    .join("");
-
 const OPERAND_KINDS: ReadonlySet<FormulaToken["kind"]> = new Set(["word", "number", "error"]);
 
 /** The text a rewritten prefix starting at `index` contributes, and the index past what it consumed. */
@@ -79,12 +73,31 @@ function rewrittenPrefix(
   const outcome = prefixOutcome(prefix.sheets, sheetNames, change);
   if (outcome.kind === "names") return { text: writtenSheetPrefix(outcome.names), next: prefix.next };
   if (outcome.kind === "same") return { text: textOf(tokens, index, prefix.next), next: prefix.next };
-  const operand = tokens[prefix.next];
-  return { text: REF_ERROR, next: operand !== undefined && OPERAND_KINDS.has(operand.kind) ? prefix.next + 1 : prefix.next };
+  return { text: REF_ERROR, next: pastOperand(tokens, prefix.next) };
+}
+
+/** The index past the name, cell or error a sheet prefix ending before `index` qualifies. */
+function pastOperand(tokens: readonly FormulaToken[], index: number): number {
+  const operand = tokens[index];
+  return operand !== undefined && OPERAND_KINDS.has(operand.kind) ? index + 1 : index;
+}
+
+/** The index past a bracketed run and what it qualifies: a table's column (`Table1[Jan]`), or another
+ *  workbook's sheet (`[1]Jan!A1`), which is not this workbook's sheet of that name. */
+function pastBracketed(tokens: readonly FormulaToken[], index: number): number {
+  const close = closingBracket(tokens, index);
+  const reference = referenceAt(tokens, close);
+  if (reference !== null) return close + reference.length;
+  const prefix = prefixAt(tokens, close);
+  return prefix === null ? close : pastOperand(tokens, prefix.next);
 }
 
 /** The text the tokens from `index` contribute, and the index past them. */
 function stepAt(tokens: readonly FormulaToken[], index: number, sheetNames: readonly string[], change: SheetChange): { text: string; next: number } {
+  if (isOther(tokens[index], "[")) {
+    const next = pastBracketed(tokens, index);
+    return { text: textOf(tokens, index, next), next };
+  }
   const reference = referenceAt(tokens, index);
   if (referenceIsGone(reference, sheetNames, change)) return { text: REF_ERROR, next: index + reference.length };
   return rewrittenPrefix(tokens, index, sheetNames, change) ?? { text: tokens[index]?.text ?? "", next: index + 1 };

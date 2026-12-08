@@ -113,3 +113,22 @@ export function referenceAt(tokens: readonly FormulaToken[], index: number): For
   }
   return isCell(first.end.atom) ? { start: first.end, end: null, separator: "", length: first.next - index } : null;
 }
+
+const BRACKET_DEPTH: Readonly<Record<string, number>> = { "[": 1, "]": -1 };
+
+/** The index just past the `]` closing the `[` at `index`, nested brackets counted; the end when none closes. */
+export function closingBracket(tokens: readonly FormulaToken[], index: number): number {
+  let depth = 0;
+  for (let at = index; at < tokens.length; at += 1) {
+    const token = tokens[at];
+    depth += token?.kind === "other" ? (BRACKET_DEPTH[token.text] ?? 0) : 0;
+    if (depth === 0) return at + 1;
+  }
+  return tokens.length;
+}
+
+/** The index past a bracketed run and the reference it qualifies (`[1]Data!A1` is a cell of another workbook). */
+export function pastBrackets(tokens: readonly FormulaToken[], index: number): number {
+  const close = closingBracket(tokens, index);
+  return close + (referenceAt(tokens, close)?.length ?? 0);
+}

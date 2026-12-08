@@ -57,6 +57,8 @@ describe("withSheetChange, rename", () => {
       ['=INDIRECT("Jan!A1")&Jan!A1', rename("Jan", "Sales"), '=INDIRECT("Jan!A1")&Sales!A1'],
       ["=Feb!A1+A1+Jane!A1", rename("Jan", "Sales"), "=Feb!A1+A1+Jane!A1"],
       ["=JAN(1)", rename("Jan", "Sales"), "=JAN(1)"],
+      ["=[1]Jan!A1+SUM([1]Jan!A1:B2)+[Book.xlsx]Jan!Total", rename("Jan", "Sales"), "=[1]Jan!A1+SUM([1]Jan!A1:B2)+[Book.xlsx]Jan!Total"],
+      ["=SUM(Table1[Jan])+Jan!A1", rename("Jan", "Sales"), "=SUM(Table1[Jan])+Sales!A1"],
     ]);
   });
 });
@@ -70,6 +72,7 @@ describe("withSheetChange, delete", () => {
       ["=SUM(Feb!A1:Jan!B2)", remove("Jan"), "=SUM(#REF!)"],
       ["=Jan!Total+Jan!#REF!", remove("Jan"), "=#REF!+#REF!"],
       ["=Feb!A1+A1", remove("Jan"), "=Feb!A1+A1"],
+      ["=[1]Jan!A1+[1]Jan!Total+Jan!A1", remove("Jan"), "=[1]Jan!A1+[1]Jan!Total+#REF!"],
     ]);
   });
 

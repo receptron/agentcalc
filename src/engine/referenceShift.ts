@@ -7,8 +7,8 @@
 
 import { shiftedSpan, type AxisChange, type IndexSpan } from "./axisShift";
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
-import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
-import { referenceAt, textOf, type AxisPart, type FormulaReference, type ReferenceAtom, type ReferenceEnd } from "./formulaReferenceSpans";
+import { formulaTokens, isOther } from "./formulaTokens";
+import { pastBrackets, referenceAt, textOf, type AxisPart, type FormulaReference, type ReferenceAtom, type ReferenceEnd } from "./formulaReferenceSpans";
 import { indexToColumn } from "./parser";
 import { sheetNameMatching } from "./sheetNames";
 
@@ -77,25 +77,6 @@ function shiftedReference(reference: FormulaReference, home: FormulaHome, change
   const span = shiftedSpan({ start: first.index, end: last.index }, gridAxisChange(change));
   if (span !== null && span.start === first.index && span.end === last.index) return null;
   return referenceText(reference, change.axis, span);
-}
-
-const BRACKET_DEPTH: Readonly<Record<string, number>> = { "[": 1, "]": -1 };
-
-/** The index just past the `]` closing the `[` at `index`, nested brackets counted; the end when none closes. */
-function closingBracket(tokens: readonly FormulaToken[], index: number): number {
-  let depth = 0;
-  for (let at = index; at < tokens.length; at += 1) {
-    const token = tokens[at];
-    depth += token?.kind === "other" ? (BRACKET_DEPTH[token.text] ?? 0) : 0;
-    if (depth === 0) return at + 1;
-  }
-  return tokens.length;
-}
-
-/** The index past a bracketed run and the reference it qualifies (`[1]Data!A1` is a cell of another workbook). */
-function pastBrackets(tokens: readonly FormulaToken[], index: number): number {
-  const close = closingBracket(tokens, index);
-  return close + (referenceAt(tokens, close)?.length ?? 0);
 }
 
 /** `formula` with every reference to the changed sheet moved; the formula as it was when none moves. Text in
