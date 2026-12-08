@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { determinant, isSeparated, minor } from "./logitSeparation.ts";
+import { determinant, isFullRank, isSeparated, minor } from "./logitSeparation.ts";
 import { isBinaryOutcome, nullLogLikelihood } from "../../src/engine/functions/logit-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -210,6 +210,15 @@ describe("the pure rules", () => {
     assert.equal(isSeparated([0, 1, 0, 1], withConstant([0, 0, 1, 1], [0, 0, 1, 1]), 1), false, "each x seen with both outcomes");
     assert.throws(() => isSeparated([0, 1], withConstant([0, 0.1]), GRID_STEP), /not a whole number/);
   });
+
+  it("a design whose columns are not independent is separated exactly when a basis of them is", () => {
+    assert.equal(isSeparated([0, 0, 1, 1], withConstant([0, 1, 2, 3], [0, 1, 2, 3]), 1), true, "x twice");
+    assert.equal(isSeparated([0, 1, 0, 1], withConstant([0, 0, 1, 1], [0, 0, 2, 2]), 1), false, "x and 2x");
+    assert.equal(isSeparated([0, 1, 0, 1], withConstant([0, 0, 0, 0]), 1), false, "x never varies");
+    assert.equal(isFullRank(withConstant([0, 1, 2], [1, 0, 1]), 1), true);
+    assert.equal(isFullRank(withConstant([0, 1, 2], [1, 2, 3]), 1), false, "x2 = x1 + 1");
+    assert.equal(isFullRank(withConstant([0, 1, 2], [0, 2, 4], [1, 0, 1]), 1), false, "x2 = 2·x1");
+  });
 });
 
 // ---------------------------------------------------------------- generated data
@@ -292,8 +301,6 @@ describe(`generated data (seed ${baseSeed}; rerun with LOGIT_SEED=${baseSeed})`,
     assert.ok(counts.separated > 0 && counts.fitted > 0, JSON.stringify(counts));
   });
 
-  // #NUM! only on separated data (checked exactly); a fit's vanishing score shows the data are not,
-  // since on separated data the score along the separating direction is positive at every finite fit.
   it("the separation check agrees with the one-x rule on one x that varies (a design of full rank)", () => {
     const random = seededRandom(baseSeed + 2);
     Array.from({ length: CASES }).forEach((_, index) => {
@@ -304,7 +311,9 @@ describe(`generated data (seed ${baseSeed}; rerun with LOGIT_SEED=${baseSeed})`,
     });
   });
 
-  it("two or three x over many rows: #NUM! only when separated, else the score is 0, the errors the inverse information's, LOGIT.PREDICT the fitted probability", () => {
+  // #NUM! only on separated data or dependent x (checked exactly); a fit's vanishing score shows the data are not separated,
+  // since on separated data the score along the separating direction is positive at every finite fit.
+  it("two or three x over many rows: #NUM! only when separated (or the x are dependent), else the score is 0, the errors the inverse information's, LOGIT.PREDICT the fitted probability", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: CASES }).forEach((_, index) => {
       const width = 2 + Math.floor(random() * 2);
@@ -314,7 +323,8 @@ describe(`generated data (seed ${baseSeed}; rerun with LOGIT_SEED=${baseSeed})`,
       const rows = sheetOf(data);
       const table = spilledBeside(`=LOGIT(A1:A${size},B1:${last}${size})`, rows);
       if (table[0]?.[0] === "#NUM!") {
-        assert.ok(isSeparated(data.ys, data.design, GRID_STEP), `case ${index}: #NUM! on data that are not separated ${JSON.stringify(rows)}`);
+        const undecided = isSeparated(data.ys, data.design, GRID_STEP) || !isFullRank(data.design, GRID_STEP);
+        assert.ok(undecided, `case ${index}: #NUM! on data that are not separated, with independent x ${JSON.stringify(rows)}`);
         return;
       }
       checkFit(data, table, `case ${index}`);
