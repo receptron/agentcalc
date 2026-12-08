@@ -60,7 +60,6 @@ import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
-import { withRangeChainsBounded } from "./rangeChainBounds";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
@@ -71,10 +70,9 @@ import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
+import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
-import { withSheetedChainsWritten } from "./rangeOperandBrackets";
 
 /** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
 function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
@@ -190,12 +188,12 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
-  const sheetOnce = withSheetNamedOnceAtEnds(withSheetedChainsWritten(writtenFormula, context.currentSheet ?? null));
+  const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
   const inlined = withFunctionValuesWritten(sheetOnce);
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const resolved = withRangeChainsBounded(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context)));
+  const resolved = withRangeChainsBoundedInEvaluatorForm(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context)));
   const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
