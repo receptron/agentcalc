@@ -1,6 +1,5 @@
-// SUMPRODUCT over sparse reads whose unkept places hold their column's filler: when it answers, it gives
-// what the tables written out whole give; it declines (null) when adding the filler products at once
-// could round differently from adding them place by place.
+// SUMPRODUCT over sparse reads whose unkept places hold their column's filler gives what the tables
+// written out whole give, to the last bit: it adds the products in the order a dense read adds them.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -36,10 +35,13 @@ describe("sumOfFilledProducts", () => {
   it("sums only the kept places when every filler product is zero", () => {
     assert.equal(sumOfFilledProducts([filled(2, 500, [[0.1, 0.2]], [0, ""])]), 0.1 + 0.2);
   });
-  it("declines a whole number of filler products that are not whole, or too large to add exactly", () => {
-    assert.equal(sumOfFilledProducts([filled(1, 1000, [[1]], [0.1])]), null);
-    assert.equal(sumOfFilledProducts([filled(1, 1000, [[0.5]], [1])]), null);
-    assert.equal(sumOfFilledProducts([filled(1, 1000, [[1]], [Number.MAX_SAFE_INTEGER])]), null);
+  it("adds fractional and large filler products row by row, as the tables written out whole round them", () => {
+    [
+      filled(1, 1000, [[1]], [0.1]),
+      filled(1, 1000, [[0.5]], [1]),
+      filled(1, 1000, [[1]], [Number.MAX_SAFE_INTEGER]),
+      filled(2, 300, [[0.2, 0.3]], [0.1, 0.7]),
+    ].forEach((grid) => assert.ok(Object.is(sumOfFilledProducts([grid]), sumOfProducts([tableOf(grid)]))));
   });
   it("answers the first error in reading order, a filler's standing at its column's first unkept place", () => {
     assert.equal(sumOfFilledProducts([filled(2, 10, [[1, 2]], [NA_ERROR, 1])]), NA_ERROR);
@@ -98,13 +100,10 @@ function generatedGrids(random: Random): SparseGrid[] {
 }
 
 describe("sumOfFilledProducts over generated grids", () => {
-  it(`answers, when it answers, as the tables written out whole (seeds 0–${SEEDS - 1})`, () => {
-    const answered = Array.from({ length: SEEDS }, (_, seed) => seed).filter((seed) => {
+  it(`answers as the tables written out whole (seeds 0–${SEEDS - 1})`, () => {
+    Array.from({ length: SEEDS }, (_, seed) => seed).forEach((seed) => {
       const grids = generatedGrids(seededRandom(seed));
-      const answer = sumOfFilledProducts(grids);
-      if (answer !== null) assert.deepEqual(answer, sumOfProducts(grids.map(tableOf)), `seed ${seed}`);
-      return answer !== null;
+      assert.deepEqual(sumOfFilledProducts(grids), sumOfProducts(grids.map(tableOf)), `seed ${seed}`);
     });
-    assert.ok(answered.length > SEEDS / 2, `answered ${answered.length}`);
   });
 });
