@@ -125,11 +125,8 @@ describe("formatNumber — percentage", () => {
     assert.equal(formatNumber(1, "0.00%"), "100.00%");
   });
 
-  // The decimal count is read from a `.0+` run in the format. A format with no
-  // such run falls back to 2 for percentages while currency falls back to 0 —
-  // an asymmetry worth knowing about, since "0%" renders as "50.00%".
-  it("falls back to two decimals when the format declares none", () => {
-    assert.equal(formatNumber(0.5, "0%"), "50.00%");
+  it("writes no decimals when the format declares none, as Excel does", () => {
+    assert.equal(formatNumber(0.5, "0%"), "50%");
   });
 });
 
@@ -149,20 +146,14 @@ describe("formatNumber — plain numbers", () => {
     assert.equal(formatNumber(1234.5, ""), "1234.5");
   });
 
-  // `#` placeholders are not read at all — only a literal `.0+` run sets the
-  // decimal count — so a format built from them is ignored entirely.
-  it("ignores a format whose decimals are written with # placeholders", () => {
+  it("rounds to the decimals written with # placeholders, dropping trailing zeros", () => {
     assert.equal(formatNumber(0.5, "0.##"), "0.5");
-    assert.equal(formatNumber(1234.5678, "0.###"), "1234.5678");
-  });
-
-  it("reads the decimal count from the leading .0 run of a mixed format", () => {
+    assert.equal(formatNumber(1234.5678, "0.###"), "1234.568");
     assert.equal(formatNumber(0.5, "0.0#"), "0.5");
   });
 });
 
-// The split/group/join wrapper the currency and plain-comma branches of
-// formatNumber both share: group the integer part, leave any fraction alone.
+// Group the integer part of a written number, leave any fraction alone.
 describe("addThousandSeparators", () => {
   it("groups the integer part in threes", () => {
     assert.equal(addThousandSeparators("1000"), "1,000");
