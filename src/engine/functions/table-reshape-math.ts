@@ -1,5 +1,6 @@
 /**
- * The rules of DROPDUPLICATES and MELT, as pandas' `drop_duplicates` and `melt` compute them. Cells
+ * The rules of DROPDUPLICATES, DUPLICATED, DROPNA and MELT, as pandas' `drop_duplicates`, `duplicated`,
+ * `dropna` and `melt` compute them. Cells
  * compare as pandas compares them: text by its exact characters, so "A" and "a" differ, and a number
  * never equals text. A logical never equals a number either, as in every spreadsheet function, where
  * Python's pandas finds True equal to 1.
@@ -7,6 +8,7 @@
 
 import { CALC_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
+import { isMissing } from "./series-fill-math";
 
 /** Which of a set of duplicate rows DROPDUPLICATES keeps: pandas `keep="first"`, `"last"` or `False`. */
 export type KeepChoice = "first" | "last" | "none";
@@ -44,6 +46,29 @@ export function withoutDuplicates(rows: CellArray, columns: readonly number[], k
     keep,
   );
   const kept = rows.filter((_row, index) => flags[index]);
+  return kept.length === 0 ? CALC_ERROR : kept;
+}
+
+/** pandas `duplicated(subset, keep)`: whether each row repeats another on the 0-based `columns`, every
+ *  one of a set but the first ("first"), but the last ("last"), or all of them ("none", keep=False). */
+export const duplicatedFlags = (rows: CellArray, columns: readonly number[], keep: KeepChoice): boolean[] =>
+  keptFlags(
+    rows.map((row) => rowIdentity(row, columns)),
+    keep,
+  ).map((kept) => !kept);
+
+/** Which rows DROPNA drops: pandas `how="any"` (a missing cell among the columns) or `"all"` (only missing ones). */
+export type MissingHow = "any" | "all";
+export const MISSING_HOWS: readonly MissingHow[] = ["any", "all"];
+
+export const isMissingHow = (name: string): name is MissingHow => MISSING_HOWS.some((how) => how === name);
+
+/** pandas `dropna(subset, how)`: the rows, in order, kept on the 0-based `columns`. A blank or #N/A is
+ *  missing, as FILLNA reads it (pandas' NaN). No row kept is #CALC!, as an empty array is. */
+export function withoutMissing(rows: CellArray, columns: readonly number[], how: MissingHow): CellArray | SpreadsheetError {
+  const missing = (row: readonly CellValue[]): boolean[] => columns.map((column) => isMissing(row[column] ?? ""));
+  const dropped = (row: readonly CellValue[]): boolean => (how === "any" ? missing(row).includes(true) : missing(row).every(Boolean));
+  const kept = rows.filter((row) => !dropped(row));
   return kept.length === 0 ? CALC_ERROR : kept;
 }
 
