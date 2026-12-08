@@ -47,6 +47,8 @@ import { sheetSpills } from "./sheetSpills";
 import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
+import { withPivotAnchors } from "./pivotAnchors";
+import { pivotContaining, type PivotFound } from "./pivotLookup";
 
 /**
  * Normalize malformed data structures
@@ -160,7 +162,7 @@ function openSheet(
   const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
   const skipFormatting = options.skipFormatting ?? false;
   // Normalize malformed data structures first
-  const normalizedData = normalizeData(sheet.data);
+  const normalizedData = withPivotAnchors(normalizeData(sheet.data), sheet.pivots, sheet.name);
 
   // Pre-process dates before calculation
   const processedData = preprocessWrittenText(normalizedData, preferDDMMYYYY);
@@ -168,7 +170,7 @@ function openSheet(
   // Also preprocess all sheets if provided
   const processedAllSheets = allSheets?.map((s) => ({
     ...s,
-    data: preprocessWrittenText(normalizeData(s.data), preferDDMMYYYY),
+    data: preprocessWrittenText(withPivotAnchors(normalizeData(s.data), s.pivots, s.name), preferDDMMYYYY),
   }));
 
   const data = processedData;
@@ -424,6 +426,8 @@ function openSheet(
     getCellValue(ref);
     return resolved.sheet.answeredArea(coord.row, coord.col);
   };
+  const pivotTableAt = (ref: string): PivotFound | null =>
+    pivotContaining(ref, { sheets: [{ ...sheet, data }, ...(processedAllSheets ?? [])], currentSheet: sheetName, sheetNamed, spillAreaOf });
   const { evaluateAnswer } = sheetEvaluation({
     data,
     spilledCells,
@@ -445,6 +449,7 @@ function openSheet(
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    pivotTableAt,
   });
 
   const self: OpenSheet = {
