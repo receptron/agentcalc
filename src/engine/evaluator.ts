@@ -28,6 +28,8 @@ const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const LEFTOVER_NAME = new RegExp(NAME_SOURCE, "u");
 const FOLLOWS_NAME = new RegExp(String.raw`[${NAME_CHARACTERS}$]$`, "u");
 import type { CellValue, FormulaValue } from "./types";
+import { withDefinedNames } from "./definedNameExpansion";
+import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
@@ -172,9 +174,19 @@ function withFunctionValuesWritten(text: string): string {
 export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
   blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
 
+// Named LAMBDA calls written out one level per evaluation: past the recursion limit, #NUM!.
+const oneLevelDeeper = recursionLimit();
+
 /** A formula's value as `evaluateFormula` answers it, an array's blank elements kept (blankElement.ts):
  *  only for the readers that tell one from a 0. */
 export function evaluateKeepingBlanks(writtenFormula: string, context: EvaluatorContext): FormulaValue {
+  // A defined name still standing is a named LAMBDA's call of itself: written out now, one recursion level deeper.
+  const named = context.definedNames === undefined ? writtenFormula : withDefinedNames(writtenFormula, context.definedNames);
+  return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
+}
+
+/** `evaluateKeepingBlanks` past the defined names, which are written in. */
+function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetNamedOnceAtEnds(withSheetedChainsWritten(writtenFormula, context.currentSheet ?? null));
   const inlined = withFunctionValuesWritten(sheetOnce);

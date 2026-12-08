@@ -7,6 +7,7 @@
  */
 
 import { isEscapedAt } from "./escapes";
+import { errorLengthAt } from "./errorLiterals";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
 import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
@@ -27,8 +28,9 @@ export interface WrittenLambda {
   body: string;
 }
 
-/** A name and what it stands for: text written in its place, or a LAMBDA, which a call inlines. */
-export type Binding = { name: string; text: string } | { name: string; lambda: Lambda };
+/** A name and what it stands for: text written in its place, or a LAMBDA, which a call inlines. With `keepsCalls`, a
+ *  call of the name is left as written: a defined name spelled as a function is the name, and its call the function. */
+export type Binding = { name: string; text: string; keepsCalls?: boolean } | { name: string; lambda: Lambda };
 
 /** Index just past the quoted text opening at `start` (either quote), honouring `\` escapes. */
 function endOfQuoted(text: string, start: number): number {
@@ -169,7 +171,7 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
     );
     return { replacement: inlined ?? WRONG_ARGUMENT_COUNT, end };
   }
-  if ("text" in binding && sameName(name, binding.name) && !holdsCallableName(binding.text)) {
+  if ("text" in binding && sameName(name, binding.name) && binding.keepsCalls !== true && !holdsCallableName(binding.text)) {
     return {
       replacement: calledBoundText(
         binding.text,
@@ -217,7 +219,16 @@ function writtenUse(identifier: string, isCall: boolean, after: string, binding:
   if (!sameName(identifier, binding.name) || after.startsWith("!")) return identifier;
   if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params.map(writtenParameter), binding.lambda.body].join(", ")})`;
   if (!isCall) return binding.text;
+  if (binding.keepsCalls === true) return identifier;
   return holdsCallableName(binding.text) ? (bareName(binding.text) ?? identifier) : identifier;
+}
+
+/** Where quoted text or an error literal (`#N/A`, whose letters are no name) starting at `index` ends, or null. */
+function endOfVerbatim(text: string, index: number): number | null {
+  const char = text[index];
+  if (char === '"' || char === "'") return endOfQuoted(text, index);
+  const errorLength = char === "#" ? errorLengthAt(text, index) : 0;
+  return errorLength > 0 ? index + errorLength : null;
 }
 
 /** `text` with `binding` written in. */
@@ -225,11 +236,11 @@ export function substituteName(text: string, binding: Binding): string {
   const pieces: string[] = [];
   const state = { index: 0 };
   while (state.index < text.length) {
-    const char = text[state.index] ?? "";
     const before = characterBefore(text, state.index);
     const identifier = IDENTIFIER_BEFORE.test(before) ? undefined : IDENTIFIER.exec(text.slice(state.index))?.[0];
-    if (char === '"' || char === "'" || identifier === undefined) {
-      const end = char === '"' || char === "'" ? endOfQuoted(text, state.index) : state.index + 1;
+    const verbatimEnd = endOfVerbatim(text, state.index);
+    if (verbatimEnd !== null || identifier === undefined) {
+      const end = verbatimEnd ?? state.index + 1;
       pieces.push(text.slice(state.index, end));
       state.index = end;
       continue;

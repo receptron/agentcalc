@@ -7,6 +7,7 @@ import type { ErrorPosition } from "./errorPositions";
 import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
+import type { DefinedNameSpec } from "./definedNames";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
  *  formula error is never stored — it only exists as a computed result. */
@@ -30,6 +31,8 @@ export interface SpreadsheetCell {
 export interface SheetData {
   name: string;
   data: SpreadsheetCell[][];
+  /** The names this sheet defines (definedNames.ts): workbook names every sheet sees, and its own sheet-scoped ones. */
+  names?: DefinedNameSpec[];
 }
 
 export interface CalculatedSheet {

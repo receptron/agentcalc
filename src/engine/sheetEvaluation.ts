@@ -18,6 +18,7 @@ import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
 import type { SpilledCell } from "./sheetSpills";
+import type { NameScope } from "./definedNameExpansion";
 
 /** What evaluating a formula of one opened sheet reads from it. */
 interface EvaluationSources {
@@ -41,6 +42,8 @@ interface EvaluationSources {
   extentOf: (name: string | null, readReach?: ExtentReach) => SheetExtent | null;
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
+  /** The defined names the sheet's formulas see; null when the workbook defines none. */
+  nameScope: NameScope | null;
 }
 
 /** How a formula of the opened sheet `sources` describes is evaluated. */
@@ -66,6 +69,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    nameScope,
   } = sources;
 
   const {
@@ -123,6 +127,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetExtentOf,
     spillAreaOf,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
+    definedNames: nameScope ?? undefined,
   });
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
