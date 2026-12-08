@@ -1,0 +1,100 @@
+/**
+ * A formula's references moved as Excel moves them when rows or columns of one sheet are inserted or
+ * deleted: each reference to that sheet follows its cells (`$` or not), a range grows or shrinks, and
+ * one whose cells are all deleted becomes `#REF!`, its sheet prefix kept. Text in quotes is left alone,
+ * as is a 3-D reference (`Jan:Mar!A1`), which Excel moves only when every sheet of the span changes. Pure.
+ */
+
+import { shiftedSpan, type AxisChange, type IndexSpan } from "./axisShift";
+import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
+import { formulaTokens } from "./formulaTokens";
+import { referenceAt, type AxisPart, type FormulaReference, type ReferenceAtom, type ReferenceEnd } from "./formulaReferenceSpans";
+import { indexToColumn } from "./parser";
+import { sheetNameMatching } from "./sheetNames";
+
+/** Rows or columns inserted into, or deleted from, the sheet named `sheet`; `at` is 1-based. */
+export interface SheetAxisChange {
+  sheet: string;
+  axis: "row" | "column";
+  kind: "insert" | "delete";
+  at: number;
+  count: number;
+}
+
+/** Where a formula stands: its own sheet, and every sheet of the workbook, to read its sheet prefixes by. */
+export interface FormulaHome {
+  sheet: string;
+  sheetNames: readonly string[];
+}
+
+const axisChangeOf = (change: SheetAxisChange): AxisChange => ({
+  kind: change.kind,
+  at: change.at,
+  count: change.count,
+  last: change.axis === "row" ? EXCEL_ROWS : EXCEL_COLUMNS,
+});
+
+/** Whether a reference reads the changed sheet: by its own prefix, or with none from a formula on that sheet. 3-D spans never. */
+function readsChangedSheet(reference: FormulaReference, home: FormulaHome, change: SheetAxisChange): boolean {
+  const ends = reference.end === null ? [reference.start] : [reference.start, reference.end];
+  if (ends.some((end) => end.sheets.length > 1)) return false;
+  const written = ends.find((end) => end.sheets.length === 1)?.sheets[0];
+  const sheet = written === undefined ? home.sheet : sheetNameMatching(home.sheetNames, written);
+  return sheet === change.sheet;
+}
+
+const axisPart = (atom: ReferenceAtom, axis: SheetAxisChange["axis"]): AxisPart | undefined => (axis === "row" ? atom.row : atom.column);
+
+const withIndex = (atom: ReferenceAtom, axis: SheetAxisChange["axis"], part: AxisPart, index: number): ReferenceAtom =>
+  axis === "row" ? { ...atom, row: { ...part, index } } : { ...atom, column: { ...part, index } };
+
+const dollar = (part: AxisPart): string => (part.absolute ? "$" : "");
+
+/** An end written back: its prefix as written, then the column in capitals and the row. */
+function endText(end: ReferenceEnd): string {
+  const column = end.atom.column === undefined ? "" : `${dollar(end.atom.column)}${indexToColumn(end.atom.column.index - 1)}`;
+  const row = end.atom.row === undefined ? "" : `${dollar(end.atom.row)}${end.atom.row.index}`;
+  return `${end.prefix}${column}${row}`;
+}
+
+/** The reference rewritten to `span`; `#REF!` after its prefix when `span` is null. */
+function referenceText(reference: FormulaReference, axis: SheetAxisChange["axis"], span: IndexSpan | null): string {
+  if (span === null) return `${reference.start.prefix || (reference.end?.prefix ?? "")}#REF!`;
+  const moved = (end: ReferenceEnd, index: number): ReferenceEnd => {
+    const part = axisPart(end.atom, axis);
+    return part === undefined ? end : { ...end, atom: withIndex(end.atom, axis, part, index) };
+  };
+  const start = endText(moved(reference.start, span.start));
+  return reference.end === null ? start : `${start}${reference.separator}${endText(moved(reference.end, span.end))}`;
+}
+
+/** The reference's new text, or null when the change leaves it where it is. */
+function shiftedReference(reference: FormulaReference, home: FormulaHome, change: SheetAxisChange): string | null {
+  const first = axisPart(reference.start.atom, change.axis);
+  const last = reference.end === null ? first : axisPart(reference.end.atom, change.axis);
+  if (first === undefined || last === undefined || !readsChangedSheet(reference, home, change)) return null;
+  const span = shiftedSpan({ start: first.index, end: last.index }, axisChangeOf(change));
+  if (span !== null && span.start === first.index && span.end === last.index) return null;
+  return referenceText(reference, change.axis, span);
+}
+
+/** `formula` with every reference to the changed sheet moved; the formula as it was when none moves. */
+export function withReferencesShifted(formula: string, home: FormulaHome, change: SheetAxisChange): string {
+  const tokens = formulaTokens(formula);
+  const out: string[] = [];
+  let index = 0;
+  while (index < tokens.length) {
+    const reference = referenceAt(tokens, index);
+    const length = reference?.length ?? 1;
+    const shifted = reference === null ? null : shiftedReference(reference, home, change);
+    out.push(
+      shifted ??
+        tokens
+          .slice(index, index + length)
+          .map((token) => token.text)
+          .join(""),
+    );
+    index += length;
+  }
+  return out.join("");
+}
