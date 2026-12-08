@@ -334,14 +334,14 @@ function openSheet(
     return placeResult(range === undefined ? value : fittedAnswer(value, range), at, formulaText, readALoop, range === undefined ? refusal : null);
   };
 
-  /** A cell on a circular reference: #REF!, reported once, never calculated. */
+  /** A cell on a circular reference: #REF!, reported once, never calculated; an array formula's fills its range. */
   const answerLoopCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
     if (!evaluated.has(`${row},${col}`)) {
       reportError({ cell: { row, col }, formula: formulaText, error: "Circular reference: the cell is part of a loop", type: "circular" });
       noteCellUndo(row, col);
       journal.note(() => evaluated.delete(`${row},${col}`));
       evaluated.add(`${row},${col}`);
-      cells[col] = REF_ERROR;
+      cells[col] = arrayRanges.has(`${row},${col}`) ? placedAnswer(REF_ERROR, { row, col }, formulaText, true, null) : REF_ERROR;
     }
     return REF_ERROR;
   };

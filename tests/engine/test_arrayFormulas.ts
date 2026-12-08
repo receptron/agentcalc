@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { calculateSheet, type CellValue, type SheetData } from "../../src/engine/index.ts";
 import { fittedAnswer } from "../../src/engine/arrayFormulaFit.ts";
 import { arrayFormulaRangeOf, arrayFormulaRanges, arrayRangeText } from "../../src/engine/arrayFormulaRanges.ts";
-import { DIV_ZERO_ERROR, NA_ERROR, NAME_ERROR, SPILL_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NAME_ERROR, REF_ERROR, SPILL_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellArray } from "../../src/engine/types.ts";
 
 const NA = NA_ERROR;
@@ -180,6 +180,13 @@ describe("the engine answering an array formula over its range", () => {
     assert.ok(isSpreadsheetErrorValue(unknown[0]?.[0]) && isSpreadsheetErrorValue(unknown[0]?.[1]));
     assert.deepEqual(unknown[0]?.[1], unknown[0]?.[0]);
     assert.deepEqual(unknown[0]?.[0], NAME_ERROR);
+  });
+
+  it("fills the range with #REF! when the formula is on a circular reference, its own range included", () => {
+    [[{ v: "=A1" }], [{ v: "=A2+1" }], [{ v: "=B1" }, { v: "=A1" }]].forEach((first) => {
+      const grid = calculated({ name: "S", data: [first, [null]], arrayFormulas: ["A1:A2"] });
+      assert.deepEqual(column(grid, 0, 2), [REF_ERROR, REF_ERROR], JSON.stringify(first));
+    });
   });
 
   it("is blocked by a value written in its range, as a dynamic array is", () => {
