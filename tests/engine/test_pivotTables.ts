@@ -5,11 +5,11 @@ import { PIVOT_FUNCTIONS, readPivotTables } from "../../src/engine/pivotTables.t
 const VALID = { source: "Data!A1:E50", at: "h2", rows: ["Region"], columns: ["Quarter"], values: [{ field: "Sales", function: "sum" }] };
 
 describe("readPivotTables", () => {
-  it("reads a pivot: its source, anchor, fields and one function", () => {
+  it("reads a pivot: its source, anchor, fields and its value field's function", () => {
     const { pivots, problems } = readPivotTables([VALID]);
     assert.deepEqual(problems, []);
     assert.deepEqual(pivots, [
-      { source: "Data!A1:E50", at: "H2", anchor: { row: 1, col: 7 }, rows: ["Region"], columns: ["Quarter"], values: ["Sales"], aggregation: "SUM" },
+      { source: "Data!A1:E50", at: "H2", anchor: { row: 1, col: 7 }, rows: ["Region"], columns: ["Quarter"], values: ["Sales"], functions: ["SUM"] },
     ]);
   });
 
@@ -22,11 +22,11 @@ describe("readPivotTables", () => {
       rows: ["Region"],
       columns: [],
       values: ["Sales", "Qty"],
-      aggregation: "SUM",
+      functions: ["SUM", "SUM"],
     });
   });
 
-  it("reads every function Excel's value field settings offer, and several value fields sharing one", () => {
+  it("reads every function Excel's value field settings offer, for several value fields alike or each its own", () => {
     PIVOT_FUNCTIONS.forEach((name) => {
       const { pivots } = readPivotTables([
         {
@@ -37,8 +37,10 @@ describe("readPivotTables", () => {
           ],
         },
       ]);
-      assert.equal(pivots[0]?.aggregation, name, name);
+      assert.deepEqual(pivots[0]?.functions, [name, name], name);
     });
+    const mixed = PIVOT_FUNCTIONS.map((name, index) => ({ field: `F${index}`, function: name }));
+    assert.deepEqual(readPivotTables([{ ...VALID, values: mixed }]).pivots[0]?.functions, [...PIVOT_FUNCTIONS]);
   });
 
   it("leaves out an entry it cannot read and says why, keeping the others", () => {
@@ -67,16 +69,6 @@ describe("readPivotTables", () => {
       [{ ...VALID, values: [""] }, '"values"'],
       [{ ...VALID, values: [{ field: "Sales", function: "TOTAL" }] }, "must be one of"],
       [{ ...VALID, values: [{ field: "Sales", function: 3 }] }, "must be one of"],
-      [
-        {
-          ...VALID,
-          values: [
-            { field: "Sales", function: "SUM" },
-            { field: "Qty", function: "AVERAGE" },
-          ],
-        },
-        "same function",
-      ],
     ];
     cases.forEach(([entry, reason]) => {
       const { pivots, problems } = readPivotTables([VALID, entry]);
