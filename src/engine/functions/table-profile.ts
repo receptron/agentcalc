@@ -1,13 +1,13 @@
 /**
- * VALUECOUNTS, DESCRIBE and CORRMATRIX: not Excel functions; they compute what pandas'
- * `value_counts()`, `describe()` and `corr()` do, the first look an analyst takes at a table.
+ * VALUECOUNTS, DESCRIBE, CORRMATRIX and COVMATRIX: not Excel functions; they compute what pandas'
+ * `value_counts()`, `describe()`, `corr()` and `cov()` do, the first look an analyst takes at a table.
  * The rules live in table-profile-math.ts.
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { correlationMatrix, describeColumns, valueCounts } from "./table-profile-math";
+import { correlationMatrix, covarianceMatrix, describeColumns, valueCounts } from "./table-profile-math";
 import { correlationMethodArg } from "./correlation-tests";
 import { booleanArg, cellGrid, type Read } from "./table-args";
 
@@ -47,6 +47,14 @@ const corrMatrixHandler: FunctionHandler = (args, context): CellArray | Spreadsh
   return isSpreadsheetErrorValue(table) ? table : correlationMatrix(table.columns, method, table.headers);
 };
 
+// COVMATRIX(range, [sample], [has_header])
+const covMatrixHandler: FunctionHandler = (args, context): CellArray | SpreadsheetError => {
+  const sample = booleanArg(args, context, 1, true);
+  if (isSpreadsheetErrorValue(sample)) return sample;
+  const table = columnsArg(args, context, 2);
+  return isSpreadsheetErrorValue(table) ? table : covarianceMatrix(table.columns, sample, table.headers);
+};
+
 [
   {
     name: "VALUECOUNTS",
@@ -74,5 +82,14 @@ const corrMatrixHandler: FunctionHandler = (args, context): CellArray | Spreadsh
     description:
       'The correlation of every pair of columns over the rows where both hold a number, "pearson" (the default), "spearman" or "kendall", as pandas\' corr; headers from the first row when has_header is TRUE; spills (not an Excel function)',
     examples: ["CORRMATRIX(B2:E100)", 'CORRMATRIX(B1:E100, "spearman", TRUE)', 'CORRMATRIX(B2:E100, "kendall")'],
+  },
+  {
+    name: "COVMATRIX",
+    handler: covMatrixHandler,
+    minArgs: 1,
+    maxArgs: 3,
+    description:
+      "The covariance of every pair of columns over the rows where both hold a number, divided by n - 1 (sample, the default, as COVARIANCE.S) or by n when sample is FALSE (as COVARIANCE.P), as pandas' cov; headers from the first row when has_header is TRUE; spills (not an Excel function)",
+    examples: ["COVMATRIX(B2:E100)", "COVMATRIX(B1:E100, FALSE, TRUE)", "MMULT(MMULT(TRANSPOSE(H2:H5), COVMATRIX(B2:E100)), H2:H5)"],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
