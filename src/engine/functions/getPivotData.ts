@@ -1,7 +1,7 @@
 /**
  * GETPIVOTDATA(data_field, pivot_table, [field1, item1], …): a value of a pivot table (pivotTables.ts) by
  * its labels. The pivot is the one whose drawn area holds pivot_table's cell; any other cell is #REF!,
- * as Excel answers. The value is the pivot function over the source rows the pairs select, through
+ * as Excel answers. The value is the value field's function over the source rows the pairs select, through
  * GROUPBY/PIVOTBY's own aggregator, so it is the number the pivot cell holds. The rules of which
  * arguments describe a drawn cell are in getPivotDataMath.ts.
  */
@@ -47,9 +47,9 @@ function pivotOf(arg: string, context: FunctionContext): PivotFound | null {
 /** Column `col` of `grid`'s rows `rows`, as a column. */
 const columnOf = (grid: CellArray, col: number, rows: readonly number[]): CellArray => rows.map((row) => [grid[row]?.[col] ?? ""]);
 
-/** The pivot function over the selected rows of the source body, as PIVOTBY aggregates a cell. */
-function aggregated(found: PivotFound, body: CellArray, selection: PivotSelection, context: FunctionContext): CellValue {
-  const aggregate = groupAggregatorFor(found.pivot.aggregation, context);
+/** The value field's function over the selected rows of the source body, as PIVOTBY aggregates a cell. */
+function aggregated(body: CellArray, selection: PivotSelection, context: FunctionContext): CellValue {
+  const aggregate = groupAggregatorFor(selection.aggregation, context);
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const everyRow = body.map((_, row) => row);
   return aggregate(columnOf(body, selection.valueColumn, selection.rows), columnOf(body, selection.valueColumn, everyRow));
@@ -64,7 +64,7 @@ const getPivotDataHandler: FunctionHandler = (args, context) => {
   const grid = context.getRangeGrid?.(trimmedSource(found.pivot, found.sheetName)) ?? [];
   const pairs: PivotPair[] = pairArguments(args).map((pair) => ({ field: context.evaluateFormula(pair.field), item: context.evaluateFormula(pair.item) }));
   const selection = pivotSelection(found.pivot, grid, context.evaluateFormula(args[0] ?? ""), pairs);
-  return isSpreadsheetErrorValue(selection) ? selection : aggregated(found, grid.slice(1), selection, context);
+  return isSpreadsheetErrorValue(selection) ? selection : aggregated(grid.slice(1), selection, context);
 };
 
 functionRegistry.register({

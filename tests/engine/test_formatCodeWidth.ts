@@ -163,23 +163,37 @@ function generatedCode(random: Random): Spelling {
   return { half: joined((each) => each.half).join(";"), full: interleave(joined((each) => each.full)) };
 }
 
-describe(`generated full-width spellings (seed ${baseSeed})`, () => {
-  it("answer as the half-width code, in TEXT and in the cell display", () => {
-    const random = seededRandom(baseSeed);
-    Array.from({ length: CASES }).forEach(() => {
-      const { half, full } = generatedCode(random);
-      const value = pick(random, VALUES);
-      const label = `seed ${baseSeed}: ${JSON.stringify(full)} ${JSON.stringify(half)} ${value}`;
-      assert.deepEqual(textOf(value, full), textOf(value, half), label);
-      if (typeof value === "number") assert.equal(formatNumber(value, full), formatNumber(value, half), label);
-    });
-  });
+// A code whose full-width spelling closes a quote with `＂` holds one `"` where the half-width spelling holds two;
+// a quote in a literal once ended it for the sheet passes, and the code's text was read as a reference (#1186).
+const QUOTE_SEED = 153200;
 
-  it("leave a code whose full-width characters are all literal text as it is", () => {
-    const random = seededRandom(baseSeed);
-    Array.from({ length: CASES }).forEach(() => {
-      const { half } = generatedCode(random);
-      assert.equal(halfWidthFormatCode(half), half, `seed ${baseSeed}: ${JSON.stringify(half)}`);
-    });
+describe("a full-width spelling with one half-width quote", () => {
+  it("answers as the half-width code", () => {
+    const full = 'ＡM/ＰＭ＂ＡＢ％"　;＼０mｍｍ0.０0Ｅ－0０ｙyｙｙ－mｍ－dｄ;??h:mm:ｓｓ!';
+    const half = 'AM/PM"ＡＢ％" ;\\０mmm0.00E-00yyyy-mm-dd;??h:mm:ss!';
+    [1e-5, 1.5, -2.25, 0].forEach((value) => assert.deepEqual(textOf(value, full), textOf(value, half), String(value)));
   });
 });
+
+[QUOTE_SEED, baseSeed].forEach((seed) =>
+  describe(`generated full-width spellings (seed ${seed})`, () => {
+    it("answer as the half-width code, in TEXT and in the cell display", () => {
+      const random = seededRandom(seed);
+      Array.from({ length: CASES }).forEach(() => {
+        const { half, full } = generatedCode(random);
+        const value = pick(random, VALUES);
+        const label = `seed ${seed}: ${JSON.stringify(full)} ${JSON.stringify(half)} ${value}`;
+        assert.deepEqual(textOf(value, full), textOf(value, half), label);
+        if (typeof value === "number") assert.equal(formatNumber(value, full), formatNumber(value, half), label);
+      });
+    });
+
+    it("leave a code whose full-width characters are all literal text as it is", () => {
+      const random = seededRandom(seed);
+      Array.from({ length: CASES }).forEach(() => {
+        const { half } = generatedCode(random);
+        assert.equal(halfWidthFormatCode(half), half, `seed ${seed}: ${JSON.stringify(half)}`);
+      });
+    });
+  }),
+);
