@@ -1,4 +1,5 @@
-/** What a LET name stands for when its value is written empty (`LET(x,,x)`). Pure. */
+/** What a LET name stands for when its value is written empty (`LET(x,,x)`), and the element a LAMBDA
+ *  helper's array written empty hands its LAMBDA (`MAP(,LAMBDA(x,x+1))` is 1). Pure. */
 
 import { BLANK_ELEMENT_CALL } from "./blankElement";
 
