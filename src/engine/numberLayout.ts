@@ -122,8 +122,12 @@ function classifyCommas(pieces: Piece[]): CommaReading {
 const digitsOf = (pieces: Piece[], part: Part): Placeholder[] =>
   pieces.flatMap((piece) => (piece.kind === "digit" && piece.part === part ? [piece.placeholder] : []));
 
+/** The decimal places `layout` writes: one per placeholder after the point, whatever it is (`0.0#?`
+ *  is three), none without a point; the exponent's own digits are not among them. */
+export const decimalPlaces = (layout: NumberLayout): number => digitsOf(layout.pieces, "decimal").length;
+
 /** Whether `layout` has more decimal placeholders than Excel writes. */
-export const exceedsDecimals = (layout: NumberLayout): boolean => digitsOf(layout.pieces, "decimal").length > MAX_DECIMALS;
+export const exceedsDecimals = (layout: NumberLayout): boolean => decimalPlaces(layout) > MAX_DECIMALS;
 
 /** Whether the integer placeholders stand together, so grouped digits can be written as one run. */
 function integerDigitsAdjacent(pieces: Piece[]): boolean {
@@ -276,7 +280,7 @@ const writeZeroMantissa = (layout: NumberLayout, exponent: number): string | nul
 function writeExponentForm(layout: NumberLayout, scaled: number): string | null {
   const value = atFifteenDigits(scaled);
   if (value === 0) return writeZeroMantissa(layout, 0);
-  const exponent = exponentFor(value, mantissaWidth(layout), digitsOf(layout.pieces, "decimal").length);
+  const exponent = exponentFor(value, mantissaWidth(layout), decimalPlaces(layout));
   return writePlain(layout, shifted(value, -exponent), exponentFills(layout, exponent));
 }
 
