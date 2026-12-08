@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellArray, CellValue } from "../../src/engine/types.ts";
 import { groupByTable } from "../../src/engine/functions/group-by-math.ts";
+import { singleFunction } from "../../src/engine/functions/groupFunctionLayout.ts";
 import { pivotTable } from "../../src/engine/functions/pivotLayout.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
@@ -130,11 +131,14 @@ describe("the rule — which values are the whole", () => {
   const values = [[1], [2], [4], [8]];
 
   it("in GROUPBY, all included rows for every group, subtotal and total", () => {
-    const table = groupByTable(keys, values, [true, true, true, false], partOfWhole, {
-      headers: null,
-      totalDepth: 1,
-      sortPlan: { keyOrders: [1], valueColumn: null, valueOrder: 1 },
-    });
+    const table = groupByTable(
+      { keys, values, included: [true, true, true, false], functions: singleFunction(partOfWhole) },
+      {
+        headers: [],
+        totalDepth: 1,
+        sortPlan: { keyOrders: [1], valueColumn: null, valueOrder: 1 },
+      },
+    );
     assert.deepEqual(table, [
       ["a", "5/7"],
       ["b", "2/7"],
@@ -145,7 +149,7 @@ describe("the rule — which values are the whole", () => {
   it("in PIVOTBY, the cell's column, and all included rows for the Total column", () => {
     const columns = [["p"], ["p"], ["q"], ["q"]];
     const ascending = { keyOrders: [1], valueColumn: null, valueOrder: 1 };
-    const data = { rowKeys: keys, columnKeys: columns, values, included: [true, true, true, true], aggregate: partOfWhole };
+    const data = { rowKeys: keys, columnKeys: columns, values, included: [true, true, true, true], functions: singleFunction(partOfWhole) };
     const table = pivotTable(data, { rowDepth: 1, columnDepth: 1, rowPlan: ascending, columnPlan: ascending, labels: null, relativeTo: 0 });
     assert.deepEqual(table, [
       ["", "p", "q", "合計"],

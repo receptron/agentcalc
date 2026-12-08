@@ -2,6 +2,7 @@
 // functions. Expected layouts follow Excel's recorded answers (formulon oracle, Excel 365 Mac en-US,
 // pivotby.golden.json), named at each case.
 
+import { singleFunction } from "../../src/engine/functions/groupFunctionLayout.ts";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { axisNodes, type Group } from "../../src/engine/functions/group-by-math.ts";
@@ -58,7 +59,7 @@ const data = (values: CellArray): PivotData => ({
   columnKeys: [["X"], ["Y"], ["X"]],
   values,
   included: [true, true, true],
-  aggregate: sum,
+  functions: singleFunction(sum),
 });
 
 describe("pivotTable", () => {
