@@ -46,11 +46,19 @@ const formulasIn = (value: unknown): string[] => {
   return [];
 };
 
+// Upper case only, so a prose word in the list ("etc.") is not taken for a name.
+const LISTED_NAME = new RegExp(`^(?:${FUNCTION_NAME_SOURCE})$`);
+
+// Google Sheets functions an agent writes from Sheets habit.
+const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTRAIN COUNTUNIQUE COUNTUNIQUEIFS
+  ISBETWEEN AVERAGE.WEIGHTED MARGINOFERROR EPOCHTODATE TO_DATE TO_PERCENT TO_DOLLARS TO_PURE_NUMBER TO_TEXT
+  ADD MINUS MULTIPLY DIVIDE EQ NE GT GTE LT LTE UMINUS UPLUS UNARY_PERCENT`.split(/\s+/);
+
 /** The names in prose lists such as "functions (SUM, AVERAGE, IF, etc.)", which are not written as calls. */
 const listedFunctions = (text: string): string[] =>
   [...text.matchAll(/functions \(([^)]*)\)/g)]
     .flatMap((match) => (match[1] ?? "").split(",").map((item) => item.trim()))
-    .filter((item) => /^[A-Z][A-Z0-9]*$/.test(item));
+    .filter((item) => LISTED_NAME.test(item));
 
 describe("documented functions match the registry", () => {
   it("the README lists every registered function under its category, and nothing else", () => {
@@ -69,6 +77,26 @@ describe("documented functions match the registry", () => {
       called.filter((name) => !isRegisteredFunction(name)),
       [],
     );
+  });
+
+  it("the model guidance names the Google Sheets functions an agent writes from habit", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      SHEETS_HABIT_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+  });
+
+  it("a listed name is read whole, with `_` and `.` parts, and a prose word is not one", () => {
+    assert.deepEqual(listedFunctions("functions (ARRAY_CONSTRAIN, AVERAGE.WEIGHTED, T.DIST.2T, SUM, etc.)"), [
+      "ARRAY_CONSTRAIN",
+      "AVERAGE.WEIGHTED",
+      "T.DIST.2T",
+      "SUM",
+    ]);
+    assert.deepEqual(listedFunctions("functions (Sum, A_, .X, 1A)"), ["A_"]);
+    assert.deepEqual(listedFunctions("functions ()"), []);
+    assert.deepEqual(listedFunctions("no list here"), []);
   });
 
   it("the bundled samples only call registered functions", () => {

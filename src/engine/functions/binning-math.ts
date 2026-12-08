@@ -49,7 +49,7 @@ export function acceptedEdges(edges: readonly number[]): boolean {
   return edges.length > 1 && lowers.every((lower, index) => (edges[index + 1] ?? lower) > lower);
 }
 
-/** QCUT's edges: the quantiles (as PERCENTILE.INC) at each fraction; a fraction outside 0..1 or a repeated edge is #NUM!. */
+/** QCUT's edges: the quantiles (as PERCENTILE.INC) at each fraction; a fraction outside 0..1, or edges acceptedEdges refuses, is #NUM!. */
 export function quantileEdges(values: number[], fractions: readonly number[]): number[] | SpreadsheetError {
   if (values.length === 0 || fractions.some((fraction) => fraction < 0 || fraction > 1)) return NUM_ERROR;
   const edges = fractions.map((fraction) => Number(percentileInclusive(values, fraction)));
