@@ -59,6 +59,14 @@ describe("a workbook's tables", () => {
     assert.deepEqual(Array.from(tableSetOf(sheets).tables.keys()), ["SALES", "INNER"]);
   });
 
+  it("refuses a range past Excel's grid, and takes one reaching its last row and column", () => {
+    const offGrid = ["A0:A2", "A1:ZZZZ2", "XFE1:XFE2", "A1048576:A1048577"];
+    offGrid.forEach((range) =>
+      assert.deepEqual(reasons([sheet("S", [{ name: "T", range }])]), [`T: range "${range}" is not a range such as A1:C10 on the table's own sheet`], range),
+    );
+    assert.equal(tableSetOf([sheet("S", [{ name: "T", range: "XFC1048575:XFD1048576" }])]).tables.get("T")?.lastDataRow, 1_048_575);
+  });
+
   it("skips entries not shaped like a table", () => {
     assert.deepEqual(tableSpecsOf([{ name: "T", range: "A1:B2" }, { name: "U" }, { name: "V", range: "A1:B2", totalsRow: "yes" }, null, "T"]), [
       { name: "T", range: "A1:B2" },

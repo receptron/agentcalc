@@ -6,6 +6,7 @@
 
 import { parseRangeBounds } from "./formulaRefs";
 import { isValidName } from "./boundNames";
+import { isAreaOnExcelGrid } from "./excelGrid";
 
 /** One table a sheet stores: its header row is the first row of `range`, its totals row the last when `totalsRow`. */
 export interface TableSpec {
@@ -94,7 +95,7 @@ export function columnNames(headers: readonly string[]): string[] {
 function tableOf(spec: TableSpec, sheet: TabledSheet): Table | string {
   if (!isValidName(spec.name)) return "a table name starts with a letter or _, then letters, digits, . and _, and is not a cell reference, TRUE or FALSE";
   const bounds = spec.range.includes("!") ? null : parseRangeBounds(spec.range.trim());
-  if (bounds === null) return `range "${spec.range}" is not a range such as A1:C10 on the table's own sheet`;
+  if (bounds === null || !isAreaOnExcelGrid(bounds)) return `range "${spec.range}" is not a range such as A1:C10 on the table's own sheet`;
   const [top, bottom] = [Math.min(bounds.startRow, bounds.endRow) - 1, Math.max(bounds.startRow, bounds.endRow) - 1];
   const [left, right] = [Math.min(bounds.startCol, bounds.endCol), Math.max(bounds.startCol, bounds.endCol)];
   const totalsRow = spec.totalsRow === true ? bottom : null;
