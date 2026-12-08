@@ -57,14 +57,14 @@ const LAMBDA_TEXT = /^\s*LAMBDA\s*\(/i;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isSpec = (entry: unknown): entry is DefinedNameSpec =>
+export const isDefinedNameSpec = (entry: unknown): entry is DefinedNameSpec =>
   isRecord(entry) &&
   typeof entry["name"] === "string" &&
   typeof entry["refersTo"] === "string" &&
   (entry["scope"] === undefined || entry["scope"] === "workbook" || entry["scope"] === "sheet");
 
 /** The specs a sheet's `names` holds, skipping anything not shaped like one. */
-export const nameSpecsOf = (names: unknown): DefinedNameSpec[] => (Array.isArray(names) ? names.filter(isSpec) : []);
+export const nameSpecsOf = (names: unknown): DefinedNameSpec[] => (Array.isArray(names) ? names.filter(isDefinedNameSpec) : []);
 
 /** Why `name` is not a valid defined name, or null when it is. */
 export function nameSpellingProblem(name: string): string | null {
