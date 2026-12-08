@@ -20,12 +20,18 @@ function nextSolid(tokens: readonly FormulaToken[], from: number, step: number):
 
 const textAt = (tokens: readonly FormulaToken[], index: number): string => tokens[index]?.text ?? "";
 
-/** Whether the token at `index`, a `:` and the token past it spell a column or row range (`A:C`, `$1 : $3`). */
-function startsLineRange(tokens: readonly FormulaToken[], index: number, line: RegExp): boolean {
+/** The index of the token ending the column or row range (`A:C`, `$1 : $3`) the token at `index` starts, or -1. */
+function lineRangeEnd(tokens: readonly FormulaToken[], index: number, line: RegExp): number {
   const reference = (text: string): boolean => line.test(text) && isOnExcelGrid(text);
   const colon = nextSolid(tokens, index + 1, 1);
-  return reference(textAt(tokens, index)) && isOther(tokens[colon], ":") && reference(textAt(tokens, nextSolid(tokens, colon + 1, 1)));
+  const end = nextSolid(tokens, colon + 1, 1);
+  return reference(textAt(tokens, index)) && isOther(tokens[colon], ":") && reference(textAt(tokens, end)) ? end : -1;
 }
+
+const startsLineRange = (tokens: readonly FormulaToken[], index: number, line: RegExp): boolean => lineRangeEnd(tokens, index, line) !== -1;
+
+/** Whether the token at `index` starts a column range (`A:C`), whose `A` is the column and not a name. */
+export const startsColumnRange = (tokens: readonly FormulaToken[], index: number): boolean => startsLineRange(tokens, index, COLUMN);
 
 /** Whether a reference starts at `index` that names no sheet: not after `!` or a range's `:`, and not a call (`LOG10(`). */
 function startsSheetlessReference(tokens: readonly FormulaToken[], index: number): boolean {
@@ -42,4 +48,15 @@ export function withSheetOnReferences(body: string, sheetName: string): string {
   const tokens = formulaTokens(body);
   const prefix = `${quotedSheetName(sheetName)}!`;
   return tokens.map((token, index) => (startsSheetlessReference(tokens, index) ? prefix + token.text : token.text)).join("");
+}
+
+/** Where in `text` each end of a column or row range starts (`A` and `C` of `A:C`): a name spelled as a column is no name there. */
+export function lineRangeOffsets(text: string): ReadonlySet<number> {
+  const tokens = formulaTokens(text);
+  const offsets = tokens.map((_, index) => tokens.slice(0, index).reduce((length, token) => length + token.text.length, 0));
+  const ends = tokens.flatMap((_, index) => {
+    const end = Math.max(lineRangeEnd(tokens, index, COLUMN), lineRangeEnd(tokens, index, ROW));
+    return end === -1 ? [] : [index, end];
+  });
+  return new Set(ends.map((index) => offsets[index] ?? -1));
 }

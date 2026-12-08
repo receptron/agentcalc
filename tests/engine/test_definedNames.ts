@@ -187,6 +187,30 @@ describe("a defined name in a formula", () => {
     assert.ok(Math.abs(Number(answer("=RATE(10,-100,800)", names)) - 0.042775) < 1e-6);
   });
 
+  it("spelled as a column is the column at an end of a column range, and the name elsewhere", () => {
+    const columns = [
+      sheetOf(
+        "Inputs",
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        [workbookName("A", "=99"), workbookName("B", "=1"), { name: "D", refersTo: "=5", scope: "sheet" }],
+      ),
+      sheetOf("Use", [
+        [10, 20, "=SUM(A:A)", "=A+SUM(A : B)"],
+        [30, 40, "=SUM(Inputs!A:A)", "=SUM(Inputs!D:D)"],
+        [null, null, "=A", "=Inputs!D"],
+      ]),
+    ];
+    assert.equal(valueIn(columns, 1, "C1"), 40);
+    assert.equal(valueIn(columns, 1, "D1"), 99 + 100);
+    assert.equal(valueIn(columns, 1, "C2"), 4);
+    assert.equal(valueIn(columns, 1, "D2"), 0);
+    assert.equal(valueIn(columns, 1, "C3"), 99);
+    assert.equal(valueIn(columns, 1, "D3"), 5);
+  });
+
   it("refuses a LAMBDA bound to a built-in function's spelling", () => {
     const table = nameTableOf([{ name: "S", names: [workbookName("ABS", "=LAMBDA(x, x)")] }], (name) => name.toUpperCase() === "ABS");
     assert.equal(table.workbook.size, 0);

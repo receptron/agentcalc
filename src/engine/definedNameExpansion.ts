@@ -6,6 +6,7 @@
  */
 
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
+import { startsColumnRange } from "./sheetlessReferences";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
 import {
   hasNames,
@@ -38,7 +39,7 @@ const sheetOfToken = (token: FormulaToken): string => (token.kind === "sheet" ? 
 function qualifiedNameAt(tokens: readonly FormulaToken[], index: number, table: NameTable): DefinedName | undefined {
   const sheet = tokens[index - 1];
   const name = tokens[index + 1];
-  if (!isOther(tokens[index], "!") || sheet === undefined || name?.kind !== "word") return undefined;
+  if (!isOther(tokens[index], "!") || sheet === undefined || name?.kind !== "word" || startsColumnRange(tokens, index + 1)) return undefined;
   return sheet.kind === "sheet" || sheet.kind === "word" ? sheetScopedName(table, sheetOfToken(sheet), name.text) : undefined;
 }
 
@@ -97,8 +98,8 @@ function expandedDefinition(defined: DefinedName, expansion: Expansion): string 
 function bindingOf(defined: DefinedName, expansion: Expansion): Binding {
   const text = expandedDefinition(defined, expansion);
   const lambda = isLambdaBody(text) ? parseLambda(text) : null;
-  if (lambda !== null) return { name: defined.name, lambda };
-  return { name: defined.name, text: `(${text})`, keepsCalls: expansion.scope.isFunctionName(defined.name) };
+  if (lambda !== null) return { name: defined.name, lambda, keepsLineRanges: true };
+  return { name: defined.name, text: `(${text})`, keepsCalls: expansion.scope.isFunctionName(defined.name), keepsLineRanges: true };
 }
 
 /** `text` with the names `expansion` sees written in, a name already being written out left as itself. */

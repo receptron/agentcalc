@@ -8,6 +8,7 @@
 
 import { isEscapedAt } from "./escapes";
 import { errorLengthAt } from "./errorLiterals";
+import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
 import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
@@ -29,8 +30,9 @@ export interface WrittenLambda {
 }
 
 /** A name and what it stands for: text written in its place, or a LAMBDA, which a call inlines. With `keepsCalls`, a
- *  call of the name is left as written: a defined name spelled as a function is the name, and its call the function. */
-export type Binding = { name: string; text: string; keepsCalls?: boolean } | { name: string; lambda: Lambda };
+ *  call of the name is left as written: a defined name spelled as a function is the name, and its call the function.
+ *  With `keepsLineRanges`, an end of a column range spelled as the name (`A` of `A:A`) is left as the column. */
+export type Binding = ({ name: string; text: string; keepsCalls?: boolean } | { name: string; lambda: Lambda }) & { keepsLineRanges?: boolean };
 
 /** Index just past the quoted text opening at `start` (either quote), honouring `\` escapes. */
 function endOfQuoted(text: string, start: number): number {
@@ -231,13 +233,17 @@ function endOfVerbatim(text: string, index: number): number | null {
   return errorLength > 0 ? index + errorLength : null;
 }
 
+const NO_OFFSETS: ReadonlySet<number> = new Set();
+
 /** `text` with `binding` written in. */
 export function substituteName(text: string, binding: Binding): string {
   const pieces: string[] = [];
   const state = { index: 0 };
+  const columns = binding.keepsLineRanges === true ? lineRangeOffsets(text) : NO_OFFSETS;
   while (state.index < text.length) {
     const before = characterBefore(text, state.index);
-    const identifier = IDENTIFIER_BEFORE.test(before) ? undefined : IDENTIFIER.exec(text.slice(state.index))?.[0];
+    const isName = !IDENTIFIER_BEFORE.test(before) && !columns.has(state.index);
+    const identifier = isName ? IDENTIFIER.exec(text.slice(state.index))?.[0] : undefined;
     const verbatimEnd = endOfVerbatim(text, state.index);
     if (verbatimEnd !== null || identifier === undefined) {
       const end = verbatimEnd ?? state.index + 1;
