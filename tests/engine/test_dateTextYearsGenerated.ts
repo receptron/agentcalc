@@ -73,7 +73,7 @@ describe("date text — every year of Excel's calendar, generated", () => {
       assert.equal(parseDate(text), expected, `parseDate(${JSON.stringify(text)}), seed ${seed}`);
       assert.equal(serialOfValueText(text, reading), expected, `VALUE(${JSON.stringify(text)}), seed ${seed}`);
       const withTime = serialOfValueText(`${text} 12:00`, reading);
-      assert.equal(withTime, expected === null ? withTime : expected + NOON, `VALUE(${JSON.stringify(`${text} 12:00`)}), seed ${seed}`);
+      assert.equal(withTime, expected === null ? null : expected + NOON, `VALUE(${JSON.stringify(`${text} 12:00`)}), seed ${seed}`);
     });
   });
 });
