@@ -69,7 +69,8 @@ function skipSpaces(tokens: readonly FormulaToken[], index: number): number {
   return at;
 }
 
-const textOf = (tokens: readonly FormulaToken[], from: number, to: number): string =>
+/** The text of tokens `from` up to `to`, as written. */
+export const textOf = (tokens: readonly FormulaToken[], from: number, to: number): string =>
   tokens
     .slice(from, to)
     .map((token) => token.text)

@@ -146,6 +146,10 @@ describe("withReferencesShifted, what is not a reference", () => {
       ["=#REF!+A5", rows("insert", 1), "=#REF!+A6"],
       ["=A5", rows("insert", 9), "=A5"],
       ["=1+2", rows("insert", 1), "=1+2"],
+      ["=SUM(Table1[A1])+A5", rows("insert", 1), "=SUM(Table1[A1])+A6"],
+      ["=Table1[[#This Row],[B2]]*B2", rows("insert", 1), "=Table1[[#This Row],[B2]]*B3"],
+      ["=[1]Data!A5+A5", rows("insert", 1), "=[1]Data!A5+A6"],
+      ["=A5+[B2", rows("insert", 1), "=A6+[B2"],
     ]);
   });
 });
