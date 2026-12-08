@@ -169,9 +169,15 @@ function definedReference(text: string, context: EvaluatorContext): string | nul
   return written !== text && isSoleReference(written) ? written : null;
 }
 
-/** The reference INDIRECT's text names (a sheet at both ends of a range named once, a defined name its reference), or #REF!. */
+/** The reference INDIRECT's text names (a sheet at both ends of a range named once, a defined name its reference), or #REF!.
+ *  A name's definition is written in A1 whatever the a1 flag says, which governs only a cell reference's reading. */
 function namedByText(written: string, isA1: boolean, context: EvaluatorContext): string | SpreadsheetError {
-  const text = (isA1 ? definedReference(written, context) : null) ?? written;
+  const defined = definedReference(written, context);
+  return defined === null ? referenceByText(written, isA1, context) : referenceByText(defined, true, context);
+}
+
+/** The reference `text` spells in A1 or R1C1, or #REF!. */
+function referenceByText(text: string, isA1: boolean, context: EvaluatorContext): string | SpreadsheetError {
   const whole = indirectWholeText(text, isA1, context.currentCell);
   if (whole !== undefined) return whole === null ? REF_ERROR : boundedWhole(whole, context);
   const bounds = indirectBounds(text, isA1, context.currentCell);

@@ -166,6 +166,13 @@ describe("a defined name in a formula", () => {
     assert.equal(answer('=INDIRECT("B1")', names), 6);
   });
 
+  it("is read by INDIRECT in R1C1 mode too, where the a1 flag changes only how a cell reference is read", () => {
+    const names = [workbookName("Sales", "=Sheet1!$A$1:$A$3"), workbookName("TaxRate", "0.08")];
+    assert.equal(answer('=SUM(INDIRECT("Sales", FALSE))', names), 15);
+    assert.equal(answer('=INDIRECT("TaxRate", FALSE)', names), "#REF!");
+    assert.equal(answer('=INDIRECT("R1C2", FALSE)', names), 6);
+  });
+
   it("is #NAME? when nothing defines it, when its definition is refused, and once it is removed", () => {
     assert.equal(answer("=Missing*2", [workbookName("Present", "=1")]), "#NAME?");
     assert.equal(answer("=A1B", [workbookName("A1", "=1")]), "#NAME?");
