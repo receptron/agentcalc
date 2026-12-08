@@ -20,7 +20,9 @@ const isCalendarSerial = (serial: number): boolean => serial >= 0 && serial < LA
 const isoToDateHandler: FunctionHandler = (args, context) => {
   const text = textArgument(args, context, 0);
   if (isSpreadsheetErrorValue(text)) return text;
-  return isoTimestampSerial(text) ?? VALUE_ERROR;
+  const serial = isoTimestampSerial(text);
+  if (serial === null) return VALUE_ERROR;
+  return isCalendarSerial(serial) ? serial : NUM_ERROR;
 };
 
 /** The zone named at `index`, read through the time-zone database; a name it lacks is #VALUE!. */

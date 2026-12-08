@@ -63,6 +63,9 @@ describe("ISO.TODATE", () => {
       ['=24*(ISO.TODATE("2024-01-10T12:00:00Z")-DATE(2024,1,10))', 12],
       ['=ISO.TODATE("2024-02-30T00:00Z")', "#VALUE!"],
       ["=ISO.TODATE(45000)", "#VALUE!"],
+      ['=ISO.TODATE("9999-12-31T23:59:59-01:00")', "#NUM!"],
+      ['=ISO.TODATE("9999-12-31T23:59:59+01:00")', "9999-12-31 22:59:59"],
+      ['=ROUND(24*ISO.TODATE("1900-01-01T00:00:00+01:00"),9)', 23],
       ["=ISO.TODATE(#N/A)", "#N/A"],
     ]);
     assert.deepEqual(spilledBeside("=ISO.TODATE(A1:A2)", [["2024-01-10T00:00Z"], ["nope"]]), [["2024-01-10 00:00:00"], ["#VALUE!"]]);
