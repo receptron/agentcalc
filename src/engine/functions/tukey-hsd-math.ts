@@ -13,7 +13,7 @@ import { studentizedRangeUpper, studentizedRangeUpperQuantile } from "./studenti
 // The family-wise error rate of the intervals and of "reject", statsmodels' and scipy's default.
 const FAMILY_ALPHA = 0.05;
 const MIN_GROUPS = 2;
-export const TUKEY_HEADER: CellValue[] = ["group1", "group2", "meandiff", "p-adj", "lower", "upper", "reject"];
+const TUKEY_HEADER: CellValue[] = ["group1", "group2", "meandiff", "p-adj", "lower", "upper", "reject"];
 
 interface GroupSummary {
   count: number;
