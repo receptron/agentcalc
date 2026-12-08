@@ -37,7 +37,7 @@ const formula = (text: string) => ({ v: text });
 const PADDED_TALL_ROWS = TALL_ROWS + 100;
 
 describe("a SUMPRODUCT over a tall column standing in its own range", () => {
-  it("answers #REF! for the loop and for every formula reading it, as when written out in full", () => {
+  it("answers #REF! for the loop and for every formula reading it, as when written out in full; a sheet without a loop answers its sums", () => {
     const sheets: GeneratedSheet[] = [
       {
         name: "Sheet1",
@@ -49,12 +49,16 @@ describe("a SUMPRODUCT over a tall column standing in its own range", () => {
         ],
       },
       { name: "Sheet2", data: [[formula("=Sheet1!H1")]] },
+      {
+        name: "Sheet3",
+        data: [[1, null, null, formula(`=SUMPRODUCT(--(A1:A${TALL_ROWS}>0))`)], [2]],
+      },
     ];
     const results = formulaResults(sheets);
     assert.deepEqual(results, formulaResults(paddedWorkbook(sheets, PADDED_TALL_ROWS, PADDED_COLUMNS)));
     assert.deepEqual(
       results.map(({ answers }) => answers),
-      [["#REF!", "#REF!"], ["#REF!"]],
+      [["#REF!", "#REF!"], ["#REF!"], [2]],
     );
   });
 });
