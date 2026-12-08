@@ -7,9 +7,8 @@
 
 import { shiftedSpan, type AxisChange, type IndexSpan } from "./axisShift";
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
-import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
-import { referenceAt, textOf, type AxisPart, type FormulaReference, type ReferenceAtom, type ReferenceEnd } from "./formulaReferenceSpans";
-import { indexToColumn } from "./parser";
+import { type AxisPart, type FormulaReference, type ReferenceAtom, type ReferenceEnd } from "./formulaReferenceSpans";
+import { endText, lostReferenceText, withReferencesRewritten } from "./referenceRewrite";
 import { sheetNameMatching } from "./sheetNames";
 
 /** Rows or columns inserted into, or deleted from, the sheet named `sheet`; `at` is 1-based. */
@@ -49,18 +48,9 @@ const axisPart = (atom: ReferenceAtom, axis: SheetAxisChange["axis"]): AxisPart 
 const withIndex = (atom: ReferenceAtom, axis: SheetAxisChange["axis"], part: AxisPart, index: number): ReferenceAtom =>
   axis === "row" ? { ...atom, row: { ...part, index } } : { ...atom, column: { ...part, index } };
 
-const dollar = (part: AxisPart): string => (part.absolute ? "$" : "");
-
-/** An end written back: its prefix as written, then the column in capitals and the row. */
-function endText(end: ReferenceEnd): string {
-  const column = end.atom.column === undefined ? "" : `${dollar(end.atom.column)}${indexToColumn(end.atom.column.index - 1)}`;
-  const row = end.atom.row === undefined ? "" : `${dollar(end.atom.row)}${end.atom.row.index}`;
-  return `${end.prefix}${column}${row}`;
-}
-
 /** The reference rewritten to `span`; `#REF!` after its prefix when `span` is null. */
 function referenceText(reference: FormulaReference, axis: SheetAxisChange["axis"], span: IndexSpan | null): string {
-  if (span === null) return `${reference.start.prefix || (reference.end?.prefix ?? "")}#REF!`;
+  if (span === null) return lostReferenceText(reference);
   const moved = (end: ReferenceEnd, index: number): ReferenceEnd => {
     const part = axisPart(end.atom, axis);
     return part === undefined ? end : { ...end, atom: withIndex(end.atom, axis, part, index) };
@@ -79,37 +69,7 @@ function shiftedReference(reference: FormulaReference, home: FormulaHome, change
   return referenceText(reference, change.axis, span);
 }
 
-const BRACKET_DEPTH: Readonly<Record<string, number>> = { "[": 1, "]": -1 };
-
-/** The index just past the `]` closing the `[` at `index`, nested brackets counted; the end when none closes. */
-function closingBracket(tokens: readonly FormulaToken[], index: number): number {
-  let depth = 0;
-  for (let at = index; at < tokens.length; at += 1) {
-    const token = tokens[at];
-    depth += token?.kind === "other" ? (BRACKET_DEPTH[token.text] ?? 0) : 0;
-    if (depth === 0) return at + 1;
-  }
-  return tokens.length;
-}
-
-/** The index past a bracketed run and the reference it qualifies (`[1]Data!A1` is a cell of another workbook). */
-function pastBrackets(tokens: readonly FormulaToken[], index: number): number {
-  const close = closingBracket(tokens, index);
-  return close + (referenceAt(tokens, close)?.length ?? 0);
-}
-
 /** `formula` with every reference to the changed sheet moved; the formula as it was when none moves. Text in
  *  square brackets (a table's column, `Table1[A1]`) and what a bracket qualifies (another workbook's `[1]Data!A1`) are left alone. */
-export function withReferencesShifted(formula: string, home: FormulaHome, change: SheetAxisChange): string {
-  const tokens = formulaTokens(formula);
-  const out: string[] = [];
-  let index = 0;
-  while (index < tokens.length) {
-    const reference = referenceAt(tokens, index);
-    const next = isOther(tokens[index], "[") ? pastBrackets(tokens, index) : index + (reference?.length ?? 1);
-    const shifted = reference === null ? null : shiftedReference(reference, home, change);
-    out.push(shifted ?? textOf(tokens, index, next));
-    index = next;
-  }
-  return out.join("");
-}
+export const withReferencesShifted = (formula: string, home: FormulaHome, change: SheetAxisChange): string =>
+  withReferencesRewritten(formula, (reference) => shiftedReference(reference, home, change));
