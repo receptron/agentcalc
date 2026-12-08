@@ -76,7 +76,7 @@ const textOf = (tokens: readonly FormulaToken[], from: number, to: number): stri
     .join("");
 
 /** The sheet prefix at `index` (`Data!`, `'Q1 Data'!`, `Jan:Mar!`, `Jan : Mar!`): the sheets it names and the index past its `!`. */
-function prefixAt(tokens: readonly FormulaToken[], index: number): { sheets: string[]; next: number } | null {
+export function prefixAt(tokens: readonly FormulaToken[], index: number): { sheets: string[]; next: number } | null {
   const first = namesIn(tokens[index]);
   if (first.length === 0) return null;
   if (isOther(tokens[index + 1], "!")) return { sheets: first, next: index + 2 };
