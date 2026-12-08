@@ -136,6 +136,18 @@ describe("the issue's examples", () => {
     );
     [0.028026291618725274, 0.006052153755805256, 4.93184006467029e-5].forEach((p, index) => assert.ok(isClose(table[index + 1]?.[3], p), String(p)));
   });
+
+  it("answers scipy's Tukey p values and interval for three groups of three", () => {
+    const groups = [
+      [1, 2, 3],
+      [10, 11, 12],
+      [20, 21, 22],
+    ];
+    const table = spilledBeside("=TUKEY.HSD(A1:A3,B1:B3,C1:C3)", rowsOf(groups));
+    // scipy.stats.tukey_hsd(*groups): pvalue and confidence_interval()
+    [8.184390593368729e-5, 1.0258652953787362e-6, 4.460254523852569e-5].forEach((p, index) => assert.ok(isClose(table[index + 1]?.[3], p), String(p)));
+    assert.ok(isClose(table[1]?.[4], 6.49476432356459) && isClose(table[1]?.[5], 11.50523567643541));
+  });
 });
 
 describe("reading the ranges", () => {

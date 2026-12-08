@@ -14,6 +14,11 @@ const KRONROD_WEIGHTS = [
 ];
 const GAUSS_WEIGHTS = [0.1294849661688697, 0.27970539148927664, 0.3818300505051189, 0.4179591836734694];
 const MAX_INTERVALS = 4000;
+// QUADPACK's 50·epmach: two rules closer than this, relative to the piece, differ by rounding alone,
+// which halving shrinks no faster than the piece's share of the tolerance.
+const ROUNDOFF = 50 * Number.EPSILON;
+// A piece halved this often is below a double's resolution of its start; the cap bounds the stack.
+const MAX_HALVINGS = 60;
 
 interface Estimate {
   kronrod: number;
@@ -44,12 +49,17 @@ interface Piece extends Estimate {
 
 const piece = (f: (x: number) => number, low: number, high: number): Piece => ({ low, high, ...rules(f, low, high) });
 
+const settled = ({ kronrod, gauss }: Piece, tolerance: number): boolean =>
+  Math.abs(kronrod - gauss) <= Math.max(tolerance, ROUNDOFF * Math.abs(kronrod)) || !Number.isFinite(kronrod);
+
 /** The integral over a piece to within `tolerance`, halving it where its two rules disagree. */
-function adaptive(f: (x: number) => number, { low, high, kronrod, gauss }: Piece, tolerance: number, budget: Budget): number {
+function adaptive(f: (x: number) => number, start: Piece, tolerance: number, budget: Budget, halvings = 0): number {
   budget.intervals += 1;
-  if (Math.abs(kronrod - gauss) <= tolerance || budget.intervals >= MAX_INTERVALS || !Number.isFinite(kronrod)) return kronrod;
+  if (settled(start, tolerance) || budget.intervals >= MAX_INTERVALS || halvings >= MAX_HALVINGS) return start.kronrod;
+  const { low, high } = start;
   const middle = (low + high) / 2;
-  return adaptive(f, piece(f, low, middle), tolerance / 2, budget) + adaptive(f, piece(f, middle, high), tolerance / 2, budget);
+  const halve = (from: number, to: number): number => adaptive(f, piece(f, from, to), tolerance / 2, budget, halvings + 1);
+  return halve(low, middle) + halve(middle, high);
 }
 
 /** ∫ f over the pieces between consecutive `breaks`, to a relative error near `relative` of the

@@ -35,6 +35,30 @@ describe("adaptive Gauss-Kronrod quadrature", () => {
     const peak = (x: number): number => Math.exp(-(((x - 0.3) / width) ** 2));
     assert.ok(isClose(integrate(peak, [0, 0.3, 1], 1e-12), width * Math.sqrt(Math.PI), 1e-10));
   });
+
+  it("stops halving where the two rules differ by rounding alone", () => {
+    const evaluations = { count: 0 };
+    const roundingNoise = (x: number): number => {
+      evaluations.count += 1;
+      return 1 + 4 * Number.EPSILON * Math.sin(1e9 * x);
+    };
+    assert.ok(isClose(integrate(roundingNoise, [0, 1], 1e-18), 1, 1e-15));
+    // One Kronrod rule over the single piece: the tolerance below rounding asks for nothing more.
+    assert.equal(evaluations.count, 15);
+  });
+
+  it("stops halving toward a singularity before reaching it, alone or inside another integral", () => {
+    assert.ok(
+      isClose(
+        integrate((x) => 1 / Math.sqrt(x), [0, 1], 1e-12),
+        2,
+        1e-9,
+      ),
+    );
+    // ∫₀¹ 2√(1 + s) ds
+    const nested = integrate((s) => integrate((x) => 1 / Math.sqrt(x), [0, 1 + s], 1e-12), [0, 1], 1e-10);
+    assert.ok(isClose(nested, (4 / 3) * (2 * Math.SQRT2 - 1), 1e-9));
+  });
 });
 
 /** P(T > t) for Student's t with one or two degrees of freedom, in closed form. */
@@ -80,5 +104,17 @@ describe("the studentized range", () => {
       assert.ok(isClose(studentizedRangeUpper(studentizedRangeUpperQuantile(alpha, k, df), k, df), alpha, 1e-9), `${alpha} ${k} ${df}`),
     );
     [2, 7, 40].forEach((df) => assert.ok(isClose(studentizedRangeUpperQuantile(0.05, 2, df), Math.SQRT2 * studentUpperQuantile(0.025, df), 1e-11), String(df)));
+  });
+
+  it("has a 5% quantile where the search lands on integrands that differ by rounding alone", () => {
+    // scipy.stats.studentized_range.isf(0.05, 3, 6)
+    assert.ok(isClose(studentizedRangeUpperQuantile(0.05, 3, 6), 4.339195476520314, 1e-12));
+    (
+      [
+        [4, 4],
+        [12, 1],
+        [6, 1000],
+      ] as const
+    ).forEach(([k, df]) => assert.ok(isClose(studentizedRangeUpper(studentizedRangeUpperQuantile(0.05, k, df), k, df), 0.05, 1e-9), `${k} ${df}`));
   });
 });
