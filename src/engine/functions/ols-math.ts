@@ -1,0 +1,145 @@
+/**
+ * OLS's rules: statsmodels' regression summary (`sm.OLS(y, X).fit()`) built from the table LINEST
+ * answers with stats, so its coefficients and standard errors are LINEST's: each coefficient's t,
+ * two-sided p and 95% interval from Student's t, r², adjusted r², F and its p, the Durbin-Watson
+ * statistic of the residuals, the number of observations and the residual degrees of freedom.
+ */
+
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { fUpper } from "./distribution-families-math";
+import { studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { dot } from "./projection";
+
+type Read<T> = T | SpreadsheetError;
+
+const HEADER = ["coef", "std err", "t", "P>|t|", "[0.025", "0.975]"];
+// The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
+const TAIL_SHARE = 0.025;
+
+/** The fit OLS summarises: LINEST's table with stats, the residuals in data order, which x
+ *  variables were kept (a collinear one is left out), and the names of y and each x. */
+export interface OlsFit {
+  table: CellValue[][];
+  residuals: number[];
+  kept: boolean[];
+  withConstant: boolean;
+  yName: CellValue;
+  names: CellValue[];
+}
+
+// A coefficient row's cells after the name, coefficient and standard error: t, p and the interval.
+const TESTED_CELLS = HEADER.length - 2;
+
+/** A LINEST cell as a number, its error, or #NUM! for anything else. */
+function numberOr(cell: CellValue | undefined): Read<number> {
+  if (typeof cell === "number") return cell;
+  return isSpreadsheetErrorValue(cell) ? cell : NUM_ERROR;
+}
+
+const repeated = (cell: CellValue, count: number): CellValue[] => Array.from({ length: count }, () => cell);
+
+/** t, its two-sided p and the interval for one coefficient with standard error `error`; a standard
+ *  error of 0 (a perfect fit) leaves t and p without a value: #NUM!, as LINEST's F. */
+function inference(coefficient: number, error: Read<number>, df: Read<number>): CellValue[] {
+  if (isSpreadsheetErrorValue(error)) return repeated(error, TESTED_CELLS);
+  if (isSpreadsheetErrorValue(df)) return repeated(df, TESTED_CELLS);
+  const reach = studentUpperQuantile(TAIL_SHARE, df) * error;
+  const interval = [coefficient - reach, coefficient + reach];
+  if (error === 0) return [NUM_ERROR, NUM_ERROR, ...interval];
+  const t = coefficient / error;
+  return [t, 2 * studentUpperTail(Math.abs(t), df), ...interval];
+}
+
+/** One row of the coefficient table: name, coefficient, standard error, t, p and the interval. A
+ *  variable left out as collinear keeps LINEST's 0 and 0, with nothing to test: #N/A. */
+function coefficientRow(name: CellValue, coefficient: CellValue | undefined, error: CellValue | undefined, df: Read<number>, kept: boolean): CellValue[] {
+  const value = numberOr(coefficient);
+  if (!kept) return [name, value, numberOr(error), ...repeated(NA_ERROR, TESTED_CELLS)];
+  if (isSpreadsheetErrorValue(value)) return [name, ...repeated(value, TESTED_CELLS + 2)];
+  return [name, value, numberOr(error), ...inference(value, numberOr(error), df)];
+}
+
+/** The coefficient rows: the constant first when there is one, then each x in order (LINEST lists
+ *  them from the last x to the first, then the constant). */
+function coefficientRows(fit: OlsFit, df: Read<number>): CellValue[][] {
+  const [coefficients = [], errors = []] = fit.table;
+  const last = fit.names.length;
+  const constant = fit.withConstant ? [coefficientRow("const", coefficients[last], errors[last], df, true)] : [];
+  const variables = fit.names.map((name, index) =>
+    coefficientRow(name, coefficients[last - 1 - index], errors[last - 1 - index], df, fit.kept[index] ?? false),
+  );
+  return [...constant, ...variables];
+}
+
+/** Durbin-Watson: the sum of squared differences of successive residuals over their sum of squares;
+ *  a perfect fit divides by 0: #NUM!, as LINEST's statistics. */
+export function durbinWatson(residuals: readonly number[]): Read<number> {
+  const steps = residuals.slice(1).map((residual, index) => residual - (residuals[index] ?? 0));
+  const squares = dot([...residuals], [...residuals]);
+  return squares === 0 ? NUM_ERROR : dot(steps, steps) / squares;
+}
+
+/** Adjusted r²: 1 − (1 − r²)(n − c)/df, c 1 with a constant and 0 without, as statsmodels. */
+function adjustedRSquared(rSquared: Read<number>, n: number, df: Read<number>, withConstant: boolean): Read<number> {
+  if (isSpreadsheetErrorValue(rSquared)) return rSquared;
+  if (isSpreadsheetErrorValue(df)) return df;
+  return df === 0 ? NUM_ERROR : 1 - ((1 - rSquared) * (n - (withConstant ? 1 : 0))) / df;
+}
+
+/** F's upper tail with the kept variables' and the residuals' degrees of freedom. */
+function fProbability(f: Read<number>, kept: number, df: Read<number>): Read<number> {
+  if (isSpreadsheetErrorValue(f)) return f;
+  return isSpreadsheetErrorValue(df) ? df : fUpper(f, kept, df);
+}
+
+/** The label and value rows under the coefficient table. */
+function summaryRows(fit: OlsFit, df: Read<number>): CellValue[][] {
+  const [, , [rSquared] = [], [f] = []] = fit.table;
+  const n = fit.residuals.length;
+  const r2 = numberOr(rSquared);
+  const fValue = numberOr(f);
+  const blank = HEADER.slice(1).map(() => "");
+  return [
+    ["R-squared", r2],
+    ["Adj. R-squared", adjustedRSquared(r2, n, df, fit.withConstant)],
+    ["F-statistic", fValue],
+    ["Prob (F-statistic)", fProbability(fValue, fit.kept.filter(Boolean).length, df)],
+    ["Durbin-Watson", durbinWatson(fit.residuals)],
+    ["No. Observations", n],
+    ["Df Residuals", df],
+  ].map((row) => row.concat(blank));
+}
+
+/** OLS: the coefficient table under a header row, then the summary rows. */
+export function olsSummary(fit: OlsFit): CellValue[][] {
+  const df = numberOr(fit.table[3]?.[1]);
+  return [[fit.yName, ...HEADER], ...coefficientRows(fit, df), ...summaryRows(fit, df)];
+}
+
+/** known_y and known_x without their header, and the names it gives: the first row of each when
+ *  known_y is a column, the first column of each when known_y is a row. */
+export interface Unheaded {
+  yGrid: CellValue[][];
+  xGrid: CellValue[][] | null;
+  yName: CellValue;
+  names: CellValue[] | null;
+}
+
+const afterFirstColumn = (grid: CellValue[][]): CellValue[][] => grid.map((row) => row.slice(1));
+
+export function withoutHeader(yGrid: CellValue[][], xGrid: CellValue[][] | null): Unheaded {
+  const yIsRow = yGrid.length === 1 && (yGrid[0]?.length ?? 0) > 1;
+  if (yIsRow) {
+    return {
+      yGrid: afterFirstColumn(yGrid),
+      xGrid: xGrid && afterFirstColumn(xGrid),
+      yName: yGrid[0]?.[0] ?? "",
+      names: xGrid && xGrid.map((row) => row[0] ?? ""),
+    };
+  }
+  return { yGrid: yGrid.slice(1), xGrid: xGrid && xGrid.slice(1), yName: yGrid[0]?.[0] ?? "", names: xGrid && (xGrid[0] ?? []) };
+}
+
+/** x1, x2, … for variables without a header, as statsmodels names them. */
+export const defaultNames = (count: number): CellValue[] => Array.from({ length: count }, (_, index) => `x${index + 1}`);
