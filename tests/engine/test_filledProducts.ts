@@ -81,15 +81,19 @@ const WHOLE_SHARE = 0.6;
 
 const between = (random: Random, low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
 
+const SCATTERED_SHARE = 0.5;
+const SCATTERED_ROW_SHARE = 0.3;
+
+/** A grid whose kept rows are a run from the top (as a row-by-row read keeps them) or scattered, its
+ *  other rows holding the column fillers. */
 function generatedGrid(random: Random, rows: number, columns: number, cells: CellValue[]): SparseGrid {
-  const keptRows = between(random, 0, rows);
-  const kept = Array.from({ length: keptRows }, () => Array.from({ length: columns }, () => pick(random, cells)));
-  return filled(
-    columns,
-    rows,
-    kept,
-    Array.from({ length: columns }, () => pick(random, cells)),
+  const prefix = between(random, 0, rows);
+  const scattered = random() < SCATTERED_SHARE;
+  const keptRows = Array.from({ length: rows }, (_, row) => row).filter((row) => (scattered ? random() < SCATTERED_ROW_SHARE : row < prefix));
+  const kept: [number, CellValue][] = keptRows.flatMap((row) =>
+    Array.from({ length: columns }, (_, column): [number, CellValue] => [row * columns + column, pick(random, cells)]),
   );
+  return { ...grid(columns, rows, kept), fillers: Array.from({ length: columns }, () => pick(random, cells)) };
 }
 
 function generatedGrids(random: Random): SparseGrid[] {
