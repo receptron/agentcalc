@@ -162,6 +162,31 @@ describe("reading the ranges", () => {
     assert.equal(answer("=TTEST.1SAMP(A1:A5,5)", withErrors), "#N/A");
   });
 
+  it("is 0 where scipy's statistic is infinite: no spread within some groups, a difference between them", () => {
+    assert.equal(
+      answer("=BARTLETT.TEST(A1:A3,B1:B3)", [
+        [1, 2, 4],
+        [5, 5, 5],
+      ]),
+      0,
+    );
+    assert.equal(
+      answer("=LEVENE.TEST(A1:A2,B1:B2)", [
+        [1, 1.1],
+        [3, 5],
+      ]),
+      0,
+    );
+    assert.equal(answer('=LEVENE.TEST(A1:A2,B1:B2,"mean")', [[5], [3, 7]]), 0);
+    assert.equal(
+      answer("=LEVENE.TEST(A1:A2,B1:B2)", [
+        [1, 2],
+        [3, 4],
+      ]),
+      "#DIV/0!",
+    );
+  });
+
   it("is #DIV/0! where scipy has nothing to compare", () => {
     const constant = [
       [1, 1, 1],
@@ -173,13 +198,6 @@ describe("reading the ranges", () => {
     });
     assert.equal(answer("=BARTLETT.TEST(A1:A3,B1:B3)", [[1, 2, 4], [5]]), "#DIV/0!");
     assert.equal(answer("=TUKEY.HSD(A1:A3,B1:B3)", [[1, 2, 4], [5]]), "#DIV/0!");
-    assert.equal(
-      answer("=BARTLETT.TEST(A1:A3,B1:B3)", [
-        [1, 2, 4],
-        [5, 5, 5],
-      ]),
-      "#DIV/0!",
-    );
     assert.equal(answer("=TTEST.1SAMP(A1:A3,4)", [[5, 5, 5]]), "#DIV/0!");
     assert.equal(answer("=TTEST.1SAMP(A1:A1,4)", [[5]]), "#DIV/0!");
   });
@@ -275,7 +293,9 @@ describe("FISHER.TEST's table and alternative", () => {
       [1000000000, 3, 2, 5],
       [123456789, 7, 0, 5],
     ].forEach((counts) => {
-      const formulas = ['"two-sided"', '"less"', '"greater"'].map((alternative) => `=FISHER.TEST({${counts.join(",").replace(/,(?=[^,]*,[^,]*$)/, ";")}},${alternative})`);
+      const formulas = ['"two-sided"', '"less"', '"greater"'].map(
+        (alternative) => `=FISHER.TEST({${counts.join(",").replace(/,(?=[^,]*,[^,]*$)/, ";")}},${alternative})`,
+      );
       enumeratedFisher(counts).forEach((expected, at) => assert.ok(isClose(answer(formulas[at] ?? ""), expected, LARGE_COUNT_TOLERANCE, 1e-300), formulas[at]));
     });
     assert.equal(answer("=FISHER.TEST({1000000000,3;2,1000000000})"), 0);

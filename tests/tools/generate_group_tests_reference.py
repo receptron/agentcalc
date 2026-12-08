@@ -14,7 +14,9 @@ the p values and the 95% interval of scipy.stats.tukey_hsd; statsmodels' meandif
 checked to agree.
 
 Where scipy answers NaN (an empty group, every value equal, no spread), or refuses (BARTLETT.TEST's
-and TUKEY.HSD's groups of fewer than two values), the engine answers #DIV/0!; TTEST.1SAMP over
+and TUKEY.HSD's groups of fewer than two values), the engine answers #DIV/0!; where the statistic is
+infinite (LEVENE.TEST's distances, or BARTLETT.TEST's values, not varying within some group while
+the groups differ) scipy and the engine answer 0; TTEST.1SAMP over
 values that never vary is #DIV/0! as T.TEST answers it, where scipy answers 0 or NaN.
 Regenerate with:  python3 tests/tools/generate_group_tests_reference.py
 (or uv run tests/tools/generate_group_tests_reference.py)
@@ -68,10 +70,11 @@ def no_spread(groups):
 
 def group_cases(groups):
     refs = ranges(groups)
-    add(f"=KRUSKAL.TEST({refs})", groups, scipy_value(lambda: stats.kruskal(*groups)))
+    samples = [np.array(g, dtype=float) for g in groups]
+    add(f"=KRUSKAL.TEST({refs})", groups, scipy_value(lambda: stats.kruskal(*samples)))
     for center in ("median", "mean", "trimmed"):
-        add(f'=LEVENE.TEST({refs},"{center}")', groups, scipy_value(lambda: stats.levene(*groups, center=center)))
-    bartlett = None if any(len(g) < 2 or len(set(g)) == 1 for g in groups) else scipy_value(lambda: stats.bartlett(*groups))
+        add(f'=LEVENE.TEST({refs},"{center}")', groups, scipy_value(lambda: stats.levene(*samples, center=center)))
+    bartlett = None if any(len(g) < 2 for g in groups) else scipy_value(lambda: stats.bartlett(*samples))
     add(f"=BARTLETT.TEST({refs})", groups, bartlett)
 
 
@@ -140,6 +143,10 @@ for groups in [
     [[1.0, 1.0, 1.0], [2.0, 3.0, 5.0]],
     [[1.0, 2.0], [3.0, 4.0]],
     [[5.0, 5.0, 5.0], [7.0, 7.0, 7.0]],
+    [[1.0, 1.1], [3.0, 5.0]],
+    [[5.0], [3.0, 7.0]],
+    [[1e150, 1.1e150], [1e-150, 2e-150]],
+    [[2.0, 2.0, 2.0], [1.0, 4.0, 6.0], [3.0, 3.5]],
 ]:
     group_cases(groups)
 for _ in range(40):
