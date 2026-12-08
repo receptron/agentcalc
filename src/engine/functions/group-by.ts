@@ -1,17 +1,17 @@
 /**
  * GROUPBY and PIVOTBY. The function argument is a function's name (SUM, AVERAGE, COUNT, …) or a
  * LAMBDA of one parameter, given each group's values as a column; or one of two (PERCENTOF), also
- * given the values the group's are a share of (let-lambda.ts). The layout rules
- * live in group-by-math.ts and pivotLayout.ts.
+ * given the values the group's are a share of (let-lambda.ts); or a row or column of those
+ * (groupFunctionsArg.ts). The layout rules live in group-by-math.ts and pivotLayout.ts.
  */
 
-import { bareName } from "../nameBinding";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { groupByTable, hasHeaderRow, type Aggregate, type GroupByOptions } from "./group-by-math";
+import { groupByTable, hasHeaderRow, type GroupByOptions } from "./group-by-math";
 import { groupSortPlan, type FieldRelationship, type GroupSortPlan } from "./groupOrder";
-import { groupAggregatorFor } from "./groupAggregator";
+import { groupFunctionsOf } from "./groupFunctionsArg";
+import { acrossLabels, aggregateLines, lineLabel, repeatedValueNames, type GroupFunctions } from "./groupFunctionLayout";
 import { pivotTable, type PivotLabels, type PivotOptions } from "./pivotLayout";
 import { RELATIVE_TO, relativeToOf, type RelativeTo } from "./pivotRelativeTo";
 import { optionalNumberArg, tableArg } from "./table-args";
@@ -20,16 +20,12 @@ import { failedFunctionAnswer, rowsKept, totalDepthWithin } from "./groupArgumen
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
-/** The function argument as an aggregate, or the error Excel answers for it: a bare name of no function
- *  answers what it holds when that is an error (`NOPE`, naming nothing, is #NAME?), else #VALUE!. */
-function aggregateArg(args: string[], context: FunctionContext, index: number): Aggregate | SpreadsheetError {
-  const arg = requiredArg(context, args, index);
-  const aggregate = groupAggregatorFor(arg, context);
-  const name = bareName(arg);
-  if (!isSpreadsheetErrorValue(aggregate) || name === null || functionRegistry.hasFunction(name)) return aggregate;
-  const held = tableArg(args, context, index)[0]?.[0];
-  return isSpreadsheetErrorValue(held) ? held : aggregate;
-}
+/** The function argument: one function or a vector of them (groupFunctionsArg.ts). */
+const functionsArg = (args: string[], context: FunctionContext, index: number): GroupFunctions | SpreadsheetError =>
+  groupFunctionsOf(requiredArg(context, args, index), context);
+
+/** How many value columns the answer has for sort_order to name: the first line's aggregate columns. */
+const sortableWidth = (functions: GroupFunctions, valueWidth: number): number => aggregateLines(functions, valueWidth)[0]?.length ?? 0;
 
 /** field_headers: 0 none, 1 there and hidden, 2 not there and made up, 3 there and shown; left out,
  *  1 when the values have a header row (group-by-math's hasHeaderRow), else 0. */
@@ -107,11 +103,22 @@ interface Split {
 /** The data without its header row when there is one, and the header cells. */
 const split = (table: CellArray, hasHeaders: boolean): Split => (hasHeaders ? { data: table.slice(1), header: table[0] ?? [] } : { data: table, header: [] });
 
-/** GROUPBY's field names to show: the header rows' cells (field_headers 3), made up (2), or none. */
-function groupByHeaders(mode: number, keys: Split, values: Split): CellValue[] | null {
-  if (mode === 3) return [...keys.header, ...values.header];
+/** GROUPBY's field names to show, keys' and values': the header rows' cells (field_headers 3), made up (2), or none. */
+function groupByFieldNames(mode: number, keys: Split, values: Split): [CellValue[], CellValue[]] | null {
+  if (mode === 3) return [keys.header, values.header];
   const [keyWidth, valueWidth] = [keys.data[0]?.length ?? 0, values.data[0]?.length ?? 0];
-  return mode === 2 ? [...generatedFieldNames("row", keyWidth), ...generatedFieldNames("value", valueWidth)] : null;
+  return mode === 2 ? [generatedFieldNames("row", keyWidth), generatedFieldNames("value", valueWidth)] : null;
+}
+
+/** The rows above GROUPBY's answer: the functions' labels across, then the field names when shown. */
+function groupByHeaders(mode: number, keys: Split, values: Split, functions: GroupFunctions): CellArray {
+  const keyWidth = keys.data[0]?.length ?? 0;
+  const labels = acrossLabels(functions, values.data[0]?.length ?? 0);
+  const labelRows = labels ? [[...Array.from({ length: keyWidth }, (): CellValue => ""), ...labels]] : [];
+  const names = groupByFieldNames(mode, keys, values);
+  if (names === null) return labelRows;
+  const [keyNames, valueNames] = names;
+  return [...labelRows, [...keyNames, ...lineLabel(functions, 0).map((): CellValue => ""), ...repeatedValueNames(functions, valueNames)]];
 }
 
 /** GROUPBY's options read from its arguments, and the data rows filter_array keeps. */
@@ -120,9 +127,9 @@ interface GroupByReading extends Omit<GroupByOptions, "headers"> {
 }
 
 /** GROUPBY's arguments after field_headers, read in order: the first error found, or the options. */
-function groupByOptions(args: string[], context: FunctionContext, keys: Split, values: Split, hasHeaders: boolean): GroupByReading | SpreadsheetError {
+function groupByOptions(args: string[], context: FunctionContext, keys: Split, sortWidth: number, hasHeaders: boolean): GroupByReading | SpreadsheetError {
   const totalDepth = optionalNumberArg(args, context, 4, 1);
-  const sortPlan = groupSortArg(args, context, 5, keys.data[0]?.length ?? 0, values.data[0]?.length ?? 0);
+  const sortPlan = groupSortArg(args, context, 5, keys.data[0]?.length ?? 0, sortWidth);
   const included = includedRows(args, context, 6, keys.data.length, hasHeaders);
   const relationship = relationshipArg(args, context, 7);
   if (typeof totalDepth !== "number" || isSpreadsheetErrorValue(sortPlan) || isSpreadsheetErrorValue(included) || isSpreadsheetErrorValue(relationship)) {
@@ -137,16 +144,17 @@ const groupByHandler: FunctionHandler = (args, context) => {
   const keysTable = tableArg(args, context, 0);
   const valuesTable = tableOfHeight(args, context, 1, keysTable.length);
   if (isSpreadsheetErrorValue(valuesTable)) return valuesTable;
-  const aggregate = aggregateArg(args, context, 2);
-  if (isSpreadsheetErrorValue(aggregate)) return failedFunctionAnswer(aggregate, valuesTable);
+  const functions = functionsArg(args, context, 2);
+  if (isSpreadsheetErrorValue(functions)) return failedFunctionAnswer(functions, valuesTable);
   const mode = headerMode(args, context, 3, valuesTable);
   if (isSpreadsheetErrorValue(mode)) return mode;
   const hasHeaders = mode === 1 || mode === 3;
   const [keys, values] = [split(keysTable, hasHeaders), split(valuesTable, hasHeaders)];
-  const reading = groupByOptions(args, context, keys, values, hasHeaders);
+  const reading = groupByOptions(args, context, keys, sortableWidth(functions, values.data[0]?.length ?? 0), hasHeaders);
   if (isSpreadsheetErrorValue(reading)) return reading;
   const { included, ...options } = reading;
-  return groupByTable(keys.data, values.data, included, aggregate, { ...options, headers: groupByHeaders(mode, keys, values) });
+  const data = { keys: keys.data, values: values.data, included, functions };
+  return groupByTable(data, { ...options, headers: groupByHeaders(mode, keys, values, functions) });
 };
 
 /** PIVOTBY's three tables, or #VALUE! when they are not as tall as each other. */
@@ -172,8 +180,9 @@ function pivotOptions(
   context: FunctionContext,
   widths: number[],
   labels: PivotLabels | null,
+  valueWidth: number,
 ): Omit<PivotOptions, "relativeTo"> | SpreadsheetError {
-  const [rowWidth = 0, columnWidth = 0, valueWidth = 0] = widths;
+  const [rowWidth = 0, columnWidth = 0] = widths;
   const rowDepth = depthArg(args, context, 5, rowWidth);
   const rowPlan = groupSortArg(args, context, 6, rowWidth, valueWidth);
   const columnDepth = depthArg(args, context, 7, columnWidth);
@@ -185,7 +194,7 @@ function pivotOptions(
 }
 
 /** PIVOTBY's answer once its tables, field_headers and function are read. */
-function pivotAnswer(args: string[], context: FunctionContext, tables: CellArray[], mode: number, aggregate: Aggregate): CellArray | SpreadsheetError {
+function pivotAnswer(args: string[], context: FunctionContext, tables: CellArray[], mode: number, functions: GroupFunctions): CellArray | SpreadsheetError {
   const hasHeaders = mode === 1 || mode === 3;
   const parts = tables.map((table) => split(table, hasHeaders));
   const widths = parts.map((part) => part.data[0]?.length ?? 0);
@@ -194,14 +203,14 @@ function pivotAnswer(args: string[], context: FunctionContext, tables: CellArray
     parts.map((part) => part.header),
     widths,
   );
-  const options = pivotOptions(args, context, widths, labels);
+  const options = pivotOptions(args, context, widths, labels, sortableWidth(functions, widths[2] ?? 0));
   const included = includedRows(args, context, 9, parts[0]?.data.length ?? 0, hasHeaders);
   const relativeTo = relativeToArg(args, context, 10);
   if (isSpreadsheetErrorValue(options) || isSpreadsheetErrorValue(included) || isSpreadsheetErrorValue(relativeTo)) {
     return [options, included, relativeTo].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
   }
   const [rowKeys = [], columnKeys = [], values = []] = parts.map((part) => part.data);
-  return pivotTable({ rowKeys, columnKeys, values, included, aggregate }, { ...options, relativeTo });
+  return pivotTable({ rowKeys, columnKeys, values, included, functions }, { ...options, relativeTo });
 }
 
 // PIVOTBY(row_fields, col_fields, values, function, [field_headers], [row_total_depth], [row_sort_order],
@@ -209,11 +218,11 @@ function pivotAnswer(args: string[], context: FunctionContext, tables: CellArray
 const pivotByHandler: FunctionHandler = (args, context) => {
   const tables = pivotTables(args, context);
   if (isSpreadsheetErrorValue(tables)) return tables;
-  const aggregate = aggregateArg(args, context, 3);
-  if (isSpreadsheetErrorValue(aggregate)) return failedFunctionAnswer(aggregate, tables[2] ?? []);
+  const functions = functionsArg(args, context, 3);
+  if (isSpreadsheetErrorValue(functions)) return failedFunctionAnswer(functions, tables[2] ?? []);
   const mode = headerMode(args, context, 4, tables[2] ?? []);
   if (isSpreadsheetErrorValue(mode)) return mode;
-  return pivotAnswer(args, context, tables, mode, aggregate);
+  return pivotAnswer(args, context, tables, mode, functions);
 };
 
 const GROUP_FUNCTIONS = [
@@ -223,8 +232,8 @@ const GROUP_FUNCTIONS = [
     minArgs: 3,
     maxArgs: 8,
     description:
-      "Groups rows by row_fields and aggregates values for each group with a function (SUM, AVERAGE, … or a LAMBDA), sorted, with a total row labelled 合計 (and subtotals for a total_depth past 1); spills",
-    examples: ["GROUPBY(A2:A100, C2:C100, SUM)", "GROUPBY(A1:B100, C1:C100, AVERAGE, 3, 2, -3)"],
+      "Groups rows by row_fields and aggregates values for each group with a function (SUM, AVERAGE, … or a LAMBDA, or several as HSTACK(SUM, AVERAGE)), sorted, with a total row labelled 合計 (and subtotals for a total_depth past 1); spills",
+    examples: ["GROUPBY(A2:A100, C2:C100, SUM)", "GROUPBY(A1:B100, C1:C100, AVERAGE, 3, 2, -3)", "GROUPBY(A2:A100, C2:C100, HSTACK(SUM, AVERAGE))"],
   },
   {
     name: "PIVOTBY",

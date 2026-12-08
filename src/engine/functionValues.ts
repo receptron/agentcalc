@@ -177,6 +177,31 @@ const enclosingBracket = (brackets: readonly Bracket[], span: Span): Bracket | u
     .filter((bracket) => bracket.open < span.start && span.end <= bracket.close)
     .reduce<Bracket | undefined>((inner, bracket) => (inner && inner.open > bracket.open ? inner : bracket), undefined);
 
+const STACKS = new Set(["HSTACK", "VSTACK"]);
+/** The argument of GROUPBY and PIVOTBY that takes a function, or a vector of them. */
+const FUNCTION_SLOT: Readonly<Record<string, number>> = { GROUPBY: 2, PIVOTBY: 3 };
+
+/** The span of a call: its name and its brackets. */
+const callSpan = (call: Bracket, callee: string): Span => ({ start: call.open - callee.length, end: call.close + 1 });
+
+/** Whether `call` is an HSTACK or VSTACK written as GROUPBY's or PIVOTBY's function argument, or inside
+ *  one: a vector of functions, so the functions in it are kept. */
+const isFunctionVector = (scanned: Scanned, call: Bracket): boolean =>
+  call.callee !== null && STACKS.has(calleeKey(call.callee)) && slotsFunctionVector(scanned, callSpan(call, call.callee));
+
+/** Whether `span` is all that a grouping bracket holds. */
+const isAloneIn = (text: string, span: Span, group: Bracket): boolean =>
+  text[group.open] === "(" && previousNonSpace(text, span.start) === group.open && nextNonSpace(text, span.end) === group.close;
+
+/** Whether a stack at `span` is the function argument, alone in brackets or inside a stack that is. */
+function slotsFunctionVector(scanned: Scanned, span: Span): boolean {
+  const outer = enclosingBracket(scanned.brackets, span);
+  if (!outer) return false;
+  if (outer.callee === null) return isAloneIn(scanned.text, span, outer) && slotsFunctionVector(scanned, { start: outer.open, end: outer.close + 1 });
+  if (STACKS.has(calleeKey(outer.callee))) return slotsFunctionVector(scanned, callSpan(outer, outer.callee));
+  return FUNCTION_SLOT[calleeKey(outer.callee)] === outer.commas.filter((comma) => comma < span.start).length;
+}
+
 /** Whether the function value at `span` is used as a value: beside an operator, or given to a function that reads values. */
 function isUsedAsValue(scanned: Scanned, span: Span): boolean {
   const { text } = scanned;
@@ -186,6 +211,7 @@ function isUsedAsValue(scanned: Scanned, span: Span): boolean {
   if (!call?.callee || !"(,".includes(before || " ") || !",)".includes(after || " ")) return false;
   // A name a LET or LAMBDA binds may stand for a LAMBDA, given the function value as its argument.
   if (isBoundAt(scanned, call.open, call.callee)) return false;
+  if (isFunctionVector(scanned, call)) return false;
   return !keepsFunctionValue(call.callee, call.commas.filter((comma) => comma < span.start).length);
 }
 

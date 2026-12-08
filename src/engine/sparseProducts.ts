@@ -16,7 +16,7 @@ export function gridOfTable(table: readonly (readonly CellValue[])[]): SparseGri
   return { size: values.length, columns, places: values.map((_value, place) => place), values };
 }
 
-const sameShape = (grids: readonly SparseGrid[]): boolean => {
+export const sameShape = (grids: readonly SparseGrid[]): boolean => {
   const [first] = grids;
   return grids.every(({ size, columns }) => size === first?.size && columns === first.columns);
 };
@@ -24,10 +24,10 @@ const sameShape = (grids: readonly SparseGrid[]): boolean => {
 /** The first error cell of the reads, in order. */
 export const firstErrorOf = (reads: readonly SparseCells[]): SpreadsheetError | undefined => reads.flatMap((read) => read.values).find(isSpreadsheetErrorValue);
 
-const numberIn = (cell: CellValue): number => (typeof cell === "number" ? cell : 0);
+export const numberIn = (cell: CellValue): number => (typeof cell === "number" ? cell : 0);
 
 /** The sum of the row sums, each row's products added in column order. */
-function sumByRows(places: readonly number[], columns: number, productAt: (place: number) => number): number {
+export function sumByRows(places: readonly number[], columns: number, productAt: (place: number) => number): number {
   const rowSums = new Map<number, number>();
   places.forEach((place) => {
     const row = Math.floor(place / columns);

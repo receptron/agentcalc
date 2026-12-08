@@ -71,9 +71,11 @@ const EXAMPLE_TABLE = [
   ...Array.from({ length: EXAMPLE_ROWS - 1 }, (_, row) => [row, (row * 7) % EXAMPLE_SPREAD, (row * row) % EXAMPLE_SPREAD]),
 ];
 
-/** The guidance's example calls of the named functions, "=NAME(…)". */
+/** The guidance's example calls of the named functions, "=NAME(…)", a call inside them included. */
 const examplesCalling = (names: string[], text: string): string[] =>
-  [...text.matchAll(new RegExp(`=(${FUNCTION_NAME_SOURCE})\\([^)]*\\)`, "g"))].filter((match) => names.includes(match[1] ?? "")).map((match) => match[0]);
+  [...text.matchAll(new RegExp(`=(${FUNCTION_NAME_SOURCE})\\((?:[^()]|\\([^()]*\\))*\\)`, "g"))]
+    .filter((match) => names.includes(match[1] ?? ""))
+    .map((match) => match[0]);
 
 /** The names in prose lists such as "functions (SUM, AVERAGE, IF, etc.)", which are not written as calls. */
 const listedFunctions = (text: string): string[] =>
@@ -139,6 +141,12 @@ describe("documented functions match the registry", () => {
     });
   });
 
+  it("the model guidance shows GROUPBY with several aggregations at once, each under its function's name", () => {
+    const example = examplesCalling(ANALYSIS_FUNCTIONS, SYSTEM_PROMPT).find((formula) => formula.includes("HSTACK("));
+    assert.ok(example, "an example with a vector of functions");
+    assert.deepEqual(spilledBeside(example, EXAMPLE_TABLE)[0], ["", "SUM", "AVERAGE", "COUNT"]);
+  });
+
   it("a listed name is read whole, with `_` and `.` parts, and a prose word is not one", () => {
     assert.deepEqual(listedFunctions("functions (ARRAY_CONSTRAIN, AVERAGE.WEIGHTED, T.DIST.2T, SUM, etc.)"), [
       "ARRAY_CONSTRAIN",
@@ -165,6 +173,6 @@ describe("the workbook-functions field", () => {
   it("is in the tool definition, and only it was left out of the scan above", () => {
     const sheetProperties = TOOL_DEFINITION.parameters.properties.sheets.items.properties;
     assert.ok("functions" in sheetProperties);
-    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "functions"]);
+    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "functions"]);
   });
 });

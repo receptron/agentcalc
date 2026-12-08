@@ -24,8 +24,15 @@ describe("serialFromParts — valid triples map to the Excel serial", () => {
     assert.equal(serialFromParts(2024, 2, 29), 45351);
   });
 
-  it("accepts the upper year boundary (Dec 31, 2100)", () => {
+  it("accepts every year through Excel's last date (Dec 31, 9999)", () => {
     assert.equal(serialFromParts(2100, 12, 31), 73415);
+    assert.equal(serialFromParts(2101, 1, 1), 73416);
+    assert.equal(serialFromParts(9999, 12, 31), 2958465);
+  });
+
+  it("refuses a year outside 1900 through 9999", () => {
+    assert.equal(serialFromParts(1899, 12, 31), null);
+    assert.equal(serialFromParts(10000, 1, 1), null);
   });
 });
 
