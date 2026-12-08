@@ -2,7 +2,8 @@
  * A formula's references moved as Excel moves them when rows or columns of one sheet are inserted or
  * deleted: each reference to that sheet follows its cells (`$` or not), a range grows or shrinks, and
  * one whose cells are all deleted becomes `#REF!`, its sheet prefix kept. Text in quotes is left alone,
- * as is a 3-D reference (`Jan:Mar!A1`), which Excel moves only when every sheet of the span changes. Pure.
+ * as is a 3-D reference (`Jan:Mar!A1`), which Excel moves only when every sheet of the span changes. The same reading
+ * copies a formula to another cell (`withReferencesOffset`), as a conditional format's formula is read for each cell. Pure.
  */
 
 import { shiftedSpan, type AxisChange, type IndexSpan } from "./axisShift";
@@ -79,18 +80,58 @@ function shiftedReference(reference: FormulaReference, home: FormulaHome, change
   return referenceText(reference, change.axis, span);
 }
 
-/** `formula` with every reference to the changed sheet moved; the formula as it was when none moves. Text in
- *  square brackets (a table's column, `Table1[A1]`) and what a bracket qualifies (another workbook's `[1]Data!A1`) are left alone. */
-export function withReferencesShifted(formula: string, home: FormulaHome, change: SheetAxisChange): string {
+/** `formula` with each reference `rewrite` gives new text for rewritten; the rest kept as written. Text in square
+ *  brackets (a table's column, `Table1[A1]`) and what a bracket qualifies (another workbook's `[1]Data!A1`) are left alone. */
+function withReferencesRewritten(formula: string, rewrite: (reference: FormulaReference) => string | null): string {
   const tokens = formulaTokens(formula);
   const out: string[] = [];
   let index = 0;
   while (index < tokens.length) {
     const reference = referenceAt(tokens, index);
     const next = isOther(tokens[index], "[") ? pastBrackets(tokens, index) : index + (reference?.length ?? 1);
-    const shifted = reference === null ? null : shiftedReference(reference, home, change);
-    out.push(shifted ?? textOf(tokens, index, next));
+    const rewritten = reference === null ? null : rewrite(reference);
+    out.push(rewritten ?? textOf(tokens, index, next));
     index = next;
   }
   return out.join("");
 }
+
+/** `formula` with every reference to the changed sheet moved; the formula as it was when none moves. */
+export const withReferencesShifted = (formula: string, home: FormulaHome, change: SheetAxisChange): string =>
+  withReferencesRewritten(formula, (reference) => shiftedReference(reference, home, change));
+
+/** How far a formula is copied: rows down and columns right (negative for up and left). */
+export interface CellOffset {
+  rows: number;
+  cols: number;
+}
+
+/** A relative part moved by `by`; an absolute or missing one as it is; null when it leaves the grid. */
+function offsetPart(part: AxisPart | undefined, by: number, last: number): AxisPart | undefined | null {
+  if (part === undefined || part.absolute) return part;
+  const index = part.index + by;
+  return index < 1 || index > last ? null : { ...part, index };
+}
+
+/** An end with its relative row and column moved by `offset`; null when either leaves the grid. */
+function offsetEnd(end: ReferenceEnd, offset: CellOffset): ReferenceEnd | null {
+  const column = offsetPart(end.atom.column, offset.cols, EXCEL_COLUMNS);
+  const row = offsetPart(end.atom.row, offset.rows, EXCEL_ROWS);
+  if (column === null || row === null) return null;
+  return { ...end, atom: { ...(column === undefined ? {} : { column }), ...(row === undefined ? {} : { row }) } };
+}
+
+const sameCell = (a: ReferenceEnd, b: ReferenceEnd): boolean => a.atom.column?.index === b.atom.column?.index && a.atom.row?.index === b.atom.row?.index;
+
+/** The reference's text after copying by `offset`, `#REF!` past the grid; null when it does not move. */
+function offsetReference(reference: FormulaReference, offset: CellOffset): string | null {
+  const start = offsetEnd(reference.start, offset);
+  const end = reference.end === null ? null : offsetEnd(reference.end, offset);
+  if (start === null || (reference.end !== null && end === null)) return referenceText(reference, "row", null);
+  if (sameCell(start, reference.start) && (end === null || reference.end === null || sameCell(end, reference.end))) return null;
+  return end === null ? endText(start) : `${endText(start)}${reference.separator}${endText(end)}`;
+}
+
+/** `formula` as Excel copies it `offset` away: relative references move, absolute (`$`) parts stay, every sheet as written. */
+export const withReferencesOffset = (formula: string, offset: CellOffset): string =>
+  withReferencesRewritten(formula, (reference) => offsetReference(reference, offset));
