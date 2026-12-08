@@ -5,7 +5,7 @@
  */
 
 import { MONTH_NAMES_SHORT, MONTH_NAMES_FULL } from "./date-utils";
-import { isExcelCalendarDay, serialFromCivil } from "./serialCalendar";
+import { serialOfWrittenDay } from "./writtenDateParts";
 
 /**
  * Check if a string looks like a date
@@ -44,13 +44,10 @@ export function isDateLike(str: string): boolean {
 
 /**
  * Build the Excel serial number for a year/month/day triple, or null when the
- * triple is not a day of Excel's calendar (which has a 1900-02-29). Every dated branch
- * of `parseDate` ends in this same step.
+ * triple is not a day of Excel's calendar (1900 through 9999, with a 1900-02-29).
+ * Every dated branch of `parseDate` ends in this same step.
  */
-export function serialFromParts(year: number, month: number, day: number): number | null {
-  if (!isValidDate(year, month, day)) return null;
-  return serialFromCivil(year, month, day);
-}
+export const serialFromParts = (year: number, month: number, day: number): number | null => serialOfWrittenDay(year, month, day);
 
 /**
  * The three capture groups of a date pattern, as a tuple the caller can
@@ -165,15 +162,6 @@ function serialFromNamedMonth(year: number, monthName: string, day: number): num
   const month = parseMonthName(monthName);
   if (month === null) return null;
   return serialFromParts(year, month, day);
-}
-
-/**
- * Validate that a date is valid
- */
-function isValidDate(year: number, month: number, day: number): boolean {
-  // Check basic ranges
-  if (year < 1900 || year > 2100) return false;
-  return isExcelCalendarDay(year, month, day);
 }
 
 /**
