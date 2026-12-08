@@ -52,7 +52,7 @@ const linear = (design: readonly number[][], beta: readonly number[], row: numbe
   design.reduce((sum, column, j) => sum + (column[row] ?? 0) * (beta[j] ?? 0), 0);
 
 /** Σ y·η − ln(1 + e^η) over the observations. */
-export const logLikelihoodAt = ({ ys, design }: LogitData, beta: readonly number[]): number =>
+const logLikelihoodAt = ({ ys, design }: LogitData, beta: readonly number[]): number =>
   ys.reduce((sum, y, row) => {
     const eta = linear(design, beta, row);
     return sum + y * eta - softplus(eta);
