@@ -27,3 +27,7 @@ export function holidayDates(cells: readonly CellValue[], readText: HolidayTextR
   const readings = cells.map((cell) => holidayOf(cell, readText));
   return readings.find(isSpreadsheetErrorValue) ?? readings.flatMap((dates) => (isSpreadsheetErrorValue(dates) ? [] : dates));
 }
+
+/** Whether a holidays argument that is one value (not a range or an array) is refused, #VALUE!: a logical,
+ *  as Excel answers `=WORKDAY(1,5,TRUE)` and a cell holding TRUE, however the logical is produced. */
+export const refusesHolidayValue = (value: unknown): boolean => typeof value === "boolean";

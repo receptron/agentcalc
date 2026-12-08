@@ -10,7 +10,8 @@ is left out: pandas answers NaN for every value there, while the engine refuses 
 
 Writes tests/engine/fixtures/binning-reference.json, which tests/engine/test_binning.ts compares the
 engine against (codes exactly, every error kind accepted where pandas raises).
-Regenerate with:  uv run tests/tools/generate_binning_reference.py
+Regenerate with:  uv run tests/tools/generate_binning_reference.py && yarn format
+(the fixture is committed as yarn format writes it)
 """
 
 import json
@@ -65,28 +66,30 @@ def answer(run):
         return "error"
 
 
+def case_group(rng):
+    values = column(rng)
+    series = pd.Series(values, dtype=float)
+    count = rng.randint(1, 5)
+    listed = edges(rng)
+    right = rng.random() < 0.7
+    q = rng.randint(1, 5)
+    listed_fractions = fractions(rng)
+    return [
+        {"values": values, "function": "CUT", "bins": count, "right": True,
+         "expected": answer(lambda: pd.cut(series, count, labels=False))},
+        {"values": values, "function": "CUT", "bins": listed, "right": right,
+         "expected": answer(lambda: pd.cut(series, listed, right=right, labels=False))},
+        {"values": values, "function": "QCUT", "bins": q,
+         "expected": answer(lambda: pd.qcut(series, q, labels=False))},
+        {"values": values, "function": "QCUT", "bins": listed_fractions,
+         "expected": answer(lambda: pd.qcut(series, listed_fractions, labels=False))},
+    ]
+
+
 def main():
     rng = random.Random(SEED)
-    cases = []
-    for _ in range(CASES):
-        values = column(rng)
-        series = pd.Series(values, dtype=float)
-        count = rng.randint(1, 5)
-        listed = edges(rng)
-        right = rng.random() < 0.7
-        q = rng.randint(1, 5)
-        listed_fractions = fractions(rng)
-        cases += [
-            {"values": values, "function": "CUT", "bins": count, "right": True,
-             "expected": answer(lambda: pd.cut(series, count, labels=False))},
-            {"values": values, "function": "CUT", "bins": listed, "right": right,
-             "expected": answer(lambda: pd.cut(series, listed, right=right, labels=False))},
-            {"values": values, "function": "QCUT", "bins": q,
-             "expected": answer(lambda: pd.qcut(series, q, labels=False))},
-            {"values": values, "function": "QCUT", "bins": listed_fractions,
-             "expected": answer(lambda: pd.qcut(series, listed_fractions, labels=False))},
-        ]
-    OUT.write_text(json.dumps({"seed": SEED, "pandas": pd.__version__, "cases": cases}, indent=None) + "\n")
+    cases = [each for _ in range(CASES) for each in case_group(rng)]
+    OUT.write_text(json.dumps({"seed": SEED, "pandas": pd.__version__, "cases": cases}) + "\n")
 
 
 if __name__ == "__main__":
