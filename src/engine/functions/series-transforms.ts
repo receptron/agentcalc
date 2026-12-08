@@ -9,6 +9,8 @@ import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spr
 import type { CellValue } from "../types";
 import { aggregatorFor } from "./let-lambda";
 import { difference, finiteCell, percentChange, rollingWindows } from "./series-transforms-math";
+import { groupsArg } from "./series-groups";
+import { bySeriesGroups } from "./series-groups-math";
 import { numberArg, optionalNumberArg } from "./table-args";
 import { alongSeries, seriesArg } from "./time-series";
 
@@ -22,7 +24,9 @@ const changeHandler =
     if (isSpreadsheetErrorValue(series)) return series;
     const periods = optionalNumberArg(args, context, 1, ONE_PERIOD);
     if (typeof periods !== "number") return periods;
-    const changes = change(series.values, periods);
+    const groups = groupsArg(args, context, 2, series.values.length, series.isRow);
+    if (isSpreadsheetErrorValue(groups)) return groups;
+    const changes = bySeriesGroups(series.values, groups, (values) => change(values, periods));
     return isSpreadsheetErrorValue(changes) ? changes : alongSeries(series, changes);
   };
 
@@ -50,17 +54,19 @@ const SERIES_TRANSFORMS = [
     name: "DIFF",
     handler: changeHandler(difference),
     minArgs: 1,
-    maxArgs: 2,
-    description: "Each point of a series less the one periods (default 1) before it, as pandas' diff; #N/A where there is none; spills (not an Excel function)",
-    examples: ["DIFF(B2:B100)", "DIFF(B2:B100, 12)"],
+    maxArgs: 3,
+    description:
+      "Each point of a series less the one periods (default 1) before it, as pandas' diff; with by (group keys, one per point), the one before it in its group; #N/A where there is none; spills (not an Excel function)",
+    examples: ["DIFF(B2:B100)", "DIFF(B2:B100, 12)", "DIFF(C2:C100, 1, A2:A100)"],
   },
   {
     name: "PCTCHANGE",
     handler: changeHandler(percentChange),
     minArgs: 1,
-    maxArgs: 2,
-    description: "Each point's change from the one periods (default 1) before it, as a fraction, as pandas' pct_change; spills (not an Excel function)",
-    examples: ["PCTCHANGE(B2:B100)", "PCTCHANGE(B2:B100, 12)"],
+    maxArgs: 3,
+    description:
+      "Each point's change from the one periods (default 1) before it, as a fraction, as pandas' pct_change; with by (group keys, one per point), from the one before it in its group; spills (not an Excel function)",
+    examples: ["PCTCHANGE(B2:B100)", "PCTCHANGE(B2:B100, 12)", "PCTCHANGE(C2:C100, 1, A2:A100)"],
   },
   {
     name: "ROLLING",
