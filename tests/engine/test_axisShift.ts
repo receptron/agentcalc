@@ -36,6 +36,9 @@ function everyChange(): AxisChange[] {
   );
 }
 
+const insert = (at: number, count: number): AxisChange => ({ kind: "insert", at, count, last: LAST });
+const remove = (at: number, count: number): AxisChange => ({ kind: "delete", at, count, last: LAST });
+
 describe("shiftedSpan", () => {
   it("matches the index-by-index model for every span and change on a small grid, either order", () => {
     const spans = range(1, LAST).flatMap((start) => range(1, LAST).map((end) => ({ start, end })));
@@ -47,9 +50,6 @@ describe("shiftedSpan", () => {
     );
     assert.ok(checked.length > spans.length);
   });
-
-  const insert = (at: number, count: number): AxisChange => ({ kind: "insert", at, count, last: LAST });
-  const remove = (at: number, count: number): AxisChange => ({ kind: "delete", at, count, last: LAST });
 
   it("grows a range when rows are inserted strictly inside it, moves it whole when inserted at its first row", () => {
     assert.deepEqual(shiftedSpan({ start: 2, end: 5 }, insert(3, 1)), { start: 2, end: 6 });
