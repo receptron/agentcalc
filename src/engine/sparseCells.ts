@@ -27,6 +27,8 @@ export interface CriteriaCells {
 /** A range's cells kept as SparseCells, and how many places each of its rows has. */
 export interface SparseGrid extends SparseCells {
   columns: number;
+  /** What each column holds at every place not kept, when that is not a blank cell (rowLocalExpression.ts). */
+  fillers?: readonly CellValue[] | undefined;
 }
 
 /** A range and the test a criteria sets its cells: `matches` reads "" as a blank cell, and a place
