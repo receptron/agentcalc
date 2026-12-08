@@ -86,17 +86,11 @@ const isTable = (read: SparseGrid | CellArray): read is CellArray => Array.isArr
  *  whole keeps all of them; one with rows of different lengths has no shape in common, #VALUE!). */
 const sumproductHandler: FunctionHandler = (args, context) => {
   const reads = args.map((_, index) => productArg(args, context, index));
-  const readsWhole = (): (SparseGrid | CellArray)[] => reads.map((read, index) => (!isTable(read) && read.fillers ? tableArg(args, context, index) : read));
-  return sumOfReads(reads) ?? sumOfReads(readsWhole()) ?? VALUE_ERROR;
-};
-
-/** The sum of products over the reads; null when an expression read row by row cannot give it exactly. */
-function sumOfReads(reads: (SparseGrid | CellArray)[]): number | SpreadsheetError | null {
   const tables = reads.filter(isTable);
   if (tables.length === reads.length) return sumOfProducts(tables);
   const grids = reads.map((read) => (isTable(read) ? gridOfTable(read) : read));
   return grids.every((grid) => grid !== null) ? sumOfFilledProducts(grids) : VALUE_ERROR;
-}
+};
 
 interface MatrixFunction {
   name: string;
