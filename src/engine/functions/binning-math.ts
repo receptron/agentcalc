@@ -11,6 +11,8 @@ import { percentileInclusive } from "./analysis-math";
 const WIDENING = 0.001;
 // Edges are written with this many significant digits, enough to drop the noise of binary arithmetic.
 const NO_BIN = -1;
+// The edges of a single bin.
+const PAIR = 2;
 
 /** Which side of a bin is closed, and whether the lowest edge itself belongs to the first bin. */
 export interface BinSides {
@@ -37,11 +39,21 @@ export function equalWidthEdges(values: readonly number[], count: number, right:
   return edges.map((edge, index) => (right && index === 0 ? edge - widening : !right && index === count ? edge + widening : edge));
 }
 
+/**
+ * Whether edges bound bins as pandas accepts them: never falling, and rising strictly unless there are
+ * exactly two, since pandas keeps one bin whose edges coincide and raises on a repeat only among more.
+ */
+export function acceptedEdges(edges: readonly number[]): boolean {
+  const lowers = edges.slice(0, -1);
+  if (edges.length === PAIR) return lowers.every((lower, index) => (edges[index + 1] ?? lower) >= lower);
+  return edges.length > 1 && lowers.every((lower, index) => (edges[index + 1] ?? lower) > lower);
+}
+
 /** QCUT's edges: the quantiles (as PERCENTILE.INC) at each fraction; a fraction outside 0..1 or a repeated edge is #NUM!. */
 export function quantileEdges(values: number[], fractions: readonly number[]): number[] | SpreadsheetError {
   if (values.length === 0 || fractions.some((fraction) => fraction < 0 || fraction > 1)) return NUM_ERROR;
   const edges = fractions.map((fraction) => Number(percentileInclusive(values, fraction)));
-  return edges.every((edge, index) => index === 0 || edge > (edges[index - 1] ?? edge)) ? edges : NUM_ERROR;
+  return acceptedEdges(edges) ? edges : NUM_ERROR;
 }
 
 /** The fractions 0, 1/q, …, 1 of q equal-sized quantile bins. */
@@ -79,10 +91,9 @@ export function valuesProblem(cells: readonly CellValue[]): SpreadsheetError | u
   return failed ?? (cells.some((cell) => cell !== "" && typeof cell !== "number") ? VALUE_ERROR : undefined);
 }
 
-/** Each cell's bin name. Edges that do not rise, or labels not one per bin, are #VALUE!; so is text among the values. */
+/** Each cell's bin name. Edges pandas refuses, or labels not one per bin, are #VALUE!; so is text among the values. */
 export function binned(cells: readonly CellValue[], edges: readonly number[], sides: BinSides, labels: BinLabels): CellValue[] | SpreadsheetError {
-  const rising = edges.length > 1 && edges.every((edge, index) => index === 0 || edge > (edges[index - 1] ?? edge));
-  if (!rising || (labels.kind === "given" && labels.labels.length !== edges.length - 1)) return VALUE_ERROR;
+  if (!acceptedEdges(edges) || (labels.kind === "given" && labels.labels.length !== edges.length - 1)) return VALUE_ERROR;
   const problem = valuesProblem(cells);
   if (problem) return problem;
   return cells.map((cell) => {
