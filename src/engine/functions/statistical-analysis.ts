@@ -6,7 +6,7 @@
 
 import { numberArgumentAt, blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { criteriaMatchArg, type CriteriaMatch } from "../criteriaMatching";
-import { candidateRows, readCriteriaCells, readCriteriaRange, sparseOf, type CriteriaRead } from "./criteriaRows";
+import { candidateRows, orderedCount, orderedSum, readCriteriaCells, readCriteriaRange, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMeetingAll, type SparseCells, type SparseCondition } from "../sparseCells";
 import { collectNumbersOrError, overNumbers } from "./statistical";
 import {
@@ -147,25 +147,39 @@ function sparseMatched(values: SparseCells, conditions: readonly SparseCondition
   return Array.isArray(matched) ? firstErrorOr(matched.map(cellAt(values))) : matched;
 }
 
-/** The rows of the value range (argument 0) that meet every condition after it, each range read with `reader`. */
-const matchedValuesWith =
-  (reader: CriteriaReader) =>
-  (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => {
-    const values = reader(context, requiredArg(context, args, 0));
-    const conditions = conditionsFrom(args, context, 1, reader);
-    const dense = "dense" in values ? denseConditions(conditions) : null;
-    return dense && "dense" in values ? denseMatched(values.dense.values, dense) : sparseMatched(sparseOf(values), conditions.map(sparseCondition));
-  };
+/** The value range (argument 0) and the conditions after it, each range read with `reader`. */
+interface ConditionalReads {
+  values: CriteriaRead;
+  conditions: ReadCondition[];
+}
+
+const conditionalReads = (args: string[], context: FunctionContext, reader: CriteriaReader): ConditionalReads => {
+  const values = reader(context, requiredArg(context, args, 0));
+  return { values, conditions: conditionsFrom(args, context, 1, reader) };
+};
+
+/** The cells of the value range in the rows that meet every condition. */
+function matchedOf({ values, conditions }: ConditionalReads): CellValue[] | SpreadsheetError {
+  const dense = "dense" in values ? denseConditions(conditions) : null;
+  return dense && "dense" in values ? denseMatched(values.dense.values, dense) : sparseMatched(sparseOf(values), conditions.map(sparseCondition));
+}
 
 /** The values of the value range (argument 0) in the rows that meet every condition after it, a blank one included. */
-export const matchedValues = matchedValuesWith(wholeRead);
+export const matchedValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => matchedOf(conditionalReads(args, context, wholeRead));
 
 /** The matched values as `matchedValues` finds them, but with a range reaching past the sheet read
  *  sparse, so the blank cells there are left out: what an aggregate that skips blanks reads. */
-const matchedFilledValues = matchedValuesWith(readCriteriaCells);
+const matchedFilledValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => matchedOf(conditionalReads(args, context, readCriteriaCells));
+
+/** The sum a lone ordering condition over a range of stored values gives from its order index, or null. */
+const soleOrderedSum = ({ values, conditions: [only, ...others] }: ConditionalReads): number | null =>
+  only && others.length === 0 ? orderedSum(only.read, only.criteria, values) : null;
 
 const sumifsHandler: FunctionHandler = (args, context) => {
-  const values = matchedFilledValues(args, context);
+  const reads = conditionalReads(args, context, readCriteriaCells);
+  const ordered = soleOrderedSum(reads);
+  if (ordered !== null) return ordered;
+  const values = matchedOf(reads);
   return Array.isArray(values) ? values.filter(isRangeNumber).reduce((sum: number, value) => sum + toNumber(value), 0) : values;
 };
 
@@ -191,6 +205,9 @@ const extremeIfsHandler =
 const countifsHandler: FunctionHandler = (args, context) => {
   const conditions = conditionsFrom(args, context, 0, readCriteriaCells);
   if (!Array.isArray(conditions)) return conditions;
+  const [only, ...others] = conditions;
+  const ordered = only && others.length === 0 ? orderedCount(only.read, only.criteria) : undefined;
+  if (ordered !== undefined) return ordered;
   const dense = denseConditions(conditions);
   if (!dense) return countMeetingAll(conditions.map(sparseCondition));
   const matched = rowsMeetingAll(dense[0]?.range.length ?? 0, dense);

@@ -1,25 +1,27 @@
 /**
  * The criteria range a COUNTIF-family function reads, and the rows of it a criteria matches. A range
- * of stored values only is read once per calculation and answers an equality criteria from its
- * index; any other range is read as before and every row is tested.
+ * of stored values only is read once per calculation and answers an equality or ordering criteria from
+ * its indexes; any other range is read as before and every row is tested.
  */
 import { blankAwareRangeReader, type FunctionContext } from "../registry";
 import type { CriteriaMatch } from "../criteriaMatching";
 import type { ValueOnlyRange } from "../valueOnlyRange";
 import type { CriteriaIndex } from "../criteriaIndex";
+import type { CriteriaOrderIndex, OrderedMatch } from "../criteriaOrderIndex";
 import type { CellValue } from "../types";
 import { denseCells, type SparseCells } from "../sparseCells";
 
-/** A criteria range's cells with blanks kept, their index when the range holds stored values only, and
+/** A criteria range's cells with blanks kept, their indexes when the range holds stored values only, and
  *  the rows whose "" is a formula's empty text rather than a blank cell. */
 export interface CriteriaRange {
   values: readonly CellValue[];
   index?: () => CriteriaIndex;
+  order?: () => CriteriaOrderIndex;
   isEmptyText?: (row: number) => boolean;
 }
 
-/** A range of stored values and answered formulas, with its index: it holds no blank cell, so each "" is a formula's. */
-const storedRange = ({ values, criteria }: ValueOnlyRange): CriteriaRange => ({ values, index: criteria, isEmptyText: (row) => values[row] === "" });
+/** A range of stored values and answered formulas, with its indexes: it holds no blank cell, so each "" is a formula's. */
+const storedRange = ({ values, criteria, order }: ValueOnlyRange): CriteriaRange => ({ values, index: criteria, order, isEmptyText: (row) => values[row] === "" });
 
 /** The cells of `range` read whole, a blank one as "", without the index of a range of stored values. */
 function wholeCells(context: FunctionContext, range: string): CriteriaRange {
@@ -58,9 +60,14 @@ export function sparseOf(read: CriteriaRead): SparseCells {
 const matchesRow = (range: CriteriaRange, criteria: CriteriaMatch, row: number): boolean =>
   range.isEmptyText?.(row) === true ? criteria.matchesEmptyText : criteria.matches(range.values[row] ?? "");
 
-/** The rows the index names for the criteria, ascending; undefined when every row must be tested. */
-export const candidateRows = (range: CriteriaRange, { equality }: CriteriaMatch): readonly number[] | undefined =>
-  equality && range.index ? range.index().candidates(equality) : undefined;
+/** The rows an ordering criteria matches in a range of stored values, from its order index; undefined
+ *  for any other criteria or range. */
+export const orderedMatch = (range: CriteriaRange, { ordering }: CriteriaMatch): OrderedMatch | undefined =>
+  ordering && range.order ? range.order().matching(ordering) : undefined;
+
+/** The rows the indexes name for the criteria, ascending; undefined when every row must be tested. */
+export const candidateRows = (range: CriteriaRange, criteria: CriteriaMatch): readonly number[] | undefined =>
+  criteria.equality && range.index ? range.index().candidates(criteria.equality) : orderedMatch(range, criteria)?.rows();
 
 const everyRow = (size: number): number[] => Array.from({ length: size }, (_, row) => row);
 
@@ -68,4 +75,15 @@ const everyRow = (size: number): number[] => Array.from({ length: size }, (_, ro
 export function rowsMatching(range: CriteriaRange, criteria: CriteriaMatch): number[] {
   const rows = candidateRows(range, criteria) ?? everyRow(range.values.length);
   return rows.filter((row) => matchesRow(range, criteria, row));
+}
+
+/** How many rows a criteria matches in a range of stored values, from its order index; undefined otherwise. */
+export const orderedCount = (read: CriteriaRead, criteria: CriteriaMatch): number | undefined =>
+  "dense" in read ? orderedMatch(read.dense, criteria)?.count : undefined;
+
+/** The sum of the value range's numbers in the rows a criteria matches in a range of stored values of
+ *  the same size, when the order index gives it exactly; null otherwise. */
+export function orderedSum(criteriaRead: CriteriaRead, criteria: CriteriaMatch, valueRead: CriteriaRead): number | null {
+  if (!("dense" in criteriaRead) || !("dense" in valueRead) || criteriaRead.dense.values.length !== valueRead.dense.values.length) return null;
+  return orderedMatch(criteriaRead.dense, criteria)?.sumOf(valueRead.dense.values) ?? null;
 }
