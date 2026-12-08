@@ -55,16 +55,28 @@ import type { RangeBounds } from "../formulaRefs";
 import { slicedBounds, type SliceKind } from "./sliceSpans";
 import { referenceNamedBy } from "./chosenArgument";
 import { isUnion } from "../referenceAreas";
+import { filterRowLocal } from "./rowLocalFilter";
+import type { SparseGrid } from "../sparseCells";
 
 const MAX_ARGS = 255;
 const ASCENDING = 1;
 
 /** FILTER(array, include, [if_empty]): if_empty is read only when nothing is kept. */
 const filterHandler: FunctionHandler = (args, context) => {
-  const kept = filterTable(tableArg(args, context, 0), tableArg(args, context, 1));
+  const cut = rowLocalFiltered(args, context);
+  const kept = cut === undefined ? filterTable(tableArg(args, context, 0), tableArg(args, context, 1)) : cut;
   if (kept !== null) return kept;
   return (args[2]?.trim() ?? "") === "" ? CALC_ERROR : ifEmptyAnswer(tableArg(args, context, 2));
 };
+
+/** FILTER over its arguments read row by row past the sheet (rowLocalFilter.ts), array first as the
+ *  whole read reads it; undefined when either is no such read or the whole must be read. */
+function rowLocalFiltered(args: string[], context: FunctionContext): ReturnType<typeof filterRowLocal> {
+  const read = (index: number): SparseGrid | null => context.getRowLocalExpression?.(requiredArg(context, args, index)) ?? null;
+  const array = read(0);
+  const include = array && read(1);
+  return array && include ? filterRowLocal(array, include) : undefined;
+}
 
 /** if_empty as FILTER answers it: one value as that value, not a one-element array (`TYPE` reads 2 for "x"). */
 function ifEmptyAnswer(ifEmpty: CellArray): FormulaValue {
