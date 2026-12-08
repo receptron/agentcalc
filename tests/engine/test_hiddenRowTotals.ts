@@ -128,13 +128,18 @@ function answersBelow(values: CellValue[], hiddenRows: RowSpan[], formulas: stri
 
 const cleared = ({ values, hiddenRows }: GeneratedColumn): CellValue[] => values.map((value, row) => (isRowHiddenIn(hiddenRows, row) ? "" : value));
 
+/** Runs `check` over the generated columns of `seed`, with the range they fill and a label naming the case. */
+function forEachGenerated(seed: number, check: (column: GeneratedColumn, range: string, label: string, random: Random) => void): void {
+  const random = seededRandom(seed);
+  Array.from({ length: CASES }).forEach((_, index) => {
+    const column = generatedColumn(random);
+    check(column, `A1:A${column.values.length}`, `seed ${seed} case ${index}: ${JSON.stringify(column)}`, random);
+  });
+}
+
 describe("generated: leaving hidden rows out is the total over the rows left", () => {
   it("SUBTOTAL 101–111 equals 1–11 with the hidden cells cleared, and 1–11 ignore hiding", () => {
-    const seed = 1101;
-    const random = seededRandom(seed);
-    Array.from({ length: CASES }).forEach((_, index) => {
-      const column = generatedColumn(random);
-      const range = `A1:A${column.values.length}`;
+    forEachGenerated(1101, (column, range, label) => {
       const skipping = answersBelow(
         column.values,
         column.hiddenRows,
@@ -155,22 +160,18 @@ describe("generated: leaving hidden rows out is the total over the rows left", (
         [],
         SUBTOTAL_FUNCTIONS.map((fn) => `=SUBTOTAL(${fn},${range})`),
       );
-      assert.deepEqual(skipping, overShown, `seed ${seed} case ${index}: ${JSON.stringify(column)}`);
-      assert.deepEqual(keeping, overAll, `seed ${seed} case ${index}: ${JSON.stringify(column)}`);
+      assert.deepEqual(skipping, overShown, label);
+      assert.deepEqual(keeping, overAll, label);
     });
   });
 
   it("AGGREGATE with an odd option equals the option below it with the hidden cells cleared, and even options ignore hiding", () => {
-    const seed = 1102;
-    const random = seededRandom(seed);
-    Array.from({ length: CASES }).forEach((_, index) => {
-      const column = generatedColumn(random);
-      const range = `A1:A${column.values.length}`;
+    forEachGenerated(1102, (column, range, label, random) => {
       const option = pick(random, AGGREGATE_OPTIONS);
       const formulas = (opt: number): string[] => [...AGGREGATE_FUNCTIONS.map((fn) => `=AGGREGATE(${fn},${opt},${range})`), `=AGGREGATE(14,${opt},${range},1)`];
       const asked = answersBelow(column.values, column.hiddenRows, formulas(option));
       const expected = option % 2 === 1 ? answersBelow(cleared(column), [], formulas(option - 1)) : answersBelow(column.values, [], formulas(option));
-      assert.deepEqual(asked, expected, `seed ${seed} case ${index} option ${option}: ${JSON.stringify(column)}`);
+      assert.deepEqual(asked, expected, `${label} option ${option}`);
     });
   });
 });
