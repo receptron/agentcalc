@@ -128,8 +128,8 @@ describe("CORRMATRIX", () => {
     );
   });
 
-  it("is #VALUE! for a method other than pearson or spearman, and the first error in the table", () => {
-    assert.equal(valueBelow([[1, 2]], '=CORRMATRIX(A1:B1, "kendall")'), "#VALUE!");
+  it("is #VALUE! for a method other than pearson, spearman or kendall, and the first error in the table", () => {
+    assert.equal(valueBelow([[1, 2]], '=CORRMATRIX(A1:B1, "kendal")'), "#VALUE!");
     assert.equal(valueBelow([[1, 2]], "=CORRMATRIX(A1:B1, 1)"), "#VALUE!");
     assert.equal(correlationMatrix([[1, NA_ERROR]], "pearson"), NA_ERROR);
   });
