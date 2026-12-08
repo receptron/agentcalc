@@ -1,0 +1,41 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readPivotTables, type PivotTable } from "../../src/engine/pivotTables.ts";
+import { pivotFormula, qualifiedSource, trimmedSource } from "../../src/engine/pivotFormula.ts";
+
+const pivotOf = (raw: Record<string, unknown>): PivotTable => {
+  const [pivot] = readPivotTables([{ source: "A1:E9", at: "H1", rows: ["Region"], values: ["Sales"], ...raw }]).pivots;
+  assert.ok(pivot);
+  return pivot;
+};
+
+describe("pivotFormula", () => {
+  it("draws a pivot with column fields as PIVOTBY: headers shown, a subtotal for every field but the last", () => {
+    const formula = pivotFormula(
+      pivotOf({ source: "Data!A1:E9", rows: ["Region", "Product"], columns: ["Quarter"], values: [{ field: "Sales", function: "AVERAGE" }] }),
+      "P",
+    );
+    assert.equal(
+      formula,
+      '=LET(pivot_source,TRIMRANGE(Data!A1:E9),pivot_header,TAKE(pivot_source,1),PIVOTBY(CHOOSECOLS(pivot_source,XMATCH({"Region","Product"},pivot_header,0)),' +
+        'CHOOSECOLS(pivot_source,XMATCH({"Quarter"},pivot_header,0)),CHOOSECOLS(pivot_source,XMATCH({"Sales"},pivot_header,0)),AVERAGE,3,2,,1))',
+    );
+  });
+
+  it("draws a pivot without column fields as GROUPBY", () => {
+    const formula = pivotFormula(pivotOf({ values: ["Sales", "Qty"] }), "Sheet1");
+    assert.equal(
+      formula,
+      '=LET(pivot_source,TRIMRANGE(Sheet1!A1:E9),pivot_header,TAKE(pivot_source,1),GROUPBY(CHOOSECOLS(pivot_source,XMATCH({"Region"},pivot_header,0)),' +
+        'CHOOSECOLS(pivot_source,XMATCH({"Sales","Qty"},pivot_header,0)),SUM,3,1))',
+    );
+  });
+
+  it("writes a field name's quotes doubled, and names the pivot's own sheet in quotes when it needs them", () => {
+    const pivot = pivotOf({ rows: ['Say "hi"'] });
+    assert.ok(pivotFormula(pivot, "My Sheet").includes('XMATCH({"Say ""hi"""}'));
+    assert.equal(qualifiedSource(pivot, "My Sheet"), "'My Sheet'!A1:E9");
+    assert.equal(trimmedSource(pivot, "O'Brien"), "TRIMRANGE('O''Brien'!A1:E9)");
+    assert.equal(qualifiedSource(pivotOf({ source: "'Raw data'!B2:C3" }), "P"), "'Raw data'!B2:C3");
+  });
+});
