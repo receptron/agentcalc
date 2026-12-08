@@ -23,6 +23,7 @@ import "./forecast-ets";
 import "./distributions";
 import "./distribution-families";
 import "./hypothesis-tests";
+import "./correlation-tests";
 import "./shape";
 import "./descriptive";
 import "./mathematical";
