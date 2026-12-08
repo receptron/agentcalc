@@ -34,6 +34,8 @@ export interface OpenSheet {
   isCalculated: (row: number, col: number) => boolean;
   /** Whether the cell holds part of a table spilled from another cell. */
   isSpilled: (row: number, col: number) => boolean;
+  /** How many cells tables have spilled into so far; it moves only when a table spills or an undo takes one back. */
+  spilledCellCount: () => number;
   /** How far the sheet reaches, spilled tables included that could reach `reach`. */
   extent: (reach?: ExtentReach) => SheetExtent;
   /** The area a calculated formula cell answered into: its own cell for one value, the cells its table

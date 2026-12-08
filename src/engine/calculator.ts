@@ -444,6 +444,7 @@ function openSheet(
     spillsPendingReaching,
     isCalculated: (row, col) => evaluated.has(`${row},${col}`),
     isSpilled: (row, col) => spilledCells.has(`${row},${col}`),
+    spilledCellCount: () => spilledCells.size,
     extent: sheetExtent,
     answeredArea: (row, col) => (unspilledTables.has(`${row},${col}`) ? null : (reach.get(workbookKey(row, col)) ?? null)),
     settleDeferredTables,
