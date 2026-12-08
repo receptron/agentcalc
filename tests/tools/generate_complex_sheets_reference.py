@@ -7,7 +7,8 @@ and of IMCOT, whose cotangent IMCOTH is built on.
 Writes tests/engine/fixtures/complex-sheets-reference.json, which tests/engine/test_complexSheetsReference.ts
 compares the engine against. z is drawn near the origin, at moderate sizes, where tanh has
 nearly reached ±1, very close to 0 (where a cotangent's denominator would cancel), and on either
-axis so close to 0 that its square is subnormal (off the axes the engine, as Excel, refuses a log there); the bases include fractions, e and large ones. The draw is seeded, so the values
+axis so close to 0 that its square is subnormal (off the axes the engine, as Excel, refuses a log there),
+and beside the poles of tanh and coth (where a tangent's denominator would cancel); the bases include fractions, e and large ones. The draw is seeded, so the values
 regenerate exactly (run `yarn format` afterwards for the committed layout).
 Regenerate with:  python3 tests/tools/generate_complex_sheets_reference.py
 """
@@ -46,6 +47,9 @@ def draws(rng):
     for index in range(CASES_PER_REGION):
         part = tiny(rng, UNDERFLOW_EXPONENTS)
         yield complex(part, 0.0) if index % 2 == 0 else complex(0.0, part)
+    for _ in range(CASES_PER_REGION):
+        pole = rng.choice([-1, 1]) * rng.choice([1, 2]) * math.pi / 2
+        yield complex(tiny(rng), fifteen_digits(pole + tiny(rng)))
 
 
 def tiny(rng, exponents=TINY_EXPONENTS):
