@@ -1,3 +1,5 @@
+import { emptyValueText } from "./letEmptyValue";
+
 // Excel's Analysis ToolPak functions (once an add-in) answer #N/A for an argument written empty,
 // `=EDATE(1,)` or `=COMPLEX(,1)`, where a built-in function reads it as a blank. Which places refuse
 // one is data: a function's required places, or as many leading places as it names here. A built-in
@@ -101,9 +103,48 @@ const EMPTY_PLACE_READINGS: Readonly<Record<string, Readonly<Record<number, stri
   MAKEARRAY: { 0: ONE, 1: ONE },
 };
 
+// Every place of a function stacking tables (VSTACK, HSTACK) is a table.
+const EVERY_TABLE_PLACE = "every";
+
+/** The table place of each array function: written empty, it is one blank element, as LET binds a value
+ *  written empty and MAP reads its array written empty, so `=VSTACK(1,,2)` reads its middle as a blank
+ *  rather than as "". No recording shows Excel's answer. */
+const EMPTY_TABLE_PLACES: Readonly<Record<string, number | typeof EVERY_TABLE_PLACE>> = {
+  VSTACK: EVERY_TABLE_PLACE,
+  HSTACK: EVERY_TABLE_PLACE,
+  ...Object.fromEntries(
+    [
+      "SORT",
+      "SORTBY",
+      "INDEX",
+      "TOCOL",
+      "TOROW",
+      "WRAPROWS",
+      "WRAPCOLS",
+      "TAKE",
+      "DROP",
+      "EXPAND",
+      "CHOOSEROWS",
+      "CHOOSECOLS",
+      "UNIQUE",
+      "FILTER",
+      "ARRAY_CONSTRAIN",
+    ].map((name) => [name, 0]),
+  ),
+};
+
+/** Whether `place` of the function named `name` is a table place of an array function. */
+const isTablePlace = (name: string, place: number): boolean => {
+  const places = EMPTY_TABLE_PLACES[name];
+  return places === EVERY_TABLE_PLACE || places === place;
+};
+
 /** The arguments as written, each empty one in a place listed for the function named `name` replaced
- *  by the value that place reads it as. */
+ *  by the value that place reads it as, and in a table place by the blank element. */
 export const emptyArgumentsAsRead = (name: string, args: readonly string[]): string[] => {
   const readings = EMPTY_PLACE_READINGS[name] ?? {};
-  return args.map((arg, index) => (arg.trim() === "" ? (readings[index] ?? arg) : arg));
+  return args.map((arg, index) => {
+    if (arg.trim() !== "") return arg;
+    return readings[index] ?? (isTablePlace(name, index) ? (emptyValueText(arg) ?? arg) : arg);
+  });
 };
