@@ -40,15 +40,19 @@ export interface PivotSelection {
 
 const sameText = (a: CellValue, b: string): boolean => cellIdentity(typeof a === "number" ? String(a) : a) === cellIdentity(b);
 
-/** Whether `dataField` names value field `field` taking `aggregation`: by `<caption> of <name>` (`Sum of Sales`, `SUM of Sales`). */
-const captionNames = (dataField: CellValue, field: string, aggregation: PivotFunction): boolean =>
-  [CAPTIONS[aggregation], aggregation].some((caption) => sameText(dataField, `${caption} of ${field}`));
+/** Excel's caption for value field `field` taking `aggregation`: `Sum of Sales`. */
+export const valueFieldCaption = (field: string, aggregation: PivotFunction): string => `${CAPTIONS[aggregation]} of ${field}`;
 
-/** The place of the value field `dataField` names: by a caption first, as two fields of one name are told apart by it,
- *  then by its name (the first such field); -1 for none. */
+/** The place of the first value field whose `<label> of <name>` `dataField` is, its label given by `label`; -1 for none. */
+const placeLabelled = (pivot: PivotTable, dataField: CellValue, label: (aggregation: PivotFunction) => string): number =>
+  pivot.functions.findIndex((aggregation, index) => sameText(dataField, `${label(aggregation)} of ${pivot.values[index] ?? ""}`));
+
+/** The place of the value field `dataField` names, -1 for none: by Excel's caption (`Count of Qty` is COUNTA's), then by the
+ *  function's own name (`COUNT of Qty`), as two fields of one name are told apart by them, then by the name (the first such field). */
 function valueFieldNamed(pivot: PivotTable, dataField: CellValue): number {
-  const byCaption = pivot.functions.findIndex((aggregation, index) => captionNames(dataField, pivot.values[index] ?? "", aggregation));
-  return byCaption >= 0 ? byCaption : pivot.values.findIndex((field) => sameText(dataField, field));
+  const byCaption = placeLabelled(pivot, dataField, (aggregation) => CAPTIONS[aggregation]);
+  const byFunction = byCaption >= 0 ? byCaption : placeLabelled(pivot, dataField, (aggregation) => aggregation);
+  return byFunction >= 0 ? byFunction : pivot.values.findIndex((field) => sameText(dataField, field));
 }
 
 /** The header column holding `field`, the first when two do, or -1: text matched as XMATCH matches it in the pivot's formula. */

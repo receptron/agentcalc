@@ -9,6 +9,7 @@ import { calculatedSheet, pivotSheets } from "./pivotWorkbook.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { PIVOT_FUNCTIONS, type PivotFunction } from "../../src/engine/pivotTables.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { valueFieldCaption } from "../../src/engine/functions/getPivotDataMath.ts";
 
 const SEED = Number(process.env["PIVOT_FUNCTIONS_SEED"] ?? Date.now() % 100000);
 const RUNS = 30;
@@ -73,7 +74,7 @@ const fieldOfColumn = (pivot: MixedPivot, col: number): number | null => (col < 
 
 /** GETPIVOTDATA formulas over every caption, alone and with the first row field's first item. */
 function getPivotDataCalls(pivot: MixedPivot, functions: readonly PivotFunction[]): string[] {
-  const captions = pivot.values.map((field, index) => `"${functions[index]} of ${field}"`);
+  const captions = pivot.values.map((field, index) => `"${valueFieldCaption(field, functions[index] ?? "SUM")}"`);
   const first = `"${pivot.rows[0]}",${JSON.stringify(pivot.data[1]?.[HEADER.indexOf(pivot.rows[0] ?? "")])}`;
   return captions.flatMap((caption) => [`=GETPIVOTDATA(${caption},P!B2)`, `=GETPIVOTDATA(${caption},P!B2,${first})`]);
 }
