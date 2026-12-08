@@ -157,6 +157,15 @@ describe("a defined name in a formula", () => {
     assert.equal(answer('="rate "&TaxRate', names), "rate 0.08");
   });
 
+  it("is read by INDIRECT when its text spells a name for a reference, and is #REF! there for any other definition", () => {
+    const names = [workbookName("Sales", "=Sheet1!$A$1:$A$3"), workbookName("Column", "=B:B"), workbookName("TaxRate", "0.08")];
+    assert.equal(answer('=SUM(INDIRECT("Sales"))', names), 15);
+    assert.equal(answer('=SUM(INDIRECT("sales"))', names), 15);
+    assert.equal(answer('=SUM(INDIRECT("Column"))', names), 7);
+    assert.equal(answer('=INDIRECT("TaxRate")', names), "#REF!");
+    assert.equal(answer('=INDIRECT("B1")', names), 6);
+  });
+
   it("is #NAME? when nothing defines it, when its definition is refused, and once it is removed", () => {
     assert.equal(answer("=Missing*2", [workbookName("Present", "=1")]), "#NAME?");
     assert.equal(answer("=A1B", [workbookName("A1", "=1")]), "#NAME?");
