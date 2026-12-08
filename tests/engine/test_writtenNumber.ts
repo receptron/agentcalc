@@ -100,3 +100,26 @@ describe(`a written number in the grid, generated (WRITTEN_NUMBER_SEED=${baseSee
     });
   });
 });
+
+describe("text in a Text-format cell (@)", () => {
+  const TEXT_CELLS = [
+    { v: "15", f: "@" },
+    { v: "2025-01-03", f: "@" },
+    { v: "1,200", f: "@" },
+    { v: 15, f: "@" },
+  ];
+  const answers = (formulas: string[]): unknown[] => {
+    const input: SheetData = { name: "In", data: normalizeData([TEXT_CELLS]) };
+    const out: SheetData = { name: "Out", data: normalizeData([formulas.map((v) => ({ v }))]) };
+    return calculateWorkbook([input, out], { skipFormatting: true })[1]?.data[0] ?? [];
+  };
+
+  it("stays text in the grid, a date included", () => {
+    const input: SheetData = { name: "In", data: normalizeData([TEXT_CELLS]) };
+    assert.deepEqual(calculateWorkbook([input], { skipFormatting: true })[0]?.data[0], ["15", "2025-01-03", "1,200", 15]);
+  });
+
+  it("is text to formulas on any sheet: SUM skips it, ISTEXT is TRUE, arithmetic still reads its number", () => {
+    assert.deepEqual(answers(["=ISTEXT(In!A1)", "=ISTEXT(In!B1)", "=SUM(In!A1:D1)", "=COUNT(In!A1:D1)", "=In!A1+0", "=In!A1"]), [true, true, 15, 1, 15, "15"]);
+  });
+});

@@ -15,6 +15,7 @@ import { withOffGridReferencesAsNames } from "./offGridReferences";
 import { isObj } from "./guards";
 import { parseNumericString } from "./numericCoercion";
 import { isCodeText } from "./codeText";
+import { TEXT_FORMAT } from "./writtenEntry";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
@@ -335,6 +336,11 @@ function openSheet(
   };
 
   const isCalculatedFormula = ({ row, col }: CellPosition): boolean => evaluated.has(`${row},${col}`) && isFormulaSource(data[row]?.[col]);
+  // Read off the cell as written, since the walk copies only its value into the grid.
+  const isTextFormatAt = ({ row, col }: CellPosition): boolean => {
+    const written = data[row]?.[col];
+    return isObj(written) && written.f === TEXT_FORMAT;
+  };
 
   // Helper to extract raw value from cell with recursive formula evaluation
   const getRawValue = (cell: any, position?: CellPosition): CellValue => {
@@ -356,6 +362,8 @@ function openSheet(
     // is not the number it spells. An empty string is 0.
     if (typeof cell === "string") {
       if (cell.trim() === "") return 0;
+      // Text typed into a Text-format cell is text, as Excel keeps it: SUM skips it, ISTEXT is TRUE.
+      if (position && isTextFormatAt(position)) return cell;
       return isCodeText(cell) ? cell : (parseNumericString(cell) ?? cell);
     }
 
@@ -370,7 +378,7 @@ function openSheet(
       }
       // The walk copies a plain `v` into the grid as it is, so it is read by the same rules here: a
       // cell the formula reaches before the walk does reads as it will after ("5%" as 0.05, null as 0).
-      return getRawValue(value);
+      return getRawValue(value, position);
     }
 
     // Try to parse cell as number, but preserve strings

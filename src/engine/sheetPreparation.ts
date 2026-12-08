@@ -27,16 +27,13 @@ export function sheetsDateSource(sheets: SheetData[]): DateSource {
   };
 }
 
-const TEXT_FORMAT = "@";
-
 /** A written text cell as a cell entry reads it: a date's serial in the format it was typed in, or a
- *  number's value in the format that shows it as written; null for text that stays text. A cell in
- *  the Text format keeps its text. */
+ *  number's value in the format that shows it as written; null for text that stays text. */
 function enteredValue(text: string, format: unknown, preferDDMMYYYY: boolean): SpreadsheetCell | null {
-  const entry = writtenEntry(text, preferDDMMYYYY);
+  const entry = writtenEntry(text, format, preferDDMMYYYY);
   const given = typeof format === "string" ? format : "";
   if (entry?.kind === "date") return { v: entry.serial, f: given || getDefaultDateFormat(text, preferDDMMYYYY) };
-  if (entry === null || format === TEXT_FORMAT) return null;
+  if (entry === null) return null;
   const shown = given || entry.format;
   return shown ? { v: entry.value, f: shown } : { v: entry.value };
 }
