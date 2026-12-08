@@ -231,10 +231,22 @@ describe("LEVENE.TEST's centre", () => {
     assert.ok(isClose(answer(`=LEVENE.TEST(${GROUPS},"MEAN")`), Number(answer(`=LEVENE.TEST(${GROUPS},"mean")`))));
   });
 
-  it("is #VALUE! for another word or a number, and an error as the centre is the answer", () => {
+  it("is #VALUE! for another word, and an error as the centre is the answer", () => {
     assert.equal(answer(`=LEVENE.TEST(${GROUPS},"middle")`), "#VALUE!");
-    assert.equal(answer(`=LEVENE.TEST(${GROUPS},2)`), "#VALUE!");
+    assert.equal(answer(`=LEVENE.TEST(${GROUPS},IF(TRUE,"middle"))`), "#VALUE!");
     assert.equal(answer(`=LEVENE.TEST(${GROUPS},NA())`), "#N/A");
+  });
+
+  it("reads anything but text in the last place as a group, as the second place is read", () => {
+    // scipy.stats.levene(*ISSUE, [2]).pvalue
+    const withTwo = 0.16232675811744796;
+    assert.ok(isClose(answer(`=LEVENE.TEST(${GROUPS},{2})`), withTwo));
+    assert.ok(isClose(answer(`=LEVENE.TEST(${GROUPS},D1)`, [...ISSUE, [2]]), withTwo));
+    // A value written in place is a group with no numbers, as ANOVA.TEST reads one.
+    [`=LEVENE.TEST(${GROUPS},2)`, `=LEVENE.TEST(${GROUPS},1+1)`, `=ANOVA.TEST(${GROUPS},2)`].forEach((formula) =>
+      assert.equal(answer(formula), "#DIV/0!", formula),
+    );
+    assert.ok(isClose(answer(`=LEVENE.TEST(${GROUPS},IF(TRUE,"MEAN"))`), Number(answer(`=LEVENE.TEST(${GROUPS},"mean")`))));
   });
 
   it("reads a reference or an array in the last place as a group", () => {

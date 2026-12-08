@@ -34,11 +34,19 @@ function wordArg<T extends string>(args: string[], context: FunctionContext, at:
   return (typeof value === "string" ? words.find((word) => word === value.toLowerCase()) : undefined) ?? VALUE_ERROR;
 }
 
-/** LEVENE.TEST(range1, range2, …, [center]): a last argument past the second that is a single value
- *  (text, not a reference or an array) names the centre. */
+/** A single value (not a reference or an array) giving text or an error names the centre; anything
+ *  else there is a group, read as every group is. */
+function namesCentre(args: string[], context: FunctionContext, at: number): boolean {
+  if (isLeftOut(args, at)) return true;
+  if (!isOneValueArgument(args[at] ?? "")) return false;
+  const value = context.evaluateFormula(requiredArg(context, args, at));
+  return typeof value === "string" || isSpreadsheetErrorValue(value);
+}
+
+/** LEVENE.TEST(range1, range2, …, [center]): the centre is a last argument past the second. */
 const leveneHandler: FunctionHandler = (args, context) => {
   const last = args.length - 1;
-  const named = last >= MIN_GROUPS && (isLeftOut(args, last) || isOneValueArgument(args[last] ?? ""));
+  const named = last >= MIN_GROUPS && namesCentre(args, context, last);
   const ranges = readRanges(args, context, named ? last : args.length);
   if (!Array.isArray(ranges)) return ranges;
   const center = named ? wordArg(args, context, last, LEVENE_CENTERS, "median") : "median";
