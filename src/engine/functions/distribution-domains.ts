@@ -10,7 +10,7 @@ import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet
 export type DomainAnswer = number | SpreadsheetError | undefined;
 
 // Excel holds the hypergeometric counts in a 32-bit integer and refuses its largest value.
-const HYPERGEOMETRIC_COUNT_LIMIT = 2 ** 31 - 1;
+export const HYPERGEOMETRIC_COUNT_LIMIT = 2 ** 31 - 1;
 // T.INV.2T reads a probability past 1 as the lower tail's mirror, up to (not including) 2.
 const TWO_TAILED_PROBABILITY_LIMIT = 2;
 

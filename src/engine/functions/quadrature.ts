@@ -1,0 +1,74 @@
+/**
+ * Adaptive Gauss-Kronrod quadrature (the 7-point Gauss rule inside the 15-point Kronrod rule, as
+ * QUADPACK's QAG uses): an interval whose two estimates disagree by more than its share of the
+ * tolerance is halved, until the pieces agree or the budget of intervals runs out.
+ */
+
+// QUADPACK's nodes and weights; the Gauss nodes are the odd-indexed Kronrod ones, the centre last.
+const KRONROD_NODES = [
+  0.9914553711208126, 0.9491079123427585, 0.8648644233597691, 0.7415311855993945, 0.5860872354676911, 0.4058451513773972, 0.20778495500789848, 0,
+];
+const KRONROD_WEIGHTS = [
+  0.022935322010529224, 0.06309209262997856, 0.10479001032225019, 0.14065325971552592, 0.1690047266392679, 0.19035057806478542, 0.20443294007529889,
+  0.20948214108472782,
+];
+const GAUSS_WEIGHTS = [0.1294849661688697, 0.27970539148927664, 0.3818300505051189, 0.4179591836734694];
+const MAX_INTERVALS = 4000;
+// QUADPACK's 50·epmach: two rules closer than this, relative to the piece, differ by rounding alone,
+// which halving shrinks no faster than the piece's share of the tolerance.
+const ROUNDOFF = 50 * Number.EPSILON;
+// A piece halved this often is below a double's resolution of its start; the cap bounds the stack.
+const MAX_HALVINGS = 60;
+
+interface Estimate {
+  kronrod: number;
+  gauss: number;
+}
+
+/** Both rules over [low, high]. */
+function rules(f: (x: number) => number, low: number, high: number): Estimate {
+  const [centre, half] = [(low + high) / 2, (high - low) / 2];
+  return KRONROD_NODES.reduce<Estimate>(
+    (sum, node, index) => {
+      const values = node === 0 ? f(centre) : f(centre - half * node) + f(centre + half * node);
+      const gaussWeight = index % 2 === 1 ? (GAUSS_WEIGHTS[(index - 1) / 2] ?? 0) : 0;
+      return { kronrod: sum.kronrod + (KRONROD_WEIGHTS[index] ?? 0) * values * half, gauss: sum.gauss + gaussWeight * values * half };
+    },
+    { kronrod: 0, gauss: 0 },
+  );
+}
+
+interface Budget {
+  intervals: number;
+}
+
+interface Piece extends Estimate {
+  low: number;
+  high: number;
+}
+
+const piece = (f: (x: number) => number, low: number, high: number): Piece => ({ low, high, ...rules(f, low, high) });
+
+const settled = ({ kronrod, gauss }: Piece, tolerance: number): boolean =>
+  Math.abs(kronrod - gauss) <= Math.max(tolerance, ROUNDOFF * Math.abs(kronrod)) || !Number.isFinite(kronrod);
+
+/** The integral over a piece to within `tolerance`, halving it where its two rules disagree. */
+function adaptive(f: (x: number) => number, start: Piece, tolerance: number, budget: Budget, halvings = 0): number {
+  budget.intervals += 1;
+  if (settled(start, tolerance) || budget.intervals >= MAX_INTERVALS || halvings >= MAX_HALVINGS) return start.kronrod;
+  const { low, high } = start;
+  const middle = (low + high) / 2;
+  const halve = (from: number, to: number): number => adaptive(f, piece(f, from, to), tolerance / 2, budget, halvings + 1);
+  return halve(low, middle) + halve(middle, high);
+}
+
+/** ∫ f over the pieces between consecutive `breaks`, to a relative error near `relative` of the
+ *  whole: the tolerance is set from a first estimate of every piece, so a piece holding next to
+ *  nothing is not refined for its own sake. */
+export function integrate(f: (x: number) => number, breaks: readonly number[], relative: number): number {
+  const pieces = breaks.slice(1).map((high, index) => piece(f, breaks[index] ?? high, high));
+  const first = pieces.reduce((sum, { kronrod }) => sum + Math.abs(kronrod), 0);
+  const tolerance = (relative * first) / Math.max(1, pieces.length);
+  const budget: Budget = { intervals: 0 };
+  return pieces.reduce((sum, start) => sum + adaptive(f, start, tolerance, budget), 0);
+}
