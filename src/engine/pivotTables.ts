@@ -9,6 +9,7 @@ import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { CellCoordinates } from "./cellCoordinates";
 import { indexToColumn } from "./parser";
 import { isOnExcelGrid } from "./excelGrid";
+import { readPivotFilters, type PivotFilter } from "./pivotFilters";
 
 /** The aggregations a pivot's value fields take: the functions Excel's value field settings offer. */
 export const PIVOT_FUNCTIONS = ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"] as const;
@@ -28,6 +29,8 @@ export interface PivotTable {
   values: string[];
   /** Each value field's function, in the order of `values`. */
   functions: PivotFunction[];
+  /** The report filters, shown above the table; empty when there are none. */
+  filters: PivotFilter[];
 }
 
 export interface PivotReading {
@@ -91,7 +94,9 @@ function pivotOf(raw: unknown): PivotTable | string {
   if (rows === null || rows.length === 0) return '"rows" must list at least one field name';
   if (columns === null) return '"columns" must be a list of field names';
   const values = valuesOf(raw["values"]);
-  return typeof values === "string" ? values : { ...placement, rows, columns, ...values };
+  if (typeof values === "string") return values;
+  const filters = readPivotFilters(raw["filters"], [...rows, ...columns]);
+  return typeof filters === "string" ? filters : { ...placement, rows, columns, ...values, filters };
 }
 
 /** The pivots `raw` holds, and a sentence for each entry left out (`pivot 2: …`). */
