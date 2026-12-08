@@ -255,6 +255,12 @@ function enumeratedKendall(xs: readonly number[], ys: readonly number[]): number
   return ranks.filter((order) => Math.abs(kendallS(xs, order)) >= observed).length / ranks.length;
 }
 
+const varies = (values: readonly number[]): boolean => values.some((value) => value !== values[0]);
+
+/** The same p, or the same error. */
+const sameP = (actual: CellValue | undefined, expected: CellValue | undefined): boolean =>
+  typeof expected === "number" ? isClose(actual, expected) : actual === expected;
+
 const distinctSample = (random: Random, size: number): number[] => {
   const pool = Array.from({ length: size * 3 }, (_, index) => index - size);
   return Array.from({ length: size }, () => pool.splice(Math.floor(random() * pool.length), 1)[0] ?? 0);
@@ -284,7 +290,7 @@ describe(`generated samples (seed ${baseSeed}; rerun with CORRELATION_TEST_SEED=
     });
   });
 
-  it("each method's p lies in [0, 1] and does not change when the sides swap or one is negated", () => {
+  it("each method's p lies in [0, 1], #DIV/0! when a side never varies, and does not change when the sides swap or one is negated", () => {
     const random = seededRandom(baseSeed + 2);
     Array.from({ length: CASES }).forEach((_, index) => {
       const size = 3 + Math.floor(random() * (LARGEST_SAMPLE - 2));
@@ -292,9 +298,11 @@ describe(`generated samples (seed ${baseSeed}; rerun with CORRELATION_TEST_SEED=
       const method = pick(random, ["", ',"spearman"', ',"kendall"']);
       const formula = `=CORREL.TEST(A1:A${size},B1:B${size}${method})`;
       const [p] = valuesOf([formula], [xs, ys]);
-      assert.ok(typeof p === "number" && p >= 0 && p <= 1, `case ${index}: ${String(p)}`);
-      assert.ok(isClose(valuesOf([formula], [ys, xs])[0], p), `case ${index} swapped`);
-      assert.ok(isClose(valuesOf([formula], [xs, ys.map((y) => -y)])[0], p), `case ${index} negated`);
+      const label = `case ${index}: ${JSON.stringify([xs, ys])}${method} ${String(p)}`;
+      if (!varies(xs) || !varies(ys)) assert.equal(p, "#DIV/0!", label);
+      else assert.ok(typeof p === "number" && p >= 0 && p <= 1, label);
+      assert.ok(sameP(valuesOf([formula], [ys, xs])[0], p), `${label} swapped`);
+      assert.ok(sameP(valuesOf([formula], [xs, ys.map((y) => -y)])[0], p), `${label} negated`);
     });
   });
 });

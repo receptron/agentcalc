@@ -175,9 +175,10 @@ describe("withReferencesOffset", () => {
     assert.equal(offset("=Jan : Mar!A2>A2", 0, 1), "=Jan : Mar!B2>B2");
     assert.equal(offset("=SUM(A2 : B3)", 1, 0), "=SUM(A3 : B4)");
   });
-  it("leaves table columns, quoted text and calls alone, and moves another workbook's cells as Excel's copy does", () => {
+  it("leaves table columns, quoted text and calls alone, and moves another workbook's cells as Excel copies them", () => {
     assert.equal(offset("=Table1[A1]>A1", 1, 0), "=Table1[A1]>A2");
     assert.equal(offset("=[1]Data!A1+A1", 1, 0), "=[1]Data!A2+A2");
+    assert.equal(offset("=[1]Data!$A$1", 1, 0), "=[1]Data!$A$1");
     assert.equal(offset('=A1="B2"&LOG10(A1)', 1, 0), '=A2="B2"&LOG10(A2)');
   });
   it("keeps a reference that does not move exactly as written, and turns one pushed past the grid into #REF!", () => {

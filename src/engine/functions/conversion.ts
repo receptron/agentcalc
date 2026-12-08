@@ -28,7 +28,7 @@ const asItIs = (value: number): number => value;
 
 /** The format a number argument shows in: a reference's, as the display pass shows that cell, or
  *  the one the argument's own leading call carries (a date function's included); null for none. */
-function shownFormat(value: number, arg: string, context: FunctionContext): string | null {
+export function shownFormat(value: number, arg: string, context: FunctionContext): string | null {
   const text = arg.trim();
   return isSoleReference(text) ? (context.shownFormatAt?.(text, value) ?? null) : shownFormatOf(text, context.preferDDMMYYYY === true);
 }

@@ -126,3 +126,9 @@ export function closingBracket(tokens: readonly FormulaToken[], index: number): 
   }
   return tokens.length;
 }
+
+/** The index past a bracketed run and the reference it qualifies (`[1]Data!A1` is a cell of another workbook). */
+export function pastBrackets(tokens: readonly FormulaToken[], index: number): number {
+  const close = closingBracket(tokens, index);
+  return close + (referenceAt(tokens, close)?.length ?? 0);
+}
