@@ -72,6 +72,8 @@ const SIGNIFICANCE_FUNCTIONS = [
   "BARTLETT.TEST",
   "FISHER.TEST",
   "TUKEY.HSD",
+  "LOGIT",
+  "LOGIT.PREDICT",
 ];
 
 // A header row over three columns of numbers, as large as the examples' ranges.
