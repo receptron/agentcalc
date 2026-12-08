@@ -7,7 +7,7 @@
  * the function's answer.
  */
 
-import { functionRegistry, rawRangeReader, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { numberArgumentAt, functionRegistry, rawRangeReader, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import {
   addMonths,
   addWorkdays,
@@ -21,7 +21,7 @@ import {
   type Weekend,
 } from "../date-calendar";
 import { NETWORKDAYS_WEEKEND_ERROR, weekendOf, WORKDAY_WEEKEND_ERROR } from "../weekendArgument";
-import { dateTimeArgument, dayFirst, toScalarNumber } from "../numericCoercion";
+import { dateTimeArgument } from "../numericCoercion";
 import { holidayDates, refusesHolidayValue } from "../holidayArgument";
 import type { CellValue } from "../types";
 import { readingNow } from "../timeText";
@@ -33,7 +33,7 @@ type ArgumentReader = (args: string[], context: FunctionContext, index: number) 
 // A date (`2025-01` as text is that date) and a count or a code (`2025-01` there is #VALUE!).
 const dateArg: ArgumentReader = (args, context, index) =>
   dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
-const numberArg: ArgumentReader = (args, context, index) => toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
+const numberArg: ArgumentReader = (args, context, index) => numberArgumentAt(context, args, index);
 
 /** The numbers, or the first error among them. */
 const numbersOrError = (values: (number | SpreadsheetError)[]): number[] | SpreadsheetError =>

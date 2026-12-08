@@ -28,6 +28,8 @@ import { scalarOf } from "./cellArray";
 import { blankElementRead } from "./blankElement";
 import { switchCases } from "./functions/choose-math";
 import { isElementwise } from "./elementwiseFunctions";
+import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArgumentNumber";
+import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
@@ -127,6 +129,11 @@ export const requiredArg = (context: FunctionContext, args: string[], index: num
   return arg;
 };
 
+/** The argument at `index` read as a number, or the error it evaluates to (`#VALUE!` for text that is
+ *  no number); one written empty is 0, as Excel reads it in a number place. */
+export const numberArgumentAt = (context: FunctionContext, args: string[], index: number): number | SpreadsheetError =>
+  numberWritten(requiredArg(context, args, index), (arg) => toScalarNumber(context.evaluateFormula(arg), dayFirst(context)));
+
 /** What an argument a function hands back as its answer is: one written empty is 0, as Excel
  *  answers `=IF(FALSE,1,)` or `=CHOOSE(1,,2)`; anything else is evaluated. */
 export const answerArgument = (context: FunctionContext, arg: string): FormulaValue => (arg.trim() === "" ? 0 : context.evaluateFormula(arg));
@@ -173,6 +180,9 @@ export interface FunctionDefinition {
   /** Reads a last argument written empty as Excel does (0 or FALSE, `VLOOKUP(x,r,2,)` an exact
    *  match). Any other function is handed its arguments without it, as if it were left out. */
   readsTrailingEmpty?: boolean;
+  /** The places beyond the required ones come in groups of this size (a criteria range and its
+   *  criterion): a place completing a group cannot be left out. */
+  groupSize?: number;
   /** For a function that spills only for some arguments: whether this call (its whole text) may
    *  answer a table. Any other call is read as one value inside an expression, as before. */
   answersTableFor?: (call: string) => boolean;
@@ -318,10 +328,12 @@ const ERROR_READING_FUNCTIONS = new Set([
 export const errorElementsFor = (name: string): ErrorElements => (ERROR_READING_FUNCTIONS.has(name.toUpperCase()) ? "written" : "answer");
 
 /** The arguments a function's handler is given: a last one written empty is dropped unless the
- *  function reads it (see `readsTrailingEmpty`) or reads it as a list value (`=COUNT(1,)` is 2). */
+ *  function reads it (see `readsTrailingEmpty`), reads it as a list value (`=COUNT(1,)` is 2), or
+ *  its place cannot be left out (requiredPlace.ts). */
 export const handedArguments = (args: string[], definition: FunctionDefinition): string[] => {
   const readsLastEmpty = definition.readsTrailingEmpty === true || emptyListReading(definition.name.toUpperCase()) !== "leftOut";
-  return readsLastEmpty || args.at(-1)?.trim() !== "" ? args : args.slice(0, -1);
+  const required = isLastPlaceRequired(args.length, definition.minArgs ?? 0, definition.groupSize);
+  return readsLastEmpty || required || args.at(-1)?.trim() !== "" ? args : args.slice(0, -1);
 };
 
 class FunctionRegistry {
@@ -434,7 +446,7 @@ export const numberOrError = (value: CellValue, preferDDMMYYYY: boolean): number
  *  are 0. An error is raised, so the first one, left to right, is the function's answer and later
  *  arguments are not read (`=POWER(#N/A,1/0)` is #N/A). */
 export function numberArgument(arg: string, context: FunctionContext): number {
-  if (arg.trim() === "" || context.isBlankReference?.(arg) === true) return 0;
+  if (isWrittenEmpty(arg) || context.isBlankReference?.(arg) === true) return EMPTY_ARGUMENT_NUMBER;
   const value = numberOrError(context.evaluateFormula(arg), dayFirst(context));
   if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
   return value;

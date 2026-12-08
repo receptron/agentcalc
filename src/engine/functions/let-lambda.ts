@@ -5,6 +5,7 @@
  * for it — so text, an error and a table come back exactly as they were, with nothing re-read.
  */
 
+import { isWrittenEmpty } from "../emptyArgumentNumber";
 import { FUNCTION_NAME_SOURCE } from "../functionName";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
@@ -14,7 +15,15 @@ import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, isCellReferenceName, isValidNa
 import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
-import { functionRegistry, isFunctionValueName, numberArgument, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import {
+  functionRegistry,
+  isFunctionValueName,
+  numberArgument,
+  requiredArg,
+  tooFewArgumentsError,
+  type FunctionContext,
+  type FunctionHandler,
+} from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
@@ -130,6 +139,8 @@ const letHandler: FunctionHandler = (args, context) => {
   if (args.length < 3 || args.length % 2 === 0) return VALUE_ERROR;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index]?.trim() ?? "", written: args[2 * index + 1] ?? "" }));
   if (!pairs.every(({ name, written }) => isValidName(name) && !hasInvalidParameter(written))) return NAME_ERROR;
+  // Excel takes no LET without its calculation: one written empty is the call left too short.
+  if (isWrittenEmpty(args.at(-1) ?? "")) throw tooFewArgumentsError(context.functionName, args.length);
   return withHoldings((holdings) => {
     const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => {
       bound.push(bindingFor(name, substituteNames(written, bound), context, holdings));
