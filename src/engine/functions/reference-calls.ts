@@ -27,7 +27,10 @@ function cellsOf(reference: string, context: FunctionContext): FormulaValue {
 const referenceHandler =
   (name: string): FunctionHandler =>
   (args, context) =>
-    cellsOf(resolvedCall(name, args.join(","), context), context);
+    cellsOf(
+      resolvedCall(name, args.join(","), context, (base) => referenceNamedBy(base, context)),
+      context,
+    );
 
 functionRegistry.register({
   name: "OFFSET",
