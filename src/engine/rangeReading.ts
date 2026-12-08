@@ -24,7 +24,6 @@ import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { keptRangeReads, type RangeToRead } from "./keptRangeReads";
-import { readCalculatesNothing } from "./keptReadStamp";
 import { rowLocalTallRanges, type TallRanges } from "./rowLocalExpression";
 import { isFormulaError } from "./formulaError";
 
@@ -350,26 +349,13 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     return rowsOfWidth(collectRangeValues(range, { numericOnly: false, keepBlanks: true }), area.lastCol - area.firstCol + 1);
   };
 
-  /** Whether reading the range calculates nothing and notes no read: no read is traced, no table still to
-   *  be calculated could spill into it, and every formula in it is answered. Reading it then changes no
-   *  cell, so cutting it short changes nothing else the calculation does either. */
-  const rangeReadsCalculateNothing = (range: string): boolean => {
-    const resolved = resolveSheetData(range);
-    const area = resolved ? rangeOrCellArea(resolved.ref) : null;
-    if (!resolved || !area) return false;
-    return readCalculatesNothing({
-      traced: readsAreTraced(),
-      spillPending: resolved.sheet.spillsPendingReaching(area.lastRow, area.lastCol),
-      formulasAnswered: formulaCellsOf(range).every(({ row, col }) => resolved.sheet.isCalculated(row, col)),
-    });
-  };
-
   /** The first row (1-based) of the tall ranges past every sheet they lie on, or null when a range
-   *  names no sheet or reading one would calculate something. */
+   *  names no sheet or a table still to be calculated could spill into it. */
   const firstRowPastSheets = ({ ranges, firstRow }: TallRanges): number | null => {
     const pastRows = ranges.map((range) => {
       const resolved = resolveSheetData(range);
-      if (!resolved || !rangeReadsCalculateNothing(range)) return null;
+      const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+      if (!resolved || !area || resolved.sheet.spillsPendingReaching(area.lastRow, area.lastCol)) return null;
       return Math.max(unitedReach(resolved.sheetData, sourceSheetOf(range) ?? []).rows + 1, firstRow);
     });
     if (!pastRows.every((row): row is number => row !== null)) return null;
@@ -399,13 +385,18 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
    *  as a sparse read: evaluated over its ranges cut two rows past the sheet, the rows above kept and the
    *  first past the sheet standing, column by column, for every row below. Two rows, so that an answer
    *  read from no tall range (a single value) is never taken for one row of the ranges. Null for any
-   *  other expression. */
+   *  other expression.
+   *  The cut reads the cells above it in the order the whole read would, calculating, tracing and closing
+   *  loops alike; the rows below hold no formula, no spilled cell and no pending table, so reading them
+   *  would do nothing. A formula calculated on the way may still spill below the cut, so the sheet must
+   *  end where it did once the cut is read. */
   const getRowLocalExpression = (expression: string): SparseGrid | null => {
     const tall = rowLocalTallRanges(expression);
     const pastRow = tall ? firstRowPastSheets(tall) : null;
     if (!tall || pastRow === null || pastRow + 1 >= tall.lastRow) return null;
     const keptRows = pastRow - tall.firstRow;
     const table = tableOrNull(tall.cutAt(pastRow + 1));
+    if (firstRowPastSheets(tall) !== pastRow) return null;
     const columns = table?.[0]?.length ?? 0;
     if (!table || table.length !== keptRows + 2 || !table.every((row) => row.length === columns)) return null;
     const values = table.slice(0, keptRows).flat();

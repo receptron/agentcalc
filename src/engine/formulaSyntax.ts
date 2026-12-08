@@ -13,13 +13,13 @@ const BINARY_OPERATORS = new Set("+-*/^&=<>");
 const ENDS_A_PART = new Set(",;)}");
 const COMPARISON_PAIRS = new Set(["<=", ">=", "<>"]);
 // `#` ends a spilled range reference (`A1#`).
-export const ENDS_AN_OPERAND = new Set(")}%#");
+const ENDS_AN_OPERAND = new Set(")}%#");
 // Operators, brackets, separators and spaces; anything else outside a literal is part of an operand to
 // the rules here, such as a letter of a name Excel allows (`売上`) or `@`.
-export const EXCEL_PUNCTUATION = new Set("+-*/^&=<>%(),;:!{} \t\r\n");
+const EXCEL_PUNCTUATION = new Set("+-*/^&=<>%(),;:!{} \t\r\n");
 
 /** Whether the token after `previous` stands where Excel allows it: an operator after an operand, nothing closing after an operator. */
-export function inPlace(previous: FormulaToken | undefined, token: FormulaToken): boolean {
+function inPlace(previous: FormulaToken | undefined, token: FormulaToken): boolean {
   const text = otherText(token);
   const before = otherText(previous);
   if (text === null || before === null) return text === null || !NEEDS_LEFT_OPERAND.has(text) || previous !== undefined;
@@ -29,7 +29,7 @@ export function inPlace(previous: FormulaToken | undefined, token: FormulaToken)
 }
 
 /** Whether each separator stands where Excel reads it: `,` inside brackets, `;` between an array constant's rows. */
-export function separatorsInPlace(tokens: readonly FormulaToken[]): boolean {
+function separatorsInPlace(tokens: readonly FormulaToken[]): boolean {
   const open: string[] = [];
   return tokens.every((token) => {
     const text = otherText(token);
