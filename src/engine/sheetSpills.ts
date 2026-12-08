@@ -2,6 +2,7 @@
  * The tables one opened sheet spills: where each lands, the early calculation that finds whether a table
  * reaches a cell being read, and the undo of one that read a cell still being calculated (spillProbe.ts).
  */
+import { endOfRowsUpTo, firstUnsettled } from "./pendingCandidates";
 import type { CalculationError, CellValue, FormulaValue, SpreadsheetCell } from "./types";
 import type { CellPosition } from "./openSheetTypes";
 import type { CellCoordinates } from "./cellCoordinates";
@@ -131,11 +132,13 @@ export function sheetSpills(sources: SpillSources) {
   // being calculated is skipped: it is what is reading, and cannot have spilled yet.
   // The candidates not calculated yet, which shrinks to nothing, so a read stops scanning once
   // every table has spilled.
-  const pending = { candidates: spillCandidates };
+  const pending = { start: 0 };
+  const candidatesUpTo = (row: number): CellCoordinates[] => spillCandidates.slice(pending.start, Math.max(pending.start, endOfRowsUpTo(spillCandidates, row)));
+  const isEvaluated = ({ row, col }: CellCoordinates): boolean => evaluated.has(`${row},${col}`);
   const ensureSpillsReaching = (row: number, col: number, from: CellCoordinates = { row, col }): void => {
-    if (pending.candidates.length === 0) return;
+    if (pending.start >= spillCandidates.length) return;
     const area: ReadArea = { top: from.row, left: from.col, bottom: row, right: col };
-    pending.candidates.forEach((candidate) => {
+    candidatesUpTo(row).forEach((candidate) => {
       const key = `${candidate.row},${candidate.col}`;
       if (candidate.row > row || candidate.col > col || evaluated.has(key)) return;
       // A table being calculated has not spilled yet: what reads where it may spill reads it.
@@ -144,11 +147,10 @@ export function sheetSpills(sources: SpillSources) {
     });
     // A table calculated while a probe runs is undone with it if the probe is, so it stays a candidate.
     if (journal.isOpen()) return;
-    pending.candidates = pending.candidates.filter(({ row: candidateRow, col: candidateCol }) => !evaluated.has(`${candidateRow},${candidateCol}`));
+    pending.start = firstUnsettled(spillCandidates, pending.start, isEvaluated);
   };
 
-  const spillsPendingReaching = (row: number, col: number): boolean =>
-    pending.candidates.some((candidate) => candidate.row <= row && candidate.col <= col && !evaluated.has(`${candidate.row},${candidate.col}`));
+  const spillsPendingReaching = (row: number, col: number): boolean => candidatesUpTo(row).some((candidate) => candidate.col <= col && !isEvaluated(candidate));
 
   /** A table calculated early. If it read a cell still being calculated before it began, it has no
    *  answer yet: what it changed is undone, and the read goes ahead without it. */
