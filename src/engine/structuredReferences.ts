@@ -1,0 +1,175 @@
+/**
+ * A formula's text with its structured references written as the A1 references they stand for, as Excel resolves them:
+ * `Sales[Amount]` is the Amount column's data rows, `Sales[@Amount]` its cell on the formula's row, `Sales[#Totals]` the
+ * totals row, `Sales` alone the data rows. `[@Amount]` with no table name is in the table holding the formula's cell.
+ * A column or row the table does not have is #REF!; `@` off the table's data rows is #VALUE!. Pure.
+ */
+
+import { readSpecifierAt, closingBracket, type ColumnSpan, type StructuredSpecifier } from "./structuredReferenceSyntax";
+import { lastColOf, lastRowOf, type Table } from "./tables";
+import { followsNameCharacter, NAME_CHARACTERS } from "./nameCharacters";
+import { indexToColumn } from "./parser";
+import { quotedSheetName } from "./sheetNameQuoting";
+import type { SpreadsheetCell } from "./types";
+
+/** The cell a formula is written in; rows and columns 0-based. */
+export interface FormulaCell {
+  sheet: string;
+  row: number;
+  col: number;
+}
+
+/** A run of rows or columns, first to last. */
+interface Span {
+  first: number;
+  last: number;
+}
+
+const MISSING_PART = "#REF!";
+const OFF_THE_ROW = "#VALUE!";
+
+const WORD = new RegExp(`[\\p{L}_][${NAME_CHARACTERS}]*`, "uy");
+const QUOTED = /"(?:[^"]|"")*"?|'(?:[^']|'')*'?/y;
+// After a table's name, what makes the name a call, a sheet or a part of a longer reference rather than the table.
+const NOT_BARE_AFTER = new Set(["(", "!", "["]);
+
+/** The rows each item combination names, or null when the table has no such row. */
+const ITEM_ROWS: Readonly<Record<string, (table: Table) => Span | null>> = {
+  "": (table) => ({ first: table.firstDataRow, last: table.lastDataRow }),
+  "#Data": (table) => ({ first: table.firstDataRow, last: table.lastDataRow }),
+  "#All": (table) => ({ first: table.headerRow, last: lastRowOf(table) }),
+  "#Headers": (table) => ({ first: table.headerRow, last: table.headerRow }),
+  "#Totals": (table) => (table.totalsRow === null ? null : { first: table.totalsRow, last: table.totalsRow }),
+  "#Headers|#Data": (table) => ({ first: table.headerRow, last: table.lastDataRow }),
+  "#Data|#Totals": (table) => ({ first: table.firstDataRow, last: lastRowOf(table) }),
+};
+
+const sameSheet = (one: string, other: string): boolean => one.toUpperCase() === other.toUpperCase();
+
+/** The rows `items` names in `table` for a formula in `cell`, or the error it answers. */
+function rowsOf(table: Table, items: StructuredSpecifier["items"], cell: FormulaCell): Span | string {
+  if (items.includes("#This Row")) {
+    const onDataRow = sameSheet(table.sheet, cell.sheet) && cell.row >= table.firstDataRow && cell.row <= table.lastDataRow;
+    return onDataRow ? { first: cell.row, last: cell.row } : OFF_THE_ROW;
+  }
+  return ITEM_ROWS[items.join("|")]?.(table) ?? MISSING_PART;
+}
+
+/** The columns `span` names in `table` (every column for none), or #REF! for a name it does not have. */
+function colsOf(table: Table, span: ColumnSpan | null): Span | string {
+  if (span === null) return { first: table.firstCol, last: lastColOf(table) };
+  const indexOf = (name: string): number => table.columns.findIndex((column) => column.toUpperCase() === name.toUpperCase());
+  const [first, last] = [indexOf(span.first), indexOf(span.last)];
+  if (first < 0 || last < 0) return MISSING_PART;
+  return { first: table.firstCol + Math.min(first, last), last: table.firstCol + Math.max(first, last) };
+}
+
+/** The A1 reference to `rows` by `cols` of `table`, its sheet written when it is not the formula's. */
+function a1Text(table: Table, rows: Span, cols: Span, cell: FormulaCell): string {
+  const prefix = sameSheet(table.sheet, cell.sheet) ? "" : `${quotedSheetName(table.sheet)}!`;
+  const start = `${indexToColumn(cols.first)}${rows.first + 1}`;
+  const end = `${indexToColumn(cols.last)}${rows.last + 1}`;
+  return prefix + (start === end ? start : `${start}:${end}`);
+}
+
+/** What `specifier` of `table` refers to from `cell`: an A1 reference, or the error it answers. */
+function resolvedReference(table: Table, specifier: StructuredSpecifier, cell: FormulaCell): string {
+  const rows = rowsOf(table, specifier.items, cell);
+  const cols = colsOf(table, specifier.columns);
+  if (typeof rows === "string") return rows;
+  return typeof cols === "string" ? cols : a1Text(table, rows, cols, cell);
+}
+
+/** The table holding `cell`, or undefined. */
+function tableHolding(tables: ReadonlyMap<string, Table>, cell: FormulaCell): Table | undefined {
+  return Array.from(tables.values()).find(
+    (table) =>
+      sameSheet(table.sheet, cell.sheet) &&
+      cell.row >= table.headerRow &&
+      cell.row <= lastRowOf(table) &&
+      cell.col >= table.firstCol &&
+      cell.col <= lastColOf(table),
+  );
+}
+
+/** What `pattern` (sticky) matches at `start`, or undefined. */
+function matchAt(pattern: RegExp, text: string, start: number): string | undefined {
+  pattern.lastIndex = start;
+  return pattern.exec(text)?.[0];
+}
+
+/** One piece of the rewritten text and where reading goes on. */
+interface Piece {
+  text: string;
+  end: number;
+}
+
+/** The bracketed specifier at `open` resolved in `table`, or null when the brackets do not read as one. */
+function specifierPiece(text: string, open: number, table: Table | undefined, cell: FormulaCell): Piece | null {
+  const read = table === undefined ? null : readSpecifierAt(text, open);
+  return read === null || table === undefined ? null : { text: resolvedReference(table, read.specifier, cell), end: read.end };
+}
+
+/** A bracket group that is not a structured reference, copied whole so its inside is not read again. */
+function groupPiece(text: string, open: number): Piece {
+  const close = closingBracket(text, open);
+  const end = close < 0 ? text.length : close + 1;
+  return { text: text.slice(open, end), end };
+}
+
+/** The word at `start` (a table's name, a function, a reference) with what it writes. A table's brackets that do not read
+ *  as a structured reference are #REF!, as a part the table does not have is; another word's brackets are kept. */
+function wordPiece(text: string, start: number, word: string, context: Rewrite): Piece {
+  const table = followsNameCharacter(text, start) ? undefined : context.tables.get(word.toUpperCase());
+  const after = start + word.length;
+  const next = text[after] ?? "";
+  if (table !== undefined && next === "[") return specifierPiece(text, after, table, context.cell) ?? { text: MISSING_PART, end: groupPiece(text, after).end };
+  if (table !== undefined && !NOT_BARE_AFTER.has(next) && text[start - 1] !== "!") {
+    return { text: resolvedReference(table, { items: [], columns: null }, context.cell), end: after };
+  }
+  if (next !== "[") return { text: word, end: after };
+  const group = groupPiece(text, after);
+  return { text: `${word}${group.text}`, end: group.end };
+}
+
+/** What a structured-reference rewrite of one formula reads. */
+interface Rewrite {
+  tables: ReadonlyMap<string, Table>;
+  cell: FormulaCell;
+}
+
+/** The piece starting at `start`: quoted text or a sheet name kept, a word or bracket group read, any other character kept. */
+function pieceAt(text: string, start: number, context: Rewrite): Piece {
+  const quoted = matchAt(QUOTED, text, start);
+  if (quoted !== undefined && quoted !== "") return { text: quoted, end: start + quoted.length };
+  const word = matchAt(WORD, text, start);
+  if (word !== undefined) return wordPiece(text, start, word, context);
+  if (text[start] !== "[") return { text: text[start] ?? "", end: start + 1 };
+  return specifierPiece(text, start, tableHolding(context.tables, context.cell), context.cell) ?? groupPiece(text, start);
+}
+
+/** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference. */
+export function withStructuredReferences(text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell): string {
+  if (tables.size === 0 || !(text.includes("[") || Array.from(tables.keys()).some((name) => text.toUpperCase().includes(name)))) return text;
+  const pieces: string[] = [];
+  const at = { index: 0 };
+  while (at.index < text.length) {
+    const piece = pieceAt(text, at.index, { tables, cell });
+    pieces.push(piece.text);
+    at.index = piece.end;
+  }
+  return pieces.join("");
+}
+
+/** `cells`, a sheet's cells on `sheet`, with each formula's structured references written as A1 references: what a file
+ *  that does not carry the tables needs to answer what the workbook answers. */
+export function cellsWithTablesWritten(cells: SpreadsheetCell[][], sheet: string, tables: ReadonlyMap<string, Table>): SpreadsheetCell[][] {
+  if (tables.size === 0) return cells;
+  return cells.map((row, rowIndex) =>
+    row.map((cell, col) => {
+      const v = cell?.v;
+      if (typeof v !== "string" || !v.startsWith("=")) return cell;
+      return { ...cell, v: `=${withStructuredReferences(v.slice(1), tables, { sheet, row: rowIndex, col })}` };
+    }),
+  );
+}
