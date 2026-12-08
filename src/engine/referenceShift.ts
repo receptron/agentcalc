@@ -27,7 +27,8 @@ export interface FormulaHome {
   sheetNames: readonly string[];
 }
 
-const axisChangeOf = (change: SheetAxisChange): AxisChange => ({
+/** The change along its axis, with that axis's grid edge. */
+export const gridAxisChange = (change: SheetAxisChange): AxisChange => ({
   kind: change.kind,
   at: change.at,
   count: change.count,
@@ -73,7 +74,7 @@ function shiftedReference(reference: FormulaReference, home: FormulaHome, change
   const first = axisPart(reference.start.atom, change.axis);
   const last = reference.end === null ? first : axisPart(reference.end.atom, change.axis);
   if (first === undefined || last === undefined || !readsChangedSheet(reference, home, change)) return null;
-  const span = shiftedSpan({ start: first.index, end: last.index }, axisChangeOf(change));
+  const span = shiftedSpan({ start: first.index, end: last.index }, gridAxisChange(change));
   if (span !== null && span.start === first.index && span.end === last.index) return null;
   return referenceText(reference, change.axis, span);
 }
