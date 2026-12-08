@@ -13,7 +13,8 @@ text without regard to case where pandas does not.
 
 Writes tests/engine/fixtures/table-profile-reference.json, which tests/engine/test_tableProfileReference.ts
 compares the engine against at a relative error of 1e-9.
-Regenerate with:  uv run tests/tools/generate_table_profile_reference.py
+Regenerate with:  uv run tests/tools/generate_table_profile_reference.py && yarn format
+(the fixture is committed as yarn format writes it)
 """
 
 import json
@@ -51,26 +52,39 @@ def table(rng):
     return rows
 
 
+def value_count_cases(rng):
+    values = [None if rng.random() < 0.2 else rng.choice(POOL) for _ in range(rng.randint(1, 12))]
+    counted = pd.Series(values, dtype=object)
+    if not counted.notna().any():
+        return []
+    column = [[value] for value in values]
+    return [
+        {"formula": "VALUECOUNTS", "values": column,
+         "expected": [[cell(key), int(count)] for key, count in counted.value_counts().items()]},
+        {"formula": "VALUECOUNTS", "arg": "TRUE", "values": column,
+         "expected": [[cell(key), float(share)] for key, share in counted.value_counts(normalize=True).items()]},
+    ]
+
+
+def table_cases(rng):
+    rows = table(rng)
+    frame = pd.DataFrame(rows, dtype=float)
+    described = frame.describe()
+    cases = [{"formula": "DESCRIBE", "values": rows,
+              "expected": [[label] + [cell(value) for value in described.loc[label]] for label in described.index]}]
+    for method in ["pearson", "spearman"]:
+        correlated = frame.corr(method=method)
+        cases.append({"formula": "CORRMATRIX", "arg": f'"{method}"', "values": rows,
+                      "expected": [[cell(value) for value in row] for row in correlated.values.tolist()]})
+    return cases
+
+
 def main():
     rng = random.Random(SEED)
     cases = []
     for _ in range(CASES):
-        values = [None if rng.random() < 0.2 else rng.choice(POOL) for _ in range(rng.randint(1, 12))]
-        counted = pd.Series(values, dtype=object)
-        if counted.notna().any():
-            cases.append({"formula": "VALUECOUNTS", "values": [[value] for value in values],
-                          "expected": [[cell(key), int(count)] for key, count in counted.value_counts().items()]})
-            cases.append({"formula": "VALUECOUNTS", "arg": "TRUE", "values": [[value] for value in values],
-                          "expected": [[cell(key), float(share)] for key, share in counted.value_counts(normalize=True).items()]})
-        rows = table(rng)
-        frame = pd.DataFrame(rows, dtype=float)
-        described = frame.describe()
-        cases.append({"formula": "DESCRIBE", "values": rows,
-                      "expected": [[label] + [cell(value) for value in described.loc[label]] for label in described.index]})
-        for method in ["pearson", "spearman"]:
-            correlated = frame.corr(method=method)
-            cases.append({"formula": "CORRMATRIX", "arg": f'"{method}"', "values": rows,
-                          "expected": [[cell(value) for value in row] for row in correlated.values.tolist()]})
+        cases += value_count_cases(rng)
+        cases += table_cases(rng)
     OUT.write_text(json.dumps({"seed": SEED, "pandas": pd.__version__, "cases": cases}) + "\n")
 
 

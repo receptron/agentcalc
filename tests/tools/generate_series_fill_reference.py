@@ -9,7 +9,8 @@ CUMSUM's and CUMPROD's columns hold numbers only, since the engine refuses a gap
 
 Writes tests/engine/fixtures/series-fill-reference.json, which tests/engine/test_seriesFillReference.ts
 compares the engine against at a relative error of 1e-9.
-Regenerate with:  uv run tests/tools/generate_series_fill_reference.py
+Regenerate with:  uv run tests/tools/generate_series_fill_reference.py && yarn format
+(the fixture is committed as yarn format writes it)
 """
 
 import json
@@ -40,24 +41,26 @@ def cells(series):
     return [("#N/A" if math.isnan(value) else float(value)) for value in series]
 
 
+def case_group(rng):
+    length = rng.randint(1, 14)
+    numbers = [number(rng) for _ in range(length)]
+    factors = [rng.choice(FACTORS) for _ in range(length)]
+    values = holed(rng, length)
+    fill = number(rng)
+    series = pd.Series(values, dtype=float)
+    return [
+        {"formula": "CUMSUM", "values": numbers, "expected": cells(pd.Series(numbers, dtype=float).cumsum())},
+        {"formula": "CUMPROD", "values": factors, "expected": cells(pd.Series(factors, dtype=float).cumprod())},
+        {"formula": "FILLNA", "arg": '"ffill"', "values": values, "expected": cells(series.ffill())},
+        {"formula": "FILLNA", "arg": '"bfill"', "values": values, "expected": cells(series.bfill())},
+        {"formula": "FILLNA", "arg": str(fill), "values": values, "expected": cells(series.fillna(fill))},
+        {"formula": "INTERPOLATE", "values": values, "expected": cells(series.interpolate())},
+    ]
+
+
 def main():
     rng = random.Random(SEED)
-    cases = []
-    for _ in range(CASES):
-        length = rng.randint(1, 14)
-        numbers = [number(rng) for _ in range(length)]
-        factors = [rng.choice(FACTORS) for _ in range(length)]
-        values = holed(rng, length)
-        fill = number(rng)
-        series = pd.Series(values, dtype=float)
-        cases += [
-            {"formula": "CUMSUM", "values": numbers, "expected": cells(pd.Series(numbers, dtype=float).cumsum())},
-            {"formula": "CUMPROD", "values": factors, "expected": cells(pd.Series(factors, dtype=float).cumprod())},
-            {"formula": "FILLNA", "arg": '"ffill"', "values": values, "expected": cells(series.ffill())},
-            {"formula": "FILLNA", "arg": '"bfill"', "values": values, "expected": cells(series.bfill())},
-            {"formula": "FILLNA", "arg": str(fill), "values": values, "expected": cells(series.fillna(fill))},
-            {"formula": "INTERPOLATE", "values": values, "expected": cells(series.interpolate())},
-        ]
+    cases = [each for _ in range(CASES) for each in case_group(rng)]
     OUT.write_text(json.dumps({"seed": SEED, "pandas": pd.__version__, "cases": cases}) + "\n")
 
 

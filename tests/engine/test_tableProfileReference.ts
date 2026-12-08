@@ -44,7 +44,11 @@ describeReference(
   (each) => `${formulaOf(each)("A1:…")} over ${JSON.stringify(each.values)}`,
   (each) => {
     const answers = tableAnswer(formulaOf(each), each.values);
-    assert.equal(answers.length, each.expected.length, JSON.stringify(answers));
+    assert.deepEqual(
+      answers.map((row) => row.length),
+      each.expected.map((row) => row.length),
+      JSON.stringify(answers),
+    );
     each.expected.forEach((row, r) =>
       row.forEach((expected, c) => assert.ok(agrees(answers[r]?.[c], expected), `row ${r}, column ${c}: ${String(answers[r]?.[c])} vs ${expected}`)),
     );
