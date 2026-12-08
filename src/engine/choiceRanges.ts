@@ -10,7 +10,7 @@ import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket, indexCallReference, joinedAtRangeOperator } from "./referenceCalls";
 import { besideRangeOperator } from "./rangeOperandValues";
-import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
+import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
@@ -70,5 +70,5 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), CHOOSING_CALL);
   const resolved = starts.reduceRight((text, match) => resolvedAt(text, match.index ?? 0, match[0].length, context), formula);
-  return resolved === formula ? formula : withSheetNamedOnceAtEnds(resolved);
+  return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }
