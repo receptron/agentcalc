@@ -30,6 +30,7 @@ import { positionOutsideError, resolveIndexArea, tableShape, type IndexArea, typ
 import { indexPositions } from "./indexPositions";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
+import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
@@ -344,7 +345,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext): string 
       context.currentSheet,
     );
   }, formula);
-  return resolved === formula ? formula : withSheetNamedOnceAtEnds(resolved);
+  return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, innermost first
@@ -354,7 +355,7 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
   if (RESOLVED_PIECE_BY_PIECE.test(blankedLiterals(formula))) return formula;
   const withIndexRanges = /\bINDEX\s*\(/i.test(formula) ? resolveIndexRanges(formula, context) : formula;
   const resolved = resolveOffsetAndIndirect(withIndexRanges, context, referenceOf);
-  return resolved === withIndexRanges ? resolved : withSheetNamedOnceAtEnds(resolved);
+  return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */

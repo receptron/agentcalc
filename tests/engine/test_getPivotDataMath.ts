@@ -37,7 +37,7 @@ describe("pivotSelection", () => {
     assert.deepEqual(rowsOf(pivot, "Sales", pairs("Quarter", "Q2", "Region", "West")), [2]);
     assert.deepEqual(rowsOf(pivot, "Sales", pairs("Region", "West", "Product", "")), [4]);
     assert.deepEqual(rowsOf(pivot, "Sales", pairs("Quarter", 2024)), [4]);
-    assert.deepEqual(pivotSelection(pivot, GRID, "Sales", []), { rows: [0, 1, 2, 3, 4], valueColumn: 3 });
+    assert.deepEqual(pivotSelection(pivot, GRID, "Sales", []), { rows: [0, 1, 2, 3, 4], valueColumn: 3, aggregation: "SUM" });
   });
 
   it("reads data_field as the value field's name or Excel's caption for it", () => {
@@ -46,6 +46,43 @@ describe("pivotSelection", () => {
     assert.deepEqual(rowsOf(pivotOf({ values: [{ field: "Qty", function: "COUNT" }] }), "Count Numbers of Qty", []), [0, 1, 2, 3, 4]);
     assert.deepEqual(rowsOf(pivotOf({ values: [{ field: "Qty", function: "STDEV.S" }] }), "StdDev of Qty", []), [0, 1, 2, 3, 4]);
     ["Qty", "Average of Sales", "Sum of", "", 3].forEach((name) => assert.equal(pivotSelection(pivotOf(), GRID, name, []), REF_ERROR, String(name)));
+  });
+
+  it("gives each value field its own function, telling a field taken twice apart by its caption", () => {
+    const mixed = pivotOf({
+      columns: [],
+      values: [
+        { field: "Sales", function: "SUM" },
+        { field: "Qty", function: "AVERAGE" },
+        { field: "Sales", function: "MAX" },
+      ],
+    });
+    const read = (name: string) => {
+      const selection = pivotSelection(mixed, GRID, name, []);
+      return "rows" in selection ? [selection.valueColumn, selection.aggregation] : selection;
+    };
+    assert.deepEqual(read("Qty"), [4, "AVERAGE"]);
+    assert.deepEqual(read("Average of Qty"), [4, "AVERAGE"]);
+    assert.deepEqual(read("Sales"), [3, "SUM"]);
+    assert.deepEqual(read("Max of Sales"), [3, "MAX"]);
+    assert.deepEqual(read("sum of sales"), [3, "SUM"]);
+    assert.equal(read("Sum of Qty"), REF_ERROR);
+    assert.equal(read("Average of Sales"), REF_ERROR);
+    const counted = pivotOf({
+      columns: [],
+      values: [
+        { field: "Qty", function: "COUNT" },
+        { field: "Qty", function: "COUNTA" },
+      ],
+    });
+    const countOf = (name: string) => {
+      const selection = pivotSelection(counted, GRID, name, []);
+      return "rows" in selection ? selection.aggregation : selection;
+    };
+    assert.equal(countOf("Count of Qty"), "COUNTA");
+    assert.equal(countOf("COUNT of Qty"), "COUNTA");
+    assert.equal(countOf("Count Numbers of Qty"), "COUNT");
+    assert.equal(countOf("COUNTA of Qty"), "COUNTA");
   });
 
   it("is #REF! for what the pivot draws no cell for", () => {

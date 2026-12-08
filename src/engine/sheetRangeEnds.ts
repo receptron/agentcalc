@@ -32,10 +32,11 @@ function rewritten(whole: string, firstSheet: string, start: string, secondSheet
 }
 
 /** `formula` with each range whose two ends name one sheet written with the sheet once. Names are compared without
- *  case, as Excel compares them; string literals are left alone. */
-export function withSheetNamedOnceAtEnds(formula: string): string {
+ *  case, as Excel compares them; string literals are left alone. `read` is the formula as read, its literals in
+ *  Excel's form: the formula itself, or one in the evaluator's form with its literals blanked (evaluatorFormReading.ts). */
+export function withSheetNamedOnceAtEnds(formula: string, read: string = formula): string {
   if (!formula.includes("!")) return formula;
-  const outsideText = formula.replace(QUOTED_NAME_OR_LITERAL, (piece) => (piece.startsWith('"') ? " ".repeat(piece.length) : piece));
+  const outsideText = read.replace(QUOTED_NAME_OR_LITERAL, (piece) => (piece.startsWith('"') ? " ".repeat(piece.length) : piece));
   const pieces: string[] = [];
   const cursor = { at: 0 };
   [...outsideText.matchAll(SHEET_AT_BOTH_ENDS)].forEach((match) => {
