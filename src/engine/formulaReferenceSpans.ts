@@ -48,7 +48,6 @@ function atomOf(token: FormulaToken | undefined): ReferenceAtom | null {
   if ((token?.kind !== "word" && token?.kind !== "number") || !isOnExcelGrid(token.text)) return null;
   const [, rowDollar = "", digits] = ROW.exec(token.text) ?? [];
   if (digits !== undefined) return { row: rowPart(rowDollar, digits) };
-  if (token.kind === "number") return null;
   const [, columnDollar = "", letters, cellRowDollar = "", cellDigits] = CELL.exec(token.text) ?? [];
   if (letters !== undefined && cellDigits !== undefined) return { column: columnPart(columnDollar, letters), row: rowPart(cellRowDollar, cellDigits) };
   const [, onlyDollar = "", onlyLetters] = COLUMN.exec(token.text) ?? [];

@@ -33,6 +33,8 @@ describe("withReferencesShifted, rows inserted", () => {
       ["=SUM(B2:B10)", rows("insert", 2), "=SUM(B3:B11)"],
       ["=SUM(B2:B10)", rows("insert", 11), "=SUM(B2:B10)"],
       ["=SUM(B2 : B10)", rows("insert", 5), "=SUM(B2 : B11)"],
+      ["=SUM(B3 : B6)", rows("delete", 2, 2), "=SUM(B2 : B4)"],
+      ["=A2:5", rows("insert", 1), "=A3:5"],
       ["=SUM(B10:B2)", rows("insert", 5), "=SUM(B11:B2)"],
     ]);
   });
@@ -109,7 +111,10 @@ describe("withReferencesShifted, sheets", () => {
       ["='My data'!B2", rows("insert", 1, 1, "My data"), "='My data'!B3"],
       ["=SUM(A1:Data!A5)", rows("insert", 3), "=SUM(A1:Data!A6)"],
     ]);
-    check(onData, [["=Data!A5+A5", rows("insert", 1), "=Data!A6+A6"]]);
+    check(onData, [
+      ["=Data!A5+A5", rows("insert", 1), "=Data!A6+A6"],
+      ["=SUM(Data:Mar!A5)+SUM('Data:Mar'!A5)", rows("insert", 1), "=SUM(Data:Mar!A5)+SUM('Data:Mar'!A5)"],
+    ]);
     check({ sheet: "It's", sheetNames: [...SHEETS, "It's"] }, [["='It''s'!A5+A5", rows("insert", 1, 1, "It's"), "='It''s'!A6+A6"]]);
   });
 
