@@ -105,8 +105,14 @@ function referenceTanh([x, y]: Pair): Pair {
   return [((re - 1) * (re + 1) + im * im) / denominator, (2 * im) / denominator];
 }
 
-function assertNear(actual: Pair, expected: Pair, label: string): void {
-  const scale = Math.max(Math.abs(expected[0]), Math.abs(expected[1]), Number.MIN_VALUE);
+/** How much tanh magnifies a relative error in z: |2z / sinh 2z|, at least 1; large beside a pole. */
+function tanhCondition([x, y]: Pair): number {
+  const sinhSize = Math.hypot(Math.sinh(2 * x), Math.sin(2 * y));
+  return sinhSize === 0 ? 1 : Math.max(1, Math.hypot(2 * x, 2 * y) / sinhSize);
+}
+
+function assertNear(actual: Pair, expected: Pair, label: string, condition = 1): void {
+  const scale = Math.max(Math.abs(expected[0]), Math.abs(expected[1]), Number.MIN_VALUE) * condition;
   actual.forEach((part, index) =>
     assert.ok(Math.abs(part - expected[index]!) <= TOLERANCE * scale, `seed ${baseSeed}: ${label}: ${actual.join(", ")} vs ${expected.join(", ")}`),
   );
@@ -117,15 +123,15 @@ describe(`IMLOG, IMTANH and IMCOTH on generated numbers (seed ${baseSeed})`, () 
   const zs = Array.from({ length: GENERATED }, (): Pair => [randomPart(random, PART_RANGE), randomPart(random, PART_RANGE)]);
 
   it("IMTANH(z) is (e^2z − 1)/(e^2z + 1)", () => {
-    zs.forEach((z) => assertNear(partsOf(`=IMTANH("${textOf(z)}")`), referenceTanh(z), textOf(z)));
+    zs.forEach((z) => assertNear(partsOf(`=IMTANH("${textOf(z)}")`), referenceTanh(z), textOf(z), tanhCondition(z)));
   });
 
   it("IMTANH(z) is IMDIV(IMSINH(z), IMCOSH(z)), and IMCOTH(z) is its reciprocal", () => {
     zs.forEach((z) => {
       const text = textOf(z);
       const tangent = partsOf(`=IMTANH("${text}")`);
-      assertNear(tangent, partsOf(`=IMDIV(IMSINH("${text}"),IMCOSH("${text}"))`), text);
-      assertNear(partsOf(`=IMDIV(1,IMCOTH("${text}"))`), tangent, text);
+      assertNear(tangent, partsOf(`=IMDIV(IMSINH("${text}"),IMCOSH("${text}"))`), text, tanhCondition(z));
+      assertNear(partsOf(`=IMDIV(1,IMCOTH("${text}"))`), tangent, text, tanhCondition(z));
     });
   });
 
