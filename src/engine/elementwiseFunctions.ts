@@ -157,6 +157,8 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "TO_PURE_NUMBER",
   "TO_TEXT",
   "EPOCHTODATE",
+  "ISO.TODATE",
+  "TZ.CONVERT",
   "POWER",
   "EXP",
   "LN",
