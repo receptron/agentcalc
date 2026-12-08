@@ -74,6 +74,13 @@ describe("a structured reference", () => {
     assert.equal(withStructuredReferences("LET(x,Table1[[#Totals],[Amount]],x*2)", withTotals, at(9, 9)), "LET(x,B5,x*2)");
   });
 
+  it("reads a table named like a column as the column where `$` or `:` joins it to a reference", () => {
+    const columnNamed = tablesOf(["x", "y"], [{ name: "AB", range: "A1:B3" }]);
+    const kept = ["AB$1", "$AB$1", "$AB1+1", "SUM(AB:AB)", "SUM(A:AB)", "SUM(AB : AC)"];
+    kept.forEach((written) => assert.equal(withStructuredReferences(written, columnNamed, at(9, 9)), written, written));
+    assert.equal(withStructuredReferences("SUM(AB)+AB[y]", columnNamed, at(9, 9)), "SUM(A2:B3)+B2:B3");
+  });
+
   it("leaves text, sheet names, calls, other names' brackets and brackets outside a table alone", () => {
     const kept = [
       '"Table1[Amount]"',

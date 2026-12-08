@@ -13,6 +13,7 @@ import { quotedSheetName } from "./sheetNameQuoting";
 import { formulaTokens, isWhitespace, otherText, type FormulaToken } from "./formulaTokens";
 import { boundNames } from "./offGridReferences";
 import { bareCellAsObject } from "./bareCells";
+import { isOnExcelGrid } from "./excelGrid";
 import type { SpreadsheetCell } from "./types";
 
 /** The cell a formula is written in; rows and columns 0-based. */
@@ -122,6 +123,18 @@ function groupPiece(text: string, open: number): Piece {
   return { text: text.slice(open, end), end };
 }
 
+const COLUMN_LETTERS = /^[A-Za-z]+$/u;
+const REFERENCE_JOINS = new Set(["$", ":"]);
+
+/** Whether `word` at `start` spells a column joined to a reference by `$` or `:` (`AB$1`, `$AB$1`, `A:AB`), which Excel
+ *  reads as the column even where a table has that name. Spaces around `:` are read past, as the engine reads ranges. */
+function isColumnInReference(text: string, start: number, word: string): boolean {
+  if (!COLUMN_LETTERS.test(word) || !isOnExcelGrid(word)) return false;
+  const before = text.slice(0, start).trimEnd().slice(-1);
+  const after = text.slice(start + word.length).trimStart()[0] ?? "";
+  return REFERENCE_JOINS.has(before) || REFERENCE_JOINS.has(after);
+}
+
 /** The word at `start` (a table's name, a function, a reference) with what it writes. A table's brackets that do not read
  *  as a structured reference are #REF!, as a part the table does not have is; another word's brackets are kept. */
 function wordPiece(text: string, start: number, word: string, context: Rewrite): Piece {
@@ -129,7 +142,7 @@ function wordPiece(text: string, start: number, word: string, context: Rewrite):
   const after = start + word.length;
   const next = text[after] ?? "";
   if (table !== undefined && next === "[") return specifierPiece(text, after, table, context.cell) ?? { text: MISSING_PART, end: groupPiece(text, after).end };
-  if (table !== undefined && !NOT_BARE_AFTER.has(next) && text[start - 1] !== "!") {
+  if (table !== undefined && !NOT_BARE_AFTER.has(next) && text[start - 1] !== "!" && !isColumnInReference(text, start, word)) {
     return { text: resolvedReference(table, { items: [], columns: null }, context.cell), end: after };
   }
   if (next !== "[") return { text: word, end: after };
