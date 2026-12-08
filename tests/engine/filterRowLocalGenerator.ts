@@ -7,12 +7,12 @@ import { pick, type Random } from "./seededRandom.ts";
 import { between, place, type GeneratedCell, type GeneratedSheet } from "./gridReadGenerator.ts";
 
 /** The height of the tall ranges, short enough that reading them whole stays quick. */
-export const TALL_ROWS = 4000;
+const TALL_ROWS = 4000;
 /** Rows and columns that put every tall range inside the sheet, so it is read whole. */
 export const PADDED_TALL_ROWS = TALL_ROWS + 100;
 export const PADDED_FILTER_COLUMNS = 12;
 /** Where the FILTERs stand: columns E and I, beside the data in A–C. */
-export const FILTER_COLUMNS = [4, 8];
+const FILTER_COLUMNS = [4, 8];
 const MAX_ROWS = 7;
 const CELLS: GeneratedCell[] = [1, 2, -3, 0, 0.5, "x", "y", "", null, null, true, { v: "=1/0" }, { v: "=NA()" }, { v: "=ROW()" }, { v: '=""' }, { v: "=A1+1" }];
 const INCLUDES: ((last: number) => string)[] = [
