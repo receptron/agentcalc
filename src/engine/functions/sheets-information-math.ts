@@ -17,7 +17,7 @@
 import { parseDate, parseMonthName } from "../date-parser";
 import type { DateToken } from "../dateToken";
 import { withSystemDateTime } from "../systemDateTimeTag";
-import { parseDateFormat } from "../textDateFormat";
+import { isRenderableSerial, parseDateFormat } from "../textDateFormat";
 import { timeAloneOf, type DateReading } from "../timeText";
 import { serialOfWrittenDay } from "../writtenDateParts";
 
@@ -59,9 +59,12 @@ export function isDateText(text: string, reading: DateReading): boolean {
 
 const TIME_OF_DAY_KINDS: ReadonlySet<DateToken["kind"]> = new Set(["hour", "minute", "second", "elapsed", "meridiem", "fraction", "literal"]);
 
-/** Whether a number shown in `format` shows a day: a date code with a part beyond the time of day. */
-export const formatShowsDay = (format: string, value: number): boolean =>
-  parseDateFormat(withSystemDateTime(format), value)?.tokens.some((token) => !TIME_OF_DAY_KINDS.has(token.kind)) ?? false;
+/** Whether a number shown in `format` shows a day: a date code with a part beyond the time of day,
+ *  on a date Excel has (otherwise it shows as `#####`). */
+export function formatShowsDay(format: string, value: number): boolean {
+  const date = parseDateFormat(withSystemDateTime(format), value);
+  return date !== null && isRenderableSerial(date.serial, date.tokens) && date.tokens.some((token) => !TIME_OF_DAY_KINDS.has(token.kind));
+}
 
 const ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
 const LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";

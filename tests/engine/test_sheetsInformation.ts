@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formatShowsDay, isDateText, isEmailText, isUrlText } from "../../src/engine/functions/sheets-information-math.ts";
 import { MONTH_NAMES_FULL, MONTH_NAMES_SHORT } from "../../src/engine/date-utils.ts";
+import { LAST_SERIAL } from "../../src/engine/date-calendar.ts";
 import { expectAll, spilledBeside } from "./formulaAnswers.ts";
 import { formulaValuesOn } from "./formulaSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -125,6 +126,13 @@ describe("the date-text rule", () => {
     assert.deepEqual(
       ["yyyy-mm-dd", "MM/DD/YYYY", "d-mmm", "m/d/yyyy h:mm", "h:mm", "[h]:mm:ss", "0.00", "General"].map((format) => formatShowsDay(format, 45000)),
       [true, true, true, true, false, false, false, false],
+    );
+  });
+
+  it("a number on no date Excel has shows as ##### and so shows no day", () => {
+    assert.deepEqual(
+      [0, LAST_SERIAL, LAST_SERIAL + 1, -1, 1e9].map((value) => formatShowsDay("yyyy-mm-dd", value)),
+      [true, true, false, false, false],
     );
   });
 });
