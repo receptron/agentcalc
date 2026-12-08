@@ -35,13 +35,13 @@ const gridAxisChange = (change: SheetAxisChange): AxisChange => ({
   last: change.axis === "row" ? EXCEL_ROWS : EXCEL_COLUMNS,
 });
 
-/** Whether a reference reads the changed sheet: by its own prefix, or with none from a formula on that sheet. 3-D spans never. */
+/** Whether a reference reads the changed sheet: by its own prefix, or with none from a formula on that sheet. A 3-D
+ *  span never does, whether written as one prefix (`Jan:Mar!A1`) or as two ends on different sheets (`Jan!A1:Mar!A3`). */
 function readsChangedSheet(reference: FormulaReference, home: FormulaHome, change: SheetAxisChange): boolean {
   const ends = reference.end === null ? [reference.start] : [reference.start, reference.end];
-  if (ends.some((end) => end.sheets.length > 1)) return false;
-  const written = ends.find((end) => end.sheets.length === 1)?.sheets[0];
-  const sheet = written === undefined ? home.sheet : sheetNameMatching(home.sheetNames, written);
-  return sheet === change.sheet;
+  const named = ends.flatMap((end) => end.sheets).map((written) => sheetNameMatching(home.sheetNames, written));
+  if (named.some((sheet) => sheet !== named[0])) return false;
+  return (named.length === 0 ? home.sheet : named[0]) === change.sheet;
 }
 
 const axisPart = (atom: ReferenceAtom, axis: SheetAxisChange["axis"]): AxisPart | undefined => (axis === "row" ? atom.row : atom.column);

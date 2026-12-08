@@ -126,6 +126,9 @@ describe("withReferencesShifted, sheets", () => {
       ["=SUM('Jan:Mar'!A5)", rows("insert", 1, 1, "Jan"), "=SUM('Jan:Mar'!A5)"],
       ["=SUM(Jan : Mar!A5)", rows("insert", 1, 1, "Jan"), "=SUM(Jan : Mar!A5)"],
       ["=SUM(Jan:Mar!A5:B6)", rows("insert", 1, 1, "Mar"), "=SUM(Jan:Mar!A5:B6)"],
+      ["=SUM(Data!A1:Mar!A3)", rows("insert", 2), "=SUM(Data!A1:Mar!A3)"],
+      ["=SUM(Mar!A1:Data!A3)", rows("insert", 2), "=SUM(Mar!A1:Data!A3)"],
+      ["=SUM(Data!A1:data!A3)", rows("insert", 2), "=SUM(Data!A1:data!A4)"],
     ]);
   });
 
