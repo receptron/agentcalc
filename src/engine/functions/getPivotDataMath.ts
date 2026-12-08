@@ -31,18 +31,28 @@ export interface PivotPair {
   item: CellValue;
 }
 
-/** The source rows a GETPIVOTDATA call aggregates, and the column of the value field. */
+/** The source rows a GETPIVOTDATA call aggregates, the column of the value field, and the field's function. */
 export interface PivotSelection {
   rows: number[];
   valueColumn: number;
+  aggregation: PivotFunction;
 }
 
 const sameText = (a: CellValue, b: string): boolean => cellIdentity(typeof a === "number" ? String(a) : a) === cellIdentity(b);
 
-/** The value field `dataField` names: its name, or `<caption> of <name>` (`Sum of Sales`, `SUM of Sales`). */
-function valueFieldNamed(pivot: PivotTable, dataField: CellValue): string | undefined {
-  const named = [CAPTIONS[pivot.aggregation], pivot.aggregation].map((caption) => (field: string) => `${caption} of ${field}`);
-  return pivot.values.find((field) => sameText(dataField, field) || named.some((caption) => sameText(dataField, caption(field))));
+/** Excel's caption for value field `field` taking `aggregation`: `Sum of Sales`. */
+export const valueFieldCaption = (field: string, aggregation: PivotFunction): string => `${CAPTIONS[aggregation]} of ${field}`;
+
+/** The place of the first value field whose `<label> of <name>` `dataField` is, its label given by `label`; -1 for none. */
+const placeLabelled = (pivot: PivotTable, dataField: CellValue, label: (aggregation: PivotFunction) => string): number =>
+  pivot.functions.findIndex((aggregation, index) => sameText(dataField, `${label(aggregation)} of ${pivot.values[index] ?? ""}`));
+
+/** The place of the value field `dataField` names, -1 for none: by Excel's caption (`Count of Qty` is COUNTA's), then by the
+ *  function's own name (`COUNT of Qty`), as two fields of one name are told apart by them, then by the name (the first such field). */
+function valueFieldNamed(pivot: PivotTable, dataField: CellValue): number {
+  const byCaption = placeLabelled(pivot, dataField, (aggregation) => CAPTIONS[aggregation]);
+  const byFunction = byCaption >= 0 ? byCaption : placeLabelled(pivot, dataField, (aggregation) => aggregation);
+  return byFunction >= 0 ? byFunction : pivot.values.findIndex((field) => sameText(dataField, field));
 }
 
 /** The header column holding `field`, the first when two do, or -1: text matched as XMATCH matches it in the pivot's formula. */
@@ -79,10 +89,11 @@ function rowsHolding(pivot: PivotTable, header: readonly CellValue[], body: Cell
 /** What `dataField` and `pairs` select from the pivot's source `grid` (its header row first), or #REF!. */
 export function pivotSelection(pivot: PivotTable, grid: CellArray, dataField: CellValue, pairs: readonly PivotPair[]): PivotSelection | SpreadsheetError {
   const [header = [], ...body] = grid;
-  const valueField = valueFieldNamed(pivot, dataField);
-  const valueColumn = valueField === undefined ? -1 : headerColumn(header, valueField);
-  if (valueColumn < 0 || !describesDrawnCell(pivot, pairs)) return REF_ERROR;
+  const place = valueFieldNamed(pivot, dataField);
+  const valueColumn = place < 0 ? -1 : headerColumn(header, pivot.values[place] ?? "");
+  const aggregation = pivot.functions[place];
+  if (valueColumn < 0 || aggregation === undefined || !describesDrawnCell(pivot, pairs)) return REF_ERROR;
   const rows = rowsHolding(pivot, header, body, pairs);
   if (isSpreadsheetErrorValue(rows)) return rows;
-  return rows.length === 0 ? REF_ERROR : { rows, valueColumn };
+  return rows.length === 0 ? REF_ERROR : { rows, valueColumn, aggregation };
 }
