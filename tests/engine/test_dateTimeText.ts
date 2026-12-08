@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { dateTimeValueOf, readingNow } from "../../src/engine/timeText.ts";
+import { dateTimeValueOf, readingNow, timeAloneOf } from "../../src/engine/timeText.ts";
 import { dateTimeArgument } from "../../src/engine/numericCoercion.ts";
 import { dateToSerial } from "../../src/engine/date-utils.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
@@ -13,6 +13,20 @@ import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const READING = readingNow(false, new Date(Date.UTC(2026, 0, 1)));
+
+describe("timeAloneOf", () => {
+  it("reads a time written alone as a fraction of a day", () => {
+    assert.equal(timeAloneOf("18:00"), 0.75);
+    assert.equal(timeAloneOf(" 6 pm "), 0.75);
+    assert.equal(timeAloneOf("12:30"), 0.5208333333333334);
+    assert.equal(timeAloneOf("25:00"), 1.0416666666666667);
+  });
+  it("is null when a date, or nothing that is a time, is written", () => {
+    ["", "   ", "6", "noon", "Jan 1", "2024-01-10", "Jan 1 6 pm", "2024-01-10 18:00", "6 pm 2024-01-10", "6 pm Jan 1", "6 pm x"].forEach((text) =>
+      assert.equal(timeAloneOf(text), null, text),
+    );
+  });
+});
 
 describe("dateTimeValueOf", () => {
   it("reads a time alone or after a date, and nothing else", () => {
