@@ -5,6 +5,7 @@
 // dense read: the two must answer alike.
 
 import { pick, type Random } from "./seededRandom.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 export type GeneratedCell = string | number | boolean | null | { v: string };
 export interface GeneratedSheet {
@@ -156,6 +157,10 @@ export function paddedWorkbook(sheets: GeneratedSheet[], rows = MAX_RANGE_ROW + 
     return { name, data: padded };
   });
 }
+
+/** What the first sheet answers in one column, row by row. */
+export const columnAnswers = (sheets: GeneratedSheet[], column: number) =>
+  (new SpreadsheetEngine().calculateWorkbook(structuredClone(sheets))[0]?.data ?? []).map((row) => row[column]);
 
 /** The places of the formulas on the first sheet that read a range: row, column. */
 export function formulaPlaces(sheets: GeneratedSheet[]): [number, number][] {

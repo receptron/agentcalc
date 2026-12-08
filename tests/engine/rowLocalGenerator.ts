@@ -6,9 +6,10 @@
 // value far down the column and ranges on the other sheet move where the sheet ends.
 
 import { pick, type Random } from "./seededRandom.ts";
-import { place, type GeneratedCell, type GeneratedSheet } from "./gridReadGenerator.ts";
+import { between, place, type GeneratedCell, type GeneratedSheet } from "./gridReadGenerator.ts";
+import { valueCompounds } from "./expressionKinds.ts";
 
-const HEIGHTS = [3, 20, 600, 2500, 2500, 2500];
+const HEIGHTS = [3, 20, 600, 2500, 2500, 4100];
 const COLUMNS = ["A", "B", "C", "D"];
 const PREFIXES = ["", "", "Sheet2!"];
 const VALUES: GeneratedCell[] = [1, 2, 0, -1, 2.5, 0.1, "x", "x", "a", "", true, false, null, null, { v: "=1/0" }, { v: "=NA()" }, { v: '=""' }];
@@ -36,8 +37,6 @@ const ONE_HEIGHT_SHARE = 0.9;
 const FORMULA_SHARE = 0.1;
 const FAR_SHARE = 0.2;
 
-const between = (random: Random, low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
-
 /** The rows and how many columns one formula's ranges span, mostly shared by all of them. */
 interface Span {
   height: number;
@@ -63,14 +62,8 @@ function atom(random: Random, span: Span, palette: Palette): string {
 function compound(random: Random, span: Span, palette: Palette, depth: number): string {
   const inner = (): string => expression(random, span, palette, depth + 1);
   const kinds = [
-    () => `${inner()}${pick(random, OPERATORS)}${inner()}`,
-    () => `(${inner()}${pick(random, OPERATORS)}${inner()})`,
-    () => `--(${inner()})`,
-    () => `-${inner()}`,
+    ...valueCompounds(random, inner, OPERATORS, ROW_LOCAL_CALLS),
     () => `${pick(random, ROW_LOCAL_CALLS)}(${inner()})`,
-    () => `${pick(random, ROW_LOCAL_CALLS)}(${inner()})`,
-    () => `IF(${inner()},${inner()},${inner()})`,
-    () => `IFERROR(${inner()},0)`,
     () => `MOD(${inner()},3)`,
     () => `ROUND(${inner()},1)`,
     () => `${pick(random, REFUSED_CALLS)}(${spanRange(random, span)})`,
@@ -107,7 +100,7 @@ function dataSheet(random: Random, name: string, palette: Palette): GeneratedShe
 }
 
 /** Rows and columns enough for every range and far value to lie inside sheets written out with blank cells. */
-export const PADDED_ROWS = 2700;
+export const PADDED_ROWS = 4300;
 export const PADDED_COLUMNS = 9;
 
 /** The column the formulas stand in, H: outside the ranges, though some formulas read it. */

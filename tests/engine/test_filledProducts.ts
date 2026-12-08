@@ -25,7 +25,7 @@ const filled = (columns: number, rows: number, kept: CellValue[][], fillers: Cel
 function tableOf({ size, columns, places, values, fillers }: SparseGrid): CellValue[][] {
   const kept = new Map(places.map((place, index) => [place, values[index] ?? ""]));
   const cellAt = (place: number): CellValue => kept.get(place) ?? fillers?.[place % columns] ?? "";
-  return Array.from({ length: size / columns }, (_, row) => Array.from({ length: columns }, (_, col) => cellAt(row * columns + col)));
+  return Array.from({ length: size / columns }, (_row, row) => Array.from({ length: columns }, (_col, col) => cellAt(row * columns + col)));
 }
 
 describe("sumOfFilledProducts", () => {
