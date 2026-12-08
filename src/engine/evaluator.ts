@@ -6,7 +6,7 @@
 import { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
+import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
@@ -195,7 +195,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const resolved = withRangeChainsBounded(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context));
+  const resolved = withRangeChainsBounded(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context)));
   const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
