@@ -6,6 +6,8 @@
 import { isCellReferenceName, isEngineName, isLogicalName } from "./boundNames";
 import { WORD_CHARACTERS } from "./nameCharacters";
 import { withSheetOnReferences } from "./sheetlessReferences";
+import { isCodeText } from "./codeText";
+import { parseNumericString } from "./numericCoercion";
 
 /** One name a sheet stores: `{ name: "TaxRate", refersTo: "=Inputs!$B$1" }`. */
 export interface DefinedNameSpec {
@@ -51,7 +53,6 @@ export const MAX_NAME_CHARACTERS = 255;
 const NAME_SPELLING = new RegExp(`^[\\p{L}_][${WORD_CHARACTERS}.]*$`, "u");
 // R and C alone are refused as names, though a LET binds them: Excel reads them as the current row and column.
 const ROW_OR_COLUMN = /^[RC]$/i;
-const NUMBER_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/;
 const LOGICAL_TEXT = /^(?:TRUE|FALSE)$/i;
 const LAMBDA_TEXT = /^\s*LAMBDA\s*\(/i;
 
@@ -83,8 +84,14 @@ export const isFormulaDefinition = (refersTo: string): boolean => refersTo.trimS
 export function definitionBody(refersTo: string): string {
   const trimmed = refersTo.trim();
   if (trimmed.startsWith("=")) return trimmed.slice(1).trim();
-  if (NUMBER_TEXT.test(trimmed) || LOGICAL_TEXT.test(trimmed)) return trimmed;
-  return `"${trimmed.replaceAll('"', '""')}"`;
+  if (LOGICAL_TEXT.test(trimmed)) return trimmed;
+  return writtenNumber(trimmed) ?? `"${trimmed.replaceAll('"', '""')}"`;
+}
+
+/** A constant written as a number (`1,200`, `25%`), read as a cell reads it, as a formula's number; null for text or a code (`007`). */
+function writtenNumber(text: string): string | null {
+  const value = isCodeText(text) ? null : parseNumericString(text);
+  return value === null ? null : String(value);
 }
 
 /** Whether a definition's body is a LAMBDA, which a call of the name calls. */

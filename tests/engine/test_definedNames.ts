@@ -117,6 +117,16 @@ describe("a defined name's spelling (Microsoft: Define and use names in formulas
     assert.equal(definitionBody(" =Inputs!$B$1 "), "Inputs!$B$1");
   });
 
+  it("reads a constant written as a number as a cell reads it, and a code as text", () => {
+    assert.equal(definitionBody("1,200"), "1200");
+    assert.equal(definitionBody("25%"), "0.25");
+    assert.equal(definitionBody("-.5"), "-0.5");
+    assert.equal(definitionBody("007"), '"007"');
+    assert.equal(definitionBody("12abc"), '"12abc"');
+    assert.equal(answer("=ISNUMBER(X)*X", [workbookName("X", "1,200")]), 1200);
+    assert.equal(answer("=ISTEXT(Code)", [workbookName("Code", "007")]), true);
+  });
+
   it("keeps the first of two names spelled alike in one scope, and reports the second, an invalid name and an empty one", () => {
     const table = nameTableOf(
       [
