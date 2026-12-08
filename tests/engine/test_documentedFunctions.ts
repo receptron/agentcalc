@@ -61,7 +61,20 @@ const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMS
   ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT`.split(/\s+/);
 
 // Significance functions an agent reaches for to say whether a finding could be chance.
-const SIGNIFICANCE_FUNCTIONS = ["CORREL.TEST", "OLS", "OLS.RESID", "VIF"];
+const SIGNIFICANCE_FUNCTIONS = [
+  "CORREL.TEST",
+  "OLS",
+  "OLS.RESID",
+  "VIF",
+  "TTEST.1SAMP",
+  "KRUSKAL.TEST",
+  "LEVENE.TEST",
+  "BARTLETT.TEST",
+  "FISHER.TEST",
+  "TUKEY.HSD",
+  "LOGIT",
+  "LOGIT.PREDICT",
+];
 
 // A header row over three columns of numbers, as large as the examples' ranges.
 const EXAMPLE_ROWS = 100;
@@ -181,6 +194,7 @@ describe("the workbook-functions field", () => {
       "filterViews",
       "activeFilterView",
       "slicers",
+      "merges",
       "functions",
       "pivots",
     ]);
