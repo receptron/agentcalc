@@ -104,6 +104,11 @@ describe("GETPIVOTDATA over a pivot", () => {
     assert.equal(p[0]?.[0], 20137);
   });
 
+  it("answers an error written as data_field, then a field argument's, before reading the pivot, in the order written", () => {
+    const got = answers(['=GETPIVOTDATA(1/0,$B$4,NA(),"March")', '=GETPIVOTDATA("Sales",$B$4,NA(),"March")', '=GETPIVOTDATA("Sales",$B$4,"Month",NA())']);
+    assert.deepEqual(got.map(codeOrValue), ["#DIV/0!", "#N/A", "#REF!"]);
+  });
+
   it("is #REF! for an odd number of arguments after pivot_table, and over a cell whose anchor something else holds", () => {
     assert.deepEqual(answers(['=GETPIVOTDATA("Sales",B4,"Month")']).map(codeOrValue), ["#REF!"]);
     const blocked = calculatedP({ cells: [['=GETPIVOTDATA("Sales",B4)'], [], [], ["", "=SEQUENCE(3,3)"]], pivots: [{ ...REGION_MONTH_PIVOT, at: "B4" }] });
