@@ -72,6 +72,8 @@ const SIGNIFICANCE_FUNCTIONS = [
   "BARTLETT.TEST",
   "FISHER.TEST",
   "TUKEY.HSD",
+  "LOGIT",
+  "LOGIT.PREDICT",
 ];
 
 // Numerical functions over sampled data, as numpy computes them.
