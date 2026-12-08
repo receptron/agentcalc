@@ -159,7 +159,9 @@ function isOneCall(text: string): boolean {
 /** The reference an OFFSET, INDIRECT or INDEX call `text` names, or its error code; null for other text. */
 function calledReference(text: string, context: FunctionContext): string | null {
   const [, name, argumentText] = REFERENCE_CALL.exec(text) ?? [];
-  if (name !== undefined && argumentText !== undefined && isOneCall(text)) return resolvedCall(name, argumentText, context);
+  if (name !== undefined && argumentText !== undefined && isOneCall(text)) {
+    return resolvedCall(name, argumentText, context, (base) => referenceNamedBy(base, context));
+  }
   return indexCallReference(text, context, "area");
 }
 

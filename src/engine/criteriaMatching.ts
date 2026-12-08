@@ -7,6 +7,7 @@ import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher }
 import { wildcardTokens } from "./wildcardTokens";
 import { blankReadings, CRITERIA_OPERATOR } from "./criteriaBlank";
 import type { EqualityCriteria } from "./criteriaIndex";
+import type { Ordering, OrderingCriteria } from "./criteriaOrderIndex";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import { valueCriteria, valueCriteriaMatcher } from "./criteriaValue";
 import { FORMULA_ERROR_VALUES, isFormulaError } from "./formulaError";
@@ -149,11 +150,29 @@ export function equalityCriteria(criteria: string, preferDDMMYYYY = false): Equa
   return op === "=" || op === "==" ? { text: value, number: criteriaNumber(value, preferDDMMYYYY) } : null;
 }
 
-/** A criteria argument's matcher, and the equality it tests where it is one (null otherwise). The
- *  matcher reads "" as a blank cell; a cell holding a formula's empty text is matched by `matchesEmptyText`. */
+const ORDERINGS: readonly Ordering[] = [">", ">=", "<", "<="];
+const isOrdering = (op: string): op is Ordering => ORDERINGS.some((ordering) => ordering === op);
+const KNOWN_OPERATORS = new Set(["=", "==", "!=", "<>", ...ORDERINGS]);
+
+/** The ordering a criteria (`">5"`, `"<=b"`, `"<>5"`) tests, as parseCriteria reads it; null for an
+ *  equality, an inequality against text, or a criteria without an operator. */
+export function orderingCriteria(criteria: string, preferDDMMYYYY = false): OrderingCriteria | null {
+  const [, op, value] = criteria.match(CRITERIA_OPERATOR) ?? [];
+  if (criteria === "=" || criteria === "<>" || op === undefined || value === undefined) return null;
+  if (!KNOWN_OPERATORS.has(op)) return { against: "nothing" };
+  const target = criteriaNumber(value.trim(), preferDDMMYYYY);
+  if (!isOrdering(op)) return op === "<>" || op === "!=" ? (isNaN(target) ? null : { against: "differentNumber", target }) : null;
+  if (!isNaN(target)) return { against: "number", ordering: op, target };
+  return UNSETTLED_TEXT.test(value) ? { against: "nothing" } : { against: "text", ordering: op, target: value };
+}
+
+/** A criteria argument's matcher, and the equality or ordering it tests where it is one (null
+ *  otherwise). The matcher reads "" as a blank cell; a cell holding a formula's empty text is matched
+ *  by `matchesEmptyText`. */
 export interface CriteriaMatch {
   matches: (value: CellValue) => boolean;
   equality: EqualityCriteria | null;
+  ordering: OrderingCriteria | null;
   matchesEmptyText: boolean;
 }
 
@@ -175,10 +194,15 @@ export function criteriaMatchArg(context: FunctionContext, args: string[], index
   const value = valueCriteria(criteria);
   if (value) {
     const matches = valueCriteriaMatcher(value);
-    return { matches, equality: null, matchesEmptyText: matches("") };
+    return { matches, equality: null, ordering: null, matchesEmptyText: matches("") };
   }
   const text = String(criteria);
   const parsed = parseCriteria(text, context.preferDDMMYYYY);
   const { blank, emptyText } = blankReadings(text, parsed(""));
-  return { matches: (cell) => (cell === "" ? blank : parsed(cell)), equality: equalityCriteria(text, context.preferDDMMYYYY), matchesEmptyText: emptyText };
+  return {
+    matches: (cell) => (cell === "" ? blank : parsed(cell)),
+    equality: equalityCriteria(text, context.preferDDMMYYYY),
+    ordering: orderingCriteria(text, context.preferDDMMYYYY),
+    matchesEmptyText: emptyText,
+  };
 }

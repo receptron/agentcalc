@@ -14,6 +14,7 @@ import { lookedUpBounds, lookupDirection } from "../lookedUpReference";
 import { referenceText } from "../referenceArithmetic";
 import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
 import type { RangeBounds } from "../formulaRefs";
+import { referenceNamedBy } from "./chosenArgument";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
 /** The match and search modes XLOOKUP and XMATCH have. */
@@ -124,18 +125,20 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
 };
 
 /** The argument XLOOKUP answers with as written (chosenReading.ts): the reference of the cell or line it
- *  finds in a return range written as a reference, or its if_not_found when nothing matches. Null for an
- *  array of lookup values (it answers element by element), a lookup or return array that is no written
- *  reference, and any error the lookup answers: the call is then evaluated as it always is. */
+ *  finds in a return array that is a reference, written or answered by a call (`IF(TRUE,B1:B3)`), whatever
+ *  its lookup array is, as Excel answers one; or its if_not_found when nothing matches. Null for an array of
+ *  lookup values (it answers element by element), a return array that is no reference, and any error the
+ *  lookup answers: the call is then evaluated as it always is. */
 export const xlookupChosenArgument = (args: string[], context: FunctionContext): string | null => {
   const [lookupArg = "", lookupArray = "", returnArray = ""] = args;
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
-  const [lookupBounds, returnBounds] = [writtenBounds(lookupArray), writtenBounds(returnArray)];
-  if (lookupBounds === null || returnBounds === null) return null;
+  const returnBounds = writtenBounds(referenceNamedBy(returnArray, context) ?? returnArray);
+  if (returnBounds === null) return null;
   const matchIdx = xlookupSearch(args, context);
   if (isSpreadsheetErrorValue(matchIdx)) return null;
   if (matchIdx === -1) return args[3] === undefined || args[3].trim() === "" ? null : args[3].trim();
-  const found = lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
+  const lookupBounds = lookupTable(lookupArray, context)?.bounds;
+  const found = lookupBounds === undefined ? null : lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
   return found === null ? null : referenceText(found);
 };
 
