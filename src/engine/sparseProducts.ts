@@ -27,7 +27,7 @@ export const firstErrorOf = (reads: readonly SparseCells[]): SpreadsheetError | 
 export const numberIn = (cell: CellValue): number => (typeof cell === "number" ? cell : 0);
 
 /** The sum of the row sums, each row's products added in column order. */
-export function sumByRows(places: readonly number[], columns: number, productAt: (place: number) => number): number {
+function sumByRows(places: readonly number[], columns: number, productAt: (place: number) => number): number {
   const rowSums = new Map<number, number>();
   places.forEach((place) => {
     const row = Math.floor(place / columns);

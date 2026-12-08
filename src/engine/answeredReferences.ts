@@ -11,7 +11,7 @@ import { stripOuterParens } from "./outerParens";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace, type ReferenceOf } from "./unionCalls";
-import { alikeReferenceOf } from "./functions/chosenArgument";
+import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
@@ -40,6 +40,12 @@ const STAND_IN = (): FormulaValue => 0;
 /** The reference a call a LET binds answers (`INDEX(A1:A5,3)` → `A3`), as LET's handler binds it. */
 const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...context, functionName: "LET" });
 
+/** The reference a call answers where a formula reads the reference itself (OFFSET's), followed as ISREF follows it. */
+const calledReferenceOf =
+  (context: EvaluatorContext): ReferenceOf =>
+  (text) =>
+    referenceNamedBy(text, { ...context, functionName: "OFFSET" });
+
 /** The range the LET call `text` answers, through LETs nested in its calculation, its values written in
  *  by `evaluate` and its calls answering a reference by `referenceOf`; or null. */
 function letRange(text: string, evaluate: (text: string) => FormulaValue, referenceOf?: ReferenceOf): string | null {
@@ -58,7 +64,9 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
 
-const LOOKUP_CALL = /^(?:INDEX|XLOOKUP)\s*\(/i;
+// Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
+// piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.
+const LOOKUP_CALL = /^(?:INDEX|XLOOKUP|OFFSET|INDIRECT)\s*\(/i;
 // The functions answering a reference they pick or choose (blankChoice.ts).
 const REFERENCE_ANSWERING: ReadonlySet<string> = new Set(["INDEX", "XLOOKUP", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
 
@@ -110,4 +118,4 @@ function argumentsAsReferences(name: string, args: string[], context: EvaluatorC
   return args.map(withoutReferenceBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
 }
 
-export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, referencedOperands };
+export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, referencedOperands };
