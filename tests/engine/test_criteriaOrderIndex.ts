@@ -13,7 +13,36 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { criteriaText, storedCell } from "./criteriaGenerator.ts";
 
-const CELLS: (string | number)[] = [0, -0, 1, 2, 2, 3, -1, -7, 0.5, 2.5, 1e-300, 1e300, -1e300, 2 ** 52, "", "a", "A", "b", "é", "e", "x", "3", "10", "あ", "ア", " ", "ab", "TRUE"];
+const CELLS: (string | number)[] = [
+  0,
+  -0,
+  1,
+  2,
+  2,
+  3,
+  -1,
+  -7,
+  0.5,
+  2.5,
+  1e-300,
+  1e300,
+  -1e300,
+  2 ** 52,
+  "",
+  "a",
+  "A",
+  "b",
+  "é",
+  "e",
+  "x",
+  "3",
+  "10",
+  "あ",
+  "ア",
+  " ",
+  "ab",
+  "TRUE",
+];
 const VALUES: CellValue[] = [0, 1, 2, 5, -3, 100, "", "t", true, 2 ** 40];
 const TARGETS = ["0", "-0", "1", "2", "2.5", "-1", "1e300", "-1e300", "a", "b", "é", "e", "x", "あ", "3", " ", "TRUE", "=", ">a", "1/2/2020", "5%"];
 const OPERATORS = [">", ">=", "<", "<=", "<>", "!=", "=>", "<<", "==", "="];
@@ -28,7 +57,10 @@ function scannedRows(cells: readonly (string | number)[], criteria: string): num
 }
 
 const rowOrderSum = (rows: readonly number[], values: readonly CellValue[]): number =>
-  rows.map((row) => values[row] ?? "").filter(isRangeNumber).reduce<number>((sum, value) => sum + Number(value), 0);
+  rows
+    .map((row) => values[row] ?? "")
+    .filter(isRangeNumber)
+    .reduce<number>((sum, value) => sum + Number(value), 0);
 
 function generatedCase(random: Random): { cells: (string | number)[]; criteria: string; values: CellValue[] } {
   const size = Math.floor(random() * MAX_CELLS);
@@ -40,7 +72,11 @@ function generatedCase(random: Random): { cells: (string | number)[]; criteria: 
 /** Cells and criteria from criteriaGenerator.ts: case, width and script variants, numeric texts, wildcards. */
 function criteriaGeneratorCase(random: Random): { cells: (string | number)[]; criteria: string; values: CellValue[] } {
   const size = Math.floor(random() * MAX_CELLS);
-  return { cells: Array.from({ length: size }, () => storedCell(random)), criteria: criteriaText(random), values: Array.from({ length: size }, () => pick(random, VALUES)) };
+  return {
+    cells: Array.from({ length: size }, () => storedCell(random)),
+    criteria: criteriaText(random),
+    values: Array.from({ length: size }, () => pick(random, VALUES)),
+  };
 }
 
 describe("criteriaOrderIndex over generated cells", () => {

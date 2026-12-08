@@ -21,7 +21,12 @@ export interface CriteriaRange {
 }
 
 /** A range of stored values and answered formulas, with its indexes: it holds no blank cell, so each "" is a formula's. */
-const storedRange = ({ values, criteria, order }: ValueOnlyRange): CriteriaRange => ({ values, index: criteria, order, isEmptyText: (row) => values[row] === "" });
+const storedRange = ({ values, criteria, order }: ValueOnlyRange): CriteriaRange => ({
+  values,
+  index: criteria,
+  order,
+  isEmptyText: (row) => values[row] === "",
+});
 
 /** The cells of `range` read whole, a blank one as "", without the index of a range of stored values. */
 function wholeCells(context: FunctionContext, range: string): CriteriaRange {
@@ -62,7 +67,7 @@ const matchesRow = (range: CriteriaRange, criteria: CriteriaMatch, row: number):
 
 /** The rows an ordering criteria matches in a range of stored values, from its order index; undefined
  *  for any other criteria or range. */
-export const orderedMatch = (range: CriteriaRange, { ordering }: CriteriaMatch): OrderedMatch | undefined =>
+const orderedMatch = (range: CriteriaRange, { ordering }: CriteriaMatch): OrderedMatch | undefined =>
   ordering && range.order ? range.order().matching(ordering) : undefined;
 
 /** The rows the indexes name for the criteria, ascending; undefined when every row must be tested. */

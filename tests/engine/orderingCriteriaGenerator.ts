@@ -66,6 +66,8 @@ export function orderingCriteriaWorkbook(random: Random): GeneratedSheet[] {
   const rows = between(random, 1, MAX_ROWS);
   const palettes = COLUMNS.map(() => columnPalette(random));
   const data = Array.from({ length: rows }, () => palettes.map((palette) => pick(random, palette)));
-  Array.from({ length: between(random, 1, MAX_FORMULAS) }, (_, row) => row).forEach((row) => place(data, row, FORMULA_COLUMN, { v: criteriaFormula(random, rows) }));
+  Array.from({ length: between(random, 1, MAX_FORMULAS) }, (_, row) => row).forEach((row) =>
+    place(data, row, FORMULA_COLUMN, { v: criteriaFormula(random, rows) }),
+  );
   return [{ name: "Sheet1", data }];
 }

@@ -19,7 +19,11 @@ const formulaAnswers = (sheets: GeneratedSheet[]) =>
 const unindexed = (sheets: GeneratedSheet[]): GeneratedSheet[] =>
   sheets.map(({ name, data }) => ({
     name,
-    data: data.map((cells) => cells.map((cell, col) => (col === FORMULA_COLUMN && typeof cell === "object" && cell !== null ? { v: cell.v.replace(COLUMN_RANGE, "INDEX($&,0,1)") } : cell))),
+    data: data.map((cells) =>
+      cells.map((cell, col) =>
+        col === FORMULA_COLUMN && typeof cell === "object" && cell !== null ? { v: cell.v.replace(COLUMN_RANGE, "INDEX($&,0,1)") } : cell,
+      ),
+    ),
   }));
 
 describe("generated ordering criteria over ranges of stored values", () => {

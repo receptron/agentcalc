@@ -165,11 +165,13 @@ function matchedOf({ values, conditions }: ConditionalReads): CellValue[] | Spre
 }
 
 /** The values of the value range (argument 0) in the rows that meet every condition after it, a blank one included. */
-export const matchedValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => matchedOf(conditionalReads(args, context, wholeRead));
+export const matchedValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError =>
+  matchedOf(conditionalReads(args, context, wholeRead));
 
 /** The matched values as `matchedValues` finds them, but with a range reaching past the sheet read
  *  sparse, so the blank cells there are left out: what an aggregate that skips blanks reads. */
-const matchedFilledValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError => matchedOf(conditionalReads(args, context, readCriteriaCells));
+const matchedFilledValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError =>
+  matchedOf(conditionalReads(args, context, readCriteriaCells));
 
 /** The sum a lone ordering condition over a range of stored values gives from its order index, or null. */
 const soleOrderedSum = ({ values, conditions: [only, ...others] }: ConditionalReads): number | null =>

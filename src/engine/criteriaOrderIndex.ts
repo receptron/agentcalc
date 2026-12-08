@@ -144,7 +144,9 @@ function numberOrder(cells: readonly (string | number)[]): number[] | null {
 /** The rows of the cells holding text other than "", by compareText (the row breaking ties). */
 function textOrder(cells: readonly (string | number)[]): number[] {
   const textAt = (row: number): string => String(cells[row]);
-  return cells.flatMap((cell, row) => (typeof cell === "string" && cell !== "" ? [row] : [])).toSorted((left, right) => compareText(textAt(left), textAt(right)));
+  return cells
+    .flatMap((cell, row) => (typeof cell === "string" && cell !== "" ? [row] : []))
+    .toSorted((left, right) => compareText(textAt(left), textAt(right)));
 }
 
 /** A sorted order made the first time it is needed, with its span sums. */
