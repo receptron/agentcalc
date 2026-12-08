@@ -146,6 +146,8 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "PIVOTBY",
   "ROLLING",
   "BOOTSTRAP.CI",
+  "EXPANDING",
+  "ROLLING2",
 ]);
 const KEEPS_FIRST_ARGUMENT = new Set([
   "INDEX",

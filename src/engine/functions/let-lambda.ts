@@ -260,6 +260,12 @@ export function aggregatorFor(arg: string, context: FunctionContext): ((table: C
   return isSpreadsheetErrorValue(callee) ? callee : (table) => singleCell(callee([table]));
 }
 
+/** What a function argument of two parameters answers for two tables, or #VALUE! when it is none. A table answer is #CALC!. */
+export function pairAggregatorFor(arg: string, context: FunctionContext): ((left: CellArray, right: CellArray) => CellValue) | SpreadsheetError {
+  const callee = tableCallee(arg, 2, context);
+  return isSpreadsheetErrorValue(callee) ? callee : (left, right) => singleCell(callee([left, right]));
+}
+
 // MAP(array1, [array2, …], lambda): the LAMBDA at each element, the arrays lined up as in A1:A3+B1:B3.
 const mapHandler: FunctionHandler = (args, context) => {
   const callee = functionArgument(args.at(-1) ?? "", args.length - 1, context);

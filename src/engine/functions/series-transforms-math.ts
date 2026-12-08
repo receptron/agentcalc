@@ -1,5 +1,6 @@
 /**
- * The rules of DIFF, PCTCHANGE and ROLLING, as pandas' `diff`, `pct_change` and `rolling` compute them.
+ * The rules of DIFF, PCTCHANGE, ROLLING and EXPANDING, as pandas' `diff`, `pct_change`, `rolling` and
+ * `expanding` compute them.
  * A point with no earlier point at its distance, or a window with fewer points than asked, is #N/A,
  * where pandas writes NaN. A change from 0 is #DIV/0!, as 0 divided anywhere is, even where pandas
  * writes NaN (from 0 to 0). A change past the largest number is #NUM!, where pandas writes inf.
@@ -43,4 +44,12 @@ export function rollingWindows(count: number, window: number, minPeriods: number
     const start = Math.max(0, index - window + 1);
     return index + 1 - start >= minPeriods ? { start, end: index + 1 } : null;
   });
+}
+
+/** pandas `expanding(min_periods)`: for each point, every point up to it, or null where fewer than
+ *  `minPeriods` exist. min_periods is a whole number from 0 (pandas raises an error otherwise); past
+ *  the series' length it leaves every point without a window, as pandas answers NaN for each. */
+export function expandingWindows(count: number, minPeriods: number): (WindowSpan | null)[] | SpreadsheetError {
+  if (!Number.isInteger(minPeriods) || minPeriods < 0) return NUM_ERROR;
+  return Array.from({ length: count }, (_, index) => (index + 1 >= minPeriods ? { start: 0, end: index + 1 } : null));
 }

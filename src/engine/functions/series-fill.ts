@@ -1,14 +1,24 @@
 /**
- * CUMSUM, CUMPROD, FILLNA and INTERPOLATE: not Excel functions; they compute what pandas' `cumsum`,
- * `cumprod`, `fillna` (`ffill`, `bfill`) and `interpolate` do, a value per point along a row or a
- * column. The rules live in series-fill-math.ts.
+ * CUMSUM, CUMPROD, CUMMAX, CUMMIN, FILLNA and INTERPOLATE: not Excel functions; they compute what
+ * pandas' `cumsum`, `cumprod`, `cummax`, `cummin`, `fillna` (`ffill`, `bfill`) and `interpolate` do, a
+ * value per point along a row or a column. The rules live in series-fill-math.ts.
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { isSoleReference } from "../spillCandidate";
 import type { CellValue } from "../types";
-import { cumulativeProduct, cumulativeSum, filledFrom, filledWith, interpolated, isMissing, type FillMethod } from "./series-fill-math";
+import {
+  cumulativeMax,
+  cumulativeMin,
+  cumulativeProduct,
+  cumulativeSum,
+  filledFrom,
+  filledWith,
+  interpolated,
+  isMissing,
+  type FillMethod,
+} from "./series-fill-math";
 import { groupsArg } from "./series-groups";
 import { bySeriesGroups } from "./series-groups-math";
 import { alongSeries, seriesArg, type Series } from "./time-series";
@@ -93,6 +103,22 @@ const interpolateHandler: FunctionHandler = (args, context) => {
     maxArgs: 1,
     description: "The running product along a series, as pandas' cumprod (growth factors to an index); spills (not an Excel function)",
     examples: ["CUMPROD(1 + C2:C100)"],
+  },
+  {
+    name: "CUMMAX",
+    handler: cumulativeHandler(cumulativeMax),
+    minArgs: 1,
+    maxArgs: 1,
+    description: "The running maximum along a series (the peak so far), as pandas' cummax; spills (not an Excel function)",
+    examples: ["CUMMAX(B2:B100)", "B2:B100 / CUMMAX(B2:B100) - 1"],
+  },
+  {
+    name: "CUMMIN",
+    handler: cumulativeHandler(cumulativeMin),
+    minArgs: 1,
+    maxArgs: 1,
+    description: "The running minimum along a series (the low so far), as pandas' cummin; spills (not an Excel function)",
+    examples: ["CUMMIN(B2:B100)"],
   },
   {
     name: "FILLNA",

@@ -16,6 +16,7 @@ import "./logit";
 import "./time-series";
 import "./series-transforms";
 import "./resample";
+import "./series-pairs";
 import "./series-fill";
 import "./interpolation";
 import "./series-order";

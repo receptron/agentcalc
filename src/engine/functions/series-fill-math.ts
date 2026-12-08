@@ -1,8 +1,8 @@
 /**
- * The rules of CUMSUM, CUMPROD, FILLNA and INTERPOLATE, as pandas' `cumsum`, `cumprod`, `fillna`
- * (with `ffill` and `bfill`) and `interpolate` compute them. A missing point is a blank cell or #N/A,
- * pandas' NaN; one nothing can fill stays #N/A. A running total past the largest number is #NUM!,
- * where pandas writes inf.
+ * The rules of CUMSUM, CUMPROD, CUMMAX, CUMMIN, FILLNA and INTERPOLATE, as pandas' `cumsum`, `cumprod`,
+ * `cummax`, `cummin`, `fillna` (with `ffill` and `bfill`) and `interpolate` compute them. A missing point
+ * is a blank cell or #N/A, pandas' NaN; one nothing can fill stays #N/A. A running total past the
+ * largest number is #NUM!, where pandas writes inf.
  */
 
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
@@ -22,6 +22,8 @@ function running(values: readonly number[], combine: (sofar: number, value: numb
 
 export const cumulativeSum = (values: readonly number[]): CellValue[] => running(values, (sofar, value) => sofar + value);
 export const cumulativeProduct = (values: readonly number[]): CellValue[] => running(values, (sofar, value) => sofar * value);
+export const cumulativeMax = (values: readonly number[]): CellValue[] => running(values, Math.max);
+export const cumulativeMin = (values: readonly number[]): CellValue[] => running(values, Math.min);
 
 const isNotAvailable = (cell: CellValue): boolean => isSpreadsheetErrorValue(cell) && cell.code === NA_ERROR.code;
 
