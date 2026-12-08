@@ -20,10 +20,11 @@ function nextSolid(tokens: readonly FormulaToken[], from: number, step: number):
 
 const textAt = (tokens: readonly FormulaToken[], index: number): string => tokens[index]?.text ?? "";
 
-/** Whether the token at `index` with the one two on (past a `:`) spell a column or row range (`A:C`, `$1:$3`). */
+/** Whether the token at `index`, a `:` and the token past it spell a column or row range (`A:C`, `$1 : $3`). */
 function startsLineRange(tokens: readonly FormulaToken[], index: number, line: RegExp): boolean {
   const reference = (text: string): boolean => line.test(text) && isOnExcelGrid(text);
-  return reference(textAt(tokens, index)) && isOther(tokens[index + 1], ":") && reference(textAt(tokens, index + 2));
+  const colon = nextSolid(tokens, index + 1, 1);
+  return reference(textAt(tokens, index)) && isOther(tokens[colon], ":") && reference(textAt(tokens, nextSolid(tokens, colon + 1, 1)));
 }
 
 /** Whether a reference starts at `index` that names no sheet: not after `!` or a range's `:`, and not a call (`LOG10(`). */

@@ -242,6 +242,19 @@ describe("a defined name's scope", () => {
     assert.equal(valueIn(lines, 1, "A2"), 5);
     assert.equal(valueIn(lines, 1, "A3"), 102);
     assert.equal(valueIn(lines, 1, "A4"), 2);
+    const spaced = [
+      sheetOf(
+        "Inputs",
+        [
+          [1, 3],
+          [2, 4],
+        ],
+        [workbookName("Column", "=SUM(B : B)"), workbookName("Row", "=SUM(1 : 1)")],
+      ),
+      sheetOf("Use", [[9, 9], ["=Column"], ["=Row"]]),
+    ];
+    assert.equal(valueIn(spaced, 1, "A2"), 7);
+    assert.equal(valueIn(spaced, 1, "A3"), 4);
   });
 
   it("reads the names a definition uses in the definition's own scope", () => {
