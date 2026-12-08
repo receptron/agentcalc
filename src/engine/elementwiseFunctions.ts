@@ -113,11 +113,13 @@ const ENGINEERING_ELEMENTWISE = [
   "IMCOS",
   "IMCOSH",
   "IMCOT",
+  "IMCOTH",
   "IMCSC",
   "IMCSCH",
   "IMDIV",
   "IMEXP",
   "IMLN",
+  "IMLOG",
   "IMLOG10",
   "IMLOG2",
   "IMPOWER",
@@ -129,6 +131,7 @@ const ENGINEERING_ELEMENTWISE = [
   "IMSQRT",
   "IMSUB",
   "IMTAN",
+  "IMTANH",
 ];
 
 // Functions that take one value in every argument: given an array there (`ABS(A1:A3)`,
