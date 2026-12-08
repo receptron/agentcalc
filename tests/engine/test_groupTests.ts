@@ -391,11 +391,12 @@ describe(`generated samples (seed ${baseSeed}; rerun with GROUP_TESTS_SEED=${bas
       const distances = groups.map((group) => group.map((value) => Math.abs(value - median(group))));
       const f = fStatistic(distances);
       assert.ok(
-        Number.isFinite(f) ? isClose(levene, fTwoUpper(f, groups.flat().length - 3), 1e-8, 1e-15) : levene === "#DIV/0!",
+        Number.isNaN(f) ? levene === "#DIV/0!" : isClose(levene, fTwoUpper(f, groups.flat().length - 3), 1e-8, 1e-15),
         `${label} levene ${String(levene)}`,
       );
       const variances = groups.map((group) => squares(group, mean(group)) / (group.length - 1));
-      if (variances.some((variance) => !(variance > 0))) return assert.equal(bartlett, "#DIV/0!", label);
+      // A group that never varies beside one that does makes the statistic infinite, and the tail 0.
+      if (variances.every((variance) => !(variance > 0))) return assert.equal(bartlett, "#DIV/0!", label);
       const within = groups.flat().length - 3;
       const pooled = groups.reduce((sum, group, at) => sum + (group.length - 1) * (variances[at] ?? 0), 0) / within;
       const t =
