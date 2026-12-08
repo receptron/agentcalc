@@ -8,6 +8,7 @@ import { isRecord } from "./guards";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { CellCoordinates } from "./cellCoordinates";
 import { indexToColumn } from "./parser";
+import { isOnExcelGrid } from "./excelGrid";
 
 /** The aggregations a pivot's value fields take: the functions Excel's value field settings offer. */
 export const PIVOT_FUNCTIONS = ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"] as const;
@@ -69,13 +70,16 @@ function valuesOf(raw: unknown): { values: string[]; aggregation: PivotFunction 
   return { values: fields.map((field) => field?.field ?? ""), aggregation: fields[0]?.aggregation ?? DEFAULT_FUNCTION };
 }
 
+/** Whether every corner of `range` (its sheet prefix aside) lies on Excel's grid; one past it would be drawn across billions of cells. */
+const cornersOnGrid = (range: string): boolean => (range.split("!").pop() ?? "").split(":").every(isOnExcelGrid);
+
 /** Where a pivot is placed: its source and its anchor cell, or why they cannot be read. */
 function placementOf(raw: Record<string, unknown>): Pick<PivotTable, "source" | "at" | "anchor"> | string {
   const source = typeof raw["source"] === "string" ? raw["source"].trim() : "";
-  if (parseRangeBounds(source) === null) return '"source" must be a range such as "Data!A1:E200"';
+  if (parseRangeBounds(source) === null || !cornersOnGrid(source)) return '"source" must be a range such as "Data!A1:E200"';
   const at = typeof raw["at"] === "string" ? raw["at"].trim().toUpperCase() : "";
   const anchor = at.includes(":") ? null : parseSingleCellRef(at);
-  if (anchor === null || anchor.row < 0) return '"at" must be one cell on this sheet, such as "H2"';
+  if (anchor === null || anchor.row < 0 || !cornersOnGrid(at)) return '"at" must be one cell on this sheet, such as "H2"';
   return { source, at: `${indexToColumn(anchor.col)}${anchor.row + 1}`, anchor };
 }
 

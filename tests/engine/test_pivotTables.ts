@@ -50,6 +50,11 @@ describe("readPivotTables", () => {
       [{ ...VALID, source: "nonsense" }, '"source"'],
       [{ ...VALID, at: "H2:H3" }, '"at"'],
       [{ ...VALID, at: "A0" }, '"at"'],
+      [{ ...VALID, at: "A2147483648" }, '"at"'],
+      [{ ...VALID, at: "A1048577" }, '"at"'],
+      [{ ...VALID, at: "XFE1" }, '"at"'],
+      [{ ...VALID, source: "Data!A1:C1048577" }, '"source"'],
+      [{ ...VALID, source: "A1:XFE9" }, '"source"'],
       [{ ...VALID, at: undefined }, '"at"'],
       [{ ...VALID, rows: [] }, '"rows"'],
       [{ ...VALID, rows: "Region" }, '"rows"'],
@@ -79,6 +84,21 @@ describe("readPivotTables", () => {
       assert.equal(problems.length, 1, JSON.stringify(entry));
       assert.ok(problems[0]?.startsWith("pivot 2: ") && problems[0].includes(reason), `${JSON.stringify(entry)}: ${problems[0]}`);
     });
+  });
+
+  it("reads an anchor and a source up to Excel's last row and column", () => {
+    const { pivots, problems } = readPivotTables([
+      { ...VALID, at: "$XFD$1048576", source: "Data!A1:XFD1048576" },
+      { ...VALID, source: "A1:C1048576" },
+    ]);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(
+      pivots.map(({ at, anchor, source }) => ({ at, anchor, source })),
+      [
+        { at: "XFD1048576", anchor: { row: 1048575, col: 16383 }, source: "Data!A1:XFD1048576" },
+        { at: "H2", anchor: { row: 1, col: 7 }, source: "A1:C1048576" },
+      ],
+    );
   });
 
   it("reads nothing, without a problem, when there are no pivots; a non-list is one problem", () => {
