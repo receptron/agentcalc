@@ -108,14 +108,14 @@ export function oneWayAnova(groups: number[][]): Result {
 
 // ---------------------------------------------------------------- ranks
 
-interface Ranked {
+export interface Ranked {
   /** Each value's rank among all of them, ties sharing the mean of their ranks (1-based). */
   ranks: number[];
   /** The size of each group of equal values. */
   tieSizes: number[];
 }
 
-function midRanks(values: readonly number[]): Ranked {
+export function midRanks(values: readonly number[]): Ranked {
   const order = values.map((value, index) => ({ value, index })).toSorted((left, right) => left.value - right.value);
   const starts = order.flatMap((entry, position) => (position === 0 || entry.value !== order[position - 1]?.value ? [position] : []));
   const ranks = Array.from({ length: values.length }, () => 0);
@@ -127,7 +127,7 @@ function midRanks(values: readonly number[]): Ranked {
   return { ranks, tieSizes };
 }
 
-const tieTerm = (tieSizes: readonly number[]): number => tieSizes.reduce((sum, size) => sum + size ** 3 - size, 0);
+export const tieTerm = (tieSizes: readonly number[]): number => tieSizes.reduce((sum, size) => sum + size ** 3 - size, 0);
 const hasTies = (tieSizes: readonly number[]): boolean => tieSizes.some((size) => size > 1);
 
 // ---------------------------------------------------------------- Mann-Whitney U

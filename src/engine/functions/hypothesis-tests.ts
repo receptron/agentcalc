@@ -7,7 +7,7 @@
 
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 import { referenceBounds } from "./reference-math";
 import { numberArg } from "./distribution-args";
 import { rangeNumbers } from "./statistical";
@@ -29,15 +29,15 @@ import {
 const MAX_GROUPS = 255;
 
 /** The cells of the first `count` arguments, each range read once, or the first error among them. */
-function readRanges(args: string[], context: FunctionContext, count: number): CellValue[][] | SpreadsheetError {
+export function readRanges(args: string[], context: FunctionContext, count: number): CellValue[][] | SpreadsheetError {
   const read = blankAwareRangeReader(context);
   const ranges = Array.from({ length: count }, (_, index) => read(requiredArg(context, args, index)));
   return ranges.flat().find(isSpreadsheetErrorValue) ?? ranges;
 }
 
 /** A test over the numbers of each of its range arguments. */
-const overSamples =
-  (count: (args: string[]) => number, rule: (samples: number[][]) => CellValue): FunctionHandler =>
+export const overSamples =
+  (count: (args: string[]) => number, rule: (samples: number[][]) => FormulaValue): FunctionHandler =>
   (args, context) => {
     const ranges = readRanges(args, context, count(args));
     return Array.isArray(ranges) ? rule(ranges.map(rangeNumbers)) : ranges;
