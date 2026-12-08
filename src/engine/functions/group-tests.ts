@@ -19,6 +19,8 @@ import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { tukeyHsd } from "./tukey-hsd-math";
 
 const MAX_GROUPS = 255;
+// Each pair of groups costs a double integral, so TUKEY.HSD's pairs grow with the square of this.
+const MAX_TUKEY_GROUPS = 12;
 const TWO_TAILS = 2;
 const TABLE_SIDE = 2;
 const MIN_GROUPS = 2;
@@ -128,7 +130,7 @@ const GROUP_TESTS = [
     name: "TUKEY.HSD",
     handler: overSamples((args) => args.length, tukeyHsd),
     minArgs: 2,
-    maxArgs: MAX_GROUPS,
+    maxArgs: MAX_TUKEY_GROUPS,
     spills: true,
     description:
       "Tukey's HSD test of every pair of groups: group1, group2, meandiff (group2 less group1), p-adj, the 95% interval and reject, as statsmodels' pairwise_tukeyhsd; spills (not an Excel function)",

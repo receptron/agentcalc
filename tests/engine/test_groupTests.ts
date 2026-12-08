@@ -198,6 +198,12 @@ describe("reading the ranges", () => {
     });
     assert.equal(answer("=BARTLETT.TEST(A1:A3,B1:B3)", [[1, 2, 4], [5]]), "#DIV/0!");
     assert.equal(answer("=TUKEY.HSD(A1:A3,B1:B3)", [[1, 2, 4], [5]]), "#DIV/0!");
+  });
+
+  it("TUKEY.HSD takes no more groups than its pairs can be integrated in reasonable time", () => {
+    const groups = Array.from({ length: 13 }, (_, index) => [index, index + 1.5]);
+    const refs = groups.map((_, index) => `${String.fromCharCode(65 + index)}1:${String.fromCharCode(65 + index)}2`);
+    assert.equal(answer(`=TUKEY.HSD(${refs.join(",")})`, groups), "#ERROR!");
     assert.equal(answer("=TTEST.1SAMP(A1:A3,4)", [[5, 5, 5]]), "#DIV/0!");
     assert.equal(answer("=TTEST.1SAMP(A1:A1,4)", [[5]]), "#DIV/0!");
   });
