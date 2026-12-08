@@ -205,5 +205,20 @@ export function cot(z: Complex): Complex | null {
   return tangent === null ? { re: 0, im: 0 } : divide(ONE, tangent);
 }
 
+/** −i·z, exactly. */
+const timesMinusI = (z: Complex): Complex => ({ re: z.im, im: -z.re });
+
+/** tanh z = −i·tan(iz), as tan(iz) = i·tanh z; tan's limits and accuracy carry over with the parts swapped. */
+export function tanh(z: Complex): Complex | null {
+  const value = tan(timesI(z));
+  return value === null ? null : timesMinusI(value);
+}
+
+/** coth z = i·cot(iz), as cot(iz) = −i·coth z. */
+export function coth(z: Complex): Complex | null {
+  const value = cot(timesI(z));
+  return value === null ? null : timesI(value);
+}
+
 /** A finite complex number, or null for one that overflowed. */
 export const finiteOrNull = (z: Complex | null): Complex | null => (z !== null && finite(z) ? z : null);
