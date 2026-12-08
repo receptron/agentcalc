@@ -319,6 +319,8 @@ describe("a defined name's scope", () => {
 
 // Deeper than half the recursion limit: reached only when each call counts one level.
 const DEEP_CALLS = 150;
+// Far above what the two calls below take, and far below the time an argument re-bracketed at every level took.
+const ENDLESS_CALLS_BUDGET_MS = 10_000;
 
 describe("a named LAMBDA calling itself, and a circular name", () => {
   const names = [
@@ -327,6 +329,8 @@ describe("a named LAMBDA calling itself, and a circular name", () => {
     workbookName("CountDown", "=LAMBDA(n, IF(n<1, 0, CountDown(n-1)))"),
     workbookName("IsEven", "=LAMBDA(n, IF(n=0, TRUE, IsOdd(n-1)))"),
     workbookName("IsOdd", "=LAMBDA(n, IF(n=0, FALSE, IsEven(n-1)))"),
+    workbookName("Fwd", "=LAMBDA(n, Back(n))"),
+    workbookName("Back", "=LAMBDA(n, Fwd(n))"),
     workbookName("Ping", "=Pong+1"),
     workbookName("Pong", "=Ping+1"),
     workbookName("Self", "=Self"),
@@ -344,8 +348,9 @@ describe("a named LAMBDA calling itself, and a circular name", () => {
     assert.equal(answer("=SUM(MAP(A1:A2, Factorial))", names), 40344);
   });
 
-  it("is #NUM! when it never reaches a base case, which IFERROR catches", () => {
+  it("is #NUM! when it never reaches a base case, which IFERROR catches", { timeout: ENDLESS_CALLS_BUDGET_MS }, () => {
     assert.equal(answer("=Forever(1)", names), "#NUM!");
+    assert.equal(answer("=Fwd(1)", names), "#NUM!");
     assert.equal(answer('=IFERROR(Forever(1), "deep")', names), "deep");
   });
 

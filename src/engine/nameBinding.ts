@@ -131,12 +131,16 @@ const WRONG_ARGUMENT_COUNT = "#VALUE!";
 // is #CALC!, as Excel records for `=LAMBDA(B1,x)`, so the call cannot fall through to the LAMBDA's own answer.
 const INVALID_PARAMETER = "#NAME?";
 
+// An argument passed on through another call is already bracketed, and bracketing it again at every level grows
+// the text with the recursion depth, which the evaluator reads ever more slowly.
+const bracketedOnce = (argument: string): string => `(${stripOuterParens(argument)})`;
+
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
  *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
 function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
-  const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: `(${argumentTexts[index] || OMITTED_ARGUMENT})` }));
+  const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));
   return asCalledText(substituteNames(lambda.body, bindings));
 }
 
