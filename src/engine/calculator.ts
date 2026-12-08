@@ -45,6 +45,7 @@ import { sheetSpills } from "./sheetSpills";
 import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
+import { hiddenRowReader } from "./hiddenRows";
 
 /**
  * Normalize malformed data structures
@@ -435,6 +436,7 @@ function openSheet(
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden: hiddenRowReader(sheet, processedAllSheets, sheetNamed),
   });
 
   const self: OpenSheet = {

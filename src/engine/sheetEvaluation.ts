@@ -41,6 +41,7 @@ interface EvaluationSources {
   extentOf: (name: string | null, readReach?: ExtentReach) => SheetExtent | null;
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
+  isRowHidden: (ref: string) => boolean;
 }
 
 /** How a formula of the opened sheet `sources` describes is evaluated. */
@@ -66,6 +67,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden,
   } = sources;
 
   const {
@@ -124,6 +126,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
   });
 

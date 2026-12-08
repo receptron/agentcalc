@@ -27,11 +27,11 @@ describe("aggregateFunctionName and takesArrayAndK", () => {
 
 describe("aggregateOptions", () => {
   it("reads what each option leaves out", () => {
-    assert.deepEqual(aggregateOptions(0), { skipNested: true, skipErrors: false });
-    assert.deepEqual(aggregateOptions(3), { skipNested: true, skipErrors: true });
-    assert.deepEqual(aggregateOptions(4), { skipNested: false, skipErrors: false });
-    assert.deepEqual(aggregateOptions(6), { skipNested: false, skipErrors: true });
-    assert.deepEqual(aggregateOptions(7.9), { skipNested: false, skipErrors: true });
+    assert.deepEqual(aggregateOptions(0), { skipNested: true, skipErrors: false, skipHidden: false });
+    assert.deepEqual(aggregateOptions(3), { skipNested: true, skipErrors: true, skipHidden: true });
+    assert.deepEqual(aggregateOptions(4), { skipNested: false, skipErrors: false, skipHidden: false });
+    assert.deepEqual(aggregateOptions(6), { skipNested: false, skipErrors: true, skipHidden: false });
+    assert.deepEqual(aggregateOptions(7.9), { skipNested: false, skipErrors: true, skipHidden: true });
   });
 
   it("is null outside 0–7", () => {
