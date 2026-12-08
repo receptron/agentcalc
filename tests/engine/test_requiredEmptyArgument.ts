@@ -145,7 +145,7 @@ describe(`an argument written empty, generated (seed ${baseSeed})`, () => {
     });
   });
 
-  it("never fails a call's argument count that the call written in full passes", () => {
+  it("never fails a call's argument count that the call with 0 written in each empty place passes", () => {
     const random = seededRandom(baseSeed);
     const definitions = functionRegistry.getAllFunctions().filter((definition) => definition.internal !== true && !UNSTABLE.has(definition.name));
     Array.from({ length: GENERATED_CASES }).forEach(() => {
@@ -156,7 +156,7 @@ describe(`an argument written empty, generated (seed ${baseSeed})`, () => {
       const written = full.map((arg) => (random() < EMPTY_CHANCE ? "" : arg));
       // `F()` is a call with no arguments, not one with an argument written empty.
       if (written.join(",") === "") return;
-      if (formulaValue(`=${definition.name}(${full.join(",")})`) === "#ERROR!") return;
+      if (formulaValue(`=${definition.name}(${written.map((arg) => arg || "0").join(",")})`) === "#ERROR!") return;
       const formula = `=${definition.name}(${written.join(",")})`;
       assert.notEqual(formulaValue(formula), "#ERROR!", `seed ${baseSeed}: ${formula}`);
     });
