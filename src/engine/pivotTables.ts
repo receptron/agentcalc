@@ -1,6 +1,6 @@
 /**
  * A sheet's `pivots` as written by the tool: each a source range whose first row names the fields, the
- * cell it is placed at, row and column fields, and value fields with one aggregation. An entry that
+ * cell it is placed at, row and column fields, and value fields each with its own function. An entry that
  * cannot be read is left out and named, so a workbook is never refused for one. Pure.
  */
 
@@ -9,6 +9,7 @@ import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { CellCoordinates } from "./cellCoordinates";
 import { indexToColumn } from "./parser";
 import { isOnExcelGrid } from "./excelGrid";
+import { readPivotFilters, type PivotFilter } from "./pivotFilters";
 
 /** The aggregations a pivot's value fields take: the functions Excel's value field settings offer. */
 export const PIVOT_FUNCTIONS = ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"] as const;
@@ -26,8 +27,10 @@ export interface PivotTable {
   rows: string[];
   columns: string[];
   values: string[];
-  /** The one function every value field takes. */
-  aggregation: PivotFunction;
+  /** Each value field's function, in the order of `values`. */
+  functions: PivotFunction[];
+  /** The report filters, shown above the table; empty when there are none. */
+  filters: PivotFilter[];
 }
 
 export interface PivotReading {
@@ -59,15 +62,13 @@ function valueField(raw: unknown): ValueField | null {
   return { field: raw["field"].trim(), aggregation: isPivotFunction(name) ? name : null };
 }
 
-/** Why the value fields cannot be read, or their names and their one function. */
-function valuesOf(raw: unknown): { values: string[]; aggregation: PivotFunction } | string {
+/** Why the value fields cannot be read, or their names and their functions. */
+function valuesOf(raw: unknown): Pick<PivotTable, "values" | "functions"> | string {
   const fields = Array.isArray(raw) ? raw.map(valueField) : [];
   if (fields.length === 0) return '"values" must list at least one field';
   if (fields.some((field) => field === null)) return '"values" holds an entry that is no {"field", "function"}';
   if (fields.some((field) => field?.aggregation === null)) return `a value function must be one of ${PIVOT_FUNCTIONS.join(", ")}`;
-  const aggregations = new Set(fields.map((field) => field?.aggregation));
-  if (aggregations.size > 1) return "every value field must take the same function";
-  return { values: fields.map((field) => field?.field ?? ""), aggregation: fields[0]?.aggregation ?? DEFAULT_FUNCTION };
+  return { values: fields.map((field) => field?.field ?? ""), functions: fields.map((field) => field?.aggregation ?? DEFAULT_FUNCTION) };
 }
 
 /** Whether every corner of `range` (its sheet prefix aside) lies on Excel's grid; one past it would be drawn across billions of cells. */
@@ -93,7 +94,9 @@ function pivotOf(raw: unknown): PivotTable | string {
   if (rows === null || rows.length === 0) return '"rows" must list at least one field name';
   if (columns === null) return '"columns" must be a list of field names';
   const values = valuesOf(raw["values"]);
-  return typeof values === "string" ? values : { ...placement, rows, columns, ...values };
+  if (typeof values === "string") return values;
+  const filters = readPivotFilters(raw["filters"], [...rows, ...columns]);
+  return typeof filters === "string" ? filters : { ...placement, rows, columns, ...values, filters };
 }
 
 /** The pivots `raw` holds, and a sentence for each entry left out (`pivot 2: …`). */
