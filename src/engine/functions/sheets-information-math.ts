@@ -18,7 +18,7 @@ import { parseDate, parseMonthName } from "../date-parser";
 import type { DateToken } from "../dateToken";
 import { withSystemDateTime } from "../systemDateTimeTag";
 import { parseDateFormat } from "../textDateFormat";
-import { dateTimeValueOf, type DateReading } from "../timeText";
+import { timeAloneOf, type DateReading } from "../timeText";
 import { serialOfWrittenDay } from "../writtenDateParts";
 
 const YEAR_DAY_MONTH = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
@@ -44,11 +44,11 @@ const isDayText = (text: string, reading: DateReading): boolean =>
   parseDate(text, reading.preferDDMMYYYY) !== null || isYearDayMonth(text) || isYearlessNamedDay(text, reading.currentYear);
 
 /** A time of day the engine reads (`6:30`, `6 pm`) with no day of its own. */
-const isTimeAlone = (text: string, reading: DateReading): boolean => dateTimeValueOf(text, reading) !== null && !isDateText(text, reading);
+const isTimeAlone = (text: string): boolean => timeAloneOf(text) !== null;
 
 /** A day followed by a time of day, split at any gap. */
 function isDayAndTime(text: string, reading: DateReading): boolean {
-  return [...text.matchAll(GAP)].some(({ index, 0: gap }) => isDayText(text.slice(0, index), reading) && isTimeAlone(text.slice(index + gap.length), reading));
+  return [...text.matchAll(GAP)].some(({ index, 0: gap }) => isDayText(text.slice(0, index), reading) && isTimeAlone(text.slice(index + gap.length)));
 }
 
 /** Whether text is a date as Google's ISDATE reads it (see the file comment). */

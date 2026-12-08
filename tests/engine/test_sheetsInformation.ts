@@ -104,6 +104,8 @@ describe("the date-text rule", () => {
       "Feb 30 6 pm",
       "July 20 Jan 1",
       "July 20 Jan 1 6 pm",
+      "Jan 1 6 pm 2024-01-10",
+      "2024-01-10 6 pm Jan 1",
       "July 20 Jan 2026",
       "2024-01-10 1-Jan",
       "2024-01-10 2024-01-11",
