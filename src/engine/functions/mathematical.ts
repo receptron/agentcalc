@@ -2,11 +2,10 @@
  * Mathematical Functions
  */
 
-import { functionRegistry, numberArgument, requiredArg, type FunctionHandler } from "../registry";
+import { numberArgumentAt, functionRegistry, numberArgument, type FunctionHandler } from "../registry";
 import type { FormulaValue } from "../types";
 import { roundTo, roundUpTo, roundDownTo, floorToSignificance, ceilingToSignificance, power, safeLog, safeLog10, safeSqrt, logWithBase } from "../math-ops";
 import { modulo } from "../excelModulo";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { snappedWhole, truncatedDigits } from "../digitCount";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { zeroTestedSign } from "../subnormalFlush";
@@ -28,7 +27,7 @@ const floorHandler = overNumbers(([number = 0, significance = 0]) => floorToSign
 const ceilingHandler = overNumbers(([number = 0, significance = 0]) => ceilingToSignificance(number, significance));
 
 const absHandler: FunctionHandler = (args, context) => {
-  const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
+  const number = numberArgumentAt(context, args, 0);
   return isSpreadsheetErrorValue(number) ? number : Math.abs(number);
 };
 
@@ -43,7 +42,7 @@ const intHandler = overNumbers(([number = 0]) => Math.floor(number));
 const truncHandler = overNumbers(([number = 0, digits = 0]) => roundDownTo(number, truncatedDigits(digits)));
 
 const signHandler: FunctionHandler = (args, context) => {
-  const number = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
+  const number = numberArgumentAt(context, args, 0);
   return isSpreadsheetErrorValue(number) ? number : zeroTestedSign(number);
 };
 

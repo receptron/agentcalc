@@ -3,7 +3,7 @@
  * a spilling call's table, or one value as a 1×1 table), and numbers and flags that may be left out.
  */
 
-import { flagArgument, answersTable, requiredArg, type FunctionContext } from "../registry";
+import { numberArgumentAt, flagArgument, answersTable, requiredArg, type FunctionContext } from "../registry";
 import { rowsOfRange } from "../cellArray";
 import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -67,8 +67,7 @@ export const placedTableArgKeepingBlanks = (args: string[], context: FunctionCon
 /** The value of `arg`, a calculation that fails (`1/0` throws where `NA()` answers) as its error value. */
 export const valueOrError = (arg: string, context: FunctionContext): CellValue => failureAsValue(context.evaluateFormula)(arg);
 
-export const numberArg = (args: string[], context: FunctionContext, index: number): Read<number> =>
-  toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
+export const numberArg = (args: string[], context: FunctionContext, index: number): Read<number> => numberArgumentAt(context, args, index);
 
 /** A number that may be left out: `fallback` then. */
 export const optionalNumberArg = (args: string[], context: FunctionContext, index: number, fallback: number): Read<number> =>

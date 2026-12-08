@@ -4,6 +4,7 @@
  */
 
 import {
+  numberArgumentAt,
   answersTable,
   blankAwareRangeReader,
   flagArgument,
@@ -15,7 +16,6 @@ import {
 } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { rowsOfRange } from "../cellArray";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
 import { isBetween, weightedAverage, weightedPairs, type Weighted } from "./sheets-statistics-math";
@@ -23,6 +23,7 @@ import { allRead, isLeftOut, tableArg, type Read } from "./table-args";
 import { collectNumbersOrError } from "./statistical";
 import { sampleStdev } from "./statistical-math";
 import { confidenceT } from "./distributions";
+import { PAIRED_PLACES } from "../requiredPlace";
 
 // A bound's inclusiveness when it is left out (Google: "TRUE by default").
 const INCLUSIVE_BY_DEFAULT = true;
@@ -56,7 +57,7 @@ function weightedTable(args: string[], context: FunctionContext, index: number):
   const cells = referenceCells(arg, context);
   if (cells !== null) return cells;
   if (answersTable(arg)) return tableArg(args, context, index);
-  const number = toScalarNumber(context.evaluateFormula(arg), dayFirst(context));
+  const number = numberArgumentAt(context, args, index);
   return isSpreadsheetErrorValue(number) ? number : [[number]];
 }
 
@@ -101,6 +102,7 @@ functionRegistry.register({
   handler: averageWeightedHandler,
   minArgs: 2,
   maxArgs: MAX_WEIGHTED_ARGS,
+  groupSize: PAIRED_PLACES,
   description: "Returns the average of values weighted by the weights beside them, in value-weight pairs (Google Sheets)",
   examples: ["AVERAGE.WEIGHTED(B2:B6, C2:C6)", "AVERAGE.WEIGHTED(10, 1, 20, 3)"],
   category: "Statistical",

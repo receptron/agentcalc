@@ -2,7 +2,16 @@
  * Financial Functions
  */
 
-import { numberArgument, functionRegistry, blankAwareRangeReader, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import {
+  numberArgumentAt,
+  numberArgument,
+  functionRegistry,
+  blankAwareRangeReader,
+  requiredArg,
+  toNumber,
+  type FunctionContext,
+  type FunctionHandler,
+} from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { referencedCashFlows } from "../cashFlowCells";
 import { annuityAnswer, discountVanishes, paymentRefused, paymentTiming, periodInRange } from "../annuityChecks";
@@ -182,7 +191,7 @@ function directCashFlow(arg: string, context: FunctionContext): number[] {
 }
 
 const npvHandler: FunctionHandler = (args, context) => {
-  const rate = toScalarNumber(context.evaluateFormula(requiredArg(context, args, 0)), dayFirst(context));
+  const rate = numberArgumentAt(context, args, 0);
   if (isSpreadsheetErrorValue(rate)) return rate;
   const flows = collectCashFlows(args.slice(1), context);
   return isSpreadsheetErrorValue(flows) ? flows : annuityAnswer(computeNpv(rate, flows), rate);
