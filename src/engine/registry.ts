@@ -215,11 +215,12 @@ const K_TH_OF_A_LIST = ["LARGE", "SMALL", "PERCENTILE", "PERCENTILE.INC", "PERCE
 const RANK_OF_X_IN_A_LIST = ["PERCENTRANK", "PERCENTRANK.INC", "PERCENTRANK.EXC"];
 
 // Functions that read a list (cash flows, data points, a database) beside arguments that are one value
-// each: a guess, a rate, an x, a field, a k, a flag. An array in one of those makes Excel answer element
-// by element (`LARGE(A1:A9,{1,2})`, `IRR(A1:A3,{0.1,0.2})`), each element a call's answer or, for a
-// call that answers a table (SEQUENCE, LINEST), that table's first cell.
+// each: a guess, a rate, an x, a field, a k, a flag, a count beside MAKEARRAY's LAMBDA. An array in one of
+// those makes Excel answer element by element (`LARGE(A1:A9,{1,2})`, `IRR(A1:A3,{0.1,0.2})`), each element
+// a call's answer or, for a call that answers a table (SEQUENCE, MAKEARRAY, LINEST), that table's first cell.
 const ONE_VALUE_BESIDE_A_LIST: Readonly<Record<string, readonly number[]>> = {
   SEQUENCE: [0, 1, 2, 3],
+  MAKEARRAY: [0, 1],
   IRR: [1],
   MIRR: [1, 2],
   XNPV: [0],

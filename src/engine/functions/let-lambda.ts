@@ -195,10 +195,12 @@ function tableSource(table: CellArray, holdings: Holdings): ElementSource {
   };
 }
 
+/** The elements an array argument hands a LAMBDA: a range's cells, else its value's; an argument written
+ *  empty is one blank element, as LET binds a name written empty. */
 function elementSource(arg: string, context: FunctionContext, holdings: Holdings): ElementSource {
   const range = isSoleRangeReference(arg) ? rangeSource(arg) : null;
   if (range) return range;
-  const value = normalizedValue(shapedValueOf(arg, context));
+  const value = normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context));
   return tableSource(isCellArray(value) ? value : [[value]], holdings);
 }
 
