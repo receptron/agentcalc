@@ -68,9 +68,9 @@ const EXAMPLE_TABLE = [
   ...Array.from({ length: EXAMPLE_ROWS - 1 }, (_, row) => [row, (row * 7) % EXAMPLE_SPREAD, (row * row) % EXAMPLE_SPREAD]),
 ];
 
-/** The guidance's example calls of the analysis functions, "=NAME(…)". */
+/** The guidance's example calls of the analysis functions, "=NAME(…)", a call inside them included. */
 const analysisExamples = (text: string): string[] =>
-  [...text.matchAll(new RegExp(`=(${FUNCTION_NAME_SOURCE})\\([^)]*\\)`, "g"))]
+  [...text.matchAll(new RegExp(`=(${FUNCTION_NAME_SOURCE})\\((?:[^()]|\\([^()]*\\))*\\)`, "g"))]
     .filter((match) => ANALYSIS_FUNCTIONS.includes(match[1] ?? ""))
     .map((match) => match[0]);
 
@@ -122,6 +122,12 @@ describe("documented functions match the registry", () => {
       const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
       assert.ok(answer.length > 1 && !answer.every(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
     });
+  });
+
+  it("the model guidance shows GROUPBY with several aggregations at once, each under its function's name", () => {
+    const example = analysisExamples(SYSTEM_PROMPT).find((formula) => formula.includes("HSTACK("));
+    assert.ok(example, "an example with a vector of functions");
+    assert.deepEqual(spilledBeside(example, EXAMPLE_TABLE)[0], ["", "SUM", "AVERAGE", "COUNT"]);
   });
 
   it("a listed name is read whole, with `_` and `.` parts, and a prose word is not one", () => {
