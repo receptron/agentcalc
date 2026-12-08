@@ -3,14 +3,14 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { copiedFormula } from "../../src/engine/referenceCopy.ts";
+import { withReferencesOffset } from "../../src/engine/referenceShift.ts";
 
-type Case = [formula: string, rows: number, columns: number, expected: string];
+type Case = [formula: string, rows: number, cols: number, expected: string];
 
 const check = (cases: Case[]): void =>
-  cases.forEach(([formula, rows, columns, expected]) => assert.equal(copiedFormula(formula, { rows, columns }), expected, `${formula} by ${rows},${columns}`));
+  cases.forEach(([formula, rows, cols, expected]) => assert.equal(withReferencesOffset(formula, { rows, cols }), expected, `${formula} by ${rows},${cols}`));
 
-describe("copiedFormula", () => {
+describe("withReferencesOffset", () => {
   it("moves a relative reference by the copy's distance, as fill down of =A1*2 gives =A2*2, =A3*2, …", () => {
     check([
       ["=A1*2", 1, 0, "=A2*2"],
@@ -82,9 +82,10 @@ describe("copiedFormula", () => {
     ]);
   });
 
-  it("answers the formula as written when the copy does not move, or when it has no references", () => {
+  it("leaves a reference the copy does not move as written, and a formula with none as it is", () => {
     check([
       ["=a1", 0, 0, "=a1"],
+      ["=$a$1+b2", 1, 0, "=$a$1+B3"],
       ["=1+2", 4, 4, "=1+2"],
       ["", 1, 1, ""],
       ["=", 1, 1, "="],
@@ -110,19 +111,19 @@ function* generatedFormulas(dollars: readonly string[] = DOLLARS): Generator<str
         }
 }
 
-describe("copiedFormula over generated formulas", () => {
-  const offsets = [-3, -1, 0, 1, 2, 7].flatMap((rows) => [-2, 0, 1, 5].map((columns) => ({ rows, columns })));
+describe("withReferencesOffset over generated formulas", () => {
+  const offsets = [-3, -1, 0, 1, 2, 7].flatMap((rows) => [-2, 0, 1, 5].map((cols) => ({ rows, cols })));
   it("comes back to the formula when copied back, or holds #REF! when a part left the grid", () => {
     [...generatedFormulas()].forEach((formula) =>
       offsets.forEach((offset) => {
-        const there = copiedFormula(formula, offset);
-        const back = copiedFormula(there, { rows: -offset.rows, columns: -offset.columns });
+        const there = withReferencesOffset(formula, offset);
+        const back = withReferencesOffset(there, { rows: -offset.rows, cols: -offset.cols });
         assert.ok(back === formula || there.includes("#REF!"), `${formula} by ${JSON.stringify(offset)}: ${there} -> ${back}`);
       }),
     );
   });
 
   it("leaves a formula whose parts are all absolute as written", () => {
-    [...generatedFormulas(["$"])].forEach((formula) => offsets.forEach((offset) => assert.equal(copiedFormula(formula, offset), formula, formula)));
+    [...generatedFormulas(["$"])].forEach((formula) => offsets.forEach((offset) => assert.equal(withReferencesOffset(formula, offset), formula, formula)));
   });
 });

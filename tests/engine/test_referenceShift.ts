@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { withReferencesShifted, type SheetAxisChange } from "../../src/engine/referenceShift.ts";
+import { withReferencesOffset, withReferencesShifted, type SheetAxisChange } from "../../src/engine/referenceShift.ts";
 
 const SHEETS = ["Data", "Summary", "My data", "Jan", "Mar"];
 const onData = { sheet: "Data", sheetNames: SHEETS };
@@ -154,5 +154,41 @@ describe("withReferencesShifted, what is not a reference", () => {
       ["=[1]Data!A5+A5", rows("insert", 1), "=[1]Data!A5+A6"],
       ["=A5+[B2", rows("insert", 1), "=A6+[B2"],
     ]);
+  });
+});
+
+const offset = (formula: string, down: number, right: number): string => withReferencesOffset(formula, { rows: down, cols: right });
+
+describe("withReferencesOffset", () => {
+  it("moves relative parts and keeps absolute ones", () => {
+    assert.equal(offset("=A1+$A1+A$1+$A$1", 2, 1), "=B3+$A3+B$1+$A$1");
+    assert.equal(offset("=SUM(B2:B4)>AVERAGE($B$2:$B$9)", 1, 0), "=SUM(B3:B5)>AVERAGE($B$2:$B$9)");
+    assert.equal(offset("=A3-B4", -2, -1), "=#REF!-A2");
+  });
+  it("moves whole columns and rows on their own axis only", () => {
+    assert.equal(offset("=COUNTIF(A:A,A2)>1", 3, 1), "=COUNTIF(B:B,B5)>1");
+    assert.equal(offset("=SUM(2:2)+SUM($3:$3)", 1, 4), "=SUM(3:3)+SUM($3:$3)");
+  });
+  it("keeps every sheet prefix as written, 3-D spans and spaces included", () => {
+    assert.equal(offset("=Data!A2+'My data'!B2", 1, 0), "=Data!A3+'My data'!B3");
+    assert.equal(offset("=Jan:Mar!A2>A2", 1, 0), "=Jan:Mar!A3>A3");
+    assert.equal(offset("=Jan : Mar!A2>A2", 0, 1), "=Jan : Mar!B2>B2");
+    assert.equal(offset("=SUM(A2 : B3)", 1, 0), "=SUM(A3 : B4)");
+  });
+  it("leaves table columns, quoted text and calls alone, and moves another workbook's cells as Excel's copy does", () => {
+    assert.equal(offset("=Table1[A1]>A1", 1, 0), "=Table1[A1]>A2");
+    assert.equal(offset("=[1]Data!A1+A1", 1, 0), "=[1]Data!A2+A2");
+    assert.equal(offset('=A1="B2"&LOG10(A1)', 1, 0), '=A2="B2"&LOG10(A2)');
+  });
+  it("keeps a reference that does not move exactly as written, and turns one pushed past the grid into #REF!", () => {
+    assert.equal(offset("=a1+$b$2", 0, 0), "=a1+$b$2");
+    assert.equal(offset("=$b$2+a1", 1, 0), "=$b$2+A2");
+    assert.equal(offset("=XFD1+A1048576", 1, 1), "=#REF!+#REF!");
+    assert.equal(offset("=Data!A1:B2", -1, 0), "=Data!#REF!");
+    assert.equal(offset("=A1:A1048576", 1, 0), "=#REF!");
+    assert.equal(offset("=A20000", 1, 0), "=A20001");
+  });
+  it("moves the one end of a range that is relative", () => {
+    assert.equal(offset("=SUM($A$1:A2)", 1, 0), "=SUM($A$1:A3)");
   });
 });
