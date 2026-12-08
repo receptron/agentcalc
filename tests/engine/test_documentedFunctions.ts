@@ -130,33 +130,25 @@ describe("documented functions match the registry", () => {
     });
   });
 
-  it("the model guidance names the significance functions, and each example answers a value over a table, not an error", () => {
-    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
-    assert.deepEqual(
-      SIGNIFICANCE_FUNCTIONS.filter((name) => !listed.has(name)),
-      [],
-    );
-    const examples = examplesCalling(SIGNIFICANCE_FUNCTIONS, SYSTEM_PROMPT);
-    assert.ok(examples.length > 0, "the guidance has example calls");
-    examples.forEach((formula) => {
-      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
-      assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
-    });
-  });
-
-  it("the model guidance names the numerical functions, and each example answers over a table, not an error", () => {
-    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
-    assert.deepEqual(
-      NUMERICAL_FUNCTIONS.filter((name) => !listed.has(name)),
-      [],
-    );
-    const examples = examplesCalling(NUMERICAL_FUNCTIONS, SYSTEM_PROMPT);
-    assert.deepEqual(new Set(examples.map((formula) => formula.slice(1, formula.indexOf("(")))), new Set(NUMERICAL_FUNCTIONS));
-    examples.forEach((formula) => {
-      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
-      assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
-    });
-  });
+  const GUIDED_FAMILIES: [string, string[]][] = [
+    ["significance", SIGNIFICANCE_FUNCTIONS],
+    ["numerical", NUMERICAL_FUNCTIONS],
+  ];
+  GUIDED_FAMILIES.forEach(([family, names]) =>
+    it(`the model guidance names the ${family} functions, each with an example answering over a table, not an error`, () => {
+      const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+      assert.deepEqual(
+        names.filter((name) => !listed.has(name)),
+        [],
+      );
+      const examples = examplesCalling(names, SYSTEM_PROMPT);
+      assert.deepEqual(new Set(examples.map((formula) => formula.slice(1, formula.indexOf("(")))), new Set(names));
+      examples.forEach((formula) => {
+        const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
+        assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+      });
+    }),
+  );
 
   it("the model guidance shows GROUPBY with several aggregations at once, each under its function's name", () => {
     const example = examplesCalling(ANALYSIS_FUNCTIONS, SYSTEM_PROMPT).find((formula) => formula.includes("HSTACK("));
