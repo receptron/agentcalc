@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { closedSide, durationMilliseconds, timeWindows } from "../../src/engine/functions/rolling-time-math.ts";
+import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -68,9 +69,9 @@ describe("timeWindows", () => {
       { start: 1, end: 2 },
       { start: 1, end: 3 },
     ]);
-    assert.equal(String(timeWindows([1, 3, 2], DAY_MS, "right", 1)), "#VALUE!");
-    assert.equal(String(timeWindows([1, 2], DAY_MS, "right", -1)), "#NUM!");
-    assert.equal(String(timeWindows([1, 2], DAY_MS, "right", 0.5)), "#NUM!");
+    assert.equal(timeWindows([1, 3, 2], DAY_MS, "right", 1), VALUE_ERROR);
+    assert.equal(timeWindows([1, 2], DAY_MS, "right", -1), NUM_ERROR);
+    assert.equal(timeWindows([1, 2], DAY_MS, "right", 0.5), NUM_ERROR);
     assert.deepEqual(timeWindows([], DAY_MS, "right", 1), []);
   });
 });
