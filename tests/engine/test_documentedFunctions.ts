@@ -216,6 +216,7 @@ describe("the fields that define a workbook's functions and names", () => {
       "csv",
       "conditionalFormats",
       "notes",
+      "validations",
       "columns",
       "rows",
       "freeze",
