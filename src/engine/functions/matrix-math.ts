@@ -1,13 +1,19 @@
 /**
  * MMULT, MINVERSE, MDETERM, MUNIT, FREQUENCY and SUMPRODUCT over plain numbers. The inverse and the determinant
- * come from one LU decomposition with scaled partial pivoting (as LibreOffice computes them); a
- * matrix is singular when a pivot is exactly 0.
+ * come from one LU decomposition with scaled partial pivoting (as LibreOffice computes them) of the
+ * matrix equilibrated by powers of two (equilibration.ts); a matrix is singular when a pivot is exactly 0.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { determinantShift, equilibrated, inverseShift } from "./equilibration";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 export type Matrix = number[][];
+
+/** The answer, or #NUM! when a number of it is past the largest number. */
+export const finiteOrNum = <T extends number | Matrix>(answer: T): T | SpreadsheetError =>
+  (typeof answer === "number" ? Number.isFinite(answer) : answer.every((row) => row.every(Number.isFinite))) ? answer : NUM_ERROR;
 
 export const isSquare = (matrix: Matrix): boolean => matrix.length > 0 && matrix.every((row) => row.length === matrix.length);
 
@@ -91,21 +97,38 @@ export function solve({ lu, rows }: Decomposition, b: number[]): number[] {
   return x;
 }
 
-/** MINVERSE: a square matrix's inverse; one that is not square is #VALUE!, a singular one #NUM!. */
+/** MINVERSE: a square matrix's inverse; one that is not square is #VALUE!, a singular one #NUM!, and one
+ *  with an entry past the largest number #NUM!. Worked on the equilibrated matrix and shifted back. */
 export function inverse(matrix: Matrix): Matrix | SpreadsheetError {
   if (!isSquare(matrix)) return VALUE_ERROR;
-  const decomposition = decompose(matrix);
+  const balanced = equilibrated(matrix);
+  const decomposition = decompose(balanced.matrix);
   if (!decomposition) return NUM_ERROR;
   const columns = identity(matrix.length).map((unit) => solve(decomposition, unit));
-  return matrix.map((_, row) => columns.map((column) => column[row] ?? 0));
+  return finiteOrNum(matrix.map((_, row) => columns.map((column, col) => timesPowerOfTwo(column[row] ?? 0, inverseShift(balanced, row, col)))));
 }
 
-/** MDETERM: a square matrix's determinant, 0 for a singular one; one that is not square is #VALUE!. */
+/** `product` times `factor`, its mantissa brought back into [1, 2) so the next factor cannot overflow or underflow it. */
+function timesScaled(product: ScaledNumber, factor: number): ScaledNumber {
+  const mantissa = product.mantissa * factor;
+  if (mantissa === 0 || !Number.isFinite(mantissa)) return { mantissa, exponent: product.exponent };
+  const shift = Math.floor(Math.log2(Math.abs(mantissa)));
+  return { mantissa: timesPowerOfTwo(mantissa, -shift), exponent: product.exponent + shift };
+}
+
+/** The product of U's diagonal and the sign, its exponent carried apart. */
+const diagonalProduct = ({ lu, sign }: Decomposition): ScaledNumber =>
+  lu.reduce<ScaledNumber>((product, row, index) => timesScaled(product, row[index] ?? 0), { mantissa: sign, exponent: 0 });
+
+/** MDETERM: a square matrix's determinant, 0 for a singular one; one that is not square is #VALUE!, and a
+ *  determinant past the largest number #NUM!. Worked on the equilibrated matrix and shifted back. */
 export function determinant(matrix: Matrix): number | SpreadsheetError {
   if (!isSquare(matrix)) return VALUE_ERROR;
-  const decomposition = decompose(matrix);
+  const balanced = equilibrated(matrix);
+  const decomposition = decompose(balanced.matrix);
   if (!decomposition) return 0;
-  return decomposition.lu.reduce((product, row, index) => product * (row[index] ?? 0), decomposition.sign);
+  const { mantissa, exponent } = diagonalProduct(decomposition);
+  return finiteOrNum(timesPowerOfTwo(mantissa, exponent + determinantShift(balanced)));
 }
 
 /** FREQUENCY: how many values fall at or below each bin and above the one before it, in the bins'
