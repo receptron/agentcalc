@@ -7,6 +7,7 @@ import type { ErrorPosition } from "./errorPositions";
 import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
+import type { TableSpec } from "./tables";
 import type { DefinedNameSpec } from "./definedNames";
 import type { PivotTable } from "./pivotTables";
 import type { DataTable } from "./dataTables";
@@ -39,6 +40,8 @@ export interface RowSpan {
 export interface SheetData {
   name: string;
   data: SpreadsheetCell[][];
+  /** The Excel tables this sheet holds (tables.ts), which structured references such as `Sales[Amount]` name. */
+  tables?: TableSpec[];
   /** The rows the sheet hides, which SUBTOTAL 101–111 and AGGREGATE's odd options leave out (hiddenRows.ts). */
   hiddenRows?: readonly RowSpan[];
   /** The names this sheet defines (definedNames.ts): workbook names every sheet sees, and its own sheet-scoped ones. */

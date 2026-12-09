@@ -49,9 +49,12 @@ import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
+import { tableSetOf } from "./tables";
+import { withStructuredReferences } from "./structuredReferences";
 import { hiddenRowReader } from "./hiddenRows";
 import { withDefinedNames } from "./definedNameExpansion";
 import { sheetNameScope } from "./definedNameScope";
+import { withNamesAndTablesWritten } from "./namesAndTablesWritten";
 import { withPivotAnchors } from "./pivotAnchors";
 import { pivotContaining, type PivotFound } from "./pivotLookup";
 import { withTablesFor, type SheetCalculation } from "./dataTableFill";
@@ -201,6 +204,10 @@ function openSheet(
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
+  // Header cells as stored, before dates are read in them: a header is the column's name, as Excel keeps it.
+  const { tables } = tableSetOf(allSheets ?? [sheet]);
+  /** A formula's body with its structured references written as A1 references, before Excel's reading of it. */
+  const withTables = (body: string, cell: CellCoordinates): string => withStructuredReferences(body, tables, { sheet: sheetName, ...cell });
   const nameScope = sheetNameScope(processedAllSheets ?? [sheet], sheetName);
   /** A formula's body with the defined names it uses written in, before Excel's reading of it. */
   const withNames = (body: string): string => (nameScope === null ? body : withDefinedNames(body, nameScope));
@@ -320,7 +327,9 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const written = withIntersectionsResolved(readAsExcel(withNames(withTypedInternalNamesUnknown(formulaText.substring(1), isEngineName))), { row, col });
+      const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
+      const resolved = withNamesAndTablesWritten(formulaText.substring(1), typedNamesRead, (text) => withTables(text, { row, col }));
+      const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = evaluateAnswer(
         withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
