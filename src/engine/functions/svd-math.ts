@@ -7,6 +7,7 @@
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { identity, type Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
+import { scaleExponent } from "./equilibration";
 import {
   dot,
   euclidean,
@@ -15,7 +16,6 @@ import {
   leadingSign,
   rotatePair,
   roundingFloor,
-  scaleExponent,
   shiftedMatrix,
   timesSign,
   transpose,

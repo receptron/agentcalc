@@ -4,8 +4,9 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { Matrix } from "./matrix-math";
-import { euclidean, finiteOrNum, largestMagnitude, transpose } from "./linear-algebra-math";
+import { finiteOrNum, type Matrix } from "./matrix-math";
+import { euclidean, transpose } from "./linear-algebra-math";
+import { largestMagnitude } from "./equilibration";
 import { singularValueDecomposition } from "./svd-math";
 
 /** numpy's ord: a number (±Infinity for "inf" and "-inf"), "fro" or "nuc". */
