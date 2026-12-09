@@ -3,7 +3,8 @@
  * systems multiply widths together, so x or y far from 1 overflow or underflow on the way though the curve
  * is representable. Known x and the x asked are shifted by the power of two that brings the largest known
  * |x| into [1, 2), known y by the one for y, and the answer is shifted back by y's. A shift by a power of
- * two is exact, so on ordinary data every step is the same step shifted: the answer is the same, bit for bit. Pure.
+ * two is exact, so where no step on the data as written leaves the normal numbers, every step is the same
+ * step shifted and the answer the same, bit for bit; where one does, the shifted steps keep the digits it lost. Pure.
  */
 
 import { scaleExponent } from "./equilibration";
