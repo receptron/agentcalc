@@ -32,7 +32,8 @@ const ANY_CASE_UNITS = new Set(["min", "us", "ns"]);
 const unitKey = (unit: string): string => (ANY_CASE_UNITS.has(unit.toLowerCase()) ? unit.toLowerCase() : unit);
 
 /** pandas' Timedelta is a signed 64-bit count of nanoseconds; a longer window raises there. */
-const PANDAS_LONGEST_TIMEDELTA_MS = 9_223_372_036_854.775_807;
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
+const PANDAS_LONGEST_TIMEDELTA_MS = 2 ** 63 / NANOSECONDS_PER_MILLISECOND;
 
 /** A duration such as `"7D"`, `"1.5D"`, `"12h"` or `"1D12h"` in milliseconds (possibly a fraction of one),
  *  or null when the text is none or is not longer than zero or longer than pandas reads. */
