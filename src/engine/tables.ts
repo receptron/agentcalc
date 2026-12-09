@@ -58,14 +58,14 @@ const MIN_ROWS = 2;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isSpec = (entry: unknown): entry is TableSpec =>
+export const isTableSpec = (entry: unknown): entry is TableSpec =>
   isRecord(entry) &&
   typeof entry["name"] === "string" &&
   typeof entry["range"] === "string" &&
   (entry["totalsRow"] === undefined || typeof entry["totalsRow"] === "boolean");
 
 /** The specs a sheet's `tables` holds, skipping anything not shaped like one. */
-export const tableSpecsOf = (tables: unknown): TableSpec[] => (Array.isArray(tables) ? tables.filter(isSpec) : []);
+export const tableSpecsOf = (tables: unknown): TableSpec[] => (Array.isArray(tables) ? tables.filter(isTableSpec) : []);
 
 /** A header cell's value as a column name: text as written, a number or logical as Excel shows it, "" for none or a formula. */
 function headerText(value: unknown): string {
