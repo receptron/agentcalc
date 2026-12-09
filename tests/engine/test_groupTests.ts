@@ -7,77 +7,20 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { valuesOf } from "./formulaColumns.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { expectReferenceCases, expectReferenceTables, isClose, isReferenceCase, rowsOf } from "./scipyReference.ts";
 import { seededRandom, pick, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
-const RELATIVE_TOLERANCE = 1e-9;
-const ABSOLUTE_FLOOR = 1e-300;
-
-const isClose = (actual: unknown, expected: number, tolerance = RELATIVE_TOLERANCE, floor = ABSOLUTE_FLOOR): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + floor;
-
-/** A fixture value: a number written in full, an error's text, or TRUE / FALSE. */
-const matches = (actual: CellValue | undefined, expected: string): boolean => {
-  if (expected.startsWith("#")) return actual === expected;
-  if (expected === "TRUE" || expected === "FALSE") return actual === (expected === "TRUE");
-  return Number.isNaN(Number(expected)) ? actual === expected : isClose(actual, Number(expected));
-};
-
-interface ReferenceCase {
-  formula: string;
-  columns: number[][];
-  value: string;
-}
-
-interface TableCase {
-  formula: string;
-  columns: number[][];
-  values: string[][];
-}
-
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isGrid =
-  (isCell: (cell: unknown) => boolean) =>
-  (value: unknown): boolean =>
-    Array.isArray(value) && value.every((column) => Array.isArray(column) && column.every(isCell));
-const isNumberGrid = isGrid((cell) => typeof cell === "number");
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  isObject(value) &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "value") === "string" &&
-  isNumberGrid(Reflect.get(value, "columns"));
-const isTableCase = (value: unknown): value is TableCase =>
-  isObject(value) &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  isNumberGrid(Reflect.get(value, "columns")) &&
-  isGrid((cell) => typeof cell === "string")(Reflect.get(value, "values"));
-
 const FIXTURE = "group-tests-reference.json";
-
-/** The fixture's "tables", which referenceCases (reading "cases") does not see. */
-function referenceTables(): TableCase[] {
-  const parsed: unknown = JSON.parse(readFileSync(new URL(`./fixtures/${FIXTURE}`, import.meta.url), "utf8"));
-  const tables: unknown = isObject(parsed) ? Reflect.get(parsed, "tables") : undefined;
-  assert.ok(Array.isArray(tables) && tables.length > 0 && tables.every(isTableCase));
-  return tables.filter(isTableCase);
-}
-
-/** The columns as rows, a shorter column padded with blanks. */
-const rowsOf = (columns: readonly (readonly (number | string)[])[]): (number | string)[][] =>
-  Array.from({ length: Math.max(...columns.map((column) => column.length)) }, (_, row) => columns.map((column) => column[row] ?? ""));
 
 describe("against scipy.stats and statsmodels", () => {
   const cases = referenceCases(FIXTURE, isReferenceCase);
 
   it("answers every case of the fixture within 1e-9", () => {
-    cases.forEach(({ formula, columns, value }) => {
-      const [answer] = valuesOf([formula], columns);
-      assert.ok(matches(answer, value), `${formula} ${JSON.stringify(columns)}: ${String(answer)} vs ${value}`);
-    });
+    expectReferenceCases(FIXTURE);
   });
 
   it("covers each function, each centre and alternative, and the cases scipy answers NaN", () => {
@@ -92,12 +35,7 @@ describe("against scipy.stats and statsmodels", () => {
   });
 
   it("spills statsmodels' Tukey table, with scipy's p values and intervals, for every table of the fixture", () => {
-    referenceTables().forEach(({ formula, columns, values }) => {
-      const answer = spilledBeside(formula, rowsOf(columns));
-      values.forEach((row, r) =>
-        row.forEach((value, c) => assert.ok(matches(answer[r]?.[c], value), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${value}`)),
-      );
-    });
+    expectReferenceTables(FIXTURE);
   });
 });
 
