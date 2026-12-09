@@ -12,14 +12,13 @@ import { covarianceMatrix } from "../../src/engine/functions/table-profile-math.
 import { DIV_ZERO_ERROR, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { closeToPandas } from "./pandasReference.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const TOLERANCE = 1e-12;
-const close = (actual: CellValue | undefined, expected: number, label: string): void =>
-  assert.ok(
-    typeof actual === "number" && Math.abs(actual - expected) <= TOLERANCE * Math.max(1, Math.abs(expected)),
-    `${label}: ${String(actual)} vs ${String(expected)}`,
-  );
+/** A covariance matches its expected value at pandas' relative error. */
+function close(actual: CellValue | undefined, expected: number, label: string): void {
+  assert.ok(typeof actual === "number" && closeToPandas(actual, expected), `${label}: ${String(actual)} vs ${String(expected)}`);
+}
 
 const TABLE: CellValue[][] = [
   ["x", "y"],

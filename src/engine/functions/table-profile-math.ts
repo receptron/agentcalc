@@ -63,7 +63,7 @@ export function describeColumns(columns: readonly CellValue[][], headers?: reado
 }
 
 /** A statistic of two columns over the rows where both hold a number. */
-export type PairStatistic = (pairs: NumericPairs) => CellValue;
+type PairStatistic = (pairs: NumericPairs) => CellValue;
 
 function pairStatisticOf(left: CellValue[], right: CellValue[], statistic: PairStatistic): CellValue {
   const pairs = numericPairs(left, right);
@@ -72,7 +72,7 @@ function pairStatisticOf(left: CellValue[], right: CellValue[], statistic: PairS
 
 /** The statistic of every pair of columns, computed once per pair and mirrored, so the matrix is
  *  exactly symmetric (it is its own transpose for `labelled`); the headers above and beside when given. */
-export function pairwiseMatrix(columns: CellValue[][], statistic: PairStatistic, headers?: readonly CellValue[]): CellArray | SpreadsheetError {
+function pairwiseMatrix(columns: CellValue[][], statistic: PairStatistic, headers?: readonly CellValue[]): CellArray | SpreadsheetError {
   const failed = firstError(columns.flat()) ?? (headers ? firstError(headers) : undefined);
   if (failed) return failed;
   const upper = columns.map((left, row) => columns.map((right, column) => (column < row ? "" : pairStatisticOf(left, right, statistic))));

@@ -2,10 +2,9 @@
 // drew: every number at a relative error of 1e-9, and an error wherever pandas writes NaN (nothing to
 // divide by, as the README says).
 
-import assert from "node:assert/strict";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { closeToPandas, describeReference, isCellTable, pandasReference, tableAnswer } from "./pandasReference.ts";
+import { assertTableAgrees, closeToPandas, describeReference, isCellTable, pandasReference, tableAnswer } from "./pandasReference.ts";
 
 const NAN = "NaN";
 
@@ -39,15 +38,5 @@ describeReference(
   "COVMATRIX against pandas' cov",
   reference,
   (each) => `${formulaOf(each)("A1:…")} over ${JSON.stringify(each.values)}`,
-  (each) => {
-    const answers = tableAnswer(formulaOf(each), each.values);
-    assert.deepEqual(
-      answers.map((row) => row.length),
-      each.expected.map((row) => row.length),
-      JSON.stringify(answers),
-    );
-    each.expected.forEach((row, r) =>
-      row.forEach((expected, c) => assert.ok(agrees(answers[r]?.[c], expected), `row ${r}, column ${c}: ${String(answers[r]?.[c])} vs ${expected}`)),
-    );
-  },
+  (each) => assertTableAgrees(tableAnswer(formulaOf(each), each.values), each.expected, agrees),
 );
