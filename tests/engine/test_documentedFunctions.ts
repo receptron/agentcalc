@@ -215,6 +215,7 @@ describe("the fields that define a workbook's functions and names", () => {
       "data",
       "csv",
       "conditionalFormats",
+      "protection",
       "merges",
       "arrayFormulas",
       "functions",
