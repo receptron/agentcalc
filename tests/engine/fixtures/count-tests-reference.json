@@ -1,0 +1,5515 @@
+{
+  "seed": 1227,
+  "cases": [
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [10, 30],
+        [20, 40]
+      ],
+      "value": "0.0890870806374748"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [10, 30],
+        [20, 40]
+      ],
+      "value": "0.0668153104781061"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [10, 30],
+        [20, 40]
+      ],
+      "value": "0.0890870806374748"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [120, 95],
+        [80, 105]
+      ],
+      "value": "0.12535305264097504"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [120, 95],
+        [80, 105]
+      ],
+      "value": "0.12033893053533605"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [120, 95],
+        [80, 105]
+      ],
+      "value": "0.12535305264097504"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2)",
+      "columns": [
+        [10, 30],
+        [20, 40],
+        [5, 9]
+      ],
+      "value": "0.0923305418533074"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,TRUE)",
+      "columns": [
+        [10, 30],
+        [20, 40],
+        [5, 9]
+      ],
+      "value": "0.0923305418533074"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,FALSE)",
+      "columns": [
+        [10, 30],
+        [20, 40],
+        [5, 9]
+      ],
+      "value": "0.0923305418533074"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [5, 5],
+        [5, 6]
+      ],
+      "value": "0.04545454545454546"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [5, 5],
+        [5, 6]
+      ],
+      "value": "0.0"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [5, 5],
+        [5, 6]
+      ],
+      "value": "0.04545454545454546"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [0, 3],
+        [5, 4]
+      ],
+      "value": "0.4879500364742666"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [0, 3],
+        [5, 4]
+      ],
+      "value": "0.29277002188455997"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [0, 3],
+        [5, 4]
+      ],
+      "value": "0.4879500364742666"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C1)",
+      "columns": [[1], [2], [3]],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C1,TRUE)",
+      "columns": [[1], [2], [3]],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C1,FALSE)",
+      "columns": [[1], [2], [3]],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:A3)",
+      "columns": [[4, 7, 9]],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:A3,TRUE)",
+      "columns": [[4, 7, 9]],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:A3,FALSE)",
+      "columns": [[4, 7, 9]],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [0, 3],
+        [0, 4]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [0, 3],
+        [0, 4]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [0, 3],
+        [0, 4]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2)",
+      "columns": [
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,TRUE)",
+      "columns": [
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,FALSE)",
+      "columns": [
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [10.5, 30],
+        [20, 40.25]
+      ],
+      "value": "#NUM!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [10.5, 30],
+        [20, 40.25]
+      ],
+      "value": "#NUM!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [10.5, 30],
+        [20, 40.25]
+      ],
+      "value": "#NUM!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [1, 0],
+        [0, 1]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [1, 0],
+        [0, 1]
+      ],
+      "value": "0.0"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [1, 0],
+        [0, 1]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C3)",
+      "columns": [
+        [25, 0, 4],
+        [0, 30, 1],
+        [3, 2, 40]
+      ],
+      "value": "0.8631291826838634"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C3,TRUE)",
+      "columns": [
+        [25, 0, 4],
+        [0, 30, 1],
+        [3, 2, 40]
+      ],
+      "value": "0.8631291826838634"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C3,FALSE)",
+      "columns": [
+        [25, 0, 4],
+        [0, 30, 1],
+        [3, 2, 40]
+      ],
+      "value": "0.8631291826838634"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [1000000, 999000],
+        [1000250, 1001000]
+      ],
+      "value": "0.000437507879875649"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [1000000, 999000],
+        [1000250, 1001000]
+      ],
+      "value": "0.0004370079110436329"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [1000000, 999000],
+        [1000250, 1001000]
+      ],
+      "value": "0.000437507879875649"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [5, 5],
+        [8, 4]
+      ],
+      "value": "0.16878989451394444"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [5, 5],
+        [8, 4]
+      ],
+      "value": "0.075955452531275"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [5, 5],
+        [8, 4]
+      ],
+      "value": "0.16878989451394444"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C4)",
+      "columns": [
+        [306, 364, 436, 235],
+        [261, 408, 192, 381],
+        [175, 132, 77, 110]
+      ],
+      "value": "0.17291206003613657"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C4,TRUE)",
+      "columns": [
+        [306, 364, 436, 235],
+        [261, 408, 192, 381],
+        [175, 132, 77, 110]
+      ],
+      "value": "0.17291206003613657"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C4,FALSE)",
+      "columns": [
+        [306, 364, 436, 235],
+        [261, 408, 192, 381],
+        [175, 132, 77, 110]
+      ],
+      "value": "0.17291206003613657"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [39, 39],
+        [47, 30]
+      ],
+      "value": "0.1110572955728323"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [39, 39],
+        [47, 30]
+      ],
+      "value": "0.09807548500436397"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [39, 39],
+        [47, 30]
+      ],
+      "value": "0.1110572955728323"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2)",
+      "columns": [
+        [3, 3],
+        [3, 0],
+        [3, 3],
+        [1, 2],
+        [3, 3]
+      ],
+      "value": "0.3645094413964237"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,TRUE)",
+      "columns": [
+        [3, 3],
+        [3, 0],
+        [3, 3],
+        [1, 2],
+        [3, 3]
+      ],
+      "value": "0.3645094413964237"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,FALSE)",
+      "columns": [
+        [3, 3],
+        [3, 0],
+        [3, 3],
+        [1, 2],
+        [3, 3]
+      ],
+      "value": "0.3645094413964237"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [113, 407],
+        [1, 174]
+      ],
+      "value": "0.2480175053737696"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [113, 407],
+        [1, 174]
+      ],
+      "value": "0.24354146885767586"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [113, 407],
+        [1, 174]
+      ],
+      "value": "0.2480175053737696"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2)",
+      "columns": [
+        [20, 32],
+        [27, 26],
+        [45, 15]
+      ],
+      "value": "0.309543716710143"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,TRUE)",
+      "columns": [
+        [20, 32],
+        [27, 26],
+        [45, 15]
+      ],
+      "value": "0.309543716710143"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,FALSE)",
+      "columns": [
+        [20, 32],
+        [27, 26],
+        [45, 15]
+      ],
+      "value": "0.309543716710143"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B3)",
+      "columns": [
+        [2, 0, 3],
+        [2, 1, 3]
+      ],
+      "value": "0.2886751345948129"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B3,TRUE)",
+      "columns": [
+        [2, 0, 3],
+        [2, 1, 3]
+      ],
+      "value": "0.2886751345948129"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B3,FALSE)",
+      "columns": [
+        [2, 0, 3],
+        [2, 1, 3]
+      ],
+      "value": "0.2886751345948129"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [27, 216],
+        [22, 220]
+      ],
+      "value": "0.033516938014533204"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [27, 216],
+        [22, 220]
+      ],
+      "value": "0.026675307148772"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [27, 216],
+        [22, 220]
+      ],
+      "value": "0.033516938014533204"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3)",
+      "columns": [
+        [50, 58, 33],
+        [40, 26, 33],
+        [37, 3, 43],
+        [43, 0, 53],
+        [47, 47, 59]
+      ],
+      "value": "0.27010662015624454"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3,TRUE)",
+      "columns": [
+        [50, 58, 33],
+        [40, 26, 33],
+        [37, 3, 43],
+        [43, 0, 53],
+        [47, 47, 59]
+      ],
+      "value": "0.27010662015624454"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3,FALSE)",
+      "columns": [
+        [50, 58, 33],
+        [40, 26, 33],
+        [37, 3, 43],
+        [43, 0, 53],
+        [47, 47, 59]
+      ],
+      "value": "0.27010662015624454"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2)",
+      "columns": [
+        [1, 7],
+        [2, 5],
+        [4, 9],
+        [9, 2],
+        [9, 8]
+      ],
+      "value": "0.457355995596115"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,TRUE)",
+      "columns": [
+        [1, 7],
+        [2, 5],
+        [4, 9],
+        [9, 2],
+        [9, 8]
+      ],
+      "value": "0.457355995596115"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,FALSE)",
+      "columns": [
+        [1, 7],
+        [2, 5],
+        [4, 9],
+        [9, 2],
+        [9, 8]
+      ],
+      "value": "0.457355995596115"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2)",
+      "columns": [
+        [2, 45],
+        [18, 2],
+        [6, 22],
+        [57, 49],
+        [8, 9]
+      ],
+      "value": "0.5138937044846804"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,TRUE)",
+      "columns": [
+        [2, 45],
+        [18, 2],
+        [6, 22],
+        [57, 49],
+        [8, 9]
+      ],
+      "value": "0.5138937044846804"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,FALSE)",
+      "columns": [
+        [2, 45],
+        [18, 2],
+        [6, 22],
+        [57, 49],
+        [8, 9]
+      ],
+      "value": "0.5138937044846804"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2)",
+      "columns": [
+        [2, 0],
+        [0, 1],
+        [0, 3],
+        [3, 2],
+        [3, 0]
+      ],
+      "value": "0.806225774829855"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,TRUE)",
+      "columns": [
+        [2, 0],
+        [0, 1],
+        [0, 3],
+        [3, 2],
+        [3, 0]
+      ],
+      "value": "0.806225774829855"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,FALSE)",
+      "columns": [
+        [2, 0],
+        [0, 1],
+        [0, 3],
+        [3, 2],
+        [3, 0]
+      ],
+      "value": "0.806225774829855"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4)",
+      "columns": [
+        [0, 2, 1, 1],
+        [0, 1, 2, 3]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4,TRUE)",
+      "columns": [
+        [0, 2, 1, 1],
+        [0, 1, 2, 3]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4,FALSE)",
+      "columns": [
+        [0, 2, 1, 1],
+        [0, 1, 2, 3]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C4)",
+      "columns": [
+        [1, 3, 1, 3],
+        [2, 2, 2, 1],
+        [0, 0, 3, 2]
+      ],
+      "value": "0.40751862358845464"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C4,TRUE)",
+      "columns": [
+        [1, 3, 1, 3],
+        [2, 2, 2, 1],
+        [0, 0, 3, 2]
+      ],
+      "value": "0.40751862358845464"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C4,FALSE)",
+      "columns": [
+        [1, 3, 1, 3],
+        [2, 2, 2, 1],
+        [0, 0, 3, 2]
+      ],
+      "value": "0.40751862358845464"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3)",
+      "columns": [
+        [47, 29, 16],
+        [9, 46, 17],
+        [25, 51, 28],
+        [40, 57, 14],
+        [6, 47, 33]
+      ],
+      "value": "0.267922430884682"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3,TRUE)",
+      "columns": [
+        [47, 29, 16],
+        [9, 46, 17],
+        [25, 51, 28],
+        [40, 57, 14],
+        [6, 47, 33]
+      ],
+      "value": "0.267922430884682"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3,FALSE)",
+      "columns": [
+        [47, 29, 16],
+        [9, 46, 17],
+        [25, 51, 28],
+        [40, 57, 14],
+        [6, 47, 33]
+      ],
+      "value": "0.267922430884682"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2)",
+      "columns": [
+        [3, 1],
+        [2, 1],
+        [3, 2],
+        [2, 3],
+        [1, 0]
+      ],
+      "value": "0.32831723651402733"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,TRUE)",
+      "columns": [
+        [3, 1],
+        [2, 1],
+        [3, 2],
+        [2, 3],
+        [1, 0]
+      ],
+      "value": "0.32831723651402733"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,FALSE)",
+      "columns": [
+        [3, 1],
+        [2, 1],
+        [3, 2],
+        [2, 3],
+        [1, 0]
+      ],
+      "value": "0.32831723651402733"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2)",
+      "columns": [
+        [0, 1],
+        [2, 3],
+        [0, 3]
+      ],
+      "value": "0.4780914437337574"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,TRUE)",
+      "columns": [
+        [0, 1],
+        [2, 3],
+        [0, 3]
+      ],
+      "value": "0.4780914437337574"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,FALSE)",
+      "columns": [
+        [0, 1],
+        [2, 3],
+        [0, 3]
+      ],
+      "value": "0.4780914437337574"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [461, 245],
+        [415, 366]
+      ],
+      "value": "0.12342545407628366"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [461, 245],
+        [415, 366]
+      ],
+      "value": "0.12205684174976032"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [461, 245],
+        [415, 366]
+      ],
+      "value": "0.12342545407628366"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3)",
+      "columns": [
+        [0, 1, 8],
+        [10, 4, 10],
+        [5, 4, 7],
+        [10, 0, 4],
+        [2, 9, 10]
+      ],
+      "value": "0.3974613341473341"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3,TRUE)",
+      "columns": [
+        [0, 1, 8],
+        [10, 4, 10],
+        [5, 4, 7],
+        [10, 0, 4],
+        [2, 9, 10]
+      ],
+      "value": "0.3974613341473341"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E3,FALSE)",
+      "columns": [
+        [0, 1, 8],
+        [10, 4, 10],
+        [5, 4, 7],
+        [10, 0, 4],
+        [2, 9, 10]
+      ],
+      "value": "0.3974613341473341"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E4)",
+      "columns": [
+        [49, 3, 15, 43],
+        [52, 30, 20, 39],
+        [37, 52, 20, 28],
+        [13, 39, 9, 0],
+        [20, 60, 1, 41]
+      ],
+      "value": "0.273485113180391"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E4,TRUE)",
+      "columns": [
+        [49, 3, 15, 43],
+        [52, 30, 20, 39],
+        [37, 52, 20, 28],
+        [13, 39, 9, 0],
+        [20, 60, 1, 41]
+      ],
+      "value": "0.273485113180391"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E4,FALSE)",
+      "columns": [
+        [49, 3, 15, 43],
+        [52, 30, 20, 39],
+        [37, 52, 20, 28],
+        [13, 39, 9, 0],
+        [20, 60, 1, 41]
+      ],
+      "value": "0.273485113180391"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [335, 45],
+        [126, 60]
+      ],
+      "value": "0.24670215799815975"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [335, 45],
+        [126, 60]
+      ],
+      "value": "0.24186385510741276"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [335, 45],
+        [126, 60]
+      ],
+      "value": "0.24670215799815975"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2)",
+      "columns": [
+        [156, 149],
+        [139, 157],
+        [362, 238]
+      ],
+      "value": "0.1168383198071847"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,TRUE)",
+      "columns": [
+        [156, 149],
+        [139, 157],
+        [362, 238]
+      ],
+      "value": "0.1168383198071847"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,FALSE)",
+      "columns": [
+        [156, 149],
+        [139, 157],
+        [362, 238]
+      ],
+      "value": "0.1168383198071847"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B3)",
+      "columns": [
+        [471, 308, 431],
+        [290, 194, 327]
+      ],
+      "value": "0.0477808942492851"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B3,TRUE)",
+      "columns": [
+        [471, 308, 431],
+        [290, 194, 327]
+      ],
+      "value": "0.0477808942492851"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B3,FALSE)",
+      "columns": [
+        [471, 308, 431],
+        [290, 194, 327]
+      ],
+      "value": "0.0477808942492851"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2)",
+      "columns": [
+        [4, 5],
+        [4, 0],
+        [4, 9],
+        [9, 5],
+        [5, 4]
+      ],
+      "value": "0.38149046400964187"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,TRUE)",
+      "columns": [
+        [4, 5],
+        [4, 0],
+        [4, 9],
+        [9, 5],
+        [5, 4]
+      ],
+      "value": "0.38149046400964187"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,FALSE)",
+      "columns": [
+        [4, 5],
+        [4, 0],
+        [4, 9],
+        [9, 5],
+        [5, 4]
+      ],
+      "value": "0.38149046400964187"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4)",
+      "columns": [
+        [0, 3, 2, 2],
+        [2, 0, 3, 0]
+      ],
+      "value": "0.7671840904055743"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4,TRUE)",
+      "columns": [
+        [0, 3, 2, 2],
+        [2, 0, 3, 0]
+      ],
+      "value": "0.7671840904055743"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4,FALSE)",
+      "columns": [
+        [0, 3, 2, 2],
+        [2, 0, 3, 0]
+      ],
+      "value": "0.7671840904055743"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2)",
+      "columns": [
+        [2, 2],
+        [3, 2],
+        [1, 3],
+        [2, 2],
+        [1, 1]
+      ],
+      "value": "0.24608038433722337"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,TRUE)",
+      "columns": [
+        [2, 2],
+        [3, 2],
+        [1, 3],
+        [2, 2],
+        [1, 1]
+      ],
+      "value": "0.24608038433722337"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:E2,FALSE)",
+      "columns": [
+        [2, 2],
+        [3, 2],
+        [1, 3],
+        [2, 2],
+        [1, 1]
+      ],
+      "value": "0.24608038433722337"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2)",
+      "columns": [
+        [2, 5],
+        [8, 8],
+        [6, 0]
+      ],
+      "value": "0.49308403759589314"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,TRUE)",
+      "columns": [
+        [2, 5],
+        [8, 8],
+        [6, 0]
+      ],
+      "value": "0.49308403759589314"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C2,FALSE)",
+      "columns": [
+        [2, 5],
+        [8, 8],
+        [6, 0]
+      ],
+      "value": "0.49308403759589314"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C3)",
+      "columns": [
+        [3, 1, 0],
+        [2, 2, 0],
+        [0, 1, 0]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C3,TRUE)",
+      "columns": [
+        [3, 1, 0],
+        [2, 2, 0],
+        [0, 1, 0]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:C3,FALSE)",
+      "columns": [
+        [3, 1, 0],
+        [2, 2, 0],
+        [0, 1, 0]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2)",
+      "columns": [
+        [0, 3],
+        [0, 2]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,TRUE)",
+      "columns": [
+        [0, 3],
+        [0, 2]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B2,FALSE)",
+      "columns": [
+        [0, 3],
+        [0, 2]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4)",
+      "columns": [
+        [3, 5, 9, 5],
+        [4, 1, 10, 10]
+      ],
+      "value": "0.3044030197791608"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4,TRUE)",
+      "columns": [
+        [3, 5, 9, 5],
+        [4, 1, 10, 10]
+      ],
+      "value": "0.3044030197791608"
+    },
+    {
+      "formula": "=CRAMERS.V(A1:B4,FALSE)",
+      "columns": [
+        [3, 5, 9, 5],
+        [4, 1, 10, 10]
+      ],
+      "value": "0.3044030197791608"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [15, 25],
+        [100, 110]
+      ],
+      "value": "0.1543821385123805"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [15, 25],
+        [100, 110]
+      ],
+      "value": "0.1543821385123805"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [15, 25],
+        [100, 110]
+      ],
+      "value": "0.07719106925619025"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [15, 25],
+        [100, 110]
+      ],
+      "value": "0.9228089307438098"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [15, 25],
+        [100, 110]
+      ],
+      "value": "0.07719106925619025"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [15, 25],
+        [100, 110]
+      ],
+      "value": "0.9228089307438098"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [120, 150],
+        [1000, 1000]
+      ],
+      "value": "0.049640386865368785"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [120, 150],
+        [1000, 1000]
+      ],
+      "value": "0.049640386865368785"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [120, 150],
+        [1000, 1000]
+      ],
+      "value": "0.024820193432684393"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [120, 150],
+        [1000, 1000]
+      ],
+      "value": "0.9751798065673156"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [120, 150],
+        [1000, 1000]
+      ],
+      "value": "0.024820193432684393"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [120, 150],
+        [1000, 1000]
+      ],
+      "value": "0.9751798065673156"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [0, 0],
+        [100, 110]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [0, 0],
+        [100, 110]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [0, 0],
+        [100, 110]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [0, 0],
+        [100, 110]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [0, 0],
+        [100, 110]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [0, 0],
+        [100, 110]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [50, 60],
+        [50, 60]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [50, 60],
+        [50, 60]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [50, 60],
+        [50, 60]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [50, 60],
+        [50, 60]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [50, 60],
+        [50, 60]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [50, 60],
+        [50, 60]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [30, 30],
+        [100, 100]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [30, 30],
+        [100, 100]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [30, 30],
+        [100, 100]
+      ],
+      "value": "0.5"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [30, 30],
+        [100, 100]
+      ],
+      "value": "0.5"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [30, 30],
+        [100, 100]
+      ],
+      "value": "0.5"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [30, 30],
+        [100, 100]
+      ],
+      "value": "0.5"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [0, 7],
+        [40, 40]
+      ],
+      "value": "0.0056108107423951245"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [0, 7],
+        [40, 40]
+      ],
+      "value": "0.0056108107423951245"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [0, 7],
+        [40, 40]
+      ],
+      "value": "0.0028054053711975622"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [0, 7],
+        [40, 40]
+      ],
+      "value": "0.9971945946288024"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [0, 7],
+        [40, 40]
+      ],
+      "value": "0.0028054053711975622"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [0, 7],
+        [40, 40]
+      ],
+      "value": "0.9971945946288024"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [1, 999],
+        [1000, 1000]
+      ],
+      "value": "0.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [1, 999],
+        [1000, 1000]
+      ],
+      "value": "0.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [1, 999],
+        [1000, 1000]
+      ],
+      "value": "0.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [1, 999],
+        [1000, 1000]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [1, 999],
+        [1000, 1000]
+      ],
+      "value": "0.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [1, 999],
+        [1000, 1000]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [3, 36],
+        [5, 40]
+      ],
+      "value": "0.06281184751609861"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [3, 36],
+        [5, 40]
+      ],
+      "value": "0.06281184751609861"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [3, 36],
+        [5, 40]
+      ],
+      "value": "0.031405923758049306"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [3, 36],
+        [5, 40]
+      ],
+      "value": "0.9685940762419507"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [3, 36],
+        [5, 40]
+      ],
+      "value": "0.031405923758049306"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [3, 36],
+        [5, 40]
+      ],
+      "value": "0.9685940762419507"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [3019, 0],
+        [5000, 5]
+      ],
+      "value": "0.005810005230975094"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [3019, 0],
+        [5000, 5]
+      ],
+      "value": "0.005810005230975094"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [3019, 0],
+        [5000, 5]
+      ],
+      "value": "0.9970949973845125"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [3019, 0],
+        [5000, 5]
+      ],
+      "value": "0.002905002615487547"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [3019, 0],
+        [5000, 5]
+      ],
+      "value": "0.9970949973845125"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [3019, 0],
+        [5000, 5]
+      ],
+      "value": "0.002905002615487547"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [26, 7],
+        [40, 40]
+      ],
+      "value": "1.595175341792172e-05"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [26, 7],
+        [40, 40]
+      ],
+      "value": "1.595175341792172e-05"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [26, 7],
+        [40, 40]
+      ],
+      "value": "0.999992024123291"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [26, 7],
+        [40, 40]
+      ],
+      "value": "7.97587670896086e-06"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [26, 7],
+        [40, 40]
+      ],
+      "value": "0.999992024123291"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [26, 7],
+        [40, 40]
+      ],
+      "value": "7.97587670896086e-06"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [3, 2],
+        [5, 300]
+      ],
+      "value": "3.686934826304317e-25"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [3, 2],
+        [5, 300]
+      ],
+      "value": "3.686934826304317e-25"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [3, 2],
+        [5, 300]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [3, 2],
+        [5, 300]
+      ],
+      "value": "1.8434674131521586e-25"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [3, 2],
+        [5, 300]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [3, 2],
+        [5, 300]
+      ],
+      "value": "1.8434674131521586e-25"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [23, 17],
+        [40, 40]
+      ],
+      "value": "0.17971249487899998"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [23, 17],
+        [40, 40]
+      ],
+      "value": "0.17971249487899998"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [23, 17],
+        [40, 40]
+      ],
+      "value": "0.9101437525605001"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [23, 17],
+        [40, 40]
+      ],
+      "value": "0.08985624743949999"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [23, 17],
+        [40, 40]
+      ],
+      "value": "0.9101437525605001"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [23, 17],
+        [40, 40]
+      ],
+      "value": "0.08985624743949999"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [3, 4007],
+        [40, 5000]
+      ],
+      "value": "7.596975592826867e-30"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [3, 4007],
+        [40, 5000]
+      ],
+      "value": "7.596975592826867e-30"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [3, 4007],
+        [40, 5000]
+      ],
+      "value": "3.7984877964134336e-30"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [3, 4007],
+        [40, 5000]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [3, 4007],
+        [40, 5000]
+      ],
+      "value": "3.7984877964134336e-30"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [3, 4007],
+        [40, 5000]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [27, 0],
+        [40, 40]
+      ],
+      "value": "1.7258634567934873e-10"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [27, 0],
+        [40, 40]
+      ],
+      "value": "1.7258634567934873e-10"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [27, 0],
+        [40, 40]
+      ],
+      "value": "0.9999999999137068"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [27, 0],
+        [40, 40]
+      ],
+      "value": "8.629317283967436e-11"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [27, 0],
+        [40, 40]
+      ],
+      "value": "0.9999999999137068"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [27, 0],
+        [40, 40]
+      ],
+      "value": "8.629317283967436e-11"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [35, 4],
+        [40, 5]
+      ],
+      "value": "0.6418381810738646"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [35, 4],
+        [40, 5]
+      ],
+      "value": "0.6418381810738646"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [35, 4],
+        [40, 5]
+      ],
+      "value": "0.6790809094630677"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [35, 4],
+        [40, 5]
+      ],
+      "value": "0.3209190905369323"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [35, 4],
+        [40, 5]
+      ],
+      "value": "0.6790809094630677"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [35, 4],
+        [40, 5]
+      ],
+      "value": "0.3209190905369323"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [37, 22],
+        [40, 40]
+      ],
+      "value": "0.00013810312525262635"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [37, 22],
+        [40, 40]
+      ],
+      "value": "0.00013810312525262635"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [37, 22],
+        [40, 40]
+      ],
+      "value": "0.9999309484373737"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [37, 22],
+        [40, 40]
+      ],
+      "value": "6.905156262631317e-05"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [37, 22],
+        [40, 40]
+      ],
+      "value": "0.9999309484373737"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [37, 22],
+        [40, 40]
+      ],
+      "value": "6.905156262631317e-05"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [1, 206],
+        [5, 300]
+      ],
+      "value": "0.02082433407681613"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [1, 206],
+        [5, 300]
+      ],
+      "value": "0.02082433407681613"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [1, 206],
+        [5, 300]
+      ],
+      "value": "0.010412167038408065"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [1, 206],
+        [5, 300]
+      ],
+      "value": "0.9895878329615919"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [1, 206],
+        [5, 300]
+      ],
+      "value": "0.010412167038408065"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [1, 206],
+        [5, 300]
+      ],
+      "value": "0.9895878329615919"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [4158, 19],
+        [5000, 40]
+      ],
+      "value": "2.4745779902050352e-09"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [4158, 19],
+        [5000, 40]
+      ],
+      "value": "2.4745779902050352e-09"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [4158, 19],
+        [5000, 40]
+      ],
+      "value": "0.999999998762711"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [4158, 19],
+        [5000, 40]
+      ],
+      "value": "1.2372889951025176e-09"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [4158, 19],
+        [5000, 40]
+      ],
+      "value": "0.999999998762711"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [4158, 19],
+        [5000, 40]
+      ],
+      "value": "1.2372889951025176e-09"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [23, 265],
+        [300, 300]
+      ],
+      "value": "4.884049775052778e-87"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [23, 265],
+        [300, 300]
+      ],
+      "value": "4.884049775052778e-87"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [23, 265],
+        [300, 300]
+      ],
+      "value": "2.442024887526389e-87"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [23, 265],
+        [300, 300]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [23, 265],
+        [300, 300]
+      ],
+      "value": "2.442024887526389e-87"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [23, 265],
+        [300, 300]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [219, 26],
+        [300, 40]
+      ],
+      "value": "0.2895117571196746"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [219, 26],
+        [300, 40]
+      ],
+      "value": "0.2895117571196746"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [219, 26],
+        [300, 40]
+      ],
+      "value": "0.8552441214401627"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [219, 26],
+        [300, 40]
+      ],
+      "value": "0.1447558785598373"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [219, 26],
+        [300, 40]
+      ],
+      "value": "0.8552441214401627"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [219, 26],
+        [300, 40]
+      ],
+      "value": "0.1447558785598373"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [21, 4193],
+        [40, 5000]
+      ],
+      "value": "9.467756188517271e-08"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [21, 4193],
+        [40, 5000]
+      ],
+      "value": "9.467756188517271e-08"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [21, 4193],
+        [40, 5000]
+      ],
+      "value": "4.733878094258636e-08"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [21, 4193],
+        [40, 5000]
+      ],
+      "value": "0.9999999526612191"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [21, 4193],
+        [40, 5000]
+      ],
+      "value": "4.733878094258636e-08"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [21, 4193],
+        [40, 5000]
+      ],
+      "value": "0.9999999526612191"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [2, 5],
+        [5, 5]
+      ],
+      "value": "0.038433930236781745"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [2, 5],
+        [5, 5]
+      ],
+      "value": "0.038433930236781745"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [2, 5],
+        [5, 5]
+      ],
+      "value": "0.019216965118390873"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [2, 5],
+        [5, 5]
+      ],
+      "value": "0.9807830348816091"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [2, 5],
+        [5, 5]
+      ],
+      "value": "0.019216965118390873"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [2, 5],
+        [5, 5]
+      ],
+      "value": "0.9807830348816091"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [3926, 22],
+        [5000, 40]
+      ],
+      "value": "0.0003226545834854093"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [3926, 22],
+        [5000, 40]
+      ],
+      "value": "0.0003226545834854093"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [3926, 22],
+        [5000, 40]
+      ],
+      "value": "0.9998386727082573"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [3926, 22],
+        [5000, 40]
+      ],
+      "value": "0.00016132729174270466"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [3926, 22],
+        [5000, 40]
+      ],
+      "value": "0.9998386727082573"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [3926, 22],
+        [5000, 40]
+      ],
+      "value": "0.00016132729174270466"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [148, 29],
+        [300, 40]
+      ],
+      "value": "0.005870170302803312"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [148, 29],
+        [300, 40]
+      ],
+      "value": "0.005870170302803312"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [148, 29],
+        [300, 40]
+      ],
+      "value": "0.002935085151401656"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [148, 29],
+        [300, 40]
+      ],
+      "value": "0.9970649148485984"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [148, 29],
+        [300, 40]
+      ],
+      "value": "0.002935085151401656"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [148, 29],
+        [300, 40]
+      ],
+      "value": "0.9970649148485984"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [9, 4],
+        [40, 5]
+      ],
+      "value": "0.007484100733548857"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [9, 4],
+        [40, 5]
+      ],
+      "value": "0.007484100733548857"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [9, 4],
+        [40, 5]
+      ],
+      "value": "0.0037420503667744283"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [9, 4],
+        [40, 5]
+      ],
+      "value": "0.9962579496332256"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [9, 4],
+        [40, 5]
+      ],
+      "value": "0.0037420503667744283"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [9, 4],
+        [40, 5]
+      ],
+      "value": "0.9962579496332256"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [4898, 4],
+        [5000, 5]
+      ],
+      "value": "0.00469411649665095"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [4898, 4],
+        [5000, 5]
+      ],
+      "value": "0.00469411649665095"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [4898, 4],
+        [5000, 5]
+      ],
+      "value": "0.9976529417516745"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [4898, 4],
+        [5000, 5]
+      ],
+      "value": "0.002347058248325475"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [4898, 4],
+        [5000, 5]
+      ],
+      "value": "0.9976529417516745"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [4898, 4],
+        [5000, 5]
+      ],
+      "value": "0.002347058248325475"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2)",
+      "columns": [
+        [1058, 986],
+        [5000, 5000]
+      ],
+      "value": "0.07419037301769844"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"two-sided\")",
+      "columns": [
+        [1058, 986],
+        [5000, 5000]
+      ],
+      "value": "0.07419037301769844"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"less\")",
+      "columns": [
+        [1058, 986],
+        [5000, 5000]
+      ],
+      "value": "0.9629048134911508"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"greater\")",
+      "columns": [
+        [1058, 986],
+        [5000, 5000]
+      ],
+      "value": "0.03709518650884922"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"smaller\")",
+      "columns": [
+        [1058, 986],
+        [5000, 5000]
+      ],
+      "value": "0.9629048134911508"
+    },
+    {
+      "formula": "=PROPORTIONS.ZTEST(A1:A2,B1:B2,\"larger\")",
+      "columns": [
+        [1058, 986],
+        [5000, 5000]
+      ],
+      "value": "0.03709518650884922"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [10, 3],
+        [5, 12]
+      ],
+      "value": "0.7265625"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [10, 3],
+        [5, 12]
+      ],
+      "value": "0.7265625"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [10, 3],
+        [5, 12]
+      ],
+      "value": "0.7265625"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [10, 3],
+        [5, 12]
+      ],
+      "value": "0.7236736098317629"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [10, 3],
+        [5, 12]
+      ],
+      "value": "0.47950012218695337"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [10, 0],
+        [0, 12]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [10, 0],
+        [0, 12]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [10, 0],
+        [0, 12]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [10, 0],
+        [0, 12]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [10, 0],
+        [0, 12]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [10, 4],
+        [4, 12]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [10, 4],
+        [4, 12]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [10, 4],
+        [4, 12]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [10, 4],
+        [4, 12]
+      ],
+      "value": "0.7236736098317629"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [10, 4],
+        [4, 12]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [794, 150],
+        [86, 570]
+      ],
+      "value": "3.715936139571388e-05"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [794, 150],
+        [86, 570]
+      ],
+      "value": "3.715936139571388e-05"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [794, 150],
+        [86, 570]
+      ],
+      "value": "3.715936139571388e-05"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [794, 150],
+        [86, 570]
+      ],
+      "value": "4.1145622813459456e-05"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [794, 150],
+        [86, 570]
+      ],
+      "value": "3.099293441045214e-05"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [3, 0],
+        [1, 2]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [3, 0],
+        [1, 2]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [3, 0],
+        [1, 2]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [3, 0],
+        [1, 2]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [3, 0],
+        [1, 2]
+      ],
+      "value": "0.31731050786291115"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [0, 29500],
+        [30000, 0]
+      ],
+      "value": "0.04078494287071484"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [0, 29500],
+        [30000, 0]
+      ],
+      "value": "0.04078494287071484"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [0, 29500],
+        [30000, 0]
+      ],
+      "value": "0.04078494287071484"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [0, 29500],
+        [30000, 0]
+      ],
+      "value": "0.04078584122118069"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [0, 29500],
+        [30000, 0]
+      ],
+      "value": "0.04038393656394318"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [0, 0],
+        [0, 0]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [0, 0],
+        [0, 0]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [0, 0],
+        [0, 0]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [0, 0],
+        [0, 0]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [0, 0],
+        [0, 0]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [5, 4],
+        [2, 4]
+      ],
+      "value": "0.6875"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [5, 4],
+        [2, 4]
+      ],
+      "value": "0.6875"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [5, 4],
+        [2, 4]
+      ],
+      "value": "0.6875"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [5, 4],
+        [2, 4]
+      ],
+      "value": "0.6830913983096086"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [5, 4],
+        [2, 4]
+      ],
+      "value": "0.4142161782425251"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [2, 0],
+        [2, 0]
+      ],
+      "value": "0.5"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [2, 0],
+        [2, 0]
+      ],
+      "value": "0.5"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [2, 0],
+        [2, 0]
+      ],
+      "value": "0.5"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [2, 0],
+        [2, 0]
+      ],
+      "value": "0.47950012218695337"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [2, 0],
+        [2, 0]
+      ],
+      "value": "0.15729920705028105"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [24, 34],
+        [230, 158]
+      ],
+      "value": "6.2748604860492956e-37"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [24, 34],
+        [230, 158]
+      ],
+      "value": "6.2748604860492956e-37"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [24, 34],
+        [230, 158]
+      ],
+      "value": "6.2748604860492956e-37"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [24, 34],
+        [230, 158]
+      ],
+      "value": "3.492507729751659e-33"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [24, 34],
+        [230, 158]
+      ],
+      "value": "1.6570567101461653e-33"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [21, 280],
+        [254, 98]
+      ],
+      "value": "0.2793039889339045"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [21, 280],
+        [254, 98]
+      ],
+      "value": "0.2793039889339045"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [21, 280],
+        [254, 98]
+      ],
+      "value": "0.2793039889339045"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [21, 280],
+        [254, 98]
+      ],
+      "value": "0.2793166048595302"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [21, 280],
+        [254, 98]
+      ],
+      "value": "0.26053393416330095"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [29, 26],
+        [21, 13]
+      ],
+      "value": "0.5600646295802106"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [29, 26],
+        [21, 13]
+      ],
+      "value": "0.5600646295802106"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [29, 26],
+        [21, 13]
+      ],
+      "value": "0.5600646295802106"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [29, 26],
+        [21, 13]
+      ],
+      "value": "0.5595836997752427"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [29, 26],
+        [21, 13]
+      ],
+      "value": "0.4658029092418442"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [9, 354],
+        [262, 275]
+      ],
+      "value": "0.00023998669414046465"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [9, 354],
+        [262, 275]
+      ],
+      "value": "0.00023998669414046465"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [9, 354],
+        [262, 275]
+      ],
+      "value": "0.00023998669414046465"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [9, 354],
+        [262, 275]
+      ],
+      "value": "0.00024589821848590524"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [9, 354],
+        [262, 275]
+      ],
+      "value": "0.00020990646924553844"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [9, 22],
+        [8, 25]
+      ],
+      "value": "0.016124801710247997"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [9, 22],
+        [8, 25]
+      ],
+      "value": "0.016124801710247997"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [9, 22],
+        [8, 25]
+      ],
+      "value": "0.016124801710247997"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [9, 22],
+        [8, 25]
+      ],
+      "value": "0.01762209096232446"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [9, 22],
+        [8, 25]
+      ],
+      "value": "0.010587137334056931"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [14, 24],
+        [11, 25]
+      ],
+      "value": "0.040959591511636986"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [14, 24],
+        [11, 25]
+      ],
+      "value": "0.040959591511636986"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [14, 24],
+        [11, 25]
+      ],
+      "value": "0.040959591511636986"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [14, 24],
+        [11, 25]
+      ],
+      "value": "0.04252247799805166"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [14, 24],
+        [11, 25]
+      ],
+      "value": "0.027991815485665743"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [44, 149],
+        [344, 61]
+      ],
+      "value": "8.343227283043815e-19"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [44, 149],
+        [344, 61]
+      ],
+      "value": "8.343227283043815e-19"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [44, 149],
+        [344, 61]
+      ],
+      "value": "8.343227283043815e-19"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [44, 149],
+        [344, 61]
+      ],
+      "value": "2.3870439642979602e-18"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [44, 149],
+        [344, 61]
+      ],
+      "value": "1.6008217067445072e-18"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [287, 364],
+        [50, 306]
+      ],
+      "value": "5.83074907774305e-60"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [287, 364],
+        [50, 306]
+      ],
+      "value": "5.83074907774305e-60"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [287, 364],
+        [50, 306]
+      ],
+      "value": "5.83074907774305e-60"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [287, 364],
+        [50, 306]
+      ],
+      "value": "2.1248856243682367e-53"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [287, 364],
+        [50, 306]
+      ],
+      "value": "9.933304698247235e-54"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [3, 6],
+        [17, 19]
+      ],
+      "value": "0.03468966484069824"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [3, 6],
+        [17, 19]
+      ],
+      "value": "0.03468966484069824"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [3, 6],
+        [17, 19]
+      ],
+      "value": "0.03468966484069824"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [3, 6],
+        [17, 19]
+      ],
+      "value": "0.03705621856411888"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [3, 6],
+        [17, 19]
+      ],
+      "value": "0.0218101191437224"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [290, 311],
+        [138, 30]
+      ],
+      "value": "2.0260495933545305e-16"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [290, 311],
+        [138, 30]
+      ],
+      "value": "2.0260495933545305e-16"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [290, 311],
+        [138, 30]
+      ],
+      "value": "2.0260495933545305e-16"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [290, 311],
+        [138, 30]
+      ],
+      "value": "4.771334960245638e-16"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [290, 311],
+        [138, 30]
+      ],
+      "value": "3.2310429355111286e-16"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [1, 2],
+        [2, 5]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [1, 2],
+        [2, 5]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [1, 2],
+        [2, 5]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [1, 2],
+        [2, 5]
+      ],
+      "value": "0.6170750774519739"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [1, 2],
+        [2, 5]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [302, 334],
+        [226, 99]
+      ],
+      "value": "5.764868127892498e-06"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [302, 334],
+        [226, 99]
+      ],
+      "value": "5.764868127892498e-06"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [302, 334],
+        [226, 99]
+      ],
+      "value": "5.764868127892498e-06"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [302, 334],
+        [226, 99]
+      ],
+      "value": "6.1381127836653105e-06"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [302, 334],
+        [226, 99]
+      ],
+      "value": "5.022804426885505e-06"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [256, 225],
+        [257, 377]
+      ],
+      "value": "0.15787528135642517"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [256, 225],
+        [257, 377]
+      ],
+      "value": "0.15787528135642517"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [256, 225],
+        [257, 377]
+      ],
+      "value": "0.15787528135642517"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [256, 225],
+        [257, 377]
+      ],
+      "value": "0.15794663165823575"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [256, 225],
+        [257, 377]
+      ],
+      "value": "0.14496184537372764"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [9, 20],
+        [10, 19]
+      ],
+      "value": "0.09873714670538905"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [9, 20],
+        [10, 19]
+      ],
+      "value": "0.09873714670538905"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [9, 20],
+        [10, 19]
+      ],
+      "value": "0.09873714670538905"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [9, 20],
+        [10, 19]
+      ],
+      "value": "0.10034824646229089"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [9, 20],
+        [10, 19]
+      ],
+      "value": "0.06788915486182909"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [2, 0],
+        [0, 3]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [2, 0],
+        [0, 3]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [2, 0],
+        [0, 3]
+      ],
+      "value": "1.0"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [2, 0],
+        [0, 3]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [2, 0],
+        [0, 3]
+      ],
+      "value": "#DIV/0!"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [140, 241],
+        [29, 116]
+      ],
+      "value": "9.19917486947533e-43"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [140, 241],
+        [29, 116]
+      ],
+      "value": "9.19917486947533e-43"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [140, 241],
+        [29, 116]
+      ],
+      "value": "9.19917486947533e-43"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [140, 241],
+        [29, 116]
+      ],
+      "value": "9.655459303038487e-38"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [140, 241],
+        [29, 116]
+      ],
+      "value": "4.390826331405572e-38"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [4, 4],
+        [2, 3]
+      ],
+      "value": "0.6875"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [4, 4],
+        [2, 3]
+      ],
+      "value": "0.6875"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [4, 4],
+        [2, 3]
+      ],
+      "value": "0.6875"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [4, 4],
+        [2, 3]
+      ],
+      "value": "0.6830913983096086"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [4, 4],
+        [2, 3]
+      ],
+      "value": "0.4142161782425251"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2)",
+      "columns": [
+        [2, 9],
+        [30, 3]
+      ],
+      "value": "0.0010650196345523"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,TRUE)",
+      "columns": [
+        [2, 9],
+        [30, 3]
+      ],
+      "value": "0.0010650196345523"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,TRUE,FALSE)",
+      "columns": [
+        [2, 9],
+        [30, 3]
+      ],
+      "value": "0.0010650196345523"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,TRUE)",
+      "columns": [
+        [2, 9],
+        [30, 3]
+      ],
+      "value": "0.001362104671584204"
+    },
+    {
+      "formula": "=MCNEMAR.TEST(A1:B2,FALSE,FALSE)",
+      "columns": [
+        [2, 9],
+        [30, 3]
+      ],
+      "value": "0.0007718664488286619"
+    }
+  ],
+  "tables": [
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [10, 30],
+        [20, 40]
+      ],
+      "values": [
+        ["statistic", "0.4464285714285714"],
+        ["pvalue", "0.5040358664525046"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["12.0", "18.0"],
+        ["28.0", "42.0"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [10, 30],
+        [20, 40]
+      ],
+      "values": [
+        ["statistic", "0.4464285714285714"],
+        ["pvalue", "0.5040358664525046"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["12.0", "18.0"],
+        ["28.0", "42.0"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [10, 30],
+        [20, 40]
+      ],
+      "values": [
+        ["statistic", "0.7936507936507936"],
+        ["pvalue", "0.37299848361348686"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["12.0", "18.0"],
+        ["28.0", "42.0"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [120, 95],
+        [80, 105]
+      ],
+      "values": [
+        ["statistic", "5.792583280955374"],
+        ["pvalue", "0.016093922847440843"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["107.5", "92.5"],
+        ["107.5", "92.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [120, 95],
+        [80, 105]
+      ],
+      "values": [
+        ["statistic", "5.792583280955374"],
+        ["pvalue", "0.016093922847440843"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["107.5", "92.5"],
+        ["107.5", "92.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [120, 95],
+        [80, 105]
+      ],
+      "values": [
+        ["statistic", "6.285355122564425"],
+        ["pvalue", "0.012173968206197674"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["107.5", "92.5"],
+        ["107.5", "92.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2)",
+      "columns": [
+        [10, 30],
+        [20, 40],
+        [5, 9]
+      ],
+      "values": [
+        ["statistic", "0.9718419013174896", ""],
+        ["pvalue", "0.6151304310470267", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["12.280701754385966", "18.42105263157895", "4.298245614035087"],
+        ["27.719298245614034", "41.578947368421055", "9.701754385964913"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,TRUE)",
+      "columns": [
+        [10, 30],
+        [20, 40],
+        [5, 9]
+      ],
+      "values": [
+        ["statistic", "0.9718419013174896", ""],
+        ["pvalue", "0.6151304310470267", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["12.280701754385966", "18.42105263157895", "4.298245614035087"],
+        ["27.719298245614034", "41.578947368421055", "9.701754385964913"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,FALSE)",
+      "columns": [
+        [10, 30],
+        [20, 40],
+        [5, 9]
+      ],
+      "values": [
+        ["statistic", "0.9718419013174896", ""],
+        ["pvalue", "0.6151304310470267", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["12.280701754385966", "18.42105263157895", "4.298245614035087"],
+        ["27.719298245614034", "41.578947368421055", "9.701754385964913"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [5, 5],
+        [5, 6]
+      ],
+      "values": [
+        ["statistic", "0.0"],
+        ["pvalue", "1.0"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["4.761904761904762", "5.238095238095238"],
+        ["5.238095238095238", "5.761904761904762"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [5, 5],
+        [5, 6]
+      ],
+      "values": [
+        ["statistic", "0.0"],
+        ["pvalue", "1.0"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["4.761904761904762", "5.238095238095238"],
+        ["5.238095238095238", "5.761904761904762"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [5, 5],
+        [5, 6]
+      ],
+      "values": [
+        ["statistic", "0.043388429752066124"],
+        ["pvalue", "0.8349955942110459"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["4.761904761904762", "5.238095238095238"],
+        ["5.238095238095238", "5.761904761904762"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [0, 3],
+        [5, 4]
+      ],
+      "values": [
+        ["statistic", "1.0285714285714287"],
+        ["pvalue", "0.31049443431723195"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["1.25", "3.75"],
+        ["1.75", "5.25"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [0, 3],
+        [5, 4]
+      ],
+      "values": [
+        ["statistic", "1.0285714285714287"],
+        ["pvalue", "0.31049443431723195"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["1.25", "3.75"],
+        ["1.75", "5.25"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [0, 3],
+        [5, 4]
+      ],
+      "values": [
+        ["statistic", "2.857142857142857"],
+        ["pvalue", "0.0909689479753579"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["1.25", "3.75"],
+        ["1.75", "5.25"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C1)",
+      "columns": [[1], [2], [3]],
+      "values": [
+        ["statistic", "0.0", ""],
+        ["pvalue", "1.0", ""],
+        ["dof", "0.0", ""],
+        ["expected_freq", "", ""],
+        ["1.0", "2.0", "3.0"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C1,TRUE)",
+      "columns": [[1], [2], [3]],
+      "values": [
+        ["statistic", "0.0", ""],
+        ["pvalue", "1.0", ""],
+        ["dof", "0.0", ""],
+        ["expected_freq", "", ""],
+        ["1.0", "2.0", "3.0"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C1,FALSE)",
+      "columns": [[1], [2], [3]],
+      "values": [
+        ["statistic", "0.0", ""],
+        ["pvalue", "1.0", ""],
+        ["dof", "0.0", ""],
+        ["expected_freq", "", ""],
+        ["1.0", "2.0", "3.0"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:A3)",
+      "columns": [[4, 7, 9]],
+      "values": [
+        ["statistic", "0.0"],
+        ["pvalue", "1.0"],
+        ["dof", "0.0"],
+        ["expected_freq", ""],
+        ["4.0", ""],
+        ["7.0", ""],
+        ["9.0", ""]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:A3,TRUE)",
+      "columns": [[4, 7, 9]],
+      "values": [
+        ["statistic", "0.0"],
+        ["pvalue", "1.0"],
+        ["dof", "0.0"],
+        ["expected_freq", ""],
+        ["4.0", ""],
+        ["7.0", ""],
+        ["9.0", ""]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:A3,FALSE)",
+      "columns": [[4, 7, 9]],
+      "values": [
+        ["statistic", "0.0"],
+        ["pvalue", "1.0"],
+        ["dof", "0.0"],
+        ["expected_freq", ""],
+        ["4.0", ""],
+        ["7.0", ""],
+        ["9.0", ""]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [0, 3],
+        [0, 4]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [0, 3],
+        [0, 4]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [0, 3],
+        [0, 4]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2)",
+      "columns": [
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,TRUE)",
+      "columns": [
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,FALSE)",
+      "columns": [
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [10.5, 30],
+        [20, 40.25]
+      ],
+      "values": [
+        ["statistic", "0.31080947827712535"],
+        ["pvalue", "0.5771838814561885"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["12.260545905707197", "18.239454094292803"],
+        ["28.239454094292803", "42.0105459057072"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [10.5, 30],
+        [20, 40.25]
+      ],
+      "values": [
+        ["statistic", "0.31080947827712535"],
+        ["pvalue", "0.5771838814561885"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["12.260545905707197", "18.239454094292803"],
+        ["28.239454094292803", "42.0105459057072"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [10.5, 30],
+        [20, 40.25]
+      ],
+      "values": [
+        ["statistic", "0.6062777488231279"],
+        ["pvalue", "0.43619275557651815"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["12.260545905707197", "18.239454094292803"],
+        ["28.239454094292803", "42.0105459057072"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [1, 0],
+        [0, 1]
+      ],
+      "values": [
+        ["statistic", "0.0"],
+        ["pvalue", "1.0"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["0.5", "0.5"],
+        ["0.5", "0.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [1, 0],
+        [0, 1]
+      ],
+      "values": [
+        ["statistic", "0.0"],
+        ["pvalue", "1.0"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["0.5", "0.5"],
+        ["0.5", "0.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [1, 0],
+        [0, 1]
+      ],
+      "values": [
+        ["statistic", "2.0"],
+        ["pvalue", "0.15729920705028105"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["0.5", "0.5"],
+        ["0.5", "0.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C3)",
+      "columns": [
+        [25, 0, 4],
+        [0, 30, 1],
+        [3, 2, 40]
+      ],
+      "values": [
+        ["statistic", "156.44831706010794", ""],
+        ["pvalue", "8.443786310532568e-33", ""],
+        ["dof", "4.0", ""],
+        ["expected_freq", "", ""],
+        ["7.733333333333333", "8.266666666666667", "12.0"],
+        ["8.838095238095239", "9.447619047619048", "13.714285714285714"],
+        ["12.428571428571429", "13.285714285714286", "19.285714285714285"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C3,TRUE)",
+      "columns": [
+        [25, 0, 4],
+        [0, 30, 1],
+        [3, 2, 40]
+      ],
+      "values": [
+        ["statistic", "156.44831706010794", ""],
+        ["pvalue", "8.443786310532568e-33", ""],
+        ["dof", "4.0", ""],
+        ["expected_freq", "", ""],
+        ["7.733333333333333", "8.266666666666667", "12.0"],
+        ["8.838095238095239", "9.447619047619048", "13.714285714285714"],
+        ["12.428571428571429", "13.285714285714286", "19.285714285714285"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C3,FALSE)",
+      "columns": [
+        [25, 0, 4],
+        [0, 30, 1],
+        [3, 2, 40]
+      ],
+      "values": [
+        ["statistic", "156.44831706010794", ""],
+        ["pvalue", "8.443786310532568e-33", ""],
+        ["dof", "4.0", ""],
+        ["expected_freq", "", ""],
+        ["7.733333333333333", "8.266666666666667", "12.0"],
+        ["8.838095238095239", "9.447619047619048", "13.714285714285714"],
+        ["12.428571428571429", "13.285714285714286", "19.285714285714285"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [1000000, 999000],
+        [1000250, 1001000]
+      ],
+      "values": [
+        ["statistic", "0.7639514012374578"],
+        ["pvalue", "0.3820947636409413"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["999562.4648459471", "1000687.5351540529"],
+        ["999437.5351540529", "1000562.4648459471"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [1000000, 999000],
+        [1000250, 1001000]
+      ],
+      "values": [
+        ["statistic", "0.7639514012374578"],
+        ["pvalue", "0.3820947636409413"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["999562.4648459471", "1000687.5351540529"],
+        ["999437.5351540529", "1000562.4648459471"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [1000000, 999000],
+        [1000250, 1001000]
+      ],
+      "values": [
+        ["statistic", "0.7657004330993797"],
+        ["pvalue", "0.3815504530658411"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["999562.4648459471", "1000687.5351540529"],
+        ["999437.5351540529", "1000562.4648459471"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [5, 5],
+        [8, 4]
+      ],
+      "values": [
+        ["statistic", "0.12692307692307697"],
+        ["pvalue", "0.7216438764736297"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["5.909090909090909", "7.090909090909091"],
+        ["4.090909090909091", "4.909090909090909"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [5, 5],
+        [8, 4]
+      ],
+      "values": [
+        ["statistic", "0.12692307692307697"],
+        ["pvalue", "0.7216438764736297"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["5.909090909090909", "7.090909090909091"],
+        ["4.090909090909091", "4.909090909090909"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [5, 5],
+        [8, 4]
+      ],
+      "values": [
+        ["statistic", "0.6267806267806268"],
+        ["pvalue", "0.4285386659859949"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["5.909090909090909", "7.090909090909091"],
+        ["4.090909090909091", "4.909090909090909"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C4)",
+      "columns": [
+        [306, 364, 436, 235],
+        [261, 408, 192, 381],
+        [175, 132, 77, 110]
+      ],
+      "values": [
+        ["statistic", "183.99586443355784", ""],
+        ["pvalue", "4.8058752486378825e-37", ""],
+        ["dof", "6.0", ""],
+        ["expected_freq", "", ""],
+        ["323.3740656483588", "299.500812479688", "119.1251218719532"],
+        ["393.97595060123496", "364.8904777380566", "145.13357166070847"],
+        ["307.2489437764056", "284.56613584660386", "113.18492037699058"],
+        ["316.40103997400064", "293.0425739356516", "116.55638609034774"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C4,TRUE)",
+      "columns": [
+        [306, 364, 436, 235],
+        [261, 408, 192, 381],
+        [175, 132, 77, 110]
+      ],
+      "values": [
+        ["statistic", "183.99586443355784", ""],
+        ["pvalue", "4.8058752486378825e-37", ""],
+        ["dof", "6.0", ""],
+        ["expected_freq", "", ""],
+        ["323.3740656483588", "299.500812479688", "119.1251218719532"],
+        ["393.97595060123496", "364.8904777380566", "145.13357166070847"],
+        ["307.2489437764056", "284.56613584660386", "113.18492037699058"],
+        ["316.40103997400064", "293.0425739356516", "116.55638609034774"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C4,FALSE)",
+      "columns": [
+        [306, 364, 436, 235],
+        [261, 408, 192, 381],
+        [175, 132, 77, 110]
+      ],
+      "values": [
+        ["statistic", "183.99586443355784", ""],
+        ["pvalue", "4.8058752486378825e-37", ""],
+        ["dof", "6.0", ""],
+        ["expected_freq", "", ""],
+        ["323.3740656483588", "299.500812479688", "119.1251218719532"],
+        ["393.97595060123496", "364.8904777380566", "145.13357166070847"],
+        ["307.2489437764056", "284.56613584660386", "113.18492037699058"],
+        ["316.40103997400064", "293.0425739356516", "116.55638609034774"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [39, 39],
+        [47, 30]
+      ],
+      "values": [
+        ["statistic", "1.4909141176203893"],
+        ["pvalue", "0.2220746834952414"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["43.27741935483871", "42.72258064516129"],
+        ["34.72258064516129", "34.27741935483871"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [39, 39],
+        [47, 30]
+      ],
+      "values": [
+        ["statistic", "1.4909141176203893"],
+        ["pvalue", "0.2220746834952414"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["43.27741935483871", "42.72258064516129"],
+        ["34.72258064516129", "34.27741935483871"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [39, 39],
+        [47, 30]
+      ],
+      "values": [
+        ["statistic", "1.9117270494924723"],
+        ["pvalue", "0.1667715413566378"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["43.27741935483871", "42.72258064516129"],
+        ["34.72258064516129", "34.27741935483871"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2)",
+      "columns": [
+        [3, 3],
+        [3, 0],
+        [3, 3],
+        [1, 2],
+        [3, 3]
+      ],
+      "values": [
+        ["statistic", "3.1888111888111887", "", "", ""],
+        ["pvalue", "0.526740025682736", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["3.25", "1.625", "3.25", "1.625", "3.25"],
+        ["2.75", "1.375", "2.75", "1.375", "2.75"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,TRUE)",
+      "columns": [
+        [3, 3],
+        [3, 0],
+        [3, 3],
+        [1, 2],
+        [3, 3]
+      ],
+      "values": [
+        ["statistic", "3.1888111888111887", "", "", ""],
+        ["pvalue", "0.526740025682736", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["3.25", "1.625", "3.25", "1.625", "3.25"],
+        ["2.75", "1.375", "2.75", "1.375", "2.75"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,FALSE)",
+      "columns": [
+        [3, 3],
+        [3, 0],
+        [3, 3],
+        [1, 2],
+        [3, 3]
+      ],
+      "values": [
+        ["statistic", "3.1888111888111887", "", "", ""],
+        ["pvalue", "0.526740025682736", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["3.25", "1.625", "3.25", "1.625", "3.25"],
+        ["2.75", "1.375", "2.75", "1.375", "2.75"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [113, 407],
+        [1, 174]
+      ],
+      "values": [
+        ["statistic", "41.222150702081244"],
+        ["pvalue", "1.3587400515195522e-10"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["85.29496402877697", "28.705035971223023"],
+        ["434.705035971223", "146.29496402877697"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [113, 407],
+        [1, 174]
+      ],
+      "values": [
+        ["statistic", "41.222150702081244"],
+        ["pvalue", "1.3587400515195522e-10"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["85.29496402877697", "28.705035971223023"],
+        ["434.705035971223", "146.29496402877697"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [113, 407],
+        [1, 174]
+      ],
+      "values": [
+        ["statistic", "42.751314665420345"],
+        ["pvalue", "6.216009529372195e-11"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["85.29496402877697", "28.705035971223023"],
+        ["434.705035971223", "146.29496402877697"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2)",
+      "columns": [
+        [20, 32],
+        [27, 26],
+        [45, 15]
+      ],
+      "values": [
+        ["statistic", "15.809856571530329", ""],
+        ["pvalue", "0.0003689209052686616", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["28.993939393939392", "29.55151515151515", "33.45454545454545"],
+        ["23.006060606060608", "23.44848484848485", "26.545454545454547"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,TRUE)",
+      "columns": [
+        [20, 32],
+        [27, 26],
+        [45, 15]
+      ],
+      "values": [
+        ["statistic", "15.809856571530329", ""],
+        ["pvalue", "0.0003689209052686616", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["28.993939393939392", "29.55151515151515", "33.45454545454545"],
+        ["23.006060606060608", "23.44848484848485", "26.545454545454547"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,FALSE)",
+      "columns": [
+        [20, 32],
+        [27, 26],
+        [45, 15]
+      ],
+      "values": [
+        ["statistic", "15.809856571530329", ""],
+        ["pvalue", "0.0003689209052686616", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["28.993939393939392", "29.55151515151515", "33.45454545454545"],
+        ["23.006060606060608", "23.44848484848485", "26.545454545454547"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B3)",
+      "columns": [
+        [2, 0, 3],
+        [2, 1, 3]
+      ],
+      "values": [
+        ["statistic", "0.9166666666666667"],
+        ["pvalue", "0.6323366621862497"],
+        ["dof", "2.0"],
+        ["expected_freq", ""],
+        ["1.8181818181818181", "2.1818181818181817"],
+        ["0.45454545454545453", "0.5454545454545454"],
+        ["2.727272727272727", "3.272727272727273"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B3,TRUE)",
+      "columns": [
+        [2, 0, 3],
+        [2, 1, 3]
+      ],
+      "values": [
+        ["statistic", "0.9166666666666667"],
+        ["pvalue", "0.6323366621862497"],
+        ["dof", "2.0"],
+        ["expected_freq", ""],
+        ["1.8181818181818181", "2.1818181818181817"],
+        ["0.45454545454545453", "0.5454545454545454"],
+        ["2.727272727272727", "3.272727272727273"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B3,FALSE)",
+      "columns": [
+        [2, 0, 3],
+        [2, 1, 3]
+      ],
+      "values": [
+        ["statistic", "0.9166666666666667"],
+        ["pvalue", "0.6323366621862497"],
+        ["dof", "2.0"],
+        ["expected_freq", ""],
+        ["1.8181818181818181", "2.1818181818181817"],
+        ["0.45454545454545453", "0.5454545454545454"],
+        ["2.727272727272727", "3.272727272727273"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [27, 216],
+        [22, 220]
+      ],
+      "values": [
+        ["statistic", "0.34511242556844346"],
+        ["pvalue", "0.5568929935179616"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["24.550515463917527", "24.449484536082473"],
+        ["218.44948453608248", "217.55051546391752"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [27, 216],
+        [22, 220]
+      ],
+      "values": [
+        ["statistic", "0.34511242556844346"],
+        ["pvalue", "0.5568929935179616"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["24.550515463917527", "24.449484536082473"],
+        ["218.44948453608248", "217.55051546391752"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [27, 216],
+        [22, 220]
+      ],
+      "values": [
+        ["statistic", "0.5448417899269795"],
+        ["pvalue", "0.4604330295169794"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["24.550515463917527", "24.449484536082473"],
+        ["218.44948453608248", "217.55051546391752"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3)",
+      "columns": [
+        [50, 58, 33],
+        [40, 26, 33],
+        [37, 3, 43],
+        [43, 0, 53],
+        [47, 47, 59]
+      ],
+      "values": [
+        ["statistic", "83.46347867255086", "", "", ""],
+        ["pvalue", "9.794006597772012e-15", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["53.49125874125874", "37.55769230769231", "31.487762237762237", "36.41958041958042", "58.04370629370629"],
+        ["33.03146853146853", "23.192307692307693", "19.444055944055943", "22.48951048951049", "35.84265734265734"],
+        ["54.47727272727273", "38.25", "32.06818181818182", "37.09090909090909", "59.11363636363637"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3,TRUE)",
+      "columns": [
+        [50, 58, 33],
+        [40, 26, 33],
+        [37, 3, 43],
+        [43, 0, 53],
+        [47, 47, 59]
+      ],
+      "values": [
+        ["statistic", "83.46347867255086", "", "", ""],
+        ["pvalue", "9.794006597772012e-15", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["53.49125874125874", "37.55769230769231", "31.487762237762237", "36.41958041958042", "58.04370629370629"],
+        ["33.03146853146853", "23.192307692307693", "19.444055944055943", "22.48951048951049", "35.84265734265734"],
+        ["54.47727272727273", "38.25", "32.06818181818182", "37.09090909090909", "59.11363636363637"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3,FALSE)",
+      "columns": [
+        [50, 58, 33],
+        [40, 26, 33],
+        [37, 3, 43],
+        [43, 0, 53],
+        [47, 47, 59]
+      ],
+      "values": [
+        ["statistic", "83.46347867255086", "", "", ""],
+        ["pvalue", "9.794006597772012e-15", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["53.49125874125874", "37.55769230769231", "31.487762237762237", "36.41958041958042", "58.04370629370629"],
+        ["33.03146853146853", "23.192307692307693", "19.444055944055943", "22.48951048951049", "35.84265734265734"],
+        ["54.47727272727273", "38.25", "32.06818181818182", "37.09090909090909", "59.11363636363637"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2)",
+      "columns": [
+        [1, 7],
+        [2, 5],
+        [4, 9],
+        [9, 2],
+        [9, 8]
+      ],
+      "values": [
+        ["statistic", "11.71377237563196", "", "", ""],
+        ["pvalue", "0.01961162536702876", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["3.5714285714285716", "3.125", "5.803571428571429", "4.910714285714286", "7.589285714285714"],
+        ["4.428571428571429", "3.875", "7.196428571428571", "6.089285714285714", "9.410714285714286"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,TRUE)",
+      "columns": [
+        [1, 7],
+        [2, 5],
+        [4, 9],
+        [9, 2],
+        [9, 8]
+      ],
+      "values": [
+        ["statistic", "11.71377237563196", "", "", ""],
+        ["pvalue", "0.01961162536702876", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["3.5714285714285716", "3.125", "5.803571428571429", "4.910714285714286", "7.589285714285714"],
+        ["4.428571428571429", "3.875", "7.196428571428571", "6.089285714285714", "9.410714285714286"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,FALSE)",
+      "columns": [
+        [1, 7],
+        [2, 5],
+        [4, 9],
+        [9, 2],
+        [9, 8]
+      ],
+      "values": [
+        ["statistic", "11.71377237563196", "", "", ""],
+        ["pvalue", "0.01961162536702876", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["3.5714285714285716", "3.125", "5.803571428571429", "4.910714285714286", "7.589285714285714"],
+        ["4.428571428571429", "3.875", "7.196428571428571", "6.089285714285714", "9.410714285714286"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2)",
+      "columns": [
+        [2, 45],
+        [18, 2],
+        [6, 22],
+        [57, 49],
+        [8, 9]
+      ],
+      "values": [
+        ["statistic", "57.57090921295941", "", "", ""],
+        ["pvalue", "9.389449669415656e-12", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["19.619266055045873", "8.34862385321101", "11.688073394495413", "44.24770642201835", "7.0963302752293576"],
+        ["27.380733944954127", "11.65137614678899", "16.31192660550459", "61.75229357798165", "9.903669724770642"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,TRUE)",
+      "columns": [
+        [2, 45],
+        [18, 2],
+        [6, 22],
+        [57, 49],
+        [8, 9]
+      ],
+      "values": [
+        ["statistic", "57.57090921295941", "", "", ""],
+        ["pvalue", "9.389449669415656e-12", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["19.619266055045873", "8.34862385321101", "11.688073394495413", "44.24770642201835", "7.0963302752293576"],
+        ["27.380733944954127", "11.65137614678899", "16.31192660550459", "61.75229357798165", "9.903669724770642"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,FALSE)",
+      "columns": [
+        [2, 45],
+        [18, 2],
+        [6, 22],
+        [57, 49],
+        [8, 9]
+      ],
+      "values": [
+        ["statistic", "57.57090921295941", "", "", ""],
+        ["pvalue", "9.389449669415656e-12", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["19.619266055045873", "8.34862385321101", "11.688073394495413", "44.24770642201835", "7.0963302752293576"],
+        ["27.380733944954127", "11.65137614678899", "16.31192660550459", "61.75229357798165", "9.903669724770642"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2)",
+      "columns": [
+        [2, 0],
+        [0, 1],
+        [0, 3],
+        [3, 2],
+        [3, 0]
+      ],
+      "values": [
+        ["statistic", "9.1", "", "", ""],
+        ["pvalue", "0.05864798433038225", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["1.1428571428571428", "0.5714285714285714", "1.7142857142857142", "2.857142857142857", "1.7142857142857142"],
+        ["0.8571428571428571", "0.42857142857142855", "1.2857142857142858", "2.142857142857143", "1.2857142857142858"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,TRUE)",
+      "columns": [
+        [2, 0],
+        [0, 1],
+        [0, 3],
+        [3, 2],
+        [3, 0]
+      ],
+      "values": [
+        ["statistic", "9.1", "", "", ""],
+        ["pvalue", "0.05864798433038225", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["1.1428571428571428", "0.5714285714285714", "1.7142857142857142", "2.857142857142857", "1.7142857142857142"],
+        ["0.8571428571428571", "0.42857142857142855", "1.2857142857142858", "2.142857142857143", "1.2857142857142858"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,FALSE)",
+      "columns": [
+        [2, 0],
+        [0, 1],
+        [0, 3],
+        [3, 2],
+        [3, 0]
+      ],
+      "values": [
+        ["statistic", "9.1", "", "", ""],
+        ["pvalue", "0.05864798433038225", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["1.1428571428571428", "0.5714285714285714", "1.7142857142857142", "2.857142857142857", "1.7142857142857142"],
+        ["0.8571428571428571", "0.42857142857142855", "1.2857142857142858", "2.142857142857143", "1.2857142857142858"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4)",
+      "columns": [
+        [0, 2, 1, 1],
+        [0, 1, 2, 3]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4,TRUE)",
+      "columns": [
+        [0, 2, 1, 1],
+        [0, 1, 2, 3]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4,FALSE)",
+      "columns": [
+        [0, 2, 1, 1],
+        [0, 1, 2, 3]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C4)",
+      "columns": [
+        [1, 3, 1, 3],
+        [2, 2, 2, 1],
+        [0, 0, 3, 2]
+      ],
+      "values": [
+        ["statistic", "6.642857142857143", ""],
+        ["pvalue", "0.35514116396832535", ""],
+        ["dof", "6.0", ""],
+        ["expected_freq", "", ""],
+        ["1.2", "1.05", "0.75"],
+        ["2.0", "1.75", "1.25"],
+        ["2.4", "2.1", "1.5"],
+        ["2.4", "2.1", "1.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C4,TRUE)",
+      "columns": [
+        [1, 3, 1, 3],
+        [2, 2, 2, 1],
+        [0, 0, 3, 2]
+      ],
+      "values": [
+        ["statistic", "6.642857142857143", ""],
+        ["pvalue", "0.35514116396832535", ""],
+        ["dof", "6.0", ""],
+        ["expected_freq", "", ""],
+        ["1.2", "1.05", "0.75"],
+        ["2.0", "1.75", "1.25"],
+        ["2.4", "2.1", "1.5"],
+        ["2.4", "2.1", "1.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C4,FALSE)",
+      "columns": [
+        [1, 3, 1, 3],
+        [2, 2, 2, 1],
+        [0, 0, 3, 2]
+      ],
+      "values": [
+        ["statistic", "6.642857142857143", ""],
+        ["pvalue", "0.35514116396832535", ""],
+        ["dof", "6.0", ""],
+        ["expected_freq", "", ""],
+        ["1.2", "1.05", "0.75"],
+        ["2.0", "1.75", "1.25"],
+        ["2.4", "2.1", "1.5"],
+        ["2.4", "2.1", "1.5"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3)",
+      "columns": [
+        [47, 29, 16],
+        [9, 46, 17],
+        [25, 51, 28],
+        [40, 57, 14],
+        [6, 47, 33]
+      ],
+      "values": [
+        ["statistic", "66.7576589431762", "", "", ""],
+        ["pvalue", "2.1657226584643758e-11", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["25.126881720430106", "19.664516129032258", "28.40430107526882", "30.316129032258065", "23.488172043010753"],
+        ["45.505376344086024", "35.61290322580645", "51.44086021505376", "54.903225806451616", "42.53763440860215"],
+        ["21.36774193548387", "16.72258064516129", "24.15483870967742", "25.780645161290323", "19.974193548387095"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3,TRUE)",
+      "columns": [
+        [47, 29, 16],
+        [9, 46, 17],
+        [25, 51, 28],
+        [40, 57, 14],
+        [6, 47, 33]
+      ],
+      "values": [
+        ["statistic", "66.7576589431762", "", "", ""],
+        ["pvalue", "2.1657226584643758e-11", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["25.126881720430106", "19.664516129032258", "28.40430107526882", "30.316129032258065", "23.488172043010753"],
+        ["45.505376344086024", "35.61290322580645", "51.44086021505376", "54.903225806451616", "42.53763440860215"],
+        ["21.36774193548387", "16.72258064516129", "24.15483870967742", "25.780645161290323", "19.974193548387095"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3,FALSE)",
+      "columns": [
+        [47, 29, 16],
+        [9, 46, 17],
+        [25, 51, 28],
+        [40, 57, 14],
+        [6, 47, 33]
+      ],
+      "values": [
+        ["statistic", "66.7576589431762", "", "", ""],
+        ["pvalue", "2.1657226584643758e-11", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["25.126881720430106", "19.664516129032258", "28.40430107526882", "30.316129032258065", "23.488172043010753"],
+        ["45.505376344086024", "35.61290322580645", "51.44086021505376", "54.903225806451616", "42.53763440860215"],
+        ["21.36774193548387", "16.72258064516129", "24.15483870967742", "25.780645161290323", "19.974193548387095"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2)",
+      "columns": [
+        [3, 1],
+        [2, 1],
+        [3, 2],
+        [2, 3],
+        [1, 0]
+      ],
+      "values": [
+        ["statistic", "1.94025974025974", "", "", ""],
+        ["pvalue", "0.7467458303514443", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["2.4444444444444446", "1.8333333333333333", "3.0555555555555554", "3.0555555555555554", "0.6111111111111112"],
+        ["1.5555555555555556", "1.1666666666666667", "1.9444444444444444", "1.9444444444444444", "0.3888888888888889"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,TRUE)",
+      "columns": [
+        [3, 1],
+        [2, 1],
+        [3, 2],
+        [2, 3],
+        [1, 0]
+      ],
+      "values": [
+        ["statistic", "1.94025974025974", "", "", ""],
+        ["pvalue", "0.7467458303514443", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["2.4444444444444446", "1.8333333333333333", "3.0555555555555554", "3.0555555555555554", "0.6111111111111112"],
+        ["1.5555555555555556", "1.1666666666666667", "1.9444444444444444", "1.9444444444444444", "0.3888888888888889"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,FALSE)",
+      "columns": [
+        [3, 1],
+        [2, 1],
+        [3, 2],
+        [2, 3],
+        [1, 0]
+      ],
+      "values": [
+        ["statistic", "1.94025974025974", "", "", ""],
+        ["pvalue", "0.7467458303514443", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["2.4444444444444446", "1.8333333333333333", "3.0555555555555554", "3.0555555555555554", "0.6111111111111112"],
+        ["1.5555555555555556", "1.1666666666666667", "1.9444444444444444", "1.9444444444444444", "0.3888888888888889"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2)",
+      "columns": [
+        [0, 1],
+        [2, 3],
+        [0, 3]
+      ],
+      "values": [
+        ["statistic", "2.057142857142857", ""],
+        ["pvalue", "0.3575173349791693", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["0.2222222222222222", "1.1111111111111112", "0.6666666666666666"],
+        ["0.7777777777777778", "3.888888888888889", "2.3333333333333335"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,TRUE)",
+      "columns": [
+        [0, 1],
+        [2, 3],
+        [0, 3]
+      ],
+      "values": [
+        ["statistic", "2.057142857142857", ""],
+        ["pvalue", "0.3575173349791693", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["0.2222222222222222", "1.1111111111111112", "0.6666666666666666"],
+        ["0.7777777777777778", "3.888888888888889", "2.3333333333333335"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,FALSE)",
+      "columns": [
+        [0, 1],
+        [2, 3],
+        [0, 3]
+      ],
+      "values": [
+        ["statistic", "2.057142857142857", ""],
+        ["pvalue", "0.3575173349791693", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["0.2222222222222222", "1.1111111111111112", "0.6666666666666666"],
+        ["0.7777777777777778", "3.888888888888889", "2.3333333333333335"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [461, 245],
+        [415, 366]
+      ],
+      "values": [
+        ["statistic", "22.153136582856014"],
+        ["pvalue", "2.517443336186676e-06"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["415.90854068594484", "460.09145931405516"],
+        ["290.09145931405516", "320.90854068594484"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [461, 245],
+        [415, 366]
+      ],
+      "values": [
+        ["statistic", "22.153136582856014"],
+        ["pvalue", "2.517443336186676e-06"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["415.90854068594484", "460.09145931405516"],
+        ["290.09145931405516", "320.90854068594484"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [461, 245],
+        [415, 366]
+      ],
+      "values": [
+        ["statistic", "22.652724115624032"],
+        ["pvalue", "1.9408485607893696e-06"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["415.90854068594484", "460.09145931405516"],
+        ["290.09145931405516", "320.90854068594484"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3)",
+      "columns": [
+        [0, 1, 8],
+        [10, 4, 10],
+        [5, 4, 7],
+        [10, 0, 4],
+        [2, 9, 10]
+      ],
+      "values": [
+        ["statistic", "26.53988603988603", "", "", ""],
+        ["pvalue", "0.0008485911301782521", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["2.892857142857143", "7.714285714285714", "5.142857142857143", "4.5", "6.75"],
+        ["1.9285714285714286", "5.142857142857143", "3.4285714285714284", "3.0", "4.5"],
+        ["4.178571428571429", "11.142857142857142", "7.428571428571429", "6.5", "9.75"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3,TRUE)",
+      "columns": [
+        [0, 1, 8],
+        [10, 4, 10],
+        [5, 4, 7],
+        [10, 0, 4],
+        [2, 9, 10]
+      ],
+      "values": [
+        ["statistic", "26.53988603988603", "", "", ""],
+        ["pvalue", "0.0008485911301782521", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["2.892857142857143", "7.714285714285714", "5.142857142857143", "4.5", "6.75"],
+        ["1.9285714285714286", "5.142857142857143", "3.4285714285714284", "3.0", "4.5"],
+        ["4.178571428571429", "11.142857142857142", "7.428571428571429", "6.5", "9.75"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E3,FALSE)",
+      "columns": [
+        [0, 1, 8],
+        [10, 4, 10],
+        [5, 4, 7],
+        [10, 0, 4],
+        [2, 9, 10]
+      ],
+      "values": [
+        ["statistic", "26.53988603988603", "", "", ""],
+        ["pvalue", "0.0008485911301782521", "", "", ""],
+        ["dof", "8.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["2.892857142857143", "7.714285714285714", "5.142857142857143", "4.5", "6.75"],
+        ["1.9285714285714286", "5.142857142857143", "3.4285714285714284", "3.0", "4.5"],
+        ["4.178571428571429", "11.142857142857142", "7.428571428571429", "6.5", "9.75"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E4)",
+      "columns": [
+        [49, 3, 15, 43],
+        [52, 30, 20, 39],
+        [37, 52, 20, 28],
+        [13, 39, 9, 0],
+        [20, 60, 1, 41]
+      ],
+      "values": [
+        ["statistic", "128.12230551590193", "", "", ""],
+        ["pvalue", "1.4691959372110938e-21", "", "", ""],
+        ["dof", "12.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["32.942206654991246", "42.225919439579684", "41.02802101576182", "18.267950963222418", "36.535901926444836"],
+        ["35.44658493870403", "45.43607705779335", "44.14711033274956", "19.65674255691769", "39.31348511383538"],
+        ["12.521891418563923", "16.050788091068302", "15.595446584938705", "6.943957968476357", "13.887915936952714"],
+        ["29.089316987740805", "37.28721541155867", "36.229422066549915", "16.13134851138354", "32.26269702276708"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E4,TRUE)",
+      "columns": [
+        [49, 3, 15, 43],
+        [52, 30, 20, 39],
+        [37, 52, 20, 28],
+        [13, 39, 9, 0],
+        [20, 60, 1, 41]
+      ],
+      "values": [
+        ["statistic", "128.12230551590193", "", "", ""],
+        ["pvalue", "1.4691959372110938e-21", "", "", ""],
+        ["dof", "12.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["32.942206654991246", "42.225919439579684", "41.02802101576182", "18.267950963222418", "36.535901926444836"],
+        ["35.44658493870403", "45.43607705779335", "44.14711033274956", "19.65674255691769", "39.31348511383538"],
+        ["12.521891418563923", "16.050788091068302", "15.595446584938705", "6.943957968476357", "13.887915936952714"],
+        ["29.089316987740805", "37.28721541155867", "36.229422066549915", "16.13134851138354", "32.26269702276708"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E4,FALSE)",
+      "columns": [
+        [49, 3, 15, 43],
+        [52, 30, 20, 39],
+        [37, 52, 20, 28],
+        [13, 39, 9, 0],
+        [20, 60, 1, 41]
+      ],
+      "values": [
+        ["statistic", "128.12230551590193", "", "", ""],
+        ["pvalue", "1.4691959372110938e-21", "", "", ""],
+        ["dof", "12.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["32.942206654991246", "42.225919439579684", "41.02802101576182", "18.267950963222418", "36.535901926444836"],
+        ["35.44658493870403", "45.43607705779335", "44.14711033274956", "19.65674255691769", "39.31348511383538"],
+        ["12.521891418563923", "16.050788091068302", "15.595446584938705", "6.943957968476357", "13.887915936952714"],
+        ["29.089316987740805", "37.28721541155867", "36.229422066549915", "16.13134851138354", "32.26269702276708"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [335, 45],
+        [126, 60]
+      ],
+      "values": [
+        ["statistic", "33.10993841459947"],
+        ["pvalue", "8.709242005452953e-09"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["309.5053003533569", "151.4946996466431"],
+        ["70.49469964664311", "34.50530035335689"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [335, 45],
+        [126, 60]
+      ],
+      "values": [
+        ["statistic", "33.10993841459947"],
+        ["pvalue", "8.709242005452953e-09"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["309.5053003533569", "151.4946996466431"],
+        ["70.49469964664311", "34.50530035335689"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [335, 45],
+        [126, 60]
+      ],
+      "values": [
+        ["statistic", "34.44786639469712"],
+        ["pvalue", "4.378224577099797e-09"],
+        ["dof", "1.0"],
+        ["expected_freq", ""],
+        ["309.5053003533569", "151.4946996466431"],
+        ["70.49469964664311", "34.50530035335689"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2)",
+      "columns": [
+        [156, 149],
+        [139, 157],
+        [362, 238]
+      ],
+      "values": [
+        ["statistic", "16.39508276341453", ""],
+        ["pvalue", "0.0002753296690576571", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["166.84845961698585", "161.92506244796004", "328.2264779350541"],
+        ["138.15154038301415", "134.07493755203996", "271.7735220649459"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,TRUE)",
+      "columns": [
+        [156, 149],
+        [139, 157],
+        [362, 238]
+      ],
+      "values": [
+        ["statistic", "16.39508276341453", ""],
+        ["pvalue", "0.0002753296690576571", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["166.84845961698585", "161.92506244796004", "328.2264779350541"],
+        ["138.15154038301415", "134.07493755203996", "271.7735220649459"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,FALSE)",
+      "columns": [
+        [156, 149],
+        [139, 157],
+        [362, 238]
+      ],
+      "values": [
+        ["statistic", "16.39508276341453", ""],
+        ["pvalue", "0.0002753296690576571", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["166.84845961698585", "161.92506244796004", "328.2264779350541"],
+        ["138.15154038301415", "134.07493755203996", "271.7735220649459"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B3)",
+      "columns": [
+        [471, 308, 431],
+        [290, 194, 327]
+      ],
+      "values": [
+        ["statistic", "4.61397100148322"],
+        ["pvalue", "0.09956092598609365"],
+        ["dof", "2.0"],
+        ["expected_freq", ""],
+        ["455.62097971301336", "305.37902028698664"],
+        ["300.55418109846613", "201.4458189015339"],
+        ["453.8248391885205", "304.1751608114795"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B3,TRUE)",
+      "columns": [
+        [471, 308, 431],
+        [290, 194, 327]
+      ],
+      "values": [
+        ["statistic", "4.61397100148322"],
+        ["pvalue", "0.09956092598609365"],
+        ["dof", "2.0"],
+        ["expected_freq", ""],
+        ["455.62097971301336", "305.37902028698664"],
+        ["300.55418109846613", "201.4458189015339"],
+        ["453.8248391885205", "304.1751608114795"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B3,FALSE)",
+      "columns": [
+        [471, 308, 431],
+        [290, 194, 327]
+      ],
+      "values": [
+        ["statistic", "4.61397100148322"],
+        ["pvalue", "0.09956092598609365"],
+        ["dof", "2.0"],
+        ["expected_freq", ""],
+        ["455.62097971301336", "305.37902028698664"],
+        ["300.55418109846613", "201.4458189015339"],
+        ["453.8248391885205", "304.1751608114795"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2)",
+      "columns": [
+        [4, 5],
+        [4, 0],
+        [4, 9],
+        [9, 5],
+        [5, 4]
+      ],
+      "values": [
+        ["statistic", "7.1312137323843015", "", "", ""],
+        ["pvalue", "0.12911453219425437", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["4.775510204081633", "2.122448979591837", "6.8979591836734695", "7.428571428571429", "4.775510204081633"],
+        ["4.224489795918367", "1.8775510204081634", "6.1020408163265305", "6.571428571428571", "4.224489795918367"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,TRUE)",
+      "columns": [
+        [4, 5],
+        [4, 0],
+        [4, 9],
+        [9, 5],
+        [5, 4]
+      ],
+      "values": [
+        ["statistic", "7.1312137323843015", "", "", ""],
+        ["pvalue", "0.12911453219425437", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["4.775510204081633", "2.122448979591837", "6.8979591836734695", "7.428571428571429", "4.775510204081633"],
+        ["4.224489795918367", "1.8775510204081634", "6.1020408163265305", "6.571428571428571", "4.224489795918367"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,FALSE)",
+      "columns": [
+        [4, 5],
+        [4, 0],
+        [4, 9],
+        [9, 5],
+        [5, 4]
+      ],
+      "values": [
+        ["statistic", "7.1312137323843015", "", "", ""],
+        ["pvalue", "0.12911453219425437", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["4.775510204081633", "2.122448979591837", "6.8979591836734695", "7.428571428571429", "4.775510204081633"],
+        ["4.224489795918367", "1.8775510204081634", "6.1020408163265305", "6.571428571428571", "4.224489795918367"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4)",
+      "columns": [
+        [0, 3, 2, 2],
+        [2, 0, 3, 0]
+      ],
+      "values": [
+        ["statistic", "7.062857142857142"],
+        ["pvalue", "0.06992105957550596"],
+        ["dof", "3.0"],
+        ["expected_freq", ""],
+        ["1.1666666666666667", "0.8333333333333334"],
+        ["1.75", "1.25"],
+        ["2.9166666666666665", "2.0833333333333335"],
+        ["1.1666666666666667", "0.8333333333333334"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4,TRUE)",
+      "columns": [
+        [0, 3, 2, 2],
+        [2, 0, 3, 0]
+      ],
+      "values": [
+        ["statistic", "7.062857142857142"],
+        ["pvalue", "0.06992105957550596"],
+        ["dof", "3.0"],
+        ["expected_freq", ""],
+        ["1.1666666666666667", "0.8333333333333334"],
+        ["1.75", "1.25"],
+        ["2.9166666666666665", "2.0833333333333335"],
+        ["1.1666666666666667", "0.8333333333333334"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4,FALSE)",
+      "columns": [
+        [0, 3, 2, 2],
+        [2, 0, 3, 0]
+      ],
+      "values": [
+        ["statistic", "7.062857142857142"],
+        ["pvalue", "0.06992105957550596"],
+        ["dof", "3.0"],
+        ["expected_freq", ""],
+        ["1.1666666666666667", "0.8333333333333334"],
+        ["1.75", "1.25"],
+        ["2.9166666666666665", "2.0833333333333335"],
+        ["1.1666666666666667", "0.8333333333333334"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2)",
+      "columns": [
+        [2, 2],
+        [3, 2],
+        [1, 3],
+        [2, 2],
+        [1, 1]
+      ],
+      "values": [
+        ["statistic", "1.1505555555555558", "", "", ""],
+        ["pvalue", "0.8861702826752688", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["1.894736842105263", "2.3684210526315788", "1.894736842105263", "1.894736842105263", "0.9473684210526315"],
+        ["2.1052631578947367", "2.6315789473684212", "2.1052631578947367", "2.1052631578947367", "1.0526315789473684"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,TRUE)",
+      "columns": [
+        [2, 2],
+        [3, 2],
+        [1, 3],
+        [2, 2],
+        [1, 1]
+      ],
+      "values": [
+        ["statistic", "1.1505555555555558", "", "", ""],
+        ["pvalue", "0.8861702826752688", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["1.894736842105263", "2.3684210526315788", "1.894736842105263", "1.894736842105263", "0.9473684210526315"],
+        ["2.1052631578947367", "2.6315789473684212", "2.1052631578947367", "2.1052631578947367", "1.0526315789473684"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:E2,FALSE)",
+      "columns": [
+        [2, 2],
+        [3, 2],
+        [1, 3],
+        [2, 2],
+        [1, 1]
+      ],
+      "values": [
+        ["statistic", "1.1505555555555558", "", "", ""],
+        ["pvalue", "0.8861702826752688", "", "", ""],
+        ["dof", "4.0", "", "", ""],
+        ["expected_freq", "", "", "", ""],
+        ["1.894736842105263", "2.3684210526315788", "1.894736842105263", "1.894736842105263", "0.9473684210526315"],
+        ["2.1052631578947367", "2.6315789473684212", "2.1052631578947367", "2.1052631578947367", "1.0526315789473684"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2)",
+      "columns": [
+        [2, 5],
+        [8, 8],
+        [6, 0]
+      ],
+      "values": [
+        ["statistic", "7.050824175824177", ""],
+        ["pvalue", "0.029439673135658498", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["3.8620689655172415", "8.827586206896552", "3.310344827586207"],
+        ["3.1379310344827585", "7.172413793103448", "2.689655172413793"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,TRUE)",
+      "columns": [
+        [2, 5],
+        [8, 8],
+        [6, 0]
+      ],
+      "values": [
+        ["statistic", "7.050824175824177", ""],
+        ["pvalue", "0.029439673135658498", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["3.8620689655172415", "8.827586206896552", "3.310344827586207"],
+        ["3.1379310344827585", "7.172413793103448", "2.689655172413793"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C2,FALSE)",
+      "columns": [
+        [2, 5],
+        [8, 8],
+        [6, 0]
+      ],
+      "values": [
+        ["statistic", "7.050824175824177", ""],
+        ["pvalue", "0.029439673135658498", ""],
+        ["dof", "2.0", ""],
+        ["expected_freq", "", ""],
+        ["3.8620689655172415", "8.827586206896552", "3.310344827586207"],
+        ["3.1379310344827585", "7.172413793103448", "2.689655172413793"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C3)",
+      "columns": [
+        [3, 1, 0],
+        [2, 2, 0],
+        [0, 1, 0]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C3,TRUE)",
+      "columns": [
+        [3, 1, 0],
+        [2, 2, 0],
+        [0, 1, 0]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:C3,FALSE)",
+      "columns": [
+        [3, 1, 0],
+        [2, 2, 0],
+        [0, 1, 0]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2)",
+      "columns": [
+        [0, 3],
+        [0, 2]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,TRUE)",
+      "columns": [
+        [0, 3],
+        [0, 2]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B2,FALSE)",
+      "columns": [
+        [0, 3],
+        [0, 2]
+      ],
+      "values": [["#DIV/0!"]]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4)",
+      "columns": [
+        [3, 5, 9, 5],
+        [4, 1, 10, 10]
+      ],
+      "values": [
+        ["statistic", "4.355076327181591"],
+        ["pvalue", "0.2255871781233154"],
+        ["dof", "3.0"],
+        ["expected_freq", ""],
+        ["3.276595744680851", "3.723404255319149"],
+        ["2.8085106382978724", "3.1914893617021276"],
+        ["8.893617021276595", "10.106382978723405"],
+        ["7.0212765957446805", "7.9787234042553195"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4,TRUE)",
+      "columns": [
+        [3, 5, 9, 5],
+        [4, 1, 10, 10]
+      ],
+      "values": [
+        ["statistic", "4.355076327181591"],
+        ["pvalue", "0.2255871781233154"],
+        ["dof", "3.0"],
+        ["expected_freq", ""],
+        ["3.276595744680851", "3.723404255319149"],
+        ["2.8085106382978724", "3.1914893617021276"],
+        ["8.893617021276595", "10.106382978723405"],
+        ["7.0212765957446805", "7.9787234042553195"]
+      ]
+    },
+    {
+      "formula": "=CHISQ.CONTINGENCY(A1:B4,FALSE)",
+      "columns": [
+        [3, 5, 9, 5],
+        [4, 1, 10, 10]
+      ],
+      "values": [
+        ["statistic", "4.355076327181591"],
+        ["pvalue", "0.2255871781233154"],
+        ["dof", "3.0"],
+        ["expected_freq", ""],
+        ["3.276595744680851", "3.723404255319149"],
+        ["2.8085106382978724", "3.1914893617021276"],
+        ["8.893617021276595", "10.106382978723405"],
+        ["7.0212765957446805", "7.9787234042553195"]
+      ]
+    }
+  ]
+}

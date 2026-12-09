@@ -7,14 +7,16 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
+import { countTable, isTwoByTwo } from "./countTables";
+import { wordArg } from "./wordArg";
 import { numberArg } from "./distribution-args";
 import { HYPERGEOMETRIC_COUNT_LIMIT } from "./distribution-domains";
 import { FISHER_ALTERNATIVES, fisherExact, type FisherAlternative } from "./fisher-exact-math";
 import { bartlett, kruskalWallis, LEVENE_CENTERS, levene, oneSampleT } from "./group-tests-math";
 import { overSamples, readRanges } from "./hypothesis-tests";
 import { rangeNumbers } from "./statistical";
-import { allRead, cellGrid, isLeftOut, isOneValueArgument, type Read } from "./table-args";
+import { allRead, isLeftOut, isOneValueArgument, type Read } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { tukeyHsd } from "./tukey-hsd-math";
 
@@ -22,17 +24,7 @@ const MAX_GROUPS = 255;
 // Each pair of groups costs a double integral, so TUKEY.HSD's pairs grow with the square of this.
 const MAX_TUKEY_GROUPS = 12;
 const TWO_TAILS = 2;
-const TABLE_SIDE = 2;
 const MIN_GROUPS = 2;
-
-/** A word argument at `at` among `words`, in any case; left out (or written empty) it is `fallback`,
- *  an error is the answer, and anything else is #VALUE!. */
-function wordArg<T extends string>(args: string[], context: FunctionContext, at: number, words: readonly T[], fallback: T): Read<T> {
-  if (isLeftOut(args, at)) return fallback;
-  const value = context.evaluateFormula(requiredArg(context, args, at));
-  if (isSpreadsheetErrorValue(value)) return value;
-  return (typeof value === "string" ? words.find((word) => word === value.toLowerCase()) : undefined) ?? VALUE_ERROR;
-}
 
 /** A single value (not a reference or an array) giving text or an error names the centre; anything
  *  else there is a group, read as every group is. */
@@ -67,19 +59,13 @@ const oneSampleTHandler: FunctionHandler = (args, context) => {
   return whole === 1 || whole === TWO_TAILS ? oneSampleT(rangeNumbers(cells), mu, whole) : NUM_ERROR;
 };
 
-/** The four counts of a 2×2 table, row by row: another shape is #N/A, an error cell the answer, a
- *  cell that is not a number #VALUE!, and a count below 0 or not whole, or a total HYPGEOM.DIST
- *  refuses, #NUM!. */
+/** The four counts of a 2×2 table, row by row, read as countTables.ts reads them; a total
+ *  HYPGEOM.DIST refuses is #NUM!. */
 function tableCounts(args: string[], context: FunctionContext): Read<number[]> {
-  const grid = cellGrid(args, context, 0);
-  const cells = grid.flat();
-  const error = cells.find(isSpreadsheetErrorValue);
-  if (error) return error;
-  if (grid.length !== TABLE_SIDE || grid.some((row) => row.length !== TABLE_SIDE)) return NA_ERROR;
-  const counts = cells.filter((cell): cell is number => typeof cell === "number");
-  if (counts.length !== cells.length) return VALUE_ERROR;
-  const total = counts.reduce((sum, count) => sum + count, 0);
-  return counts.every((count) => count >= 0 && Number.isInteger(count)) && total < HYPERGEOMETRIC_COUNT_LIMIT ? counts : NUM_ERROR;
+  const table = countTable(args, context, 0, { whole: true, fits: isTwoByTwo });
+  if (isSpreadsheetErrorValue(table)) return table;
+  const counts = table.flat();
+  return counts.reduce((sum, count) => sum + count, 0) < HYPERGEOMETRIC_COUNT_LIMIT ? counts : NUM_ERROR;
 }
 
 const fisherHandler: FunctionHandler = (args, context) => {
