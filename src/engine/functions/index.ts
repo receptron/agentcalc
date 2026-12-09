@@ -49,6 +49,7 @@ import "./sparkline";
 import "./number-text";
 import "./baht-text";
 import "./text-characters";
+import "./fuzzy-text";
 import "./byte-text";
 import "./regex";
 import "./sheets-text";
