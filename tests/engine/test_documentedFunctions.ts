@@ -219,7 +219,7 @@ describe("documented functions match the registry", () => {
 });
 
 describe("the fields that define a workbook's functions and names", () => {
-  it("are in the tool definition, and only they were left out of the scan above", () => {
+  it("are in the tool definition, and only they were left out of the scan above, beside the tables field", () => {
     const sheetProperties = TOOL_DEFINITION.parameters.properties.sheets.items.properties;
     DEFINING_FIELDS.forEach((field) => assert.ok(field in sheetProperties));
     assert.deepEqual(Object.keys(sheetProperties), [
@@ -240,6 +240,7 @@ describe("the fields that define a workbook's functions and names", () => {
       "arrayFormulas",
       "functions",
       "names",
+      "tables",
       "pivots",
       "dataTables",
     ]);
