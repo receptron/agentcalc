@@ -91,6 +91,9 @@ const EXAMPLE_TABLE = [
   ...Array.from({ length: EXAMPLE_ROWS - 1 }, (_, row) => [row, (row * 7) % EXAMPLE_SPREAD, (row * row) % EXAMPLE_SPREAD]),
 ];
 
+// The sheet fields where the model defines its own functions and names, whose examples call no built-in.
+const DEFINING_FIELDS = ["functions", "names"];
+
 /** The guidance's example calls of the named functions, "=NAME(…)", a call inside them included. */
 const examplesCalling = (names: string[], text: string): string[] =>
   [...text.matchAll(new RegExp(`=(${FUNCTION_NAME_SOURCE})\\((?:[^()]|\\([^()]*\\))*\\)`, "g"))]
@@ -110,10 +113,10 @@ describe("documented functions match the registry", () => {
     assert.deepEqual(Object.fromEntries(documented), registeredFunctionsByCategory());
   });
 
-  // The `functions` field (#114) is where the model DEFINES a workbook's own functions: its example
-  // calls one of those, and its body example is JavaScript, so neither is a built-in to look up.
+  // The `functions` field (#114) and the `names` field are where the model DEFINES a workbook's own functions and
+  // names: their examples call those (a named LAMBDA such as TAX), so neither is a built-in to look up.
   it("the model guidance only calls registered functions", () => {
-    const guidance = `${SYSTEM_PROMPT}\n${JSON.stringify(TOOL_DEFINITION, (key, value: unknown) => (key === "functions" ? undefined : value))}`;
+    const guidance = `${SYSTEM_PROMPT}\n${JSON.stringify(TOOL_DEFINITION, (key, value: unknown) => (DEFINING_FIELDS.includes(key) ? undefined : value))}`;
     const called = [...functionsIn(guidance), ...listedFunctions(guidance)];
     assert.ok(listedFunctions(guidance).length > 0, "the guidance lists functions");
     assert.deepEqual(
@@ -203,10 +206,10 @@ describe("documented functions match the registry", () => {
   });
 });
 
-describe("the workbook-functions field", () => {
-  it("is in the tool definition, and only it was left out of the scan above", () => {
+describe("the fields that define a workbook's functions and names", () => {
+  it("are in the tool definition, and only they were left out of the scan above", () => {
     const sheetProperties = TOOL_DEFINITION.parameters.properties.sheets.items.properties;
-    assert.ok("functions" in sheetProperties);
+    DEFINING_FIELDS.forEach((field) => assert.ok(field in sheetProperties));
     assert.deepEqual(Object.keys(sheetProperties), [
       "name",
       "data",
@@ -217,6 +220,7 @@ describe("the workbook-functions field", () => {
       "merges",
       "arrayFormulas",
       "functions",
+      "names",
       "pivots",
       "dataTables",
     ]);

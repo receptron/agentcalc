@@ -7,6 +7,7 @@ import type { ErrorPosition } from "./errorPositions";
 import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
+import type { DefinedNameSpec } from "./definedNames";
 import type { PivotTable } from "./pivotTables";
 import type { DataTable } from "./dataTables";
 
@@ -32,6 +33,8 @@ export interface SpreadsheetCell {
 export interface SheetData {
   name: string;
   data: SpreadsheetCell[][];
+  /** The names this sheet defines (definedNames.ts): workbook names every sheet sees, and its own sheet-scoped ones. */
+  names?: DefinedNameSpec[];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
   pivots?: PivotTable[];
   /** Array formulas entered with Ctrl+Shift+Enter, each the A1 range its top-left cell's answer fills (arrayFormulaRanges.ts). */
