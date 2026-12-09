@@ -218,6 +218,7 @@ describe("the fields that define a workbook's functions and names", () => {
       "filterViews",
       "activeFilterView",
       "slicers",
+      "notes",
       "columns",
       "rows",
       "freeze",
