@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { exploded, explodedItems } from "../../src/engine/functions/table-reshape-math.ts";
 import { pieces } from "../../src/engine/functions/text-split-math.ts";
 import { DIV_ZERO_ERROR, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellArray, CellValue } from "../../src/engine/types.ts";
+import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -71,7 +71,7 @@ describe("EXPLODE's rule", () => {
   });
 });
 
-const TABLE: CellArray = [
+const TABLE: StoredCellValue[][] = [
   ["id", "tags"],
   [1, "a; b"],
   [2, ""],
@@ -90,7 +90,7 @@ describe("EXPLODE on a sheet", () => {
   });
 
   it("keeps a header holding the delimiter whole with has_header, and splits it as a row without", () => {
-    const rows: CellArray = [
+    const rows: StoredCellValue[][] = [
       ["id", "a;b"],
       [1, "x;y"],
     ];
@@ -127,7 +127,7 @@ describe("EXPLODE on a sheet", () => {
   });
 
   it("is #VALUE! for a column outside the table or not whole, an unknown or repeated header, and no or an empty delimiter", () => {
-    const repeated: CellArray = [
+    const repeated: StoredCellValue[][] = [
       ["k", "k"],
       ["a;b", 1],
     ];
@@ -153,12 +153,12 @@ describe("EXPLODE on a sheet", () => {
   it("is #NUM! when the answer would not fit the sheet", () => {
     const LONG_LIST = 30_000;
     const ROWS = 20;
-    const rows: CellArray = Array.from({ length: ROWS }, (_, row) => [row, ";".repeat(LONG_LIST)]);
+    const rows: StoredCellValue[][] = Array.from({ length: ROWS }, (_, row) => [row, ";".repeat(LONG_LIST)]);
     assert.deepEqual(spilledBeside(`=EXPLODE(A1:B${ROWS},2,";")`, rows), [["#NUM!"]]);
   });
 });
 
-const baseSeed = Number(process.env.TABLE_EXPLODE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_EXPLODE_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 300;
 const TALLEST = 8;
 const WIDEST = 4;
