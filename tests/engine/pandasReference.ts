@@ -34,6 +34,22 @@ export function describeReference<Case>(title: string, reference: PandasReferenc
   });
 }
 
+/** The answer has the expected table's shape, and each of its cells `agrees` with pandas' cell. */
+export function assertTableAgrees<Expected>(
+  answers: readonly (readonly CellValue[])[],
+  expected: readonly (readonly Expected[])[],
+  agrees: (actual: CellValue | undefined, expected: Expected) => boolean,
+): void {
+  assert.deepEqual(
+    answers.map((row) => row.length),
+    expected.map((row) => row.length),
+    JSON.stringify(answers),
+  );
+  expected.forEach((row, r) =>
+    row.forEach((cell, c) => assert.ok(agrees(answers[r]?.[c], cell), `row ${r}, column ${c}: ${String(answers[r]?.[c])} vs ${String(cell)}`)),
+  );
+}
+
 /** A pandas value as a cell: None (NaN) is a blank cell. */
 const asCell = (value: number | string | null): CellValue => value ?? "";
 
