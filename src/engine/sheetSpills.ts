@@ -45,6 +45,8 @@ interface SpillSources {
   calculating: Set<string>;
   resolveFormulaCell: (formulaText: string, position: CellPosition) => CellValue;
   traceKeyOf: (row: number, col: number) => string;
+  /** Whether the cell at `row`, `col` is the top-left cell of an array formula's range (arrayFormulaRanges.ts). */
+  isArrayFormulaAnchor: (row: number, col: number) => boolean;
 }
 
 /** The spills of the opened sheet `sources` describes. */
@@ -63,18 +65,21 @@ export function sheetSpills(sources: SpillSources) {
     calculating,
     resolveFormulaCell,
     traceKeyOf,
+    isArrayFormulaAnchor,
   } = sources;
   const { journal, loopReads } = inProgress;
   // The tables whose early calculation was undone, by their cell's key.
   const deferredTables = new Map<string, DeferredTable>();
-  // The formula cells that may answer a table, in reading order, decided from their text alone.
-  const spillCandidates: CellCoordinates[] = data.flatMap((dataRow, row) =>
-    dataRow.flatMap((_, col) => {
-      const formula = formulaAt(row, col);
-      const written = formula === null ? null : withIntersectionsResolved(withRangeColonSpacesClosed(formula.substring(1)), { row, col });
-      return written !== null && arrayOperands(spillCandidateText(withUppercaseReferences(written)), CALL_NAMES).length > 0 ? [{ row, col }] : [];
-    }),
-  );
+  // Whether the formula cell at `row`, `col` may answer a table: an array formula's, or one whose text says so.
+  const isSpillCandidate = (row: number, col: number): boolean => {
+    const formula = formulaAt(row, col);
+    if (formula === null) return false;
+    if (isArrayFormulaAnchor(row, col)) return true;
+    const written = withIntersectionsResolved(withRangeColonSpacesClosed(formula.substring(1)), { row, col });
+    return arrayOperands(spillCandidateText(withUppercaseReferences(written)), CALL_NAMES).length > 0;
+  };
+  // The formula cells that may answer a table, in reading order.
+  const spillCandidates: CellCoordinates[] = data.flatMap((dataRow, row) => dataRow.flatMap((_, col) => (isSpillCandidate(row, col) ? [{ row, col }] : [])));
   // Each spilled cell, by its key, with the cell it spilled from.
   const spilledCells = new Map<string, SpilledCell>();
 

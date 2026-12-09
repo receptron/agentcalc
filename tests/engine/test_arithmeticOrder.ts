@@ -10,6 +10,7 @@ import { arithmeticError } from "../../src/engine/arithmeticOrder.ts";
 import { power } from "../../src/engine/math-ops.ts";
 import { POWER_CALL } from "../../src/engine/powerOperator.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, SpreadsheetError, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { excelUnaryMinus } from "./excelUnaryMinus.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -101,7 +102,7 @@ function calculated(node: Tree): Outcome {
   if ("number" in node) return Number(node.number);
   if ("negated" in node) {
     const inner = calculated(node.negated);
-    return isSpreadsheetErrorValue(inner) ? inner : -inner;
+    return isSpreadsheetErrorValue(inner) ? inner : excelUnaryMinus(inner);
   }
   const left = calculated(node.left);
   if (isSpreadsheetErrorValue(left)) return left;
