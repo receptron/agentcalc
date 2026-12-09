@@ -23,14 +23,17 @@ const UNIT_MILLISECONDS = new Map<string, number>([
 ]);
 const DURATION_PART = /(\d+(?:\.\d*)?|\.\d+)?(min|ms|D|d|h|s)/gy;
 
+/** pandas' Timedelta is a signed 64-bit count of nanoseconds; a longer window raises there. */
+const PANDAS_LONGEST_TIMEDELTA_MS = 9_223_372_036_854;
+
 /** A duration such as `"7D"`, `"1.5D"`, `"12h"` or `"1D12h"` in milliseconds (possibly a fraction of one),
- *  or null when the text is none or is not longer than zero. */
+ *  or null when the text is none or is not longer than zero or longer than pandas reads. */
 export function durationMilliseconds(text: string): number | null {
   const parts = [...text.matchAll(DURATION_PART)];
   const matched = parts.reduce((length, [part]) => length + part.length, 0);
   if (text === "" || matched !== text.length) return null;
   const total = parts.reduce((sum, [, count, unit]) => sum + Number(count ?? "1") * (UNIT_MILLISECONDS.get(unit ?? "") ?? Number.NaN), 0);
-  return Number.isFinite(total) && total > 0 ? total : null;
+  return total > 0 && total <= PANDAS_LONGEST_TIMEDELTA_MS ? total : null;
 }
 
 export type ClosedSide = "right" | "left" | "both" | "neither";

@@ -25,6 +25,9 @@ const DATED = [
 describe("durationMilliseconds", () => {
   it("reads pandas' fixed offsets, a number optional and possibly a decimal", () => {
     assert.equal(durationMilliseconds("7D"), 7 * DAY_MS);
+    assert.equal(durationMilliseconds("106751D"), 106_751 * DAY_MS);
+    assert.equal(durationMilliseconds("106752D"), null);
+    assert.equal(durationMilliseconds("999999999999999999999999999999D"), null);
     assert.equal(durationMilliseconds("D"), DAY_MS);
     assert.equal(durationMilliseconds("1.5D"), 36 * HOUR_MS);
     assert.equal(durationMilliseconds("12h"), 12 * HOUR_MS);
