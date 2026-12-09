@@ -144,7 +144,7 @@ describe("FUZZYLOOKUP on a sheet", () => {
   });
 });
 
-const baseSeed = Number(process.env.FUZZY_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FUZZY_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 400;
 const LONGEST = 10;
 const ALPHABET = ["a", "b", "c", "A", "東", "京", "𠮷", " "];
