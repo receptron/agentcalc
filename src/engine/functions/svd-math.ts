@@ -94,7 +94,11 @@ function tallSvd(matrix: Matrix): Svd | null {
   const norms = work.map(euclidean);
   const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
   const uColumns = leftVectors(work, norms, order);
-  return { values: order.map((index) => timesPowerOfTwo(norms[index] ?? 0, exponent)), u: transpose(uColumns), v: transpose(order.map((index) => vColumns[index] ?? [])) };
+  return {
+    values: order.map((index) => timesPowerOfTwo(norms[index] ?? 0, exponent)),
+    u: transpose(uColumns),
+    v: transpose(order.map((index) => vColumns[index] ?? [])),
+  };
 }
 
 /** Each uⱼ turned by leadingSign and vⱼ with it, so U·S·Vᵀ is unchanged. */
