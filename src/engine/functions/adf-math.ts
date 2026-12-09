@@ -107,11 +107,11 @@ function usedLag(values: readonly number[], most: number, regression: AdfRegress
 
 /** ADFULLER: the statistic, its p value, the lags used, the observations and the 1%, 5% and 10%
  *  critical values, each beside its label. `most` lags (the default when null) must be a whole number
- *  from 0 to n/2 − terms − 1 (#NUM! otherwise); a series that never varies is #DIV/0!. */
+ *  from 0 to n/2 − terms − 1 (#NUM! otherwise); a series that never varies is #DIV/0!, whatever its length, as statsmodels checks that first. */
 export function augmentedDickeyFuller(values: readonly number[], most: number | null, regression: AdfRegression, autolag: AdfAutolag): Read<CellValue[][]> {
+  if (values.every((value) => value === values[0])) return DIV_ZERO_ERROR;
   const limit = most ?? defaultAdfLags(values.length, regression);
   if (!Number.isInteger(limit) || limit < 0 || limit > adfLagLimit(values.length, regression)) return NUM_ERROR;
-  if (values.every((value) => value === values[0])) return DIV_ZERO_ERROR;
   const scaled = scaledBy(values, scaleExponent(values));
   const lag = usedLag(scaled, limit, regression, autolag);
   if (isSpreadsheetErrorValue(lag)) return lag;

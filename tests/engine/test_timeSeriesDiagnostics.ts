@@ -240,6 +240,21 @@ describe("the argument rules", () => {
     );
   });
 
+  it("checks ADFULLER's series for a constant before its length, as statsmodels does", () => {
+    assert.deepEqual(
+      spilled(([range]) => `=ADFULLER(${range})`, [[1, 1]]),
+      [["#DIV/0!"]],
+    );
+    assert.deepEqual(
+      spilled(([range]) => `=ADFULLER(${range},5)`, [[4, 4, 4, 4, 4, 4]]),
+      [["#DIV/0!"]],
+    );
+    assert.deepEqual(
+      spilled(([range]) => `=ADFULLER(${range})`, [[1, 2]]),
+      [["#NUM!"]],
+    );
+  });
+
   it("answers #NUM! at a lag whose Yule-Walker system is singular, and at each lag after it", () => {
     const answers = partialAutocorrelation([1, -1, 1, -1, 1, -1], 3, "ywadjusted");
     assert.ok(Array.isArray(answers));
