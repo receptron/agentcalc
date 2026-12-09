@@ -88,10 +88,12 @@ const kindOf = (end: R1C1End): string => `${end.row ? "R" : ""}${end.col ? "C" :
 /** The length of a sheet name at `start`, quoted or bare; 0 when none is there. */
 const sheetNameLength = (text: string, start: number): number => matchAt(QUOTED[text[start] ?? ""] ?? WORD, text, start)?.length ?? 0;
 
-/** The length of a sheet prefix at `start` (`Data!`, `'My data'!`, `Jan:Mar!`), 0 when none is there. */
+/** The length of a sheet prefix at `start` (`Data!`, `'My data'!`, `Jan:Mar!`), 0 when none is there. A word that reads
+ *  as an R1C1 end opens no 3-D span (`R2C2:Q!` is a range's end, then `Q!`), as Excel quotes a sheet named so. */
 function sheetPrefixLength(text: string, start: number): number {
   const first = sheetNameLength(text, start);
-  const last = first > 0 && text[start + first] === ":" ? sheetNameLength(text, start + first + 1) : 0;
+  const opensSpan = first > 0 && text[start + first] === ":" && endAt(text, start) === null;
+  const last = opensSpan ? sheetNameLength(text, start + first + 1) : 0;
   const names = last > 0 ? first + 1 + last : first;
   return names > 0 && text[start + names] === "!" ? names + 1 : 0;
 }
