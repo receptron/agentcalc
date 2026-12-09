@@ -10,8 +10,7 @@ import { lastColOf, lastRowOf, type Table } from "./tables";
 import { followsNameCharacter, NAME_CHARACTERS } from "./nameCharacters";
 import { indexToColumn } from "./parser";
 import { quotedSheetName } from "./sheetNameQuoting";
-import { formulaTokens, isWhitespace, otherText, type FormulaToken } from "./formulaTokens";
-import { boundNames } from "./offGridReferences";
+import { bindingScopes, isBoundAt, type BindingScope } from "./bindingScopes";
 import { bareCellAsObject } from "./bareCells";
 import { isOnExcelGrid } from "./excelGrid";
 import type { SpreadsheetCell } from "./types";
@@ -138,7 +137,8 @@ function isColumnInReference(text: string, start: number, word: string): boolean
 /** The word at `start` (a table's name, a function, a reference) with what it writes. A table's brackets that do not read
  *  as a structured reference are #REF!, as a part the table does not have is; another word's brackets are kept. */
 function wordPiece(text: string, start: number, word: string, context: Rewrite): Piece {
-  const table = followsNameCharacter(text, start) ? undefined : context.tables.get(word.toUpperCase());
+  const name = word.toUpperCase();
+  const table = followsNameCharacter(text, start) || isBoundAt(context.scopes, name, start) ? undefined : context.tables.get(name);
   const after = start + word.length;
   const next = text[after] ?? "";
   if (table !== undefined && next === "[") return specifierPiece(text, after, table, context.cell) ?? { text: MISSING_PART, end: groupPiece(text, after).end };
@@ -154,6 +154,8 @@ function wordPiece(text: string, start: number, word: string, context: Rewrite):
 interface Rewrite {
   tables: ReadonlyMap<string, Table>;
   cell: FormulaCell;
+  /** Where a LET or LAMBDA binds a name, which there is that name and not a table's. */
+  scopes: readonly BindingScope[];
 }
 
 /** The piece starting at `start`: quoted text or a sheet name kept, a word or bracket group read, any other character kept. */
@@ -168,34 +170,17 @@ function pieceAt(text: string, start: number, context: Rewrite): Piece {
   return specifierPiece(text, start, tableHolding(context.tables, context.cell), context.cell) ?? group;
 }
 
+// A formula without a LET or LAMBDA call binds no name, so its scopes are not looked for.
 const BINDING_CALL = /\b(?:LET|LAMBDA)\s*\(/iu;
-
-/** The tokens outside every bracket group, so a structured reference's commas do not split a call's arguments. */
-function tokensOutsideBrackets(text: string): FormulaToken[] {
-  const depth = { value: 0 };
-  return formulaTokens(text).filter((token) => {
-    const char = otherText(token);
-    if (char === "[") depth.value += 1;
-    if (char === "]") depth.value -= 1;
-    return depth.value === 0 && char !== "]" && !isWhitespace(token);
-  });
-}
-
-/** `tables` less those a LET or LAMBDA in the formula binds a name of: as in Excel, the bound name is the one read. */
-function tablesInScope(text: string, tables: ReadonlyMap<string, Table>): ReadonlyMap<string, Table> {
-  if (!BINDING_CALL.test(text)) return tables;
-  const bound = boundNames(tokensOutsideBrackets(text));
-  return bound.size === 0 ? tables : new Map(Array.from(tables).filter(([key]) => !bound.has(key)));
-}
 
 /** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference. */
 export function withStructuredReferences(text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell): string {
   if (tables.size === 0 || !(text.includes("[") || Array.from(tables.keys()).some((name) => text.toUpperCase().includes(name)))) return text;
-  const visible = tablesInScope(text, tables);
+  const scopes = BINDING_CALL.test(text) ? bindingScopes(text) : [];
   const pieces: string[] = [];
   const at = { index: 0 };
   while (at.index < text.length) {
-    const piece = pieceAt(text, at.index, { tables: visible, cell });
+    const piece = pieceAt(text, at.index, { tables, cell, scopes });
     pieces.push(piece.text);
     at.index = piece.end;
   }

@@ -72,6 +72,8 @@ describe("a structured reference", () => {
     const shadowed = ["LET(Table1,99,Table1+1)", "LAMBDA(table1,table1*2)(3)"];
     shadowed.forEach((written) => assert.equal(withStructuredReferences(written, withTotals, at(9, 9)), written, written));
     assert.equal(withStructuredReferences("LET(x,Table1[[#Totals],[Amount]],x*2)", withTotals, at(9, 9)), "LET(x,B5,x*2)");
+    assert.equal(withStructuredReferences("SUM(Table1[Amount])+LET(Table1,99,Table1+1)", withTotals, at(9, 9)), "SUM(B2:B4)+LET(Table1,99,Table1+1)");
+    assert.equal(withStructuredReferences("LAMBDA(table1,table1+1)(1)+SUM(Table1)", withTotals, at(9, 9)), "LAMBDA(table1,table1+1)(1)+SUM(A2:C4)");
   });
 
   it("reads a table named like a column as the column where `$` or `:` joins it to a reference", () => {
