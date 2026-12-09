@@ -117,7 +117,7 @@ describe("whole references in a sheet", () => {
   });
 });
 
-const baseSeed = Number(process.env.WHOLE_REFERENCES_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["WHOLE_REFERENCES_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 300;
 
 // Pieces of formulas that hold no whole reference, colons in literals and ranges included.

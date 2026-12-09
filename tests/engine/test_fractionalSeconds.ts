@@ -76,7 +76,7 @@ describe("TEXT and the cell display", () => {
   });
 });
 
-const baseSeed = Number(process.env.FRACTION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FRACTION_SEED"] ?? Date.now() % 1_000_000);
 
 /** The milliseconds of the day `h:mm:ss.000` writes. */
 const readBack = (shown: string): number => {

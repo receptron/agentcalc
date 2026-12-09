@@ -91,7 +91,7 @@ describe("XLOOKUP over arrays that fit", () => {
   });
 });
 
-const baseSeed = Number(process.env.XLOOKUP_SHAPE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["XLOOKUP_SHAPE_SEED"] ?? Date.now() % 1_000_000);
 const SIZE_LIMIT = 4;
 const RESULT_CORNER = SIZE_LIMIT;
 const GRID_SIZE = SIZE_LIMIT * 2;

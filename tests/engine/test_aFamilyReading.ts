@@ -61,7 +61,7 @@ describe("an array constant in parentheses", () => {
   });
 });
 
-const baseSeed = Number(process.env.AFAMILY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["AFAMILY_SEED"] ?? Date.now() % 1_000_000);
 const MIXES = 150;
 const PLAIN: Readonly<Record<string, string>> = {
   AVERAGEA: "AVERAGE",

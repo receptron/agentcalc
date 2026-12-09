@@ -62,7 +62,7 @@ describe("AND / OR / XOR", () => {
   });
 });
 
-const baseSeed = Number(process.env.LETVALUE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LETVALUE_SEED"] ?? Date.now() % 1_000_000);
 const VALUES = ['"txt"', "1", "0", "TRUE", "FALSE"];
 const TABLES = ["A1", "A1:A2", '{"txt"}', "{1,0}", "A2"];
 

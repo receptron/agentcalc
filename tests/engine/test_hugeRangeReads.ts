@@ -7,11 +7,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { AT_ONCE, sheet, type Rows } from "./rawCellSheets.ts";
 
 /** The calculated rows of the first sheet. */
-function calculated(...sheets: { name: string; data: unknown[][] }[]): CellValue[][] {
+function calculated(...sheets: SheetData[]): CellValue[][] {
   const [first] = new SpreadsheetEngine().calculateWorkbook(sheets);
   return first?.data ?? [];
 }

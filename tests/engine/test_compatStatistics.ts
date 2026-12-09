@@ -47,7 +47,7 @@ describe("compatibility names", () => {
   });
 });
 
-const baseSeed = Number(process.env.COMPATSTAT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COMPATSTAT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`against the replacements (seed ${baseSeed})`, () => {
   it("answer the same", () => {

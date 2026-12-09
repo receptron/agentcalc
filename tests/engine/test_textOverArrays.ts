@@ -6,9 +6,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
-const ROWS: CellValue[][] = [
+const ROWS: StoredCellValue[][] = [
   ["a", 65, 1234.5],
   ["b", 66, -2],
 ];
@@ -49,8 +49,8 @@ describe("element by element", () => {
   });
 });
 
-const baseSeed = Number(process.env.TEXTARRAYS_SEED ?? Date.now() % 1_000_000);
-const VALUES: CellValue[] = ["a", "B", "", 1, 2.5, true, false, "é"];
+const baseSeed = Number(process.env["TEXTARRAYS_SEED"] ?? Date.now() % 1_000_000);
+const VALUES: StoredCellValue[] = ["a", "B", "", 1, 2.5, true, false, "é"];
 
 describe(`CONCAT over a range (seed ${baseSeed})`, () => {
   it("is TEXTJOIN with no delimiter, blanks kept", () => {

@@ -7,9 +7,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 /** The table `formula` spills, written beside `columns` (from column A), as rows from its cell. */
-function spilled(formula: string, columns: CellValue[][]): CellValue[][] {
+function spilled(formula: string, columns: StoredCellValue[][]): CellValue[][] {
   const height = Math.max(1, ...columns.map((column) => column.length));
   const data = Array.from({ length: height }, (_, row) => columns.map((column) => ({ v: column[row] ?? "" })));
   data[0]?.push({ v: "" }, { v: formula });
@@ -232,10 +233,10 @@ describe("the functions together", () => {
   });
 });
 
-const baseSeed = Number(process.env.ARRAY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ARRAY_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 40;
 
-const randomTable = (random: Random): CellValue[][] => {
+const randomTable = (random: Random): StoredCellValue[][] => {
   const [height, width] = [1 + Math.floor(random() * 8), 1 + Math.floor(random() * 3)];
   return Array.from({ length: width }, () => Array.from({ length: height }, () => pick(random, [1, 2, 3, 7, "x", "X", "y", true, false, 0])));
 };

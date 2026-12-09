@@ -49,7 +49,7 @@ describe("a logical value, a blank cell and an empty argument", () => {
   });
 });
 
-const baseSeed = Number(process.env.TEXTNUMBER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TEXTNUMBER_SEED"] ?? Date.now() % 1_000_000);
 const NUMBERS = ["2.5", "4", "1", '"3"'];
 const WORDS = ['"a"', '""', '"x1"', '"--"'];
 

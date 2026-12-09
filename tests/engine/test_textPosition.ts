@@ -105,7 +105,7 @@ describe("a near-whole text position", () => {
   });
 });
 
-const baseSeed = Number(process.env.TEXT_POSITION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TEXT_POSITION_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const SNAP_NOISE = 1e-7;
 const FAR_NOISE = 3e-7;

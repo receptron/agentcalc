@@ -123,7 +123,7 @@ describe("a blank cell in a & join", () => {
 });
 
 const GENERATED_CASES = 300;
-const baseSeed = Number(process.env.EMPTY_CONCAT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTY_CONCAT_SEED"] ?? Date.now() % 1_000_000);
 
 describe("& joins over generated operands", () => {
   it(`join a blank as nothing and a computed blank as its number (seed ${baseSeed})`, () => {

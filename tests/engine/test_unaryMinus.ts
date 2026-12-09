@@ -85,7 +85,7 @@ describe("Excel's recorded answers (formulon subnormal_flush_ops, subnormal_flus
   });
 });
 
-const baseSeed = Number(process.env.UNARY_MINUS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["UNARY_MINUS_SEED"] ?? Date.now() % 1_000_000);
 const EXPRESSIONS = 200;
 const DEPTH = 2;
 

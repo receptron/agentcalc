@@ -119,7 +119,7 @@ const referenceSearch = (pattern: string, text: string): number | string => {
   return start === undefined ? "#VALUE!" : start + 1;
 };
 
-const SEED = Number(process.env.TILDE_SEED ?? 1005);
+const SEED = Number(process.env["TILDE_SEED"] ?? 1005);
 const CASES = 300;
 const PATTERN_CHARS = ["a", "b", "~", "~", "*", "?", "D"];
 const TEXT_CHARS = ["a", "b", "~", "*", "?", "d"];

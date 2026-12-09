@@ -131,7 +131,7 @@ describe("what a formula without a format shows", () => {
 });
 
 // Rerun with DATE_DECISION_SEED=<seed>.
-const decisionSeed = Number(process.env.DATE_DECISION_SEED ?? Date.now() % 1_000_000);
+const decisionSeed = Number(process.env["DATE_DECISION_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_WORKBOOKS = 400;
 const GENERATED_ROWS = 4;
 const GENERATED_SHEETS = ["S", "Data", "My Sheet"];

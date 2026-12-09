@@ -6,7 +6,6 @@
 
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { blankCount } from "../sparseCells";
-import { dayFirst } from "../numericCoercion";
 import { aFamilyNumbers, type ArrayTextReading, type ValueSource } from "../aFamilyReading";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -86,7 +85,7 @@ function emptyTextZeros(arg: string, collected: ArgumentValue[], context: Functi
 /** One argument's values as the A functions count them (see aFamilyReading.ts). */
 function argumentCountingText(arg: string, context: FunctionContext, arrayText: ArrayTextReading): (number | SpreadsheetError)[] {
   const collected = collectArgumentValues([arg], context, blankAwareRangeReader(context));
-  const read = aFamilyNumbers(arrayText, dayFirst(context));
+  const read = aFamilyNumbers(arrayText, context);
   const counted = collected.flatMap((value) => read({ value: value.value, source: sourceOf(value) }));
   return [...counted, ...emptyTextZeros(arg, collected, context)];
 }

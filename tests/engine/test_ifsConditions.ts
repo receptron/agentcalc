@@ -50,7 +50,7 @@ describe("IFS answering a table, as IF does", () => {
   });
 });
 
-const baseSeed = Number(process.env.IFS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["IFS_SEED"] ?? Date.now() % 1_000_000);
 const CONDITIONS = ["A1>1", "A1=1", 'B1="x"', "TRUE", "FALSE", "1", "0", "A1", "A3", "NA()", "1/0", '"x"', "AND(A1>0,A2>0)", "ISNUMBER(B1)", "C1"];
 const VALUES = ["1", '"y"', "A2", "SUM(A1:A2)", "B1", "A1*2"];
 const ROWS: (string | number)[][] = [

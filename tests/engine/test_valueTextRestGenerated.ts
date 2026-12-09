@@ -9,7 +9,7 @@ import { dateTimeValueOf, readingNow } from "../../src/engine/timeText.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-const SEED = Number(process.env.VALUE_TEXT_REST_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["VALUE_TEXT_REST_SEED"] ?? Date.now() % 100000);
 const CASES = 2000;
 const ENGINE_CASES = 150;
 const READING = readingNow(false, new Date(Date.UTC(2026, 0, 1)));

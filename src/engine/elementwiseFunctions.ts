@@ -187,6 +187,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "SEARCH",
   "REPT",
   "EXACT",
+  "FUZZYSCORE",
   "CHAR",
   "CODE",
   "CONCATENATE",

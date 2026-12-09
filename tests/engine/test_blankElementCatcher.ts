@@ -56,7 +56,7 @@ const catcherPairs = (sheet: GeneratedSheet, random: Random): ReadingPair[] =>
   });
 
 const SHEETS = 4;
-const seed = Number(process.env.BLANK_ELEMENT_CATCHER_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["BLANK_ELEMENT_CATCHER_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`aggregates over a catcher of a blank element on generated sheets (seed ${seed})`, () => {
   const random = seededRandom(seed);

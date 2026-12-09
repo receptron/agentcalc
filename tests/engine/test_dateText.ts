@@ -77,7 +77,7 @@ describe("a date typed in the cell editor", () => {
   });
 });
 
-const SEED = Number(process.env.DATE_TEXT_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["DATE_TEXT_SEED"] ?? Date.now() % 1_000_000);
 describe(`every month, written each way (DATE_TEXT_SEED=${SEED})`, () => {
   const random = seededRandom(SEED);
   const ROUNDS = 500;

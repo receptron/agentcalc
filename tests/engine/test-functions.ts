@@ -19,6 +19,7 @@ const createMockContext = (
   rawRangeData?: Record<string, any[]>,
 ): FunctionContext => {
   return {
+    functionName: "",
     getCellValue: (ref: string) => {
       // Handle sheet refs
       if (ref.includes("!")) {

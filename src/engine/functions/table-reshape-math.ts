@@ -1,6 +1,6 @@
 /**
- * The rules of DROPDUPLICATES, DUPLICATED, DROPNA and MELT, as pandas' `drop_duplicates`, `duplicated`,
- * `dropna` and `melt` compute them. Cells
+ * The rules of DROPDUPLICATES, DUPLICATED, DROPNA, MELT and EXPLODE, as pandas' `drop_duplicates`,
+ * `duplicated`, `dropna`, `melt` and `explode` compute them. Cells
  * compare as pandas compares them: text by its exact characters, so "A" and "a" differ, and a number
  * never equals text. A logical never equals a number either, as in every spreadsheet function, where
  * Python's pandas finds True equal to 1.
@@ -86,3 +86,16 @@ export function melted(header: readonly CellValue[], body: CellArray, idColumns:
   const stacked = valueColumns.flatMap((column) => body.map((row) => [...ids(row), header[column] ?? "", row[column] ?? ""]));
   return [[...ids(header), names.variable, names.value], ...stacked];
 }
+
+/** EXPLODE's items of one cell: text cut by `split`, one blank when no item is left; anything else
+ *  (a number, a logical, an error) whole, as pandas explodes a scalar. */
+export function explodedItems(cell: CellValue, split: (text: string) => string[]): CellValue[] {
+  if (typeof cell !== "string") return [cell];
+  const items = split(cell);
+  return items.length === 0 ? [""] : items;
+}
+
+/** pandas `explode` after `str.split`: each row once per item `items` gives it (the items of its cell
+ *  in the 0-based `column`), the other cells repeated, rows in order. */
+export const exploded = (rows: CellArray, column: number, items: readonly (readonly CellValue[])[]): CellArray =>
+  rows.flatMap((row, index) => (items[index] ?? []).map((item) => row.map((cell, at) => (at === column ? item : cell))));

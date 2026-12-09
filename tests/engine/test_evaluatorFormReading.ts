@@ -112,7 +112,7 @@ describe("a formula with a quote in its text", () => {
   });
 });
 
-const baseSeed = Number(process.env.EVALUATOR_FORM_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EVALUATOR_FORM_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const MAX_PIECES = 6;
 // Text pieces a literal may hold: quotes, escapes, and text that reads as a reference or range chain outside one.
