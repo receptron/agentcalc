@@ -21,6 +21,10 @@ const SALES = [
 describe("periodRule", () => {
   it("reads pandas' aliases with a multiple and an anchor", () => {
     assert.deepEqual(periodRule("7D"), { kind: "fixed", stepMs: 7 * 86_400_000 });
+    assert.deepEqual(periodRule("106751D"), { kind: "fixed", stepMs: 106_751 * 86_400_000 });
+    assert.equal(periodRule("106752D"), null);
+    assert.equal(periodRule("999999999999999999999999999999D"), null);
+    assert.equal(periodRule("9007199254740993MS"), null);
     assert.deepEqual(periodRule("W"), { kind: "week", endWeekday: 0, stepDays: 7 });
     assert.deepEqual(periodRule("2W-MON"), { kind: "week", endWeekday: 1, stepDays: 14 });
     assert.deepEqual(periodRule("MS"), { kind: "month", monthsPer: 1, startMonth: 0, stepMonths: 1, labelEnd: false });

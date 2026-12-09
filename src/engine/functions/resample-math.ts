@@ -57,16 +57,20 @@ function calendarRule(unit: string, multiple: number, anchor: string | undefined
   return { kind: "month", monthsPer, startMonth, stepMonths: monthsPer * multiple, labelEnd };
 }
 
+/** pandas' Timedelta is a signed 64-bit count of nanoseconds; a longer fixed period raises there. */
+const PANDAS_LONGEST_TIMEDELTA_MS = 9_223_372_036_854;
+
 /** pandas' offset alias, an optional whole multiple first (`"7D"`, `"W-MON"`, `"2MS"`, `"QE-NOV"`), or null. */
 export function periodRule(text: string): PeriodRule | null {
   const match = RULE_TEXT.exec(text);
   if (!match) return null;
   const [, written = "", unit = "", anchor] = match;
   const multiple = written === "" ? 1 : Number(written);
-  if (multiple < 1) return null;
+  if (!Number.isSafeInteger(multiple) || multiple < 1) return null;
   const fixed = FIXED_MILLISECONDS.get(unit);
   if (fixed === undefined) return calendarRule(unit, multiple, anchor);
-  return anchor === undefined ? { kind: "fixed", stepMs: fixed * multiple } : null;
+  const stepMs = fixed * multiple;
+  return anchor === undefined && stepMs <= PANDAS_LONGEST_TIMEDELTA_MS ? { kind: "fixed", stepMs } : null;
 }
 
 /** Where each date falls, and each period's label, for periods counted from the first date's. */
