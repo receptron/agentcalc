@@ -20,12 +20,14 @@ function nextSolid(tokens: readonly FormulaToken[], from: number, step: number):
 
 const textAt = (tokens: readonly FormulaToken[], index: number): string => tokens[index]?.text ?? "";
 
-/** The index of the token ending the column or row range (`A:C`, `$1 : $3`) the token at `index` starts, or -1. */
+/** The index of the token ending the column or row range (`A:C`, `$1 : $3`) the token at `index` starts, or -1; a sheet range before `!` is none. */
 function lineRangeEnd(tokens: readonly FormulaToken[], index: number, line: RegExp): number {
   const reference = (text: string): boolean => line.test(text) && isOnExcelGrid(text);
   const colon = nextSolid(tokens, index + 1, 1);
   const end = nextSolid(tokens, colon + 1, 1);
-  return reference(textAt(tokens, index)) && isOther(tokens[colon], ":") && reference(textAt(tokens, end)) ? end : -1;
+  const isRange = reference(textAt(tokens, index)) && isOther(tokens[colon], ":") && reference(textAt(tokens, end));
+  // `Jan:Mar!A1` names sheets, not columns: a 3-D reference's sheet range.
+  return isRange && !isOther(tokens[nextSolid(tokens, end + 1, 1)], "!") ? end : -1;
 }
 
 const startsLineRange = (tokens: readonly FormulaToken[], index: number, line: RegExp): boolean => lineRangeEnd(tokens, index, line) !== -1;

@@ -155,9 +155,14 @@ function expandedText(text: string, expansion: Expansion): string {
 /** `text`, a formula's body on the sheet `scope` is for, with the defined names it uses written in. */
 export const withDefinedNames = (text: string, scope: NameScope): string => expandedText(text, { scope, stack: [], reached: new Set() });
 
-/** Whether `defined` reaches itself other than as a named LAMBDA calling itself: a circular name. */
-export const isCircularName = (defined: DefinedName, scope: NameScope): boolean =>
-  expandedDefinition(defined, { scope, stack: [], reached: new Set() }) === CIRCULAR_NAME;
+/** Whether `defined` reaches itself other than as a named LAMBDA calling itself: a circular name. Told from the names its
+ *  expansion reached, not from its text, since a definition may be `#REF!` itself. */
+export function isCircularName(defined: DefinedName, scope: NameScope): boolean {
+  if (isLambdaBody(defined.body)) return false;
+  const reached = new Set<string>();
+  expandedText(defined.body, { scope: { ...scope, seen: namesSeenBy(scope.table, defined) }, stack: [defined], reached });
+  return reached.has(keyOf(defined));
+}
 
 /** What a formula on `sheetName` expands its names with, or null when the workbook defines none. */
 export function nameScopeFor(
