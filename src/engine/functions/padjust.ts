@@ -61,7 +61,7 @@ functionRegistry.register({
   minArgs: 1,
   maxArgs: 2,
   description:
-    'P-values adjusted for multiple comparisons, as statsmodels\' multipletests and R\'s p.adjust: "holm" (the default), "bonferroni", or "bh" (Benjamini-Hochberg, the false discovery rate), each capped at 1, laid out as the p-values; blank cells stay blank and are not counted; spills (not an Excel function)',
+    'P-values adjusted for multiple comparisons, as statsmodels\' multipletests and R\'s p.adjust: "holm" (the default), "bonferroni", or "bh" or "fdr_bh" (Benjamini-Hochberg, the false discovery rate), each capped at 1, laid out as the p-values; blank cells stay blank and are not counted; spills (not an Excel function)',
   examples: ["PADJUST(B2:B20)", 'PADJUST(B2:B20, "bh")'],
   category: "Statistical",
   spills: true,
