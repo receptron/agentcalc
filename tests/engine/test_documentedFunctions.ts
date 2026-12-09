@@ -57,8 +57,11 @@ const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTR
   ADD MINUS MULTIPLY DIVIDE EQ NE GT GTE LT LTE UMINUS UPLUS UNARY_PERCENT IMLOG IMTANH IMCOTH`.split(/\s+/);
 
 // pandas-style analysis functions an agent reaches for to look at or clean data in one formula.
-const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
+const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX COVMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
   ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT DROPNA DUPLICATED DROPDUPLICATES`.split(/\s+/);
+
+// Numerical functions an agent reaches for to integrate or differentiate sampled points, as numpy.
+const NUMERICAL_FUNCTIONS = ["TRAPEZOID", "GRADIENT"];
 
 // Timestamp functions an agent reaches for to read log and API times in the user's zone.
 const TIMESTAMP_FUNCTIONS = ["ISO.TODATE", "TZ.CONVERT"];
@@ -106,6 +109,21 @@ const listedFunctions = (text: string): string[] =>
     .flatMap((match) => (match[1] ?? "").split(",").map((item) => item.trim()))
     .filter((item) => LISTED_NAME.test(item));
 
+/** Each name is listed in the guidance, and each example call of one answers a value over a table, not an error. */
+const assertListedAndAnswering = (names: string[]): void => {
+  const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+  assert.deepEqual(
+    names.filter((name) => !listed.has(name)),
+    [],
+  );
+  const examples = examplesCalling(names, SYSTEM_PROMPT);
+  assert.ok(examples.length > 0, "the guidance has example calls");
+  examples.forEach((formula) => {
+    const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
+    assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+  });
+};
+
 describe("documented functions match the registry", () => {
   it("the README lists every registered function under its category, and nothing else", () => {
     // A Windows checkout gives the README CRLF line endings.
@@ -151,17 +169,11 @@ describe("documented functions match the registry", () => {
   });
 
   it("the model guidance names the significance functions, and each example answers a value over a table, not an error", () => {
-    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
-    assert.deepEqual(
-      SIGNIFICANCE_FUNCTIONS.filter((name) => !listed.has(name)),
-      [],
-    );
-    const examples = examplesCalling(SIGNIFICANCE_FUNCTIONS, SYSTEM_PROMPT);
-    assert.ok(examples.length > 0, "the guidance has example calls");
-    examples.forEach((formula) => {
-      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
-      assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
-    });
+    assertListedAndAnswering(SIGNIFICANCE_FUNCTIONS);
+  });
+
+  it("the model guidance names the numerical functions, and each example answers a value over a table, not an error", () => {
+    assertListedAndAnswering(NUMERICAL_FUNCTIONS);
   });
 
   it("the model guidance names the timestamp functions, and each example answers a date-time, not an error", () => {
