@@ -60,6 +60,9 @@ const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTR
 const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
   ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT DUMMIES DROPNA DUPLICATED DROPDUPLICATES`.split(/\s+/);
 
+// Timestamp functions an agent reaches for to read log and API times in the user's zone.
+const TIMESTAMP_FUNCTIONS = ["ISO.TODATE", "TZ.CONVERT"];
+
 // Significance functions an agent reaches for to say whether a finding could be chance.
 const SIGNIFICANCE_FUNCTIONS = [
   "CORREL.TEST",
@@ -151,6 +154,20 @@ describe("documented functions match the registry", () => {
     examples.forEach((formula) => {
       const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
       assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+    });
+  });
+
+  it("the model guidance names the timestamp functions, and each example answers a date-time, not an error", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      TIMESTAMP_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+    const examples = examplesCalling(TIMESTAMP_FUNCTIONS, SYSTEM_PROMPT);
+    assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const [answer] = spilledBeside(formula, [["time"], ["2024-03-10T12:00:00Z"]]).flat();
+      assert.ok(typeof answer === "string" && /^2024-03-10 \d\d:00:00$/.test(answer), `${formula}: ${JSON.stringify(answer)}`);
     });
   });
 

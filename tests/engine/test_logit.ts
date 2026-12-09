@@ -12,6 +12,7 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject, isRows, type ReferenceCell } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
+import { determinant, isFullRank, isSeparated, minor } from "./logitSeparation.ts";
 import { isBinaryOutcome, nullLogLikelihood } from "../../src/engine/functions/logit-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -182,6 +183,8 @@ describe("extreme values", () => {
   });
 });
 
+const withConstant = (...columns: number[][]): number[][] => [columns[0]?.map(() => 1) ?? [], ...columns];
+
 describe("the pure rules", () => {
   it("an outcome is 0s and 1s with both present", () => {
     assert.equal(isBinaryOutcome([0, 1, 1]), true);
@@ -194,23 +197,35 @@ describe("the pure rules", () => {
     assert.ok(isClose(nullLogLikelihood([0, 1]), 2 * Math.log(0.5)));
     assert.ok(isClose(nullLogLikelihood([0, 0, 0, 1]), 3 * Math.log(0.75) + Math.log(0.25)));
   });
+
+  it("outcomes are separated when some w ≠ 0 puts every 1 on one side of xᵀw and every 0 on the other, ties allowed", () => {
+    assert.equal(isSeparated([0, 0, 1, 1], withConstant([0, 1, 0, 1], [0, 0, 1, 1]), 1), true);
+    assert.equal(isSeparated([0, 1, 0, 1], withConstant([0, 0, 1, 1], [0, 1, 2, 3]), 1), true, "by x2 − 2·x1 only");
+    assert.equal(isSeparated([0, 0, 1, 1, 0, 1], withConstant([0, 1, 2, 3, 2, 2], [1, 0, 1, 0, 0, 1]), 1), true, "quasi: a tie at x1 = 2");
+    assert.equal(isSeparated([0, 1, 1, 0], withConstant([0, 1, 0, 1], [0, 0, 1, 1]), 1), false, "exclusive or");
+    assert.equal(isSeparated([0, 1, 0, 1], withConstant([0, 0, 1, 1], [0, 0, 1, 1]), 1), false, "each x seen with both outcomes");
+    assert.throws(() => isSeparated([0, 1], withConstant([0, 0.1]), GRID_STEP), /not a whole number/);
+  });
+
+  it("a design whose columns are not independent is separated exactly when a basis of them is", () => {
+    assert.equal(isSeparated([0, 0, 1, 1], withConstant([0, 1, 2, 3], [0, 1, 2, 3]), 1), true, "x twice");
+    assert.equal(isSeparated([0, 1, 0, 1], withConstant([0, 0, 1, 1], [0, 0, 2, 2]), 1), false, "x and 2x");
+    assert.equal(isSeparated([0, 1, 0, 1], withConstant([0, 0, 0, 0]), 1), false, "x never varies");
+    assert.equal(isFullRank(withConstant([0, 1, 2], [1, 0, 1]), 1), true);
+    assert.equal(isFullRank(withConstant([0, 1, 2], [1, 2, 3]), 1), false, "x2 = x1 + 1");
+    assert.equal(isFullRank(withConstant([0, 1, 2], [0, 2, 4], [1, 0, 1]), 1), false, "x2 = 2·x1");
+  });
 });
 
 // ---------------------------------------------------------------- generated data
 
 const baseSeed = Number(process.env.LOGIT_SEED ?? Date.now() % 1_000_000);
 const CASES = 40;
+const MOST_CASES = 10 * CASES;
 const SCORE_TOLERANCE = 1e-8;
 const ERROR_TOLERANCE = 1e-7;
-
-/** det by cofactor expansion along the first row: a route independent of LOGIT's elimination. */
-const determinant = (matrix: number[][]): number =>
-  matrix.length === 1
-    ? (matrix[0]?.[0] ?? 0)
-    : (matrix[0] ?? []).reduce((sum, value, column) => sum + (column % 2 === 0 ? 1 : -1) * value * determinant(minor(matrix, 0, column)), 0);
-
-const minor = (matrix: number[][], row: number, column: number): number[][] =>
-  matrix.filter((_, r) => r !== row).map((cells) => cells.filter((_, c) => c !== column));
+// The generated x are whole quarters, so the separation check works in quarters, exactly.
+const GRID_STEP = 0.25;
 
 const logistic = (eta: number): number => 1 / (1 + Math.exp(-eta));
 
@@ -254,23 +269,47 @@ function checkFit({ ys, design }: Generated, table: CellValue[][], label: string
   });
 }
 
+interface Counts {
+  separated: number;
+  fitted: number;
+}
+
+/** One single-x case checked, and counted by kind when its outcomes hold both 0 and 1. */
+function checkSingleX(random: Random, index: number, counts: Counts): Counts {
+  const data = generated(random, 4 + Math.floor(random() * 20), 1);
+  if (!isBinaryOutcome(data.ys)) return counts;
+  const table = spilledBeside(`=LOGIT(A1:A${data.ys.length},B1:B${data.ys.length})`, sheetOf(data));
+  const separated = separatedBy(data.design[1] ?? [], data.ys);
+  assert.equal(table[0]?.[0] === "#NUM!", separated, `case ${index}: ${String(table[0]?.[0])} ${JSON.stringify(sheetOf(data))} ${JSON.stringify(table)}`);
+  if (!separated) checkFit(data, table, `case ${index}`);
+  return separated ? { ...counts, separated: counts.separated + 1 } : { ...counts, fitted: counts.fitted + 1 };
+}
+
+/** CASES cases, then more until both kinds have appeared (a seed's first CASES can all be one kind), at most MOST_CASES. */
+function checkedSingleX(random: Random, index = 0, counts: Counts = { separated: 0, fitted: 0 }): Counts {
+  const done = index >= MOST_CASES || (index >= CASES && counts.separated > 0 && counts.fitted > 0);
+  return done ? counts : checkedSingleX(random, index + 1, checkSingleX(random, index, counts));
+}
+
 describe(`generated data (seed ${baseSeed}; rerun with LOGIT_SEED=${baseSeed})`, () => {
   it("a single x: #NUM! exactly when it separates the outcomes, else the score is 0 and the errors the inverse information's", () => {
-    const random = seededRandom(baseSeed);
-    const counts = { separated: 0, fitted: 0 };
-    Array.from({ length: CASES }).forEach((_, index) => {
-      const data = generated(random, 4 + Math.floor(random() * 20), 1);
-      if (!isBinaryOutcome(data.ys)) return;
-      const table = spilledBeside(`=LOGIT(A1:A${data.ys.length},B1:B${data.ys.length})`, sheetOf(data));
-      const separated = separatedBy(data.design[1] ?? [], data.ys);
-      assert.equal(table[0]?.[0] === "#NUM!", separated, `case ${index}: ${String(table[0]?.[0])} ${JSON.stringify(sheetOf(data))} ${JSON.stringify(table)}`);
-      counts[separated ? "separated" : "fitted"] += 1;
-      if (!separated) checkFit(data, table, `case ${index}`);
-    });
+    const counts = checkedSingleX(seededRandom(baseSeed));
     assert.ok(counts.separated > 0 && counts.fitted > 0, JSON.stringify(counts));
   });
 
-  it("two or three x over many rows: the score is 0, the errors the inverse information's, LOGIT.PREDICT the fitted probability", () => {
+  it("the separation check agrees with the one-x rule on one x that varies (a design of full rank)", () => {
+    const random = seededRandom(baseSeed + 2);
+    Array.from({ length: CASES }).forEach((_, index) => {
+      const data = generated(random, 2 + Math.floor(random() * 20), 1);
+      const xs = data.design[1] ?? [];
+      if (!isBinaryOutcome(data.ys) || xs.every((x) => x === xs[0])) return;
+      assert.equal(isSeparated(data.ys, data.design, GRID_STEP), separatedBy(xs, data.ys), `case ${index}: ${JSON.stringify(sheetOf(data))}`);
+    });
+  });
+
+  // #NUM! only on separated data or dependent x (checked exactly); a fit's vanishing score shows the data are not separated,
+  // since on separated data the score along the separating direction is positive at every finite fit.
+  it("two or three x over many rows: #NUM! only when separated (or the x are dependent), else the score is 0, the errors the inverse information's, LOGIT.PREDICT the fitted probability", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: CASES }).forEach((_, index) => {
       const width = 2 + Math.floor(random() * 2);
@@ -279,6 +318,11 @@ describe(`generated data (seed ${baseSeed}; rerun with LOGIT_SEED=${baseSeed})`,
       const last = String.fromCharCode("A".charCodeAt(0) + width);
       const rows = sheetOf(data);
       const table = spilledBeside(`=LOGIT(A1:A${size},B1:${last}${size})`, rows);
+      if (table[0]?.[0] === "#NUM!") {
+        const undecided = isSeparated(data.ys, data.design, GRID_STEP) || !isFullRank(data.design, GRID_STEP);
+        assert.ok(undecided, `case ${index}: #NUM! on data that are not separated, with independent x ${JSON.stringify(rows)}`);
+        return;
+      }
       checkFit(data, table, `case ${index}`);
       const predicted = spilledBeside(`=LOGIT.PREDICT(A1:A${size},B1:${last}${size},B1:${last}1)`, rows)[0]?.[0];
       const eta = data.design.reduce((sum, column, k) => sum + (column[0] ?? 0) * Number(table[k + 1]?.[1]), 0);
