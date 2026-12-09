@@ -166,7 +166,7 @@ describe("solveTridiagonal", () => {
   });
 });
 
-const baseSeed = Number(process.env.INTERPOLATION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INTERPOLATION_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const LONGEST = 12;
 const BOUNDARIES: readonly SplineBoundary[] = ["not-a-knot", "natural"];
