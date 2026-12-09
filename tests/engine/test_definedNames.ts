@@ -330,6 +330,17 @@ describe("a defined name's scope", () => {
     assert.equal(valueIn(sheets, 1, "B1"), 0.04);
   });
 
+  it("reads a 3-D reference in a definition across its sheets, and puts only its sheetless references on the holding sheet", () => {
+    const sheets = [
+      sheetOf("Jan", [[1, 10]], [workbookName("Quarter", "=SUM(Jan:Mar!A1)"), workbookName("Plus", "=SUM(Jan:Mar!A1)+B1"), workbookName("Cols", "=SUM(A:B)")]),
+      sheetOf("Feb", [[2]], []),
+      sheetOf("Mar", [[3], ["=Quarter", "=Plus", "=Cols"]], []),
+    ];
+    assert.equal(valueIn(sheets, 2, "A2"), 6);
+    assert.equal(valueIn(sheets, 2, "B2"), 16);
+    assert.equal(valueIn(sheets, 2, "C2"), 11);
+  });
+
   it("calls a sheet's own LAMBDA calling itself from another sheet, and not a name of the same spelling there", () => {
     const sheets = [
       sheetOf("Inputs", [[0]], [{ name: "Tally", refersTo: "=LAMBDA(n, IF(n<1, 0, 1+Tally(n-1)))", scope: "sheet" }]),
