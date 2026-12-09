@@ -115,10 +115,10 @@ type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
-  const dayFirst = options.preferDDMMYYYY ?? false;
+  const dayFirst = sheet.preferDDMMYYYY ?? options.preferDDMMYYYY ?? false;
   const plainCalculation: SheetCalculation = (each, sheets) => calculatedAsIs(each, sheets, { skipFormatting: true, preferDDMMYYYY: dayFirst }).data;
   const tabled = withTablesFor(sheet, allSheets, dayFirst, plainCalculation);
-  return calculatedAsIs(tabled.sheet, tabled.allSheets, options);
+  return calculatedAsIs(tabled.sheet, tabled.allSheets, { ...options, preferDDMMYYYY: dayFirst });
 }
 
 /** `sheet` calculated with its data tables, if any, already filled (dataTableFill.ts). */
