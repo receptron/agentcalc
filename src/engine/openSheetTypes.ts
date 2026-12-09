@@ -32,6 +32,8 @@ export interface OpenSheet {
   spillsPendingReaching: (row: number, col: number) => boolean;
   /** Whether the formula in a cell is answered, so reading the cell calculates nothing. */
   isCalculated: (row: number, col: number) => boolean;
+  /** Calculates the formula in a cell, as the walk over the sheet does. */
+  calculateAt: (row: number, col: number) => void;
   /** Whether the cell holds part of a table spilled from another cell. */
   isSpilled: (row: number, col: number) => boolean;
   /** How many cells tables have spilled into so far; it moves only when a table spills or an undo takes one back. */
