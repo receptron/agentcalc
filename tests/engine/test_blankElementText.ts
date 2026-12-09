@@ -45,7 +45,7 @@ describe("blank elements read where text is read", () => {
 });
 
 const SHEETS = 30;
-const seed = Number(process.env.BLANK_ELEMENT_TEXT_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["BLANK_ELEMENT_TEXT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`blank elements over generated sheets (seed ${seed})`, () => {
   const random = seededRandom(seed);

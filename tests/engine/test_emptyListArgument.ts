@@ -57,7 +57,7 @@ describe("an empty argument in a list of values", () => {
   });
 });
 
-const baseSeed = Number(process.env.EMPTY_LIST_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTY_LIST_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const NAMES = ["AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "MEDIAN", "STDEV.S", "VAR.P", "AVEDEV", "SKEW", "AVERAGEA", "MINA", "MODE", "PRODUCT", "SUM"];
 const VALUES = ["1", "2", "3", "4.5", "-1", "0", "7", '"3"', "TRUE", "{1,2}", "1/0"];

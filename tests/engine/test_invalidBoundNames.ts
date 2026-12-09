@@ -149,7 +149,7 @@ function allowedName(random: Random): string {
 }
 
 const written = (binder: string, name: string): string => binder.replace(/\bN\b/g, name);
-const baseSeed = Number(process.env.INVALID_NAME_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INVALID_NAME_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 300;
 
 describe(`names × binders (seed ${baseSeed})`, () => {

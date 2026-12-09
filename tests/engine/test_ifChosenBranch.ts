@@ -41,7 +41,7 @@ describe("an array deciding", () => {
   });
 });
 
-const baseSeed = Number(process.env.IFBRANCH_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["IFBRANCH_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a deciding column (seed ${baseSeed})`, () => {
   it("picks each row's value as IF over that row's cells would", () => {

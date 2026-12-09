@@ -92,7 +92,7 @@ describe("an empty argument in a listed place", () => {
   });
 });
 
-const baseSeed = Number(process.env.EMPTY_SCALAR_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTY_SCALAR_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 300;
 const EMPTY_CHANCE = 0.4;
 // Calls of every listed function written in full; any of their places may be written empty.

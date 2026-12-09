@@ -73,7 +73,7 @@ describe("Excel's answers for higher-order LAMBDAs", () => {
   cases.forEach(([formula, expected]) => it(formula, () => assert.deepEqual(answer(formula), expected)));
 });
 
-const baseSeed = Number(process.env.HIGHER_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["HIGHER_ORDER_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 25;
 
 describe(`calling a LAMBDA through a parameter answers what calling it directly answers (seed ${baseSeed})`, () => {

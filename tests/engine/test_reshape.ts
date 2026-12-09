@@ -156,7 +156,7 @@ describe("through the engine", () => {
   });
 });
 
-const baseSeed = Number(process.env.RESHAPE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RESHAPE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`wrap and read back (seed ${baseSeed})`, () => {
   it("gives the vector back, padding aside", () => {

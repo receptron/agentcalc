@@ -55,7 +55,7 @@ describe("WEEKDAY of a serial near midnight", () => {
   });
 });
 
-const baseSeed = Number(process.env.WEEKDAY_SECOND_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["WEEKDAY_SECOND_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const DAY_SPAN = 60000;
 // Fractions of a second before (negative) or after midnight, away from the half-second tie.

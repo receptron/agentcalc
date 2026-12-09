@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { ASOF_DIRECTIONS, isAsofDirection, mergedAsof } from "../../src/engine/functions/table-merge-asof-math.ts";
 import type { MergeSide } from "../../src/engine/functions/table-merge-math.ts";
 import { VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -84,7 +84,7 @@ describe("MERGEASOF", () => {
   });
 
   it("reads on and by as headers or numbers, direction in any case, and suffixes", () => {
-    const sheet: CellValue[][] = [
+    const sheet: StoredCellValue[][] = [
       ["t", "g", "x", "", "t", "g", "y"],
       [1, "a", 1, "", 2, "a", 10],
       [5, "b", 2, "", 3, "b", 20],
@@ -105,7 +105,7 @@ describe("MERGEASOF", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_MERGE_ASOF_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_MERGE_ASOF_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const TALLEST = 8;
 const SPREAD = 20;

@@ -16,7 +16,7 @@ import { answerBeside } from "./formulaAnswers.ts";
 const RESIDUE = 0.5 - 0.4 - 0.1;
 const LEFT = 0.5 - 0.4;
 
-const baseSeed = Number(process.env.SNAP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SNAP_SEED"] ?? Date.now() % 1_000_000);
 const FORMULAS = 1000;
 const PAIRS = 2000;
 const NUDGES = [0, 2 ** -52, -(2 ** -52), 3 * 2 ** -52, -7 * 2 ** -52, 8 * 2 ** -52, 15 * 2 ** -52, 2 ** -40];

@@ -1,0 +1,1834 @@
+{
+  "seed": 20261209,
+  "pandas": "3.0.5",
+  "cases": [
+    {
+      "column": "\"h3\"",
+      "delimiter": "|",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        ["B", null, "a|a|b", null],
+        [2, null, "b|x y", 2],
+        [null, "a", "x y", null],
+        ["B", "a", "東京|x y|b", "a"],
+        [null, 2, "a", 2],
+        ["a", 3.5, null, "B"],
+        [2, 1, "|x y", "B"]
+      ],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        ["B", null, "a", null],
+        ["B", null, "a", null],
+        ["B", null, "b", null],
+        [2, null, "b", 2],
+        [2, null, "x y", 2],
+        [null, "a", "x y", null],
+        ["B", "a", "東京", "a"],
+        ["B", "a", "x y", "a"],
+        ["B", "a", "b", "a"],
+        [null, 2, "a", 2],
+        ["a", 3.5, null, "B"],
+        [2, 1, "", "B"],
+        [2, 1, "x y", "B"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["B", "a", "a"],
+        [2, 3.5, "b"],
+        [3.5, "B", "b--x y--a--"]
+      ],
+      "expected": [
+        ["B", "a", "a"],
+        [2, 3.5, "b"],
+        [3.5, "B", "b"],
+        [3.5, "B", "x y"],
+        [3.5, "B", "a"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [1, 3.5, null, 3.5],
+        [1, null, "b--b", "a"],
+        [1, 2, "a", "a"],
+        ["a", 2, null, 2],
+        [3.5, null, "", null],
+        [3.5, 3.5, "東京----b--a", "B"]
+      ],
+      "expected": [
+        [1, 3.5, null, 3.5],
+        [1, null, "b", "a"],
+        [1, null, "b", "a"],
+        [1, 2, "a", "a"],
+        ["a", 2, null, 2],
+        [3.5, null, "", null],
+        [3.5, 3.5, "東京", "B"],
+        [3.5, 3.5, "", "B"],
+        [3.5, 3.5, "b", "B"],
+        [3.5, 3.5, "a", "B"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "--",
+      "header": true,
+      "ignoreEmpty": true,
+      "values": [
+        ["東京------", null, "a"],
+        ["", 1, 2]
+      ],
+      "expected": [
+        ["h1", "h2", "h3"],
+        ["東京", null, "a"],
+        [null, 1, 2]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [null, null],
+        ["a", "東京"],
+        [1, "a"],
+        [null, ""]
+      ],
+      "expected": [
+        [null, null],
+        ["a", "東京"],
+        [1, "a"],
+        [null, ""]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [null, "a", null],
+        ["b|b", 1, 3.5],
+        ["a|東京||a", 3.5, "B"],
+        ["||東京", 1, 1],
+        ["|a", "B", 1],
+        ["a|東京|", "B", 2]
+      ],
+      "expected": [
+        [null, "a", null],
+        ["b", 1, 3.5],
+        ["b", 1, 3.5],
+        ["a", 3.5, "B"],
+        ["東京", 3.5, "B"],
+        ["", 3.5, "B"],
+        ["a", 3.5, "B"],
+        ["", 1, 1],
+        ["", 1, 1],
+        ["東京", 1, 1],
+        ["", "B", 1],
+        ["a", "B", 1],
+        ["a", "B", 2],
+        ["東京", "B", 2],
+        ["", "B", 2]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["x y;a;a;a", 2, "a", 1],
+        ["x y;b;a", 1, 1, 1],
+        ["a;;", "a", 3.5, 3.5],
+        ["x y", 3.5, "B", null],
+        [";a;a", "B", 3.5, 2]
+      ],
+      "expected": [
+        ["x y", 2, "a", 1],
+        ["a", 2, "a", 1],
+        ["a", 2, "a", 1],
+        ["a", 2, "a", 1],
+        ["x y", 1, 1, 1],
+        ["b", 1, 1, 1],
+        ["a", 1, 1, 1],
+        ["a", "a", 3.5, 3.5],
+        ["", "a", 3.5, 3.5],
+        ["", "a", 3.5, 3.5],
+        ["x y", 3.5, "B", null],
+        ["", "B", 3.5, 2],
+        ["a", "B", 3.5, 2],
+        ["a", "B", 3.5, 2]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": ";",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        [2, "B", "東京;a", "a"],
+        ["a", 1, "", null],
+        ["a", 3.5, "b;東京;a", 2],
+        ["B", 2, null, null],
+        ["a", 3.5, null, "a"],
+        [null, "a", ";x y;東京;a", "a"]
+      ],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        [2, "B", "東京", "a"],
+        [2, "B", "a", "a"],
+        ["a", 1, "", null],
+        ["a", 3.5, "b", 2],
+        ["a", 3.5, "東京", 2],
+        ["a", 3.5, "a", 2],
+        ["B", 2, null, null],
+        ["a", 3.5, null, "a"],
+        [null, "a", "", "a"],
+        [null, "a", "x y", "a"],
+        [null, "a", "東京", "a"],
+        [null, "a", "a", "a"]
+      ]
+    },
+    {
+      "column": "\"h3\"",
+      "delimiter": ";",
+      "header": true,
+      "ignoreEmpty": true,
+      "values": [
+        ["B", 1, "東京;x y", 2],
+        ["B", 3.5, "b", 2],
+        ["B", "B", ";a", 3.5],
+        ["B", 2, "a;a", "a"],
+        [1, null, null, 3.5],
+        ["B", 1, "x y;;a;x y", "a"],
+        [3.5, "B", "a;x y;x y", null]
+      ],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        ["B", 1, "東京", 2],
+        ["B", 1, "x y", 2],
+        ["B", 3.5, "b", 2],
+        ["B", "B", "a", 3.5],
+        ["B", 2, "a", "a"],
+        ["B", 2, "a", "a"],
+        [1, null, null, 3.5],
+        ["B", 1, "x y", "a"],
+        ["B", 1, "a", "a"],
+        ["B", 1, "x y", "a"],
+        [3.5, "B", "a", null],
+        [3.5, "B", "x y", null],
+        [3.5, "B", "x y", null]
+      ]
+    },
+    {
+      "column": "\"h3\"",
+      "delimiter": ";",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [["B", "B", "a;a;a", 3.5]],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        ["B", "B", "a", 3.5],
+        ["B", "B", "a", 3.5],
+        ["B", "B", "a", 3.5]
+      ]
+    },
+    {
+      "column": "\"h1\"",
+      "delimiter": ", ",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [["x y", "a"]],
+      "expected": [
+        ["h1", "h2"],
+        ["x y", "a"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["B", "|b|a", 2],
+        ["B", "x y|", 3.5]
+      ],
+      "expected": [
+        ["B", "b", 2],
+        ["B", "a", 2],
+        ["B", "x y", 3.5]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["a", 1, "B"],
+        ["b--", 3.5, "B"]
+      ],
+      "expected": [
+        ["a", 1, "B"],
+        ["b", 3.5, "B"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [1, 1, "b, a, 東京, b", 2],
+        [1, 1, "東京, a, 東京", 2],
+        [2, null, "x y, x y", "B"],
+        [3.5, "B", "a, a", 1],
+        [null, "B", "a, a, x y, ", 3.5],
+        [3.5, null, "b, b, x y", "B"]
+      ],
+      "expected": [
+        [1, 1, "b", 2],
+        [1, 1, "a", 2],
+        [1, 1, "東京", 2],
+        [1, 1, "b", 2],
+        [1, 1, "東京", 2],
+        [1, 1, "a", 2],
+        [1, 1, "東京", 2],
+        [2, null, "x y", "B"],
+        [2, null, "x y", "B"],
+        [3.5, "B", "a", 1],
+        [3.5, "B", "a", 1],
+        [null, "B", "a", 3.5],
+        [null, "B", "a", 3.5],
+        [null, "B", "x y", 3.5],
+        [null, "B", "", 3.5],
+        [3.5, null, "b", "B"],
+        [3.5, null, "b", "B"],
+        [3.5, null, "x y", "B"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "--",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        ["B", "--b"],
+        ["a", "a--東京"],
+        [3.5, "東京"],
+        [2, "--b--a--x y"],
+        [3.5, ""]
+      ],
+      "expected": [
+        ["h1", "h2"],
+        ["B", ""],
+        ["B", "b"],
+        ["a", "a"],
+        ["a", "東京"],
+        [3.5, "東京"],
+        [2, ""],
+        [2, "b"],
+        [2, "a"],
+        [2, "x y"],
+        [3.5, ""]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["a|a|a", 3.5],
+        ["", "B"],
+        ["x y|x y|x y", 1],
+        ["|東京|a|b", 2],
+        ["", null],
+        ["", null]
+      ],
+      "expected": [
+        ["a", 3.5],
+        ["a", 3.5],
+        ["a", 3.5],
+        ["", "B"],
+        ["x y", 1],
+        ["x y", 1],
+        ["x y", 1],
+        ["", 2],
+        ["東京", 2],
+        ["a", 2],
+        ["b", 2],
+        ["", null],
+        ["", null]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [null, "x y----", "a", 1],
+        [3.5, "a--a", null, 1],
+        [1, "b--東京--b--東京", "a", "B"]
+      ],
+      "expected": [
+        [null, "x y", "a", 1],
+        [null, "", "a", 1],
+        [null, "", "a", 1],
+        [3.5, "a", null, 1],
+        [3.5, "a", null, 1],
+        [1, "b", "a", "B"],
+        [1, "東京", "a", "B"],
+        [1, "b", "a", "B"],
+        [1, "東京", "a", "B"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [null, "B", 2, 1],
+        ["", null, 1, 3.5],
+        ["x y;b;b;a", "a", "B", 3.5],
+        ["", "a", "B", "a"],
+        ["東京", "B", null, null],
+        [";x y", 1, null, 1],
+        [";a;東京;a", 2, null, 3.5],
+        ["東京", "a", "a", "B"]
+      ],
+      "expected": [
+        [null, "B", 2, 1],
+        ["", null, 1, 3.5],
+        ["x y", "a", "B", 3.5],
+        ["b", "a", "B", 3.5],
+        ["b", "a", "B", 3.5],
+        ["a", "a", "B", 3.5],
+        ["", "a", "B", "a"],
+        ["東京", "B", null, null],
+        ["", 1, null, 1],
+        ["x y", 1, null, 1],
+        ["", 2, null, 3.5],
+        ["a", 2, null, 3.5],
+        ["東京", 2, null, 3.5],
+        ["a", 2, null, 3.5],
+        ["東京", "a", "a", "B"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": ";",
+      "header": true,
+      "ignoreEmpty": true,
+      "values": [
+        [null, 3.5, "a;a", 3.5],
+        [2, 1, "a;東京", "a"],
+        [2, 3.5, "", "B"],
+        [2, 2, "b", 3.5],
+        [1, 1, "b;;x y", null],
+        [1, 1, "a;a;", 2],
+        [2, 1, null, "a"],
+        [2, null, "b;;", null]
+      ],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        [null, 3.5, "a", 3.5],
+        [null, 3.5, "a", 3.5],
+        [2, 1, "a", "a"],
+        [2, 1, "東京", "a"],
+        [2, 3.5, null, "B"],
+        [2, 2, "b", 3.5],
+        [1, 1, "b", null],
+        [1, 1, "x y", null],
+        [1, 1, "a", 2],
+        [1, 1, "a", 2],
+        [2, 1, null, "a"],
+        [2, null, "b", null]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [null, null, "a|a"],
+        ["a", "B", ""],
+        ["B", "a", "b|x y|東京"],
+        [2, null, "a|x y|b"],
+        [3.5, "a", "x y|b|x y"],
+        [3.5, null, "x y|a"],
+        ["a", 2, "b|a|a|b"],
+        [1, "B", "x y|東京"]
+      ],
+      "expected": [
+        [null, null, "a"],
+        [null, null, "a"],
+        ["a", "B", ""],
+        ["B", "a", "b"],
+        ["B", "a", "x y"],
+        ["B", "a", "東京"],
+        [2, null, "a"],
+        [2, null, "x y"],
+        [2, null, "b"],
+        [3.5, "a", "x y"],
+        [3.5, "a", "b"],
+        [3.5, "a", "x y"],
+        [3.5, null, "x y"],
+        [3.5, null, "a"],
+        ["a", 2, "b"],
+        ["a", 2, "a"],
+        ["a", 2, "a"],
+        ["a", 2, "b"],
+        [1, "B", "x y"],
+        [1, "B", "東京"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["", 2, 1],
+        ["a, 東京", null, 2],
+        ["x y, 東京", 3.5, 2],
+        ["b, a, ", "a", "B"],
+        ["a", "a", "a"],
+        ["x y, a", null, 3.5],
+        ["a, b, x y, ", null, null]
+      ],
+      "expected": [
+        [null, 2, 1],
+        ["a", null, 2],
+        ["東京", null, 2],
+        ["x y", 3.5, 2],
+        ["東京", 3.5, 2],
+        ["b", "a", "B"],
+        ["a", "a", "B"],
+        ["a", "a", "a"],
+        ["x y", null, 3.5],
+        ["a", null, 3.5],
+        ["a", null, null],
+        ["b", null, null],
+        ["x y", null, null]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        ["東京;a", 3.5],
+        [null, null],
+        [null, "B"],
+        [";", "B"]
+      ],
+      "expected": [
+        ["h1", "h2"],
+        ["東京", 3.5],
+        ["a", 3.5],
+        [null, null],
+        [null, "B"],
+        ["", "B"],
+        ["", "B"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [[""], ["b"], [null], ["b;b"]],
+      "expected": [[""], ["b"], [null], ["b"], ["b"]]
+    },
+    {
+      "column": "3",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [1, "B", ""],
+        [null, 2, null],
+        [3.5, 3.5, null],
+        [2, null, "東京----b--a"],
+        [1, 1, "a"]
+      ],
+      "expected": [
+        [1, "B", null],
+        [null, 2, null],
+        [3.5, 3.5, null],
+        [2, null, "東京"],
+        [2, null, "b"],
+        [2, null, "a"],
+        [1, 1, "a"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["b;東京;a;x y", 1, "B"],
+        [null, null, 2],
+        ["a;;;東京", 3.5, 1],
+        ["b;a;a", "a", 3.5],
+        ["a", 2, 2],
+        ["a;a;x y;x y", null, 1]
+      ],
+      "expected": [
+        ["b", 1, "B"],
+        ["東京", 1, "B"],
+        ["a", 1, "B"],
+        ["x y", 1, "B"],
+        [null, null, 2],
+        ["a", 3.5, 1],
+        ["", 3.5, 1],
+        ["", 3.5, 1],
+        ["東京", 3.5, 1],
+        ["b", "a", 3.5],
+        ["a", "a", 3.5],
+        ["a", "a", 3.5],
+        ["a", 2, 2],
+        ["a", null, 1],
+        ["a", null, 1],
+        ["x y", null, 1],
+        ["x y", null, 1]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [[1, 2, "東京--x y"]],
+      "expected": [
+        [1, 2, "東京"],
+        [1, 2, "x y"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["a;;a;x y", "a", 3.5],
+        ["東京", "a", 1],
+        ["b;a;a", 1, null],
+        ["東京", 1, 3.5],
+        ["a;a", 3.5, 2],
+        ["b;a;東京;", "B", 3.5],
+        ["x y;x y;a;b", 1, "B"]
+      ],
+      "expected": [
+        ["a", "a", 3.5],
+        ["", "a", 3.5],
+        ["a", "a", 3.5],
+        ["x y", "a", 3.5],
+        ["東京", "a", 1],
+        ["b", 1, null],
+        ["a", 1, null],
+        ["a", 1, null],
+        ["東京", 1, 3.5],
+        ["a", 3.5, 2],
+        ["a", 3.5, 2],
+        ["b", "B", 3.5],
+        ["a", "B", 3.5],
+        ["東京", "B", 3.5],
+        ["", "B", 3.5],
+        ["x y", 1, "B"],
+        ["x y", 1, "B"],
+        ["a", 1, "B"],
+        ["b", 1, "B"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": ", ",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        [null, "a", "a"],
+        [3.5, "B", "東京, x y, x y, "]
+      ],
+      "expected": [
+        ["h1", "h2", "h3"],
+        [null, "a", "a"],
+        [3.5, "B", "東京"],
+        [3.5, "B", "x y"],
+        [3.5, "B", "x y"],
+        [3.5, "B", ""]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [["a"], ["--東京"], ["a--b----"]],
+      "expected": [["a"], [""], ["東京"], ["a"], ["b"], [""], [""]]
+    },
+    {
+      "column": "3",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["B", "B", "東京------東京", 1],
+        ["B", null, "東京", 1]
+      ],
+      "expected": [
+        ["B", "B", "東京", 1],
+        ["B", "B", "東京", 1],
+        ["B", null, "東京", 1]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["a, a", "a", null, "a"],
+        [", 東京, b", null, "a", 1],
+        ["b, b", 2, "B", 1],
+        ["b, 東京", null, 3.5, "a"],
+        ["x y, , x y", null, "a", "B"],
+        ["a, x y", 3.5, null, "B"],
+        ["a, b, x y, a", "B", "a", "a"]
+      ],
+      "expected": [
+        ["a", "a", null, "a"],
+        ["a", "a", null, "a"],
+        ["東京", null, "a", 1],
+        ["b", null, "a", 1],
+        ["b", 2, "B", 1],
+        ["b", 2, "B", 1],
+        ["b", null, 3.5, "a"],
+        ["東京", null, 3.5, "a"],
+        ["x y", null, "a", "B"],
+        ["x y", null, "a", "B"],
+        ["a", 3.5, null, "B"],
+        ["x y", 3.5, null, "B"],
+        ["a", "B", "a", "a"],
+        ["b", "B", "a", "a"],
+        ["x y", "B", "a", "a"],
+        ["a", "B", "a", "a"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [1, null, 3.5, "B"],
+        [1, "--東京--a", null, "a"],
+        [1, "a----b--", 1, 2],
+        [3.5, null, "a", null],
+        [3.5, "--東京", "B", 1],
+        [2, "", 1, 2]
+      ],
+      "expected": [
+        [1, null, 3.5, "B"],
+        [1, "東京", null, "a"],
+        [1, "a", null, "a"],
+        [1, "a", 1, 2],
+        [1, "b", 1, 2],
+        [3.5, null, "a", null],
+        [3.5, "東京", "B", 1],
+        [2, null, 1, 2]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["a|東京", 1],
+        ["x y|東京||", 1],
+        [null, 1]
+      ],
+      "expected": [
+        ["a", 1],
+        ["東京", 1],
+        ["x y", 1],
+        ["東京", 1],
+        [null, 1]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [null, "a", 2, "a"],
+        ["東京|a", "B", 1, "B"],
+        ["b", 1, "B", "a"],
+        ["", 1, null, 1],
+        ["a|b|a|東京", 3.5, 2, 1],
+        ["", 2, "a", 1],
+        ["東京", "B", "a", "B"]
+      ],
+      "expected": [
+        [null, "a", 2, "a"],
+        ["東京", "B", 1, "B"],
+        ["a", "B", 1, "B"],
+        ["b", 1, "B", "a"],
+        [null, 1, null, 1],
+        ["a", 3.5, 2, 1],
+        ["b", 3.5, 2, 1],
+        ["a", 3.5, 2, 1],
+        ["東京", 3.5, 2, 1],
+        [null, 2, "a", 1],
+        ["東京", "B", "a", "B"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [1, "a;x y", 2],
+        ["B", "", 1],
+        ["a", "x y;b", "a"]
+      ],
+      "expected": [
+        [1, "a", 2],
+        [1, "x y", 2],
+        ["B", null, 1],
+        ["a", "x y", "a"],
+        ["a", "b", "a"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ", ",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [["a"], [", a, b"], ["b, x y, "], ["x y"], ["東京, x y, a"], [""]],
+      "expected": [["h1"], ["a"], [""], ["a"], ["b"], ["b"], ["x y"], [""], ["x y"], ["東京"], ["x y"], ["a"], [""]]
+    },
+    {
+      "column": "3",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [1, null, "a;a"],
+        [2, 2, "x y;a"],
+        [3.5, "B", "東京;;x y;東京"],
+        [1, null, "東京;東京;東京;x y"]
+      ],
+      "expected": [
+        [1, null, "a"],
+        [1, null, "a"],
+        [2, 2, "x y"],
+        [2, 2, "a"],
+        [3.5, "B", "東京"],
+        [3.5, "B", ""],
+        [3.5, "B", "x y"],
+        [3.5, "B", "東京"],
+        [1, null, "東京"],
+        [1, null, "東京"],
+        [1, null, "東京"],
+        [1, null, "x y"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [3.5, 3.5, "東京|a|b", "B"],
+        ["a", null, "東京|b", "B"],
+        [2, 3.5, "", 3.5]
+      ],
+      "expected": [
+        [3.5, 3.5, "東京", "B"],
+        [3.5, 3.5, "a", "B"],
+        [3.5, 3.5, "b", "B"],
+        ["a", null, "東京", "B"],
+        ["a", null, "b", "B"],
+        [2, 3.5, null, 3.5]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ", ",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        ["a, a, b", 1, 1],
+        [", , b", 1, "B"],
+        [null, "B", "B"],
+        ["x y, 東京, x y, 東京", null, "B"],
+        ["a, b, 東京", "a", 3.5],
+        ["b, a, a", "a", "B"],
+        ["東京, , a, x y", "a", null]
+      ],
+      "expected": [
+        ["h1", "h2", "h3"],
+        ["a", 1, 1],
+        ["a", 1, 1],
+        ["b", 1, 1],
+        ["", 1, "B"],
+        ["", 1, "B"],
+        ["b", 1, "B"],
+        [null, "B", "B"],
+        ["x y", null, "B"],
+        ["東京", null, "B"],
+        ["x y", null, "B"],
+        ["東京", null, "B"],
+        ["a", "a", 3.5],
+        ["b", "a", 3.5],
+        ["東京", "a", 3.5],
+        ["b", "a", "B"],
+        ["a", "a", "B"],
+        ["a", "a", "B"],
+        ["東京", "a", null],
+        ["", "a", null],
+        ["a", "a", null],
+        ["x y", "a", null]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["B", "a--a--a--a", "a", 2],
+        [1, "b--b--東京--東京", null, null],
+        [1, null, "B", 1],
+        ["B", "b--a--b", 1, 1],
+        ["a", "", "B", 3.5],
+        [1, "a", 3.5, "a"],
+        [2, "東京--東京", 1, 2],
+        [3.5, "", 2, "B"]
+      ],
+      "expected": [
+        ["B", "a", "a", 2],
+        ["B", "a", "a", 2],
+        ["B", "a", "a", 2],
+        ["B", "a", "a", 2],
+        [1, "b", null, null],
+        [1, "b", null, null],
+        [1, "東京", null, null],
+        [1, "東京", null, null],
+        [1, null, "B", 1],
+        ["B", "b", 1, 1],
+        ["B", "a", 1, 1],
+        ["B", "b", 1, 1],
+        ["a", null, "B", 3.5],
+        [1, "a", 3.5, "a"],
+        [2, "東京", 1, 2],
+        [2, "東京", 1, 2],
+        [3.5, null, 2, "B"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [1, ";x y;b"],
+        ["B", "a;b"],
+        ["a", "b"],
+        ["B", "b;a"],
+        [null, "x y;a;東京"],
+        ["a", "a"],
+        [1, "x y"]
+      ],
+      "expected": [
+        [1, ""],
+        [1, "x y"],
+        [1, "b"],
+        ["B", "a"],
+        ["B", "b"],
+        ["a", "b"],
+        ["B", "b"],
+        ["B", "a"],
+        [null, "x y"],
+        [null, "a"],
+        [null, "東京"],
+        ["a", "a"],
+        [1, "x y"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["a--", 3.5, "a"],
+        ["a--東京--東京", null, "B"],
+        ["a", "a", "B"],
+        ["b--a--x y--", 1, 1],
+        ["", 3.5, 1],
+        ["x y", "a", null],
+        ["--東京--b--x y", 3.5, 2],
+        ["a", "a", "a"]
+      ],
+      "expected": [
+        ["a", 3.5, "a"],
+        ["a", null, "B"],
+        ["東京", null, "B"],
+        ["東京", null, "B"],
+        ["a", "a", "B"],
+        ["b", 1, 1],
+        ["a", 1, 1],
+        ["x y", 1, 1],
+        [null, 3.5, 1],
+        ["x y", "a", null],
+        ["東京", 3.5, 2],
+        ["b", 3.5, 2],
+        ["x y", 3.5, 2],
+        ["a", "a", "a"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["a--a----", "a", 3.5],
+        ["x y--東京--a", null, "B"],
+        ["東京--東京--東京", "B", "B"],
+        ["", "a", "a"]
+      ],
+      "expected": [
+        ["a", "a", 3.5],
+        ["a", "a", 3.5],
+        ["", "a", 3.5],
+        ["", "a", 3.5],
+        ["x y", null, "B"],
+        ["東京", null, "B"],
+        ["a", null, "B"],
+        ["東京", "B", "B"],
+        ["東京", "B", "B"],
+        ["東京", "B", "B"],
+        ["", "a", "a"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": "--",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        [3.5, null, null, 3.5],
+        [null, "a", "", 1],
+        [2, 2, null, 3.5],
+        [2, 3.5, "x y--東京", 2],
+        ["a", 1, "東京----", "B"],
+        ["B", 2, "東京--a", 1],
+        ["B", null, "x y--a", "a"]
+      ],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        [3.5, null, null, 3.5],
+        [null, "a", "", 1],
+        [2, 2, null, 3.5],
+        [2, 3.5, "x y", 2],
+        [2, 3.5, "東京", 2],
+        ["a", 1, "東京", "B"],
+        ["a", 1, "", "B"],
+        ["a", 1, "", "B"],
+        ["B", 2, "東京", 1],
+        ["B", 2, "a", 1],
+        ["B", null, "x y", "a"],
+        ["B", null, "a", "a"]
+      ]
+    },
+    { "column": "1", "delimiter": ";", "header": false, "ignoreEmpty": false, "values": [["東京;a;東京;a"]], "expected": [["東京"], ["a"], ["東京"], ["a"]] },
+    {
+      "column": "3",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [1, 3.5, null, "B"],
+        ["B", "a", "a", "B"],
+        [3.5, null, "b|a", "a"],
+        ["a", 1, "東京|a", null],
+        ["B", 1, null, "a"]
+      ],
+      "expected": [
+        [1, 3.5, null, "B"],
+        ["B", "a", "a", "B"],
+        [3.5, null, "b", "a"],
+        [3.5, null, "a", "a"],
+        ["a", 1, "東京", null],
+        ["a", 1, "a", null],
+        ["B", 1, null, "a"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["a, a", "a"],
+        ["a", "B"],
+        ["a, a, a, ", "B"],
+        [null, 2]
+      ],
+      "expected": [
+        ["a", "a"],
+        ["a", "a"],
+        ["a", "B"],
+        ["a", "B"],
+        ["a", "B"],
+        ["a", "B"],
+        [null, 2]
+      ]
+    },
+    {
+      "column": "\"h2\"",
+      "delimiter": "|",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        [3.5, "a|a|b|b"],
+        [1, null],
+        [3.5, null],
+        [3.5, "a|b"],
+        [3.5, null],
+        [1, "東京|b|a"]
+      ],
+      "expected": [
+        ["h1", "h2"],
+        [3.5, "a"],
+        [3.5, "a"],
+        [3.5, "b"],
+        [3.5, "b"],
+        [1, null],
+        [3.5, null],
+        [3.5, "a"],
+        [3.5, "b"],
+        [3.5, null],
+        [1, "東京"],
+        [1, "b"],
+        [1, "a"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [["a"], ["b, 東京"], [null]],
+      "expected": [["a"], ["b"], ["東京"], [null]]
+    },
+    {
+      "column": "2",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [null, "a", "B"],
+        [null, "東京----x y", "a"],
+        ["a", "----a", 3.5],
+        ["B", "a--東京", null],
+        [3.5, "b--a", "B"],
+        [3.5, "a--", null],
+        ["B", "a", "a"],
+        [3.5, "b--b--a", 2]
+      ],
+      "expected": [
+        [null, "a", "B"],
+        [null, "東京", "a"],
+        [null, "x y", "a"],
+        ["a", "a", 3.5],
+        ["B", "a", null],
+        ["B", "東京", null],
+        [3.5, "b", "B"],
+        [3.5, "a", "B"],
+        [3.5, "a", null],
+        ["B", "a", "a"],
+        [3.5, "b", 2],
+        [3.5, "b", 2],
+        [3.5, "a", 2]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [1, "a|b", 2],
+        [1, "", "B"],
+        [null, "|x y|東京|x y", "B"],
+        ["B", "x y|a|x y|b", "B"],
+        ["B", "東京", "B"]
+      ],
+      "expected": [
+        [1, "a", 2],
+        [1, "b", 2],
+        [1, "", "B"],
+        [null, "", "B"],
+        [null, "x y", "B"],
+        [null, "東京", "B"],
+        [null, "x y", "B"],
+        ["B", "x y", "B"],
+        ["B", "a", "B"],
+        ["B", "x y", "B"],
+        ["B", "b", "B"],
+        ["B", "東京", "B"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [2, null, "a, , ", "a"],
+        [2, 3.5, "a", "B"],
+        [1, 2, "", 1]
+      ],
+      "expected": [
+        [2, null, "a", "a"],
+        [2, null, "", "a"],
+        [2, null, "", "a"],
+        [2, 3.5, "a", "B"],
+        [1, 2, "", 1]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [2, "b, 東京, x y, 東京"],
+        [1, "b, a, b"],
+        [3.5, ", a, b"],
+        [null, "b"],
+        [3.5, "a"]
+      ],
+      "expected": [
+        [2, "b"],
+        [2, "東京"],
+        [2, "x y"],
+        [2, "東京"],
+        [1, "b"],
+        [1, "a"],
+        [1, "b"],
+        [3.5, ""],
+        [3.5, "a"],
+        [3.5, "b"],
+        [null, "b"],
+        [3.5, "a"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [1, "a|東京|a|a", 2],
+        [1, "b", "a"],
+        ["B", "a|x y||a", 3.5],
+        ["B", "a|x y|b|x y", 1],
+        [3.5, "b|a|a|a", "B"],
+        ["B", "東京|b", "B"],
+        [2, "", "B"],
+        [1, "東京|a", 3.5]
+      ],
+      "expected": [
+        [1, "a", 2],
+        [1, "東京", 2],
+        [1, "a", 2],
+        [1, "a", 2],
+        [1, "b", "a"],
+        ["B", "a", 3.5],
+        ["B", "x y", 3.5],
+        ["B", "a", 3.5],
+        ["B", "a", 1],
+        ["B", "x y", 1],
+        ["B", "b", 1],
+        ["B", "x y", 1],
+        [3.5, "b", "B"],
+        [3.5, "a", "B"],
+        [3.5, "a", "B"],
+        [3.5, "a", "B"],
+        ["B", "東京", "B"],
+        ["B", "b", "B"],
+        [2, null, "B"],
+        [1, "東京", 3.5],
+        [1, "a", 3.5]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["a, x y, b, ", 2, 3.5, null],
+        ["x y", "B", 3.5, 1]
+      ],
+      "expected": [
+        ["a", 2, 3.5, null],
+        ["x y", 2, 3.5, null],
+        ["b", 2, 3.5, null],
+        ["", 2, 3.5, null],
+        ["x y", "B", 3.5, 1]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["", 3.5],
+        ["a", "a"],
+        ["東京", null]
+      ],
+      "expected": [
+        [null, 3.5],
+        ["a", "a"],
+        ["東京", null]
+      ]
+    },
+    {
+      "column": "\"h1\"",
+      "delimiter": "--",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        ["a", 2, "B", null],
+        ["a--a--b--b", 1, "a", 1]
+      ],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        ["a", 2, "B", null],
+        ["a", 1, "a", 1],
+        ["a", 1, "a", 1],
+        ["b", 1, "a", 1],
+        ["b", 1, "a", 1]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["a", "B"],
+        ["x y|b|x y|b", 1],
+        ["東京", "B"],
+        [null, null]
+      ],
+      "expected": [
+        ["a", "B"],
+        ["x y", 1],
+        ["b", 1],
+        ["x y", 1],
+        ["b", 1],
+        ["東京", "B"],
+        [null, null]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["b|x y|東京", "B", "a", "a"],
+        ["東京|a", null, null, "a"],
+        ["", "B", "a", "B"],
+        ["x y|a|", 3.5, 1, "B"],
+        ["a|a|", 3.5, "a", null],
+        ["a", 2, "a", 1],
+        ["b|x y|a", 1, 1, "a"],
+        ["", null, "B", "B"]
+      ],
+      "expected": [
+        ["b", "B", "a", "a"],
+        ["x y", "B", "a", "a"],
+        ["東京", "B", "a", "a"],
+        ["東京", null, null, "a"],
+        ["a", null, null, "a"],
+        ["", "B", "a", "B"],
+        ["x y", 3.5, 1, "B"],
+        ["a", 3.5, 1, "B"],
+        ["", 3.5, 1, "B"],
+        ["a", 3.5, "a", null],
+        ["a", 3.5, "a", null],
+        ["", 3.5, "a", null],
+        ["a", 2, "a", 1],
+        ["b", 1, 1, "a"],
+        ["x y", 1, 1, "a"],
+        ["a", 1, 1, "a"],
+        ["", null, "B", "B"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["B", "a|x y", 2],
+        [null, "a|a", null],
+        ["B", "a|東京", 3.5],
+        ["a", null, null],
+        ["B", "x y|b|b|", 2]
+      ],
+      "expected": [
+        ["B", "a", 2],
+        ["B", "x y", 2],
+        [null, "a", null],
+        [null, "a", null],
+        ["B", "a", 3.5],
+        ["B", "東京", 3.5],
+        ["a", null, null],
+        ["B", "x y", 2],
+        ["B", "b", 2],
+        ["B", "b", 2],
+        ["B", "", 2]
+      ]
+    },
+    {
+      "column": "\"h1\"",
+      "delimiter": "|",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        ["", 3.5, "a", 1],
+        ["a|x y|a", "B", 3.5, "a"],
+        ["a|東京|a", "B", 3.5, "B"]
+      ],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        ["", 3.5, "a", 1],
+        ["a", "B", 3.5, "a"],
+        ["x y", "B", 3.5, "a"],
+        ["a", "B", 3.5, "a"],
+        ["a", "B", 3.5, "B"],
+        ["東京", "B", 3.5, "B"],
+        ["a", "B", 3.5, "B"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["a", "a|a|x y"],
+        [2, "a|b|a|"],
+        [2, "|a|b"],
+        [null, "b|b"]
+      ],
+      "expected": [
+        ["a", "a"],
+        ["a", "a"],
+        ["a", "x y"],
+        [2, "a"],
+        [2, "b"],
+        [2, "a"],
+        [2, ""],
+        [2, ""],
+        [2, "a"],
+        [2, "b"],
+        [null, "b"],
+        [null, "b"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["B", "B", "", "a"],
+        [3.5, null, "a, x y, a, b", 3.5],
+        [null, 2, "", 1],
+        [2, "a", "東京", "B"],
+        ["a", 2, "x y, b", 2],
+        ["a", 3.5, ", a, 東京, x y", "B"]
+      ],
+      "expected": [
+        ["B", "B", "", "a"],
+        [3.5, null, "a", 3.5],
+        [3.5, null, "x y", 3.5],
+        [3.5, null, "a", 3.5],
+        [3.5, null, "b", 3.5],
+        [null, 2, "", 1],
+        [2, "a", "東京", "B"],
+        ["a", 2, "x y", 2],
+        ["a", 2, "b", 2],
+        ["a", 3.5, "", "B"],
+        ["a", 3.5, "a", "B"],
+        ["a", 3.5, "東京", "B"],
+        ["a", 3.5, "x y", "B"]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [1, 2, "a|東京", 1],
+        [2, 3.5, "東京|a|b", 1],
+        [null, 3.5, null, "B"],
+        [3.5, 1, "東京|b|b|a", null]
+      ],
+      "expected": [
+        [1, 2, "a", 1],
+        [1, 2, "東京", 1],
+        [2, 3.5, "東京", 1],
+        [2, 3.5, "a", 1],
+        [2, 3.5, "b", 1],
+        [null, 3.5, null, "B"],
+        [3.5, 1, "東京", null],
+        [3.5, 1, "b", null],
+        [3.5, 1, "b", null],
+        [3.5, 1, "a", null]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["B", 1, null, null],
+        [2, "B", "", "B"],
+        [2, "B", "東京, b, x y, ", 2]
+      ],
+      "expected": [
+        ["B", 1, null, null],
+        [2, "B", null, "B"],
+        [2, "B", "東京", 2],
+        [2, "B", "b", 2],
+        [2, "B", "x y", 2]
+      ]
+    },
+    { "column": "1", "delimiter": "--", "header": false, "ignoreEmpty": false, "values": [["b----a--東京"]], "expected": [["b"], [""], ["a"], ["東京"]] },
+    {
+      "column": "3",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["B", "B", "a|||x y"],
+        ["a", null, "|a|a"]
+      ],
+      "expected": [
+        ["B", "B", "a"],
+        ["B", "B", ""],
+        ["B", "B", ""],
+        ["B", "B", "x y"],
+        ["a", null, ""],
+        ["a", null, "a"],
+        ["a", null, "a"]
+      ]
+    },
+    { "column": "2", "delimiter": "|", "header": false, "ignoreEmpty": false, "values": [[3.5, "x y"]], "expected": [[3.5, "x y"]] },
+    {
+      "column": "3",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["a", 1, "|", 2],
+        [2, "a", "b|x y", null],
+        [3.5, 1, "x y", null]
+      ],
+      "expected": [
+        ["a", 1, null, 2],
+        [2, "a", "b", null],
+        [2, "a", "x y", null],
+        [3.5, 1, "x y", null]
+      ]
+    },
+    {
+      "column": "3",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [1, 3.5, "x y;;東京", 2],
+        [2, 1, ";", "a"],
+        ["B", "a", "b", null],
+        [3.5, "B", null, 1],
+        [1, "a", "x y;b", "a"],
+        ["a", null, "", 1],
+        [null, 3.5, "a;a;;x y", "a"],
+        [null, 3.5, "a;b;a;a", "a"]
+      ],
+      "expected": [
+        [1, 3.5, "x y", 2],
+        [1, 3.5, "東京", 2],
+        [2, 1, null, "a"],
+        ["B", "a", "b", null],
+        [3.5, "B", null, 1],
+        [1, "a", "x y", "a"],
+        [1, "a", "b", "a"],
+        ["a", null, null, 1],
+        [null, 3.5, "a", "a"],
+        [null, 3.5, "a", "a"],
+        [null, 3.5, "x y", "a"],
+        [null, 3.5, "a", "a"],
+        [null, 3.5, "b", "a"],
+        [null, 3.5, "a", "a"],
+        [null, 3.5, "a", "a"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [3.5, "a, 東京", 1, null],
+        [null, "x y, x y, a, a", 1, "B"],
+        [1, "a, a, 東京, 東京", null, null]
+      ],
+      "expected": [
+        [3.5, "a", 1, null],
+        [3.5, "東京", 1, null],
+        [null, "x y", 1, "B"],
+        [null, "x y", 1, "B"],
+        [null, "a", 1, "B"],
+        [null, "a", 1, "B"],
+        [1, "a", null, null],
+        [1, "a", null, null],
+        [1, "東京", null, null],
+        [1, "東京", null, null]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "|",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [2, null, 2],
+        [3.5, "東京|", 2],
+        [2, "a|x y|東京|東京", "a"]
+      ],
+      "expected": [
+        [2, null, 2],
+        [3.5, "東京", 2],
+        [3.5, "", 2],
+        [2, "a", "a"],
+        [2, "x y", "a"],
+        [2, "東京", "a"],
+        [2, "東京", "a"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        [3.5, "a--b--a", 2],
+        [3.5, "b----a--東京", "B"],
+        [3.5, "東京--東京--a", 1],
+        ["B", "--a--a--b", 2],
+        [1, "b--b--x y--", 2],
+        ["a", "b--x y--a--a", "B"]
+      ],
+      "expected": [
+        [3.5, "a", 2],
+        [3.5, "b", 2],
+        [3.5, "a", 2],
+        [3.5, "b", "B"],
+        [3.5, "a", "B"],
+        [3.5, "東京", "B"],
+        [3.5, "東京", 1],
+        [3.5, "東京", 1],
+        [3.5, "a", 1],
+        ["B", "a", 2],
+        ["B", "a", 2],
+        ["B", "b", 2],
+        [1, "b", 2],
+        [1, "b", 2],
+        [1, "x y", 2],
+        ["a", "b", "B"],
+        ["a", "x y", "B"],
+        ["a", "a", "B"],
+        ["a", "a", "B"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        [null, 3.5],
+        ["x y;a", 1],
+        ["a", "a"]
+      ],
+      "expected": [
+        [null, 3.5],
+        ["x y", 1],
+        ["a", 1],
+        ["a", "a"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": "--",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["東京--", "a", 3.5, 1],
+        ["b--東京", null, "a", 2]
+      ],
+      "expected": [
+        ["東京", "a", 3.5, 1],
+        ["b", null, "a", 2],
+        ["東京", null, "a", 2]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": ";",
+      "header": true,
+      "ignoreEmpty": false,
+      "values": [
+        [3.5, "東京", "a", null],
+        [3.5, "x y", "B", "B"],
+        [1, "", "a", "a"],
+        ["B", "x y;a;x y;b", "a", null],
+        ["a", "x y;b", 2, null],
+        [2, null, "B", 2],
+        [3.5, "a;b;x y;b", 1, "B"],
+        [3.5, null, 2, null]
+      ],
+      "expected": [
+        ["h1", "h2", "h3", "h4"],
+        [3.5, "東京", "a", null],
+        [3.5, "x y", "B", "B"],
+        [1, "", "a", "a"],
+        ["B", "x y", "a", null],
+        ["B", "a", "a", null],
+        ["B", "x y", "a", null],
+        ["B", "b", "a", null],
+        ["a", "x y", 2, null],
+        ["a", "b", 2, null],
+        [2, null, "B", 2],
+        [3.5, "a", 1, "B"],
+        [3.5, "b", 1, "B"],
+        [3.5, "x y", 1, "B"],
+        [3.5, "b", 1, "B"],
+        [3.5, null, 2, null]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["東京, x y", 2, "B"],
+        ["x y, x y", 3.5, 2],
+        ["a, a", null, 2]
+      ],
+      "expected": [
+        ["東京", 2, "B"],
+        ["x y", 2, "B"],
+        ["x y", 3.5, 2],
+        ["x y", 3.5, 2],
+        ["a", null, 2],
+        ["a", null, 2]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [["b;東京", 2, "B"]],
+      "expected": [
+        ["b", 2, "B"],
+        ["東京", 2, "B"]
+      ]
+    },
+    {
+      "column": "1",
+      "delimiter": ";",
+      "header": false,
+      "ignoreEmpty": true,
+      "values": [
+        ["a", 1, null],
+        ["x y;b", 3.5, 3.5],
+        ["a;東京;", 3.5, 3.5],
+        ["東京", 3.5, "B"]
+      ],
+      "expected": [
+        ["a", 1, null],
+        ["x y", 3.5, 3.5],
+        ["b", 3.5, 3.5],
+        ["a", 3.5, 3.5],
+        ["東京", 3.5, 3.5],
+        ["東京", 3.5, "B"]
+      ]
+    },
+    {
+      "column": "2",
+      "delimiter": ", ",
+      "header": false,
+      "ignoreEmpty": false,
+      "values": [
+        ["B", null, "B", 1],
+        [2, "b, , a, a", null, 3.5],
+        [1, "a, , ", 2, "B"],
+        [3.5, "", "B", 3.5],
+        ["B", ", x y, x y, a", 3.5, "a"]
+      ],
+      "expected": [
+        ["B", null, "B", 1],
+        [2, "b", null, 3.5],
+        [2, "", null, 3.5],
+        [2, "a", null, 3.5],
+        [2, "a", null, 3.5],
+        [1, "a", 2, "B"],
+        [1, "", 2, "B"],
+        [1, "", 2, "B"],
+        [3.5, "", "B", 3.5],
+        ["B", "", 3.5, "a"],
+        ["B", "x y", 3.5, "a"],
+        ["B", "x y", 3.5, "a"],
+        ["B", "a", 3.5, "a"]
+      ]
+    }
+  ]
+}

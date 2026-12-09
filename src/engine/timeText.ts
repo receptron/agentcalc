@@ -19,7 +19,7 @@ import { fitsValueTextLength } from "./decimalText";
 import { clockAtEnd } from "./clockText";
 import { monthNameDateSerial } from "./monthNameDate";
 import { refusesSlashDate } from "./slashDateRefusal";
-import { numericDateReading, type NumericDateReading } from "./numericDateText";
+import { monthFirstDateReading, numericDateReading, type NumericDateReading } from "./numericDateText";
 
 const MS_PER_DAY = 86_400_000;
 
@@ -34,8 +34,20 @@ function splitTime(text: string): { serial: number; before: string } | null {
 
 const MONTHS_PER_YEAR = 12;
 
+/** The order a workbook writes dates in: day first, month first as en-US Excel reads it, or
+ *  neither, which is the engine's own reading (year first for three short numbers, as ja-JP). */
+interface DateOrderFlags {
+  readonly preferDDMMYYYY?: boolean | undefined;
+  readonly monthFirstDates?: boolean | undefined;
+}
+
+/** A date order: the flags, or day first or not alone. */
+export type DateOrder = boolean | DateOrderFlags;
+
 export interface DateReading {
   preferDDMMYYYY: boolean;
+  /** Read numeric-month dates as en-US Excel does, not as the engine's own reading. */
+  monthFirstDates?: boolean;
   /** The year a date written without one stands in. */
   currentYear: number;
 }
@@ -78,10 +90,13 @@ function namedMonthDate(text: string, { currentYear }: DateReading): number | nu
 const yearlessDate = (text: string, { preferDDMMYYYY, currentYear }: DateReading): number | null =>
   preferDDMMYYYY && /^\d/.test(text) ? null : yearlessDateSerial(text, currentYear);
 
-/** A date with a numeric month as Mac ja-JP Excel reads it (`numericDateReading`), in the
- *  month-first reading; null when the day-first preference holds or the text is not of that form. */
-export const monthFirstNumericDate = (text: string, { preferDDMMYYYY, currentYear }: DateReading): NumericDateReading =>
-  preferDDMMYYYY ? null : numericDateReading(text, currentYear);
+/** A date with a numeric month as the order reads it ahead of the other readers: as Mac ja-JP Excel
+ *  does (`numericDateReading`) in the engine's own reading, as en-US Excel does in a month-first
+ *  order (`monthFirstDateReading`); null when day first or the text is not of that form. */
+export function monthFirstNumericDate(text: string, { preferDDMMYYYY, monthFirstDates, currentYear }: DateReading): NumericDateReading {
+  if (preferDDMMYYYY) return null;
+  return monthFirstDates === true ? monthFirstDateReading(text, currentYear) : numericDateReading(text, currentYear);
+}
 
 /** The serial of the date `text` is: a numeric-month date, DATEVALUE's forms, a year-less one,
  *  Japanese text, then a cell's; none for a slash date Excel refuses (`refusesSlashDate`). */
@@ -225,5 +240,9 @@ export function formulaDateSerial(text: string, reading: DateReading): number | 
   return numeric === null ? dateSerialFromText(text, reading.preferDDMMYYYY) : numeric.serial;
 }
 
-/** How dates are read now: day-first or not, and the year a date written without one falls in. */
-export const readingNow = (preferDDMMYYYY = false, now: Date = new Date()): DateReading => ({ preferDDMMYYYY, currentYear: now.getFullYear() });
+/** How dates are read now: in the date order given, and the year a date written without one falls in. */
+export function readingNow(order: DateOrder = false, now: Date = new Date()): DateReading {
+  const flags = typeof order === "boolean" ? { preferDDMMYYYY: order } : order;
+  const monthFirst = flags.monthFirstDates === true ? { monthFirstDates: true } : {};
+  return { preferDDMMYYYY: flags.preferDDMMYYYY === true, ...monthFirst, currentYear: now.getFullYear() };
+}

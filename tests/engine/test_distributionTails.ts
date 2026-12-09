@@ -76,7 +76,7 @@ describe("a tail near the largest number", () => {
   });
 });
 
-const baseSeed = Number(process.env.TAILS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TAILS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 150;
 const LEAST_TAIL_EXPONENT = 2;
 const LARGEST_EXPONENT = 308;

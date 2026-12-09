@@ -159,7 +159,7 @@ function generated(random: Random): Case {
 }
 
 /** The source rows every filter keeps. */
-const keptBody = (testCase: Case): (string | number)[][] =>
+const keptBody = (testCase: Case): (string | number | boolean)[][] =>
   BODY.filter((row) => testCase.filters.every(({ field, items }) => filterKeeps({ field, items: items ?? [] }, row[HEADER.indexOf(field)] ?? "")));
 
 const entry = (testCase: Case, withFilters: boolean): Record<string, unknown> => ({
@@ -172,7 +172,7 @@ const entry = (testCase: Case, withFilters: boolean): Record<string, unknown> =>
 });
 
 /** GETPIVOTDATA formulas: the grand total and the first kept row's row item. */
-function reads(testCase: Case, kept: (string | number)[][]): string[] {
+function reads(testCase: Case, kept: (string | number | boolean)[][]): string[] {
   const field = testCase.rows[0] ?? "";
   const item = JSON.stringify(kept[0]?.[HEADER.indexOf(field)] ?? "");
   return [`=GETPIVOTDATA("Sales",P!B2,"${field}",${item})`, ...(testCase.columns.length === 0 ? ['=GETPIVOTDATA("Sales",P!B2)'] : [])];

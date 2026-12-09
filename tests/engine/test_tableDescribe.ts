@@ -11,11 +11,11 @@ import assert from "node:assert/strict";
 import { describeIncluded, isTextColumn, objectSummary } from "../../src/engine/functions/table-describe-math.ts";
 import { describeColumns } from "../../src/engine/functions/table-profile-math.ts";
 import { CALC_ERROR, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const TABLE: CellValue[][] = [
+const TABLE: StoredCellValue[][] = [
   ["n", "t", "m"],
   [1, "b", 1],
   [2, "a", "a"],
@@ -87,13 +87,15 @@ describe("DESCRIBE with include", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_DESCRIBE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_DESCRIBE_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const LONGEST = 10;
 const WIDEST = 4;
-const POOL: CellValue[] = ["", "", "x", "Y", "y", 1, 2.5, -3, true];
+const isStoredCellValue = (cell: unknown): cell is StoredCellValue => typeof cell === "string" || typeof cell === "number" || typeof cell === "boolean";
 
-const generatedTable = (random: () => number): CellValue[][] => {
+const POOL: StoredCellValue[] = ["", "", "x", "Y", "y", 1, 2.5, -3, true];
+
+const generatedTable = (random: () => number): StoredCellValue[][] => {
   const height = 1 + Math.floor(random() * LONGEST);
   return Array.from({ length: 1 + Math.floor(random() * WIDEST) }, () => Array.from({ length: height }, () => POOL[Math.floor(random() * POOL.length)] ?? ""));
 };
@@ -110,7 +112,8 @@ describe(`DESCRIBE with include over generated tables (seed ${baseSeed})`, () =>
         const [count, unique, top, freq] = answer.map((row) => row[at + 1]);
         assert.equal(count, cells.filter((cell) => cell !== "").length, `seed ${baseSeed}`);
         assert.ok(Number(unique) <= Number(count) && Number(freq) <= Number(count) && Number(freq) >= 1, `seed ${baseSeed}`);
-        assert.ok(cells.includes(top ?? ""), `seed ${baseSeed}`);
+        const topCell = top ?? "";
+        assert.ok(isStoredCellValue(topCell) && cells.includes(topCell), `seed ${baseSeed}`);
       });
     });
   });

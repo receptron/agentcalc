@@ -10,6 +10,7 @@ import { fitHoltWintersExcel, forecastSteps, varianceAtStep, type HoltWintersFit
 import { forecastAtTarget, intervalAtTarget, MAX_HORIZON_STEPS, seasonLength, targetPosition } from "../../src/engine/functions/forecast-ets-target.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { lcgRandom as stream } from "./seededRandom.ts";
+import type { SpreadsheetCell, StoredCellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -194,7 +195,7 @@ describe("the forecast and interval at a target", () => {
 });
 
 /** What each formula answers, beside times in column A and values in column B. */
-function answers(times: CellValue[], values: CellValue[], formulas: string[]): CellValue[] {
+function answers(times: StoredCellValue[], values: StoredCellValue[], formulas: string[]): CellValue[] {
   const height = Math.max(times.length, formulas.length);
   const data = Array.from({ length: height }, (_, row) => [{ v: times[row] ?? "" }, { v: values[row] ?? "" }, { v: formulas[row] ?? "" }]);
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
@@ -307,7 +308,8 @@ describe("FORECAST.ETS", () => {
   });
 
   it("drops a pair whose value is blank, text or a boolean, and reads a blank as 0 when missing points are zeros", () => {
-    const seven = (values: CellValue[], completion = ""): CellValue => answers(sequence(7), values, [`=FORECAST.ETS(9,${range(7)},0${completion})`])[0] ?? "";
+    const seven = (values: StoredCellValue[], completion = ""): CellValue =>
+      answers(sequence(7), values, [`=FORECAST.ETS(9,${range(7)},0${completion})`])[0] ?? "";
     const [dropped] = answers([1, 2, 3, 5, 6, 7], [4, 6, 5, 8, 10, 12], [`=FORECAST.ETS(9,${range(6)},0)`]);
     assert.deepEqual([seven([4, 6, 5, "", 8, 10, 12]), seven([4, 6, 5, "x", 8, 10, 12]), seven([4, 6, 5, true, 8, 10, 12])], [dropped, dropped, dropped]);
     assert.equal(seven([4, 6, 5, "", 8, 10, 12], ",0"), seven([4, 6, 5, 0, 8, 10, 12], ",0"));
@@ -373,7 +375,7 @@ describe("FORECAST.ETS", () => {
   });
 
   it("fits each series on its own when several are forecast", () => {
-    const data = sequence(12).map((t) => [{ v: t }, { v: t * 2 }, { v: t * 3 }]);
+    const data: SpreadsheetCell[][] = sequence(12).map((t) => [{ v: t }, { v: t * 2 }, { v: t * 3 }]);
     data.push([{ v: "=FORECAST.ETS(14,B1:B12,A1:A12)" }, { v: "=FORECAST.ETS(14,C1:C12,A1:A12)" }, { v: "" }]);
     const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
     assert.deepEqual(sheet?.data[12]?.slice(0, 2), [28, 42]);

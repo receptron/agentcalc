@@ -83,7 +83,7 @@ describe("rollingWindows", () => {
   });
 });
 
-const baseSeed = Number(process.env.SERIES_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIES_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const MAX_LENGTH = 12;
 const VALUE_RANGE = 100;

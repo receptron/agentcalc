@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { circularLoops } from "../../src/engine/circularLoops.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CalculatedSheet, CellValue, SheetData } from "../../src/engine/types.ts";
+import type { CalculatedSheet, CellValue, SheetData, StoredCellValue } from "../../src/engine/types.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const reads = (edges: Record<string, string[]>): Map<string, Set<string>> => new Map(Object.entries(edges).map(([key, read]) => [key, new Set(read)]));
@@ -40,9 +40,9 @@ describe("circularLoops", () => {
   });
 });
 
-const sheetOf = (rows: CellValue[][], name = "S"): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
+const sheetOf = (rows: StoredCellValue[][], name = "S"): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
 const calculated = (sheets: SheetData[]): CalculatedSheet[] => new SpreadsheetEngine().calculateWorkbook(sheets);
-const firstRow = (rows: CellValue[][]): CellValue[] => calculated([sheetOf(rows)])[0]?.data[0] ?? [];
+const firstRow = (rows: StoredCellValue[][]): CellValue[] => calculated([sheetOf(rows)])[0]?.data[0] ?? [];
 
 describe("a circular reference", () => {
   it("is #REF! in every cell of the loop, and in a cell reading it", () => {
@@ -142,7 +142,7 @@ function expectedErrors(graph: number[][]): boolean[] {
 const COLUMNS = "ABCDEFGH";
 const formulaOf = (read: number[]): string => `=1${read.map((cell) => `+${COLUMNS[cell]}1`).join("")}`;
 
-const baseSeed = Number(process.env.CIRCULAR_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CIRCULAR_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated references (seed ${baseSeed})`, () => {
   it("a cell is #REF! exactly when it is on a loop or reaches one", () => {

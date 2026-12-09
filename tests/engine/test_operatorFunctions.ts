@@ -201,7 +201,7 @@ const BINARY: readonly (readonly [string, string])[] = [
   ["LT", "<"],
   ["LTE", "<="],
 ];
-const baseSeed = Number(process.env.OPERATOR_FUNCTION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["OPERATOR_FUNCTION_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 300;
 
 describe(`for generated operands (seed ${baseSeed})`, () => {

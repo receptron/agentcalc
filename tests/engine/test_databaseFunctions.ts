@@ -230,7 +230,7 @@ const NAMES = ["ant", "bee", "cat", "Ant"];
 const SIZE_LIMIT = 10;
 const RECORDS = 8;
 const LAST_ROW = RECORDS + 1;
-const baseSeed = Number(process.env.DATABASE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATABASE_SEED"] ?? Date.now() % 1_000_000);
 
 function generatedRecords(random: Random): Row[] {
   return Array.from({ length: RECORDS }, () => [

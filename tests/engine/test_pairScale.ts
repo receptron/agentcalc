@@ -134,7 +134,7 @@ describe("a regression over data far from 1", () => {
   });
 });
 
-const baseSeed = Number(process.env.PAIR_SCALE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["PAIR_SCALE_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const SMALL_VALUES = [-7, -3, -1.5, -1, 0, 0.5, 1, 2, 2.25, 3, 5, 8, 13];
 // From below the scaling bound, so data left unscaled near it is drawn as well as data scaled past

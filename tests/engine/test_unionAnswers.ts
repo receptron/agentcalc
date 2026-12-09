@@ -155,7 +155,7 @@ describe("a union a call answers", () => {
   });
 });
 
-const baseSeed = Number(process.env.UNION_ANSWER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["UNION_ANSWER_SEED"] ?? Date.now() % 1_000_000);
 const READERS = ["SUM", "COUNT", "MAX", "MIN", "PRODUCT"];
 const AREAS = ["A1", "B2", "A1:A3", "B1:B2", "A2:B3"];
 

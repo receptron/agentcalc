@@ -70,7 +70,7 @@ describe("DATE month and day limits, against Excel's recorded answers", () => {
 
 const GENERATED_CASES = 3000;
 const PART_SPREAD = 80000;
-const baseSeed = Number(process.env.DATE_ARGUMENT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATE_ARGUMENT_SEED"] ?? Date.now() % 1_000_000);
 
 /** DATE as the rule states it: the month's first plus the days after it, #NUM! past a bound. */
 function expectedSerial(year: number, month: number, day: number): number | SpreadsheetError {

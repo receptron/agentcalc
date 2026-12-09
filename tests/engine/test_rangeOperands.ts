@@ -13,7 +13,7 @@ import { isCellReferenceArgument } from "../../src/engine/cellReferenceArgument.
 import { generatedChain } from "./rangeOperatorGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const SEED = Number(process.env.RANGE_OPERATOR_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["RANGE_OPERATOR_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 400;
 const GRID_SIZE = 3;
 const FORMULA_ROW = 5;
@@ -136,7 +136,7 @@ describe("readsAsRange (NPV, IRR, MIRR) and isCellReferenceArgument (aggregates)
 });
 
 /** A sheet of numbers in A1:C3 (A1 negative, so IRR has a root), Sheet2 the same times ten. */
-function grid(scale: number): { v: unknown }[][] {
+function grid(scale: number): { v: number | string }[][] {
   return Array.from({ length: FORMULA_ROW + 1 }, (_, row) =>
     Array.from({ length: FORMULA_COLUMN + 1 }, (_cell, col) => ({ v: row < GRID_SIZE && col < GRID_SIZE ? (row * GRID_SIZE + col + 1) * scale : "" })),
   );

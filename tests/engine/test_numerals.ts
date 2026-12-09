@@ -79,7 +79,7 @@ describe("read back", () => {
   });
 });
 
-const baseSeed = Number(process.env.NUMERALS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["NUMERALS_SEED"] ?? Date.now() % 1_000_000);
 
 const LETTERS = [..."IVXLCDM"];
 const LETTER_VALUES = [1, 5, 10, 50, 100, 500, 1000];

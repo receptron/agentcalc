@@ -46,6 +46,7 @@ export class SpreadsheetEngine {
       enableCrossSheetRefs: options.enableCrossSheetRefs ?? true,
       strictMode: options.strictMode ?? false,
       preferDDMMYYYY: options.preferDDMMYYYY ?? false,
+      monthFirstDates: options.monthFirstDates ?? false,
     };
   }
 
@@ -74,7 +75,7 @@ export class SpreadsheetEngine {
    * ```
    */
   calculate(sheet: SheetData, allSheets?: SheetData[]): CalculatedSheet {
-    return calculateSheet(sheet, allSheets, { preferDDMMYYYY: this.options.preferDDMMYYYY });
+    return calculateSheet(sheet, allSheets, { preferDDMMYYYY: this.options.preferDDMMYYYY, monthFirstDates: this.options.monthFirstDates });
   }
 
   /**
@@ -96,7 +97,7 @@ export class SpreadsheetEngine {
    * ```
    */
   calculateWorkbook(sheets: SheetData[]): CalculatedSheet[] {
-    return calculateWorkbook(sheets, { preferDDMMYYYY: this.options.preferDDMMYYYY });
+    return calculateWorkbook(sheets, { preferDDMMYYYY: this.options.preferDDMMYYYY, monthFirstDates: this.options.monthFirstDates });
   }
 
   /**

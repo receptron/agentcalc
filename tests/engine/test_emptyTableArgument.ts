@@ -48,7 +48,7 @@ describe("an array function's table written empty", () => {
 });
 
 const DEFAULT_SEED = 20261208;
-const SEED = Number(process.env.EMPTY_TABLE_SEED ?? DEFAULT_SEED);
+const SEED = Number(process.env["EMPTY_TABLE_SEED"] ?? DEFAULT_SEED);
 const GENERATED_CASES = 200;
 const TABLES = ["1", "{1;2}", "{1,2}", '"x"', "{1,2;3,4}", "TRUE"];
 const READERS = ["", "COUNT(", "COUNTA(", "COUNTBLANK(", "ROWS(", "COLUMNS(", "SUM(", "ISBLANK(", "TYPE(", "LEN(", "N(", "CONCAT(", "ARRAYTOTEXT("];

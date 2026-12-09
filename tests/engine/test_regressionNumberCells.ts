@@ -57,7 +57,7 @@ function withConstants(formula: string, columns: Written[][]): string {
   });
 }
 
-const seed = Number(process.env.REGRESSION_CELL_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["REGRESSION_CELL_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`one cell that is not a number makes the fit #VALUE! (seed ${seed})`, () => {
   it("for generated places and cells, and the same place typed as a number fits as its constants do", () => {
