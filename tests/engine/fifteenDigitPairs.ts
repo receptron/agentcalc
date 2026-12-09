@@ -78,7 +78,7 @@ function anyMagnitude(random: Random): number {
 }
 
 /** `value` moved `steps` doubles away from 0 (finite while it stays below the largest double). */
-function stepped(value: number, steps: number): number {
+export function stepped(value: number, steps: number): number {
   const view = new DataView(new ArrayBuffer(FLOAT64_BYTES));
   view.setFloat64(0, value);
   view.setBigUint64(0, view.getBigUint64(0) + BigInt(steps));
