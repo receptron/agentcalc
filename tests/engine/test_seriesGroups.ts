@@ -6,11 +6,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { bySeriesGroups, cumulativeCount, groupedPoints, keysPerPoint, withinGroups } from "../../src/engine/functions/series-groups-math.ts";
 import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
-const SALES: CellValue[][] = [
+const SALES: StoredCellValue[][] = [
   ["north", 10],
   ["south", 4],
   ["North", 5],
@@ -19,7 +19,7 @@ const SALES: CellValue[][] = [
   ["north", 1],
   ["", 2],
 ];
-const column = (values: CellValue[]): CellValue[][] => values.map((value) => [value]);
+const column = (values: StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 
 describe("keysPerPoint", () => {
   it("reads a column's keys from the rows, several columns making one key, and a row's from the columns", () => {
@@ -212,15 +212,15 @@ describe("the series functions with by", () => {
   });
 });
 
-const baseSeed = Number(process.env.SERIES_GROUPS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIES_GROUPS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 120;
 const MAX_LENGTH = 10;
 const KEYS = ["a", "b", "c", ""];
 const CALLS = ["CUMSUM(B1:Bn{by})", "DIFF(B1:Bn,1{by})", "PCTCHANGE(B1:Bn,-1{by})", "SHIFT(B1:Bn,1,0{by})", 'RANKS(B1:Bn,"first",FALSE{by})'];
-const CELLS: (() => CellValue)[] = [() => 3, () => -2, () => 0, () => 1.5, () => "", () => "x", () => "=NA()"];
+const CELLS: (() => StoredCellValue)[] = [() => 3, () => -2, () => 0, () => 1.5, () => "", () => "x", () => "=NA()"];
 
 const callOf = (template: string, length: number, by: string): string => `=${template.replaceAll("Bn", `B${length}`).replace("{by}", by)}`;
-const keyedRows = (keys: CellValue[], values: CellValue[]): CellValue[][] => keys.map((key, row) => [key, values[row] ?? ""]);
+const keyedRows = (keys: StoredCellValue[], values: StoredCellValue[]): StoredCellValue[][] => keys.map((key, row) => [key, values[row] ?? ""]);
 
 describe(`for any grouped series (seed ${baseSeed})`, () => {
   it("one key for every point answers as no by at all, errors included", () => {
