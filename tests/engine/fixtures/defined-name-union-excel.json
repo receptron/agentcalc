@@ -1,0 +1,342 @@
+{
+  "source": "formulon tests/oracle/targets/mac-365-ja_JP/golden/name_union.golden.json (Excel 16.115, Mac ja-JP)",
+  "cases": [
+    {
+      "id": "sum_bare",
+      "formula": "=SUM(u)",
+      "names": {
+        "u": "=Sheet1!$A$1,Sheet1!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 10.0
+    },
+    {
+      "id": "areas_bare",
+      "formula": "=AREAS(u)",
+      "names": {
+        "u": "=Sheet1!$A$1,Sheet1!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "index_bare_area2",
+      "formula": "=INDEX(u,1,1,2)",
+      "names": {
+        "u": "=Sheet1!$A$1,Sheet1!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "index_bare_area_omitted",
+      "formula": "=INDEX(u,1,1)",
+      "names": {
+        "u": "=Sheet1!$A$1,Sheet1!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 4.0
+    },
+    {
+      "id": "concat_bare",
+      "formula": "=CONCAT(u)",
+      "names": {
+        "u": "=Sheet1!$A$1,Sheet1!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "gcd_bare",
+      "formula": "=GCD(u)",
+      "names": {
+        "u": "=Sheet1!$A$1,Sheet1!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "textjoin_bare",
+      "formula": "=TEXTJOIN(\",\",TRUE,u)",
+      "names": {
+        "u": "=Sheet1!$A$1,Sheet1!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "sum_three",
+      "formula": "=SUM(uthree)",
+      "names": {
+        "uthree": "=Sheet1!$A$1,Sheet1!$B$1,Sheet1!$A$2"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 18.0
+    },
+    {
+      "id": "areas_three",
+      "formula": "=AREAS(uthree)",
+      "names": {
+        "uthree": "=Sheet1!$A$1,Sheet1!$B$1,Sheet1!$A$2"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 3.0
+    },
+    {
+      "id": "index_three_area3",
+      "formula": "=INDEX(uthree,1,1,3)",
+      "names": {
+        "uthree": "=Sheet1!$A$1,Sheet1!$B$1,Sheet1!$A$2"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 8.0
+    },
+    {
+      "id": "concat_three",
+      "formula": "=CONCAT(uthree)",
+      "names": {
+        "uthree": "=Sheet1!$A$1,Sheet1!$B$1,Sheet1!$A$2"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": "#VALUE!"
+    },
+    {
+      "id": "rows_three",
+      "formula": "=ROWS(uthree)",
+      "names": {
+        "uthree": "=Sheet1!$A$1,Sheet1!$B$1,Sheet1!$A$2"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": "#REF!"
+    },
+    {
+      "id": "isref_three",
+      "formula": "=ISREF(uthree)",
+      "names": {
+        "uthree": "=Sheet1!$A$1,Sheet1!$B$1,Sheet1!$A$2"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": true
+    },
+    {
+      "id": "sum_paren",
+      "formula": "=SUM(pu)",
+      "names": {
+        "pu": "=(Sheet1!$A$1,Sheet1!$B$1)"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 10.0
+    },
+    {
+      "id": "areas_paren",
+      "formula": "=AREAS(pu)",
+      "names": {
+        "pu": "=(Sheet1!$A$1,Sheet1!$B$1)"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "index_paren_area2",
+      "formula": "=INDEX(pu,1,1,2)",
+      "names": {
+        "pu": "=(Sheet1!$A$1,Sheet1!$B$1)"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 6.0
+    },
+    {
+      "id": "sum_cross_sheet",
+      "formula": "=SUM(m)",
+      "names": {
+        "m": "=Sheet1!$A$1,Sheet2!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "Sheet2!B1": 5.0
+      },
+      "expect": "#VALUE!",
+      "unionAcrossSheets": true
+    },
+    {
+      "id": "areas_cross_sheet",
+      "formula": "=AREAS(m)",
+      "names": {
+        "m": "=Sheet1!$A$1,Sheet2!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "Sheet2!B1": 5.0
+      },
+      "expect": "#VALUE!",
+      "unionAcrossSheets": true
+    },
+    {
+      "id": "index_cross_sheet",
+      "formula": "=INDEX(m,1,1,2)",
+      "names": {
+        "m": "=Sheet1!$A$1,Sheet2!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "Sheet2!B1": 5.0
+      },
+      "expect": "#VALUE!",
+      "unionAcrossSheets": true
+    },
+    {
+      "id": "rows_cross_sheet",
+      "formula": "=ROWS(m)",
+      "names": {
+        "m": "=Sheet1!$A$1,Sheet2!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "Sheet2!B1": 5.0
+      },
+      "expect": "#VALUE!",
+      "unionAcrossSheets": true
+    },
+    {
+      "id": "isref_cross_sheet",
+      "formula": "=ISREF(m)",
+      "names": {
+        "m": "=Sheet1!$A$1,Sheet2!$B$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "Sheet2!B1": 5.0
+      },
+      "expect": false,
+      "unionAcrossSheets": true
+    },
+    {
+      "id": "sum_intersect_then_union",
+      "formula": "=SUM(x)",
+      "names": {
+        "x": "=Sheet1!$A$1:$B$2 Sheet1!$B$1:$B$3,Sheet1!$A$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 11.0
+    },
+    {
+      "id": "areas_intersect_then_union",
+      "formula": "=AREAS(x)",
+      "names": {
+        "x": "=Sheet1!$A$1:$B$2 Sheet1!$B$1:$B$3,Sheet1!$A$1"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 2.0
+    },
+    {
+      "id": "formula_body",
+      "formula": "=f",
+      "names": {
+        "f": "=SUM(Sheet1!$A$1,Sheet1!$B$1)"
+      },
+      "setup": {
+        "A1": 4.0,
+        "B1": 6.0,
+        "A2": 8.0,
+        "B2": 1.0
+      },
+      "expect": 10.0
+    }
+  ],
+  "note": "Cases with \"unionAcrossSheets\" differ from Excel for a reason outside names: a union whose areas are on different sheets is #VALUE! in Excel, written in a name or directly (cross_sheet_refs union_across_sheets), and the engine reads it across sheets either way. For them the test checks the name answers what the union written out answers."
+}
