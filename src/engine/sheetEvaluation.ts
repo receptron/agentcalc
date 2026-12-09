@@ -145,10 +145,12 @@ export function sheetEvaluation(sources: EvaluationSources) {
   ];
 
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
-   *  before building it (see EvaluatorContext.refusesTable). */
-  const evaluateAnswer = (formula: string, anchor: CellCoordinates): { value: FormulaValue; refusal: string | null } => {
+   *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
+   *  fitted to its range, so its own shape is never refused. */
+  const evaluateAnswer = (formula: string, anchor: CellCoordinates, fitsRange = false): { value: FormulaValue; refusal: string | null } => {
     const found: { refusal: string | null } = { refusal: null };
     const refusesTable = (shape: TableShape): boolean => {
+      if (fitsRange) return false;
       // Listing the taken cells costs a pass over the sheet, so only a table too large to build is
       // checked against them before it is built; a smaller one is checked when it is placed.
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
