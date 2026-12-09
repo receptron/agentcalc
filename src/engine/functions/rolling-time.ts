@@ -3,6 +3,7 @@
  * `rolling("7D", on=dates, min_periods=…, closed=…)`. The rules live in rolling-time-math.ts.
  */
 
+import { BLANK_ELEMENT } from "../blankElement";
 import { requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -56,7 +57,7 @@ function durationWindows(args: string[], context: FunctionContext, series: Serie
 
 /** A window's points as a column; an empty window (min_periods 0) is one blank cell, so SUM answers 0. */
 const spanColumn = (values: readonly number[], span: WindowSpan): CellValue[][] =>
-  span.end > span.start ? values.slice(span.start, span.end).map((value) => [value]) : [[""]];
+  span.end > span.start ? values.slice(span.start, span.end).map((value) => [value]) : [[BLANK_ELEMENT]];
 
 /** ROLLING with a duration window: the function over each point's window, along the series. */
 export const durationRollingHandler: FunctionHandler = (args, context) => {

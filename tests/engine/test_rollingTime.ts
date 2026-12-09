@@ -87,6 +87,7 @@ describe("ROLLING over a duration", () => {
     assert.deepEqual(rolling(',,A1:A6,"neither"'), column(["#N/A", 1, 1, "#N/A", "#N/A", 5]));
     assert.deepEqual(rolling(",2,A1:A6"), column(["#N/A", 3, 6, "#N/A", "#N/A", 11]));
     assert.deepEqual(rolling(',0,A1:A6,"left"'), column([0, 1, 1, 5, 0, 5]));
+    assert.deepEqual(spilledBeside('=ROLLING(B1:B6,"3D",LAMBDA(w,ISBLANK(w)),0,A1:A6,"left")', DATED)[0], [true]);
   });
 
   it("takes hours, a LAMBDA, and a row of values with a row of dates", () => {
