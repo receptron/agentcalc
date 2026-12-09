@@ -140,10 +140,15 @@ export interface Periods {
 
 /** The dates binned by the rule: #VALUE! for a rule that is none, #NUM! for a date before 0 or more
  *  periods than a sheet has rows. */
-export function resamplePeriods(dates: readonly number[], ruleText: string): Periods | SpreadsheetError {
+// A date is read to the millisecond, as DAY, MONTH and TEXT read it and pandas holds it, so a time a fraction
+// of a millisecond before midnight falls in the next day's period.
+const toWholeMillisecond = (serial: number): number => Math.round(serial * MS_PER_DAY) / MS_PER_DAY;
+
+export function resamplePeriods(givenDates: readonly number[], ruleText: string): Periods | SpreadsheetError {
   const rule = periodRule(ruleText);
   if (rule === null) return VALUE_ERROR;
-  if (dates.length === 0 || dates.some((date) => !Number.isFinite(date) || date < 0)) return NUM_ERROR;
+  if (givenDates.length === 0 || givenDates.some((date) => !Number.isFinite(date) || date < 0)) return NUM_ERROR;
+  const dates = givenDates.map(toWholeMillisecond);
   const grid = gridFor(
     rule,
     dates.reduce((least, date) => Math.min(least, date)),

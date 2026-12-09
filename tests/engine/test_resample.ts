@@ -44,6 +44,9 @@ describe("periodRule", () => {
   });
 });
 
+// Under half a millisecond, as a time typed to the millisecond and read back leaves it.
+const BELOW_A_MILLISECOND = 0.4 / 86_400_000;
+
 describe("resamplePeriods", () => {
   it("lays out every period from the first date's to the last's, rows in order", () => {
     const dates = [day(2024, 3, 20), day(2024, 1, 3), day(2024, 1, 5)];
@@ -51,6 +54,14 @@ describe("resamplePeriods", () => {
     assert.deepEqual(resamplePeriods([45292.8, 45292.1, 45293, 45292.1], "D"), { labels: [45292, 45293], members: [[1, 3, 0], [2]] });
     assert.deepEqual(resamplePeriods(dates, "ME"), { labels: [day(2024, 1, 31), day(2024, 2, 29), day(2024, 3, 31)], members: [[1, 2], [], [0]] });
     assert.deepEqual(resamplePeriods([day(2024, 1, 7), day(2024, 1, 8)], "W"), { labels: [day(2024, 1, 7), day(2024, 1, 14)], members: [[0], [1]] });
+    assert.deepEqual(resamplePeriods([day(2024, 2, 1) - BELOW_A_MILLISECOND, day(2024, 1, 31)], "MS"), {
+      labels: [day(2024, 1, 1), day(2024, 2, 1)],
+      members: [[1], [0]],
+    });
+    assert.deepEqual(resamplePeriods([day(2024, 2, 1) - BELOW_A_MILLISECOND, day(2024, 2, 1) + BELOW_A_MILLISECOND], "D"), {
+      labels: [day(2024, 2, 1)],
+      members: [[0, 1]],
+    });
   });
 
   it("refuses a rule that is none, a date before 0, and more periods than a sheet has rows", () => {
