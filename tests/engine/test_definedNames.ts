@@ -183,6 +183,17 @@ describe("a defined name in a formula", () => {
     assert.equal(answer('=INDIRECT("R1C2", FALSE)', names), 6);
   });
 
+  it("is read by an array formula (Ctrl+Shift+Enter), whose answer fills its range", () => {
+    const sheet: SheetData = {
+      ...sheetOf("Sheet1", [...DATA, ["=Sales*Rate"]], [workbookName("Sales", "=Sheet1!$A$1:$A$3"), workbookName("Rate", "2")]),
+      arrayFormulas: ["A4:A6"],
+    };
+    assert.deepEqual(
+      ["A4", "A5", "A6"].map((address) => valueIn([sheet], 0, address)),
+      [8, 16, 6],
+    );
+  });
+
   it("is #NAME? when nothing defines it, when its definition is refused, and once it is removed", () => {
     assert.equal(answer("=Missing*2", [workbookName("Present", "=1")]), "#NAME?");
     assert.equal(answer("=A1B", [workbookName("A1", "=1")]), "#NAME?");
