@@ -109,10 +109,10 @@ interface Piece {
   end: number;
 }
 
-/** The bracketed specifier at `open` resolved in `table`, or null when the brackets do not read as one. */
-function specifierPiece(text: string, open: number, table: Table | undefined, cell: FormulaCell): Piece | null {
+/** The bracketed specifier at `open` written for `table`, or null when the brackets do not read as one. */
+function specifierPiece(text: string, open: number, table: Table | undefined, context: Rewrite): Piece | null {
   const read = table === undefined ? null : readSpecifierAt(text, open);
-  return read === null || table === undefined ? null : { text: resolvedReference(table, read.specifier, cell), end: read.end };
+  return read === null || table === undefined ? null : { text: context.write(table, read.specifier), end: read.end };
 }
 
 /** A bracket group that is not a structured reference, copied whole so its inside is not read again. */
@@ -141,9 +141,9 @@ function wordPiece(text: string, start: number, word: string, context: Rewrite):
   const table = followsNameCharacter(text, start) || isBoundAt(context.scopes, name, start) ? undefined : context.tables.get(name);
   const after = start + word.length;
   const next = text[after] ?? "";
-  if (table !== undefined && next === "[") return specifierPiece(text, after, table, context.cell) ?? { text: MISSING_PART, end: groupPiece(text, after).end };
+  if (table !== undefined && next === "[") return specifierPiece(text, after, table, context) ?? { text: MISSING_PART, end: groupPiece(text, after).end };
   if (table !== undefined && !NOT_BARE_AFTER.has(next) && text[start - 1] !== "!" && !isColumnInReference(text, start, word)) {
-    return { text: resolvedReference(table, { items: [], columns: null }, context.cell), end: after };
+    return { text: context.write(table, { items: [], columns: null }), end: after };
   }
   if (next !== "[") return { text: word, end: after };
   const group = groupPiece(text, after);
@@ -153,7 +153,10 @@ function wordPiece(text: string, start: number, word: string, context: Rewrite):
 /** What a structured-reference rewrite of one formula reads. */
 interface Rewrite {
   tables: ReadonlyMap<string, Table>;
-  cell: FormulaCell;
+  /** What a reference to `table` reading `specifier` is written as. */
+  write: (table: Table, specifier: StructuredSpecifier) => string;
+  /** The table a reference without a table name (`[@Amount]`) reads, or undefined. */
+  holding: () => Table | undefined;
   /** Where a LET or LAMBDA binds a name, which there is that name and not a table's. */
   scopes: readonly BindingScope[];
 }
@@ -167,25 +170,39 @@ function pieceAt(text: string, start: number, context: Rewrite): Piece {
   if (text[start] !== "[") return { text: text[start] ?? "", end: start + 1 };
   const group = groupPiece(text, start);
   if (BOOK_PREFIX_END.test(text[group.end] ?? "")) return group;
-  return specifierPiece(text, start, tableHolding(context.tables, context.cell), context.cell) ?? group;
+  return specifierPiece(text, start, context.holding(), context) ?? group;
 }
 
 // A formula without a LET or LAMBDA call binds no name, so its scopes are not looked for.
 const BINDING_CALL = /\b(?:LET|LAMBDA)\s*\(/iu;
 
-/** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference. */
-export function withStructuredReferences(text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell): string {
+/** `text` with each structured reference to one of `context.tables` written by `context.write`. */
+function withReferencesWritten(text: string, context: Omit<Rewrite, "scopes">): string {
+  const { tables } = context;
   if (tables.size === 0 || !(text.includes("[") || Array.from(tables.keys()).some((name) => text.toUpperCase().includes(name)))) return text;
   const scopes = BINDING_CALL.test(text) ? bindingScopes(text) : [];
   const pieces: string[] = [];
   const at = { index: 0 };
   while (at.index < text.length) {
-    const piece = pieceAt(text, at.index, { tables, cell, scopes });
+    const piece = pieceAt(text, at.index, { ...context, scopes });
     pieces.push(piece.text);
     at.index = piece.end;
   }
   return pieces.join("");
 }
+
+/** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference. */
+export const withStructuredReferences = (text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell): string =>
+  withReferencesWritten(text, {
+    tables,
+    write: (table, specifier) => resolvedReference(table, specifier, cell),
+    holding: () => tableHolding(tables, cell),
+  });
+
+/** `text` with each reference naming one of `tables` (by any specifier, or the name alone) written as #REF!, as once those
+ *  tables are gone; a reference without a table name is kept, since it reads the table holding its own cell. */
+export const withTableReferencesGone = (text: string, tables: ReadonlyMap<string, Table>): string =>
+  withReferencesWritten(text, { tables, write: () => MISSING_PART, holding: () => undefined });
 
 /** `cells`, a sheet's cells on `sheet`, with each formula's structured references written as A1 references: what a file
  *  that does not carry the tables needs to answer what the workbook answers. */
