@@ -120,6 +120,35 @@ describe("the weighted percentile", () => {
     );
   });
 
+  it("never lands at k = 0, however small the first weight", () => {
+    assert.equal(
+      weightedPercentile(
+        [
+          { value: 1, weight: 1e-12 },
+          { value: 2, weight: 1 },
+        ],
+        0,
+      ),
+      1,
+    );
+    assert.equal(
+      weightedPercentile(
+        [
+          { value: 1, weight: 1e-300 },
+          { value: 2, weight: 1 },
+        ],
+        0,
+      ),
+      1,
+    );
+  });
+
+  it("lands for a k typed to 15 digits", () => {
+    const thirds = [1, 2, 3].map((value) => ({ value, weight: 1 }));
+    assert.equal(weightedPercentile(thirds, 0.333333333333333), 1.5);
+    assert.equal(formulaValue("=PERCENTILE.WEIGHTED({1,2,3},{1,1,1},0.666666666666667)"), 2.5);
+  });
+
   it("decides a landing relative to the total, so tiny weights answer as unit ones", () => {
     const pairs = [1, 2, 3].map((value) => ({ value, weight: 1e-12 }));
     assert.equal(weightedMedian(pairs), 2);

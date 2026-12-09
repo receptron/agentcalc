@@ -8,7 +8,8 @@ import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet
 import { weightedAverage, type Weighted } from "./sheets-statistics-math";
 
 // pW lands on a cumulative weight when within this share of the total: statsmodels' 1e-10, but
-// relative, so the answer does not depend on the unit the weights are written in.
+// relative, so the answer does not depend on the unit the weights are written in. It is wide
+// enough for a k typed to 15 digits (as 0.333333333333333 for a third) to land.
 const BOUNDARY_TOLERANCE = 1e-10;
 const MEDIAN_POINT = 0.5;
 
@@ -50,7 +51,8 @@ function valueAtWeight(points: readonly CumulativePoint[], target: number, toler
   const point = points[index] ?? points.at(-1);
   const next = points[index + 1];
   if (point === undefined) return Number.NaN;
-  const lands = Math.abs(point.cumulative - target) <= tolerance;
+  // pW = 0 lies below every running weight, however small the first.
+  const lands = target > 0 && Math.abs(point.cumulative - target) <= tolerance;
   return lands && next !== undefined ? (point.value + next.value) / 2 : point.value;
 }
 
@@ -65,15 +67,16 @@ export function weightedPercentile(pairs: readonly Weighted[], k: number): numbe
 export const weightedMedian = (pairs: readonly Weighted[]): number | SpreadsheetError => weightedPercentile(pairs, MEDIAN_POINT);
 
 /** √(Σw(x − x̄)² / (Σw − ddof)), x̄ the weighted mean: ddof below 0 is #NUM!, Σw − ddof at or below 0 #DIV/0!.
- *  The values are taken from the first of weight above 0, so values that never vary answer exactly 0. */
+ *  A value of weight 0 is left out; the rest are taken from the first, so values that never vary answer exactly 0. */
 export function weightedStdev(pairs: readonly Weighted[], ddof: number): number | SpreadsheetError {
   const total = totalWeight(pairs);
   if (typeof total !== "number") return total;
   if (!(ddof >= 0)) return NUM_ERROR;
   const freedom = total - ddof;
   if (freedom <= 0) return DIV_ZERO_ERROR;
-  const origin = pairs.find((pair) => pair.weight > 0)?.value ?? 0;
-  const shifted = pairs.map((pair) => ({ value: pair.value - origin, weight: pair.weight }));
+  const weighted = pairs.filter((pair) => pair.weight > 0);
+  const origin = weighted[0]?.value ?? 0;
+  const shifted = weighted.map((pair) => ({ value: pair.value - origin, weight: pair.weight }));
   const mean = weightedAverage(shifted);
   if (typeof mean !== "number") return mean;
   const squares = shifted.reduce((sum, pair) => sum + pair.weight * (pair.value - mean) ** 2, 0);
