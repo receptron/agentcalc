@@ -6,6 +6,7 @@
  * resample-math.ts.
  */
 
+import { BLANK_ELEMENT } from "../blankElement";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
@@ -40,7 +41,7 @@ function periodsArg(args: string[], context: FunctionContext, dates: readonly nu
 
 /** A value column's cells in a period as a column; an empty period is one blank cell, so SUM answers 0. */
 const periodColumn = (values: CellArray, rows: readonly number[], column: number): CellValue[][] =>
-  rows.length > 0 ? rows.map((row) => [values[row]?.[column] ?? ""]) : [[""]];
+  rows.length > 0 ? rows.map((row) => [values[row]?.[column] ?? BLANK_ELEMENT]) : [[BLANK_ELEMENT]];
 
 const resampleHandler: FunctionHandler = (args, context) => {
   const dates = datesArg(args, context);

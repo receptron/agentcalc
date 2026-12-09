@@ -85,6 +85,20 @@ describe("RESAMPLE", () => {
     );
   });
 
+  it("gives an empty period's function a blank cell, which ISBLANK reads as blank", () => {
+    assert.deepEqual(
+      spilledBeside('=RESAMPLE(A1:A2,B1:B2,"D",LAMBDA(v,ISBLANK(v)))', [
+        [45292, 1],
+        [45294, 2],
+      ]),
+      [
+        [45292, false],
+        [45293, true],
+        [45294, false],
+      ],
+    );
+  });
+
   it("aggregates each value column, a LAMBDA included", () => {
     const rows = SALES.map(([date, amount]) => [date ?? 0, amount ?? 0, 1]);
     assert.deepEqual(spilledBeside('=RESAMPLE(A1:A4,B1:C4,"YS",LAMBDA(v,SUM(v)*2))', rows), [[day(2024, 1, 1), 46, 8]]);
