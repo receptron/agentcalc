@@ -78,6 +78,7 @@ import "./aggregate";
 import "./information";
 import "./conversion";
 import "./sheets-information";
+import "./time-zones";
 // After every function it renames.
 import "./gamma-range";
 import "./engineering";

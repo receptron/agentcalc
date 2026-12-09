@@ -10,6 +10,8 @@ import { leadingCall, startsWithDateFunction } from "./dateDisplay";
 const CURRENCY_FORMAT = "$#,##0.00";
 const PERCENT_FORMAT = "0.00%";
 const DATE_TIME_FORMAT = "M/D/YYYY H:MM:SS";
+// ISO.TODATE and TZ.CONVERT read and write ISO 8601, so their date-time shows in its order.
+const ISO_DATE_TIME_FORMAT = "YYYY-MM-DD HH:MM:SS";
 
 /** The format a date shows in where its cell has no format of its own. */
 export const dateFormat = (preferDDMMYYYY: boolean): string => (preferDDMMYYYY ? "DD/MM/YYYY" : "MM/DD/YYYY");
@@ -19,6 +21,8 @@ const FORMAT_OF_CALL: Readonly<Record<string, (preferDDMMYYYY: boolean) => strin
   TO_PERCENT: () => PERCENT_FORMAT,
   TO_DATE: (preferDDMMYYYY) => dateFormat(preferDDMMYYYY),
   EPOCHTODATE: () => DATE_TIME_FORMAT,
+  "ISO.TODATE": () => ISO_DATE_TIME_FORMAT,
+  "TZ.CONVERT": () => ISO_DATE_TIME_FORMAT,
 };
 
 /** The format a formula body (without its `=`) carries from its leading call, or null for none. */
