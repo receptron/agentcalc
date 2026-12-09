@@ -67,7 +67,7 @@ const sheetOrder = (sheets: readonly string[], sheet: string): number => {
 };
 
 /** Sheets in workbook order, then rows, then columns. */
-const readingOrder =
+export const readingOrder =
   (sheets: readonly string[]) =>
   (a: CircularCell, b: CircularCell): number =>
     sheetOrder(sheets, a.sheet) - sheetOrder(sheets, b.sheet) || a.row - b.row || a.col - b.col;

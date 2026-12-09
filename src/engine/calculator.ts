@@ -5,7 +5,7 @@
  */
 
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
-import type { SheetData, CellValue, CalculatedSheet, CalculationError, FormulaInfo, SpreadsheetCell, CalculateOptions } from "./types";
+import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, SpreadsheetCell, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
 import { formulaTokens } from "./formulaTokens";
 import { withTypedInternalNamesUnknown } from "./typedInternalCalls";
@@ -49,6 +49,8 @@ import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
 import { withPivotAnchors } from "./pivotAnchors";
 import { pivotContaining, type PivotFound } from "./pivotLookup";
+import { workbookIterationSettings, type IterationSettings } from "./iterationSettings";
+import { iterated, passOrder, type IterationPass, type LoopValues } from "./iterativeCalculation";
 
 /**
  * Normalize malformed data structures
@@ -127,9 +129,43 @@ export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], option
   // its calculation passes through, another sheet's included; the answers are the settled ones.
   const trace = newReadTrace();
   calculateKnowing(trace, new Map());
-  if (tracedLoops(trace, sheetNames).length === 0) return settled.calculated;
+  const loops = tracedLoops(trace, sheetNames);
+  if (loops.length === 0) return settled.calculated;
+  const iteration = workbookIterationSettings(allSheets ?? [sheet]);
+  if (iteration) return iteratedSheet({ sheet, allSheets, options, knownReach: settled.reach }, loops, iteration);
   const calculateTraced = (laterTrace: ReadTrace): CalculatedSheet => calculateKnowing(laterTrace, settled.reach).calculated;
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
+}
+
+/** What a calculation of `sheet` is given. */
+interface SheetCalculation {
+  sheet: SheetData;
+  allSheets: SheetData[] | undefined;
+  options: SheetCalculateOptions;
+  knownReach: TableReach;
+}
+
+/** The sheet calculated with its circular references iterated: each pass calculates the loop cells in
+ *  pass order first, so a loop cell read before its turn reads what the last pass left, then the sheet. */
+function iteratedSheet(given: SheetCalculation, loops: CircularCell[][], settings: IterationSettings): CalculatedSheet {
+  const sheetNames = (given.allSheets ?? [given.sheet]).map((each) => each.name);
+  const loopCells = new Map(loops.flat().map((cell) => [JSON.stringify([cell.sheet, cell.row, cell.col]), cell]));
+  const runPass = (previous: LoopValues) => {
+    const pass: IterationPass = { previous, loopCells, values: new Map() };
+    const shared = {
+      opened: new Map(),
+      trace: untracedCalculation(),
+      inProgress: newCalculationInProgress(),
+      knownReach: given.knownReach,
+      reach: new Map(),
+      iteration: pass,
+    };
+    const opened = openSheet(given.sheet, given.allSheets, given.options, shared);
+    passOrder(loopCells.values(), sheetNames).forEach(opened.calculateLoopCell);
+    return { result: opened.finish(), values: pass.values };
+  };
+  const { result, outcome } = iterated(runPass, settings);
+  return { ...result, iteration: outcome };
 }
 
 /** What every sheet one calculation opens shares: the sheets opened, the reads traced, and the formulas being calculated. */
@@ -141,6 +177,8 @@ interface SharedCalculation {
   knownReach: TableReach;
   /** How far each formula reaches in this one. */
   reach: Map<string, ReadArea>;
+  /** The pass of an iterated calculation; none when circular references are not iterated. */
+  iteration?: IterationPass;
 }
 
 /** The workbook's sheet names in order (SHEET, SHEETS); the sheet itself is one of them even when no others are given. */
@@ -157,7 +195,7 @@ function openSheet(
   allSheets: SheetData[] | undefined,
   options: SheetCalculateOptions,
   calculation: SharedCalculation,
-): { finish: () => CalculatedSheet } {
+): { finish: () => CalculatedSheet; calculateLoopCell: (cell: CircularCell) => void } {
   const { opened, trace, inProgress, knownReach, reach } = calculation;
   const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
   const skipFormatting = options.skipFormatting ?? false;
@@ -272,7 +310,7 @@ function openSheet(
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
   // error value in the cell — never a swallowed bare string/number (#2359).
-  const resolveFormulaCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
+  const calculateFormulaCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
     const positionKey = `${row},${col}`;
     const tracedKey = trace.recording ? traceKeyOf(row, col) : null;
     if (tracedKey !== null && trace.loopCells.has(tracedKey)) return answerLoopCell(formulaText, { cells, row, col });
@@ -317,6 +355,28 @@ function openSheet(
   };
 
   const traceKeyOf = (row: number, col: number): string => cellKey(trace, { sheet: sheetName, row, col });
+
+  /** In an iterated calculation, a loop cell a formula reads before its turn in the pass, or one that
+   *  closes a loop not found before: the value the last pass left. Undefined for any other read. */
+  const lastPassValue = (row: number, col: number): CellValue | undefined => {
+    const pass = calculation.iteration;
+    if (!pass) return undefined;
+    const key = workbookKey(row, col);
+    const closing = calculating.has(`${row},${col}`);
+    if (closing) pass.loopCells.set(key, { sheet: sheetName, row, col });
+    const waiting = pass.loopCells.has(key) && !evaluated.has(`${row},${col}`) && inProgress.calculating.size > 0;
+    return closing || waiting ? (pass.previous.get(key) ?? 0) : undefined;
+  };
+
+  /** A formula cell's value, calculated once; a loop cell's value is kept for the next pass. */
+  const resolveFormulaCell = (formulaText: string, position: CellPosition): CellValue => {
+    const earlier = lastPassValue(position.row, position.col);
+    if (earlier !== undefined) return earlier;
+    const value = calculateFormulaCell(formulaText, position);
+    const key = workbookKey(position.row, position.col);
+    if (calculation.iteration?.loopCells.has(key)) calculation.iteration.values.set(key, value);
+    return value;
+  };
 
   /** A cell on a circular reference: #REF!, reported once, never calculated. */
   const answerLoopCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
@@ -458,6 +518,9 @@ function openSheet(
     ensureSpillsReaching,
     spillsPendingReaching,
     isCalculated: (row, col) => evaluated.has(`${row},${col}`),
+    calculateAt: (row, col) => {
+      getRawValue(calculated[row]?.[col], { cells: calculated[row] ?? [], row, col });
+    },
     isSpilled: (row, col) => spilledCells.has(`${row},${col}`),
     spilledCellCount: () => spilledCells.size,
     extent: sheetExtent,
@@ -483,7 +546,13 @@ function openSheet(
     showsDateFor,
   });
 
-  return { finish };
+  /** Calculates a loop cell of any sheet, at its turn in an iterated pass. */
+  const calculateLoopCell = (cell: CircularCell): void => {
+    const target = cell.sheet === sheetName ? self : (opened.get(cell.sheet) ?? openOther(cell.sheet));
+    target?.calculateAt(cell.row, cell.col);
+  };
+
+  return { finish, calculateLoopCell };
 }
 
 /**

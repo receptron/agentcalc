@@ -8,6 +8,7 @@ import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
 import type { PivotTable } from "./pivotTables";
+import type { IterationOutcome } from "./iterativeCalculation";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
  *  formula error is never stored — it only exists as a computed result. */
@@ -33,6 +34,8 @@ export interface SheetData {
   data: SpreadsheetCell[][];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
   pivots?: PivotTable[];
+  /** The workbook's iterative-calculation setting, when this sheet holds it (iterationSettings.ts). */
+  iterativeCalculation?: unknown;
 }
 
 export interface CalculatedSheet {
@@ -42,6 +45,8 @@ export interface CalculatedSheet {
   errors: CalculationError[]; // Any errors encountered
   /** The circular references the calculation met, each loop's cells; only when there is one. */
   circularLoops?: CircularCell[][];
+  /** How the circular references were iterated, when iterative calculation is on and the calculation met one. */
+  iteration?: IterationOutcome;
   /** The cells whose value is an error, read before display formatting; only on a formatted sheet. */
   errorPositions?: ErrorPosition[];
   /** The cells SPARKLINE draws a chart in; only on a formatted sheet with one. */
