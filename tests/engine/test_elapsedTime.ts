@@ -48,7 +48,7 @@ describe("TEXT and the cell display", () => {
   });
 });
 
-const baseSeed = Number(process.env.ELAPSED_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ELAPSED_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`read back (seed ${baseSeed})`, () => {
   it("[h]:mm:ss is the serial's seconds", () => {

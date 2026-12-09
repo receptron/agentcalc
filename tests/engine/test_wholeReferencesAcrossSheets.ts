@@ -13,7 +13,7 @@ import { pairedFormula, pairedSheets } from "./wholeReferenceGenerator.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 
 const AT_ONCE = { timeout: 20_000 };
-const baseSeed = Number(process.env.WHOLE_ACROSS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["WHOLE_ACROSS_SEED"] ?? Date.now() % 1_000_000);
 const WORKBOOKS = 40;
 const FORMULAS_PER_WORKBOOK = 12;
 

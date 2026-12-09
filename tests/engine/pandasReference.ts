@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 /** A fixture written by a reference script: the seed it drew from, and its cases. */
@@ -51,7 +51,7 @@ export function assertTableAgrees<Expected>(
 }
 
 /** A pandas value as a cell: None (NaN) is a blank cell. */
-const asCell = (value: number | string | null): CellValue => value ?? "";
+const asCell = (value: number | string | null): StoredCellValue => value ?? "";
 
 /** What the formula built for range A1:An spills beside `values` written down column A, read as one list. */
 const columnAnswer = (formula: (range: string) => string, values: readonly (number | string | null)[]): CellValue[] =>

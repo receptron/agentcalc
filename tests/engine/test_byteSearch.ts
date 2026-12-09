@@ -39,7 +39,7 @@ describe("SEARCHB's ?", () => {
     ]));
 });
 
-const baseSeed = Number(process.env.BYTE_SEARCH_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BYTE_SEARCH_SEED"] ?? Date.now() % 1_000_000);
 const LETTERS = ["a", "A", "ａ", "b", "あ", "ア", "ｱ", "漢", "â", "é", "ƀ", "😀", "𝐀", " ", "~", "ｶ", "ﾞ", "ガ"];
 const WILDCARDS = ["*", "~?", "~*"];
 const MAX_FIND = 4;

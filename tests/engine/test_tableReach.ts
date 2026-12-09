@@ -10,7 +10,7 @@ const AREA = { top: 2, left: 2, bottom: 3, right: 3 };
 const SHEET_ROWS = 1_048_576;
 const GENERATED_CASES = 500;
 const GENERATED_SPAN = 30;
-const reachSeed = Number(process.env.TABLE_REACH_SEED ?? Date.now() % 1_000_000);
+const reachSeed = Number(process.env["TABLE_REACH_SEED"] ?? Date.now() % 1_000_000);
 
 describe("reachOfAnswer", () => {
   it("is the formula's own cell for one value", () => {

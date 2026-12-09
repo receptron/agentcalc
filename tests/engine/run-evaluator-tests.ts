@@ -3,6 +3,7 @@
  * Run with: npx tsx tests/engine/run-evaluator-tests.ts
  */
 
+import { scalarOf } from "../../src/engine/cellArray";
 import { evaluateFormula } from "../../src/engine/evaluator";
 import type { EvaluatorContext } from "../../src/engine/evaluatorContext";
 import { parseFunctionArgs } from "../../src/engine/expressionText";
@@ -26,7 +27,7 @@ function createContext(
     getCellValue: (ref: string) => cells[ref] ?? 0,
     getRangeValues: (range: string) => ranges[range] ?? rawRanges?.[range] ?? oneCell(range),
     getRangeValuesRaw: (range: string) => rawRanges?.[range] ?? ranges[range] ?? oneCell(range),
-    evaluateFormula: (formula: string) => evaluateFormula(formula, context),
+    evaluateFormula: (formula: string) => scalarOf(evaluateFormula(formula, context)),
   };
   return context;
 }

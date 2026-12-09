@@ -65,7 +65,7 @@ describe("lookups over an anchored or lowercase range", () => {
   });
 });
 
-const baseSeed = Number(process.env.ANCHOR_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ANCHOR_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const COLUMNS = ["A", "B", "C", "D"];
 

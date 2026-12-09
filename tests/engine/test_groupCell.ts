@@ -63,7 +63,7 @@ function generatedCase(random: Random): { keys: string[]; values: number[]; fn: 
   return { keys, values, fn: pick(random, FUNCTIONS) };
 }
 
-const seed = Number(process.env.GROUP_CELL_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["GROUP_CELL_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`each group's cell is the function on its values alone (seed ${seed})`, () => {
   it("for generated groups and functions", () => {

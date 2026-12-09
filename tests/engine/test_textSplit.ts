@@ -90,7 +90,7 @@ describe("TEXTSPLIT in a formula", () => {
   });
 });
 
-const baseSeed = Number(process.env.TEXTSPLIT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TEXTSPLIT_SEED"] ?? Date.now() % 1_000_000);
 const PIECES = ["a", "bc", "", "d e", "X"];
 
 describe(`generated texts (seed ${baseSeed})`, () => {

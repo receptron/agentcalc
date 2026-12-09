@@ -80,7 +80,7 @@ const NON_ASCII_LETTER_OR_DIGIT = /(?![\0-\x7f])[\p{L}\p{N}]/u;
 const OTHER_PIECE_SHARE = 0.5;
 const NAME_COUNT = 200;
 const MAX_PIECES = 4;
-const seed = Number(process.env.BARE_SHEET_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["BARE_SHEET_SEED"] ?? Date.now() % 1_000_000);
 
 const generatedName = (random: Random): string =>
   Array.from({ length: 1 + Math.floor(random() * MAX_PIECES) }, () => pick(random, random() < OTHER_PIECE_SHARE ? ASCII_PIECES : OTHER_PIECES)).join("");

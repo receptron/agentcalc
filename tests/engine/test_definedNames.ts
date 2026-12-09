@@ -13,7 +13,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { assertRelativelyClose } from "./closeness.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
-type Written = string | number | boolean;
+type Written = string | number | boolean | null;
 
 /** A sheet of `rows` (row-major) defining `names`. */
 const sheetOf = (name: string, rows: Written[][], names: DefinedNameSpec[] = []): SheetData => ({
@@ -433,7 +433,7 @@ describe("an error literal is no LET name", () => {
 const GENERATED_CASES = 150;
 const GRID_ROWS = 6;
 const GRID_COLUMNS = 4;
-const baseSeed = Number(process.env.DEFINED_NAME_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DEFINED_NAME_SEED"] ?? Date.now() % 1_000_000);
 
 const COLUMN_LETTERS = ["A", "B", "C", "D"];
 const READERS = ["SUM(#)", "AVERAGE(#)", "MAX(#)", "MIN(#)", "COUNT(#)", "ROWS(#)", "COLUMNS(#)", "INDEX(#,1,1)", "SUMPRODUCT(#,#)", "#*2", "-#", '#&"x"'];

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 
 /** What `formula` answers alone in A1. */
@@ -26,14 +26,14 @@ export function answerBeside(column: readonly number[], formula: string): CellVa
 }
 
 /** What `formula` answers in column A of the row after `rows`. */
-export function valueBelow(rows: (string | number)[][], formula: string): CellValue {
+export function valueBelow(rows: readonly (readonly StoredCellValue[])[], formula: string): CellValue {
   const data = rows.map((row) => row.map((value) => ({ v: value })));
   data.push([{ v: formula }]);
   return cellAt(new SpreadsheetEngine().calculate({ name: "S", data }).data, data.length - 1, 0);
 }
 
 /** What `formula`, written beside `rows` (a column apart, in the first row), spills. */
-export function spilledBeside(formula: string, rows: CellValue[][]): CellValue[][] {
+export function spilledBeside(formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue[][] {
   const width = rows[0]?.length ?? 0;
   const data = rows.map((row, r) => [...row, "", r === 0 ? formula : ""].map((v) => ({ v })));
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);

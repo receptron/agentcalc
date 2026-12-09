@@ -14,14 +14,14 @@ import { NUMBER_CALLS } from "./numberCalls.ts";
 describe("numberOrError", () => {
   // Text that is no number is #VALUE! and a logical value 1 or 0, as Excel reads them (#298).
   it("keeps an error, reads numeric text and logical values, and is #VALUE! for other text", () => {
-    assert.equal(numberOrError(NA_ERROR), NA_ERROR);
-    assert.equal(numberOrError(DIV_ZERO_ERROR), DIV_ZERO_ERROR);
-    assert.equal(numberOrError(2.5), 2.5);
-    assert.equal(numberOrError("3"), 3);
-    assert.equal(numberOrError(true), 1);
-    assert.equal(numberOrError(false), 0);
-    assert.equal(numberOrError(""), VALUE_ERROR);
-    assert.equal(numberOrError("a"), VALUE_ERROR);
+    assert.equal(numberOrError(NA_ERROR, false), NA_ERROR);
+    assert.equal(numberOrError(DIV_ZERO_ERROR, false), DIV_ZERO_ERROR);
+    assert.equal(numberOrError(2.5, false), 2.5);
+    assert.equal(numberOrError("3", false), 3);
+    assert.equal(numberOrError(true, false), 1);
+    assert.equal(numberOrError(false, false), 0);
+    assert.equal(numberOrError("", false), VALUE_ERROR);
+    assert.equal(numberOrError("a", false), VALUE_ERROR);
   });
 });
 
@@ -72,7 +72,7 @@ describe("an error given to a math function", () => {
   });
 });
 
-const baseSeed = Number(process.env.NUMBERERRORS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["NUMBERERRORS_SEED"] ?? Date.now() % 1_000_000);
 const ERRORS = ["#N/A", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?"];
 const NUMBERS = ["1", "2.5", "4", "10", "0.5"];
 

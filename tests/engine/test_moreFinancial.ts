@@ -113,7 +113,7 @@ describe("DOLLARDE and DOLLARFR", () => {
   });
 });
 
-const baseSeed = Number(process.env.MORE_FINANCIAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["MORE_FINANCIAL_SEED"] ?? Date.now() % 1_000_000);
 const between = (random: Random, low: number, high: number): number => low + random() * (high - low);
 const close = (actual: unknown, expected: number, tolerance: number): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected));

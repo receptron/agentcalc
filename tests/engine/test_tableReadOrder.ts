@@ -143,7 +143,7 @@ const CALLS: Readonly<Record<string, Call>> = {
 // Z.TEST reads a calculation written in place of its data as no data (#N/A), whatever it answers.
 const READING_WRITTEN_ERRORS = Object.keys(CALLS).filter((name) => !name.includes("ZTEST") && name !== "Z.TEST");
 const CASES = 200;
-const baseSeed = Number(process.env.TABLE_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_ORDER_SEED"] ?? Date.now() % 1_000_000);
 const COLUMNS = [NUMBERS, TIMELINE, FAILING_CELLS, NUMBERS_WITH_ERROR, TIMELINE_WITH_ERROR];
 
 /** A call of `name` with a failing one-value argument in a place no table takes, and the error it answers. */

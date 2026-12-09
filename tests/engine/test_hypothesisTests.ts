@@ -234,7 +234,7 @@ describe("argument rules", () => {
   });
 });
 
-const baseSeed = Number(process.env.HYPOTHESIS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["HYPOTHESIS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 60;
 
 const sample = (random: Random, count: number, spread: number, shift = 0): number[] =>

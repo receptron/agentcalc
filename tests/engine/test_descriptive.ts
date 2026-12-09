@@ -214,7 +214,7 @@ describe("against numpy and scipy", () => {
   });
 });
 
-const baseSeed = Number(process.env.DESCRIPTIVE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DESCRIPTIVE_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 
 function generatedSample(random: () => number): number[] {

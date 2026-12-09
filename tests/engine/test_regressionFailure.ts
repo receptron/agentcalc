@@ -36,7 +36,7 @@ const VALID: Record<string, readonly string[]> = {
 };
 const KNOWN_X_PLACE = 1;
 const CASES = 200;
-const baseSeed = Number(process.env.REGRESSION_ERROR_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["REGRESSION_ERROR_SEED"] ?? Date.now() % 1_000_000);
 
 /** The error the call answers with `source` in argument `place`: known_x's one value beside four y is
  *  a shape that fits no layout, #REF!, checked before any cell; anywhere else, #VALUE!. */

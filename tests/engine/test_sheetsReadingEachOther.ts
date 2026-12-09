@@ -12,7 +12,7 @@ import { lcgRandom } from "./seededRandom.ts";
 const ROUNDS = 60;
 const MAX_ROWS = 8;
 const MAX_COLUMNS = 6;
-const SEED = Number(process.env.SHEETS_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["SHEETS_SEED"] ?? Date.now() % 1_000_000);
 
 const random = lcgRandom(SEED);
 const below = (n: number): number => Math.floor(random() * n);

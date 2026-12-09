@@ -108,7 +108,7 @@ function assertCloseInLogs(actual: number, expected: number, label: string): voi
   assert.ok(Math.abs(logActual - logExpected) <= RELATIVE * Math.max(1, Math.abs(logExpected)), `${label}: ${actual} vs ${expected}`);
 }
 
-const baseSeed = Number(process.env.BINOMIAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BINOMIAL_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated binomial terms (seed ${baseSeed})`, () => {
   const random = seededRandom(baseSeed);

@@ -111,7 +111,7 @@ const FIRST_SYSTEM = 0x1b;
 const LAST_SYSTEM = 0x27;
 const GENERATED = 1500;
 const LARGEST = 1e15;
-const SEED = Number(process.env.NUMERAL_STYLES_SEED ?? 927);
+const SEED = Number(process.env["NUMERAL_STYLES_SEED"] ?? 927);
 const STYLES = Array.from({ length: LAST_SYSTEM - FIRST_SYSTEM + 1 }, (_, index) => styleOfSystem(FIRST_SYSTEM + index)).filter(
   (style): style is Numerals => style !== undefined,
 );

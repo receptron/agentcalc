@@ -38,7 +38,7 @@ describe("a blank element searched by a lookup or a criteria", () => {
 
 const ERROR_CELL = "=NA()";
 const SHEETS = 4;
-const seed = Number(process.env.BLANK_ELEMENT_LOOKUP_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["BLANK_ELEMENT_LOOKUP_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`lookups over blank elements on generated sheets (seed ${seed})`, () => {
   const random = seededRandom(seed);

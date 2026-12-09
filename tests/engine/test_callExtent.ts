@@ -48,7 +48,7 @@ describe("a ) inside a string argument", () => {
   });
 });
 
-const baseSeed = Number(process.env.CALLEXTENT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CALLEXTENT_SEED"] ?? Date.now() % 1_000_000);
 const PIECES = ["(", ")", "A1", ",", "+", "1"];
 const LITERAL_PIECES = ["(", ")", ",", "x", "\\\\", '\\"'];
 

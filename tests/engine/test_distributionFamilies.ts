@@ -207,7 +207,7 @@ describe("argument rules", () => {
   });
 });
 
-const baseSeed = Number(process.env.FAMILIES_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FAMILIES_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 120;
 const BINOMIAL_TIE_TOLERANCE = 1e-12;
 // BETA.INV's generated upper tails run from 1e-2 down through this many decades.

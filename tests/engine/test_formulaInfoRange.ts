@@ -80,7 +80,7 @@ function liftedAndAlone(random: Random, name: string): string[] {
 }
 
 describe("generated sheets and areas", () => {
-  const seed = Number(process.env.FORMULA_INFO_SEED ?? Date.now());
+  const seed = Number(process.env["FORMULA_INFO_SEED"] ?? Date.now());
   const random = seededRandom(seed);
   it(`each element is the cell's own answer (seed ${seed})`, () => {
     Array.from({ length: SHEETS }, () => randomSheet(random, CELL_CONTENTS)).forEach((sheet) => {

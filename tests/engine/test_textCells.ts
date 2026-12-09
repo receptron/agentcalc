@@ -56,7 +56,7 @@ describe("a text cell read by a formula (#140)", () => {
   });
 });
 
-const SEED = Number(process.env.NUMBERS_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["NUMBERS_SEED"] ?? Date.now() % 1_000_000);
 const grouped = (n: number): string => {
   const [whole = "", fraction] = Math.abs(n).toFixed(2).split(".");
   return `${n < 0 ? "-" : ""}${whole.replace(/\B(?=(\d{3})+$)/g, ",")}.${fraction}`;

@@ -72,7 +72,7 @@ describe("TRIM", () => {
   });
 });
 
-const baseSeed = Number(process.env.TRIM_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TRIM_SEED"] ?? Date.now() % 1_000_000);
 const PIECES = [" ", " ", "  ", "a", "bc", " ", "\t", "\n", "　", "　　", " ", "é"];
 const PIECES_PER_TEXT = 8;
 

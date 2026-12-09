@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { answerOverNothing, namesCell, rangesWithout, subtotalFunctionName } from "../../src/engine/subtotalRanges.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 describe("subtotalFunctionName", () => {
   it("names the eleven functions, 101–111 as 1–11, the number truncated", () => {
@@ -68,13 +68,13 @@ describe("answerOverNothing", () => {
   });
 });
 
-const columnA = (sheets: { name: string; data: CellValue[] }[]): CellValue[] => {
+const columnA = (sheets: { name: string; data: StoredCellValue[] }[]): CellValue[] => {
   const calculated = new SpreadsheetEngine().calculateWorkbook(sheets.map(({ name, data }) => ({ name, data: data.map((v) => [{ v }]) })));
   return (calculated[0]?.data ?? []).map((row) => row[0] ?? "");
 };
 
 describe("SUBTOTAL in a sheet", () => {
-  const table: CellValue[] = [10, 20, "=SUBTOTAL(9,A1:A2)", 30, 40, "=SUBTOTAL(9,A4:A5)"];
+  const table: StoredCellValue[] = [10, 20, "=SUBTOTAL(9,A1:A2)", 30, 40, "=SUBTOTAL(9,A4:A5)"];
 
   it("leaves the other SUBTOTALs out of a grand total", () => {
     const [, , first, , , second, grand, plainSum] = columnA([{ name: "S", data: [...table, "=SUBTOTAL(9,A1:A6)", "=SUM(A1:A6)"] }]);
@@ -100,7 +100,7 @@ describe("SUBTOTAL in a sheet", () => {
   });
 
   it("skips a cell calling SUBTOTAL or AGGREGATE anywhere in its formula, but not one only reading such a cell", () => {
-    const nested: CellValue[] = [1000, "=0+SUBTOTAL(9,A1)", "=IF(1,7,AGGREGATE(9,0,A1))", "=A2*2", '=IF(1,64,"SUBTOTAL(9)")'];
+    const nested: StoredCellValue[] = [1000, "=0+SUBTOTAL(9,A1)", "=IF(1,7,AGGREGATE(9,0,A1))", "=A2*2", '=IF(1,64,"SUBTOTAL(9)")'];
     const answers = columnA([{ name: "S", data: [...nested, "=SUBTOTAL(9,A1:A5)", "=AGGREGATE(9,0,A1:A5)", "=AGGREGATE(9,4,A1:A5)"] }]);
     assert.deepEqual(answers.slice(5), [1000 + 2000 + 64, 1000 + 2000 + 64, 1000 + 1000 + 7 + 2000 + 64]);
   });

@@ -60,7 +60,7 @@ const lookupPairs = (lookup: Producer): ReadingPair[] =>
   [...readingPairs(lookup), ...readingPairs(lookup, (x) => `((${x}))`)].filter((pair) => !isAggregate(pair));
 
 const SHEETS = 3;
-const seed = Number(process.env.LOOKUP_BLANK_ANSWER_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["LOOKUP_BLANK_ANSWER_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`readers over a lookup's answer on generated sheets (seed ${seed})`, () => {
   const random = seededRandom(seed);

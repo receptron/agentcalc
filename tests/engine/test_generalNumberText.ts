@@ -89,7 +89,7 @@ describe("a calculated number as text in a formula", () => {
   });
 });
 
-const baseSeed = Number(process.env.GENERAL_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GENERAL_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_COUNT = 5000;
 const SHORT_EXPONENT_DIGITS = 14;
 const SHORT_EXPONENT_FROM = 99;

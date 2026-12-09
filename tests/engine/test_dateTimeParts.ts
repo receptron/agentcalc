@@ -92,7 +92,7 @@ describe("DATE and TIME through the engine", () => {
 });
 
 const GENERATED_CASES = 2000;
-const baseSeed = Number(process.env.DATE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATE_SEED"] ?? Date.now() % 1_000_000);
 
 describe("dateSerialOf over generated whole parts from 1900 on", () => {
   it(`is Excel's serial (seed ${baseSeed})`, () => {

@@ -60,7 +60,7 @@ function areaThenCells(random: Random): string[] {
 }
 
 describe("generated sheets and areas", () => {
-  const seed = Number(process.env.PHONETIC_RANGE_SEED ?? Date.now());
+  const seed = Number(process.env["PHONETIC_RANGE_SEED"] ?? Date.now());
   const random = seededRandom(seed);
   it(`the area's reading is its cells' readings joined (seed ${seed})`, () => {
     Array.from({ length: SHEETS }, () => randomSheet(random, CELL_CONTENTS)).forEach((sheet) => {

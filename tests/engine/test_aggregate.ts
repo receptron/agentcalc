@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { aggregateArgumentKind, liftsFourthArgument, mayAnswerReference, refusesArgument } from "../../src/engine/aggregateArguments.ts";
 import { aggregateFunctionName, aggregateOptions, holdsNestedTotal, takesArrayAndK } from "../../src/engine/aggregateOptions.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 describe("aggregateFunctionName and takesArrayAndK", () => {
   it("names the nineteen functions, the number truncated", () => {
@@ -100,7 +100,7 @@ describe("aggregateArgumentKind", () => {
 
 // A1:A6 = 10, #DIV/0!, 20, a SUBTOTAL (itself #DIV/0!), "x", -5; each formula in column B.
 const answers = (formulas: string[]): CellValue[] => {
-  const column: CellValue[] = [10, "=1/0", 20, "=SUBTOTAL(9,A1:A3)", "x", -5];
+  const column: StoredCellValue[] = [10, "=1/0", 20, "=SUBTOTAL(9,A1:A3)", "x", -5];
   const rows = Math.max(column.length, formulas.length);
   const data = Array.from({ length: rows }, (_, row) => [{ v: column[row] ?? "" }, { v: formulas[row] ?? "" }]);
   return new SpreadsheetEngine()

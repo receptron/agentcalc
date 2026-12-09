@@ -178,7 +178,7 @@ describe("INDIRECT", () => {
   });
 });
 
-const baseSeed = Number(process.env.OFFSET_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["OFFSET_SEED"] ?? Date.now() % 1_000_000);
 
 describe("OFFSET with a fractional size, as recorded on Mac en-US, Mac ja-JP and Win ja-JP", () => {
   const COLUMN_E = [[1], [""], [""], [""], ["", "", "", "", 10], ["", "", "", "", 20], ["", "", "", "", 30]];

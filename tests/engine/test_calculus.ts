@@ -16,7 +16,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 const RELATIVE_TOLERANCE = 1e-12;
 const GENERATED_SERIES = 200;
 const LONGEST_SERIES = 40;
-const SEED = Number(process.env.CALCULUS_TEST_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["CALCULUS_TEST_SEED"] ?? Date.now() % 1_000_000);
 
 interface ReferenceCase {
   formula: string;

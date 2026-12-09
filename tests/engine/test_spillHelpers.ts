@@ -81,7 +81,7 @@ describe("which formulas may spill", () => {
   });
 });
 
-const SOLE_REFERENCE_SEED = Number(process.env.SOLE_REFERENCE_SEED ?? Date.now() % 100000);
+const SOLE_REFERENCE_SEED = Number(process.env["SOLE_REFERENCE_SEED"] ?? Date.now() % 100000);
 const GENERATED_TEXTS = 2000;
 const LETTERS = 26;
 const BEFORE_A = "A".charCodeAt(0) - 1;

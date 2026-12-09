@@ -67,7 +67,7 @@ describe("XLOOKUP over a lookup array that is no written reference", () => {
 
 const GENERATED_CASES = 240;
 const DEFAULT_SEED = 20261208;
-const SEED = Number(process.env.XLOOKUP_REFERENCE_SEED ?? DEFAULT_SEED);
+const SEED = Number(process.env["XLOOKUP_REFERENCE_SEED"] ?? DEFAULT_SEED);
 const LETTERS = "ABCDEF";
 const SIZE = 3;
 const READERS = ["ROW", "COLUMN", "ROWS", "COLUMNS", "ISREF", "COUNTA", "COUNTBLANK", "SUM", 'CELL("address",'];
