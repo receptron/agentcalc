@@ -144,6 +144,7 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "GROUPBY",
   "PIVOTBY",
   "ROLLING",
+  "BOOTSTRAP.CI",
 ]);
 const KEEPS_FIRST_ARGUMENT = new Set([
   "INDEX",
