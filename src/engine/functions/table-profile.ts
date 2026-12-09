@@ -4,12 +4,13 @@
  * The rules live in table-profile-math.ts.
  */
 
-import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { correlationMatrix, describeColumns, valueCounts } from "./table-profile-math";
 import { correlationMethodArg } from "./correlation-tests";
-import { booleanArg, cellGrid, type Read } from "./table-args";
+import { booleanArg, cellGrid, isLeftOut, type Read } from "./table-args";
+import { DESCRIBE_INCLUDES, describeIncluded, type DescribeInclude } from "./table-describe-math";
 
 interface Columns {
   columns: CellValue[][];
@@ -33,10 +34,22 @@ const valueCountsHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(normalize) ? normalize : valueCounts(cellGrid(args, context, 0).flat(), normalize);
 };
 
-// DESCRIBE(range, [has_header])
+/** DESCRIBE's include, read without regard to case; undefined when left out. */
+function includeArg(args: string[], context: FunctionContext, at: number): Read<DescribeInclude> | undefined {
+  if (isLeftOut(args, at)) return undefined;
+  const value = context.evaluateFormula(requiredArg(context, args, at));
+  if (isSpreadsheetErrorValue(value)) return value;
+  const include = typeof value === "string" ? DESCRIBE_INCLUDES.find((name) => name === value.toLowerCase()) : undefined;
+  return include ?? VALUE_ERROR;
+}
+
+// DESCRIBE(range, [has_header], [include])
 const describeHandler: FunctionHandler = (args, context) => {
+  const include = includeArg(args, context, 2);
+  if (isSpreadsheetErrorValue(include)) return include;
   const table = columnsArg(args, context, 1);
-  return isSpreadsheetErrorValue(table) ? table : describeColumns(table.columns, table.headers);
+  if (isSpreadsheetErrorValue(table)) return table;
+  return include === undefined ? describeColumns(table.columns, table.headers) : describeIncluded(table.columns, include, table.headers);
 };
 
 // CORRMATRIX(range, [method], [has_header])
@@ -61,10 +74,10 @@ const corrMatrixHandler: FunctionHandler = (args, context): CellArray | Spreadsh
     name: "DESCRIBE",
     handler: describeHandler,
     minArgs: 1,
-    maxArgs: 2,
+    maxArgs: 3,
     description:
-      "Count, mean, std, min, quartiles and max of each column's numbers, as pandas' describe; headers from the first row when has_header is TRUE; spills (not an Excel function)",
-    examples: ["DESCRIBE(A1:D100, TRUE)"],
+      'Count, mean, std, min, quartiles and max of each column\'s numbers, as pandas\' describe; include "object" describes the text columns by count, unique, top and freq, "number" the number columns, "all" both; headers from the first row when has_header is TRUE; spills (not an Excel function)',
+    examples: ["DESCRIBE(A1:D100, TRUE)", 'DESCRIBE(A1:D100, TRUE, "all")'],
   },
   {
     name: "CORRMATRIX",
