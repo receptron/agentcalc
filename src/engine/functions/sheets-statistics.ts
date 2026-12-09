@@ -62,7 +62,7 @@ function weightedTable(args: string[], context: FunctionContext, index: number):
 }
 
 /** The pairs of the values and weights at `index` and `index + 1`. */
-function pairsAt(args: string[], context: FunctionContext, index: number): Weighted[] | SpreadsheetError {
+export function pairsAt(args: string[], context: FunctionContext, index: number): Weighted[] | SpreadsheetError {
   const values = weightedTable(args, context, index);
   if (isSpreadsheetErrorValue(values)) return values;
   const weights = weightedTable(args, context, index + 1);
