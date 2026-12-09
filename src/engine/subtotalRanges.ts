@@ -1,7 +1,8 @@
 /**
  * SUBTOTAL's rules apart from the sheet: which function a function number names, and a reference
  * cut into the ranges that leave some cells out — SUBTOTAL skips the cells that hold another
- * SUBTOTAL or AGGREGATE, so a grand total over subtotals does not count them twice (Microsoft's SUBTOTAL page).
+ * SUBTOTAL or AGGREGATE, so a grand total over subtotals does not count them twice, and with 101–111 the
+ * cells of hidden rows (Microsoft's SUBTOTAL page).
  */
 
 import { parseRangeBounds } from "./formulaRefs";
@@ -24,7 +25,7 @@ const FUNCTIONS_BY_NUMBER: Readonly<Record<number, string>> = {
   10: "VAR",
   11: "VARP",
 };
-// 101–111 are the same functions leaving hidden rows out; no row is ever hidden here.
+// 101–111 are the same functions leaving the sheet's hidden rows out.
 const IGNORE_HIDDEN_OFFSET = 100;
 
 /** The function SUBTOTAL's function_num names (truncated), or null for any other number. */
@@ -32,6 +33,9 @@ export function subtotalFunctionName(functionNumber: number): string | null {
   const whole = Math.trunc(functionNumber);
   return FUNCTIONS_BY_NUMBER[whole > IGNORE_HIDDEN_OFFSET ? whole - IGNORE_HIDDEN_OFFSET : whole] ?? null;
 }
+
+/** Whether function_num (truncated) leaves hidden rows out: 101–111 do, 1–11 keep the rows hidden by hand. */
+export const subtotalSkipsHiddenRows = (functionNumber: number): boolean => Math.trunc(functionNumber) > IGNORE_HIDDEN_OFFSET;
 
 /** What each function answers over no values at all: every cell skipped. */
 const ANSWER_OVER_NOTHING: Readonly<Record<string, number | SpreadsheetError>> = {
