@@ -11,9 +11,10 @@ import { followsNameCharacter, NAME_CHARACTERS } from "./nameCharacters";
 import { indexToColumn } from "./parser";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { bindingScopes, isBoundAt, type BindingScope } from "./bindingScopes";
-import { bareCellAsObject } from "./bareCells";
+import { storedValue } from "./bareCells";
+import { withCellValue } from "./sourceCell";
 import { isOnExcelGrid } from "./excelGrid";
-import type { SpreadsheetCell } from "./types";
+import type { SourceCell } from "./types";
 
 /** The cell a formula is written in; rows and columns 0-based. */
 export interface FormulaCell {
@@ -212,14 +213,13 @@ export const withTableReferencesGone = (text: string, tables: ReadonlyMap<string
 
 /** `cells`, a sheet's cells on `sheet`, with each formula's structured references written as A1 references: what a file
  *  that does not carry the tables needs to answer what the workbook answers. */
-export function cellsWithTablesWritten(cells: SpreadsheetCell[][], sheet: string, tables: ReadonlyMap<string, Table>): SpreadsheetCell[][] {
+export function cellsWithTablesWritten(cells: SourceCell[][], sheet: string, tables: ReadonlyMap<string, Table>): SourceCell[][] {
   if (tables.size === 0) return cells;
   return cells.map((row, rowIndex) =>
     row.map((cell, col) => {
-      const stored = bareCellAsObject(cell);
-      const v = stored?.v;
+      const v = storedValue(cell);
       if (typeof v !== "string" || !v.startsWith("=")) return cell;
-      return { ...stored, v: `=${withStructuredReferences(v.slice(1), tables, { sheet, row: rowIndex, col })}` };
+      return withCellValue(cell, `=${withStructuredReferences(v.slice(1), tables, { sheet, row: rowIndex, col })}`);
     }),
   );
 }

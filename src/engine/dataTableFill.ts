@@ -21,7 +21,8 @@ import {
 } from "./dataTables";
 import { normalizeData } from "./calculator";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
-import type { SheetData, SpreadsheetCell, StoredCellValue } from "./types";
+import type { SheetData, StoredCellValue, SourceCell } from "./types";
+import { withCellValue } from "./sourceCell";
 
 /** A sheet calculated against the workbook, its values before display formatting. */
 export type SheetCalculation = (sheet: SheetData, sheets: SheetData[]) => readonly (readonly unknown[])[];
@@ -90,14 +91,14 @@ interface CellWrite {
 }
 
 /** `data` with each write made, a written cell keeping its format; rows not written are shared. */
-function withWrites(data: SpreadsheetCell[][], writes: readonly CellWrite[]): SpreadsheetCell[][] {
+function withWrites(data: readonly SourceCell[][], writes: readonly CellWrite[]): SourceCell[][] {
   const height = Math.max(data.length, ...writes.map(({ cell }) => cell.row + 1));
   const rows = Array.from({ length: height }, (_, row) => data[row] ?? []);
   const touched = new Set(writes.map(({ cell }) => cell.row));
   const copied = rows.map((row, index) => (touched.has(index) ? row.slice() : row));
   writes.forEach(({ cell, value }) => {
     const target = copied[cell.row] ?? [];
-    target[cell.col] = { ...target[cell.col], v: value };
+    target[cell.col] = withCellValue(target[cell.col], value);
   });
   return copied;
 }
