@@ -213,6 +213,7 @@ describe("the workbook-functions field", () => {
       "csv",
       "conditionalFormats",
       "notes",
+      "protection",
       "merges",
       "arrayFormulas",
       "functions",
