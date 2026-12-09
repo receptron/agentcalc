@@ -1,6 +1,6 @@
 /**
- * The rules of VALUECOUNTS, DESCRIBE and CORRMATRIX, as pandas' `value_counts()`, `describe()` and
- * `corr()` compute them, over cells already read (a blank cell is empty text). Text is grouped
+ * The rules of VALUECOUNTS, DESCRIBE, CORRMATRIX and COVMATRIX, as pandas' `value_counts()`, `describe()`,
+ * `corr()` and `cov()` compute them, over cells already read (a blank cell is empty text). Text is grouped
  * without regard to case, as UNIQUE groups it; an error among the cells is the answer.
  */
 
@@ -9,10 +9,13 @@ import type { CellArray, CellValue } from "../types";
 import { mean, numericPairs, percentileInclusive } from "./analysis-math";
 import { cellIdentity } from "./array-functions-math";
 import { correlationCoefficient, type CorrelationMethod } from "./correlation-tests-math";
+import type { NumericPairs } from "./numericPairs";
 import { finiteCell } from "./series-transforms-math";
+import { populationCovariance, sampleCovariance } from "./regression-math";
 import { sampleStdev } from "./statistical-math";
 
-const firstError = (cells: readonly CellValue[]): SpreadsheetError | undefined => cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
+export const firstError = (cells: readonly CellValue[]): SpreadsheetError | undefined =>
+  cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
 
 interface Tally {
   value: CellValue;
@@ -36,11 +39,11 @@ export function valueCounts(cells: readonly CellValue[], normalize: boolean): Ce
 }
 
 /** DESCRIBE's row labels, pandas' index of `describe()`. */
-const DESCRIBE_LABELS: readonly string[] = ["count", "mean", "std", "min", "25%", "50%", "75%", "max"];
+export const DESCRIBE_LABELS: readonly string[] = ["count", "mean", "std", "min", "25%", "50%", "75%", "max"];
 const QUANTILES = [0, 0.25, 0.5, 0.75, 1];
 
 /** One column's summary in DESCRIBE_LABELS order, over its numbers only. */
-function columnSummary(cells: readonly CellValue[]): CellValue[] {
+export function columnSummary(cells: readonly CellValue[]): CellValue[] {
   const numbers = cells.filter((cell): cell is number => typeof cell === "number");
   const average = numbers.length === 0 ? DIV_ZERO_ERROR : mean(numbers);
   const quantiles = QUANTILES.map((q) => finiteCell(percentileInclusive(numbers, q)));
@@ -48,7 +51,7 @@ function columnSummary(cells: readonly CellValue[]): CellValue[] {
 }
 
 /** A label column, then one column per input column; the headers on top when given. */
-function labelled(rowLabels: readonly CellValue[], columns: readonly CellValue[][], headers: readonly CellValue[] | undefined): CellArray {
+export function labelled(rowLabels: readonly CellValue[], columns: readonly CellValue[][], headers: readonly CellValue[] | undefined): CellArray {
   const rows = rowLabels.map((label, index) => [label, ...columns.map((column) => column[index] ?? "")]);
   return headers ? [["", ...headers], ...rows] : rows;
 }
@@ -59,18 +62,29 @@ export function describeColumns(columns: readonly CellValue[][], headers?: reado
   return failed ?? labelled(DESCRIBE_LABELS, columns.map(columnSummary), headers);
 }
 
-function pairCorrelation(left: CellValue[], right: CellValue[], method: CorrelationMethod): CellValue {
+/** A statistic of two columns over the rows where both hold a number. */
+type PairStatistic = (pairs: NumericPairs) => CellValue;
+
+function pairStatisticOf(left: CellValue[], right: CellValue[], statistic: PairStatistic): CellValue {
   const pairs = numericPairs(left, right);
-  if (isSpreadsheetErrorValue(pairs)) return pairs;
-  return finiteCell(correlationCoefficient(method)(pairs));
+  return isSpreadsheetErrorValue(pairs) ? pairs : finiteCell(statistic(pairs));
 }
 
-/** CORRMATRIX: the correlation of every pair of columns, over the rows where both hold a number;
- *  computed once per pair and mirrored, so the matrix is exactly symmetric (it is its own transpose for `labelled`). */
-export function correlationMatrix(columns: CellValue[][], method: CorrelationMethod, headers?: readonly CellValue[]): CellArray | SpreadsheetError {
+/** The statistic of every pair of columns, computed once per pair and mirrored, so the matrix is
+ *  exactly symmetric (it is its own transpose for `labelled`); the headers above and beside when given. */
+function pairwiseMatrix(columns: CellValue[][], statistic: PairStatistic, headers?: readonly CellValue[]): CellArray | SpreadsheetError {
   const failed = firstError(columns.flat()) ?? (headers ? firstError(headers) : undefined);
   if (failed) return failed;
-  const upper = columns.map((left, row) => columns.map((right, column) => (column < row ? "" : pairCorrelation(left, right, method))));
+  const upper = columns.map((left, row) => columns.map((right, column) => (column < row ? "" : pairStatisticOf(left, right, statistic))));
   const matrix = upper.map((cells, row) => cells.map((cell, column) => (column < row ? (upper[column]?.[row] ?? cell) : cell)));
   return headers ? labelled(headers, matrix, headers) : matrix;
 }
+
+/** CORRMATRIX: the correlation of every pair of columns, over the rows where both hold a number. */
+export const correlationMatrix = (columns: CellValue[][], method: CorrelationMethod, headers?: readonly CellValue[]): CellArray | SpreadsheetError =>
+  pairwiseMatrix(columns, correlationCoefficient(method), headers);
+
+/** COVMATRIX: the covariance of every pair of columns over the rows where both hold a number,
+ *  divided by n - 1 (sample, as COVARIANCE.S and pandas' cov) or n (as COVARIANCE.P). */
+export const covarianceMatrix = (columns: CellValue[][], sample: boolean, headers?: readonly CellValue[]): CellArray | SpreadsheetError =>
+  pairwiseMatrix(columns, sample ? sampleCovariance : populationCovariance, headers);
