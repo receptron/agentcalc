@@ -4,7 +4,8 @@
 // text written as a decimal number is that number (other text, hex included, #VALUE!); `&` writes TRUE / FALSE; a comparison
 // orders number < text < logical, text without regard to case; the first error, left to right, is
 // the answer. Cases whose answer the rules leave open are skipped: an error beside text that is no
-// number, two errors inside AND, text as a condition, a negative number to a fractional power (an odd root), digits joined by a dash (Excel may read a date).
+// number, two errors inside AND, text as a condition, a negative number to a fractional power (an odd root), digits joined by a dash (Excel may read a date),
+// a number joined as text unless it is an integer below 1E+15.
 // A failure prints the seed; rerun one with BOOLEAN_ARITHMETIC_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -20,6 +21,9 @@ const LEAF_CHANCE = 0.3;
 const CLOSE_RELATIVE = 1e-9;
 // Most generated formulas have an answer the rules decide; far fewer means the reference stopped deciding.
 const MIN_DECIDED_SHARE = 0.75;
+// Below this an integer's text is its digits. From it Excel's text keeps 15 significant digits, and from 1E+20 is
+// in E notation (1E+20), where JavaScript's String() writes every digit, so the reference leaves such a join open.
+const FIRST_ROUNDED_INTEGER = 1e15;
 
 type Answer = number | string | boolean | { error: string };
 const OPEN = Symbol("open");
@@ -113,7 +117,7 @@ function asNumber(answer: Answer): number | { error: string } | typeof OPEN {
 
 function asText(answer: Answer): string | typeof OPEN {
   if (typeof answer === "boolean") return answer ? "TRUE" : "FALSE";
-  if (typeof answer === "number") return Number.isInteger(answer) ? String(answer) : OPEN;
+  if (typeof answer === "number") return Number.isInteger(answer) && Math.abs(answer) < FIRST_ROUNDED_INTEGER ? String(answer) : OPEN;
   return typeof answer === "string" ? answer : OPEN;
 }
 
