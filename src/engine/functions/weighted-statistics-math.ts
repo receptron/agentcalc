@@ -51,8 +51,7 @@ function valueAtWeight(points: readonly CumulativePoint[], target: number, toler
   const point = points[index] ?? points.at(-1);
   const next = points[index + 1];
   if (point === undefined) return Number.NaN;
-  // pW = 0 lies below every running weight, however small the first.
-  const lands = target > 0 && Math.abs(point.cumulative - target) <= tolerance;
+  const lands = Math.abs(point.cumulative - target) <= tolerance;
   return lands && next !== undefined ? (point.value + next.value) / 2 : point.value;
 }
 
@@ -61,7 +60,12 @@ export function weightedPercentile(pairs: readonly Weighted[], k: number): numbe
   const total = totalWeight(pairs);
   if (typeof total !== "number") return total;
   if (!(k >= 0 && k <= 1)) return NUM_ERROR;
-  return valueAtWeight(cumulativeWeights(pairs), k * total, BOUNDARY_TOLERANCE * total);
+  const points = cumulativeWeights(pairs);
+  // The ends are the first and last values by definition, whatever rounding does to W beside a weight
+  // below the tolerance; inside, such a weight is within the tolerance of its neighbour's running weight.
+  if (k === 0) return points[0]?.value ?? NUM_ERROR;
+  if (k === 1) return points.at(-1)?.value ?? NUM_ERROR;
+  return valueAtWeight(points, k * total, BOUNDARY_TOLERANCE * total);
 }
 
 export const weightedMedian = (pairs: readonly Weighted[]): number | SpreadsheetError => weightedPercentile(pairs, MEDIAN_POINT);

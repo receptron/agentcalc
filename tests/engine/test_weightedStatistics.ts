@@ -120,6 +120,30 @@ describe("the weighted percentile", () => {
     );
   });
 
+  it("answers the first and last values at k = 0 and 1, however the weights round", () => {
+    assert.equal(
+      weightedPercentile(
+        [
+          { value: 1, weight: 1e308 },
+          { value: 2, weight: 1 },
+        ],
+        1,
+      ),
+      2,
+    );
+    assert.equal(
+      weightedPercentile(
+        [
+          { value: 1, weight: 1 },
+          { value: 2, weight: 1e308 },
+        ],
+        0,
+      ),
+      1,
+    );
+    assert.equal(formulaValue("=PERCENTILE.WEIGHTED({1,2},{1e308,1},1)"), 2);
+  });
+
   it("never lands at k = 0, however small the first weight", () => {
     assert.equal(
       weightedPercentile(
