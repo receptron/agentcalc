@@ -41,6 +41,9 @@ export interface RowSpan {
  *  value, or null for a blank. normalizeData keeps each as it is, and the engine reads them all. */
 export type SourceCell = SpreadsheetCell | { v?: null; f?: string } | StoredCellValue | null;
 
+/** How a sheet hides a row: not at all, by hand (or its layout), or through its filter. */
+export type RowHiding = "shown" | "hidden" | "filtered";
+
 export interface SheetData {
   name: string;
   data: SourceCell[][];
@@ -48,6 +51,8 @@ export interface SheetData {
   tables?: TableSpec[];
   /** The rows the sheet hides, which SUBTOTAL 101–111 and AGGREGATE's odd options leave out (hiddenRows.ts). */
   hiddenRows?: readonly RowSpan[];
+  /** The rows the sheet's filter hides, which every SUBTOTAL and AGGREGATE's odd options leave out (filteredRows.ts). */
+  filteredRows?: readonly RowSpan[];
   /** The names this sheet defines (definedNames.ts): workbook names every sheet sees, and its own sheet-scoped ones. */
   names?: DefinedNameSpec[];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */

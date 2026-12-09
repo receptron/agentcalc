@@ -1,14 +1,36 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { filteredSpans, leavesFilteredRowsOut } from "../../src/engine/filteredRows.js";
+import { filteredSpans, leavesRowOut, type FilteringTotal } from "../../src/engine/filteredRows.js";
+import type { RowHiding } from "../../src/engine/types.js";
 import { isRowHiddenIn } from "../../src/engine/hiddenRows.js";
 import { seededRandom } from "./seededRandom.ts";
 
-describe("leavesFilteredRowsOut", () => {
-  it("is true for SUBTOTAL, and for AGGREGATE only with an option that leaves hidden rows out", () => {
-    assert.equal(leavesFilteredRowsOut({ kind: "SUBTOTAL" }), true);
-    assert.equal(leavesFilteredRowsOut({ kind: "AGGREGATE", skipsHiddenRows: true }), true);
-    assert.equal(leavesFilteredRowsOut({ kind: "AGGREGATE", skipsHiddenRows: false }), false);
+describe("leavesRowOut", () => {
+  const totals: FilteringTotal[] = [
+    { kind: "SUBTOTAL", skipsHiddenRows: false },
+    { kind: "SUBTOTAL", skipsHiddenRows: true },
+    { kind: "AGGREGATE", skipsHiddenRows: false },
+    { kind: "AGGREGATE", skipsHiddenRows: true },
+  ];
+  const hidings: RowHiding[] = ["shown", "hidden", "filtered"];
+
+  it("leaves filtered rows out of every SUBTOTAL, hidden rows out of 101–111, and both out of AGGREGATE's odd options alone", () => {
+    assert.deepEqual(
+      totals.map((total) => hidings.map((hiding) => leavesRowOut(total, hiding))),
+      [
+        [false, false, true],
+        [false, true, true],
+        [false, false, false],
+        [false, true, true],
+      ],
+    );
+  });
+
+  it("never leaves a shown row out, and leaves out of a total whatever it leaves out of hidden rows' when filtered", () => {
+    totals.forEach((total) => {
+      assert.equal(leavesRowOut(total, "shown"), false);
+      assert.ok(!leavesRowOut(total, "hidden") || leavesRowOut(total, "filtered"));
+    });
   });
 });
 

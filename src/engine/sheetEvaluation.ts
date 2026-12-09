@@ -3,7 +3,7 @@
  * and a cell formula's answer with why its table cannot spill.
  */
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
-import type { CellValue, FormulaValue, SourceCell, SpreadsheetCell } from "./types";
+import type { CellValue, FormulaValue, RowHiding, SourceCell, SpreadsheetCell } from "./types";
 import { scalarOf } from "./cellArray";
 import type { TableShape } from "./arrayExpression";
 import { isHugeTable, spillRefusal } from "./spillRefusal";
@@ -44,7 +44,7 @@ interface EvaluationSources {
   extentOf: (name: string | null, readReach?: ExtentReach) => SheetExtent | null;
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
-  isRowHidden: (ref: string) => boolean;
+  rowHiding: (ref: string) => RowHiding;
   /** The defined names the sheet's formulas see; null when the workbook defines none. */
   nameScope: NameScope | null;
   pivotTableAt: (ref: string) => PivotFound | null;
@@ -74,7 +74,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     extentOf,
     sheetExtentOf,
     spillAreaOf,
-    isRowHidden,
+    rowHiding,
     nameScope,
     pivotTableAt,
   } = sources;
@@ -136,7 +136,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     sheetExtentOf,
     spillAreaOf,
-    isRowHidden,
+    rowHiding,
     pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     definedNames: nameScope ?? undefined,

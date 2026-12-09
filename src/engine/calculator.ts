@@ -51,7 +51,7 @@ import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
 import { tableSetOf } from "./tables";
 import { withStructuredReferences } from "./structuredReferences";
-import { hiddenRowReader } from "./hiddenRows";
+import { rowHidingReader } from "./hiddenRows";
 import { withDefinedNames } from "./definedNameExpansion";
 import { sheetNameScope } from "./definedNameScope";
 import { withNamesAndTablesWritten } from "./namesAndTablesWritten";
@@ -498,7 +498,7 @@ function openSheet(
     extentOf,
     sheetExtentOf,
     spillAreaOf,
-    isRowHidden: hiddenRowReader(sheet, processedAllSheets, sheetNamed),
+    rowHiding: rowHidingReader(sheet, processedAllSheets, sheetNamed),
     nameScope,
     pivotTableAt,
   });

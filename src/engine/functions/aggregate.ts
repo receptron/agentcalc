@@ -21,6 +21,7 @@ import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout, writtenReferences } from "../subtotalRanges";
 import type { CellArray, CellValue, FormulaValue } from "../types";
+import { leavesRowOut } from "../filteredRows";
 import { numberArg } from "./distribution-args";
 import { referenced } from "./workbook-info";
 
@@ -35,7 +36,7 @@ const skipper =
     const here = context.currentCell;
     if (here !== undefined && namesCell(ref, context.currentSheet, here.row, here.col)) return false;
     if (options.skipNested && holdsNestedTotal(context.answeringFormula?.(ref) ?? null)) return true;
-    if (options.skipHidden && context.isRowHidden?.(ref) === true) return true;
+    if (leavesRowOut({ kind: "AGGREGATE", skipsHiddenRows: options.skipHidden }, context.rowHiding?.(ref) ?? "shown")) return true;
     return options.skipErrors && isSpreadsheetErrorValue(context.getCellValue(ref));
   };
 

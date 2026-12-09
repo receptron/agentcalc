@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { hiddenRowReader, isRowHiddenIn } from "../../src/engine/hiddenRows.ts";
+import { isRowHiddenIn, rowHidingReader } from "../../src/engine/hiddenRows.ts";
 import type { CellValue, RowSpan, SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -35,22 +35,34 @@ describe("isRowHiddenIn", () => {
 
 const named = (written: string): string => (written.toLowerCase() === "my data" ? "My Data" : written);
 
-describe("hiddenRowReader", () => {
-  const own = sheetOf("S", [1, 2, 3], [{ first: 1, last: 1 }]);
+describe("rowHidingReader", () => {
+  const own = { ...sheetOf("S", [1, 2, 3], [{ first: 1, last: 1 }]), filteredRows: [{ first: 1, last: 2 }] };
   const data = sheetOf("My Data", [1, 2, 3], [{ first: 0, last: 0 }]);
-  const isHidden = hiddenRowReader(own, [own, data], named);
+  const hiding = rowHidingReader(own, [own, data], named);
 
   it("reads the own sheet's rows, $ signs and all, and another sheet's by its name in any case", () => {
-    assert.deepEqual(["A1", "A2", "$B$2", "'My Data'!A1", "'my data'!A2", "S!A2"].map(isHidden), [false, true, true, true, false, true]);
+    assert.deepEqual(["A1", "A2", "$B$3", "'My Data'!A1", "'my data'!A2", "S!A3"].map(hiding), [
+      "shown",
+      "filtered",
+      "filtered",
+      "hidden",
+      "shown",
+      "filtered",
+    ]);
+  });
+
+  it("calls a row both hidden by hand and filtered out filtered", () => {
+    assert.equal(hiding("A2"), "filtered");
+    assert.equal(rowHidingReader(sheetOf("T", [1, 2], [{ first: 1, last: 1 }]), [], named)("A2"), "hidden");
   });
 
   it("hides nothing on a sheet no one has, and reads no row from what is no cell", () => {
-    assert.deepEqual(["Other!A2", "A2:A3", "Name", ""].map(isHidden), [false, false, false, false]);
+    assert.deepEqual(["Other!A2", "A2:A3", "Name", ""].map(hiding), ["shown", "shown", "shown", "shown"]);
   });
 
   it("takes the rows of the own sheet's namesake when the own sheet is given as its cells alone", () => {
     const bare = { name: "S", data: own.data };
-    assert.equal(hiddenRowReader(bare, [own, data], named)("A2"), true);
+    assert.deepEqual(["A1", "A2"].map(rowHidingReader(bare, [own, data], named)), ["shown", "filtered"]);
   });
 });
 
