@@ -141,7 +141,7 @@ def moment_of(rng, python):
 def serial(parsed, python):
     """strptime's answer as DATEPARSE reads it: Excel's two-digit window, and a time alone without its date."""
     seconds = parsed.hour * 3600 + parsed.minute * 60 + parsed.second + parsed.microsecond / 1e6
-    if "%Y" not in python and "%y" not in python and "%m" not in python and "%b" not in python and "%B" not in python:
+    if not any(code in python for code in ("%Y", "%y", "%m", "%b", "%B", "%d")):
         return seconds / SECONDS_PER_DAY
     year = parsed.year
     if "%y" in python:

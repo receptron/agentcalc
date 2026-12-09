@@ -44,7 +44,8 @@ const HOURS_PER_HALF_DAY = 12;
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_DAY = 86_400;
-const DATE_KINDS: ReadonlySet<string> = new Set(["year", "month", "day"]);
+// A weekday name is read and not checked, as strptime reads it, so it is no date part.
+const DATE_FIELDS: ReadonlySet<Field> = new Set(["year", "month", "monthName", "day"]);
 
 const escaped = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
 
@@ -107,7 +108,7 @@ export function compileDatePattern(code: string): Reader | null {
     pattern: new RegExp(`^${patternSource(read)}$`, "i"),
     fields,
     readsShortYear: tokens.some((token) => token.kind === "year" && token.width <= SHORT_YEAR_WIDTH),
-    readsDate: tokens.some((token) => DATE_KINDS.has(token.kind)),
+    readsDate: fields.some((field) => DATE_FIELDS.has(field)),
     meridiem: meridiemToken?.kind === "meridiem" ? { pm: meridiemToken.pm } : null,
   };
 }

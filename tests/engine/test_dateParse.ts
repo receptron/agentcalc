@@ -49,6 +49,8 @@ describe("DATEPARSE's reading", () => {
     assert.equal(read("3/5/2024 9:05 p", "m/d/yyyy h:mm A/P"), MARCH_5_2024 + time(21, 5));
     assert.equal(read("13:45:30.25", "hh:mm:ss.00"), time(13, 45, 30.25));
     assert.equal(read("13:45:30.123456", "hh:mm:ss.000"), time(13, 45, 30.123456));
+    assert.equal(read("Monday 13:45", "dddd hh:mm"), time(13, 45));
+    assert.equal(read("mon", "ddd"), 0);
   });
 
   it("reads a two-digit year in Excel's window, fills a year left out with the current one, and a month or day with the first", () => {
