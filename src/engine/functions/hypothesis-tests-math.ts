@@ -293,7 +293,8 @@ const SW_SMALL_MAX = 11;
 const SW_SECOND_COEFFICIENT_FROM = 6;
 const SW_SMALLEST_P = 1e-99;
 
-const polynomial = (coefficients: readonly number[], x: number): number => coefficients.reduceRight((sum, coefficient) => sum * x + coefficient, 0);
+/** c₀ + c₁x + c₂x² + …, by Horner's rule from the highest power. */
+export const polynomial = (coefficients: readonly number[], x: number): number => coefficients.reduceRight((sum, coefficient) => sum * x + coefficient, 0);
 
 /** Royston's approximate coefficients a_1..a_(n/2), the weights of the largest values. */
 function shapiroCoefficients(n: number): number[] {

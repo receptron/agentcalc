@@ -27,7 +27,7 @@ const MIN_GROUPS = 2;
 
 /** A word argument at `at` among `words`, in any case; left out (or written empty) it is `fallback`,
  *  an error is the answer, and anything else is #VALUE!. */
-function wordArg<T extends string>(args: string[], context: FunctionContext, at: number, words: readonly T[], fallback: T): Read<T> {
+export function wordArg<T extends string>(args: string[], context: FunctionContext, at: number, words: readonly T[], fallback: T): Read<T> {
   if (isLeftOut(args, at)) return fallback;
   const value = context.evaluateFormula(requiredArg(context, args, at));
   if (isSpreadsheetErrorValue(value)) return value;

@@ -13,6 +13,7 @@ import "./linest";
 import "./ols";
 import "./logit";
 import "./time-series";
+import "./time-series-diagnostics";
 import "./series-transforms";
 import "./series-fill";
 import "./series-order";
