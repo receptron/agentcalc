@@ -21,6 +21,7 @@ import "./outliers";
 import "./table-profile";
 import "./table-reshape";
 import "./table-merge";
+import "./table-merge-asof";
 import "./forecast-ets";
 import "./distributions";
 import "./distribution-families";
@@ -80,6 +81,7 @@ import "./information";
 import "./conversion";
 import "./sheets-information";
 import "./time-zones";
+import "./date-parse";
 // After every function it renames.
 import "./gamma-range";
 import "./engineering";
