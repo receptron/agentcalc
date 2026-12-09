@@ -66,19 +66,26 @@ export function weightedPercentile(pairs: readonly Weighted[], k: number): numbe
 
 export const weightedMedian = (pairs: readonly Weighted[]): number | SpreadsheetError => weightedPercentile(pairs, MEDIAN_POINT);
 
-/** √(Σw(x − x̄)² / (Σw − ddof)), x̄ the weighted mean: ddof below 0 is #NUM!, Σw − ddof at or below 0 #DIV/0!.
- *  A value of weight 0 is left out; the rest are taken from the first, so values that never vary answer exactly 0. */
+/** The values of weight above 0 brought within ±2: divided by the largest magnitude, then taken from
+ *  the first, so no square overflows and values that never vary give exactly 0. */
+function rescaled(pairs: readonly Weighted[]): { scale: number; pairs: Weighted[] } {
+  const weighted = pairs.filter((pair) => pair.weight > 0);
+  const scale = Math.max(...weighted.map((pair) => Math.abs(pair.value))) || 1;
+  const origin = (weighted[0]?.value ?? 0) / scale;
+  return { scale, pairs: weighted.map((pair) => ({ value: pair.value / scale - origin, weight: pair.weight })) };
+}
+
+/** √(Σw(x − x̄)² / (Σw − ddof)), x̄ the weighted mean, over the values of weight above 0: ddof below 0
+ *  is #NUM!, Σw − ddof at or below 0 #DIV/0!. */
 export function weightedStdev(pairs: readonly Weighted[], ddof: number): number | SpreadsheetError {
   const total = totalWeight(pairs);
   if (typeof total !== "number") return total;
   if (!(ddof >= 0)) return NUM_ERROR;
   const freedom = total - ddof;
   if (freedom <= 0) return DIV_ZERO_ERROR;
-  const weighted = pairs.filter((pair) => pair.weight > 0);
-  const origin = weighted[0]?.value ?? 0;
-  const shifted = weighted.map((pair) => ({ value: pair.value - origin, weight: pair.weight }));
+  const { scale, pairs: shifted } = rescaled(pairs);
   const mean = weightedAverage(shifted);
   if (typeof mean !== "number") return mean;
   const squares = shifted.reduce((sum, pair) => sum + pair.weight * (pair.value - mean) ** 2, 0);
-  return finiteOrNum(Math.sqrt(squares / freedom));
+  return finiteOrNum(scale * Math.sqrt(squares / freedom));
 }

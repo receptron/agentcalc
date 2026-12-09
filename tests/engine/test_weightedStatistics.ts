@@ -194,6 +194,16 @@ describe("the weighted standard deviation", () => {
     );
   });
 
+  it("leaves a weight-0 value out, however large", () => {
+    assert.equal(formulaValue("=STDEV.WEIGHTED({1e308,0},{1,0})"), 0);
+  });
+
+  it("does not overflow on values whose squares would", () => {
+    assert.ok(isClose(formulaValue("=STDEV.WEIGHTED({1e200,-1e200},{1,1})"), 1e200));
+    assert.ok(isClose(formulaValue("=STDEV.WEIGHTED({1.5e308,-1.5e308},{1,1})"), 1.5e308));
+    assert.ok(isClose(formulaValue("=STDEV.WEIGHTED({1e-200,3e-200},{1,1})"), 1e-200));
+  });
+
   it("refuses a negative ddof, and a divisor at or below 0", () => {
     const pairs = [{ value: 2, weight: 1 }];
     assert.equal(weightedStdev(pairs, -1), NUM_ERROR);
