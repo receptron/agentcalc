@@ -235,7 +235,7 @@ describe("MAXIFS and MINIFS", () => {
   });
 });
 
-const baseSeed = Number(process.env.REGRESSION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["REGRESSION_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 
 function generatedPairs(random: () => number): { ys: number[]; xs: number[] } {

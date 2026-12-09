@@ -1,6 +1,6 @@
 import type { CellValue } from "./types";
 import { holdsNumber, valueOfText } from "./numericCoercion";
-import { monthFirstNumericDate, readingNow } from "./timeText";
+import { monthFirstNumericDate, readingNow, type DateOrder } from "./timeText";
 import { parseDate } from "./date-parser";
 import { compareText } from "./textCollation";
 import { composedCharacterFold, hasWildcard, unescapedPattern, wildcardMatcher } from "./textFold";
@@ -56,7 +56,7 @@ const UNREADABLE_FORMULA = FORMULA_ERROR_VALUES.unknown;
  * Helper to parse criteria for conditional functions like COUNTIF, SUMIF
  * Returns a comparison function that tests if a value matches the criteria
  */
-export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading: PatternReading = CRITERIA_READING): (value: CellValue) => boolean {
+export function parseCriteria(criteria: string, dateOrder: DateOrder = false, reading: PatternReading = CRITERIA_READING): (value: CellValue) => boolean {
   // The criteria is the value its argument evaluated to, compared as written: its spaces and quotes
   // are part of it (`" x"` does not match `x`).
   // A bare `=` matches a blank cell and a bare `<>` any cell that is not blank.
@@ -66,12 +66,12 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading:
   const [, op, value] = criteria.match(CRITERIA_OPERATOR) ?? [];
   if (op !== undefined && value !== undefined) {
     // The number after an operator may stand apart from it (`">= 5"`).
-    const numValue = criteriaNumber(value.trim(), preferDDMMYYYY);
+    const numValue = criteriaNumber(value.trim(), dateOrder);
 
     // `=` compares like the bare criteria does — text as compareText does, with wildcards, or the
     // number, numeric text included. `<>` negates it, except that against a number it skips only
     // the numbers equal to it: Excel's `"=23"` counts the text "23" and so does its `"<>23"`.
-    const equals = matchesTextOrNumber(value, preferDDMMYYYY, reading);
+    const equals = matchesTextOrNumber(value, dateOrder, reading);
     // An ordering against a number compares number cells only (criteriaNumberCells.ts): Excel's `"<2"`
     // matches neither a blank, nor text, numeric text included. Against text it orders text cells, as `<` does.
     const ordered = isNaN(numValue) ? orderedText(value) : orderedNumber(numValue);
@@ -95,7 +95,7 @@ export function parseCriteria(criteria: string, preferDDMMYYYY = false, reading:
     }
   }
 
-  return matchesTextOrNumber(criteria, preferDDMMYYYY, reading);
+  return matchesTextOrNumber(criteria, dateOrder, reading);
 }
 
 type OrderedMatcher = (test: (order: number) => boolean) => (value: CellValue) => boolean;
@@ -120,17 +120,17 @@ const orderedText =
  *  numeric-month date read as `monthFirstNumericDate` reads it, else the number the text holds,
  *  read as VALUE reads it (`"5%"` is 0.05, `"1,200"` is 1200, `"1/2"` this year's January 2,
  *  `"12:00"` 0.5). */
-function criteriaNumber(text: string, preferDDMMYYYY: boolean): number {
-  const reading = readingNow(preferDDMMYYYY);
+function criteriaNumber(text: string, dateOrder: DateOrder): number {
+  const reading = readingNow(dateOrder);
   const numeric = monthFirstNumericDate(text, reading);
-  const date = numeric === null ? parseDate(text, preferDDMMYYYY) : numeric.serial;
+  const date = numeric === null ? parseDate(text, reading.preferDDMMYYYY) : numeric.serial;
   return date ?? valueOfText(text, reading) ?? NaN;
 }
 
 /** A value matches when its text matches the criteria (as compareText compares, with
  *  wildcards) or, for a numeric criteria, when its number is equal. */
-function matchesTextOrNumber(criteria: string, preferDDMMYYYY: boolean, reading: PatternReading): (value: CellValue) => boolean {
-  const numCriteria = criteriaNumber(criteria, preferDDMMYYYY);
+function matchesTextOrNumber(criteria: string, dateOrder: DateOrder, reading: PatternReading): (value: CellValue) => boolean {
+  const numCriteria = criteriaNumber(criteria, dateOrder);
   const hasNumber = !isNaN(numCriteria);
   const matchesText = hasNumber ? writtenTextMatcher(criteria) : textMatcher(criteria, reading);
   // Text patterns match text (a boolean as its name), never a number: Excel's `"1*"` skips
@@ -143,11 +143,11 @@ function matchesTextOrNumber(criteria: string, preferDDMMYYYY: boolean, reading:
 
 /** The text and number an equality criteria (`"apple"`, `"5"`, `"=5"`) compares, as parseCriteria
  *  reads it; null for any other criteria. */
-export function equalityCriteria(criteria: string, preferDDMMYYYY = false): EqualityCriteria | null {
+export function equalityCriteria(criteria: string, dateOrder: DateOrder = false): EqualityCriteria | null {
   if (criteria === "=" || criteria === "<>") return null;
   const [, op, value] = criteria.match(CRITERIA_OPERATOR) ?? [];
-  if (op === undefined || value === undefined) return { text: criteria, number: criteriaNumber(criteria, preferDDMMYYYY) };
-  return op === "=" || op === "==" ? { text: value, number: criteriaNumber(value, preferDDMMYYYY) } : null;
+  if (op === undefined || value === undefined) return { text: criteria, number: criteriaNumber(criteria, dateOrder) };
+  return op === "=" || op === "==" ? { text: value, number: criteriaNumber(value, dateOrder) } : null;
 }
 
 const ORDERINGS: readonly Ordering[] = [">", ">=", "<", "<="];
@@ -156,11 +156,11 @@ const KNOWN_OPERATORS = new Set(["=", "==", "!=", "<>", ...ORDERINGS]);
 
 /** The ordering a criteria (`">5"`, `"<=b"`, `"<>5"`) tests, as parseCriteria reads it; null for an
  *  equality, an inequality against text, or a criteria without an operator. */
-export function orderingCriteria(criteria: string, preferDDMMYYYY = false): OrderingCriteria | null {
+export function orderingCriteria(criteria: string, dateOrder: DateOrder = false): OrderingCriteria | null {
   const [, op, value] = criteria.match(CRITERIA_OPERATOR) ?? [];
   if (criteria === "=" || criteria === "<>" || op === undefined || value === undefined) return null;
   if (!KNOWN_OPERATORS.has(op)) return { against: "nothing" };
-  const target = criteriaNumber(value.trim(), preferDDMMYYYY);
+  const target = criteriaNumber(value.trim(), dateOrder);
   if (!isOrdering(op)) return op === "<>" || op === "!=" ? (isNaN(target) ? null : { against: "differentNumber", target }) : null;
   if (!isNaN(target)) return { against: "number", ordering: op, target };
   return UNSETTLED_TEXT.test(value) ? { against: "nothing" } : { against: "text", ordering: op, target: value };
@@ -197,12 +197,12 @@ export function criteriaMatchArg(context: FunctionContext, args: string[], index
     return { matches, equality: null, ordering: null, matchesEmptyText: matches("") };
   }
   const text = String(criteria);
-  const parsed = parseCriteria(text, context.preferDDMMYYYY);
+  const parsed = parseCriteria(text, context);
   const { blank, emptyText } = blankReadings(text, parsed(""));
   return {
     matches: (cell) => (cell === "" ? blank : parsed(cell)),
-    equality: equalityCriteria(text, context.preferDDMMYYYY),
-    ordering: orderingCriteria(text, context.preferDDMMYYYY),
+    equality: equalityCriteria(text, context),
+    ordering: orderingCriteria(text, context),
     matchesEmptyText: emptyText,
   };
 }

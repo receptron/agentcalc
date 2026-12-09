@@ -4,7 +4,7 @@
  */
 import type { CellValue, FormulaValue } from "./types";
 import { scalarOf } from "./cellArray";
-import { dayFirst, numberFromText } from "./numericCoercion";
+import { numberFromText } from "./numericCoercion";
 import { isBlankElementOperand } from "./blankOperands";
 import { splitTopLevelComparisons } from "./textComparison";
 import { stripOuterParens } from "./outerParens";
@@ -69,7 +69,7 @@ function operandValueCaught(operand: string, context: EvaluatorContext): CellVal
 function failureAt(expr: string, at: number, failure: FormulaError, context: EvaluatorContext): FormulaError {
   const answered = errorAnsweredAt(expr, at, failure.display, {
     evaluate: (operand) => operandValueCaught(operand, context),
-    isNumberText: (text) => numberFromText(text, dayFirst(context)) !== null,
+    isNumberText: (text) => numberFromText(text, context) !== null,
   });
   return answered === failure.display ? failure : propagatedError(answered);
 }

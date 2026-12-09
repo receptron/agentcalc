@@ -56,7 +56,7 @@ describe("INDEX elsewhere", () => {
   });
 });
 
-const baseSeed = Number(process.env.INDEX_RANGE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INDEX_RANGE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated ends (seed ${baseSeed})`, () => {
   it("A1:INDEX(…,n) sums as OFFSET(A1,0,0,n) does", () => {

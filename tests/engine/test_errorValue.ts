@@ -21,16 +21,17 @@ import {
   isErrorResult,
   spreadsheetError,
 } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import { scalarOf } from "../../src/engine/cellArray.ts";
+import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 
 /** The raw computed value of a formula, before the display pass turns an error
  *  back into its code — this is where provenance is observable. */
-const evaluateRaw: (formula: string) => CellValue = (formula) =>
+const evaluateRaw: (formula: string) => FormulaValue = (formula) =>
   evaluateFormula(formula, {
     getCellValue: () => 0,
     getRangeValues: () => [],
-    evaluateFormula: evaluateRaw,
+    evaluateFormula: (nested: string) => scalarOf(evaluateRaw(nested)),
   });
 
 /** What a single-formula sheet DISPLAYS, through the public engine API. */

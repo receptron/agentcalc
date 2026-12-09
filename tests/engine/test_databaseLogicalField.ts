@@ -64,7 +64,7 @@ const FIELDS = [
   { written: "E1", number: "1" },
   { written: "E2", number: "0" },
 ];
-const baseSeed = Number(process.env.DATABASE_LOGICAL_FIELD_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATABASE_LOGICAL_FIELD_SEED"] ?? Date.now() % 1_000_000);
 
 /** A database whose second column is labelled TRUE, so a field read as a label would choose it. */
 function randomColumns(random: Random): (number | string)[][] {

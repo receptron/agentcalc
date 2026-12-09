@@ -103,7 +103,7 @@ const READERS = [
 const MISSING = ["Nope", "'No pe'", "Dat", "'My  Sheet'"];
 const AREAS = ["A1", "A1:A2", "A1:B2", "A:A", "1:2"];
 const GENERATED = 200;
-const baseSeed = Number(process.env.MISSING_SHEET_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["MISSING_SHEET_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a reference to a sheet that does not exist is #REF! for every reader (seed ${baseSeed})`, () => {
   it("for generated readers, sheets and areas", () => {

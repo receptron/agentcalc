@@ -70,7 +70,7 @@ describe("the cell display with full-width code characters", () => {
   });
 });
 
-const baseSeed = Number(process.env.FULLWIDTH_CODE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FULLWIDTH_CODE_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 300;
 const WIDEN_CHANCE = 0.5;
 const LITERAL_CHANCE = 0.25;

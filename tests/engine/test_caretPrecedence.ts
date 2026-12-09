@@ -180,7 +180,7 @@ const sameNumber = (left: unknown, right: number | string): boolean =>
 const calc = (formula: string, row: SheetData["data"][number] = []): unknown =>
   cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[...row, { v: formula }]] } satisfies SheetData).data, 0, row.length);
 
-const baseSeed = Number(process.env.CARET_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CARET_SEED"] ?? Date.now() % 1_000_000);
 
 describe("caretToPow against an Excel-precedence reference evaluator", () => {
   it(`agrees on ${GENERATED_CASES} generated expressions (seed ${baseSeed})`, () => {

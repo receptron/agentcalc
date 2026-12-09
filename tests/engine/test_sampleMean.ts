@@ -31,7 +31,7 @@ describe("sampleMean", () => {
   });
 });
 
-const baseSeed = Number(process.env.SAMPLE_MEAN_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SAMPLE_MEAN_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`over generated samples (seed ${baseSeed})`, () => {
   it("a flat sample is its value (0 for -0); any other answers exactly as summing does", () => {

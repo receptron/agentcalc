@@ -3,9 +3,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/index.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const COLUMN = [[1], [2], [3]];
 
@@ -62,7 +62,7 @@ describe("MAKEARRAY", () => {
   });
 });
 
-const baseSeed = Number(process.env.SCAN_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SCAN_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 40;
 
 describe(`for generated data (seed ${baseSeed})`, () => {
@@ -70,7 +70,7 @@ describe(`for generated data (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: CASES }).forEach(() => {
       const values = Array.from({ length: 1 + Math.floor(random() * 5) }, () => Math.round(random() * 20) - 10);
-      const rows: CellValue[][] = values.map((value) => [value]);
+      const rows: StoredCellValue[][] = values.map((value) => [value]);
       const range = `A1:A${values.length}`;
       const sums = values.map((_, index) => values.slice(0, index + 1).reduce((total, value) => total + value, 0));
       assert.deepEqual(

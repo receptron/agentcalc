@@ -238,7 +238,7 @@ describe("complex-number functions", () => {
   });
 });
 
-const baseSeed = Number(process.env.COMPLEX_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COMPLEX_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED = 200;
 const ROUND_TRIP_TOLERANCE = 1e-12;
 

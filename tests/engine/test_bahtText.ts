@@ -125,7 +125,7 @@ function readBack(answer: string): [boolean, number, number] {
   return [negative, bahtPart === "" ? 0 : numeralValue(bahtPart), satang];
 }
 
-const baseSeed = Number(process.env.BAHTTEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BAHTTEXT_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 500;
 const MAX_WHOLE_DIGITS = 15;
 const MAX_DIGITS_WITH_SATANG = 12;

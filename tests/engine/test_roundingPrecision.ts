@@ -87,7 +87,7 @@ const ROUNDS = 2000;
 const MAX_MANTISSA = 1_000_000_000;
 const MAX_DECIMALS = 6;
 const MAX_NEGATIVE_DIGITS = 3;
-const SEED = Number(process.env.ROUNDING_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["ROUNDING_SEED"] ?? Date.now() % 1_000_000);
 
 const random = lcgRandom(SEED);
 const randomInt = (below: number): number => Math.floor(random() * below);

@@ -13,7 +13,7 @@
 
 import type { CellValue } from "./types";
 import { VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
-import { dateTimeValueOf, formulaDateSerial, readingNow, serialOfValueText, type DateReading } from "./timeText";
+import { dateTimeValueOf, formulaDateSerial, readingNow, serialOfValueText, type DateOrder, type DateReading } from "./timeText";
 import { decimalTextValue, fitsValueTextLength } from "./decimalText";
 import { halfWidthAscii } from "./widthText";
 import { amountTextValue } from "./amountText";
@@ -106,16 +106,13 @@ export function holdsNumber(value: CellValue): boolean {
  * Excel's scalar rules: a boolean is 1 / 0 and genuinely non-numeric text is
  * `#VALUE!` rather than a silent 0 — including text that only starts with a number.
  */
-export function toScalarNumber(value: CellValue, preferDDMMYYYY: boolean): number | SpreadsheetError {
+export function toScalarNumber(value: CellValue, order: DateOrder): number | SpreadsheetError {
   if (typeof value === "number") return value;
   if (typeof value === "boolean") return value ? 1 : 0;
   if (isBlankElement(value)) return 0;
   if (typeof value !== "string") return value;
-  return numberFromText(value, preferDDMMYYYY) ?? VALUE_ERROR;
+  return numberFromText(value, order) ?? VALUE_ERROR;
 }
-
-/** Whether dates are read day first, from a context that may leave it unsaid. */
-export const dayFirst = (reading: { preferDDMMYYYY?: boolean }): boolean => reading.preferDDMMYYYY === true;
 
 /**
  * The number text stands for where a number is needed, as Excel reads it: a number, spaces around
@@ -123,8 +120,8 @@ export const dayFirst = (reading: { preferDDMMYYYY?: boolean }): boolean => read
  * `="6 PM"+0` 0.75, `SIGN(" 2024-01-10")` #VALUE!); null for any other text. A date without its
  * year falls in the current one.
  */
-export function numberFromText(text: string, preferDDMMYYYY: boolean): number | null {
-  return valueOfText(text, readingNow(preferDDMMYYYY));
+export function numberFromText(text: string, order: DateOrder): number | null {
+  return valueOfText(text, readingNow(order));
 }
 
 /** `numberFromText` with the reading of dates given: the year a year-less date falls in. Full-width
@@ -139,13 +136,13 @@ export function valueOfText(text: string, reading: DateReading): number | null {
  * number only. Text is skipped even when it reads as a number, as in Excel; a number typed into a
  * cell is already a number here, since the cell reader parses it.
  */
-export function isRangeNumber(value: CellValue): boolean {
+export function isRangeNumber(value: CellValue | null): boolean {
   return typeof value === "number" && !isNaN(value);
 }
 
 /** A date or time function's argument: a date written as text is that date, a date and time or a
  *  time alone is that serial, and anything else reads as a number does (#VALUE! for other text). */
 export function dateTimeArgument(value: CellValue, reading: DateReading): number | SpreadsheetError {
-  if (typeof value !== "string") return toScalarNumber(value, reading.preferDDMMYYYY);
-  return formulaDateSerial(value, reading) ?? dateTimeValueOf(value, reading) ?? toScalarNumber(value, reading.preferDDMMYYYY);
+  if (typeof value !== "string") return toScalarNumber(value, reading);
+  return formulaDateSerial(value, reading) ?? dateTimeValueOf(value, reading) ?? toScalarNumber(value, reading);
 }

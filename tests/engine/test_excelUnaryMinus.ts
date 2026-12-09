@@ -16,7 +16,7 @@ const EVEN_CHANCE = 1 / 2;
 const LOWEST_THRESHOLD_SHARE = 1 / 2;
 // MAX_VALUE raised to a power from -1 up to 1: normal and subnormal magnitudes across the whole range.
 const POWER_SPAN = 2;
-const baseSeed = Number(process.env.EXCEL_UNARY_MINUS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EXCEL_UNARY_MINUS_SEED"] ?? Date.now() % 1_000_000);
 
 const ulpsAround = (value: number): number[] => Array.from({ length: 2 * ULPS_EACH_SIDE + 1 }, (_, step) => stepped(value, step - ULPS_EACH_SIDE));
 

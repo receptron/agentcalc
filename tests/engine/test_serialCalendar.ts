@@ -88,7 +88,7 @@ describe("civilFromSerial and serialFromCivil around 1900-03-01", () => {
   });
 });
 
-const baseSeed = Number(process.env.SERIALCAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIALCAL_SEED"] ?? Date.now() % 1_000_000);
 
 /** The serial the real calendar gave a written date before Excel's numbering: days from 1899-12-30. */
 const realSerialOf = (year: number, month: number, day: number): number => (Date.UTC(year, month - 1, day) - REAL_EPOCH) / MS_PER_DAY;

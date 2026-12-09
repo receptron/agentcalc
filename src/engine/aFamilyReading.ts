@@ -7,6 +7,8 @@
  * (`AVERAGEA({"x";1;2})` is 1, `MINA({"a";1;2})` 1).
  */
 
+import type { DateOrder } from "./timeText";
+
 import { toScalarNumber } from "./numericCoercion";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
@@ -34,9 +36,9 @@ const fromArrayConstant = (value: CellValue, arrayText: ArrayTextReading): numbe
 
 /** The numbers one value counts as for an A function, or the error it is. */
 export const aFamilyNumbers =
-  (arrayText: ArrayTextReading, preferDDMMYYYY: boolean) =>
+  (arrayText: ArrayTextReading, dateOrder: DateOrder) =>
   ({ value, source }: SourcedValue): (number | SpreadsheetError)[] => {
     if (isSpreadsheetErrorValue(value)) return [value];
-    if (source === "written") return [toScalarNumber(value, preferDDMMYYYY)];
+    if (source === "written") return [toScalarNumber(value, dateOrder)];
     return source === "reference" ? fromReference(value) : fromArrayConstant(value, arrayText);
   };

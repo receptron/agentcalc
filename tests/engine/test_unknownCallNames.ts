@@ -37,7 +37,7 @@ describe("a name with digits before a bracket", () => {
   });
 });
 
-const baseSeed = Number(process.env.UNKNOWN_CALL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["UNKNOWN_CALL_SEED"] ?? Date.now() % 1_000_000);
 const ON_GRID = ["A1", "B2", "FOO1", "AB12", "SHA256", "X2", "LOG1", "Q9"];
 const PAST_GRID = ["XYZ1", "ABCD1", "ZZZ9", "XFE1"];
 const KNOWN = ["ABS", "LOG10", "SIGN", "INT"];

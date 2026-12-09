@@ -188,7 +188,7 @@ const EXPONENT_MANTISSAS: readonly { code: string; width: number }[] = [
 const EXPONENT_DECIMALS: readonly string[] = ["", ".", ".0", ".00", ".##"];
 const pickIndex = (random: () => number, length: number): number => Math.floor(random() * length);
 
-const baseSeed = Number(process.env.NUMBERLAYOUT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["NUMBERLAYOUT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`read back (seed ${baseSeed})`, () => {
   const random = seededRandom(baseSeed);

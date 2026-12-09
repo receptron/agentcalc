@@ -84,7 +84,7 @@ const CASES = 300;
 const SPAN_LIMIT = 120;
 const FIRST = serialOf(1901, 1, 1);
 const RANGE = serialOf(9990, 1, 1) - FIRST;
-const baseSeed = Number(process.env.INTL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INTL_SEED"] ?? Date.now() % 1_000_000);
 
 function randomWeekend(random: () => number): Weekend {
   const mask = Array.from({ length: 7 }, () => (random() < 0.3 ? "1" : "0")).join("");

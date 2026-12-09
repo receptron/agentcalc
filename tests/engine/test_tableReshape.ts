@@ -19,11 +19,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { KEEP_CHOICES, isKeepChoice, melted, withoutDuplicates } from "../../src/engine/functions/table-reshape-math.ts";
 import { CALC_ERROR, DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellArray, CellValue } from "../../src/engine/types.ts";
+import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const ROWS: CellArray = [
+const ROWS: StoredCellValue[][] = [
   ["a", 1],
   ["b", 2],
   ["a", 1],
@@ -92,7 +92,7 @@ describe("DROPDUPLICATES", () => {
   });
 
   it("reads its arguments in a sheet: columns, keep in any case or FALSE, and a header row", () => {
-    const sheet: CellValue[][] = [["k", "v"], ...ROWS];
+    const sheet: StoredCellValue[][] = [["k", "v"], ...ROWS];
     assert.deepEqual(spilledBeside("=DROPDUPLICATES(A2:B7,1)", sheet), [
       ["a", 1],
       ["b", 2],
@@ -135,7 +135,7 @@ const MELTED_BY_TWO_IDS = [
 
 describe("MELT", () => {
   const HEADER = ["id", "name", "jan", "feb"];
-  const BODY: CellArray = [
+  const BODY: StoredCellValue[][] = [
     ["x", "p", 1, 3],
     ["y", "q", 2, ""],
   ];
@@ -179,7 +179,7 @@ describe("MELT", () => {
   });
 
   it("reads its id columns as a count or as headers in a sheet", () => {
-    const sheet: CellValue[][] = [HEADER, ...BODY];
+    const sheet: StoredCellValue[][] = [HEADER, ...BODY];
     assert.deepEqual(spilledBeside('=MELT(A1:D3,2,"month","sales")', sheet), MELTED_BY_TWO_IDS);
     assert.deepEqual(spilledBeside('=MELT(A1:D3,{"id","name"},"month","sales")', sheet), MELTED_BY_TWO_IDS);
     assert.deepEqual(spilledBeside('=MELT(A1:D3,"id")', sheet)[0], ["id", "variable", "value"]);
@@ -230,7 +230,7 @@ describe("MELT", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_RESHAPE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_RESHAPE_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const TALLEST = 12;
 const WIDEST = 4;

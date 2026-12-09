@@ -72,7 +72,7 @@ describe("a LAMBDA helper's array written empty", () => {
   });
 });
 
-const baseSeed = Number(process.env.EMPTY_PLACES_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTY_PLACES_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 120;
 const BODIES = ["x", "x+1", "x*2", "ISBLANK(x)", "ISNUMBER(x)", 'x&"a"', "LEN(x)", "IF(x,1,2)", "N(x)", "TYPE(x)"];
 const MAX_COUNT = 3;

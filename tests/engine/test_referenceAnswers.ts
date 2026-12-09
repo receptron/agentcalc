@@ -25,7 +25,7 @@ const SHEETS = 40;
 const MISSING_KEY = 99;
 const READERS = ["COUNT", "COUNTA", "COUNTBLANK", "SUM", "AVERAGE", "MIN", "MAX", "ISREF", "ROWS", "COLUMNS", "ISBLANK", "LEN", "AND", "N"];
 
-const seed = Number(process.env.REFERENCE_ANSWERS_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["REFERENCE_ANSWERS_SEED"] ?? Date.now() % 1_000_000);
 
 /** A sheet: columns A and B and E of mixed cells, D distinct keys 1..5 in some order, G1 blank. */
 interface GeneratedSheet {

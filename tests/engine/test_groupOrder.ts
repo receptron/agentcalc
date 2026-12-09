@@ -109,7 +109,7 @@ describe("groupOrder", () => {
   });
 
   it("orders a single key column the same whatever it is given (generated)", () => {
-    const seed = Number(process.env.GROUP_SEED ?? Date.now() % SEED_RANGE);
+    const seed = Number(process.env["GROUP_SEED"] ?? Date.now() % SEED_RANGE);
     console.log(`groupOrder seed ${seed} (rerun with GROUP_SEED=${seed})`);
     const random = seededRandom(seed);
     Array.from({ length: CASES }, () => {

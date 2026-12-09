@@ -10,7 +10,7 @@ import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const SEED = Number(process.env.RANGE_BRACKETS_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["RANGE_BRACKETS_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 200;
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;

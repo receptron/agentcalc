@@ -51,7 +51,7 @@ describe("INDEX with a 0 answers the rectangle it picks", () => {
   });
 });
 
-const baseSeed = Number(process.env.INDEX_ZERO_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INDEX_ZERO_SEED"] ?? Date.now() % 1_000_000);
 const READERS = [
   "ROW(#)",
   "COLUMN(#)",

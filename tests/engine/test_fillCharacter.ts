@@ -58,7 +58,7 @@ describe("the fill in the cell display", () => {
   });
 });
 
-const baseSeed = Number(process.env.FILL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FILL_SEED"] ?? Date.now() % 1_000_000);
 const CORES = ["0", "0.00", "#,##0", "#,##0.00", "0%", "0.0E+00", "# ?/?", "yyyy-mm-dd", "h:mm", "@"];
 const FILLS = ["-", ".", " ", "x", "=", "0", "#"];
 const VALUES = [0, 1.5, -2.25, 1234.5, 43832.75, "ab"];

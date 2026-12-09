@@ -224,7 +224,7 @@ function generatedCall(random: Random): { formula: string; keys: Key[]; width: n
 }
 
 describe("SORT and SORTBY over generated sheets with blanks", () => {
-  const seed = Number(process.env.SORT_BLANKS_SEED ?? Date.now() % 1_000_000);
+  const seed = Number(process.env["SORT_BLANKS_SEED"] ?? Date.now() % 1_000_000);
   it(`spill the rows ordered by their keys, a blank key last (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: SHEETS }).forEach(() => {

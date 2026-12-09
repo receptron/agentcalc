@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mixedFractionValue } from "../../src/engine/mixedFraction.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const SEED = Number(process.env.MIXED_FRACTION_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["MIXED_FRACTION_SEED"] ?? Date.now() % 100000);
 const CASES = 2000;
 const LARGEST_PART = 32767;
 const DIGITS_ONLY = /^\d+$/;

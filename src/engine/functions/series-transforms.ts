@@ -8,6 +8,7 @@ import { functionRegistry, requiredArg, type FunctionHandler } from "../registry
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { aggregatorFor } from "./let-lambda";
+import { durationRollingHandler, isDurationWindow } from "./rolling-time";
 import { difference, finiteCell, percentChange, rollingWindows } from "./series-transforms-math";
 import { groupsArg } from "./series-groups";
 import { bySeriesGroups } from "./series-groups-math";
@@ -15,6 +16,8 @@ import { numberArg, optionalNumberArg } from "./table-args";
 import { alongSeries, seriesArg } from "./time-series";
 
 const ONE_PERIOD = 1;
+/** A count window takes no dates and no closed side, so it refuses a fifth argument as it always has. */
+const COUNT_WINDOW_MAX_ARGS = 4;
 
 /** A handler for a point-by-point change at a distance: `change(values, periods)` along the series. */
 const changeHandler =
@@ -30,9 +33,12 @@ const changeHandler =
     return isSpreadsheetErrorValue(changes) ? changes : alongSeries(series, changes);
   };
 
-// ROLLING(values, window, function, [min_periods]): the function (a name such as SUM, or a LAMBDA of one
-// parameter) over each point's window, given as a column.
+// ROLLING(values, window, function, [min_periods], [dates], [closed]): the function (a name such as SUM, or
+// a LAMBDA of one parameter) over each point's window, given as a column. A window such as "7D" is a
+// duration over the dates (rolling-time.ts).
 const rollingHandler: FunctionHandler = (args, context) => {
+  if (isDurationWindow(args, context)) return durationRollingHandler(args, context);
+  if (args.length > COUNT_WINDOW_MAX_ARGS) throw new Error(`ROLLING takes dates and closed only with a duration window such as "7D"`);
   const series = seriesArg(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
   const window = numberArg(args, context, 1);
@@ -72,10 +78,10 @@ const SERIES_TRANSFORMS = [
     name: "ROLLING",
     handler: rollingHandler,
     minArgs: 3,
-    maxArgs: 4,
+    maxArgs: 6,
     description:
-      "A function (SUM, AVERAGE, MEDIAN, STDEV… or a LAMBDA of one parameter) over each point's window of the last window points, as pandas' rolling; #N/A where fewer than min_periods (default the window) exist; spills (not an Excel function)",
-    examples: ["ROLLING(B2:B100, 7, AVERAGE)", "ROLLING(B2:B100, 3, LAMBDA(w, MAX(w) - MIN(w)), 1)"],
+      'A function (SUM, AVERAGE, MEDIAN, STDEV… or a LAMBDA of one parameter) over each point\'s window of the last window points, as pandas\' rolling; #N/A where fewer than min_periods (default the window) exist. A duration window ("7D", "12h", "30min") with dates (rising or falling) covers the points within it, as pandas\' rolling("7D", on=dates); closed "right" (default), "left", "both" or "neither"; min_periods then defaults to 1; spills (not an Excel function)',
+    examples: ["ROLLING(B2:B100, 7, AVERAGE)", "ROLLING(B2:B100, 3, LAMBDA(w, MAX(w) - MIN(w)), 1)", 'ROLLING(B2:B100, "7D", AVERAGE, , A2:A100)'],
   },
 ];
 

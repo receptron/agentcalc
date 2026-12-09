@@ -18,7 +18,7 @@ describe("combinatoric domains, against Excel's recorded answers", () => {
 const FIRST_UNCOUNTED = 2 ** 31 - 1;
 const SPAN = 1e6;
 const CHOSEN_TOP = 3;
-const baseSeed = Number(process.env.COUNT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COUNT_SEED"] ?? Date.now() % 1_000_000);
 const COUNTS = [combinations, permutations, combinationsWithRepetition, permutationsWithRepetition];
 
 describe(`the 32-bit count (seed ${baseSeed})`, () => {

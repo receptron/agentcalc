@@ -62,7 +62,7 @@ const READERS = [
 ];
 const NUMBERS = ["0", "1", "2.5", "-3", "10"];
 const CASES = 200;
-const seed = Number(process.env.LET_EMPTY_VALUE_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["LET_EMPTY_VALUE_SEED"] ?? Date.now() % 1_000_000);
 
 /** A LET calculation over x and n (a number), with x bound first or after n, given what x is bound to. */
 function calculation(random: Random): (value: string) => string {

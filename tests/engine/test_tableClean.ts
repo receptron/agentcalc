@@ -11,11 +11,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { KEEP_CHOICES, MISSING_HOWS, duplicatedFlags, isMissingHow, withoutDuplicates, withoutMissing } from "../../src/engine/functions/table-reshape-math.ts";
 import { CALC_ERROR, NA_ERROR, DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellArray, CellValue } from "../../src/engine/types.ts";
+import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const ISSUE_TABLE: CellArray = [
+const ISSUE_TABLE: StoredCellValue[][] = [
   ["a", 1],
   ["b", ""],
   ["", 3],
@@ -120,7 +120,7 @@ describe("DUPLICATED", () => {
   });
 
   it("selects the duplicate rows with FILTER", () => {
-    const rows: CellArray = [
+    const rows: StoredCellValue[][] = [
       ["a", 1],
       ["b", 2],
       ["a", 1],
@@ -129,16 +129,16 @@ describe("DUPLICATED", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_CLEAN_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_CLEAN_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const SHEET_CASES = 40;
 const TALLEST = 10;
 const WIDEST = 4;
 const HALF = 0.5;
 
-function generatedTable(random: () => number, pool: readonly CellValue[]): CellArray {
+function generatedTable<Cell extends CellValue>(random: () => number, pool: readonly [Cell, ...Cell[]]): Cell[][] {
   const [height, width] = [1 + Math.floor(random() * TALLEST), 1 + Math.floor(random() * WIDEST)];
-  const cell = (): CellValue => pool[Math.floor(random() * pool.length)] ?? "";
+  const cell = (): Cell => pool[Math.floor(random() * pool.length)] ?? pool[0];
   return Array.from({ length: height }, () => Array.from({ length: width }, cell));
 }
 
@@ -157,7 +157,7 @@ describe(`for generated tables (seed ${baseSeed})`, () => {
   it("DROPDUPLICATES keeps exactly the rows DUPLICATED does not flag", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: CASES }).forEach(() => {
-      const rows = generatedTable(random, [1, 2, "a", "A", "", true, NA_ERROR]);
+      const rows = generatedTable<CellValue>(random, [1, 2, "a", "A", "", true, NA_ERROR]);
       const [columns, keep] = [generatedColumns(random, rows[0]?.length ?? 1), pick(random, KEEP_CHOICES)];
       const flags = duplicatedFlags(rows, columns, keep);
       assert.deepEqual(withoutDuplicates(rows, columns, keep), orEmpty(rows.filter((_row, index) => !flags[index])), `seed ${baseSeed}`);
@@ -167,7 +167,7 @@ describe(`for generated tables (seed ${baseSeed})`, () => {
   it("DROPNA keeps rows in order: any keeps those with no missing cell, all those with one present", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: CASES }).forEach(() => {
-      const rows = generatedTable(random, [1, "a", "", "", NA_ERROR, DIV_ZERO_ERROR, 0]);
+      const rows = generatedTable<CellValue>(random, [1, "a", "", "", NA_ERROR, DIV_ZERO_ERROR, 0]);
       const columns = generatedColumns(random, rows[0]?.length ?? 1);
       const present = (row: readonly CellValue[]): boolean[] => columns.map((column) => !isMissingCell(row[column]));
       assert.deepEqual(withoutMissing(rows, columns, "any"), orEmpty(rows.filter((row) => present(row).every(Boolean))), `seed ${baseSeed}`);
@@ -178,7 +178,7 @@ describe(`for generated tables (seed ${baseSeed})`, () => {
   it("on a sheet, DROPDUPLICATES(t) is FILTER(t, NOT(DUPLICATED(t))) for every keep", () => {
     const random = seededRandom(baseSeed + 2);
     Array.from({ length: SHEET_CASES }).forEach(() => {
-      const rows = generatedTable(random, [1, 2, "a", "A"]);
+      const rows = generatedTable<StoredCellValue>(random, [1, 2, "a", "A"]);
       const corner = `${String.fromCharCode("A".charCodeAt(0) + (rows[0]?.length ?? 1) - 1)}${rows.length}`;
       const keep = pick(random, KEEP_CHOICES);
       const viaFilter = spilledBeside(`=FILTER(A1:${corner},NOT(DUPLICATED(A1:${corner},,"${keep}")))`, rows);

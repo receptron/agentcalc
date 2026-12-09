@@ -40,9 +40,8 @@ const BASE_SEED = 559;
 
 /** The position the lookups' scan finds, from the first cell (1) or the last (-1). */
 function scannedPosition(cells: readonly CellValue[], lookupValue: CellValue, direction: 1 | -1): number {
-  const order = cells.map((_, position) => position);
-  const found = (direction === 1 ? order : order.toReversed()).find((position) => isSameLookupValue(cells[position] ?? null, lookupValue));
-  return found ?? -1;
+  const matches = (cell: CellValue): boolean => isSameLookupValue(cell, lookupValue, "characters");
+  return direction === 1 ? cells.findIndex(matches) : cells.findLastIndex(matches);
 }
 
 const generatedCells = (random: Random): (string | number)[] => Array.from({ length: 1 + Math.floor(random() * MAX_CELLS) }, () => pick(random, CELLS));
@@ -50,26 +49,26 @@ const generatedCells = (random: Random): (string | number)[] => Array.from({ len
 describe("exactMatchIndex", () => {
   it("finds the first or the last of duplicates", () => {
     const index = exactMatchIndex(["a", "b", "A", "b"]);
-    assert.equal(index.position("A", 1), 0);
-    assert.equal(index.position("a", -1), 2);
-    assert.equal(index.position("c", 1), -1);
+    assert.equal(index.position("A", 1, "characters"), 0);
+    assert.equal(index.position("a", -1, "characters"), 2);
+    assert.equal(index.position("c", 1, "characters"), -1);
   });
 
   it("finds a number among numbers and a text among texts only, as the scan does", () => {
     const index = exactMatchIndex(["x", " 10 ", 10, "", "10"]);
-    assert.equal(index.position(10, 1), 2);
-    assert.equal(index.position("10", 1), 4);
-    assert.equal(index.position(" 10 ", 1), 1);
-    assert.equal(index.position(0, 1), -1);
-    assert.equal(index.position("", 1), 3);
+    assert.equal(index.position(10, 1, "characters"), 2);
+    assert.equal(index.position("10", 1, "characters"), 4);
+    assert.equal(index.position(" 10 ", 1, "characters"), 1);
+    assert.equal(index.position(0, 1, "characters"), -1);
+    assert.equal(index.position("", 1, "characters"), 3);
   });
 
   it("leaves a wildcard text, a logical value and an error to the scan", () => {
     const index = exactMatchIndex(["abc", 1]);
-    assert.equal(index.position("a*", 1), undefined);
-    assert.equal(index.position("a?c", 1), undefined);
-    assert.equal(index.position(true, 1), undefined);
-    assert.equal(index.position(null, 1), undefined);
+    assert.equal(index.position("a*", 1, "characters"), undefined);
+    assert.equal(index.position("a?c", 1, "characters"), undefined);
+    assert.equal(index.position(true, 1, "characters"), undefined);
+    assert.equal(index.position(null, 1, "characters"), undefined);
   });
 
   it("indexes texts and numbers only", () => {
@@ -87,7 +86,11 @@ describe("exactMatchIndex", () => {
       LOOKUPS.forEach((lookupValue) =>
         ([1, -1] as const).forEach((direction) => {
           const expected = scannedPosition(cells, lookupValue, direction);
-          assert.equal(index.position(lookupValue, direction), expected, `seed ${seed}: ${JSON.stringify(cells)} ${String(lookupValue)} ${direction}`);
+          assert.equal(
+            index.position(lookupValue, direction, "characters"),
+            expected,
+            `seed ${seed}: ${JSON.stringify(cells)} ${String(lookupValue)} ${direction}`,
+          );
         }),
       );
     });

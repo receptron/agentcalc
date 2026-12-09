@@ -156,7 +156,7 @@ function engineAnswers(formulas: string[]): unknown[] {
   return formulas.map((_, row) => cellAt(sheet, row, SHEET.length));
 }
 
-const baseSeed = Number(process.env.LOGICAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOGICAL_SEED"] ?? Date.now() % 1_000_000);
 
 describe("logical functions against a reference of the reading rules", () => {
   it(`agree on ${GENERATED_CASES} generated formulas (seed ${baseSeed})`, () => {
