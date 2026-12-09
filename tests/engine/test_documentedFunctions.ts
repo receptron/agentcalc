@@ -77,6 +77,10 @@ const SIGNIFICANCE_FUNCTIONS = [
   "TUKEY.HSD",
   "LOGIT",
   "LOGIT.PREDICT",
+  "CHISQ.CONTINGENCY",
+  "CRAMERS.V",
+  "PROPORTIONS.ZTEST",
+  "MCNEMAR.TEST",
 ];
 
 // Weighted functions an agent reaches for over survey weights or pre-aggregated counts.
