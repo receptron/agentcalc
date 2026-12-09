@@ -67,7 +67,8 @@ function calendarRule(unit: string, multiple: number, anchor: string | undefined
 }
 
 /** pandas' Timedelta is a signed 64-bit count of nanoseconds; a longer fixed period raises there. */
-const PANDAS_LONGEST_TIMEDELTA_MS = 9_223_372_036_854.775_807;
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
+const PANDAS_LONGEST_TIMEDELTA_MS = 2 ** 63 / NANOSECONDS_PER_MILLISECOND;
 
 /** pandas' offset alias, an optional whole multiple first (`"7D"`, `"W-MON"`, `"2MS"`, `"QE-NOV"`), or null. */
 export function periodRule(text: string): PeriodRule | null {
