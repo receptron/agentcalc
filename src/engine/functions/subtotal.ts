@@ -1,6 +1,6 @@
 /**
  * SUBTOTAL: one of eleven functions over references, leaving out the cells that hold another
- * SUBTOTAL or AGGREGATE. The function itself is the registered one (SUM, AVERAGE, …), handed the references
+ * SUBTOTAL or AGGREGATE, and with 101–111 the cells of hidden rows. The function itself is the registered one (SUM, AVERAGE, …), handed the references
  * cut around those cells (subtotalRanges.ts).
  */
 
@@ -8,7 +8,7 @@ import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { holdsNestedTotal } from "../aggregateOptions";
-import { answerOverNothing, namesCell, rangesWithout, subtotalFunctionName, writtenReferences } from "../subtotalRanges";
+import { answerOverNothing, namesCell, rangesWithout, subtotalFunctionName, subtotalSkipsHiddenRows, writtenReferences } from "../subtotalRanges";
 import { numberArg } from "./distribution-args";
 
 // Excel takes up to 254 references.
@@ -22,7 +22,9 @@ const subtotalHandler: FunctionHandler = (args, context) => {
   if (name === null || func === undefined) return VALUE_ERROR;
   const here = context.currentCell;
   const isOwnCell = (ref: string): boolean => here !== undefined && namesCell(ref, context.currentSheet, here.row, here.col);
-  const isSkipped = (ref: string): boolean => !isOwnCell(ref) && holdsNestedTotal(context.answeringFormula?.(ref) ?? null);
+  const skipsHidden = subtotalSkipsHiddenRows(functionNumber);
+  const isLeftOut = (ref: string): boolean => holdsNestedTotal(context.answeringFormula?.(ref) ?? null) || (skipsHidden && context.isRowHidden?.(ref) === true);
+  const isSkipped = (ref: string): boolean => !isOwnCell(ref) && isLeftOut(ref);
   const refs = writtenReferences(args.slice(1)).flatMap((arg) => (isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : [arg]));
   return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });
 };
@@ -33,7 +35,7 @@ functionRegistry.register({
   minArgs: 2,
   maxArgs: MAX_SUBTOTAL_REFS + 1,
   description:
-    "Returns a subtotal (1 AVERAGE, 2 COUNT, 3 COUNTA, 4 MAX, 5 MIN, 6 PRODUCT, 7 STDEV, 8 STDEVP, 9 SUM, 10 VAR, 11 VARP; 101–111 the same), skipping other SUBTOTALs and AGGREGATEs in its ranges",
+    "Returns a subtotal (1 AVERAGE, 2 COUNT, 3 COUNTA, 4 MAX, 5 MIN, 6 PRODUCT, 7 STDEV, 8 STDEVP, 9 SUM, 10 VAR, 11 VARP; 101–111 the same leaving hidden rows out), skipping other SUBTOTALs and AGGREGATEs in its ranges",
   examples: ["SUBTOTAL(9, B2:B10)", "SUBTOTAL(1, B2:B10)"],
   category: "Mathematical",
 });
