@@ -436,7 +436,7 @@ function openSheet(
   const openOther = (name: string): OpenSheet | null => {
     const targetSheet = processedAllSheets?.find((s) => s.name === name);
     if (!targetSheet || !targetSheet.data) return null;
-    openSheet(targetSheet, processedAllSheets, { preferDDMMYYYY, monthFirstDates, skipFormatting: true }, calculation);
+    openSheet(targetSheet, processedAllSheets, { ...sheetDateOrder(targetSheet, { preferDDMMYYYY, monthFirstDates }), skipFormatting: true }, calculation);
     return opened.get(name) ?? null;
   };
   const { getCellValue, isCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt } = sheetCellReads({

@@ -80,6 +80,12 @@ describe("formula date text in a month-first workbook", () => {
     recorded.forEach(([formula, expected]) => assert.deepEqual(answerOf(formula, MONTH_FIRST), expected, formula));
   });
 
+  it("follows a referenced sheet's own order when another sheet reads its formula", () => {
+    const own = { name: "Own", data: [[{ v: '=DATEVALUE("03/04/2025")' }]], monthFirstDates: true };
+    const reader = { name: "Reader", data: [[{ v: "=Own!A1=DATE(2025,3,4)" }]] };
+    assert.equal(calculateSheet(reader, [reader, own], { skipFormatting: true }).data[0]?.[0], true);
+  });
+
   it("is ignored under the day-first order", () => {
     assert.equal(answerOf('=DATEVALUE("03/04/2025")=DATE(2025,4,3)', { preferDDMMYYYY: true, monthFirstDates: true }), true);
   });
