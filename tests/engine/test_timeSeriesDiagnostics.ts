@@ -240,6 +240,21 @@ describe("the argument rules", () => {
     );
   });
 
+  it("answers #NUM! for ADFULLER at a lag that leaves no residual degree of freedom, and an autolag search passes over that lag", () => {
+    const series = [1, 3, 2, 5, 4, 8, 7, 10, 9, 12];
+    assert.deepEqual(
+      spilled(([range]) => `=ADFULLER(${range},4,"n","none")`, [series]),
+      [["#NUM!"]],
+    );
+    ["aic", "bic", "t-stat"].forEach((autolag) => {
+      const searched = spilled(([range]) => `=ADFULLER(${range},4,"n","${autolag}")`, [series]);
+      const lag = searched[2]?.[1];
+      assert.ok(typeof lag === "number" && lag <= 3, `${autolag} lag ${String(lag)}`);
+      const fixed = spilled(([range]) => `=ADFULLER(${range},${lag},"n","none")`, [series]);
+      close(searched[0]?.[1], typeof fixed[0]?.[1] === "number" ? fixed[0][1] : NaN, `${autolag} statistic`);
+    });
+  });
+
   it("checks ADFULLER's series for a constant before its length, as statsmodels does", () => {
     assert.deepEqual(
       spilled(([range]) => `=ADFULLER(${range})`, [[1, 1]]),

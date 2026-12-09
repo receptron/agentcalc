@@ -91,10 +91,17 @@ function chosenLag(fits: AdfFit[], autolag: AdfAutolag): number {
   return criteria.reduce((best, criterion, lag) => (criterion < (criteria[best] ?? Infinity) ? lag : best), 0);
 }
 
-/** The lags used: `most` with "none", otherwise the one chosen among 0..most, or the first failed fit. */
+/** Whether a regression with `lag` lags over the rows `depth` lags leave has a residual degree of freedom:
+ *  without one its t is undefined, and statsmodels' −∞ AIC for it would win every search. */
+const leavesDegrees = (count: number, lag: number, depth: number, regression: AdfRegression): boolean =>
+  count - 1 - depth > lag + 1 + trendCount(regression) + (regression === "n" ? 0 : 1);
+
+/** The lags used: `most` with "none", otherwise the one chosen among the lags 0..most that leave a
+ *  residual degree of freedom, or the first failed fit. */
 function usedLag(values: readonly number[], most: number, regression: AdfRegression, autolag: AdfAutolag): Read<number> {
   if (autolag === "none") return most;
-  const fits = Array.from({ length: most + 1 }, (_, lag) => adfFit(values, lag, most, regression));
+  const searched = Array.from({ length: most + 1 }, (_, lag) => lag).filter((lag) => leavesDegrees(values.length, lag, most, regression));
+  const fits = searched.map((lag) => adfFit(values, lag, most, regression));
   const failed = fits.find(isSpreadsheetErrorValue);
   return (
     failed ??
@@ -107,7 +114,8 @@ function usedLag(values: readonly number[], most: number, regression: AdfRegress
 
 /** ADFULLER: the statistic, its p value, the lags used, the observations and the 1%, 5% and 10%
  *  critical values, each beside its label. `most` lags (the default when null) must be a whole number
- *  from 0 to n/2 − terms − 1 (#NUM! otherwise); a series that never varies is #DIV/0!, whatever its length, as statsmodels checks that first. */
+ *  from 0 to n/2 − terms − 1 (#NUM! otherwise); a series that never varies is #DIV/0!, whatever its length, as statsmodels checks that first.
+ *  A lag that leaves no residual degree of freedom is #NUM! where statsmodels reports a t of 0. */
 export function augmentedDickeyFuller(values: readonly number[], most: number | null, regression: AdfRegression, autolag: AdfAutolag): Read<CellValue[][]> {
   if (values.every((value) => value === values[0])) return DIV_ZERO_ERROR;
   const limit = most ?? defaultAdfLags(values.length, regression);
