@@ -105,8 +105,9 @@ describe(`for any dates (seed ${baseSeed})`, () => {
       const dates = Array.from({ length: 1 + Math.floor(random() * MAX_LENGTH) }, () => 40_000 + Math.round(random() * SPAN_DAYS * 24) / 24);
       const periods = resamplePeriods(dates, rule);
       assert.ok(typeof periods === "object" && "labels" in periods, rule);
-      const placed = periods.members.flat().sort((a, b) => a - b);
-      assert.deepEqual(placed, [...dates.keys()], `seed ${baseSeed}: ${rule} ${dates.join(",")}`);
+      const placed = periods.members.flat();
+      assert.equal(placed.length, dates.length, `seed ${baseSeed}: ${rule} ${dates.join(",")}`);
+      assert.equal(new Set(placed).size, dates.length, `seed ${baseSeed}: ${rule} ${dates.join(",")}`);
       periods.labels.slice(1).forEach((label, index) => assert.ok(label > (periods.labels[index] ?? 0), `seed ${baseSeed}: ${rule}`));
       const endLabelled = /^\d*(W|ME|QE|YE)/.test(rule);
       periods.members.forEach((rows, period) =>

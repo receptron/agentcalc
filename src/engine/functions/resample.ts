@@ -52,10 +52,10 @@ const resampleHandler: FunctionHandler = (args, context) => {
   const aggregate = aggregatorFor(requiredArg(context, args, FUNCTION_ARG), context);
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
   const columns = (values[0] ?? []).map((_, column) => column);
-  return periods.labels.map((label, period) => [
-    label,
-    ...columns.map((column) => finiteCell(aggregate(periodColumn(values, periods.members[period] ?? [], column)))),
-  ]);
+  return periods.labels.map((label, period) => {
+    const line: CellValue[] = [label];
+    return line.concat(columns.map((column) => finiteCell(aggregate(periodColumn(values, periods.members[period] ?? [], column)))));
+  });
 };
 
 functionRegistry.register({
