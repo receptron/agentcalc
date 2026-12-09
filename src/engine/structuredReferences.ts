@@ -191,11 +191,17 @@ function withReferencesWritten(text: string, context: Omit<Rewrite, "scopes">): 
   return pieces.join("");
 }
 
-/** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference. */
-export const withStructuredReferences = (text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell): string =>
+/** What a reference is written as, given the A1 reference it resolves to or the error it answers. */
+export type ReferenceWriter = (table: Table, specifier: StructuredSpecifier, resolved: string) => string;
+
+const writeResolved: ReferenceWriter = (_table, _specifier, resolved) => resolved;
+
+/** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference
+ *  (or the error it answers), or as `write` writes it. */
+export const withStructuredReferences = (text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell, write = writeResolved): string =>
   withReferencesWritten(text, {
     tables,
-    write: (table, specifier) => resolvedReference(table, specifier, cell),
+    write: (table, specifier) => write(table, specifier, resolvedReference(table, specifier, cell)),
     holding: () => tableHolding(tables, cell),
   });
 
