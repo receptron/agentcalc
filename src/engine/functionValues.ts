@@ -141,6 +141,7 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "BYROW",
   "BYCOL",
   "MAKEARRAY",
+  "RESAMPLE",
   "GROUPBY",
   "PIVOTBY",
   "ROLLING",
