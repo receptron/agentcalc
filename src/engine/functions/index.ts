@@ -25,6 +25,7 @@ import "./forecast-ets";
 import "./distributions";
 import "./distribution-families";
 import "./hypothesis-tests";
+import "./normality-tests";
 import "./correlation-tests";
 import "./group-tests";
 import "./count-tests";
