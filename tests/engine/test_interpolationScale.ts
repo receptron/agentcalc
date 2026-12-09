@@ -114,6 +114,12 @@ describe("the issue's formulas", () => {
     assert.equal(formulaValue("=INTERP(0,{1,2},{5E-324,1E308})"), 5e-324);
   });
 
+  it("answer the known y as written at a knot a piece starts at, though a shift would round it away", () => {
+    assert.equal(formulaValue('=SPLINE(1,{1,2},{5E-324,1E308},"natural")'), 5e-324);
+    assert.equal(formulaValue("=SPLINE(2,{1,2,3},{1E308,5E-324,1E308})"), 5e-324);
+    assert.equal(formulaValue("=INTERP(2,{1,2,3},{1E308,5E-324,1E308})"), 5e-324);
+  });
+
   it("answer INTERP where a slope or a difference of y passes the largest number", () => {
     assert.equal(formulaValue("=INTERP(1.5,{1,2},{-1E308,1E308})"), 0);
     assert.equal(formulaValue("=INTERP(1.5E-300,{1E-300,2E-300},{1E10,4E10})"), 25000000000);
