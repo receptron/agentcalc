@@ -10,7 +10,7 @@ import type { DateOrder } from "./timeText";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { emptyListReading } from "./emptyListArgument";
 import { flagOf } from "./logicalValues";
-import type { CellValue, FormulaValue } from "./types";
+import type { CellValue, FormulaValue, RowHiding } from "./types";
 import { parseNumericString, toScalarNumber } from "./numericCoercion";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { ValueOnlyRange } from "./valueOnlyRange";
@@ -111,8 +111,8 @@ export interface FunctionContext {
   /** The area the formula at a one-cell reference answered into, calculated first: its own cell, or the
    *  cells its table spilled into; null for a value, a blank, or a table that could not spill (ANCHORARRAY). */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
-  /** Whether the cell a reference names is on a row its sheet hides (hiddenRows.ts). */
-  isRowHidden?: ((ref: string) => boolean) | undefined;
+  /** How the row of the cell a reference names is hidden on its sheet (hiddenRows.ts). */
+  rowHiding?: ((ref: string) => RowHiding) | undefined;
   /** The pivot table whose drawn area holds the one cell a reference names, or null (GETPIVOTDATA). */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */

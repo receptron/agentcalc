@@ -1,13 +1,20 @@
-// Rows a sheet's filter hides, and which totals leave them out. Excel leaves a filtered-out row out of
-// SUBTOTAL with every function number, 1–11 as well as 101–111 (which add manually hidden rows), and out
-// of AGGREGATE only with the options that leave hidden rows out (Microsoft's SUBTOTAL and AGGREGATE pages).
+// Which rows SUBTOTAL and AGGREGATE leave out. Excel leaves a row its filter hides out of SUBTOTAL with every
+// function number, 1–11 as well as 101–111, and a row hidden by hand only with 101–111; AGGREGATE leaves out
+// both only with the options that ignore hidden rows (Microsoft's SUBTOTAL and AGGREGATE pages).
 
-import type { RowSpan } from "./types";
+import type { RowHiding, RowSpan } from "./types";
 
-export type FilteringTotal = { kind: "SUBTOTAL" } | { kind: "AGGREGATE"; skipsHiddenRows: boolean };
+/** A total, and whether its function number or options leave hidden rows out. */
+export interface FilteringTotal {
+  kind: "SUBTOTAL" | "AGGREGATE";
+  skipsHiddenRows: boolean;
+}
 
-/** Whether `total` leaves out a row its sheet's filter hides. */
-export const leavesFilteredRowsOut = (total: FilteringTotal): boolean => total.kind === "SUBTOTAL" || total.skipsHiddenRows;
+/** Whether `total` leaves out a row hidden as `hiding` says. */
+export function leavesRowOut(total: FilteringTotal, hiding: RowHiding): boolean {
+  if (hiding === "shown") return false;
+  return total.skipsHiddenRows || (hiding === "filtered" && total.kind === "SUBTOTAL");
+}
 
 /** `rows` as the fewest spans of consecutive rows, in order. */
 export function filteredSpans(rows: Iterable<number>): RowSpan[] {

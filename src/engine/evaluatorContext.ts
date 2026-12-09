@@ -3,7 +3,7 @@
 
 import type { ValueOnlyRange } from "./valueOnlyRange";
 import type { CellCoordinates } from "./cellCoordinates";
-import type { CellValue, FormulaValue } from "./types";
+import type { CellValue, FormulaValue, RowHiding } from "./types";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import type { TableShape } from "./arrayExpression";
 import type { ReadArea } from "./spillProbe";
@@ -73,8 +73,8 @@ export interface EvaluatorContext {
   sheetExtentOf?: ((reference: string) => SheetExtent | null) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
-  /** Whether a referenced cell's row is hidden; see FunctionContext. */
-  isRowHidden?: ((ref: string) => boolean) | undefined;
+  /** How a referenced cell's row is hidden; see FunctionContext. */
+  rowHiding?: ((ref: string) => RowHiding) | undefined;
   /** The pivot table holding a referenced cell; see FunctionContext. */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the
