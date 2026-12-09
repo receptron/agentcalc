@@ -13,9 +13,9 @@ import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { compareForSort } from "../../src/engine/functions/array-functions-math.ts";
 import { dummyColumns, dummyLevels } from "../../src/engine/functions/dummies-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellArray, CellValue } from "../../src/engine/types.ts";
+import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
-const answer = (formula: string, rows: CellValue[][]): CellValue[][] => asWritten(spilledBeside(formula, rows));
+const answer = (formula: string, rows: StoredCellValue[][]): CellValue[][] => asWritten(spilledBeside(formula, rows));
 
 describe("DUMMIES against pandas' get_dummies", () => {
   referenceCases("dummies-reference.json", isTableCase).forEach(({ formula, rows, expected }) =>
@@ -77,7 +77,7 @@ describe("DUMMIES where a spreadsheet differs from pandas", () => {
   });
 });
 
-const SEED = Number(process.env.DUMMIES_SEED ?? 1231);
+const SEED = Number(process.env["DUMMIES_SEED"] ?? 1231);
 const GENERATED = 300;
 const LONGEST = 15;
 const LEVELS: readonly CellValue[] = ["east", "West", "west", "north", 1, 2, 2.5, "2", true, false, ""];
@@ -126,7 +126,7 @@ describe("DUMMIES feeds OLS directly", () => {
   const regions = ["north", "south", "east", "north", "east", "south", "west", "north", "west", "east", "south", "west"];
   const ys = [12, 15, 9, 13, 10, 16, 20, 11, 22, 8, 14, 21];
   const levels = ["north", "south", "west"];
-  const sheet: CellValue[][] = [
+  const sheet: StoredCellValue[][] = [
     ["sales", "region", ...levels.map((level) => `region_${level}`)],
     ...regions.map((region, row) => [ys[row] ?? 0, region].concat(levels.map((level) => (region === level ? 1 : 0)))),
   ];
