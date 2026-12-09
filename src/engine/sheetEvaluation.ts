@@ -18,6 +18,7 @@ import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
 import type { SpilledCell } from "./sheetSpills";
+import type { NameScope } from "./definedNameExpansion";
 import type { PivotFound } from "./pivotLookup";
 
 /** What evaluating a formula of one opened sheet reads from it. */
@@ -43,6 +44,8 @@ interface EvaluationSources {
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
   isRowHidden: (ref: string) => boolean;
+  /** The defined names the sheet's formulas see; null when the workbook defines none. */
+  nameScope: NameScope | null;
   pivotTableAt: (ref: string) => PivotFound | null;
 }
 
@@ -70,6 +73,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetExtentOf,
     spillAreaOf,
     isRowHidden,
+    nameScope,
     pivotTableAt,
   } = sources;
 
@@ -132,6 +136,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     isRowHidden,
     pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
+    definedNames: nameScope ?? undefined,
   });
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,

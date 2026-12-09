@@ -7,6 +7,7 @@ import type { ErrorPosition } from "./errorPositions";
 import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
+import type { DefinedNameSpec } from "./definedNames";
 import type { PivotTable } from "./pivotTables";
 import type { DataTable } from "./dataTables";
 
@@ -40,12 +41,16 @@ export interface SheetData {
   data: SpreadsheetCell[][];
   /** The rows the sheet hides, which SUBTOTAL 101–111 and AGGREGATE's odd options leave out (hiddenRows.ts). */
   hiddenRows?: readonly RowSpan[];
+  /** The names this sheet defines (definedNames.ts): workbook names every sheet sees, and its own sheet-scoped ones. */
+  names?: DefinedNameSpec[];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
   pivots?: PivotTable[];
   /** Array formulas entered with Ctrl+Shift+Enter, each the A1 range its top-left cell's answer fills (arrayFormulaRanges.ts). */
   arrayFormulas?: readonly string[];
   /** The data tables drawn on the sheet, their results filled in before calculating (dataTableFill.ts). */
   dataTables?: DataTable[];
+  /** The workbook's own date order: when set, it reads ambiguous dates in place of the calculation's `preferDDMMYYYY`. */
+  preferDDMMYYYY?: boolean;
 }
 
 export interface CalculatedSheet {

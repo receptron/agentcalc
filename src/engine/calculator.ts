@@ -50,6 +50,8 @@ import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
 import { hiddenRowReader } from "./hiddenRows";
+import { withDefinedNames } from "./definedNameExpansion";
+import { sheetNameScope } from "./definedNameScope";
 import { withPivotAnchors } from "./pivotAnchors";
 import { pivotContaining, type PivotFound } from "./pivotLookup";
 import { withTablesFor, type SheetCalculation } from "./dataTableFill";
@@ -116,10 +118,10 @@ type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
-  const dayFirst = options.preferDDMMYYYY ?? false;
+  const dayFirst = sheet.preferDDMMYYYY ?? options.preferDDMMYYYY ?? false;
   const plainCalculation: SheetCalculation = (each, sheets) => calculatedAsIs(each, sheets, { skipFormatting: true, preferDDMMYYYY: dayFirst }).data;
   const tabled = withTablesFor(sheet, allSheets, dayFirst, plainCalculation);
-  return calculatedAsIs(tabled.sheet, tabled.allSheets, options);
+  return calculatedAsIs(tabled.sheet, tabled.allSheets, { ...options, preferDDMMYYYY: dayFirst });
 }
 
 /** `sheet` calculated with its data tables, if any, already filled (dataTableFill.ts). */
@@ -191,6 +193,9 @@ function openSheet(
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
+  const nameScope = sheetNameScope(processedAllSheets ?? [sheet], sheetName);
+  /** A formula's body with the defined names it uses written in, before Excel's reading of it. */
+  const withNames = (body: string): string => (nameScope === null ? body : withDefinedNames(body, nameScope));
   const errors: CalculationError[] = [];
   const formulas: FormulaInfo[] = [];
 
@@ -307,7 +312,7 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const written = withIntersectionsResolved(readAsExcel(withTypedInternalNamesUnknown(formulaText.substring(1), isEngineName)), { row, col });
+      const written = withIntersectionsResolved(readAsExcel(withNames(withTypedInternalNamesUnknown(formulaText.substring(1), isEngineName))), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = evaluateAnswer(
         withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
@@ -476,6 +481,7 @@ function openSheet(
     sheetExtentOf,
     spillAreaOf,
     isRowHidden: hiddenRowReader(sheet, processedAllSheets, sheetNamed),
+    nameScope,
     pivotTableAt,
   });
 
