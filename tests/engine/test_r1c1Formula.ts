@@ -15,7 +15,7 @@ import type { FormulaNode } from "../../src/vue/excelFormulaAst.ts";
 import { expression } from "../vue/formulaAstGenerator.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-const SEED = Number(process.env.R1C1_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["R1C1_SEED"] ?? Date.now() % 1_000_000);
 const ROUNDS = 3000;
 const B5: FormulaCell = { row: 4, col: 1 };
 const A1: FormulaCell = { row: 0, col: 0 };
@@ -239,15 +239,14 @@ describe(`r1c1FormulaToA1: generated round trips (R1C1_SEED=${SEED})`, () => {
 // ---- Generated: against INDIRECT's own R1C1 reader ----
 
 /** A random R1C1 part: absolute, or relative, perhaps reaching off the grid. */
-function randomPart(random: Random, letter: string, home: number, axisLength: number): string {
+function randomPart(random: Random, letter: string, axisLength: number): string {
   if (random() < 0.3) return `${letter}${1 + Math.floor(random() * axisLength)}`;
   const reach = random() < 0.5 ? 3 : axisLength;
   const offset = Math.floor((random() * 2 - 1) * reach);
   return random() < 0.2 && offset === 0 ? letter : `${letter}[${offset}]`;
 }
 
-const randomEnd = (random: Random, home: FormulaCell): string =>
-  `${randomPart(random, "R", home.row, EXCEL_ROWS)}${randomPart(random, "C", home.col, EXCEL_COLUMNS)}`;
+const randomEnd = (random: Random): string => `${randomPart(random, "R", EXCEL_ROWS)}${randomPart(random, "C", EXCEL_COLUMNS)}`;
 
 /** Where an R1C1 reference lands without wrapping, as a moved formula's does: null when off the grid. */
 function landsOnGrid(reference: string, home: FormulaCell): boolean {
@@ -262,7 +261,7 @@ describe(`r1c1FormulaToA1 against INDIRECT's R1C1 reading (R1C1_SEED=${SEED})`, 
     const random = seededRandom(SEED + 1);
     const failures = Array.from({ length: ROUNDS }, () => {
       const home = randomCell(random);
-      const reference = random() < 0.5 ? randomEnd(random, home) : `${randomEnd(random, home)}:${randomEnd(random, home)}`;
+      const reference = random() < 0.5 ? randomEnd(random) : `${randomEnd(random)}:${randomEnd(random)}`;
       const a1 = r1c1FormulaToA1(`=${reference}`, home)?.slice(1) ?? "";
       const agrees = landsOnGrid(reference, home)
         ? isDeepStrictEqual(referenceBounds(a1.replaceAll("$", "")), indirectBounds(reference, false, home))
