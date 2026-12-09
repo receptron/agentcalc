@@ -7,13 +7,13 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { identity, type Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
+import { scaleExponent } from "./equilibration";
 import {
   euclidean,
   jacobiRotation,
   needsRotation,
   rotatePair,
   roundingFloor,
-  scaleExponent,
   shiftedMatrix,
   symmetricPart,
   transpose,

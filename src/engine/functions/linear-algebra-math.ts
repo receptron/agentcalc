@@ -4,7 +4,8 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { decompose, isSquare, solve, type Matrix } from "./matrix-math";
+import { decompose, finiteOrNum, isSquare, solve, type Matrix } from "./matrix-math";
+import { balancedRightSide, equilibrated, halfScaleExponent, largestMagnitude, solutionShift } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // An entry may differ from its mirror by this share of the largest magnitude and still be read as symmetric,
@@ -13,18 +14,9 @@ const SYMMETRY_TOLERANCE = 1e-10;
 // Components within this share of the largest magnitude tie for the sign rule, so rounding cannot flip it.
 const SIGN_TIE_TOLERANCE = 1e-9;
 
-export const largestMagnitude = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
-
 export const transpose = (matrix: Matrix): Matrix => (matrix[0] ?? []).map((_, col) => matrix.map((row) => row[col] ?? 0));
 
 export const dot = (left: readonly number[], right: readonly number[]): number => left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
-
-/** The binary exponent of the largest magnitude (0 when all are 0): shifting by its negative brings the
- *  largest entry into [1, 2) exactly, so no product or sum of the entries overflows. */
-export function scaleExponent(values: readonly number[]): number {
-  const largest = largestMagnitude(values);
-  return largest > 0 && Number.isFinite(largest) ? Math.floor(Math.log2(largest)) : 0;
-}
 
 /** Each entry times 2^exponent, exact while it stays in the number range. */
 export const shiftedMatrix = (matrix: Matrix, exponent: number): Matrix => matrix.map((row) => row.map((value) => timesPowerOfTwo(value, exponent)));
@@ -35,9 +27,6 @@ export function euclidean(values: readonly number[]): number {
   if (scale === 0 || !Number.isFinite(scale)) return scale;
   return scale * Math.sqrt(values.reduce((sum, value) => sum + (value / scale) ** 2, 0));
 }
-
-export const finiteOrNum = <T extends number | Matrix>(answer: T): T | SpreadsheetError =>
-  (typeof answer === "number" ? Number.isFinite(answer) : answer.every((row) => row.every(Number.isFinite))) ? answer : NUM_ERROR;
 
 /** The symmetric matrix `matrix` is read as: not square, or an entry further from its mirror than the
  *  tolerance, is #VALUE!; within it, each entry and its mirror are averaged. */
@@ -102,22 +91,17 @@ export const roundingFloor = (size: number): number => Number.EPSILON * Number.E
 export const upperPairs = (size: number): [number, number][] =>
   Array.from({ length: size }, (_, p) => Array.from({ length: size - p - 1 }, (_cell, offset): [number, number] => [p, p + 1 + offset])).flat();
 
-/** Each row of `matrix` times 2 to the minus its exponent in `exponents`. */
-const rowsShifted = (matrix: Matrix, exponents: number[]): Matrix =>
-  matrix.map((row, index) => row.map((value) => timesPowerOfTwo(value, -(exponents[index] ?? 0))));
-
 /** MSOLVE: the X with A·X = B, B of A's height and any width. A not square or B of another height is
- *  #VALUE!; a singular A (decided as MINVERSE decides it) #NUM!. Each equation (a row of A with the same
- *  row of B) is first shifted by the power of two that brings the row of A's largest entry into [1, 2):
- *  X is unchanged and the shift exact, so entries near the largest number cannot overflow the
- *  elimination, nor rows far apart in size underflow one another. Only an entry more than 2^1074 below
- *  its own row's largest is lost (below that row's rounding); a matrix singular after that is #NUM!. */
+ *  #VALUE!; a singular A (decided as MINVERSE decides it) #NUM!. Solved on A equilibrated and B shifted
+ *  to match (equilibration.ts), and shifted back; an X past the largest number is #NUM!. */
 export function solveSystem(a: Matrix, b: Matrix): Matrix | SpreadsheetError {
   if (!isSquare(a) || b.length !== a.length) return VALUE_ERROR;
-  const exponents = a.map(scaleExponent);
-  const decomposition = decompose(rowsShifted(a, exponents));
+  const balanced = equilibrated(a);
+  const decomposition = decompose(balanced.matrix);
   if (!decomposition) return NUM_ERROR;
-  return finiteOrNum(transpose(transpose(rowsShifted(b, exponents)).map((rightSide) => solve(decomposition, rightSide))));
+  const rightSide = balancedRightSide(b, balanced.rowExponents);
+  const y = transpose(transpose(rightSide.matrix).map((column) => solve(decomposition, column)));
+  return finiteOrNum(y.map((row, i) => row.map((value, j) => timesPowerOfTwo(value, solutionShift(balanced, rightSide, i, j)))));
 }
 
 /** Fills column `j` of the Cholesky factor; false when its pivot is not positive. */
@@ -135,13 +119,17 @@ function choleskyColumn(a: Matrix, lower: Matrix, j: number): boolean {
 }
 
 /** MCHOLESKY: the lower-triangular L with L·Lᵀ = A. Not symmetric is #VALUE!; not positive definite
- *  (a pivot at or below 0, as LAPACK's potrf decides) #NUM!. */
+ *  (a pivot at or below 0, as LAPACK's potrf decides) #NUM!. Worked on A shifted by 4^-h, h the half
+ *  exponent of its largest entry, and L shifted back by 2^h: exact, so entries near the smallest number
+ *  keep their digits through the products, as entries near the largest already do. */
 export function cholesky(matrix: Matrix): Matrix | SpreadsheetError {
-  const a = symmetricPart(matrix);
-  if (isSpreadsheetErrorValue(a)) return a;
+  const symmetric = symmetricPart(matrix);
+  if (isSpreadsheetErrorValue(symmetric)) return symmetric;
+  const half = halfScaleExponent(symmetric.flat());
+  const a = shiftedMatrix(symmetric, -2 * half);
   const lower = a.map((row) => row.map(() => 0));
   const definite = a.every((_, j) => choleskyColumn(a, lower, j));
-  return definite ? finiteOrNum(lower) : NUM_ERROR;
+  return definite ? finiteOrNum(shiftedMatrix(lower, half)) : NUM_ERROR;
 }
 
 /** MTRACE: the sum of a square matrix's diagonal; one that is not square is #VALUE!. */

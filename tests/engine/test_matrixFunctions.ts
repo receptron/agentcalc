@@ -127,6 +127,24 @@ describe("argument rules", () => {
     assert.deepEqual(spilled("=MDETERM(A1:B2)", singular), [[0]]);
   });
 
+  it("works near the largest and smallest numbers, and answers #NUM! for an answer past the largest", () => {
+    const nearLargest = fromRows([
+      [1e308, 1e308],
+      [1e308, -1e308],
+    ]);
+    assert.deepEqual(spilled("=MINVERSE(A1:B2)", nearLargest), [
+      [5e-309, 5e-309],
+      [5e-309, -5e-309],
+    ]);
+    assert.deepEqual(spilled("=MDETERM(A1:B2)", nearLargest), [["#NUM!"]]);
+    const rowsApart = fromRows([
+      [3e200, 1e-200],
+      [1e200, 2e-200],
+    ]);
+    assert.deepEqual(spilled("=MDETERM(A1:B2)", rowsApart), [[5]]);
+    assert.deepEqual(spilled("=MINVERSE({1E-310,0;0,1E-310})", []), [["#NUM!"]]);
+  });
+
   it("pivots on the largest entry, so a tiny leading one does not ruin the inverse", () => {
     assertClose(
       spilled(
