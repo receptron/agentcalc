@@ -97,6 +97,7 @@ import "./engineering";
 import "./unit-convert";
 import "./bessel";
 import "./complex";
+import "./fourier";
 import "./database";
 import "./workbook-info";
 import "./cell-info";
