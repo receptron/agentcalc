@@ -106,6 +106,7 @@ describe("ROLLING over a duration", () => {
     assert.equal(formulaValue('=ROLLING({1;2;3},"1W",SUM)'), "#VALUE!");
     assert.equal(formulaValue('=ROLLING({1;2;3},"1W",SUM,,{1;2;3})'), "#ERROR!");
     assert.equal(formulaValue("=ROLLING({1;2;3},2,SUM,,{1;2;3})"), "#ERROR!");
+    assert.equal(formulaValue('=ROLLING({1;2;3},2,SUM,,{1;2;3},"right")'), "#ERROR!");
     assert.equal(formulaValue('=ROLLING({1;2;3},"3D",SUM,0.5,{1;2;3})'), "#NUM!");
     assert.equal(formulaValue('=ROLLING({1;2;3},"3D",NOPE,,{1;2;3})'), "#VALUE!");
     assert.equal(
