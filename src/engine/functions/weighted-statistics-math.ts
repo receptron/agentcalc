@@ -1,0 +1,81 @@
+/**
+ * MEDIAN.WEIGHTED, PERCENTILE.WEIGHTED and STDEV.WEIGHTED over value–weight pairs already read.
+ * The percentile is statsmodels' DescrStatsW.quantile definition (SAS's weighted one); the
+ * standard deviation is DescrStatsW's std with its ddof.
+ */
+
+import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { weightedAverage, type Weighted } from "./sheets-statistics-math";
+
+// pW lands on a cumulative weight when within this share of the total: statsmodels' 1e-10, but
+// relative, so the answer does not depend on the unit the weights are written in.
+const BOUNDARY_TOLERANCE = 1e-10;
+const MEDIAN_POINT = 0.5;
+
+export interface CumulativePoint {
+  value: number;
+  cumulative: number;
+}
+
+const finiteOrNum = (value: number): number | SpreadsheetError => (Number.isFinite(value) ? value : NUM_ERROR);
+
+/** A negative weight is #NUM!; weights adding to 0 (or none at all) #DIV/0!, past the largest number #NUM!. */
+function totalWeight(pairs: readonly Weighted[]): number | SpreadsheetError {
+  if (pairs.some((pair) => pair.weight < 0)) return NUM_ERROR;
+  const total = pairs.reduce((sum, pair) => sum + pair.weight, 0);
+  return total === 0 ? DIV_ZERO_ERROR : finiteOrNum(total);
+}
+
+/** The distinct values ascending, each with the weight of it and every smaller value; a value of
+ *  weight 0 is left out. */
+export function cumulativeWeights(pairs: readonly Weighted[]): CumulativePoint[] {
+  const ascending = pairs.filter((pair) => pair.weight > 0).toSorted((left, right) => left.value - right.value);
+  const distinct: Weighted[] = [];
+  ascending.forEach((pair) => {
+    const last = distinct.at(-1);
+    if (last?.value === pair.value) distinct.splice(-1, 1, { value: pair.value, weight: last.weight + pair.weight });
+    else distinct.push(pair);
+  });
+  const running = { total: 0 };
+  return distinct.map((pair) => {
+    running.total += pair.weight;
+    return { value: pair.value, cumulative: running.total };
+  });
+}
+
+/** The point at `target` along the cumulative weights: the first value whose cumulative weight
+ *  reaches it, or the average of that value and the next when the target lands on it exactly. */
+function valueAtWeight(points: readonly CumulativePoint[], target: number, tolerance: number): number {
+  const index = points.findIndex((point) => point.cumulative >= target - tolerance);
+  const point = points[index] ?? points.at(-1);
+  const next = points[index + 1];
+  if (point === undefined) return Number.NaN;
+  const lands = Math.abs(point.cumulative - target) <= tolerance;
+  return lands && next !== undefined ? (point.value + next.value) / 2 : point.value;
+}
+
+/** The weighted k-th percentile, k from 0 to 1 (#NUM! outside, as PERCENTILE.INC). */
+export function weightedPercentile(pairs: readonly Weighted[], k: number): number | SpreadsheetError {
+  const total = totalWeight(pairs);
+  if (typeof total !== "number") return total;
+  if (!(k >= 0 && k <= 1)) return NUM_ERROR;
+  return valueAtWeight(cumulativeWeights(pairs), k * total, BOUNDARY_TOLERANCE * total);
+}
+
+export const weightedMedian = (pairs: readonly Weighted[]): number | SpreadsheetError => weightedPercentile(pairs, MEDIAN_POINT);
+
+/** √(Σw(x − x̄)² / (Σw − ddof)), x̄ the weighted mean: ddof below 0 is #NUM!, Σw − ddof at or below 0 #DIV/0!.
+ *  The values are taken from the first of weight above 0, so values that never vary answer exactly 0. */
+export function weightedStdev(pairs: readonly Weighted[], ddof: number): number | SpreadsheetError {
+  const total = totalWeight(pairs);
+  if (typeof total !== "number") return total;
+  if (!(ddof >= 0)) return NUM_ERROR;
+  const freedom = total - ddof;
+  if (freedom <= 0) return DIV_ZERO_ERROR;
+  const origin = pairs.find((pair) => pair.weight > 0)?.value ?? 0;
+  const shifted = pairs.map((pair) => ({ value: pair.value - origin, weight: pair.weight }));
+  const mean = weightedAverage(shifted);
+  if (typeof mean !== "number") return mean;
+  const squares = shifted.reduce((sum, pair) => sum + pair.weight * (pair.value - mean) ** 2, 0);
+  return finiteOrNum(Math.sqrt(squares / freedom));
+}

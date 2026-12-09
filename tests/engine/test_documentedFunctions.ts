@@ -76,6 +76,9 @@ const SIGNIFICANCE_FUNCTIONS = [
   "LOGIT.PREDICT",
 ];
 
+// Weighted functions an agent reaches for over survey weights or pre-aggregated counts.
+const WEIGHTED_FUNCTIONS = ["AVERAGE.WEIGHTED", "MEDIAN.WEIGHTED", "PERCENTILE.WEIGHTED", "STDEV.WEIGHTED"];
+
 // A header row over three columns of numbers, as large as the examples' ranges.
 const EXAMPLE_ROWS = 100;
 const EXAMPLE_SPREAD = 50;
@@ -151,6 +154,20 @@ describe("documented functions match the registry", () => {
     examples.forEach((formula) => {
       const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
       assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+    });
+  });
+
+  it("the model guidance names the weighted functions, and each example answers a number over a table", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      WEIGHTED_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+    const examples = examplesCalling(WEIGHTED_FUNCTIONS, SYSTEM_PROMPT);
+    assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const [answer] = spilledBeside(formula, EXAMPLE_TABLE).flat();
+      assert.equal(typeof answer, "number", `${formula}: ${JSON.stringify(answer)}`);
     });
   });
 
