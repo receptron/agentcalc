@@ -71,16 +71,15 @@ describe("the issue's examples", () => {
   });
 
   it("answers scipy's and statsmodels' values", () => {
-    (
-      [
-        ["=CRAMERS.V({10,20;30,40})", 0.0890870806374748],
-        ["=PROPORTIONS.ZTEST({15,25},{100,110})", 0.1543821385123805],
-        ['=PROPORTIONS.ZTEST({15,25},{100,110},"larger")', 0.9228089307438098],
-        ["=MCNEMAR.TEST({10,5;3,12})", 0.7265625],
-        ["=MCNEMAR.TEST({10,5;3,12},FALSE)", 0.7236736098317629],
-        ["=MCNEMAR.TEST({10,5;3,12},FALSE,FALSE)", 0.47950012218695337],
-      ] as const
-    ).forEach(([formula, expected]) => assert.ok(isClose(answer(formula), expected), `${formula}: ${String(answer(formula))}`));
+    const expectations: [string, number][] = [
+      ["=CRAMERS.V({10,20;30,40})", 0.0890870806374748],
+      ["=PROPORTIONS.ZTEST({15,25},{100,110})", 0.1543821385123805],
+      ['=PROPORTIONS.ZTEST({15,25},{100,110},"larger")', 0.9228089307438098],
+      ["=MCNEMAR.TEST({10,5;3,12})", 0.7265625],
+      ["=MCNEMAR.TEST({10,5;3,12},FALSE)", 0.7236736098317629],
+      ["=MCNEMAR.TEST({10,5;3,12},FALSE,FALSE)", 0.47950012218695337],
+    ];
+    expectations.forEach(([formula, expected]) => assert.ok(isClose(answer(formula), expected), `${formula}: ${String(answer(formula))}`));
   });
 });
 
