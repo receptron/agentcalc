@@ -146,6 +146,9 @@ export function nameTableOf(sheets: readonly NamedSheet[], isBuiltIn: (name: str
   return table;
 }
 
+/** Every usable name of `table`: the workbook's, then each sheet's own. */
+export const everyName = (table: NameTable): DefinedName[] => [table.workbook, ...table.sheets.values()].flatMap((names) => Array.from(names.values()));
+
 /** Whether `table` holds any name at all. */
 export const hasNames = (table: NameTable): boolean => table.workbook.size > 0 || table.sheets.size > 0;
 
