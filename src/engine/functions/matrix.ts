@@ -16,7 +16,7 @@ import { numberArg, tableArg } from "./table-args";
 import { fitsInSheet } from "../cellArray";
 
 /** The matrix an argument holds, or #VALUE! for a cell that is not a number, or the first error cell. */
-function matrixArg(args: string[], context: FunctionContext, index: number): Matrix | SpreadsheetError {
+export function matrixArg(args: string[], context: FunctionContext, index: number): Matrix | SpreadsheetError {
   const arg = requiredArg(context, args, index);
   // A range reaching past the sheet has a blank cell there, so it is its first error or #VALUE!.
   const sparse = isSoleReference(arg) ? context.getSparseRangeValues?.(arg) : null;

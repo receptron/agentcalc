@@ -9,7 +9,7 @@ import type { CellValue } from "../types";
 
 export type Matrix = number[][];
 
-const isSquare = (matrix: Matrix): boolean => matrix.length > 0 && matrix.every((row) => row.length === matrix.length);
+export const isSquare = (matrix: Matrix): boolean => matrix.length > 0 && matrix.every((row) => row.length === matrix.length);
 
 /** MMULT: rows of `left` times columns of `right`; `left`'s width must be `right`'s height. */
 export function multiply(left: Matrix, right: Matrix): Matrix | SpreadsheetError {
@@ -21,7 +21,7 @@ export function multiply(left: Matrix, right: Matrix): Matrix | SpreadsheetError
 
 export const identity = (size: number): Matrix => Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_cell, col) => (row === col ? 1 : 0)));
 
-interface Decomposition {
+export interface Decomposition {
   /** L below the diagonal (its unit diagonal left out) and U on and above it, in one matrix. */
   lu: Matrix;
   /** The original row each row of `lu` came from. */
@@ -46,7 +46,7 @@ function swap<T>(items: T[], first: number, second: number): void {
 }
 
 /** The LU decomposition of a square matrix, or null when it is singular. */
-function decompose(matrix: Matrix): Decomposition | null {
+export function decompose(matrix: Matrix): Decomposition | null {
   const lu = matrix.map((row) => [...row]);
   // A row of zeros has an infinite scale, and then no pivot: it is found singular below.
   const scales = lu.map((row) => 1 / row.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0));
@@ -76,7 +76,7 @@ function decompose(matrix: Matrix): Decomposition | null {
 }
 
 /** The x with A·x = b, from A's decomposition. */
-function solve({ lu, rows }: Decomposition, b: number[]): number[] {
+export function solve({ lu, rows }: Decomposition, b: number[]): number[] {
   const n = lu.length;
   const forward = rows.map((source) => b[source] ?? 0);
   forward.forEach((_, i) => {
