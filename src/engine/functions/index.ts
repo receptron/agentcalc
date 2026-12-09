@@ -21,6 +21,7 @@ import "./outliers";
 import "./table-profile";
 import "./table-reshape";
 import "./table-merge";
+import "./table-merge-asof";
 import "./forecast-ets";
 import "./distributions";
 import "./distribution-families";
