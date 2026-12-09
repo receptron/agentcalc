@@ -8,6 +8,7 @@ import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
 import type { PivotTable } from "./pivotTables";
+import type { DataTable } from "./dataTables";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
  *  formula error is never stored — it only exists as a computed result. */
@@ -33,6 +34,8 @@ export interface SheetData {
   data: SpreadsheetCell[][];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
   pivots?: PivotTable[];
+  /** The data tables drawn on the sheet, their results filled in before calculating (dataTableFill.ts). */
+  dataTables?: DataTable[];
 }
 
 export interface CalculatedSheet {

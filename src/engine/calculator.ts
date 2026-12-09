@@ -49,6 +49,7 @@ import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
 import { withPivotAnchors } from "./pivotAnchors";
 import { pivotContaining, type PivotFound } from "./pivotLookup";
+import { withTablesFor, type SheetCalculation } from "./dataTableFill";
 
 /**
  * Normalize malformed data structures
@@ -112,6 +113,14 @@ type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
+  const dayFirst = options.preferDDMMYYYY ?? false;
+  const plainCalculation: SheetCalculation = (each, sheets) => calculatedAsIs(each, sheets, { skipFormatting: true, preferDDMMYYYY: dayFirst }).data;
+  const tabled = withTablesFor(sheet, allSheets, dayFirst, plainCalculation);
+  return calculatedAsIs(tabled.sheet, tabled.allSheets, options);
+}
+
+/** `sheet` calculated with its data tables, if any, already filled (dataTableFill.ts). */
+function calculatedAsIs(sheet: SheetData, allSheets: SheetData[] | undefined, options: SheetCalculateOptions): CalculatedSheet {
   const calculateKnowing = (trace: ReadTrace, knownReach: TableReach): ReachedSheet => {
     const reach = new Map<string, ReadArea>();
     const calculated = openSheet(sheet, allSheets, options, { opened: new Map(), trace, inProgress: newCalculationInProgress(), knownReach, reach }).finish();
