@@ -31,6 +31,7 @@ import "./normality-tests";
 import "./correlation-tests";
 import "./group-tests";
 import "./count-tests";
+import "./effect-sizes";
 import "./shape";
 import "./descriptive";
 import "./mathematical";
