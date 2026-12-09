@@ -129,7 +129,7 @@ describe("RESAMPLE", () => {
   });
 });
 
-const baseSeed = Number(process.env.RESAMPLE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RESAMPLE_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 150;
 const MAX_LENGTH = 15;
 const RULES = ["D", "3D", "6h", "W", "W-THU", "2W", "MS", "ME", "2MS", "3ME", "QS", "QE-NOV", "YS", "YE-MAR"];
