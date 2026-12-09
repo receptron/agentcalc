@@ -33,6 +33,8 @@ export interface SheetData {
   data: SpreadsheetCell[][];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
   pivots?: PivotTable[];
+  /** Array formulas entered with Ctrl+Shift+Enter, each the A1 range its top-left cell's answer fills (arrayFormulaRanges.ts). */
+  arrayFormulas?: readonly string[];
 }
 
 export interface CalculatedSheet {
