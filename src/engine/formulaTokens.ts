@@ -65,3 +65,10 @@ export const isOther = (token: { kind: string; text: string } | undefined, char:
 export const otherText = (token: { kind: string; text: string } | undefined): string | null => (token?.kind === "other" ? token.text : null);
 
 export const isWhitespace = (token: { text: string }): boolean => token.text.trim() === "";
+
+/** The token after `index` that is not whitespace, as a call's `(` may follow its name after spaces. */
+export const nextSolidToken = (tokens: readonly FormulaToken[], index: number): FormulaToken | undefined =>
+  tokens.slice(index + 1).find((token) => !isWhitespace(token));
+
+/** The index of the last token before `index` that is not whitespace, or -1. */
+export const lastSolidIndex = (tokens: readonly FormulaToken[], index: number): number => tokens.slice(0, index).findLastIndex((token) => !isWhitespace(token));

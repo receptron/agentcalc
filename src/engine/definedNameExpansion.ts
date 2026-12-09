@@ -5,7 +5,7 @@
  * out one level more each time the call is evaluated; any other name that reaches itself is circular, #REF!. Pure.
  */
 
-import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, isOther, isWhitespace, lastSolidIndex, nextSolidToken, type FormulaToken } from "./formulaTokens";
 import { startsColumnRange } from "./sheetlessReferences";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
@@ -119,18 +119,24 @@ function hiddenBindings(tokens: readonly FormulaToken[], expansion: Expansion): 
 }
 
 /** `text` with each call of a sheet's own LAMBDA being written out (its call of itself) written `Sheet!Name(…)`, so
- *  the call, evaluated later on whichever sheet uses it, reads that sheet's name. */
+ *  the call, evaluated later on whichever sheet uses it, reads that sheet's name. Spaces before its `(` are dropped,
+ *  as a qualified call is read only with its bracket next to the name. */
 function withOwnCallsQualified(text: string, expansion: Expansion): string {
   const tokens = formulaTokens(text);
   const ownOpen = (token: FormulaToken | undefined): DefinedName | undefined => {
     const defined = token?.kind === "word" ? expansion.scope.seen.get(token.text.toUpperCase()) : undefined;
     return defined?.scope === "sheet" && expansion.stack.includes(defined) ? defined : undefined;
   };
+  const qualified = new Set(
+    tokens.flatMap((token, index) =>
+      ownOpen(token) !== undefined && isOther(nextSolidToken(tokens, index), "(") && !isOther(tokens[index - 1], "!") ? [index] : [],
+    ),
+  );
   return tokens
     .map((token, index) => {
-      const defined = ownOpen(token);
-      const isCall = isOther(tokens[index + 1], "(") && !isOther(tokens[index - 1], "!");
-      return defined !== undefined && isCall ? `${quotedSheetName(defined.sheet)}!${token.text}` : token.text;
+      const defined = qualified.has(index) ? ownOpen(token) : undefined;
+      if (defined !== undefined) return `${quotedSheetName(defined.sheet)}!${token.text}`;
+      return isWhitespace(token) && qualified.has(lastSolidIndex(tokens, index)) ? "" : token.text;
     })
     .join("");
 }
