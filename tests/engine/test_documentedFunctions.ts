@@ -53,12 +53,15 @@ const LISTED_NAME = new RegExp(`^(?:${FUNCTION_NAME_SOURCE})$`);
 
 // Google Sheets functions an agent writes from Sheets habit.
 const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTRAIN COUNTUNIQUE COUNTUNIQUEIFS
-  ISBETWEEN AVERAGE.WEIGHTED MARGINOFERROR EPOCHTODATE TO_DATE TO_PERCENT TO_DOLLARS TO_PURE_NUMBER TO_TEXT
+  ISBETWEEN AVERAGE.WEIGHTED MARGINOFERROR ISDATE ISEMAIL ISURL EPOCHTODATE TO_DATE TO_PERCENT TO_DOLLARS TO_PURE_NUMBER TO_TEXT
   ADD MINUS MULTIPLY DIVIDE EQ NE GT GTE LT LTE UMINUS UPLUS UNARY_PERCENT IMLOG IMTANH IMCOTH`.split(/\s+/);
 
 // pandas-style analysis functions an agent reaches for to look at or clean data in one formula.
 const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
   ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT DROPNA DUPLICATED DROPDUPLICATES`.split(/\s+/);
+
+// Timestamp functions an agent reaches for to read log and API times in the user's zone.
+const TIMESTAMP_FUNCTIONS = ["ISO.TODATE", "TZ.CONVERT"];
 
 // Significance functions an agent reaches for to say whether a finding could be chance.
 const SIGNIFICANCE_FUNCTIONS = [
@@ -151,6 +154,20 @@ describe("documented functions match the registry", () => {
     examples.forEach((formula) => {
       const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
       assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+    });
+  });
+
+  it("the model guidance names the timestamp functions, and each example answers a date-time, not an error", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      TIMESTAMP_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+    const examples = examplesCalling(TIMESTAMP_FUNCTIONS, SYSTEM_PROMPT);
+    assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const [answer] = spilledBeside(formula, [["time"], ["2024-03-10T12:00:00Z"]]).flat();
+      assert.ok(typeof answer === "string" && /^2024-03-10 \d\d:00:00$/.test(answer), `${formula}: ${JSON.stringify(answer)}`);
     });
   });
 
