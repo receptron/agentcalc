@@ -10,7 +10,7 @@ import type { CellValue } from "../types";
 import { numericPairs } from "./analysis-math";
 import { bootstrapDistribution, bootstrapInterval, type IntervalMethod, type Statistic } from "./bootstrap-math";
 import { cohenD, hedgesG } from "./effect-sizes-math";
-import { wordArg } from "./group-tests";
+import { wordArg } from "./wordArg";
 import { readRanges } from "./hypothesis-tests";
 import { aggregatorFor } from "./let-lambda";
 import { uniformStream } from "./random-math";
