@@ -111,6 +111,8 @@ export interface FunctionContext {
   /** The area the formula at a one-cell reference answered into, calculated first: its own cell, or the
    *  cells its table spilled into; null for a value, a blank, or a table that could not spill (ANCHORARRAY). */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
+  /** Whether the cell a reference names is on a row its sheet hides (hiddenRows.ts). */
+  isRowHidden?: ((ref: string) => boolean) | undefined;
   /** The pivot table whose drawn area holds the one cell a reference names, or null (GETPIVOTDATA). */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */

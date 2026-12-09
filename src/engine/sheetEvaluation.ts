@@ -44,6 +44,7 @@ interface EvaluationSources {
   extentOf: (name: string | null, readReach?: ExtentReach) => SheetExtent | null;
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
+  isRowHidden: (ref: string) => boolean;
   /** The defined names the sheet's formulas see; null when the workbook defines none. */
   nameScope: NameScope | null;
   pivotTableAt: (ref: string) => PivotFound | null;
@@ -73,6 +74,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden,
     nameScope,
     pivotTableAt,
   } = sources;
@@ -134,6 +136,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden,
     pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     definedNames: nameScope ?? undefined,

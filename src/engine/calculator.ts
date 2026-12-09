@@ -49,6 +49,7 @@ import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
+import { hiddenRowReader } from "./hiddenRows";
 import { withDefinedNames } from "./definedNameExpansion";
 import { sheetNameScope } from "./definedNameScope";
 import { withPivotAnchors } from "./pivotAnchors";
@@ -488,6 +489,7 @@ function openSheet(
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden: hiddenRowReader(sheet, processedAllSheets, sheetNamed),
     nameScope,
     pivotTableAt,
   });

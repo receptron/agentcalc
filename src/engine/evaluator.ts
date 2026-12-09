@@ -305,6 +305,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
           shownFormatAt: context.shownFormatAt,
           sheetNames: context.sheetNames,
           spillAreaOf: context.spillAreaOf,
+          isRowHidden: context.isRowHidden,
           pivotTableAt: context.pivotTableAt,
           drawSparkline: context.drawSparkline,
           refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,

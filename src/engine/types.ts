@@ -30,9 +30,17 @@ export interface SpreadsheetCell {
   f?: string; // Format code (e.g., "$#,##0.00")
 }
 
+/** Rows `first` to `last`, 0-based, both included. */
+export interface RowSpan {
+  first: number;
+  last: number;
+}
+
 export interface SheetData {
   name: string;
   data: SpreadsheetCell[][];
+  /** The rows the sheet hides, which SUBTOTAL 101–111 and AGGREGATE's odd options leave out (hiddenRows.ts). */
+  hiddenRows?: readonly RowSpan[];
   /** The names this sheet defines (definedNames.ts): workbook names every sheet sees, and its own sheet-scoped ones. */
   names?: DefinedNameSpec[];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
