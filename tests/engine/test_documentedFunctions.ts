@@ -214,6 +214,7 @@ describe("the workbook-functions field", () => {
       "conditionalFormats",
       "notes",
       "validations",
+      "protection",
       "merges",
       "arrayFormulas",
       "functions",
