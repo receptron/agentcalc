@@ -25,7 +25,7 @@ interface Reader {
   meridiem: { pm: string } | null;
 }
 
-// CPython's `_strptime.TimeRE` patterns, alternatives in its order, so a run of digits splits alike.
+// CPython's `_strptime.TimeRE` patterns, alternatives in its order, so a run of digits splits alike; `\d` is ASCII only here.
 const DAY = "3[01]|[12]\\d|0[1-9]|[1-9]| [1-9]";
 const HOUR_OF_DAY = "2[0-3]|[01]\\d|\\d| \\d";
 const HOUR_OF_HALF_DAY = "1[0-2]|0[1-9]|[1-9]| [1-9]";

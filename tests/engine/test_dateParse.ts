@@ -86,6 +86,8 @@ describe("DATEPARSE's reading", () => {
       ["Sept 5 2024", "mmm d yyyy"],
       ["12:00:00.1234567", "hh:mm:ss.0"],
       ["", "d.m.yyyy"],
+      ["٢٠٢٤", "yyyy"],
+      ["２０２４", "yyyy"],
     ].forEach(([text = "", code = ""]) => assert.equal(read(text, code), null, `${text} ${code}`));
   });
 
