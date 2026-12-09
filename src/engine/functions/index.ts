@@ -28,6 +28,7 @@ import "./distribution-families";
 import "./hypothesis-tests";
 import "./correlation-tests";
 import "./group-tests";
+import "./count-tests";
 import "./shape";
 import "./descriptive";
 import "./mathematical";
