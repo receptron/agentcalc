@@ -1,0 +1,111 @@
+/**
+ * MSVD, MRANK and MNORM's singular values: the thin singular value decomposition A = U·S·Vᵀ by one-sided
+ * (Hestenes) Jacobi rotations, as numpy.linalg.svd(A, full_matrices=False) answers it: values
+ * descending, uⱼ turned by leadingSign and vⱼ with it (scikit-learn's svd_flip rule).
+ */
+
+import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { identity, type Matrix } from "./matrix-math";
+import {
+  dot,
+  euclidean,
+  jacobiRotation,
+  largestMagnitude,
+  needsRotation,
+  leadingSign,
+  rotatePair,
+  roundingFloor,
+  timesSign,
+  transpose,
+  upperPairs,
+} from "./linear-algebra-math";
+
+// As for the eigen sweeps: one-sided Jacobi converges quadratically; this only bounds the work.
+const MAX_SWEEPS = 100;
+// Gram–Schmidt projects twice, enough to keep a completed vector orthogonal to working precision.
+const PROJECTIONS = 2;
+
+export interface Svd {
+  /** Descending, k = min(m, n) of them. */
+  values: number[];
+  /** m×k. */
+  u: Matrix;
+  /** n×k. */
+  v: Matrix;
+}
+
+/** Rotates working columns i and j to orthogonality, and the same columns of V; false when already so. */
+function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor: number): boolean {
+  const [wi = [], wj = []] = [work[i], work[j]];
+  const [alpha, beta, gamma] = [dot(wi, wi), dot(wj, wj), dot(wi, wj)];
+  if (!needsRotation(alpha, beta, gamma, floor)) return false;
+  const rotation = jacobiRotation(alpha, beta, gamma);
+  rotatePair(wi, wj, rotation);
+  rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
+  return true;
+}
+
+/** Sweeps until one rotates nothing, or the limit; false when the limit is reached first. */
+function orthogonalize(work: Matrix, vColumns: Matrix): boolean {
+  const pairs = upperPairs(work.length);
+  // The squared lengths are rotated, so their floor is the squared size of the matrix (unchanged by rotation).
+  const floor = roundingFloor(work.reduce((sum, column) => sum + dot(column, column), 0));
+  const sweep = (): boolean => pairs.reduce((rotated, pair) => rotate(work, vColumns, pair, floor) || rotated, false);
+  return Array.from({ length: MAX_SWEEPS }).some(() => !sweep());
+}
+
+/** `vector` less its projections on `basis`, twice over. */
+function residual(vector: number[], basis: readonly number[][]): number[] {
+  return Array.from({ length: PROJECTIONS }).reduce<number[]>(
+    (current) => basis.reduce((remaining, unit) => remaining.map((value, index) => value - dot(unit, remaining) * (unit[index] ?? 0)), current),
+    vector,
+  );
+}
+
+/** A unit vector orthogonal to `basis`: the unit coordinate vector with the largest residual, normalised. */
+function completion(basis: readonly number[][], length: number): number[] {
+  const residuals = identity(length).map((unit) => residual(unit, basis));
+  const best = residuals.reduce((longest, candidate) => (euclidean(candidate) > euclidean(longest) ? candidate : longest));
+  const size = euclidean(best);
+  return best.map((value) => value / size);
+}
+
+/** The left vectors uⱼ = wⱼ/σⱼ in σ's order; one whose σ is at or below σmax·ε is completed instead. */
+function leftVectors(work: Matrix, norms: number[], order: number[]): number[][] {
+  const floor = (norms[order[0] ?? 0] ?? 0) * Number.EPSILON;
+  return order.reduce<number[][]>((basis, index) => {
+    const norm = norms[index] ?? 0;
+    const column = work[index] ?? [];
+    basis.push(norm > floor ? column.map((value) => value / norm) : completion(basis, column.length));
+    return basis;
+  }, []);
+}
+
+/** The decomposition of an m×n matrix with m ≥ n, worked on the matrix divided by its largest magnitude;
+ *  null when the sweeps do not settle. */
+function tallSvd(matrix: Matrix): Svd | null {
+  const scale = largestMagnitude(matrix.flat()) || 1;
+  const work = transpose(matrix).map((column) => column.map((value) => value / scale));
+  const vColumns = identity(work.length);
+  if (!orthogonalize(work, vColumns)) return null;
+  const norms = work.map(euclidean);
+  const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
+  const uColumns = leftVectors(work, norms, order);
+  return { values: order.map((index) => (norms[index] ?? 0) * scale), u: transpose(uColumns), v: transpose(order.map((index) => vColumns[index] ?? [])) };
+}
+
+/** Each uⱼ turned by leadingSign and vⱼ with it, so U·S·Vᵀ is unchanged. */
+function signed({ values, u, v }: Svd): Svd {
+  const signs = transpose(u).map(leadingSign);
+  const turn = (matrix: Matrix): Matrix => matrix.map((row) => row.map((value, col) => timesSign(value, signs[col] ?? 1)));
+  return { values, u: turn(u), v: turn(v) };
+}
+
+/** The thin SVD of any non-empty matrix: one wider than tall is worked as its transpose. #NUM! when a
+ *  value passes the largest number or the sweeps do not settle. */
+export function singularValueDecomposition(matrix: Matrix): Svd | SpreadsheetError {
+  const tall = matrix.length >= (matrix[0]?.length ?? 0);
+  const worked = tallSvd(tall ? matrix : transpose(matrix));
+  if (worked === null || !worked.values.every(Number.isFinite)) return NUM_ERROR;
+  return signed(tall ? worked : { values: worked.values, u: worked.v, v: worked.u });
+}

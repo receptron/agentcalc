@@ -76,6 +76,7 @@ import "./group-by";
 import "./getPivotData";
 import "./query";
 import "./matrix";
+import "./linear-algebra";
 import "./calculus";
 import "./date";
 import "./date-text";
