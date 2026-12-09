@@ -31,9 +31,11 @@ const ANY_CASE_UNITS = new Set(["min", "us", "ns"]);
  *  `"1MS"` raise), so the pattern matches in any case and this drops the case-sensitive misspellings. */
 const unitKey = (unit: string): string => (ANY_CASE_UNITS.has(unit.toLowerCase()) ? unit.toLowerCase() : unit);
 
-/** pandas' Timedelta is a signed 64-bit count of nanoseconds; a longer window raises there. */
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
-const PANDAS_LONGEST_TIMEDELTA_MS = 2 ** 63 / NANOSECONDS_PER_MILLISECOND;
+const PANDAS_TIMEDELTA_LIMIT_NS = 2 ** 63;
+/** pandas' Timedelta is a signed 64-bit count of nanoseconds, reached as a double as pandas reaches it
+ *  (`"9223372036854.775ms"` raises there, `".774ms"` does not); a longer window raises. */
+const fitsPandasTimedelta = (milliseconds: number): boolean => milliseconds * NANOSECONDS_PER_MILLISECOND < PANDAS_TIMEDELTA_LIMIT_NS;
 
 /** A duration such as `"7D"`, `"1.5D"`, `"12h"` or `"1D12h"` in milliseconds (possibly a fraction of one),
  *  or null when the text is none or is not longer than zero or longer than pandas reads. */
@@ -42,7 +44,7 @@ export function durationMilliseconds(text: string): number | null {
   const matched = parts.reduce((length, [part]) => length + part.length, 0);
   if (text === "" || matched !== text.length) return null;
   const total = parts.reduce((sum, [, count, unit]) => sum + Number(count ?? "1") * (UNIT_MILLISECONDS.get(unitKey(unit ?? "")) ?? Number.NaN), 0);
-  return total > 0 && total <= PANDAS_LONGEST_TIMEDELTA_MS ? total : null;
+  return total > 0 && fitsPandasTimedelta(total) ? total : null;
 }
 
 export type ClosedSide = "right" | "left" | "both" | "neither";

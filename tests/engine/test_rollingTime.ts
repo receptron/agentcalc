@@ -28,6 +28,8 @@ describe("durationMilliseconds", () => {
     assert.equal(durationMilliseconds("106751D"), 106_751 * DAY_MS);
     assert.equal(durationMilliseconds("106752D"), null);
     assert.equal(durationMilliseconds("9223372036854.5ms"), 9_223_372_036_854.5);
+    assert.equal(durationMilliseconds("9223372036854.774ms"), 9_223_372_036_854.774);
+    assert.equal(durationMilliseconds("9223372036854.775ms"), null);
     assert.equal(durationMilliseconds("999999999999999999999999999999D"), null);
     assert.equal(durationMilliseconds("D"), DAY_MS);
     assert.equal(durationMilliseconds("1.5D"), 36 * HOUR_MS);
