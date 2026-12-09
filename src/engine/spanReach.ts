@@ -231,7 +231,4 @@ function reachOf(walk: Walk, node: Extent, passed: boolean): SpanEnd {
 }
 
 /** What the span written at `span` among `tokens` ends as; `oneCell` says its area is one cell. */
-/** Whether the function `name` (upper case) reads a 3-D reference, as Microsoft lists them. */
-export const isSpanReader = (name: string): boolean => SPAN_READERS.has(name);
-
 export const spanEnd = (tokens: readonly FormulaToken[], span: Extent, oneCell: boolean): SpanEnd => reachOf({ tokens, oneCell }, span, false);
