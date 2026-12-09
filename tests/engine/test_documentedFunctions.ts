@@ -67,6 +67,9 @@ const WEIGHTED_FUNCTIONS = ["AVERAGE.WEIGHTED", "MEDIAN.WEIGHTED", "PERCENTILE.W
 // Numerical functions an agent reaches for to integrate or differentiate sampled points, as numpy.
 const NUMERICAL_FUNCTIONS = ["TRAPEZOID", "GRADIENT"];
 
+// Linear algebra functions an agent reaches for to solve and decompose matrices, as numpy.linalg.
+const LINEAR_ALGEBRA_FUNCTIONS = ["MSOLVE", "MEIGEN", "MSVD", "MCHOLESKY", "MRANK", "MTRACE", "MNORM"];
+
 // Timestamp functions an agent reaches for to read log and API times in the user's zone.
 const TIMESTAMP_FUNCTIONS = ["ISO.TODATE", "TZ.CONVERT"];
 
@@ -186,6 +189,10 @@ describe("documented functions match the registry", () => {
 
   it("the model guidance names the numerical functions, and each example answers a value over a table, not an error", () => {
     assertListedAndAnswering(NUMERICAL_FUNCTIONS);
+  });
+
+  it("the model guidance names the linear algebra functions, and each example answers a value over a table, not an error", () => {
+    assertListedAndAnswering(LINEAR_ALGEBRA_FUNCTIONS);
   });
 
   it("the model guidance names the timestamp functions, and each example answers a date-time, not an error", () => {
