@@ -86,6 +86,8 @@ describe("TZ.CONVERT", () => {
       ['=TZ.CONVERT(DATE(2024,3,10)+TIME(2,30,0), "America/New_York", "UTC")', "2024-03-10 07:30:00"],
       ['=TZ.CONVERT(DATE(2024,11,3)+TIME(1,30,0), "America/New_York", "UTC")', "2024-11-03 05:30:00"],
       ['=TZ.CONVERT(DATE(2024,10,6)+TIME(2,15,0), "Australia/Lord_Howe", "UTC")', "2024-10-05 15:45:00"],
+      ['=TZ.CONVERT(DATE(1990,10,28)+TIME(1,56,0), "Europe/London", "America/New_York")', "1990-10-27 20:56:00"],
+      ['=TZ.CONVERT(DATE(2015,11,1)+TIME(1,5,0), "America/New_York", "UTC")', "2015-11-01 05:05:00"],
     ]);
   });
 
@@ -203,9 +205,14 @@ describe(`ISO timestamps and zones on generated values (seed ${baseSeed})`, () =
       const wall = serialOfUtc(utcToWall(utc, source));
       const there = convertedSerial(wall, source, target);
       const back = convertedSerial(there, target, source);
-      const unambiguous = [source, target].every((offsetAt) => offsetAt(utc - DAY) === offsetAt(utc + DAY));
-      if (unambiguous) assert.ok(Math.abs(back - wall) < 1e-9, `seed ${baseSeed}: ${from} → ${to} at ${new Date(utc).toISOString()}`);
-      assert.ok(Math.abs((there - wall) * DAY - (target(utc) - source(utc))) < 1, `seed ${baseSeed}: offset difference ${from} → ${to}`);
+      const steady = (offsetAt: OffsetAt): boolean => offsetAt(utc - DAY) === offsetAt(utc + DAY);
+      if (steady(source) && steady(target)) assert.ok(Math.abs(back - wall) < 1e-9, `seed ${baseSeed}: ${from} → ${to} at ${new Date(utc).toISOString()}`);
+      // Near a source change the wall time may also name an earlier instant, which TZ.CONVERT takes.
+      if (steady(source))
+        assert.ok(
+          Math.abs((there - wall) * DAY - (target(utc) - source(utc))) < 1,
+          `seed ${baseSeed}: offset difference ${from} → ${to} at ${new Date(utc).toISOString()}`,
+        );
     });
   });
 });
