@@ -3,7 +3,7 @@
  * and a cell formula's answer with why its table cannot spill.
  */
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
-import type { CellValue, FormulaValue, SpreadsheetCell } from "./types";
+import type { CellValue, FormulaValue, RowHiding, SourceCell, SpreadsheetCell } from "./types";
 import { scalarOf } from "./cellArray";
 import type { TableShape } from "./arrayExpression";
 import { isHugeTable, spillRefusal } from "./spillRefusal";
@@ -18,6 +18,7 @@ import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
 import type { SpilledCell } from "./sheetSpills";
+import type { NameScope } from "./definedNameExpansion";
 import type { PivotFound } from "./pivotLookup";
 
 /** What evaluating a formula of one opened sheet reads from it. */
@@ -27,12 +28,13 @@ interface EvaluationSources {
   sheetName: string;
   sheetNames: string[];
   preferDDMMYYYY: boolean;
+  monthFirstDates: boolean;
   trace: ReadTrace;
   journal: ProbeJournal;
   cellsBeingCalculated: CellCoordinates[];
   sparklines: ReturnType<typeof newSparklineRecord>;
   resolveSheetData: (fullRef: string) => ResolvedSheetRef | null;
-  sourceSheetOf: (ref: string) => SpreadsheetCell[][] | undefined;
+  sourceSheetOf: (ref: string) => SourceCell[][] | undefined;
   getCellValue: (ref: string) => CellValue;
   isCellEmpty: (ref: string) => boolean;
   cellFormula: (ref: string) => string | null;
@@ -42,6 +44,9 @@ interface EvaluationSources {
   extentOf: (name: string | null, readReach?: ExtentReach) => SheetExtent | null;
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
+  rowHiding: (ref: string) => RowHiding;
+  /** The defined names the sheet's formulas see; null when the workbook defines none. */
+  nameScope: NameScope | null;
   pivotTableAt: (ref: string) => PivotFound | null;
 }
 
@@ -53,6 +58,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetName,
     sheetNames,
     preferDDMMYYYY,
+    monthFirstDates,
     trace,
     journal,
     cellsBeingCalculated,
@@ -68,6 +74,8 @@ export function sheetEvaluation(sources: EvaluationSources) {
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    rowHiding,
+    nameScope,
     pivotTableAt,
   } = sources;
 
@@ -116,6 +124,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     getRangeGrid,
     valueOnlyRange,
     preferDDMMYYYY,
+    monthFirstDates,
     isCellEmpty,
     currentCell: cellsBeingCalculated.at(-1),
     currentSheet: sheetName,
@@ -127,8 +136,10 @@ export function sheetEvaluation(sources: EvaluationSources) {
     boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     sheetExtentOf,
     spillAreaOf,
+    rowHiding,
     pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
+    definedNames: nameScope ?? undefined,
   });
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
@@ -145,10 +156,12 @@ export function sheetEvaluation(sources: EvaluationSources) {
   ];
 
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
-   *  before building it (see EvaluatorContext.refusesTable). */
-  const evaluateAnswer = (formula: string, anchor: CellCoordinates): { value: FormulaValue; refusal: string | null } => {
+   *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
+   *  fitted to its range, so its own shape is never refused. */
+  const evaluateAnswer = (formula: string, anchor: CellCoordinates, fitsRange = false): { value: FormulaValue; refusal: string | null } => {
     const found: { refusal: string | null } = { refusal: null };
     const refusesTable = (shape: TableShape): boolean => {
+      if (fitsRange) return false;
       // Listing the taken cells costs a pass over the sheet, so only a table too large to build is
       // checked against them before it is built; a smaller one is checked when it is placed.
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);

@@ -73,7 +73,7 @@ describe("SORT in a formula", () => {
   });
 });
 
-const baseSeed = Number(process.env.SORT_KEYS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SORT_KEYS_SEED"] ?? Date.now() % 1_000_000);
 const CELLS = ["a", "B", "b", 1, 2, 10, true];
 
 describe(`generated tables (seed ${baseSeed})`, () => {

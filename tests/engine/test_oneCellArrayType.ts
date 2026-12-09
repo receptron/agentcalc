@@ -225,7 +225,7 @@ const BINDINGS = [
   (x: string, read: string) => `LET(u,${x},v,u,${read})`,
 ];
 const BINDING_COUNT = 300;
-const BINDING_SEED = Number(process.env.BOUND_TYPE_SEED ?? 905);
+const BINDING_SEED = Number(process.env["BOUND_TYPE_SEED"] ?? 905);
 
 describe("TYPE through a LET name or a LAMBDA parameter", () => {
   it(`is TYPE with the bound text written in place (seed ${BINDING_SEED})`, () => {

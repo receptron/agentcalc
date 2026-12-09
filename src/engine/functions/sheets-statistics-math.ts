@@ -4,7 +4,7 @@
 
 import { errorCodeOf, spreadsheetError, DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { isRangeNumber } from "../numericCoercion";
-import type { CellArray, CellValue } from "../types";
+import type { CellValue } from "../types";
 
 export interface Bounds {
   lower: number;
@@ -25,17 +25,20 @@ export interface Weighted {
   weight: number;
 }
 
-const firstError = (cells: readonly CellValue[]): SpreadsheetError | null => {
+/** A table as a range reads it, a blank cell as null. */
+type ReadTable = readonly (readonly (CellValue | null)[])[];
+
+const firstError = (cells: readonly (CellValue | null)[]): SpreadsheetError | null => {
   const code = cells.map(errorCodeOf).find((found) => found !== null);
   return code === undefined || code === null ? null : spreadsheetError(code);
 };
 
-const sameShape = (left: CellArray, right: CellArray): boolean =>
+const sameShape = (left: ReadTable, right: ReadTable): boolean =>
   left.length === right.length && left.every((row, index) => row.length === (right[index]?.length ?? -1));
 
 /** The value–weight pairs of two tables of one shape, cell by cell; a pair where either cell is not a
  *  number (text, a blank, a logical value) is left out. A different shape is #VALUE!, an error cell its error. */
-export function weightedPairs(values: CellArray, weights: CellArray): Weighted[] | SpreadsheetError {
+export function weightedPairs(values: ReadTable, weights: ReadTable): Weighted[] | SpreadsheetError {
   if (!sameShape(values, weights)) return VALUE_ERROR;
   const error = firstError([...values.flat(), ...weights.flat()]);
   if (error !== null) return error;

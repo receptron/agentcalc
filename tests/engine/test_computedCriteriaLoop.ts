@@ -6,12 +6,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { AT_ONCE, sheet } from "./rawCellSheets.ts";
 
 const A_CODE = 65;
 
-const calculated = (...sheets: { name: string; data: unknown[][] }[]) => new SpreadsheetEngine().calculateWorkbook(structuredClone(sheets));
+const calculated = (...sheets: SheetData[]) => new SpreadsheetEngine().calculateWorkbook(structuredClone(sheets));
 
 const valueAt = (rows: unknown[][] | undefined, row: number, col: number): CellValue | undefined => {
   const value: unknown = rows?.[row]?.[col];

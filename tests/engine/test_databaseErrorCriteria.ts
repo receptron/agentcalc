@@ -63,7 +63,7 @@ describe("an error criteria, as recorded on Mac en-US, Mac ja-JP and Win ja-JP",
   });
 });
 
-const baseSeed = Number(process.env.DATABASE_ERROR_CRITERIA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATABASE_ERROR_CRITERIA_SEED"] ?? Date.now() % 1_000_000);
 const WRITTEN_VALUES: Record<string, string | number> = { "#N/A": "=NA()", "#DIV/0!": "=1/0", "#NAME?": "=Nope", x: "x", one: 1 };
 const KEYS = Object.keys(WRITTEN_VALUES);
 const ERROR_KEYS = ["#N/A", "#DIV/0!", "#NAME?"];

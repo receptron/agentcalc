@@ -113,7 +113,7 @@ const splitRefused = (text: string, delimiters: string[]): boolean => text === "
 
 const splitArgument = (delimiters: string[]): string => (delimiters.length === 0 ? "" : delimiterArgument(delimiters));
 
-const baseSeed = Number(process.env.EMPTY_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTY_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 400;
 
 describe(`generated TEXTBEFORE / TEXTAFTER / TEXTSPLIT calls (seed ${baseSeed})`, () => {

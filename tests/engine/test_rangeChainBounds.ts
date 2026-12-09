@@ -172,7 +172,7 @@ const READERS: readonly ((reference: string) => string)[] = [
 ];
 
 const AT_ONCE = { timeout: 20_000 };
-const baseSeed = Number(process.env.RANGE_CHAIN_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RANGE_CHAIN_SEED"] ?? Date.now() % 1_000_000);
 const CHAINS = 200;
 
 describe(`generated range chains (seed ${baseSeed})`, () => {
@@ -190,7 +190,7 @@ describe(`generated range chains (seed ${baseSeed})`, () => {
   });
 });
 
-const partsSeed = Number(process.env.CHAIN_PARTS_SEED ?? Date.now() % 1_000_000);
+const partsSeed = Number(process.env["CHAIN_PARTS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_RUNS = 300;
 const LONGEST_RUN = 8;
 const RUN_PIECES = ["A1", "B2", ":", ":", "Sheet2!", "'My S'!", "$C$3", "!", "Jan", "1", "(", "+"];

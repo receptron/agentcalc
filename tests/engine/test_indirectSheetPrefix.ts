@@ -85,7 +85,7 @@ describe("R1C1 text naming its sheet at both ends", () => {
 
 const SHEET_PARTS = ["", "Jan!", "jan!", "'Jan'!", "'My S'!", "Nope!", "Jan:Feb!", "!", "A1:Jan!", "'Jan:Feb'!", "Jan !", "1x!", "Jan!A1:"];
 const BODIES = ["A1", "A1:A2", "A:A", "1:2", "$A$1", "A1:Jan!A2", "XFE1", "A0", "B1:A2"];
-const baseSeed = Number(process.env.INDIRECT_PREFIX_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INDIRECT_PREFIX_SEED"] ?? Date.now() % 1_000_000);
 const TEXTS = 200;
 
 // A quoted span of sheets (`'Jan:Feb'!A1`) is a reference across sheets written, and INDIRECT follows none.

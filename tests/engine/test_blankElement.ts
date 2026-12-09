@@ -144,7 +144,7 @@ function checks(table: GeneratedTable, column: readonly Written[], spill: CellVa
 }
 
 describe("blank elements over generated columns", () => {
-  const seed = Number(process.env.BLANK_ELEMENT_SEED ?? Date.now() % 1_000_000);
+  const seed = Number(process.env["BLANK_ELEMENT_SEED"] ?? Date.now() % 1_000_000);
   it(`spill as 0, COUNT and ISBLANK tell them, SUM reads them as 0 (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: SHEETS }).forEach(() => {

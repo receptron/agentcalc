@@ -12,13 +12,13 @@ import { endKind, referenceRuns, withRunsReplaced } from "./referenceRuns";
 const BINDING_CALLS = new Set(["LET", "LAMBDA"]);
 const NAME_LITERAL = "#NAME?";
 
-interface CallFrame {
+export interface CallFrame {
   name: string | null;
   args: FormulaToken[][];
 }
 
 /** The names a LET or LAMBDA call binds: each argument a lone word, except a LET's values and either's last. */
-function namesBoundBy(frame: CallFrame): string[] {
+export function namesBoundBy(frame: CallFrame): string[] {
   if (frame.name === null || !BINDING_CALLS.has(frame.name)) return [];
   const binding = frame.args.slice(0, -1).filter((_, index) => frame.name === "LAMBDA" || index % 2 === 0);
   return binding.flatMap((arg) => (arg.length === 1 && arg[0]?.kind === "word" ? [arg[0].text.toUpperCase()] : []));

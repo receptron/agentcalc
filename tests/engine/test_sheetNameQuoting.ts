@@ -52,7 +52,7 @@ const OFF_GRID = ["XFE1", "A0", "A1048577", "ZZZZ1"];
 const PIECES = ["A", "r", "C", "K", "Z", "XFD", "XFE", "0", "1", "9", "00", "1048576", "1048577", "_", ".", " ", "'", "é", "日", "-", "TRUE", "Sheet"];
 const NAME_COUNT = 300;
 const MAX_PIECES = 4;
-const seed = Number(process.env.QUOTING_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["QUOTING_SEED"] ?? Date.now() % 1_000_000);
 
 const generatedName = (random: Random): string => Array.from({ length: 1 + Math.floor(random() * MAX_PIECES) }, () => pick(random, PIECES)).join("");
 const isSheetName = (name: string): boolean => name !== "Here" && !name.startsWith("'") && !name.endsWith("'") && name.trim() === name;

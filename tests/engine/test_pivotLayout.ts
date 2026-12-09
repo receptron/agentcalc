@@ -44,7 +44,7 @@ describe("axisNodes", () => {
 });
 
 const sum = (values: CellArray): CellValue => values.reduce((total, row) => total + (typeof row[0] === "number" ? row[0] : 0), 0);
-const ascending = { keyOrders: [1], valueColumn: null, valueOrder: 1 };
+const ascending = { keyOrders: [1], valueColumn: null, valueOrder: 1, named: [] };
 const options = (changes: Partial<PivotOptions>): PivotOptions => ({
   rowDepth: 1,
   columnDepth: 1,

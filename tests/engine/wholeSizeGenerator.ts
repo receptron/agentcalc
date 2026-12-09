@@ -4,7 +4,7 @@
 // same formula written out to the whole grid: Excel reads `A1:A1048576` as `A:A`.
 
 import type { SheetData } from "../../src/engine/index.ts";
-import type { SpreadsheetCell } from "../../src/engine/types.ts";
+import type { SourceCell, SpreadsheetCell } from "../../src/engine/types.ts";
 import { pick, type Random } from "./seededRandom.ts";
 
 const MOST_ROWS = 6;
@@ -20,8 +20,8 @@ const SHARE_TWO_PIECES = 0.3;
 const POSITIONS = ["1", "2", "5", "10", "400", "2.7", "-1", "16384", "16385", "1048576", "1048577"];
 const STEPS = ["1", "2", "-1", "10", "400", "2.7"];
 
-const dataRow = (random: Random): SpreadsheetCell[] =>
-  Array.from({ length: 1 + Math.floor(random() * COLUMNS.length) }, (): SpreadsheetCell => ({ v: pick(random, VALUES) }));
+const dataRow = (random: Random): SourceCell[] =>
+  Array.from({ length: 1 + Math.floor(random() * COLUMNS.length) }, (): SourceCell => ({ v: pick(random, VALUES) }));
 
 /** A data sheet; some hold one more cell far below the rest, so reading the grid is sparse. */
 function dataSheet(random: Random, name: string): SheetData {

@@ -105,7 +105,7 @@ describe("the errors Microsoft's pages give", () => {
   });
 });
 
-const baseSeed = Number(process.env.BOND_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BOND_SEED"] ?? Date.now() % 1_000_000);
 const FREQUENCIES = [1, 2, 4];
 const FIRST_SERIAL = 3000;
 const SPAN_DAYS = 60000;

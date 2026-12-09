@@ -13,7 +13,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { expression } from "./formulaGenerator.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-const SEED = Number(process.env.INTERSECTION_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["INTERSECTION_SEED"] ?? Date.now() % 100000);
 const CHAIN_COUNT = 300;
 const FORMULA_COUNT = 400;
 const GRID = 6;

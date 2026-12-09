@@ -59,7 +59,7 @@ describe("ADDRESS", () => {
   });
 });
 
-const baseSeed = Number(process.env.ADDRESS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ADDRESS_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`absolute A1 addresses (seed ${baseSeed})`, () => {
   it("read back as their row and column", () => {

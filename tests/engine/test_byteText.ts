@@ -122,7 +122,7 @@ describe("PHONETIC", () => {
   });
 });
 
-const baseSeed = Number(process.env.BYTE_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BYTE_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const SINGLE = ["a", "B", "7", " ", "ƀ", "ｱ", "~", "😀"];
 const MIXED = [...SINGLE, "熊", "本", "あ", "Ａ", "○"];
 const textOf = (random: () => number, characters: readonly string[]): string =>

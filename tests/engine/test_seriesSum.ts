@@ -51,7 +51,7 @@ describe("SERIESSUM", () => {
   });
 });
 
-const baseSeed = Number(process.env.SERIESSUM_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIESSUM_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`SERIESSUM is the sum written out (seed ${baseSeed})`, () => {
   it("for generated series", () => {

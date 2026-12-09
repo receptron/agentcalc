@@ -61,7 +61,7 @@ describe("TEXT and the cell display", () => {
   });
 });
 
-const baseSeed = Number(process.env.FRACTION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FRACTION_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`closestFraction (seed ${baseSeed})`, () => {
   it("leaves q·x as close to a whole number as any denominator up to the limit does", () => {

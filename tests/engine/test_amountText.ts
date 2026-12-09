@@ -86,7 +86,7 @@ describe("VALUE and arithmetic", () => {
   });
 });
 
-const baseSeed = Number(process.env.AMOUNT_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["AMOUNT_TEXT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated amounts (seed ${baseSeed})`, () => {
   it("read as the amount, negative after a sign, a leading percent as a trailing one, and never beside a percent", () => {

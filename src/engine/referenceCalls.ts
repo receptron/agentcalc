@@ -8,9 +8,9 @@
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./outerParens";
+import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
-import { dayFirst } from "./numericCoercion";
 import { snappedToWhole } from "./digitCount";
 import { evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
@@ -73,7 +73,7 @@ function valueOf(arg: string, context: EvaluatorContext): CellValue {
 function numberAt(args: string[], index: number, context: EvaluatorContext, fallback?: number): number | SpreadsheetError | undefined {
   const arg = args[index];
   if (arg === undefined || arg.trim() === "") return fallback;
-  return numberOrError(valueOf(arg, context), dayFirst(context));
+  return numberOrError(valueOf(arg, context), context);
 }
 
 const numberOnly = (value: number | SpreadsheetError | undefined): number | undefined => (typeof value === "number" ? value : undefined);
@@ -161,8 +161,23 @@ function boundedWhole(whole: string, context: EvaluatorContext): string | Spread
   return bounded === whole ? REF_ERROR : bounded;
 }
 
-/** The reference INDIRECT's text names (a sheet at both ends of a range named once), or #REF!. */
-function namedByText(text: string, isA1: boolean, context: EvaluatorContext): string | SpreadsheetError {
+/** The reference a defined name spelled by INDIRECT's text stands for; null when the text is no defined name or its
+ *  definition is no reference (a constant, a formula or a LAMBDA), which INDIRECT then reads as written. */
+function definedReference(text: string, context: EvaluatorContext): string | null {
+  if (context.definedNames === undefined) return null;
+  const written = stripOuterParens(withDefinedNames(text, context.definedNames));
+  return written !== text && isSoleReference(written) ? written : null;
+}
+
+/** The reference INDIRECT's text names (a sheet at both ends of a range named once, a defined name its reference), or #REF!.
+ *  A name's definition is written in A1 whatever the a1 flag says, which governs only a cell reference's reading. */
+function namedByText(written: string, isA1: boolean, context: EvaluatorContext): string | SpreadsheetError {
+  const defined = definedReference(written, context);
+  return defined === null ? referenceByText(written, isA1, context) : referenceByText(defined, true, context);
+}
+
+/** The reference `text` spells in A1 or R1C1, or #REF!. */
+function referenceByText(text: string, isA1: boolean, context: EvaluatorContext): string | SpreadsheetError {
   const whole = indirectWholeText(text, isA1, context.currentCell);
   if (whole !== undefined) return whole === null ? REF_ERROR : boundedWhole(whole, context);
   const bounds = indirectBounds(text, isA1, context.currentCell);

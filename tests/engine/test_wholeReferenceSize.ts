@@ -156,7 +156,7 @@ describe("whole references in a sheet, read for the grid's size", () => {
 });
 
 const AT_ONCE = { timeout: 20_000 };
-const baseSeed = Number(process.env.WHOLE_SIZE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["WHOLE_SIZE_SEED"] ?? Date.now() % 1_000_000);
 const WORKBOOKS = 40;
 const FORMULAS_PER_WORKBOOK = 10;
 

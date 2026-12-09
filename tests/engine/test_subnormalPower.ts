@@ -159,7 +159,7 @@ const nearBoundary = (base: number, exponent: number): boolean => {
 };
 
 describe("generated integer powers", () => {
-  const baseSeed = Number(process.env.POWER_SEED ?? Date.now() % 1_000_000);
+  const baseSeed = Number(process.env["POWER_SEED"] ?? Date.now() % 1_000_000);
   const CASES = 20000;
 
   it(`flush and fail exactly where the model loop does, keeping Math.pow's value (seed ${baseSeed})`, () => {
@@ -179,7 +179,7 @@ describe("generated integer powers", () => {
 const randomFraction = (random: Random): number => pick(random, [1, -1]) * (Math.floor(random() * MAX_MODEL_EXPONENT) + random());
 
 describe("generated non-loop powers", () => {
-  const baseSeed = Number(process.env.POWER_SEED ?? Date.now() % 1_000_000);
+  const baseSeed = Number(process.env["POWER_SEED"] ?? Date.now() % 1_000_000);
   const CASES = 20000;
 
   it(`are 0 exactly where the reciprocal of the magnitude power is, else Math.pow's value (seed ${baseSeed})`, () => {

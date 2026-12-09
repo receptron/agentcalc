@@ -79,7 +79,7 @@ function calculatedRows(pairs: readonly [number, number][]): CellValue[][] {
   return new SpreadsheetEngine().calculate({ name: "S", data }).data;
 }
 
-const baseSeed = Number(process.env.ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ORDER_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated number pairs (ORDER_SEED=${baseSeed})`, () => {
   const random = seededRandom(baseSeed);

@@ -85,7 +85,7 @@ const SAMPLES = 3000;
 const NEAR_THRESHOLD = [98, 99, 100] as const;
 // Half a unit in the last kept digit, with room for the rounding of the comparison itself.
 const ROUNDING_ROOM = 1 + 1e-9;
-const baseSeed = Number(process.env.GENERAL_DISPLAY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GENERAL_DISPLAY_SEED"] ?? Date.now() % 1_000_000);
 
 const decimalExponent = (number: number): number => Number(number.toExponential(SCIENTIFIC_DIGITS * 2).split("e")[1]);
 /** The significant digits General may keep for `number`: one fewer from an exponent of 99 in size. */

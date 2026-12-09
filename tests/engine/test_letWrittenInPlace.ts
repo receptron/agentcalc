@@ -34,7 +34,7 @@ function generatedLet(random: Random): LetCase {
   return { values, text: `LET(${[...pairs, names.join("+")].join(",")})` };
 }
 
-const baseSeed = Number(process.env.LET_IN_PLACE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LET_IN_PLACE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`letWrittenInPlace (seed ${baseSeed})`, () => {
   it("writes every value in, or stops at the first one it cannot write without evaluating the rest", () => {

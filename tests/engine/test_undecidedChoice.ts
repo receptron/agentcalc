@@ -57,7 +57,7 @@ describe("explain", () => {
   });
 });
 
-const baseSeed = Number(process.env.UNDECIDED_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["UNDECIDED_SEED"] ?? Date.now() % 1_000_000);
 const DECIDERS = ["A1>0", "A1", "D1", "1/0", "NA()", "D1=1"];
 const OUTER = ["ISERROR(#)", "ISNA(#)", "ISERR(#)", "ERROR.TYPE(#)", "TYPE(#)", "ISREF(#)", 'IFERROR(#,"c")', "LET(x,#,ISERROR(x))"];
 const CHOICES: ((decider: string, first: string, second: string) => string)[] = [

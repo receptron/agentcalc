@@ -67,7 +67,7 @@ describe("REPLACE", () => {
   });
 });
 
-const baseSeed = Number(process.env.TEXTFLAGS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TEXTFLAGS_SEED"] ?? Date.now() % 1_000_000);
 const STANDS_FOR: [string, boolean | "error"][] = [
   ["TRUE", true],
   ["FALSE", false],

@@ -18,6 +18,7 @@ import {
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const NA = spreadsheetError("#N/A");
 const DIV0 = spreadsheetError("#DIV/0!");
@@ -206,7 +207,7 @@ describe("firstMatchingText", () => {
   });
 });
 
-const column = (cells: unknown[]): unknown[][] => cells.map((cell) => [cell]);
+const column = (cells: StoredCellValue[]): StoredCellValue[][] => cells.map((cell) => [cell]);
 
 describe("through the lookups", () => {
   it("answers a lookup value's error before anything else", () => {
@@ -254,7 +255,7 @@ describe("through the lookups", () => {
   });
 });
 
-const baseSeed = Number(process.env.LOOKUPSEARCH_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOOKUPSEARCH_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated (seed ${baseSeed})`, () => {
   it("over a sorted list, the binary searches answer what a scan answers", () => {

@@ -58,7 +58,7 @@ describe("RANK with a text order, as recorded on Mac en-US, Mac ja-JP and Win ja
   });
 });
 
-const baseSeed = Number(process.env.RANK_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RANK_ORDER_SEED"] ?? Date.now() % 1_000_000);
 const FUNCTIONS = ["RANK", "RANK.EQ", "RANK.AVG"];
 const ORDERS: { written: string; ascending: boolean | "#VALUE!" | "#DIV/0!" }[] = [
   { written: "0", ascending: false },

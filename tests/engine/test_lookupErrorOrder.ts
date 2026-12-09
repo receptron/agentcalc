@@ -46,7 +46,7 @@ const CALLS = [
 const FOUND = ["1", "2", "4"];
 const MISSING = ["3", '"zz"', "-5", "99"];
 const CASES = 150;
-const baseSeed = Number(process.env.LOOKUP_ERROR_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOOKUP_ERROR_ORDER_SEED"] ?? Date.now() % 1_000_000);
 
 const answers = (formulas: string[]): unknown[] => valuesOf(formulas, [KEYS, VALUES, THIRD, SOURCES.map(({ cell }) => cell)]);
 

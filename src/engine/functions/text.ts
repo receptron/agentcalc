@@ -12,13 +12,13 @@ import { chosenSectionMixes } from "../mixedFormatCode";
 import { refusesFormatCode } from "../formatCodeRefusal";
 import { withSystemDateTime } from "../systemDateTimeTag";
 import { withoutFills } from "../textFill";
-import { dayFirst, formulaNumberText, numberFromText, parseNumericString } from "../numericCoercion";
+import { formulaNumberText, numberFromText, parseNumericString } from "../numericCoercion";
 import { withoutExtraSpaces } from "../trimSpaces";
 import { excelLower, excelProper, excelUpper } from "../excelCaseMapping";
 import { foldedIndexOf, searchFolded, searchFoldedText } from "../searchFold";
 import { patternSource } from "../textFold";
 import { searchesNothing } from "../wildcardTokens";
-import { dateTimeValueOf, formulaDateSerial, readingNow } from "../timeText";
+import { dateTimeValueOf, formulaDateSerial, readingNow, type DateOrder } from "../timeText";
 import type { CellValue } from "../types";
 import { textRunsOf } from "./text-characters";
 import { concatenatedRuns, firstRunError } from "./textRuns";
@@ -244,9 +244,9 @@ const searchHandler: FunctionHandler = makeLocateHandler(true);
 
 // Excel's TEXT reads text that is a number or a date as that value, so a date
 // kept as text (a CSV column) still takes a date format.
-const textAsValue = (value: CellValue, preferDDMMYYYY = false): CellValue => {
+const textAsValue = (value: CellValue, dateOrder: DateOrder): CellValue => {
   if (typeof value !== "string") return value;
-  return parseNumericString(value) ?? formulaDateSerial(value, readingNow(preferDDMMYYYY)) ?? value;
+  return parseNumericString(value) ?? formulaDateSerial(value, readingNow(dateOrder)) ?? value;
 };
 
 const formatAsText = (value: number, format: string): string | SpreadsheetError | null => {
@@ -265,7 +265,7 @@ const textThroughFormat = (text: string, format: string): string => {
 };
 
 const textHandler: FunctionHandler = (args, context) => {
-  const value = textAsValue(valueOf(context, requiredArg(context, args, 0)), context.preferDDMMYYYY);
+  const value = textAsValue(valueOf(context, requiredArg(context, args, 0)), context);
   const writtenFormat = withoutFills(textArg(context, args, 1));
   if (writtenFormat === null || refusesFormatCode(writtenFormat)) return VALUE_ERROR;
   const format = withSystemDateTime(writtenFormat);
@@ -304,7 +304,7 @@ const numericTextValue = (raw: string): number | SpreadsheetError => formulaNumb
 export const valueTextNumber = (text: string, context: FunctionContext): number | SpreadsheetError => {
   const number = parseValueText(text);
   if (!isSpreadsheetErrorValue(number)) return number;
-  return numberFromText(text, dayFirst(context)) ?? dateTimeValueOf(text, readingNow(context.preferDDMMYYYY)) ?? number;
+  return numberFromText(text, context) ?? dateTimeValueOf(text, readingNow(context)) ?? number;
 };
 
 const valueHandler: FunctionHandler = (args, context) => valueTextNumber(asciiDigits(toString(valueOf(context, requiredArg(context, args, 0)))), context);

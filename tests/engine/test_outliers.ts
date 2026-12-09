@@ -53,7 +53,7 @@ describe("OUTLIERS", () => {
   });
 });
 
-const baseSeed = Number(process.env.OUTLIERS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["OUTLIERS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const MAX_LENGTH = 15;
 const SPREAD = 1000;

@@ -97,7 +97,7 @@ describe("ACCRINT's answer", () => {
   });
 });
 
-const baseSeed = Number(process.env.ACCRINT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ACCRINT_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 500;
 /** Below every month's last day, so no 30/360 rule moves a grid date. */
 const LAST_SAFE_DAY = 27;

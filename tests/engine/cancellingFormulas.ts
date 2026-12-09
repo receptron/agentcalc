@@ -3,6 +3,7 @@
 // gives each: the root's last operation snapped by the independent rule, anything below it plain.
 
 import { generatedValueList, independentlySnappedSum, plainSum } from "./cancellingLists.ts";
+import { excelUnaryMinus, testsAsZero } from "./excelUnaryMinus.ts";
 import { pick, type Random } from "./seededRandom.ts";
 
 export interface CancellingFormula {
@@ -24,9 +25,6 @@ interface Wrapper {
 const unsigned = (value: number): number => (value === 0 ? 0 : -value);
 
 const SMALLEST_NORMAL = 2 ** -1022;
-// Excel's unary minus keeps a value its zero test reads as zero, 0 up to below 2^-1026 (unaryMinus.ts).
-const testsAsZero = (value: number): boolean => value >= 0 && value < 2 ** -1026;
-const unaryMinus = (value: number): number => (testsAsZero(value) ? value : unsigned(value));
 // A product below the smallest normal number is 0 in Excel (subnormalFlush.ts).
 const flushed = (value: number): number => (Math.abs(value) < SMALLEST_NORMAL ? 0 : value);
 
@@ -35,7 +33,7 @@ const WRAPPERS: readonly Wrapper[] = [
   { write: (chain) => `0+${chain}`, answer: (signed) => independentlySnappedSum([0, ...signed]), atRoot: true },
   { write: (chain) => `${chain}+0`, answer: (signed) => independentlySnappedSum([...signed, 0]), atRoot: true },
   { write: (chain) => `(${chain})`, answer: plainSum, atRoot: false },
-  { write: (chain) => `-(${chain})`, answer: (signed) => unaryMinus(plainSum(signed)), atRoot: false },
+  { write: (chain) => `-(${chain})`, answer: (signed) => excelUnaryMinus(plainSum(signed)), atRoot: false },
   { write: (chain) => `IF(TRUE,${chain})`, answer: plainSum, atRoot: false },
   { write: (chain) => `LET(x,${chain},x)`, answer: plainSum, atRoot: false },
   { write: (chain) => `(${chain})*1`, answer: (signed) => flushed(plainSum(signed)), atRoot: false },

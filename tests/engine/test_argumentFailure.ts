@@ -99,7 +99,7 @@ describe("a failing calculation after text that is not a number", () => {
   });
 });
 
-const baseSeed = Number(process.env.ARGUMENT_FAILURE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ARGUMENT_FAILURE_SEED"] ?? Date.now() % 1_000_000);
 const NAMES = [
   "SUM",
   "AVERAGE",

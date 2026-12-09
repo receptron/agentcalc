@@ -12,7 +12,7 @@ import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR } from "./spreadsheet-
 import type { CellValue } from "./types";
 
 /** The value of the argument at a place, as the function reads a deciding argument: one value. */
-export type ReadArgument = (at: number) => CellValue;
+export type ReadArgument = (at: number) => CellValue | null;
 
 /** The argument at `at` is the answer, or `value` is. */
 export type Outcome = { at: number } | { value: CellValue };
@@ -41,7 +41,8 @@ export function ifsOutcome(args: string[], read: ReadArgument, at = 0): Outcome 
 export function chooseOutcome(args: string[], read: ReadArgument): Outcome {
   // The sheet's day/month order is not threaded here: a date text's serial is past any list whichever
   // way it is read, apart from dates in the first days of 1900.
-  const index = toScalarNumber(read(0), false);
+  // A blank index reads as 0, which no list holds: #VALUE!.
+  const index = toScalarNumber(read(0) ?? 0, false);
   if (isSpreadsheetErrorValue(index)) return { value: index };
   const position = chosenPosition(index, args.length - 1);
   return isSpreadsheetErrorValue(position) ? { value: position } : { at: position + 1 };
@@ -49,7 +50,7 @@ export function chooseOutcome(args: string[], read: ReadArgument): Outcome {
 
 /** SWITCH's result for the first case from `pairs` equal to `value`, an error met among the case
  *  values, or undefined when none matches. Case values after the matching one are not evaluated. */
-function matchedCase(read: ReadArgument, value: CellValue, pairs: SwitchCases["pairs"]): Outcome | undefined {
+function matchedCase(read: ReadArgument, value: CellValue | null, pairs: SwitchCases["pairs"]): Outcome | undefined {
   const [first, ...rest] = pairs;
   if (!first) return undefined;
   const candidate = read(first.valueAt);
@@ -72,7 +73,7 @@ const FALLBACK: Outcome = { at: 1 };
 export function iferrorOutcome(_args: string[], read: ReadArgument): Outcome {
   try {
     const value = read(0);
-    return isErrorResult(value) ? FALLBACK : { value };
+    return value === null || isErrorResult(value) ? FALLBACK : { value };
   } catch {
     return FALLBACK;
   }
