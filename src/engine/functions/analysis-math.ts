@@ -14,6 +14,7 @@ import { snappedToWhole } from "../digitCount";
 import { pairScaled } from "./pairScale";
 import type { NumericPairs } from "./numericPairs";
 import { sampleMean } from "./sampleMean";
+import { withinSignedUnitInterval } from "./unitInterval";
 
 const MIN_PAIRS = 2;
 const PERCENT_MAX = 1;
@@ -65,12 +66,13 @@ export function rootOfProduct(a: number, b: number): number {
 }
 
 /** Pearson correlation (CORREL). Fewer than two pairs, or a side that never
- *  varies, leaves a zero denominator: `#DIV/0!`. */
+ *  varies, leaves a zero denominator: `#DIV/0!`. Collinear data can round past ±1, which
+ *  Cauchy–Schwarz rules out; scipy's pearsonr clips the same way. */
 export const correlation = pairScaled(
   (pairs: NumericPairs): number | SpreadsheetError => {
     if (pairs.ys.length < MIN_PAIRS) return DIV_ZERO_ERROR;
     const denominator = rootOfProduct(sumOfSquaredDeviations(pairs.ys), sumOfSquaredDeviations(pairs.xs));
-    return denominator === 0 ? DIV_ZERO_ERROR : sumOfCrossDeviations(pairs) / denominator;
+    return denominator === 0 ? DIV_ZERO_ERROR : withinSignedUnitInterval(sumOfCrossDeviations(pairs) / denominator);
   },
   { yDegree: 0, xDegree: 0 },
 );
