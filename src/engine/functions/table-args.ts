@@ -5,7 +5,7 @@
 
 import { numberArgumentAt, flagArgument, answersTable, requiredArg, type FunctionContext } from "../registry";
 import { rowsOfRange } from "../cellArray";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { failureAsValue } from "../argumentFailure";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
@@ -84,7 +84,7 @@ const numbersArg = (args: string[], context: FunctionContext, index: number): Re
 export function numberCellsArg(args: string[], context: FunctionContext, index: number): Read<number>[][] {
   const arg = requiredArg(context, args, index);
   if (!answersTable(arg) && !isSoleRangeReference(arg)) return [[numberArg(args, context, index)]];
-  return tableArg(args, context, index).map((row) => row.map((value) => toScalarNumber(value, dayFirst(context))));
+  return tableArg(args, context, index).map((row) => row.map((value) => toScalarNumber(value, context)));
 }
 
 /** A count that may be left out (TAKE's and DROP's): undefined then. */

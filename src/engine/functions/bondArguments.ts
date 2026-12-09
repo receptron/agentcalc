@@ -26,7 +26,7 @@ export type Reading = "date" | "number" | "frequency" | "basis" | "par";
 export const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
 function readDate(args: string[], context: FunctionContext, index: number): Answer {
-  const serial = dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
+  const serial = dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context));
   if (isSpreadsheetErrorValue(serial)) return serial;
   return isExcelDate(serial) ? Math.floor(serial) : VALUE_ERROR;
 }

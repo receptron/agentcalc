@@ -18,6 +18,7 @@ import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
 import type { SpilledCell } from "./sheetSpills";
+import type { NameScope } from "./definedNameExpansion";
 import type { PivotFound } from "./pivotLookup";
 
 /** What evaluating a formula of one opened sheet reads from it. */
@@ -27,6 +28,7 @@ interface EvaluationSources {
   sheetName: string;
   sheetNames: string[];
   preferDDMMYYYY: boolean;
+  monthFirstDates: boolean;
   trace: ReadTrace;
   journal: ProbeJournal;
   cellsBeingCalculated: CellCoordinates[];
@@ -42,6 +44,9 @@ interface EvaluationSources {
   extentOf: (name: string | null, readReach?: ExtentReach) => SheetExtent | null;
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
+  isRowHidden: (ref: string) => boolean;
+  /** The defined names the sheet's formulas see; null when the workbook defines none. */
+  nameScope: NameScope | null;
   pivotTableAt: (ref: string) => PivotFound | null;
 }
 
@@ -53,6 +58,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetName,
     sheetNames,
     preferDDMMYYYY,
+    monthFirstDates,
     trace,
     journal,
     cellsBeingCalculated,
@@ -68,6 +74,8 @@ export function sheetEvaluation(sources: EvaluationSources) {
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden,
+    nameScope,
     pivotTableAt,
   } = sources;
 
@@ -116,6 +124,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     getRangeGrid,
     valueOnlyRange,
     preferDDMMYYYY,
+    monthFirstDates,
     isCellEmpty,
     currentCell: cellsBeingCalculated.at(-1),
     currentSheet: sheetName,
@@ -127,8 +136,10 @@ export function sheetEvaluation(sources: EvaluationSources) {
     boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden,
     pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
+    definedNames: nameScope ?? undefined,
   });
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,

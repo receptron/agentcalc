@@ -10,6 +10,7 @@ import type { ReadArea } from "./spillProbe";
 import type { PivotFound } from "./pivotLookup";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { SheetExtent } from "./wholeReferences";
+import type { NameScope } from "./definedNameExpansion";
 
 /**
  * Evaluation context for formulas
@@ -48,6 +49,8 @@ export interface EvaluatorContext {
   valueOnlyRange?: ((range: string) => ValueOnlyRange | null) | undefined;
   /** Reading order for an ambiguous slash date; see engine/date-locale.ts. */
   preferDDMMYYYY?: boolean | undefined;
+  /** Formula date text read month first, as en-US Excel does; see FunctionContext. */
+  monthFirstDates?: boolean | undefined;
   /** Whether the referenced cell holds nothing. `getCellValue` reads such a cell as 0, which
    *  is right for arithmetic and wrong for `&`, where a blank cell joins as "". */
   isCellEmpty?: ((ref: string) => boolean) | undefined;
@@ -70,6 +73,8 @@ export interface EvaluatorContext {
   sheetExtentOf?: ((reference: string) => SheetExtent | null) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
+  /** Whether a referenced cell's row is hidden; see FunctionContext. */
+  isRowHidden?: ((ref: string) => boolean) | undefined;
   /** The pivot table holding a referenced cell; see FunctionContext. */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the
@@ -81,4 +86,7 @@ export interface EvaluatorContext {
   rootEvaluation?: ((formula: string) => FormulaValue) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
+  /** The defined names a formula sees, written in again wherever a part of it is evaluated: a named LAMBDA's call of
+   *  itself is left as its name until then. */
+  definedNames?: NameScope | undefined;
 }

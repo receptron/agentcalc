@@ -1,8 +1,7 @@
 /**
  * AGGREGATE's numbers apart from the sheet (Microsoft's AGGREGATE page): which function
  * function_num names — 1–13 take references, 14–19 an array and k — and what options leaves out:
- * 0–3 nested SUBTOTAL and AGGREGATE cells, 2, 3, 6 and 7 error values. The odd options also leave
- * hidden rows out, and no row is ever hidden here.
+ * 0–3 nested SUBTOTAL and AGGREGATE cells, 2, 3, 6 and 7 error values, the odd ones hidden rows.
  */
 
 import { formulaTokens, isOther, isWhitespace } from "./formulaTokens";
@@ -32,6 +31,7 @@ const FIRST_ARRAY_FORM = 14;
 const LAST_OPTION = 7;
 const LAST_NESTED_OPTION = 3;
 const ERROR_OPTIONS: ReadonlySet<number> = new Set([2, 3, 6, 7]);
+const HIDDEN_ROW_OPTIONS: ReadonlySet<number> = new Set([1, 3, 5, 7]);
 
 /** The function function_num names (truncated), or null for any other number. */
 export const aggregateFunctionName = (functionNumber: number): string | null => FUNCTIONS_BY_NUMBER[Math.trunc(functionNumber)] ?? null;
@@ -42,13 +42,14 @@ export const takesArrayAndK = (functionNumber: number): boolean => Math.trunc(fu
 export interface AggregateOptions {
   skipNested: boolean;
   skipErrors: boolean;
+  skipHidden: boolean;
 }
 
 /** What an options number (truncated) leaves out, or null for a number outside 0–7. */
 export function aggregateOptions(options: number): AggregateOptions | null {
   const whole = Math.trunc(options);
   if (whole < 0 || whole > LAST_OPTION) return null;
-  return { skipNested: whole <= LAST_NESTED_OPTION, skipErrors: ERROR_OPTIONS.has(whole) };
+  return { skipNested: whole <= LAST_NESTED_OPTION, skipErrors: ERROR_OPTIONS.has(whole), skipHidden: HIDDEN_ROW_OPTIONS.has(whole) };
 }
 
 const NESTED_TOTAL_NAME = /^(?:_xlfn\.)?(?:SUBTOTAL|AGGREGATE)$/i;
