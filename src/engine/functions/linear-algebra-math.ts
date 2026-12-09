@@ -5,6 +5,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { decompose, isSquare, solve, type Matrix } from "./matrix-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 // An entry may differ from its mirror by this share of the largest magnitude and still be read as symmetric,
 // so a matrix typed to 15 digits or worked out in another order is still one.
@@ -17,6 +18,16 @@ export const largestMagnitude = (values: readonly number[]): number => values.re
 export const transpose = (matrix: Matrix): Matrix => (matrix[0] ?? []).map((_, col) => matrix.map((row) => row[col] ?? 0));
 
 export const dot = (left: readonly number[], right: readonly number[]): number => left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
+
+/** The binary exponent of the largest magnitude (0 when all are 0): shifting by its negative brings the
+ *  largest entry into [1, 2) exactly, so no product or sum of the entries overflows. */
+export function scaleExponent(values: readonly number[]): number {
+  const largest = largestMagnitude(values);
+  return largest > 0 && Number.isFinite(largest) ? Math.floor(Math.log2(largest)) : 0;
+}
+
+/** Each entry times 2^exponent, exact while it stays in the number range. */
+export const shifted = (matrix: Matrix, exponent: number): Matrix => matrix.map((row) => row.map((value) => timesPowerOfTwo(value, exponent)));
 
 /** The Euclidean length, scaled first so that no square overflows or underflows. */
 export function euclidean(values: readonly number[]): number {
@@ -92,12 +103,15 @@ export const upperPairs = (size: number): [number, number][] =>
   Array.from({ length: size }, (_, p) => Array.from({ length: size - p - 1 }, (_cell, offset): [number, number] => [p, p + 1 + offset])).flat();
 
 /** MSOLVE: the X with A·X = B, B of A's height and any width. A not square or B of another height is
- *  #VALUE!; a singular A (decided as MINVERSE decides it) #NUM!. */
+ *  #VALUE!; a singular A (decided as MINVERSE decides it) #NUM!. A and B are each shifted by a power of two
+ *  first, which changes no pivot's zeroness but keeps the elimination from overflowing. */
 export function solveSystem(a: Matrix, b: Matrix): Matrix | SpreadsheetError {
   if (!isSquare(a) || b.length !== a.length) return VALUE_ERROR;
-  const decomposition = decompose(a);
+  const [aExponent, bExponent] = [scaleExponent(a.flat()), scaleExponent(b.flat())];
+  const decomposition = decompose(shifted(a, -aExponent));
   if (!decomposition) return NUM_ERROR;
-  return finiteOrNum(transpose(transpose(b).map((rightSide) => solve(decomposition, rightSide))));
+  const solution = transpose(transpose(shifted(b, -bExponent)).map((rightSide) => solve(decomposition, rightSide)));
+  return finiteOrNum(shifted(solution, bExponent - aExponent));
 }
 
 /** Fills column `j` of the Cholesky factor; false when its pivot is not positive. */

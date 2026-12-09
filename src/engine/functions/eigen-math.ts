@@ -6,13 +6,15 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { identity, type Matrix } from "./matrix-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 import {
   euclidean,
   jacobiRotation,
-  largestMagnitude,
   needsRotation,
   rotatePair,
   roundingFloor,
+  scaleExponent,
+  shifted,
   symmetricPart,
   transpose,
   upperPairs,
@@ -65,15 +67,15 @@ function ordered(values: number[], vectorColumns: Matrix): Eigen {
 }
 
 /** The eigen decomposition of a symmetric matrix: #VALUE! when it is not one (symmetricPart), #NUM! when
- *  a value passes the largest number or the sweeps do not settle. Worked on the matrix divided by its
- *  largest magnitude, so no rotation overflows. */
+ *  a value passes the largest number or the sweeps do not settle. Worked on the matrix shifted by a power
+ *  of two to bring its largest magnitude into [1, 2), so no rotation overflows. */
 export function symmetricEigen(matrix: Matrix): Eigen | SpreadsheetError {
   const symmetric = symmetricPart(matrix);
   if (isSpreadsheetErrorValue(symmetric)) return symmetric;
-  const scale = largestMagnitude(symmetric.flat()) || 1;
-  const a = symmetric.map((row) => row.map((value) => value / scale));
+  const exponent = scaleExponent(symmetric.flat());
+  const a = shifted(symmetric, -exponent);
   const vectorColumns = identity(a.length);
   if (!diagonalize(a, vectorColumns)) return NUM_ERROR;
-  const values = a.map((row, index) => (row[index] ?? 0) * scale);
+  const values = a.map((row, index) => timesPowerOfTwo(row[index] ?? 0, exponent));
   return values.every(Number.isFinite) ? ordered(values, vectorColumns) : NUM_ERROR;
 }

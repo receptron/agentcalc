@@ -6,15 +6,17 @@
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { identity, type Matrix } from "./matrix-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 import {
   dot,
   euclidean,
   jacobiRotation,
-  largestMagnitude,
   needsRotation,
   leadingSign,
   rotatePair,
   roundingFloor,
+  scaleExponent,
+  shifted,
   timesSign,
   transpose,
   upperPairs,
@@ -81,17 +83,18 @@ function leftVectors(work: Matrix, norms: number[], order: number[]): number[][]
   }, []);
 }
 
-/** The decomposition of an m×n matrix with m ≥ n, worked on the matrix divided by its largest magnitude;
+/** The decomposition of an m×n matrix with m ≥ n, worked on the matrix shifted by a power of two to bring
+ *  its largest magnitude into [1, 2);
  *  null when the sweeps do not settle. */
 function tallSvd(matrix: Matrix): Svd | null {
-  const scale = largestMagnitude(matrix.flat()) || 1;
-  const work = transpose(matrix).map((column) => column.map((value) => value / scale));
+  const exponent = scaleExponent(matrix.flat());
+  const work = transpose(shifted(matrix, -exponent));
   const vColumns = identity(work.length);
   if (!orthogonalize(work, vColumns)) return null;
   const norms = work.map(euclidean);
   const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
   const uColumns = leftVectors(work, norms, order);
-  return { values: order.map((index) => (norms[index] ?? 0) * scale), u: transpose(uColumns), v: transpose(order.map((index) => vColumns[index] ?? [])) };
+  return { values: order.map((index) => timesPowerOfTwo(norms[index] ?? 0, exponent)), u: transpose(uColumns), v: transpose(order.map((index) => vColumns[index] ?? [])) };
 }
 
 /** Each uⱼ turned by leadingSign and vⱼ with it, so U·S·Vᵀ is unchanged. */

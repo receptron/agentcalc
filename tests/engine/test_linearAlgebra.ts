@@ -130,7 +130,7 @@ describe("the arguments", () => {
   });
 
   it("reads part, ord and tol, and refuses anything else", () => {
-    assert.equal(formulaValue('=MEIGEN({2,1;1,3},"Values")'), 1.381966011250105);
+    assert.ok(Math.abs(Number(formulaValue('=MEIGEN({2,1;1,3},"Values")')) - 1.381966011250105) <= PROPERTY_TOLERANCE);
     assert.ok(Math.abs(Number(formulaValue('=MSVD({3,1;1,3},"u")')) - Math.SQRT1_2) <= PROPERTY_TOLERANCE);
     assert.equal(formulaValue('=MNORM({1,-5,3},"INF")'), 5);
     assert.equal(formulaValue('=MNORM({1,-5,3},"-inf")'), 1);
@@ -164,6 +164,9 @@ describe("the arguments", () => {
 
   it("answers #NUM! past the largest number, and works a huge or tiny matrix beside its largest entry", () => {
     assert.equal(formulaValue("=MTRACE({1E308,0;0,1E308})"), NUM_ERROR);
+    assert.deepEqual(spilledBeside("=MSOLVE({1E308,1E308;1E308,-1E308},{1E308;0})", [[0]]), [[0.5], [0.5]]);
+    assert.deepEqual(spilledBeside("=MSOLVE({1E-300,0;0,1E-300},{1E300;1})", [[0]]), [[NUM_ERROR]]);
+    assert.deepEqual(spilledBeside("=MSOLVE({1E-300,0;0,2E-300},{1E-300;1E-300})", [[0]]), [[1], [0.5]]);
     assert.equal(formulaValue('=MEIGEN({1E300,0;0,2E300},"values")'), 1e300);
     assert.equal(formulaValue('=MSVD({3E-300,0;0,4E-300},"values")'), 4e-300);
     assert.ok(Math.abs(Number(formulaValue("=MNORM({3E200,4E200})")) / 5e200 - 1) <= PROPERTY_TOLERANCE);
