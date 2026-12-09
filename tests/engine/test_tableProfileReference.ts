@@ -3,10 +3,9 @@
 // label exactly, and an error wherever pandas writes NaN (nothing to divide by, as the README says);
 // null, a DESCRIBE row that does not apply to its column's kind, is a blank.
 
-import assert from "node:assert/strict";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { closeToPandas, describeReference, isCellTable, pandasReference, tableAnswer } from "./pandasReference.ts";
+import { assertTableAgrees, closeToPandas, describeReference, isCellTable, pandasReference, tableAnswer } from "./pandasReference.ts";
 
 const NAN = "NaN";
 
@@ -44,15 +43,5 @@ describeReference(
   "VALUECOUNTS, DESCRIBE and CORRMATRIX against pandas",
   reference,
   (each) => `${formulaOf(each)("A1:…")} over ${JSON.stringify(each.values)}`,
-  (each) => {
-    const answers = tableAnswer(formulaOf(each), each.values);
-    assert.deepEqual(
-      answers.map((row) => row.length),
-      each.expected.map((row) => row.length),
-      JSON.stringify(answers),
-    );
-    each.expected.forEach((row, r) =>
-      row.forEach((expected, c) => assert.ok(agrees(answers[r]?.[c], expected), `row ${r}, column ${c}: ${String(answers[r]?.[c])} vs ${String(expected)}`)),
-    );
-  },
+  (each) => assertTableAgrees(tableAnswer(formulaOf(each), each.values), each.expected, agrees),
 );
