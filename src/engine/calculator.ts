@@ -5,7 +5,7 @@
  */
 
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
-import type { SheetData, CellValue, CalculatedSheet, CalculationError, FormulaInfo, SpreadsheetCell, CalculateOptions } from "./types";
+import type { SheetData, CellValue, CalculatedSheet, CalculationError, FormulaInfo, FormulaValue, SpreadsheetCell, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
 import { formulaTokens } from "./formulaTokens";
 import { withTypedInternalNamesUnknown } from "./typedInternalCalls";
@@ -44,6 +44,8 @@ import { reachOfAnswer, type TableReach } from "./tableReach";
 import { newSparklineRecord } from "./sparklineCells";
 import { calculatedWithLoops, MAX_LOOP_CALCULATIONS, MAX_REACH_CALCULATIONS, settledReach, type ReachedSheet } from "./settledCalculation";
 import { sheetSpills } from "./sheetSpills";
+import { arrayFormulaRanges } from "./arrayFormulaRanges";
+import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
@@ -224,6 +226,8 @@ function openSheet(
     return extentOf(splitSheetReference(reference)?.sheetName ?? null, rangeReach);
   };
 
+  // The sheet's array formulas (Ctrl+Shift+Enter) by their top-left cell.
+  const arrayRanges = arrayFormulaRanges(sheet.arrayFormulas);
   const formulaAt = (row: number, col: number): string | null => {
     const cell = data[row]?.[col];
     const value = isObj(cell) ? cell.v : undefined;
@@ -244,6 +248,7 @@ function openSheet(
       calculating,
       resolveFormulaCell: (formulaText, position) => resolveFormulaCell(formulaText, position),
       traceKeyOf: (row, col) => traceKeyOf(row, col),
+      isArrayFormulaAnchor: (row, col) => arrayRanges.has(`${row},${col}`),
     });
 
   /** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, a bracketed reference beside it unbracketed, a number literal past 15 significant digits cut to 15,
@@ -294,8 +299,12 @@ function openSheet(
       // drop the leading "="; the literals are read as Excel writes them
       const written = withIntersectionsResolved(readAsExcel(withTypedInternalNamesUnknown(formulaText.substring(1), isEngineName)), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const { value, refusal } = evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col });
-      const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
+      const { value, refusal } = evaluateAnswer(
+        withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+        { row, col },
+        arrayRanges.has(positionKey),
+      );
+      const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;
       return result;
     } catch (error) {
@@ -305,8 +314,9 @@ function openSheet(
       // The error VALUE, not its text: a cell that reads this one must see a
       // real error, and the display pass renders it back to `#DIV/0!`.
       const errorValue = spreadsheetError(display);
-      cells[col] = errorValue;
-      return errorValue;
+      const result = arrayRanges.has(positionKey) ? placedAnswer(errorValue, { row, col }, formulaText, false, null) : errorValue;
+      cells[col] = result;
+      return result;
     } finally {
       if (tracedKey !== null) trace.stack.pop();
       cellsBeingCalculated.pop();
@@ -318,14 +328,20 @@ function openSheet(
 
   const traceKeyOf = (row: number, col: number): string => cellKey(trace, { sheet: sheetName, row, col });
 
-  /** A cell on a circular reference: #REF!, reported once, never calculated. */
+  /** A formula cell's answer placed in the grid; an array formula's is fitted to its range first, which it then fills. */
+  const placedAnswer = (value: FormulaValue, at: CellCoordinates, formulaText: string, readALoop: boolean, refusal: string | null): CellValue => {
+    const range = arrayRanges.get(`${at.row},${at.col}`);
+    return placeResult(range === undefined ? value : fittedAnswer(value, range), at, formulaText, readALoop, range === undefined ? refusal : null);
+  };
+
+  /** A cell on a circular reference: #REF!, reported once, never calculated; an array formula's fills its range. */
   const answerLoopCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
     if (!evaluated.has(`${row},${col}`)) {
       reportError({ cell: { row, col }, formula: formulaText, error: "Circular reference: the cell is part of a loop", type: "circular" });
       noteCellUndo(row, col);
       journal.note(() => evaluated.delete(`${row},${col}`));
       evaluated.add(`${row},${col}`);
-      cells[col] = REF_ERROR;
+      cells[col] = arrayRanges.has(`${row},${col}`) ? placedAnswer(REF_ERROR, { row, col }, formulaText, true, null) : REF_ERROR;
     }
     return REF_ERROR;
   };

@@ -77,6 +77,10 @@ const SIGNIFICANCE_FUNCTIONS = [
   "TUKEY.HSD",
   "LOGIT",
   "LOGIT.PREDICT",
+  "CHISQ.CONTINGENCY",
+  "CRAMERS.V",
+  "PROPORTIONS.ZTEST",
+  "MCNEMAR.TEST",
 ];
 
 // Numerical functions over sampled data, as numpy computes them.
@@ -212,6 +216,6 @@ describe("the workbook-functions field", () => {
   it("is in the tool definition, and only it was left out of the scan above", () => {
     const sheetProperties = TOOL_DEFINITION.parameters.properties.sheets.items.properties;
     assert.ok("functions" in sheetProperties);
-    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "conditionalFormats", "merges", "functions", "pivots"]);
+    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "conditionalFormats", "merges", "arrayFormulas", "functions", "pivots"]);
   });
 });
