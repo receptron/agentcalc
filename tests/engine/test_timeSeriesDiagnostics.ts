@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { augmentedDickeyFuller } from "../../src/engine/functions/adf-math.ts";
 import { mackinnonCriticalValues, mackinnonProbability, type AdfRegression } from "../../src/engine/functions/mackinnon-math.ts";
 import { crossCorrelation, partialAutocorrelation, type PacfMethod } from "../../src/engine/functions/time-series-diagnostics-math.ts";
@@ -37,7 +38,7 @@ const REFERENCE: ReferenceCase[] = Array.isArray(parsed) ? parsed.filter(isRefer
 const columnLetter = (index: number): string => String.fromCharCode("A".charCodeAt(0) + index);
 
 /** What `formula` spills from G1, with each of `columns` written down a column from A1. */
-function spilled(formula: (ranges: string[]) => string, columns: CellValue[][]): CellValue[][] {
+function spilled(formula: (ranges: string[]) => string, columns: StoredCellValue[][]): CellValue[][] {
   const height = Math.max(...columns.map((column) => column.length), 1);
   const ranges = columns.map((column, index) => `${columnLetter(index)}1:${columnLetter(index)}${column.length}`);
   const data = Array.from({ length: height }, (_, row) => [
@@ -50,7 +51,7 @@ function spilled(formula: (ranges: string[]) => string, columns: CellValue[][]):
 }
 
 /** What `formula` spills beside a row of `values` in row 1, answered in row 3. */
-function spilledFromRow(formula: (range: string) => string, values: CellValue[]): CellValue[][] {
+function spilledFromRow(formula: (range: string) => string, values: StoredCellValue[]): CellValue[][] {
   const data = [values.map((v) => ({ v })), [], [{ v: formula(`A1:${columnLetter(values.length - 1)}1`) }]];
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
   return (sheet?.data ?? []).slice(2).filter((row) => row.some((cell) => cell !== ""));
@@ -287,7 +288,7 @@ describe("the argument rules", () => {
 
 // ---------------------------------------------------------------- generated series
 
-const seed = Number(process.env.TS_DIAGNOSTICS_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["TS_DIAGNOSTICS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_SERIES = 60;
 const SHORTEST = 8;
 const LONGEST = 70;
