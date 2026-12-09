@@ -294,7 +294,8 @@ interface Sample {
 
 const sample = (random: Random): Sample => {
   const length = 1 + Math.floor(random() * MAX_LENGTH);
-  const values = Array.from({ length }, () => Math.round((random() * 200 - 50) * 10) / 10);
+  // A cell holds no -0 (a typed "-0" is 0) and the formula text writes it 0, so the pure functions get +0 too.
+  const values = Array.from({ length }, () => Math.round((random() * 200 - 50) * 10) / 10 + 0);
   const counts = Array.from({ length }, () => Math.floor(random() * (MAX_COUNT + 1)));
   return { values, counts: counts.some((count) => count > 0) ? counts : [1, ...counts.slice(1)] };
 };
