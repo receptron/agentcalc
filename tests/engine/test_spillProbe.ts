@@ -94,7 +94,7 @@ describe("spillProbe", () => {
   });
 });
 
-const baseSeed = Number(process.env.SPILL_PROBE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SPILL_PROBE_SEED"] ?? Date.now() % 1_000_000);
 const ROWS = 6;
 
 /** One formula of a generated column, reading another cell of it through a call that may spill. */

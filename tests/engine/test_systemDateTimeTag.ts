@@ -77,7 +77,7 @@ describe("recorded Excel answers", () => {
   });
 });
 
-const SEED = Number(process.env.SYSTEM_TAG_SEED ?? 1000);
+const SEED = Number(process.env["SYSTEM_TAG_SEED"] ?? 1000);
 const CASES = 300;
 const SYSTEM_TAGS: Readonly<Record<string, string>> = {
   "[$-F800]": LONG_DATE,

@@ -65,7 +65,7 @@ describe("a function answer in a cell", () => {
   });
 });
 
-const baseSeed = Number(process.env.FINITE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FINITE_SEED"] ?? Date.now() % 1_000_000);
 const ARGUMENTS = ["1E308", "-1E308", "1E300", "1E200", "1000", "-1000", "0", "0.5", "-1", "2", "A1:A3", "{1E308,1E308}"];
 const FUNCTIONS = functionRegistry.getAllFunctions().filter(({ name }) => !["RAND", "RANDARRAY", "RANDBETWEEN", "NOW", "TODAY"].includes(name));
 const EXTRA_ARGUMENTS = 3;

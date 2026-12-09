@@ -114,7 +114,7 @@ function cellTest(cell: CriteriaCell, labels: CellValue[], criteriaArg: string, 
     if (formula !== null) return computedTest(formula, cell, criteriaArg, context);
     return cell.value === "" ? null : () => computedAnswerPasses(cell.value);
   }
-  const test = valueTest(cell.value, context.preferDDMMYYYY === true);
+  const test = valueTest(cell.value, context);
   return test === null ? null : (record) => test(record[field] ?? "");
 }
 

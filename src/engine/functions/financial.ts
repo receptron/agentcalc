@@ -15,7 +15,7 @@ import {
 import { isSoleReference } from "../spillCandidate";
 import { referencedCashFlows } from "../cashFlowCells";
 import { annuityAnswer, discountVanishes, paymentRefused, paymentTiming, periodInRange } from "../annuityChecks";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { toScalarNumber } from "../numericCoercion";
 import { isFormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { soleErrorOfCells } from "./soleError";
@@ -29,9 +29,7 @@ import { computeFv, computePmt, computeIpmt, computePpmt, computePv, computeNper
 const readNumericArgs = (args: string[], context: FunctionContext, requiredCount: number, optionalDefaults: number[]): number[] | SpreadsheetError => {
   // A required argument missing altogether still fails (requiredArg); one written empty is 0.
   const readAt = (index: number, fallback: number) =>
-    index < args.length && (args[index]?.trim() ?? "") === ""
-      ? fallback
-      : toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), dayFirst(context));
+    index < args.length && (args[index]?.trim() ?? "") === "" ? fallback : toScalarNumber(context.evaluateFormula(requiredArg(context, args, index)), context);
   const required = Array.from({ length: requiredCount }, (_, index) => readAt(index, 0));
   const optional = optionalDefaults.map((fallback, offset) => (args.length > requiredCount + offset ? readAt(requiredCount + offset, fallback) : fallback));
   const values = [...required, ...optional];

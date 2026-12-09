@@ -175,7 +175,7 @@ function checkCase(random: () => number, label: string): void {
 
 describe("generated date codes under a locale tag", () => {
   it("change only their name fields, each to the same month, weekday or half-day, b to the Gregorian year, and e and the years by calendar", () => {
-    const fromEnv = process.env.LOCALE_NAMES_SEED;
+    const fromEnv = process.env["LOCALE_NAMES_SEED"];
     (fromEnv === undefined ? SEEDS : [Number(fromEnv)]).forEach((seed) => {
       const random = seededRandom(seed);
       Array.from({ length: CASES_PER_SEED }).forEach((_, index) => checkCase(random, `seed ${seed} case ${index} (rerun with LOCALE_NAMES_SEED=${seed})`));

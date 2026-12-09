@@ -58,7 +58,7 @@ describe("IMEXP past the overflow point, unrecorded", () => {
   });
 });
 
-const baseSeed = Number(process.env.IMEXP_HELD_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["IMEXP_HELD_SEED"] ?? Date.now() % 1_000_000);
 const IMAGINARY_SPAN = 1e6;
 const REAL_SPAN = 5000;
 

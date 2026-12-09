@@ -54,7 +54,7 @@ describe("firstBlankReference and blankReferenceAnswer", () => {
   });
 });
 
-const SEED = Number(process.env.BLANK_REFERENCE_SEED ?? Date.now() % 2 ** 31);
+const SEED = Number(process.env["BLANK_REFERENCE_SEED"] ?? Date.now() % 2 ** 31);
 const ROUNDS = 25;
 
 const nameOf = (formula: string): string => formula.slice(1, formula.indexOf("("));

@@ -48,7 +48,7 @@ const SOURCES: { cell: string; written: string; error?: string }[] = [
   { cell: "=TRUE", written: "TRUE" },
 ];
 const CASES = 120;
-const baseSeed = Number(process.env.DATABASE_FIELD_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATABASE_FIELD_SEED"] ?? Date.now() % 1_000_000);
 
 const call = (name: string, field: string): string => `=${name}(A1:B4,${field},C1:C2)`;
 

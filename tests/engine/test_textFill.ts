@@ -62,7 +62,7 @@ describe("withoutFills", () => {
   });
 });
 
-const baseSeed = Number(process.env.TEXT_FILL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TEXT_FILL_SEED"] ?? Date.now() % 1_000_000);
 const CORES = ["0", "0.00", "#,##0", "0%", "0.0E+00", "# ?/?", "yyyy-mm-dd", "h:mm", "@", "General", "[Red]0", '"x"0', "0_)"];
 const NARROW = ["-", ".", " ", "x", "=", "0", "#", "é", "α", "ｱ", "￥"];
 const WIDE = ["あ", "漢", "Ａ", "　", "円", "ア", "한", "０"];

@@ -12,6 +12,7 @@ import type { CellValue } from "../types";
 import { addsToFit } from "./collinearity";
 import { dot, projectedOut } from "./projection";
 import { sampleMean } from "./sampleMean";
+import { withinUnitInterval } from "./unitInterval";
 
 /** The data of a fit: y, and each x variable as a column of the same length. `byRows` says the
  *  variables were read as rows (known_y a row), so a prediction for several x answers a row. */
@@ -158,6 +159,12 @@ const sumOfSquares = (values: number[]): number => dot(values, values);
 /** A ratio that has no value when its denominator is 0: #NUM!. */
 const ratio = (numerator: number, denominator: number): number | SpreadsheetError => (denominator === 0 ? NUM_ERROR : numerator / denominator);
 
+// ssreg + ssresid = sstotal for a least-squares fit, so r² is at most 1; an exact fit can round past it.
+function rSquaredOf(ssreg: number, sstotal: number): number | SpreadsheetError {
+  const share = ratio(ssreg, sstotal);
+  return isSpreadsheetErrorValue(share) ? share : withinUnitInterval(share);
+}
+
 /** LINEST's table: the coefficients from the last x to the first, then the constant; with `stats`,
  *  four more rows — their standard errors, r² and the standard error of y, F and the degrees of
  *  freedom, the regression and residual sums of squares — with #N/A where a row has no more values. */
@@ -183,5 +190,5 @@ export function linestTable(fit: Regression, data: RegressionData, stats: boolea
   const regressionMeanSquare = ratio(ssreg, keptCount);
   const f = isSpreadsheetErrorValue(regressionMeanSquare) || isSpreadsheetErrorValue(variance) ? NUM_ERROR : ratio(regressionMeanSquare, variance);
   const padded = (values: CellValue[]): CellValue[] => [...values, ...Array.from({ length: width - values.length }, () => NA_ERROR)];
-  return [coefficients, [...errors, interceptError], padded([ratio(ssreg, sstotal), sey]), padded([f, df]), padded([ssreg, ssresid])];
+  return [coefficients, [...errors, interceptError], padded([rSquaredOf(ssreg, sstotal), sey]), padded([f, df]), padded([ssreg, ssresid])];
 }

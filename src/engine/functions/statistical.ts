@@ -2,6 +2,8 @@
  * Statistical Functions
  */
 
+import type { DateOrder } from "../timeText";
+
 import { alignedValueRange } from "../alignedRange";
 import { snappedSum } from "../cancellationSnap";
 import {
@@ -30,7 +32,7 @@ import {
 import { overflowSafe } from "./overflowSafe";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
-import { dayFirst, isRangeNumber, toScalarNumber } from "../numericCoercion";
+import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 import { chosenOf, writtenInPlace } from "./chosenArgument";
@@ -106,7 +108,7 @@ export const collectNumbersOrError = (
   const areas = args.flatMap(unionAreas);
   if (!context.getRangeValuesKeepingBlanks) return numbersOrErrorWithoutBlankRead(areas, context, readsWritten, readError);
   const read = collectArgumentValues(areas, context, context.getFilledRangeValues ?? context.getRangeValuesKeepingBlanks).flatMap(
-    aggregateNumber(keeps, dayFirst(context), readsWritten, readError),
+    aggregateNumber(keeps, context, readsWritten, readError),
   );
   return read.find(isSpreadsheetErrorValue) ?? read.filter((value): value is number => typeof value === "number");
 };
@@ -118,10 +120,10 @@ const unionAreas = (arg: string): string[] => (isUnion(arg.trim()) ? (unionPiece
  *  Excel reads it there — a logical value as 1 or 0, numeric text as its number, other text as
  *  #VALUE! — while a range's text, logical values and blanks are skipped. */
 const aggregateNumber =
-  (keeps: RangeValueTest, preferDDMMYYYY: boolean, readsWritten: WrittenValueReading, readError: CollectedErrorReading) =>
+  (keeps: RangeValueTest, dateOrder: DateOrder, readsWritten: WrittenValueReading, readError: CollectedErrorReading) =>
   ({ value, isScalar }: ArgumentValue): (number | SpreadsheetError)[] => {
     if (isSpreadsheetErrorValue(value)) return [readError(value, isScalar)];
-    if (isScalar) return readsWritten(value, preferDDMMYYYY);
+    if (isScalar) return readsWritten(value, dateOrder);
     return keeps(value) ? [toNumber(value)] : [];
   };
 
@@ -141,7 +143,7 @@ function numbersOrErrorWithoutBlankRead(
         const error = context.getRangeValuesRaw?.(arg).find(isSpreadsheetErrorValue);
         return { error: error && readError(error, false), numbers: context.getRangeValues(arg).map(toNumber) };
       }
-      const read = readsWritten(context.evaluateFormula(arg), dayFirst(context));
+      const read = readsWritten(context.evaluateFormula(arg), context);
       const error = read.find(isSpreadsheetErrorValue);
       return { error: error && readError(error, true), numbers: read.filter((value): value is number => typeof value === "number") };
     });
@@ -158,7 +160,7 @@ export const overWholeNumbers =
   (args, context) => {
     const areas = args.filter((arg) => arg.trim() !== "" && context.isBlankReference?.(arg.trim()) !== true);
     const values = collectArgumentValues(areas, context, rawRangeReader(context)).map(({ value }) => value);
-    const numbers = wholeNumbersOrError(values, dayFirst(context));
+    const numbers = wholeNumbersOrError(values, context);
     return Array.isArray(numbers) ? rule(numbers) : numbers;
   };
 
@@ -191,12 +193,12 @@ const minHandler = overNumbers((values) => (values.length > 0 ? values.reduce((l
 // answer 1 where Excel answers 0 (Codex review). A range cell reached the list
 // only by being numeric already; a scalar has to be asked.
 const countsAsNumber =
-  (preferDDMMYYYY: boolean) =>
+  (dateOrder: DateOrder) =>
   ({ value, isScalar }: ArgumentValue): boolean =>
-    !isScalar || typeof toScalarNumber(value, preferDDMMYYYY) === "number";
+    !isScalar || typeof toScalarNumber(value, dateOrder) === "number";
 
 const countHandler: FunctionHandler = (args, context) =>
-  collectArgumentValues(args, context, context.getRangeNumbersKeepingBlanks ?? context.getRangeValues).filter(countsAsNumber(dayFirst(context))).length;
+  collectArgumentValues(args, context, context.getRangeNumbersKeepingBlanks ?? context.getRangeValues).filter(countsAsNumber(context)).length;
 
 const medianHandler = overNumbers(computeMedian);
 

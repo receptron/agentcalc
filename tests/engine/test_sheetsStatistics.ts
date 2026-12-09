@@ -163,7 +163,7 @@ describe("AVERAGE.WEIGHTED", () => {
   });
 
   it("is SUMPRODUCT over the weights' total, for generated numbers", () => {
-    const seed = Number(process.env.AVERAGE_WEIGHTED_SEED ?? Date.now() % 1_000_000);
+    const seed = Number(process.env["AVERAGE_WEIGHTED_SEED"] ?? Date.now() % 1_000_000);
     const random = seededRandom(seed);
     Array.from({ length: 50 }).forEach(() => {
       const rows = Array.from({ length: 1 + Math.floor(random() * 6) }, () => [Math.round(random() * 2000 - 1000) / 10, Math.round(random() * 100) / 10 + 0.1]);

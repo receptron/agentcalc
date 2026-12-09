@@ -71,7 +71,7 @@ describe("the functions", () => {
   });
 });
 
-const baseSeed = Number(process.env.DATETIMETEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATETIMETEXT_SEED"] ?? Date.now() % 1_000_000);
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 

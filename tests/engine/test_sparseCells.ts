@@ -31,7 +31,7 @@ const sparse = (size: number, kept: [number, CellValue][]): SparseCells => ({
   places: kept.map(([place]) => place),
   values: kept.map(([, value]) => value),
 });
-const condition = (cells: SparseCells, matches: (value: CellValue) => boolean): SparseCondition => ({ cells, matches });
+const condition = (cells: SparseCells, matches: (value: CellValue) => boolean): SparseCondition => ({ cells, matches, matchesEmptyText: false });
 
 describe("blankCount", () => {
   it("counts the places holding no kept cell, and the kept cells that read as blank", () => {

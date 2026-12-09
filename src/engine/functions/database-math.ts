@@ -3,6 +3,8 @@
  * how one criteria cell tests a record, and which records a criteria range lets through.
  */
 
+import type { DateOrder } from "../timeText";
+
 import { parseCriteria } from "../criteriaMatching";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -60,15 +62,15 @@ function errorCriteria(criterion: string): ValueCriteria | null {
  *  criteria (Excel does not answer the error: `=Apple` there, #NAME?, makes DSUM 0); text that begins
  *  with `<`, `>` or `=` compares as SUMIFS does; other text matches values that begin with it, as Excel
  *  documents. Null for a blank cell or blank element, which sets no condition. */
-export function valueTest(criterion: CellValue, preferDDMMYYYY: boolean): ((value: CellValue) => boolean) | null {
+export function valueTest(criterion: CellValue, dateOrder: DateOrder): ((value: CellValue) => boolean) | null {
   if (criterion === "" || isBlankElement(criterion)) return null;
   if (isSpreadsheetErrorValue(criterion)) return valueCriteriaMatcher({ target: criterion.code, negated: false });
   if (typeof criterion === "boolean") return (value) => value === criterion;
-  if (typeof criterion === "number") return parseCriteria(String(criterion), preferDDMMYYYY);
+  if (typeof criterion === "number") return parseCriteria(String(criterion), dateOrder);
   const namedError = errorCriteria(criterion);
   if (namedError) return valueCriteriaMatcher(namedError);
-  if (COMPARISON_START.test(criterion)) return parseCriteria(criterion, preferDDMMYYYY);
-  return parseCriteria(`${criterion}*`, preferDDMMYYYY);
+  if (COMPARISON_START.test(criterion)) return parseCriteria(criterion, dateOrder);
+  return parseCriteria(`${criterion}*`, dateOrder);
 }
 
 /** Whether a computed criteria's answer for a record lets it through: TRUE, or a number other than

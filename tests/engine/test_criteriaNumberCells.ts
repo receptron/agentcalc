@@ -68,7 +68,7 @@ describe("criteria against a number against Excel's recorded answers", () => {
   });
 });
 
-const seed = Number(process.env.CRITERIA_NUMBER_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["CRITERIA_NUMBER_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 2000;
 const TARGETS = [-23, 0, 1, 2.5, 23, 100];
 const OPERATORS = ["<", "<=", ">", ">=", "<>", "=", ""];

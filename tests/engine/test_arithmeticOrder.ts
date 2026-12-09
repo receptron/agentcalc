@@ -10,6 +10,7 @@ import { arithmeticError } from "../../src/engine/arithmeticOrder.ts";
 import { power } from "../../src/engine/math-ops.ts";
 import { POWER_CALL } from "../../src/engine/powerOperator.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, SpreadsheetError, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { excelUnaryMinus } from "./excelUnaryMinus.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -101,7 +102,7 @@ function calculated(node: Tree): Outcome {
   if ("number" in node) return Number(node.number);
   if ("negated" in node) {
     const inner = calculated(node.negated);
-    return isSpreadsheetErrorValue(inner) ? inner : -inner;
+    return isSpreadsheetErrorValue(inner) ? inner : excelUnaryMinus(inner);
   }
   const left = calculated(node.left);
   if (isSpreadsheetErrorValue(left)) return left;
@@ -112,7 +113,7 @@ function calculated(node: Tree): Outcome {
 /** Zero without its sign: a cell holds 0 where JavaScript may calculate -0. */
 const unsignedZero = (value: unknown): unknown => (value === 0 ? 0 : value);
 
-const baseSeed = Number(process.env.ARITHMETIC_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ARITHMETIC_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a generated formula answers its tree calculated operator by operator (seed ${baseSeed})`, () => {
   it("for generated expressions over small, large and zero numbers", () => {

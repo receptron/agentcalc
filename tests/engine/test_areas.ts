@@ -55,7 +55,7 @@ describe("AREAS", () => {
   });
 });
 
-const baseSeed = Number(process.env.AREAS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["AREAS_SEED"] ?? Date.now() % 1_000_000);
 const PIECES = ["A1", "B2:C3", "$D$4", "E:E", "3:4", "Data!A1"];
 
 /** A union of `count` references, split into nested brackets at random. */

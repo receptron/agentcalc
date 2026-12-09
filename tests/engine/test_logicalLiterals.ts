@@ -116,7 +116,7 @@ describe("TRUE and FALSE in a formula", () => {
   });
 });
 
-const baseSeed = Number(process.env.LOGICAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOGICAL_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 300;
 // Each template takes a logical operand: the written word, or a reference to a cell holding it.
 const TEMPLATES: ((operand: string) => string)[] = [

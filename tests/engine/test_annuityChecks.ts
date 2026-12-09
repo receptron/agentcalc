@@ -93,7 +93,7 @@ describe("IPMT and PPMT with the payment at the period's start", () => {
   });
 });
 
-const baseSeed = Number(process.env.ANNUITY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ANNUITY_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`IPMT and PPMT over generated loans (seed ${baseSeed})`, () => {
   it("split each payment, and the principal parts repay the loan, for either timing", () => {

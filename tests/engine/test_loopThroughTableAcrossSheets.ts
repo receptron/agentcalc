@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CalculatedSheet, CellValue, SheetData } from "../../src/engine/types.ts";
+import { storedValue } from "../../src/engine/bareCells.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { calculated, sheetOf, type Written } from "./writtenSheets.ts";
 
@@ -138,9 +139,9 @@ const chainAnswers = (chain: Chain, sheets: readonly CalculatedSheet[], split: b
   [chain.table, ...chain.cells].map(({ row, col, sheet }) => sheets[split ? sheet : 0]?.data[row]?.[col] ?? "");
 
 const describeChain = (chain: Chain): string =>
-  JSON.stringify(workbookOf(chain, true).map(({ name, data }) => [name, data.map((row) => row.map((cell) => cell.v))]));
+  JSON.stringify(workbookOf(chain, true).map(({ name, data }) => [name, data.map((row) => row.map(storedValue))]));
 
-const baseSeed = Number(process.env.TABLE_LOOP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_LOOP_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated chains through a table across two sheets (seed ${baseSeed})`, () => {
   it("are #REF! exactly when the table reaches the chain, and answer as on one sheet", () => {

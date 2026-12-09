@@ -86,7 +86,7 @@ describe("SEARCH as Mac Excel ja-JP answers it", () => {
   });
 });
 
-const baseSeed = Number(process.env.SEARCHFOLD_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SEARCHFOLD_SEED"] ?? Date.now() % 1_000_000);
 const ALPHABET = [..."aAbBcé É-", ..."あアｱァかカｶガ", "ｶﾞ", ..."ａＡｂ１1　 ", ..."ßsσςİiıI😀①", "\u0001"];
 const GENERATED_CASES = 1500;
 const MAX_FIND = 3;

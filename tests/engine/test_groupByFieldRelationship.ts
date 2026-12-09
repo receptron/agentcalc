@@ -42,7 +42,7 @@ describe("reading field_relationship", () => {
   });
 });
 
-const seed = Number(process.env.FIELD_RELATIONSHIP_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["FIELD_RELATIONSHIP_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 120;
 const MAX_ROWS = 7;
 const MAX_KEY_WIDTH = 3;

@@ -9,7 +9,6 @@ import { isBlankElement } from "../blankElement";
 import { parseArrayConstant } from "../arrayExpression";
 import { functionRegistry, isFunctionValueName, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isFunctionValueText } from "../functionValues";
-import { dayFirst } from "../numericCoercion";
 import { isOmittedText } from "../lambdaParameters";
 import { NA_ERROR, spreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
@@ -110,8 +109,8 @@ const oneArg = (
   oneArg("ISERROR", isAnyError, "Returns TRUE if the value is any error", "ISERROR(A1/B1)"),
   oneArg("ISERR", isErrorOtherThanNotAvailable, "Returns TRUE if the value is any error other than #N/A", "ISERR(A1/B1)"),
   oneArg("ISNA", isNotAvailable, "Returns TRUE if the value is the #N/A error", 'ISNA(MATCH("x", A1:A9, 0))'),
-  oneArg("ISEVEN", (inspected, context) => hasParity(inspected, 0, dayFirst(context)), "Returns TRUE if the number is even", "ISEVEN(A1)"),
-  oneArg("ISODD", (inspected, context) => hasParity(inspected, 1, dayFirst(context)), "Returns TRUE if the number is odd", "ISODD(A1)"),
+  oneArg("ISEVEN", (inspected, context) => hasParity(inspected, 0, context), "Returns TRUE if the number is even", "ISEVEN(A1)"),
+  oneArg("ISODD", (inspected, context) => hasParity(inspected, 1, context), "Returns TRUE if the number is odd", "ISODD(A1)"),
   oneArg("N", asNumberOrZero, "Returns a number as itself, TRUE as 1, and anything else other than an error as 0", "N(A1)"),
   oneArg("T", asTextOrEmpty, "Returns text as itself, and anything else other than an error as empty text", "T(A1)"),
   {

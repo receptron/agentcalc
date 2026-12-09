@@ -156,7 +156,7 @@ const LOOKUP_VALUES: readonly { text: string; error?: string }[] = [{ text: "1" 
 
 const GENERATED_CALLS = 300;
 const BRACKETED_SHARE = 0.5;
-const baseSeed = Number(process.env.RANGE_ERROR_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RANGE_ERROR_SEED"] ?? Date.now() % 1_000_000);
 
 type Call = (typeof CALLS)[number];
 

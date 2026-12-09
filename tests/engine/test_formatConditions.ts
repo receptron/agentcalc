@@ -65,7 +65,7 @@ describe("TEXT and the cell display", () => {
   });
 });
 
-const baseSeed = Number(process.env.CONDITIONS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CONDITIONS_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated conditions (seed ${baseSeed})`, () => {
   it("write the section whose bound the number passes", () => {

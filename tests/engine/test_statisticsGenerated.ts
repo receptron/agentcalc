@@ -13,7 +13,7 @@ import { lcgRandom } from "./seededRandom.ts";
 const ROUNDS = 150;
 const MAX_ROWS = 12;
 const RELATIVE_TOLERANCE = 1e-9;
-const SEED = Number(process.env.STATISTICS_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["STATISTICS_SEED"] ?? Date.now() % 1_000_000);
 
 const random = lcgRandom(SEED);
 const pick = <T>(items: [T, ...T[]]): T => items[Math.floor(random() * items.length)] ?? items[0];

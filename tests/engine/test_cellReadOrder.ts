@@ -6,12 +6,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { SpreadsheetCell } from "../../src/engine/types.ts";
+import type { SourceCell } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 /** The formula's value with `cell` after it in the walk (B1), and with `cell` before it (A1). */
-function readBothWays(cell: SpreadsheetCell | undefined, formula: (ref: string) => string): [unknown, unknown] {
+function readBothWays(cell: SourceCell | undefined, formula: (ref: string) => string): [unknown, unknown] {
   const after = new SpreadsheetEngine().calculate({
     name: "S",
     data: [cell === undefined ? [{ v: formula("B1") }] : [{ v: formula("B1") }, cell]],
@@ -72,7 +72,7 @@ describe("a cell the formula reaches before the walk does", () => {
   });
 });
 
-const VALUES: SpreadsheetCell[] = [
+const VALUES: SourceCell[] = [
   { v: null },
   {},
   { v: "" },
@@ -103,7 +103,7 @@ const FORMULAS: ((ref: string) => string)[] = [
   (ref) => `=IFERROR(${ref}/2,"e")`,
 ];
 
-const baseSeed = Number(process.env.READ_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["READ_ORDER_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 400;
 
 describe(`read order over generated cells (seed ${baseSeed})`, () => {

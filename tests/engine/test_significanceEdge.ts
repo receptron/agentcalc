@@ -76,7 +76,7 @@ describe("recorded Excel answers", () => {
   });
 });
 
-const SEED = Number(process.env.SIGNIFICANCE_EDGE_SEED ?? 1001);
+const SEED = Number(process.env["SIGNIFICANCE_EDGE_SEED"] ?? 1001);
 const CASES = 400;
 const MAGNITUDES = [0, 1e-308, 1e-307, 1e-12, 0.1, 1, 2.5, 7.9, 10, 9999999999999, 1e300, 1e308];
 const SIGNS = [1, -1];

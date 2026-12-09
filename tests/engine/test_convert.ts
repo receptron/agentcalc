@@ -151,7 +151,7 @@ describe("over a range", () => {
   });
 });
 
-const baseSeed = Number(process.env.CONVERT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CONVERT_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 300;
 const VALUE_SPREAD = 1000;
 

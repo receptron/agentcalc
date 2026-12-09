@@ -122,7 +122,7 @@ describe("TO_TEXT of a cell whose code has no decimal point", () => {
   });
 });
 
-const baseSeed = Number(process.env.DISPLAYNUMBERCODES_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DISPLAYNUMBERCODES_SEED"] ?? Date.now() % 1_000_000);
 const CODE_PIECES = ["0", "#", "?", ",", ".", "%", "$", " ", "-", "(", ")", "0.00", "#,##0", "E+", "E-", "00", "/"];
 const CODES = 2000;
 const CODE_PIECES_MAX = 5;

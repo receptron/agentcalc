@@ -3,10 +3,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { type CellValue } from "../../src/engine/index.ts";
 import { grandTotalLabel, groupsOf } from "../../src/engine/functions/group-by-math.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { answer } from "./salesTable.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 describe("GROUPBY", () => {
   it("aggregates each group, text keys without regard to case, sorted, with a Total row", () => {
@@ -97,7 +97,7 @@ describe("GROUPBY", () => {
   });
 
   it("gives a subtotal for each prefix of the keys up to total_depth − 1", () => {
-    const rows: CellValue[][] = [
+    const rows: StoredCellValue[][] = [
       ["a", "x", "p", 1],
       ["a", "x", "q", 2],
       ["a", "y", "p", 4],
@@ -125,7 +125,7 @@ describe("GROUPBY", () => {
       ["West", "East", "North", "合計"],
     );
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,1,3)"), [["#VALUE!"]]);
-    const withError: CellValue[][] = [
+    const withError: StoredCellValue[][] = [
       ["=1/0", 1],
       ["b", 2],
       ["a", 3],
@@ -215,7 +215,7 @@ describe("PIVOTBY", () => {
 
   // As Excel's recorded pivotby_row_subtotal_depth_two lays it out.
   it("adds subtotals for a depth past 1, the grand total then Grand Total", () => {
-    const rows: CellValue[][] = [
+    const rows: StoredCellValue[][] = [
       ["A", "x", "X", 10],
       ["A", "y", "Y", 20],
       ["B", "x", "X", 30],
@@ -249,7 +249,7 @@ describe("PIVOTBY", () => {
 
 describe("totals by month, as the README shows", () => {
   it("groups dates by their month end through MAP and EOMONTH", () => {
-    const rows: CellValue[][] = [
+    const rows: StoredCellValue[][] = [
       ["2024-01-05", 10],
       ["2024-01-20", 5],
       ["2024-02-03", 7],
@@ -272,7 +272,7 @@ describe("the rules", () => {
   });
 });
 
-const baseSeed = Number(process.env.GROUP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GROUP_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`properties over generated data (seed ${baseSeed})`, () => {
   it("GROUPBY with SUM is SUMIF for each key, and its Total is SUM; PIVOTBY's cells are SUMIFS", () => {
@@ -281,13 +281,13 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
     const columns = ["x", "y"];
     Array.from({ length: 10 }).forEach(() => {
       const height = 2 + Math.floor(random() * 10);
-      const rows: CellValue[][] = Array.from({ length: height }, () => [
+      const rows: StoredCellValue[][] = Array.from({ length: height }, () => [
         keys[Math.floor(random() * 3)] ?? "a",
         columns[Math.floor(random() * 2)] ?? "x",
         Math.round(random() * 50),
       ]);
       const label = `seed ${baseSeed}: ${JSON.stringify(rows)}`;
-      const sumOf = (filter: (row: CellValue[]) => boolean): number => rows.filter(filter).reduce((sum, row) => sum + Number(row[2]), 0);
+      const sumOf = (filter: (row: StoredCellValue[]) => boolean): number => rows.filter(filter).reduce((sum, row) => sum + Number(row[2]), 0);
       const grouped = answer(`=GROUPBY(A1:A${height},C1:C${height},SUM,0)`, rows);
       grouped.slice(0, -1).forEach(([key, total]) =>
         assert.equal(

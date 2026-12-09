@@ -12,10 +12,10 @@ import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-type Values = Record<string, FormulaValue>;
+type Values = Record<string, FormulaValue | null>;
 
 /** An evaluation reading `values` by text, recording each text it is asked for. */
-function recordingEvaluate(values: Values): { evaluate: (text: string) => FormulaValue; asked: string[] } {
+function recordingEvaluate(values: Values): { evaluate: (text: string) => FormulaValue | null; asked: string[] } {
   const asked: string[] = [];
   return { asked, evaluate: (text) => (asked.push(text), Object.hasOwn(values, text) ? (values[text] ?? null) : 0) };
 }
@@ -58,7 +58,12 @@ describe("the union reading", () => {
   });
 });
 
-const reader = (values: Values) => ({ ...recordingEvaluate(values), isCellEmpty: (ref: string) => ref === "D1", isBuiltIn: () => true });
+const reader = (values: Values) => ({
+  ...recordingEvaluate(values),
+  isCellEmpty: (ref: string) => ref === "D1",
+  isBuiltIn: () => true,
+  mayAnswerTable: () => false,
+});
 
 describe("the empty-cell reading of IFERROR and IFNA", () => {
   it("falls back to the empty cell exactly where the function does", () => {
@@ -75,9 +80,9 @@ describe("the empty-cell reading of IFERROR and IFNA", () => {
   });
 });
 
-const baseSeed = Number(process.env.CHOICE_SEED ?? Date.now() % 1_000_000);
-const DECIDING: CellValue[] = [true, false, 0, 1, 2, 2.5, 3, -1, "a", "", "2", null, spreadsheetError("#N/A"), spreadsheetError("#DIV/0!")];
-const INDICES: CellValue[] = [1, 2, 3, 4, 2.7, 0, -1, "2", "1", "a", true, false, null, spreadsheetError("#N/A")];
+const baseSeed = Number(process.env["CHOICE_SEED"] ?? Date.now() % 1_000_000);
+const DECIDING: (CellValue | null)[] = [true, false, 0, 1, 2, 2.5, 3, -1, "a", "", "2", null, spreadsheetError("#N/A"), spreadsheetError("#DIV/0!")];
+const INDICES: (CellValue | null)[] = [1, 2, 3, 4, 2.7, 0, -1, "2", "1", "a", true, false, null, spreadsheetError("#N/A")];
 const CHOSEN = ["(A1,B1)", "(C1,(D1,E1))", "A1", "B2", ""];
 const COUNTS: Record<string, number[]> = { IF: [2, 3], IFS: [2, 4, 6], CHOOSE: [2, 3, 4], SWITCH: [3, 4, 5] };
 

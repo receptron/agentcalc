@@ -10,10 +10,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { isObject, isRows, type ReferenceCell } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import { determinant, isFullRank, isSeparated, minor } from "./logitSeparation.ts";
 import { isBinaryOutcome, nullLogLikelihood } from "../../src/engine/functions/logit-math.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 const ABSOLUTE_FLOOR = 1e-12;
@@ -24,8 +25,6 @@ const isClose = (actual: unknown, expected: number, tolerance = RELATIVE_TOLERAN
 const sameCell = (actual: CellValue | undefined, expected: unknown): boolean =>
   typeof expected === "number" ? isClose(actual, expected) : actual === expected;
 
-type Cell = number | string;
-
 interface Prediction {
   formula: string;
   expected: number[];
@@ -33,14 +32,11 @@ interface Prediction {
 
 interface LogitCase {
   formula: string;
-  rows: Cell[][];
-  expected: Cell[][];
+  rows: ReferenceCell[][];
+  expected: ReferenceCell[][];
   predict?: Prediction;
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isCell = (cell: unknown): cell is Cell => typeof cell === "number" || typeof cell === "string";
-const isRows = (value: unknown): value is Cell[][] => Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every(isCell));
 const isPrediction = (value: unknown): value is Prediction | undefined =>
   value === undefined || (isObject(value) && typeof Reflect.get(value, "formula") === "string" && isRows([Reflect.get(value, "expected")]));
 const isLogitCase = (value: unknown): value is LogitCase =>
@@ -52,7 +48,7 @@ const isLogitCase = (value: unknown): value is LogitCase =>
 
 const cases = referenceCases("logit-reference.json", isLogitCase);
 
-const expectTable = (formula: string, rows: CellValue[][], expected: unknown[][]): void => {
+const expectTable = (formula: string, rows: StoredCellValue[][], expected: unknown[][]): void => {
   const answer = spilledBeside(formula, rows);
   assert.equal(answer.length, expected.length, `${formula}: ${answer.length} rows`);
   expected.forEach((row, r) =>
@@ -99,12 +95,12 @@ function referenceSeparated(): LogitCase[] {
 // The issue's example: hours studied and passed.
 const HOURS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 4, 4.25, 4.5, 4.75, 5, 5.5];
 const PASSED = [0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1];
-const EXAMPLE: CellValue[][] = PASSED.map((passed, row) => [passed, HOURS[row] ?? 0]);
+const EXAMPLE: StoredCellValue[][] = PASSED.map((passed, row) => [passed, HOURS[row] ?? 0]);
 const LAST = EXAMPLE.length;
 
-const firstCell = (formula: string, rows: CellValue[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
+const firstCell = (formula: string, rows: StoredCellValue[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
 const labelled = (table: CellValue[][], label: string): CellValue[] => table.find((row) => row[0] === label) ?? [];
-const withCell = (rows: CellValue[][], row: number, column: number, value: CellValue): CellValue[][] =>
+const withCell = (rows: StoredCellValue[][], row: number, column: number, value: StoredCellValue): StoredCellValue[][] =>
   rows.map((cells, r) => (r === row ? cells.map((cell, c) => (c === column ? value : cell)) : cells));
 
 describe("LOGIT's arguments", () => {
@@ -223,7 +219,7 @@ describe("the pure rules", () => {
 
 // ---------------------------------------------------------------- generated data
 
-const baseSeed = Number(process.env.LOGIT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOGIT_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 40;
 const MOST_CASES = 10 * CASES;
 const SCORE_TOLERANCE = 1e-8;

@@ -95,7 +95,7 @@ describe("a number typed into a cell as text", () => {
   });
 });
 
-const SEED = Number(process.env.TEXT_IN_ARRAYS_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["TEXT_IN_ARRAYS_SEED"] ?? Date.now() % 1_000_000);
 const NUMBERS = ["100", "-3", "2.5", "0", "7"];
 const OTHERS = ['"100"', '"1,200"', '"25%"', '"abc"', '""', '" 7 "', "TRUE", "FALSE"];
 // Each aggregate, and what it answers over no numbers at all.
