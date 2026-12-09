@@ -1,5 +1,5 @@
 // Defined names (#1080) and Excel tables (#1090) in one formula: the formula's own structured references are written
-// before its names, and those a name's definition brings in after them.
+// before its names, and those a name's definition brings in after them. Hidden rows (#1182) under a table column too.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -71,5 +71,24 @@ describe("defined names and tables together", () => {
     const sheets = workbook([{ name: "Total", refersTo: "=SUM(Sales[Amount])" }], "=Total");
     assert.match(explainCells(sheets, ["Data!D1"]).join(), /Data!B2:B4|B2:B4/);
     assert.match(dependentCells(sheets, ["Data!B3"]).join(), /D1/);
+  });
+});
+
+describe("hidden rows under a table column", () => {
+  it("leaves them out of SUBTOTAL 109 and keeps them in SUBTOTAL 9, as over a plain range", () => {
+    const sheet: SpreadsheetSheet = {
+      name: "Data",
+      data: [
+        ["Region", "Amount", null, "=SUBTOTAL(109,Sales[Amount])"],
+        ["N", 10, null, "=SUBTOTAL(9,Sales[Amount])"],
+        ["S", 20],
+        ["E", 30],
+      ],
+      tables: [{ name: "Sales", range: "A1:B4" }],
+      rows: [{ row: 3, hidden: true }],
+    };
+    const calculated = calculatedWorkbook([sheet], NO_CUSTOM_FUNCTIONS).calculated[0];
+    assert.equal(calculated?.[0]?.[3], 40);
+    assert.equal(calculated?.[1]?.[3], 60);
   });
 });
