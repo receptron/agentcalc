@@ -217,6 +217,7 @@ describe("the workbook-functions field", () => {
       "arrayFormulas",
       "functions",
       "pivots",
+      "dataTables",
     ]);
   });
 });
