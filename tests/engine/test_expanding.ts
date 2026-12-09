@@ -45,7 +45,8 @@ describe("CUMMAX and CUMMIN", () => {
     assert.deepEqual(spilledBeside("=CUMMAX({2,-1,5})", [[""]]), [[2, 2, 5]]);
   });
 
-  it("read a series as CUMSUM does: a blank or text is #VALUE!, an error is the answer", () => {
+  it("read a series as CUMSUM does: text that is a number counts, a blank or other text is #VALUE!, an error is the answer", () => {
+    assert.deepEqual(spilledBeside('=CUMMAX({"2",1})', [[""]]), [[2, 2]]);
     assert.deepEqual(spilledBeside("=CUMMAX(A1:A3)", column([1, "", 3])), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside("=CUMMIN(A1:A3)", column([1, "x", 3])), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside("=CUMMAX({1,#DIV/0!})", [[""]]), [["#DIV/0!"]]);
