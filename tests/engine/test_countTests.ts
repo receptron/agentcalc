@@ -12,6 +12,8 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { expectReferenceCases, expectReferenceTables, isClose, referenceTables } from "./scipyReference.ts";
 import { seededRandom, pick, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { cramersV, isPerfectAssociation } from "../../src/engine/functions/contingency-math.ts";
+import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 const FIXTURE = "count-tests-reference.json";
 
@@ -154,8 +156,16 @@ describe("reading the table", () => {
   it("CRAMERS.V is #DIV/0! for a single row or column, and lies in [0, 1]", () => {
     assert.equal(answer("=CRAMERS.V({1,2,3})"), "#DIV/0!");
     assert.equal(answer("=CRAMERS.V({4;7;9})"), "#DIV/0!");
-    assert.ok(isClose(answer("=CRAMERS.V({5,0;0,7})"), 1, 1e-15));
+    assert.equal(answer("=CRAMERS.V({5,0;0,7})"), 1);
     assert.equal(answer("=CRAMERS.V({5,5;5,5})"), 0);
+  });
+
+  it("CRAMERS.V of a perfect association is exactly 1, uncorrected; Yates' correction lowers it", () => {
+    ["{1,0,0,0;0,3,8,8}", "{1,0;0,3;0,8;0,8}", "{0,2,2;1,0,0}", "{4,0,0;0,0,9;0,6,0}"].forEach((array) => {
+      assert.equal(answer(`=CRAMERS.V(${array})`), 1, array);
+      assert.equal(answer(`=CRAMERS.V(${array},TRUE)`), 1, `${array} corrected, more than one degree of freedom`);
+    });
+    assert.ok(Number(answer("=CRAMERS.V({5,0;0,7},TRUE)")) < 1);
   });
 
   it("is #NUM! for counts whose total passes the largest number", () => {
@@ -183,6 +193,62 @@ describe("reading the table", () => {
     assert.equal(answer("=CHISQ.CONTINGENCY({10,20;30,40},NA())"), "#N/A");
     assert.equal(answer('=CRAMERS.V({10,20;30,40},"x")'), "#VALUE!");
     assert.deepEqual(spilled("=CHISQ.CONTINGENCY({10,20;30,40},)"), spilled("=CHISQ.CONTINGENCY({10,20;30,40})"));
+  });
+});
+
+describe("isPerfectAssociation", () => {
+  it("holds when each line across the longer side has one nonzero count and no line is empty", () => {
+    [
+      [
+        [1, 0, 0, 0],
+        [0, 3, 8, 8],
+      ],
+      [
+        [1, 0],
+        [0, 3],
+        [0, 8],
+        [0, 8],
+      ],
+      [
+        [0, 2],
+        [5, 0],
+      ],
+      [
+        [1, 1, 0],
+        [0, 0, 8],
+      ],
+      [
+        [4, 0, 0],
+        [0, 0, 9],
+        [0, 6, 0],
+      ],
+    ].forEach((table) => assert.equal(isPerfectAssociation(table), true, JSON.stringify(table)));
+  });
+  it("fails for a stray count, an empty line, or no cells", () => {
+    [
+      [
+        [1, 1, 0, 0],
+        [0, 3, 8, 8],
+      ],
+      [
+        [1, 0, 0],
+        [0, 0, 0],
+      ],
+      [
+        [0, 0, 0],
+        [0, 3, 8],
+      ],
+      [
+        [1, 1, 0],
+        [0, 1, 8],
+      ],
+      [
+        [1, 2],
+        [3, 4],
+      ],
+      [],
+      [[]],
+    ].forEach((table) => assert.equal(isPerfectAssociation(table), false, JSON.stringify(table)));
   });
 });
 
@@ -328,6 +394,39 @@ describe(`generated tables (seed ${baseSeed}; rerun with COUNT_TESTS_SEED=${base
       if (b + c === 0) return assert.ok(corrected === "#DIV/0!" && plain === "#DIV/0!", label);
       const [correctedP, plainP] = valuesOf([`=CHISQ.DIST.RT(${(Math.abs(b - c) - 1) ** 2 / (b + c)},1)`, `=CHISQ.DIST.RT(${(b - c) ** 2 / (b + c)},1)`]);
       assert.ok(isClose(corrected, Number(correctedP), 1e-12, 1e-300) && isClose(plain, Number(plainP), 1e-12, 1e-300), label);
+    });
+  });
+});
+
+const PERFECT_CASES = 2000;
+const LARGEST_SIDE = 5;
+const LARGEST_COUNT = 12;
+
+/** A table with a random share of zero cells, so that perfect associations and empty lines both occur. */
+const sparseTableOf = (random: Random): number[][] => {
+  const [rows, columns, zeroShare] = [2 + Math.floor(random() * (LARGEST_SIDE - 1)), 2 + Math.floor(random() * (LARGEST_SIDE - 1)), random()];
+  const cell = (): number => (random() < zeroShare ? 0 : 1 + Math.floor(random() * LARGEST_COUNT));
+  return Array.from({ length: rows }, () => Array.from({ length: columns }, cell));
+};
+
+/** Whether Σ O²/(R·C) equals min(r, c) — Cramér's V exactly 1 — in exact rational arithmetic; null for an empty line. */
+function isExactlyOne(table: readonly number[][]): boolean | null {
+  const [rowTotals, columnTotals] = [table.map(sum), (table[0] ?? []).map((_, column) => sum(table.map((row) => row[column] ?? 0)))];
+  if ([...rowTotals, ...columnTotals].includes(0)) return null;
+  const share = table.flatMap((row, r) => row.map((count, c) => ({ top: BigInt(count) ** 2n, bottom: BigInt((rowTotals[r] ?? 0) * (columnTotals[c] ?? 0)) })));
+  const total = share.reduce((so, term) => ({ top: so.top * term.bottom + term.top * so.bottom, bottom: so.bottom * term.bottom }), { top: 0n, bottom: 1n });
+  return total.top === BigInt(Math.min(rowTotals.length, columnTotals.length)) * total.bottom;
+}
+
+describe(`generated sparse tables (seed ${baseSeed}; rerun with COUNT_TESTS_SEED=${baseSeed})`, () => {
+  it("CRAMERS.V is exactly 1 when, and only when, exact arithmetic makes it 1; #DIV/0! for an empty line", () => {
+    const random = seededRandom(baseSeed + 4);
+    Array.from({ length: PERFECT_CASES }).forEach((_, index) => {
+      const table = sparseTableOf(random);
+      const [exact, label] = [isExactlyOne(table), `case ${index} ${arrayOf(table)}`];
+      assert.equal(isPerfectAssociation(table), exact === true, label);
+      const v = cramersV(table, false);
+      assert.ok(exact === null ? v === DIV_ZERO_ERROR : (v === 1) === exact, `${label} ${String(v)}`);
     });
   });
 });
