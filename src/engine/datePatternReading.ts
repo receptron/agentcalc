@@ -94,6 +94,9 @@ function patternSource(pieces: readonly Piece[]): string {
   return parts.join("");
 }
 
+/** The part a field reads: a month by number or by name is the one month part. */
+const partOf = (field: Field): Field => (field === "monthName" ? "month" : field);
+
 /** The reader a date format code compiles to, or null for a code DATEPARSE cannot read. */
 export function compileDatePattern(code: string): Reader | null {
   const tokens = parseDatePattern(code);
@@ -103,7 +106,7 @@ export function compileDatePattern(code: string): Reader | null {
   if (pieces.some((piece) => piece === null)) return null;
   const read = pieces.filter((piece): piece is Piece => piece !== null);
   const fields = read.flatMap((piece) => (piece.field === null ? [] : [piece.field]));
-  if (new Set(fields).size !== fields.length) return null;
+  if (new Set(fields.map(partOf)).size !== fields.length) return null;
   return {
     pattern: new RegExp(`^${patternSource(read)}$`, "i"),
     fields,
@@ -142,7 +145,9 @@ function daySerial(reader: Reader, readings: Readings, currentYear: number): num
 
 /** The hour on the 24-hour clock: with a meridiem, 12 AM is 0 and 1 PM is 13. */
 function hourOf(reader: Reader, readings: Readings): number {
-  const hour = Number(readings.hour ?? 0);
+  if (readings.hour === undefined) return 0;
+  const hour = Number(readings.hour);
+  // As strptime's %p, a meridiem only moves an hour read beside it.
   if (reader.meridiem === null) return hour;
   const isPm = (readings.meridiem ?? "").toLowerCase() === reader.meridiem.pm.toLowerCase();
   return (hour % HOURS_PER_HALF_DAY) + (isPm ? HOURS_PER_HALF_DAY : 0);
