@@ -175,7 +175,7 @@ function checkIntervals(random: Random, where: string): void {
 }
 
 describe("generated samples", () => {
-  const baseSeed = Number(process.env.EFFECT_SIZE_SEED ?? Date.now() % 1_000_000);
+  const baseSeed = Number(process.env["EFFECT_SIZE_SEED"] ?? Date.now() % 1_000_000);
 
   it(`hold the effect sizes' symmetries and the intervals' order (seed ${baseSeed})`, () => {
     console.log(`effect size seed ${baseSeed}`);
