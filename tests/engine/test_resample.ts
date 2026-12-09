@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { periodRule, resamplePeriods } from "../../src/engine/functions/resample-math.ts";
 import { serialFromCivil } from "../../src/engine/serialCalendar.ts";
+import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -44,10 +45,10 @@ describe("resamplePeriods", () => {
   });
 
   it("refuses a rule that is none, a date before 0, and more periods than a sheet has rows", () => {
-    assert.equal(String(resamplePeriods([1], "M")), "#VALUE!");
-    assert.equal(String(resamplePeriods([-1], "D")), "#NUM!");
-    assert.equal(String(resamplePeriods([0, 50_000], "s")), "#NUM!");
-    assert.equal(String(resamplePeriods([], "D")), "#NUM!");
+    assert.equal(resamplePeriods([1], "M"), VALUE_ERROR);
+    assert.equal(resamplePeriods([-1], "D"), NUM_ERROR);
+    assert.equal(resamplePeriods([0, 50_000], "s"), NUM_ERROR);
+    assert.equal(resamplePeriods([], "D"), NUM_ERROR);
   });
 });
 
