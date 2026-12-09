@@ -77,6 +77,9 @@ const SIGNIFICANCE_FUNCTIONS = [
   "TUKEY.HSD",
   "LOGIT",
   "LOGIT.PREDICT",
+  "COHEN.D",
+  "HEDGES.G",
+  "BOOTSTRAP.CI",
 ];
 
 // A header row over three columns of numbers, as large as the examples' ranges.
