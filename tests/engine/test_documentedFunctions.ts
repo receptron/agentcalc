@@ -60,6 +60,9 @@ const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTR
 const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX COVMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
   ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT DROPNA DUPLICATED DROPDUPLICATES`.split(/\s+/);
 
+// Timestamp functions an agent reaches for to read log and API times in the user's zone.
+const TIMESTAMP_FUNCTIONS = ["ISO.TODATE", "TZ.CONVERT"];
+
 // Significance functions an agent reaches for to say whether a finding could be chance.
 const SIGNIFICANCE_FUNCTIONS = [
   "CORREL.TEST",
@@ -74,6 +77,10 @@ const SIGNIFICANCE_FUNCTIONS = [
   "TUKEY.HSD",
   "LOGIT",
   "LOGIT.PREDICT",
+  "CHISQ.CONTINGENCY",
+  "CRAMERS.V",
+  "PROPORTIONS.ZTEST",
+  "MCNEMAR.TEST",
 ];
 
 // A header row over three columns of numbers, as large as the examples' ranges.
@@ -154,6 +161,20 @@ describe("documented functions match the registry", () => {
     });
   });
 
+  it("the model guidance names the timestamp functions, and each example answers a date-time, not an error", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      TIMESTAMP_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+    const examples = examplesCalling(TIMESTAMP_FUNCTIONS, SYSTEM_PROMPT);
+    assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const [answer] = spilledBeside(formula, [["time"], ["2024-03-10T12:00:00Z"]]).flat();
+      assert.ok(typeof answer === "string" && /^2024-03-10 \d\d:00:00$/.test(answer), `${formula}: ${JSON.stringify(answer)}`);
+    });
+  });
+
   it("the model guidance shows GROUPBY with several aggregations at once, each under its function's name", () => {
     const example = examplesCalling(ANALYSIS_FUNCTIONS, SYSTEM_PROMPT).find((formula) => formula.includes("HSTACK("));
     assert.ok(example, "an example with a vector of functions");
@@ -186,6 +207,6 @@ describe("the workbook-functions field", () => {
   it("is in the tool definition, and only it was left out of the scan above", () => {
     const sheetProperties = TOOL_DEFINITION.parameters.properties.sheets.items.properties;
     assert.ok("functions" in sheetProperties);
-    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "conditionalFormats", "merges", "functions", "pivots"]);
+    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "conditionalFormats", "merges", "arrayFormulas", "functions", "pivots"]);
   });
 });

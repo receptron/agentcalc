@@ -27,6 +27,7 @@ import "./distribution-families";
 import "./hypothesis-tests";
 import "./correlation-tests";
 import "./group-tests";
+import "./count-tests";
 import "./shape";
 import "./descriptive";
 import "./mathematical";
@@ -77,6 +78,7 @@ import "./aggregate";
 import "./information";
 import "./conversion";
 import "./sheets-information";
+import "./time-zones";
 // After every function it renames.
 import "./gamma-range";
 import "./engineering";
