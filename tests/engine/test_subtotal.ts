@@ -1,5 +1,5 @@
-// SUBTOTAL as Microsoft documents it: eleven functions by number (101–111 the same here, as no row
-// is hidden), skipping cells that hold another SUBTOTAL so a grand total does not count them twice.
+// SUBTOTAL as Microsoft documents it: eleven functions by number (101–111 the same leaving hidden rows
+// out), skipping cells that hold another SUBTOTAL so a grand total does not count them twice.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";

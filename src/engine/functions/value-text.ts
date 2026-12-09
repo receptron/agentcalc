@@ -4,7 +4,7 @@
 
 import { isCellArray } from "../cellArray";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { toScalarNumber } from "../numericCoercion";
 import { isSoleRangeReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
@@ -38,7 +38,7 @@ const oneValue = (arg: string, context: FunctionContext): CellValue => tableOf(a
 /** The format argument: concise when left out; 0 or 1; #VALUE! for anything else. */
 function formatOf(arg: string | undefined, context: FunctionContext): ValueTextFormat | SpreadsheetError {
   if (arg === undefined || arg.trim() === "") return "concise";
-  const code = toScalarNumber(oneValue(arg, context), dayFirst(context));
+  const code = toScalarNumber(oneValue(arg, context), context);
   return isSpreadsheetErrorValue(code) ? code : (valueTextFormat(code) ?? VALUE_ERROR);
 }
 

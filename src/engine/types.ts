@@ -30,9 +30,17 @@ export interface SpreadsheetCell {
   f?: string; // Format code (e.g., "$#,##0.00")
 }
 
+/** Rows `first` to `last`, 0-based, both included. */
+export interface RowSpan {
+  first: number;
+  last: number;
+}
+
 export interface SheetData {
   name: string;
   data: SpreadsheetCell[][];
+  /** The rows the sheet hides, which SUBTOTAL 101–111 and AGGREGATE's odd options leave out (hiddenRows.ts). */
+  hiddenRows?: readonly RowSpan[];
   /** The names this sheet defines (definedNames.ts): workbook names every sheet sees, and its own sheet-scoped ones. */
   names?: DefinedNameSpec[];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
@@ -43,6 +51,8 @@ export interface SheetData {
   dataTables?: DataTable[];
   /** The workbook's own date order: when set, it reads ambiguous dates in place of the calculation's `preferDDMMYYYY`. */
   preferDDMMYYYY?: boolean;
+  /** The workbook's own month-first order: formula date text read as en-US Excel reads it, not the engine's default. */
+  monthFirstDates?: boolean;
 }
 
 export interface CalculatedSheet {
@@ -100,6 +110,8 @@ export interface CalculateOptions {
    *  two leading numbers are both 12 or under; anything else decides itself.
    *  See engine/date-locale.ts for how a locale maps onto this. */
   preferDDMMYYYY?: boolean;
+  /** Read formula date text with a numeric month as en-US Excel does (month first), not as the default. */
+  monthFirstDates?: boolean;
 }
 
 export interface EngineOptions extends CalculateOptions {

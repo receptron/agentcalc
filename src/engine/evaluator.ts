@@ -36,7 +36,7 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray } from "./arrayMatchType";
 import { isSoleRangeReference } from "./spillCandidate";
-import { dayFirst, numberFromText } from "./numericCoercion";
+import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
 import { isEscapedAt } from "./escapes";
 import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "./blankOperands";
@@ -296,6 +296,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             return ref !== null && context.isCellEmpty?.(ref) === true;
           },
           preferDDMMYYYY: context.preferDDMMYYYY,
+          monthFirstDates: context.monthFirstDates,
           currentCell: context.currentCell,
           currentSheet: context.currentSheet,
           cellFormula: context.cellFormula,
@@ -304,6 +305,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
           shownFormatAt: context.shownFormatAt,
           sheetNames: context.sheetNames,
           spillAreaOf: context.spillAreaOf,
+          isRowHidden: context.isRowHidden,
           pivotTableAt: context.pivotTableAt,
           drawSparkline: context.drawSparkline,
           refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
@@ -472,7 +474,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   expr = blankElementCallsAsZero(expr);
 
   // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!. TRUE / FALSE there are 1 / 0.
-  const readNumber = (text: string): number | null => numberFromText(text, dayFirst(context));
+  const readNumber = (text: string): number | null => numberFromText(text, context);
   const numericText = textOperandsAsNumbers(expr, readNumber);
   if (isSpreadsheetErrorValue(numericText)) throw failureAt(expr, nonNumericTextAt(expr, readNumber), propagatedError(numericText.code), context);
   expr = booleanOperandsAsNumbers(numericText);

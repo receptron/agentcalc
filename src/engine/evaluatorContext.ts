@@ -49,6 +49,8 @@ export interface EvaluatorContext {
   valueOnlyRange?: ((range: string) => ValueOnlyRange | null) | undefined;
   /** Reading order for an ambiguous slash date; see engine/date-locale.ts. */
   preferDDMMYYYY?: boolean | undefined;
+  /** Formula date text read month first, as en-US Excel does; see FunctionContext. */
+  monthFirstDates?: boolean | undefined;
   /** Whether the referenced cell holds nothing. `getCellValue` reads such a cell as 0, which
    *  is right for arithmetic and wrong for `&`, where a blank cell joins as "". */
   isCellEmpty?: ((ref: string) => boolean) | undefined;
@@ -71,6 +73,8 @@ export interface EvaluatorContext {
   sheetExtentOf?: ((reference: string) => SheetExtent | null) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
+  /** Whether a referenced cell's row is hidden; see FunctionContext. */
+  isRowHidden?: ((ref: string) => boolean) | undefined;
   /** The pivot table holding a referenced cell; see FunctionContext. */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the

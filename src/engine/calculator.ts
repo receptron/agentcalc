@@ -49,6 +49,7 @@ import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
+import { hiddenRowReader } from "./hiddenRows";
 import { withDefinedNames } from "./definedNameExpansion";
 import { sheetNameScope } from "./definedNameScope";
 import { withPivotAnchors } from "./pivotAnchors";
@@ -109,6 +110,13 @@ export function normalizeData(data: any): SpreadsheetCell[][] {
 // downstream parseFloat reads as 3 (issue #2332).
 type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
 
+/** The date order a sheet is calculated in: the workbook's own when its sheet carries one, else the calculation's. */
+function sheetDateOrder(sheet: SheetData, options: CalculateOptions): { preferDDMMYYYY: boolean; monthFirstDates: boolean } {
+  const owned = sheet.preferDDMMYYYY !== undefined || sheet.monthFirstDates !== undefined;
+  const from = owned ? sheet : options;
+  return { preferDDMMYYYY: from.preferDDMMYYYY ?? false, monthFirstDates: from.monthFirstDates ?? false };
+}
+
 /**
  * Calculate formulas in a single sheet
  *
@@ -117,10 +125,10 @@ type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
-  const dayFirst = sheet.preferDDMMYYYY ?? options.preferDDMMYYYY ?? false;
-  const plainCalculation: SheetCalculation = (each, sheets) => calculatedAsIs(each, sheets, { skipFormatting: true, preferDDMMYYYY: dayFirst }).data;
-  const tabled = withTablesFor(sheet, allSheets, dayFirst, plainCalculation);
-  return calculatedAsIs(tabled.sheet, tabled.allSheets, { ...options, preferDDMMYYYY: dayFirst });
+  const order = sheetDateOrder(sheet, options);
+  const plainCalculation: SheetCalculation = (each, sheets) => calculatedAsIs(each, sheets, { skipFormatting: true, ...order }).data;
+  const tabled = withTablesFor(sheet, allSheets, order.preferDDMMYYYY, plainCalculation);
+  return calculatedAsIs(tabled.sheet, tabled.allSheets, { ...options, ...order });
 }
 
 /** `sheet` calculated with its data tables, if any, already filled (dataTableFill.ts). */
@@ -173,6 +181,7 @@ function openSheet(
 ): { finish: () => CalculatedSheet } {
   const { opened, trace, inProgress, knownReach, reach } = calculation;
   const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
+  const monthFirstDates = options.monthFirstDates ?? false;
   const skipFormatting = options.skipFormatting ?? false;
   // Normalize malformed data structures first
   const normalizedData = withPivotAnchors(normalizeData(sheet.data), sheet.pivots, sheet.name);
@@ -433,7 +442,7 @@ function openSheet(
   const openOther = (name: string): OpenSheet | null => {
     const targetSheet = processedAllSheets?.find((s) => s.name === name);
     if (!targetSheet || !targetSheet.data) return null;
-    openSheet(targetSheet, processedAllSheets, { preferDDMMYYYY, skipFormatting: true }, calculation);
+    openSheet(targetSheet, processedAllSheets, { ...sheetDateOrder(targetSheet, { preferDDMMYYYY, monthFirstDates }), skipFormatting: true }, calculation);
     return opened.get(name) ?? null;
   };
   const { getCellValue, isCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt } = sheetCellReads({
@@ -464,6 +473,7 @@ function openSheet(
     sheetName,
     sheetNames,
     preferDDMMYYYY,
+    monthFirstDates,
     trace,
     journal,
     cellsBeingCalculated,
@@ -479,6 +489,7 @@ function openSheet(
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    isRowHidden: hiddenRowReader(sheet, processedAllSheets, sheetNamed),
     nameScope,
     pivotTableAt,
   });

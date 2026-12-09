@@ -35,6 +35,7 @@ const skipper =
     const here = context.currentCell;
     if (here !== undefined && namesCell(ref, context.currentSheet, here.row, here.col)) return false;
     if (options.skipNested && holdsNestedTotal(context.answeringFormula?.(ref) ?? null)) return true;
+    if (options.skipHidden && context.isRowHidden?.(ref) === true) return true;
     return options.skipErrors && isSpreadsheetErrorValue(context.getCellValue(ref));
   };
 
@@ -150,7 +151,8 @@ functionRegistry.register({
   maxArgs: MAX_AGGREGATE_REFS + LEADING_ARGS,
   spills: true,
   answersTableFor: mayLift,
-  description: "Returns one of 19 aggregates (9 SUM, 1 AVERAGE, 14 LARGE, …), leaving out errors (options 6) or nested subtotals (options 0)",
+  description:
+    "Returns one of 19 aggregates (9 SUM, 1 AVERAGE, 14 LARGE, …), leaving out errors (options 6), hidden rows (options 5) or nested subtotals (options 0)",
   examples: ["AGGREGATE(9, 6, B2:B10)", "AGGREGATE(14, 6, B2:B10, 2)"],
   category: "Mathematical",
 });
