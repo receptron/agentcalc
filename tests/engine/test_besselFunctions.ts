@@ -153,7 +153,7 @@ describe("Bessel functions", () => {
   });
 });
 
-const baseSeed = Number(process.env.BESSEL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BESSEL_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED = 300;
 const IDENTITY_TOLERANCE = 1e-12;
 

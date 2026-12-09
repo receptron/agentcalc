@@ -259,7 +259,7 @@ describe("VALUE's written dates and mixed fractions", () => {
   });
 });
 
-const ORDER_SEED = Number(process.env.DATE_TIME_ORDER_SEED ?? Date.now() % 100000);
+const ORDER_SEED = Number(process.env["DATE_TIME_ORDER_SEED"] ?? Date.now() % 100000);
 const ORDER_CASES = 1000;
 
 describe(`a time reads the same before a date as after it (seed ${ORDER_SEED})`, () => {

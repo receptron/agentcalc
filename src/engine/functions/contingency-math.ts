@@ -7,6 +7,7 @@
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
+import { withinUnitInterval } from "./unitInterval";
 
 // scipy moves each count towards its expectation by at most this much (Yates' correction).
 const YATES_STEP = 0.5;
@@ -69,11 +70,12 @@ export function contingencySummary({ statistic, pvalue, dof, expected }: Conting
 }
 
 /** Cramér's V: √(χ² / (n · min(r − 1, c − 1))). A single row or column, where scipy answers NaN, is
- *  #DIV/0!. */
+ *  #DIV/0!. The share is at most 1 (Yates only shrinks the statistic), but the rounded expected counts
+ *  can carry it past; scipy answers just above 1 for a perfect association. */
 export function cramersV(observed: readonly number[][], correction: boolean): number | SpreadsheetError {
   const test = chiSquareContingency(observed, correction);
   if (isSpreadsheetErrorValue(test)) return test;
   const smallerSide = Math.min(observed.length, observed[0]?.length ?? 1) - 1;
   if (smallerSide === 0) return DIV_ZERO_ERROR;
-  return Math.sqrt(test.statistic / sum(observed.map(sum)) / smallerSide);
+  return Math.sqrt(withinUnitInterval(test.statistic / sum(observed.map(sum)) / smallerSide));
 }

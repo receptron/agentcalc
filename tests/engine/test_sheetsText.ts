@@ -152,7 +152,7 @@ describe("the rules over values already read", () => {
   });
 });
 
-const baseSeed = Number(process.env.SHEETS_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHEETS_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 300;
 const ALPHABET = "ab,;";
 const LONGEST = 12;

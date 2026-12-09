@@ -66,7 +66,7 @@ const answersOf = (formulas: string[]): (CellValue | undefined)[] => valuesOf(fo
 const someArgs = (random: Random, count: number): string[] => Array.from({ length: count }, () => pick(random, POOL));
 
 const CASES = 300;
-const baseSeed = Number(process.env.ERROR_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ERROR_ORDER_SEED"] ?? Date.now() % 1_000_000);
 
 /** Each table function with how many arguments may follow its array. */
 const TABLE_FUNCTIONS: Readonly<Record<string, number>> = { SORT: 3, UNIQUE: 2, WRAPCOLS: 2, WRAPROWS: 2, EXPAND: 3, ARRAYTOTEXT: 1, SORTBY: 4 };

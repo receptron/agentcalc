@@ -102,7 +102,7 @@ describe("argument rules", () => {
   });
 });
 
-const baseSeed = Number(process.env.SHAPE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHAPE_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const RELATIVE_TOLERANCE = 1e-9;
 

@@ -57,7 +57,7 @@ describe("a function given a reference in brackets", () => {
   });
 });
 
-const baseSeed = Number(process.env.BRACKETED_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BRACKETED_SEED"] ?? Date.now() % 1_000_000);
 const VALUES: (string | number)[] = [1, -2, 0, 3.5, "x", "7", "", "=1/0", "=NA()", '=""', "TRUE"];
 const CALLS = ["SUM", "AVERAGE", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "MAX", "MIN", "STDEV", "MEDIAN", "AVERAGEA", "ROWS", "ISBLANK", "LEN", "N"];
 const REFERENCES = ["A1", "A2", "A3", "A1:A3", "A2:B3", "B1"];

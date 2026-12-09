@@ -6,7 +6,7 @@
  */
 
 import type { FunctionContext } from "../registry";
-import { dayFirst, toScalarNumber } from "../numericCoercion";
+import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { engineeringNumber } from "./engineeringNumber";
@@ -24,12 +24,12 @@ export function argumentValue(arg: string, context: FunctionContext): FormulaVal
  *  functions; text that reads as a number is that number; empty is 0. */
 export function strictNumber(arg: string, context: FunctionContext): Read<number> {
   if (isLeftOut(arg)) return 0;
-  return engineeringNumber(argumentValue(arg, context), "zero", dayFirst(context));
+  return engineeringNumber(argumentValue(arg, context), "zero", context);
 }
 
 /** DEC2X's number, as `strictNumber` reads one except that empty text is #VALUE! (`DEC2BIN("")`); a blank cell reads as 0. */
 export function decimalNumber(arg: string, context: FunctionContext): Read<number> {
-  return engineeringNumber(context.evaluateFormula(arg), "refused", dayFirst(context));
+  return engineeringNumber(context.evaluateFormula(arg), "refused", context);
 }
 
 /** A number as Excel's built-in functions read one, the BIT functions among them: a logical is 1 or 0,
@@ -37,7 +37,7 @@ export function decimalNumber(arg: string, context: FunctionContext): Read<numbe
 export function ordinaryNumber(arg: string, context: FunctionContext): Read<number> {
   if (isLeftOut(arg) || context.isBlankReference?.(arg) === true) return 0;
   const value = context.evaluateFormula(arg);
-  return Array.isArray(value) ? VALUE_ERROR : toScalarNumber(value, dayFirst(context));
+  return Array.isArray(value) ? VALUE_ERROR : toScalarNumber(value, context);
 }
 
 /** Two arguments as Excel's two-argument engineering functions take them, the second's failure ahead of the

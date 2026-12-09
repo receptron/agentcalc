@@ -13,6 +13,7 @@ import { columnIds } from "../../src/engine/functions/query.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { answer, SALES } from "./salesTable.ts";
 import { seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const fails = (run: () => unknown): void => assert.throws(run, QueryFailure);
 
@@ -290,13 +291,13 @@ describe("QUERY", () => {
   });
 });
 
-const baseSeed = Number(process.env.QUERY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["QUERY_SEED"] ?? Date.now() % 1_000_000);
 const KEYS = ["a", "b", "c", "B"];
 
 /** A header row and `height` rows of a key, a number (sometimes blank) and a word. */
-function generatedRows(random: () => number, height: number): CellValue[][] {
+function generatedRows(random: () => number, height: number): StoredCellValue[][] {
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] ?? items[0] ?? assert.fail("empty");
-  const rows = Array.from({ length: height }, (): CellValue[] => [pick(KEYS), random() < 0.2 ? "" : Math.floor(random() * 21) - 10, pick(["x", "y"])]);
+  const rows = Array.from({ length: height }, (): StoredCellValue[] => [pick(KEYS), random() < 0.2 ? "" : Math.floor(random() * 21) - 10, pick(["x", "y"])]);
   return [["Key", "Num", "Word"], ...rows];
 }
 

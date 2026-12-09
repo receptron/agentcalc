@@ -66,7 +66,7 @@ describe("start_num", () => {
   });
 });
 
-const baseSeed = Number(process.env.FINDSEARCH_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FINDSEARCH_SEED"] ?? Date.now() % 1_000_000);
 const LETTERS = ["a", "b", "A", "B", "é", "É", " "];
 
 describe(`without wildcards (seed ${baseSeed})`, () => {

@@ -5,11 +5,13 @@
  * allowing modular organization and easy extension of formula capabilities.
  */
 
+import type { DateOrder } from "./timeText";
+
 import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { emptyListReading } from "./emptyListArgument";
 import { flagOf } from "./logicalValues";
-import type { CellValue, FormulaValue } from "./types";
-import { dayFirst, parseNumericString, toScalarNumber } from "./numericCoercion";
+import type { CellValue, FormulaValue, RowHiding } from "./types";
+import { parseNumericString, toScalarNumber } from "./numericCoercion";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { ValueOnlyRange } from "./valueOnlyRange";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
@@ -89,6 +91,8 @@ export interface FunctionContext {
   isBlankReference?: ((arg: string) => boolean) | undefined;
   /** Read an ambiguous `01/02/2020` as day-first, as the sheet's own dates are. */
   preferDDMMYYYY?: boolean | undefined;
+  /** Read formula date text month first, as en-US Excel does (timeText.ts `DateOrderFlags`). */
+  monthFirstDates?: boolean | undefined;
   /** The cell whose formula is being calculated, 0-based; absent outside a sheet (`ROW()`). */
   currentCell?: CellCoordinates | undefined;
   /** The name of the sheet that cell is on. */
@@ -107,6 +111,8 @@ export interface FunctionContext {
   /** The area the formula at a one-cell reference answered into, calculated first: its own cell, or the
    *  cells its table spilled into; null for a value, a blank, or a table that could not spill (ANCHORARRAY). */
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
+  /** How the row of the cell a reference names is hidden on its sheet (hiddenRows.ts). */
+  rowHiding?: ((ref: string) => RowHiding) | undefined;
   /** The pivot table whose drawn area holds the one cell a reference names, or null (GETPIVOTDATA). */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */
@@ -138,7 +144,7 @@ export const requiredArg = (context: FunctionContext, args: string[], index: num
 /** The argument at `index` read as a number, or the error it evaluates to (`#VALUE!` for text that is
  *  no number); one written empty is 0, as Excel reads it in a number place. */
 export const numberArgumentAt = (context: FunctionContext, args: string[], index: number): number | SpreadsheetError =>
-  numberWritten(requiredArg(context, args, index), (arg) => toScalarNumber(context.evaluateFormula(arg), dayFirst(context)));
+  numberWritten(requiredArg(context, args, index), (arg) => toScalarNumber(context.evaluateFormula(arg), context));
 
 /** What an argument a function hands back as its answer is: one written empty is 0, as Excel
  *  answers `=IF(FALSE,1,)` or `=CHOOSE(1,,2)`; anything else is evaluated. */
@@ -447,14 +453,14 @@ export function toNumber(value: CellValue): number {
 /** A value read as a number by a function that takes one, as Excel reads it: an error is that error
  *  (`=SQRT(#N/A)` is #N/A), a logical value 1 or 0, text that is a number that number, and any other
  *  text #VALUE! (`=ROUND("a",1)`), where `toNumber`, for range reads, makes both of the last 0. */
-export const numberOrError = (value: CellValue, preferDDMMYYYY: boolean): number | SpreadsheetError => toScalarNumber(value, preferDDMMYYYY);
+export const numberOrError = (value: CellValue, dateOrder: DateOrder): number | SpreadsheetError => toScalarNumber(value, dateOrder);
 
 /** An argument read as a number (`numberOrError`); one written empty (`ROUND(1.5,)`) and a blank cell
  *  are 0. An error is raised, so the first one, left to right, is the function's answer and later
  *  arguments are not read (`=POWER(#N/A,1/0)` is #N/A). */
 export function numberArgument(arg: string, context: FunctionContext): number {
   if (isWrittenEmpty(arg) || context.isBlankReference?.(arg) === true) return EMPTY_ARGUMENT_NUMBER;
-  const value = numberOrError(context.evaluateFormula(arg), dayFirst(context));
+  const value = numberOrError(context.evaluateFormula(arg), context);
   if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
   return value;
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { runningTotals } from "../../src/engine/runningTotals.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
-const baseSeed = Number(process.env.RUNNING_TOTALS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RUNNING_TOTALS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_LISTS = 300;
 const LONGEST_LIST = 12;
 const SPECIAL_CHANCE = 0.2;

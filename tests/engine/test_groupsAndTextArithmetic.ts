@@ -78,7 +78,7 @@ describe("text in arithmetic (#92)", () => {
   });
 });
 
-const baseSeed = Number(process.env.GROUPS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GROUPS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 // Text, and the number Excel reads it as in arithmetic (null: #VALUE!).
 const TEXTS: [string, number | null][] = [

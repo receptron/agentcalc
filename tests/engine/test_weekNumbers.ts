@@ -74,7 +74,7 @@ const MONDAY_IN_WEEKDAY_TYPE_2 = 1;
 const THURSDAY_IN_WEEKDAY_TYPE_2 = 4;
 const DAYS_PER_WEEK = 7;
 const START_DAY_BY_TYPE: Readonly<Record<number, number>> = { 1: 1, 2: 2, 11: 2, 12: 3, 13: 4, 14: 5, 15: 6, 16: 7, 17: 1 };
-const baseSeed = Number(process.env.WEEK_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["WEEK_SEED"] ?? Date.now() % 1_000_000);
 
 const isJanuary1 = (serial: number): boolean => civilFromSerial(serial).month === 1 && civilFromSerial(serial).day === 1;
 

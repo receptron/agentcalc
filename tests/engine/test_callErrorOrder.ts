@@ -43,7 +43,7 @@ describe("an error a call answers, with an error to its left", () => {
   });
 });
 
-const baseSeed = Number(process.env.CALL_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CALL_ORDER_SEED"] ?? Date.now() % 1_000_000);
 // Each call and the one value it answers, written as a formula writes it.
 const CALLS: [string, string][] = [
   ["LET(x,1,NA())", "#N/A"],

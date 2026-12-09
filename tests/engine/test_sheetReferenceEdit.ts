@@ -126,7 +126,7 @@ function randomReference(random: Random): string {
 const randomFormula = (random: Random): string => `=${Array.from({ length: 1 + Math.floor(random() * 4) }, () => randomReference(random)).join("+")}`;
 
 const ROUNDS = 400;
-const baseSeed = Number(process.env.SHEET_EDIT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHEET_EDIT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`withSheetChange over generated formulas (seed ${baseSeed})`, () => {
   it("after a rename, no prefix names the old sheet, and renaming back names every sheet as before", () => {

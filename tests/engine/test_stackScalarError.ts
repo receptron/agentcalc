@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { stackScalarError } from "../../src/engine/functions/stackScalarError.ts";
 import { isOneValueArgument } from "../../src/engine/functions/table-args.ts";
 import { DIV_ZERO_ERROR, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 
@@ -47,7 +47,7 @@ describe("isOneValueArgument", () => {
   });
 });
 
-const ROWS: CellValue[][] = [["=1/0", 5]];
+const ROWS: StoredCellValue[][] = [["=1/0", 5]];
 
 describe("a scalar error argument of VSTACK and HSTACK", () => {
   it("is the whole answer, nothing spilled", () => {

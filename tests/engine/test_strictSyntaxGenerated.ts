@@ -14,7 +14,7 @@ import { expression } from "./formulaGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { strictCase } from "./strictSyntaxGenerator.ts";
 
-const SEED = Number(process.env.STRICT_SYNTAX_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["STRICT_SYNTAX_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 400;
 const CALCULATED_COUNT = 60;
 const OWN_SHEET = "Sheet1";

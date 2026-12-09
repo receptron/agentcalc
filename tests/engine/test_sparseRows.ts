@@ -10,6 +10,7 @@ import { blankRecordsMeeting, denseDatabase, everyRecord, sparseCriteria, sparse
 import { matchingRecords, type RecordTest } from "../../src/engine/functions/database-math.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { grid } from "./sparseGridCases.ts";
+import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 describe("rowsOfSparse", () => {
   it("puts each kept cell at its row and column, a gap between kept cells blank", () => {
@@ -29,7 +30,7 @@ describe("rowsOfSparse", () => {
     assert.deepEqual(rowsOfSparse({ size: 0, columns: 0, places: [1], values: [1] }), []);
   });
   it("keeps a kept blank and an error as they were read", () => {
-    const error = { code: "#N/A" };
+    const error = spreadsheetError("#N/A");
     assert.deepEqual(
       rowsOfSparse(
         grid(2, 2, [

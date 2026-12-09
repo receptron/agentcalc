@@ -8,13 +8,14 @@ import { functionRegistry, requiredArg, type FunctionDefinition, type FunctionHa
 import { caughtValue } from "./information";
 import { shownFormat } from "./conversion";
 import { formatShowsDay, isDateText, isEmailText, isUrlText } from "./sheets-information-math";
+import { readingNow } from "../timeText";
 
 const CATEGORY = "Information";
 
 const isDateHandler: FunctionHandler = (args, context) => {
   const arg = requiredArg(context, args, 0).trim();
   const value = caughtValue(arg, context);
-  if (typeof value === "string") return isDateText(value, { preferDDMMYYYY: context.preferDDMMYYYY ?? false, currentYear: new Date().getFullYear() });
+  if (typeof value === "string") return isDateText(value, readingNow(context));
   if (typeof value !== "number") return false;
   const format = shownFormat(value, arg, context);
   return format !== null && formatShowsDay(format, value);

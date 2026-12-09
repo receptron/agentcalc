@@ -138,7 +138,7 @@ describe("a LAMBDA a call answers", () => {
   });
 });
 
-const baseSeed = Number(process.env.LAMBDA_OPTIONAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LAMBDA_OPTIONAL_SEED"] ?? Date.now() % 1_000_000);
 const NAMES = ["p", "q", "s", "t"];
 
 /** A LAMBDA's parameters for a generated case: some count of names, optional from some index on. */

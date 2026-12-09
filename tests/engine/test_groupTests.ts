@@ -297,7 +297,7 @@ describe("TTEST.1SAMP's tails", () => {
 
 // ---------------------------------------------------------------- generated samples
 
-const baseSeed = Number(process.env.GROUP_TESTS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GROUP_TESTS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 60;
 const TUKEY_CASES = 8;
 const FISHER_CASES = 80;
@@ -380,7 +380,7 @@ describe(`generated samples (seed ${baseSeed}; rerun with GROUP_TESTS_SEED=${bas
         [values, values.map(() => mu)],
       );
       assert.ok(
-        typeof own === "string" ? own === paired : isClose(own, Number(paired), 1e-12, 1e-300) && own >= 0 && own <= 1,
+        typeof own === "string" ? own === paired : isClose(own, Number(paired), 1e-12, 1e-300) && typeof own === "number" && own >= 0 && own <= 1,
         `case ${index} ${JSON.stringify(values)}: ${String(own)} vs ${String(paired)}`,
       );
     });

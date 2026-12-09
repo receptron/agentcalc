@@ -37,7 +37,7 @@ describe("the display of a number no date can show", () => {
   });
 });
 
-const baseSeed = Number(process.env.UNRENDERABLE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["UNRENDERABLE_SEED"] ?? Date.now() % 1_000_000);
 const CODES = ["yyyy-mm-dd", "m/d/yyyy", "h:mm:ss", "[h]:mm", "dddd, mmmm d", "yyyy-mm-dd;@"];
 
 describe(`dates Excel has (seed ${baseSeed})`, () => {

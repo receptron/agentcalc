@@ -55,7 +55,7 @@ describe("a left-out parameter", () => {
   });
 });
 
-const baseSeed = Number(process.env.ISOMITTED_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ISOMITTED_SEED"] ?? Date.now() % 1_000_000);
 const NAMES = ["p", "q", "s", "t"];
 
 describe(`left-out arguments, generated (seed ${baseSeed})`, () => {

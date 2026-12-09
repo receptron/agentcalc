@@ -56,7 +56,7 @@ describe("RANDARRAY's bounds, against Excel's recorded answers", () => {
 const BOUNDS = [-3, -1.5, 0, 1, 2, 2.5, 7];
 const MAX_SIZE = 3;
 const CASES = 150;
-const seed = Number(process.env.RANDARRAY_BOUNDS_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["RANDARRAY_BOUNDS_SEED"] ?? Date.now() % 1_000_000);
 
 function randomCall(random: Random): { formula: string; min: number; max: number; whole: boolean; rows: number; columns: number } {
   const [min, max] = [pick(random, BOUNDS), random() < 0.3 ? Number.NaN : pick(random, BOUNDS)];

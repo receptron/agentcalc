@@ -31,8 +31,7 @@ import { snappedWhole } from "../digitCount";
 type ArgumentReader = (args: string[], context: FunctionContext, index: number) => number | SpreadsheetError;
 
 // A date (`2025-01` as text is that date) and a count or a code (`2025-01` there is #VALUE!).
-const dateArg: ArgumentReader = (args, context, index) =>
-  dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
+const dateArg: ArgumentReader = (args, context, index) => dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context));
 const numberArg: ArgumentReader = (args, context, index) => numberArgumentAt(context, args, index);
 
 /** The numbers, or the first error among them. */
@@ -41,7 +40,7 @@ const numbersOrError = (values: (number | SpreadsheetError)[]): number[] | Sprea
 
 /** The holiday of a holidays argument that is one value, evaluated once: a logical is refused. */
 const oneHoliday = (value: CellValue, context: FunctionContext): number[] | SpreadsheetError =>
-  refusesHolidayValue(value) ? VALUE_ERROR : numbersOrError([dateTimeArgument(value, readingNow(context.preferDDMMYYYY))]);
+  refusesHolidayValue(value) ? VALUE_ERROR : numbersOrError([dateTimeArgument(value, readingNow(context))]);
 
 /** The holiday dates in the optional argument at `index`: those of a range or an array
  *  (holidayArgument.ts), or one date. */
@@ -50,7 +49,7 @@ function holidaysArg(args: string[], context: FunctionContext, index: number): n
   const arg = requiredArg(context, args, index);
   const cells = rawRangeReader(context)(arg);
   if (cells.length === 0) return oneHoliday(context.evaluateFormula(arg), context);
-  return holidayDates(cells, (text) => dateTimeArgument(text, readingNow(context.preferDDMMYYYY)));
+  return holidayDates(cells, (text) => dateTimeArgument(text, readingNow(context)));
 }
 
 /** A date and an optional return type (1 when left out), read into `rule`. */
@@ -82,7 +81,7 @@ const daysHandler: FunctionHandler = (args, context) => {
   const values = [0, 1].map((index) => context.evaluateFormula(requiredArg(context, args, index)));
   const error = values.find(isSpreadsheetErrorValue);
   if (error !== undefined) return error;
-  const dates = numbersOrError(values.map((value) => dateTimeArgument(value, readingNow(context.preferDDMMYYYY))));
+  const dates = numbersOrError(values.map((value) => dateTimeArgument(value, readingNow(context))));
   if (isSpreadsheetErrorValue(dates)) return dates;
   const [end = 0, start = 0] = dates;
   return daysBetween(end, start);
