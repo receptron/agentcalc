@@ -14,6 +14,7 @@ import "./ols";
 import "./logit";
 import "./time-series";
 import "./series-transforms";
+import "./resample";
 import "./series-fill";
 import "./series-order";
 import "./binning";
