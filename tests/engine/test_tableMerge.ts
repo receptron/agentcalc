@@ -41,7 +41,7 @@ const LEFT: MergeSide = {
     ["c", 3],
     ["a", 4],
   ],
-  key: 0,
+  keys: [0],
 };
 const RIGHT: MergeSide = {
   header: ["id", "y"],
@@ -51,12 +51,12 @@ const RIGHT: MergeSide = {
     ["b", 30],
     ["a", 40],
   ],
-  key: 0,
+  keys: [0],
 };
 const HEADER = ["id", "x", "y"];
 
-const keyedSide = (keys: CellValue[], name: string): MergeSide => ({ header: ["id", name], body: keys.map((key, row) => [key, row]), key: 0 });
-const headerSide = (header: CellValue[]): MergeSide => ({ header, body: [header.map((_name, column) => (column === 0 ? "a" : column))], key: 0 });
+const keyedSide = (keys: CellValue[], name: string): MergeSide => ({ header: ["id", name], body: keys.map((key, row) => [key, row]), keys: [0] });
+const headerSide = (header: CellValue[]): MergeSide => ({ header, body: [header.map((_name, column) => (column === 0 ? "a" : column))], keys: [0] });
 
 describe("MERGE", () => {
   it("answers pandas' merge for every join, in pandas' row order", () => {
@@ -104,7 +104,7 @@ describe("MERGE", () => {
         [1, "p"],
         [2, "q"],
       ],
-      key: 0,
+      keys: [0],
     };
     const right: MergeSide = {
       header: ["key", "v"],
@@ -112,7 +112,7 @@ describe("MERGE", () => {
         [2, "r"],
         [3, "s"],
       ],
-      key: 0,
+      keys: [0],
     };
     assert.deepEqual(merged(left, right, "outer"), [
       ["k", "v_x", "key", "v_y"],
@@ -127,7 +127,7 @@ describe("MERGE", () => {
   });
 
   it("matches keys exactly, as pandas does: by case, and a number never equals text", () => {
-    const left: MergeSide = { header: ["id"], body: [["A"], ["a"], [1]], key: 0 };
+    const left: MergeSide = { header: ["id"], body: [["A"], ["a"], [1]], keys: [0] };
     const right: MergeSide = {
       header: ["id", "z"],
       body: [
@@ -135,7 +135,7 @@ describe("MERGE", () => {
         ["1", 2],
         [1, 3],
       ],
-      key: 0,
+      keys: [0],
     };
     assert.deepEqual(merged(left, right, "inner"), [
       ["id", "z"],
@@ -143,14 +143,14 @@ describe("MERGE", () => {
       [1, 3],
     ]);
     const logical = merged(
-      { header: ["id"], body: [[true], [1]], key: 0 },
+      { header: ["id"], body: [[true], [1]], keys: [0] },
       {
         header: ["id", "z"],
         body: [
           [1, "one"],
           [true, "yes"],
         ],
-        key: 0,
+        keys: [0],
       },
       "inner",
     );
@@ -167,7 +167,7 @@ describe("MERGE", () => {
 
   it("answers the header alone when nothing joins, and sorts mixed keys numbers first, then text, then blank, as pandas does", () => {
     assert.deepEqual(merged({ ...LEFT, body: [["z", 1]] }, RIGHT, "inner"), [HEADER]);
-    const mixed = merged({ header: ["id"], body: [["b"], [2]], key: 0 }, { header: ["id"], body: [[1]], key: 0 }, "outer");
+    const mixed = merged({ header: ["id"], body: [["b"], [2]], keys: [0] }, { header: ["id"], body: [[1]], keys: [0] }, "outer");
     assert.deepEqual(mixed, [["id"], [1], [2], ["b"]]);
     assert.deepEqual(merged(keyedSide([3, "a", 1], "x"), keyedSide(["b", 2], "y"), "outer"), [
       HEADER,
@@ -196,7 +196,7 @@ describe("MERGE", () => {
         ["", 2],
         ["a", 3],
       ],
-      key: 0,
+      keys: [0],
     };
     const right: MergeSide = {
       header: ["id", "y"],
@@ -205,7 +205,7 @@ describe("MERGE", () => {
         ["a", 20],
         ["c", 30],
       ],
-      key: 0,
+      keys: [0],
     };
     assert.deepEqual(merged(left, right, "inner"), [HEADER, ["", 2, 10], ["a", 3, 20]]);
     assert.deepEqual(merged(left, right, "outer"), [HEADER, ["a", 3, 20], ["b", 1, ""], ["c", "", 30], ["", 2, 10]]);
@@ -217,7 +217,7 @@ describe("MERGE", () => {
           ["", 2],
           [1, 3],
         ],
-        key: 0,
+        keys: [0],
       },
       {
         header: ["id", "y"],
@@ -225,7 +225,7 @@ describe("MERGE", () => {
           [2, 5],
           [1, 6],
         ],
-        key: 0,
+        keys: [0],
       },
       "outer",
     );
@@ -310,41 +310,153 @@ describe("MERGE", () => {
   });
 });
 
+const joined = (header: CellValue[]): CellValue[][] => [header, ["a", 1, 10, 20]];
+
+describe("MERGE on several keys, with suffixes", () => {
+  const left: MergeSide = {
+    header: ["g", "k", "x"],
+    body: [
+      ["a", 1, 10],
+      ["a", 2, 11],
+      ["b", 1, 12],
+      ["b", "1", 13],
+    ],
+    keys: [0, 1],
+  };
+  const right: MergeSide = {
+    header: ["g", "k", "x"],
+    body: [
+      ["a", 2, 20],
+      ["b", 1, 21],
+      ["c", 1, 22],
+    ],
+    keys: [0, 1],
+  };
+
+  it("joins rows whose every key matches, 1 never equal to text 1, sharing columns whose headers agree", () => {
+    assert.deepEqual(merged(left, right, "inner"), [
+      ["g", "k", "x_x", "x_y"],
+      ["a", 2, 11, 20],
+      ["b", 1, 12, 21],
+    ]);
+    assert.deepEqual(merged(left, right, "outer"), [
+      ["g", "k", "x_x", "x_y"],
+      ["a", 1, 10, ""],
+      ["a", 2, 11, 20],
+      ["b", 1, 12, 21],
+      ["b", "1", 13, ""],
+      ["c", 1, "", 22],
+    ]);
+  });
+
+  it("keeps both columns of a key pair whose headers differ, and suffixes them where they clash", () => {
+    const renamed: MergeSide = { ...right, header: ["g", "kk", "x"] };
+    assert.deepEqual(merged(left, renamed, "right"), [
+      ["g", "k", "x_x", "kk", "x_y"],
+      ["a", 2, 11, 2, 20],
+      ["b", 1, 12, 1, 21],
+      ["c", "", "", 1, 22],
+    ]);
+  });
+
+  it("names clashes with the suffixes given, a blank one leaving that side's names, as pandas", () => {
+    assert.deepEqual(merged(left, right, "inner", ["_l", "_r"])[0], ["g", "k", "x_l", "x_r"]);
+    assert.deepEqual(merged(left, right, "inner", ["", "_r"])[0], ["g", "k", "x", "x_r"]);
+    assert.deepEqual(merged(left, right, "inner", ["_a", "_a"])[0], ["g", "k", "x_a", "x_a"]);
+    assert.deepEqual(merged(left, right, "inner", ["", ""]), VALUE_ERROR, "a clash with no suffix on either side");
+    assert.deepEqual(merged({ ...left, header: ["g", "k", "v"] }, right, "inner", ["", ""])[0], ["g", "k", "v", "x"]);
+    assert.deepEqual(merged({ ...left, header: ["g", "k", "x_r"] }, right, "inner", ["", "_r"])[0], ["g", "k", "x_r", "x"]);
+    const withSuffixed: MergeSide = { ...left, header: ["g", "k", "x", "x_r"], body: [["a", 2, 11, 0]] };
+    assert.deepEqual(merged(withSuffixed, right, "inner", ["", "_r"]), VALUE_ERROR, "a suffixed name the other side has");
+  });
+
+  it("is #VALUE! for key lists of different lengths", () => {
+    assert.deepEqual(merged(left, { ...right, keys: [0] }, "inner"), VALUE_ERROR);
+  });
+
+  it("reads keys as arrays or ranges, and suffixes as two texts, numbers or blanks", () => {
+    const sheet: CellValue[][] = [
+      ["g", "k", "x", "", "g", "k", "x", "", "_l"],
+      ["a", 1, 10, "", "a", 1, 20, "", ""],
+    ];
+    assert.deepEqual(spilledBeside('=MERGE(A1:C2,E1:G2,{"g","k"})', sheet), joined(["g", "k", "x_x", "x_y"]));
+    assert.deepEqual(spilledBeside("=MERGE(A1:C2,E1:G2,A1:B1,{1;2})", sheet), joined(["g", "k", "x_x", "x_y"]));
+    assert.deepEqual(spilledBeside('=MERGE(A1:C2,E1:G2,{1,2},,,{"_l","_r"})', sheet), joined(["g", "k", "x_l", "x_r"]));
+    assert.deepEqual(spilledBeside("=MERGE(A1:C2,E1:G2,{1,2},,,I1:I2)", sheet), joined(["g", "k", "x_l", "x"]));
+    assert.deepEqual(spilledBeside('=MERGE(A1:C2,E1:G2,{1,2},,,{1,"_r"})', sheet), joined(["g", "k", "x1", "x_r"]));
+    ['{"_l"}', '{"_l","_r","_z"}', '{TRUE,"_r"}', "TRUE", "{1,2},{1}", '{"g","nope"}'].forEach((rest) => {
+      const formula = rest.startsWith("{1,2},") || rest.startsWith('{"g"') ? `=MERGE(A1:C2,E1:G2,${rest})` : `=MERGE(A1:C2,E1:G2,{1,2},,,${rest})`;
+      assert.deepEqual(spilledBeside(formula, sheet), [["#VALUE!"]], formula);
+    });
+    assert.deepEqual(spilledBeside('=MERGE(A1:C2,E1:G2,{1,2},,,HSTACK("_l",NA()))', sheet), [["#N/A"]]);
+  });
+});
+
 const baseSeed = Number(process.env.TABLE_MERGE_SEED ?? Date.now() % 1_000_000);
 const CASES = 200;
 const TALLEST = 8;
-const KEYS = ["a", "b", "c", 1, 2];
+const KEYS = ["a", "b", "c", 1, 2, "", "1"];
+const KEY_HEADER = ["id", "grp"];
 
-function generatedSide(random: () => number, valueName: string): MergeSide {
+/** A table keyed on its first one or two columns, each row's last cell its row number. */
+function generatedSide(random: () => number, valueName: string, keyCount: number): MergeSide {
   const height = Math.floor(random() * TALLEST);
-  return { header: ["id", valueName], body: Array.from({ length: height }, (_, row) => [KEYS[Math.floor(random() * KEYS.length)] ?? "a", row]), key: 0 };
+  const keyCell = (): CellValue => KEYS[Math.floor(random() * KEYS.length)] ?? "a";
+  const body = Array.from({ length: height }, (_, row) => [...KEY_HEADER.slice(0, keyCount).map(keyCell), row]);
+  return { header: [...KEY_HEADER.slice(0, keyCount), valueName], body, keys: KEY_HEADER.slice(0, keyCount).map((_name, column) => column) };
 }
 
-const keyCount = (side: MergeSide, key: CellValue): number => side.body.filter((row) => row[0] === key).length;
+const sameKeys = (a: readonly CellValue[], b: readonly CellValue[], count: number): boolean => a.slice(0, count).every((key, at) => key === b[at]);
+
+const matchCount = (side: MergeSide, row: readonly CellValue[]): number => side.body.filter((other) => sameKeys(other, row, side.keys.length)).length;
 
 /** How many rows a join must give: each key's left count × right count, plus the lone rows it keeps. */
 function expectedCount(left: MergeSide, right: MergeSide, how: JoinHow): number {
-  const leftAlone = left.body.filter((row) => keyCount(right, row[0] ?? "") === 0).length;
-  const rightAlone = right.body.filter((row) => keyCount(left, row[0] ?? "") === 0).length;
-  const pairs = left.body.reduce((total, row) => total + keyCount(right, row[0] ?? ""), 0);
+  const leftAlone = left.body.filter((row) => matchCount(right, row) === 0).length;
+  const rightAlone = right.body.filter((row) => matchCount(left, row) === 0).length;
+  const pairs = left.body.reduce((total, row) => total + matchCount(right, row), 0);
   return pairs + (how === "left" || how === "outer" ? leftAlone : 0) + (how === "right" || how === "outer" ? rightAlone : 0);
 }
 
+/** Each answer row's keys are the keys of the left and right rows it names by their row numbers. */
+function assertRowsOnTheirKeys(rows: CellValue[][], left: MergeSide, right: MergeSide, message: string): void {
+  const count = left.keys.length;
+  rows.forEach((row) => {
+    const [x, y] = [row[count], row[count + 1]];
+    if (x !== "") assert.ok(sameKeys(left.body[Number(x)] ?? [], row, count), message);
+    if (y !== "") assert.ok(sameKeys(right.body[Number(y)] ?? [], row, count), message);
+  });
+}
+
 describe(`for generated tables (seed ${baseSeed})`, () => {
-  it("every join gives each key's left × right rows plus the lone rows it keeps, each joined row on one key", () => {
+  it("every join on one or two keys gives each key's left × right rows plus the lone rows it keeps, each row on its keys", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: CASES }).forEach(() => {
-      const [left, right] = [generatedSide(random, "x"), generatedSide(random, "y")];
+      const keyCount = 1 + Math.floor(random() * KEY_HEADER.length);
+      const [left, right] = [generatedSide(random, "x", keyCount), generatedSide(random, "y", keyCount)];
       JOIN_HOWS.forEach((how) => {
         const answer = merged(left, right, how);
         assert.ok(Array.isArray(answer), `seed ${baseSeed}: ${how}`);
         const [, ...rows] = answer;
         assert.equal(rows.length, expectedCount(left, right, how), `seed ${baseSeed}: ${how}`);
-        rows.forEach(([key, x, y]) => {
-          if (x !== "") assert.equal(left.body[Number(x)]?.[0], key, `seed ${baseSeed}: ${how}`);
-          if (y !== "") assert.equal(right.body[Number(y)]?.[0], key, `seed ${baseSeed}: ${how}`);
-        });
+        assertRowsOnTheirKeys(rows, left, right, `seed ${baseSeed}: ${how}`);
       });
+    });
+  });
+
+  it("reads one key alike as a header, a column number and an array of one", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: CASES / 10 }).forEach(() => {
+      const [left, right] = [generatedSide(random, "x", 1), generatedSide(random, "y", 1)];
+      const height = Math.max(left.body.length, right.body.length) + 1;
+      const sheet = Array.from({ length: height }, (_row, at) => [
+        ...([left.header, ...left.body][at] ?? ["", ""]),
+        "",
+        ...([right.header, ...right.body][at] ?? ["", ""]),
+      ]);
+      const range = `A1:B${left.body.length + 1},D1:E${right.body.length + 1}`;
+      const answers = ['"id"', "1", '{"id"}', "{1}"].map((key) => spilledBeside(`=MERGE(${range},${key},,"outer")`, sheet));
+      answers.forEach((answer) => assert.deepEqual(answer, answers[0], `seed ${baseSeed}`));
     });
   });
 });
