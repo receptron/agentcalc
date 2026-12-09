@@ -8,6 +8,7 @@ import { calculatedWorkbook } from "../../src/core/workbookCells.ts";
 import { dependentCells } from "../../src/core/dependentCells.ts";
 import { explainCells } from "../../src/core/explainCells.ts";
 import { NO_CUSTOM_FUNCTIONS } from "../../src/engine/customFunctions.ts";
+import { withAxisChange } from "../../src/core/axisEdit.ts";
 import type { SpreadsheetSheet } from "../../src/core/types.ts";
 
 describe("withNamesAndTablesWritten", () => {
@@ -75,20 +76,28 @@ describe("defined names and tables together", () => {
 });
 
 describe("hidden rows under a table column", () => {
+  /** Sales at A1:B4 with row 3 hidden; D1 sums its visible Amounts, D2 all of them. */
+  const hidden: SpreadsheetSheet = {
+    name: "Data",
+    data: [
+      ["Region", "Amount", null, "=SUBTOTAL(109,Sales[Amount])"],
+      ["N", 10, null, "=SUBTOTAL(9,Sales[Amount])"],
+      ["S", 20],
+      ["E", 30],
+    ],
+    tables: [{ name: "Sales", range: "A1:B4" }],
+    rows: [{ row: 3, hidden: true }],
+  };
+  const subtotals = (sheets: SpreadsheetSheet[], row: number): unknown[] => {
+    const calculated = calculatedWorkbook(sheets, NO_CUSTOM_FUNCTIONS).calculated[0];
+    return [calculated?.[row]?.[3], calculated?.[row + 1]?.[3]];
+  };
   it("leaves them out of SUBTOTAL 109 and keeps them in SUBTOTAL 9, as over a plain range", () => {
-    const sheet: SpreadsheetSheet = {
-      name: "Data",
-      data: [
-        ["Region", "Amount", null, "=SUBTOTAL(109,Sales[Amount])"],
-        ["N", 10, null, "=SUBTOTAL(9,Sales[Amount])"],
-        ["S", 20],
-        ["E", 30],
-      ],
-      tables: [{ name: "Sales", range: "A1:B4" }],
-      rows: [{ row: 3, hidden: true }],
-    };
-    const calculated = calculatedWorkbook([sheet], NO_CUSTOM_FUNCTIONS).calculated[0];
-    assert.equal(calculated?.[0]?.[3], 40);
-    assert.equal(calculated?.[1]?.[3], 60);
+    assert.deepEqual(subtotals([hidden], 0), [40, 60]);
+  });
+  it("hides the same data row after a row is inserted above the table, which moves both", () => {
+    const moved = withAxisChange([hidden], { sheet: "Data", axis: "row", kind: "insert", at: 1, count: 1 });
+    assert.ok(typeof moved !== "string", String(moved));
+    assert.deepEqual(subtotals(moved, 1), [40, 60]);
   });
 });
