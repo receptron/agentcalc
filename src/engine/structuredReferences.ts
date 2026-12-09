@@ -109,10 +109,19 @@ interface Piece {
   end: number;
 }
 
+/** What a reference is written as, given the A1 reference it resolves to or the error it answers. */
+export type ReferenceWriter = (table: Table, specifier: StructuredSpecifier, resolved: string) => string;
+
+const writeResolved: ReferenceWriter = (_table, _specifier, resolved) => resolved;
+
+/** `specifier` of `table` from `cell`, as `context` writes it. */
+const writtenReference = (table: Table, specifier: StructuredSpecifier, context: Rewrite): string =>
+  context.write(table, specifier, resolvedReference(table, specifier, context.cell));
+
 /** The bracketed specifier at `open` resolved in `table`, or null when the brackets do not read as one. */
-function specifierPiece(text: string, open: number, table: Table | undefined, cell: FormulaCell): Piece | null {
+function specifierPiece(text: string, open: number, table: Table | undefined, context: Rewrite): Piece | null {
   const read = table === undefined ? null : readSpecifierAt(text, open);
-  return read === null || table === undefined ? null : { text: resolvedReference(table, read.specifier, cell), end: read.end };
+  return read === null || table === undefined ? null : { text: writtenReference(table, read.specifier, context), end: read.end };
 }
 
 /** A bracket group that is not a structured reference, copied whole so its inside is not read again. */
@@ -141,9 +150,9 @@ function wordPiece(text: string, start: number, word: string, context: Rewrite):
   const table = followsNameCharacter(text, start) || isBoundAt(context.scopes, name, start) ? undefined : context.tables.get(name);
   const after = start + word.length;
   const next = text[after] ?? "";
-  if (table !== undefined && next === "[") return specifierPiece(text, after, table, context.cell) ?? { text: MISSING_PART, end: groupPiece(text, after).end };
+  if (table !== undefined && next === "[") return specifierPiece(text, after, table, context) ?? { text: MISSING_PART, end: groupPiece(text, after).end };
   if (table !== undefined && !NOT_BARE_AFTER.has(next) && text[start - 1] !== "!" && !isColumnInReference(text, start, word)) {
-    return { text: resolvedReference(table, { items: [], columns: null }, context.cell), end: after };
+    return { text: writtenReference(table, { items: [], columns: null }, context), end: after };
   }
   if (next !== "[") return { text: word, end: after };
   const group = groupPiece(text, after);
@@ -156,6 +165,7 @@ interface Rewrite {
   cell: FormulaCell;
   /** Where a LET or LAMBDA binds a name, which there is that name and not a table's. */
   scopes: readonly BindingScope[];
+  write: ReferenceWriter;
 }
 
 /** The piece starting at `start`: quoted text or a sheet name kept, a word or bracket group read, any other character kept. */
@@ -167,20 +177,21 @@ function pieceAt(text: string, start: number, context: Rewrite): Piece {
   if (text[start] !== "[") return { text: text[start] ?? "", end: start + 1 };
   const group = groupPiece(text, start);
   if (BOOK_PREFIX_END.test(text[group.end] ?? "")) return group;
-  return specifierPiece(text, start, tableHolding(context.tables, context.cell), context.cell) ?? group;
+  return specifierPiece(text, start, tableHolding(context.tables, context.cell), context) ?? group;
 }
 
 // A formula without a LET or LAMBDA call binds no name, so its scopes are not looked for.
 const BINDING_CALL = /\b(?:LET|LAMBDA)\s*\(/iu;
 
-/** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference. */
-export function withStructuredReferences(text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell): string {
+/** `text`, a formula's body written in `cell`, with each structured reference to one of `tables` written as its A1 reference
+ *  (or the error it answers), or as `write` writes it. */
+export function withStructuredReferences(text: string, tables: ReadonlyMap<string, Table>, cell: FormulaCell, write = writeResolved): string {
   if (tables.size === 0 || !(text.includes("[") || Array.from(tables.keys()).some((name) => text.toUpperCase().includes(name)))) return text;
   const scopes = BINDING_CALL.test(text) ? bindingScopes(text) : [];
   const pieces: string[] = [];
   const at = { index: 0 };
   while (at.index < text.length) {
-    const piece = pieceAt(text, at.index, { tables, cell, scopes });
+    const piece = pieceAt(text, at.index, { tables, cell, scopes, write });
     pieces.push(piece.text);
     at.index = piece.end;
   }
