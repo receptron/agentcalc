@@ -2,7 +2,7 @@
 // tests/tools/generate_interpolation_reference.py drew: each x's answer at a relative error of 1e-9.
 
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { closeToPandas, describeReference, pandasReference } from "./pandasReference.ts";
 
@@ -40,7 +40,7 @@ const formulaOf = (each: InterpolationCase): string => {
 };
 
 /** The three columns side by side, a shorter one padded with blank cells. */
-const sheetOf = (each: InterpolationCase): CellValue[][] =>
+const sheetOf = (each: InterpolationCase): StoredCellValue[][] =>
   Array.from({ length: Math.max(each.knownX.length, each.x.length) }, (_, row) => [each.knownX[row] ?? "", each.knownY[row] ?? "", each.x[row] ?? ""]);
 
 describeReference(
