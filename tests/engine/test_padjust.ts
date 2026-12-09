@@ -73,6 +73,12 @@ describe("PADJUST's arguments", () => {
     assert.deepEqual(answer("=PADJUST(0.3)", [[""]]), [[0.3]]);
   });
 
+  it("reads an array as the sheet shows it: an omitted element is 0, an empty text is no test", () => {
+    // HSTACK(,0.2) spills 0 and 0.2, and COUNT counts both, as in Excel.
+    assert.deepEqual(answer('=PADJUST(HSTACK(,0.2), "bonferroni")', [[""]]), [[0, 0.4]]);
+    assert.deepEqual(answer('=PADJUST(IF(A1:B1="","",A1:B1), "bonferroni")', [["", 0.2]]), [["", 0.2]]);
+  });
+
   it("gives tied p-values one adjusted value", () => {
     // statsmodels: multipletests([0.01, 0.01, 0.04], method="holm" and "fdr_bh")[1], in its arithmetic.
     const tied = [[0.01], [0.01], [0.04]];
