@@ -36,6 +36,8 @@ export interface SheetData {
   pivots?: PivotTable[];
   /** The workbook's iterative-calculation setting, when this sheet holds it (iterationSettings.ts). */
   iterativeCalculation?: unknown;
+  /** Array formulas entered with Ctrl+Shift+Enter, each the A1 range its top-left cell's answer fills (arrayFormulaRanges.ts). */
+  arrayFormulas?: readonly string[];
 }
 
 export interface CalculatedSheet {
