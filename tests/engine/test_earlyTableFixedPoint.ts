@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CalculatedSheet, CellValue, SheetData } from "../../src/engine/types.ts";
+import type { CalculatedSheet, CellValue, SheetData, SourceCell, StoredCellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { calculated, sheetOf, type Written } from "./writtenSheets.ts";
 
@@ -130,10 +130,12 @@ const asConstant = (value: CellValue): Written => {
 };
 
 const valueAt = (sheet: CalculatedSheet | undefined, row: number, col: number): CellValue => sheet?.data[row]?.[col] ?? "";
+/** What a written cell holds; sheetOf writes every cell as `{ v }`. */
+const writtenValue = (cell: SourceCell | undefined): StoredCellValue | null | undefined => (typeof cell === "object" && cell !== null ? cell.v : cell);
 
 /** The cells a formula's table spilled into: below it in its column, written empty and holding a value. */
 const ownTable = (input: SheetData, output: CalculatedSheet | undefined, at: Place): number[] => {
-  const isSpilled = (row: number): boolean => (input.data[row]?.[at.col]?.v ?? "") === "" && valueAt(output, row, at.col) !== "";
+  const isSpilled = (row: number): boolean => (writtenValue(input.data[row]?.[at.col]) ?? "") === "" && valueAt(output, row, at.col) !== "";
   const below = Array.from({ length: Math.max(0, (output?.data.length ?? 0) - at.row - 1) }, (_, offset) => at.row + 1 + offset);
   const firstNot = below.findIndex((row) => !isSpilled(row));
   return firstNot === -1 ? below : below.slice(0, firstNot);
@@ -145,7 +147,7 @@ const recalculatedAlone = (inputs: readonly SheetData[], outputs: readonly Calcu
     const rows = Array.from({ length: height }, (_, row) =>
       COLUMNS.map((_column, col) => {
         if (sheet !== at.sheet) return asConstant(valueAt(outputs[sheet], row, col));
-        if (row === at.row && col === at.col) return String(input.data[row]?.[col]?.v ?? "");
+        if (row === at.row && col === at.col) return String(writtenValue(input.data[row]?.[col]) ?? "");
         return col === at.col && table.includes(row) ? "" : asConstant(valueAt(outputs[sheet], row, col));
       }),
     );
@@ -163,7 +165,7 @@ const unsettledFormulas = (inputs: readonly SheetData[], outputs: readonly Calcu
     input.data.flatMap((cells, row) =>
       cells.flatMap((cell, col) => {
         const at = { row, col, sheet };
-        if (!isFormula(cell.v) || inLoop(outputs[sheet], at)) return [];
+        if (!isFormula(writtenValue(cell)) || inLoop(outputs[sheet], at)) return [];
         const table = ownTable(input, outputs[sheet], at);
         const alone = recalculatedAlone(inputs, outputs, at, table)[sheet];
         const same = [row, ...table].every((tableRow) => valueAt(alone, tableRow, col) === valueAt(outputs[sheet], tableRow, col));
@@ -173,7 +175,7 @@ const unsettledFormulas = (inputs: readonly SheetData[], outputs: readonly Calcu
   );
 
 const describeWorkbook = (sheets: readonly SheetData[]): string =>
-  JSON.stringify(sheets.map(({ name, data }) => [name, data.map((row) => row.map((cell) => cell.v))]));
+  JSON.stringify(sheets.map(({ name, data }) => [name, data.map((row) => row.map(writtenValue))]));
 
 const baseSeed = Number(process.env["FIXED_POINT_SEED"] ?? Date.now() % 1_000_000);
 const WORKBOOKS = 120;

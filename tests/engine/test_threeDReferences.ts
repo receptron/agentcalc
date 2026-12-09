@@ -11,10 +11,14 @@ import { explainCells } from "../../src/core/explainCells.ts";
 import { calculationErrors } from "../../src/core/calculationErrors.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
+import type { SpreadsheetSheet } from "../../src/core/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 type Written = string | number | boolean;
-const sheet = (name: string, column: Written[]): SheetData => ({ name, data: column.map((v) => [{ v }]) });
+/** A sheet both the engine and the agent-facing readers take. */
+type BookSheet = SheetData & SpreadsheetSheet;
+
+const sheet = (name: string, column: Written[]): BookSheet => ({ name, data: column.map((v) => [{ v }]) });
 const MONTHS = ["Jan", "Feb", "Mar", "My Apr"];
 const BOOK = [sheet("Jan", [1, 2, 3]), sheet("Feb", [10, "x", 30]), sheet("Mar", [100, 200, ""]), sheet("My Apr", [1000, 2000, 3000])];
 
@@ -186,7 +190,7 @@ const ARRAY_CALLS = ["LARGE(#,2)", "SMALL(#,1)", "PERCENTILE.INC(#,0.4)", "QUART
 
 const generatedColumns = (random: Random, count: number): Written[][] =>
   Array.from({ length: count }, () => Array.from({ length: ROWS }, () => pick(random, VALUES)));
-const bookOf = (columns: Written[][]): SheetData[] => columns.map((column, index) => sheet(`Page${index}`, column));
+const bookOf = (columns: Written[][]): BookSheet[] => columns.map((column, index) => sheet(`Page${index}`, column));
 
 const close = (left: CellValue, right: CellValue): boolean =>
   typeof left === "number" && typeof right === "number" ? Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(right)) : left === right;

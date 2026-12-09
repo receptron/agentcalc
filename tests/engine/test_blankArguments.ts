@@ -7,12 +7,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankBeside, withBlankSides } from "../../src/engine/blankOperands.ts";
-import type { SpreadsheetCell } from "../../src/engine/types.ts";
+import type { SourceCell } from "../../src/engine/types.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import { valuesBesideCells } from "./formulaColumns.ts";
 
 // A1 is blank, A2 holds 0, A3 holds "x", A4 is a {} cell; the formulas go in column B.
-const DATA: SpreadsheetCell[] = [{ v: "" }, { v: 0 }, { v: "x" }, {}];
+const DATA: SourceCell[] = [{ v: "" }, { v: 0 }, { v: "x" }, {}];
 
 const valuesOf = (formulas: string[]): unknown[] => valuesBesideCells(formulas, DATA);
 

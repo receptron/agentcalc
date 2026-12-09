@@ -13,9 +13,12 @@ import {
   withoutControlCharacters,
 } from "../../src/engine/functions/text-characters-math.ts";
 import { joinedText, textBeside, type DelimiterSearch } from "../../src/engine/functions/text-delimiters-math.ts";
-import { CALC_ERROR, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { CALC_ERROR, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { MAX_TEXT_LENGTH } from "../../src/engine/textLengthCap.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+
+/** A text's length; nothing for an error. */
+const lengthOf = (answer: string | SpreadsheetError): number | undefined => (typeof answer === "string" ? answer.length : undefined);
 
 describe("characterOfCode / codeOfFirstCharacter (CHAR / CODE)", () => {
   it("numbers ASCII and Latin-1 as Unicode does", () => {
@@ -73,7 +76,7 @@ describe("withoutControlCharacters / repeated (CLEAN / REPT)", () => {
   it("repeats a truncated count, up to a cell's length", () => {
     assert.equal(repeated("ab", 2.9), "abab");
     assert.equal(repeated("ab", 0), "");
-    assert.equal(repeated("a", MAX_TEXT_LENGTH).length, MAX_TEXT_LENGTH);
+    assert.equal(lengthOf(repeated("a", MAX_TEXT_LENGTH)), MAX_TEXT_LENGTH);
     assert.equal(repeated("a", MAX_TEXT_LENGTH + 1), VALUE_ERROR);
     assert.equal(repeated("a", -1), VALUE_ERROR);
     assert.equal(repeated("", 1e308), "");
@@ -90,7 +93,7 @@ describe("joinedText (TEXTJOIN)", () => {
   });
 
   it("is #CALC! past a cell's length", () => {
-    assert.equal(joinedText([""], true, ["a".repeat(MAX_TEXT_LENGTH)]).length, MAX_TEXT_LENGTH);
+    assert.equal(lengthOf(joinedText([""], true, ["a".repeat(MAX_TEXT_LENGTH)])), MAX_TEXT_LENGTH);
     assert.equal(joinedText([","], true, ["a".repeat(MAX_TEXT_LENGTH), "b"]), CALC_ERROR);
   });
 });

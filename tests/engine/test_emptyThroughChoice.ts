@@ -72,6 +72,7 @@ describe("blankChosen", () => {
     },
     isCellEmpty: (ref: string) => ref.replaceAll("$", "") === "B1",
     isBuiltIn: (name: string) => ["IF", "CHOOSE", "SUM", "RAND", "RANDBETWEEN", "TODAY"].includes(name),
+    mayAnswerTable: () => false,
   };
 
   it("names the empty cell a choosing call answers", () => {

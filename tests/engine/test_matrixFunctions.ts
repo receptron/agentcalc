@@ -18,7 +18,8 @@ function spilled(formula: string, columns: StoredCellValue[][]): CellValue[][] {
 }
 
 /** Columns from rows, as `spilled` takes them. */
-const fromRows = (rows: CellValue[][]): CellValue[][] => Array.from({ length: rows[0]?.length ?? 0 }, (_, col) => rows.map((row) => row[col] ?? ""));
+const fromRows = (rows: StoredCellValue[][]): StoredCellValue[][] =>
+  Array.from({ length: rows[0]?.length ?? 0 }, (_, col) => rows.map((row) => row[col] ?? ""));
 
 const TOLERANCE = 1e-9;
 const assertClose = (actual: CellValue[][], expected: number[][], label = ""): void => {

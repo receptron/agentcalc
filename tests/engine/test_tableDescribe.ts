@@ -91,6 +91,8 @@ const baseSeed = Number(process.env["TABLE_DESCRIBE_SEED"] ?? Date.now() % 1_000
 const CASES = 200;
 const LONGEST = 10;
 const WIDEST = 4;
+const isStoredCellValue = (cell: unknown): cell is StoredCellValue => typeof cell === "string" || typeof cell === "number" || typeof cell === "boolean";
+
 const POOL: StoredCellValue[] = ["", "", "x", "Y", "y", 1, 2.5, -3, true];
 
 const generatedTable = (random: () => number): StoredCellValue[][] => {
@@ -110,7 +112,8 @@ describe(`DESCRIBE with include over generated tables (seed ${baseSeed})`, () =>
         const [count, unique, top, freq] = answer.map((row) => row[at + 1]);
         assert.equal(count, cells.filter((cell) => cell !== "").length, `seed ${baseSeed}`);
         assert.ok(Number(unique) <= Number(count) && Number(freq) <= Number(count) && Number(freq) >= 1, `seed ${baseSeed}`);
-        assert.ok(cells.includes(top ?? ""), `seed ${baseSeed}`);
+        const topCell = top ?? "";
+        assert.ok(isStoredCellValue(topCell) && cells.includes(topCell), `seed ${baseSeed}`);
       });
     });
   });

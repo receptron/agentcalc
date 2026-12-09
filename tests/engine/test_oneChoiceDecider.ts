@@ -21,7 +21,7 @@ function recordingEvaluate(values: Values): { evaluate: (text: string) => Formul
 }
 
 describe("the union reading", () => {
-  const values: Values = { T: true, F: false, N1: 1, N2: 2, S2: "2", E: spreadsheetError("#N/A"), EMPTY: null, ARR: [[true]] };
+  const values: Values = { T: true, F: false, N1: 1, N2: 2, S2: "2", E: spreadsheetError("#N/A"), ARR: [[true]] };
 
   it("picks what the function picks, and evaluates the deciding arguments in its order", () => {
     const { evaluate, asked } = recordingEvaluate(values);
@@ -38,12 +38,10 @@ describe("the union reading", () => {
     );
   });
 
-  it("takes an index or condition as the function takes it: text, a logical value, or nothing", () => {
+  it("takes an index or condition as the function takes it: text or a logical value", () => {
     const { evaluate } = recordingEvaluate(values);
     assert.equal(chosenAnswer("CHOOSE(S2,A1,(A1,B1))", evaluate), "(A1,B1)");
     assert.equal(chosenAnswer("CHOOSE(T,(A1,B1))", evaluate), "(A1,B1)");
-    assert.equal(chosenAnswer("IF(EMPTY,C1,(A1,B1))", evaluate), "(A1,B1)");
-    assert.equal(chosenAnswer("SWITCH(EMPTY,N1,X1,EMPTY,(A1,B1))", evaluate), "(A1,B1)");
   });
 
   it("reads a table as no choice, since the function answers it element by element", () => {
@@ -58,7 +56,12 @@ describe("the union reading", () => {
   });
 });
 
-const reader = (values: Values) => ({ ...recordingEvaluate(values), isCellEmpty: (ref: string) => ref === "D1", isBuiltIn: () => true });
+const reader = (values: Values) => ({
+  ...recordingEvaluate(values),
+  isCellEmpty: (ref: string) => ref === "D1",
+  isBuiltIn: () => true,
+  mayAnswerTable: () => false,
+});
 
 describe("the empty-cell reading of IFERROR and IFNA", () => {
   it("falls back to the empty cell exactly where the function does", () => {
@@ -69,15 +72,15 @@ describe("the empty-cell reading of IFERROR and IFNA", () => {
     assert.equal(blankChosen("IFERROR(ONE,D1)", reader(values)), null);
   });
 
-  it("reads an empty, non-finite or table first value as nothing to catch, as it always has", () => {
-    const values: Values = { EMPTY: null, BIG: Infinity, ARR: [[spreadsheetError("#N/A")]] };
-    ["IFERROR(EMPTY,D1)", "IFNA(EMPTY,D1)", "IFERROR(BIG,D1)", "IFNA(ARR,D1)"].forEach((call) => assert.equal(blankChosen(call, reader(values)), null, call));
+  it("reads a non-finite or table first value as nothing to catch, as it always has", () => {
+    const values: Values = { BIG: Infinity, ARR: [[spreadsheetError("#N/A")]] };
+    ["IFERROR(BIG,D1)", "IFNA(ARR,D1)"].forEach((call) => assert.equal(blankChosen(call, reader(values)), null, call));
   });
 });
 
 const baseSeed = Number(process.env["CHOICE_SEED"] ?? Date.now() % 1_000_000);
-const DECIDING: CellValue[] = [true, false, 0, 1, 2, 2.5, 3, -1, "a", "", "2", null, spreadsheetError("#N/A"), spreadsheetError("#DIV/0!")];
-const INDICES: CellValue[] = [1, 2, 3, 4, 2.7, 0, -1, "2", "1", "a", true, false, null, spreadsheetError("#N/A")];
+const DECIDING: CellValue[] = [true, false, 0, 1, 2, 2.5, 3, -1, "a", "", "2", spreadsheetError("#N/A"), spreadsheetError("#DIV/0!")];
+const INDICES: CellValue[] = [1, 2, 3, 4, 2.7, 0, -1, "2", "1", "a", true, false, spreadsheetError("#N/A")];
 const CHOSEN = ["(A1,B1)", "(C1,(D1,E1))", "A1", "B2", ""];
 const COUNTS: Record<string, number[]> = { IF: [2, 3], IFS: [2, 4, 6], CHOOSE: [2, 3, 4], SWITCH: [3, 4, 5] };
 

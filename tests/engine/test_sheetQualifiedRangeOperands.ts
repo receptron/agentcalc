@@ -4,7 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { calculateWorkbook, errorCodeOf } from "../../src/engine/index.ts";
+import { errorCodeOf } from "../../src/engine/index.ts";
+import { calculateSheet } from "../../src/engine/calculator.ts";
 import "../../src/engine/functions/index.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
 import { chainSheet, rangeChains, type ChainSheet } from "../../src/engine/rangeOperands.ts";
@@ -124,7 +125,7 @@ describe("the passes after it leave a range continued by `:`", () => {
 });
 
 /** A sheet of numbers in A1:C3, Sheet2 the same times ten. */
-const grid = (scale: number): { v: unknown }[][] =>
+const grid = (scale: number): { v: number }[][] =>
   Array.from({ length: GRID_SIZE }, (_, row) => Array.from({ length: GRID_SIZE }, (_cell, col) => ({ v: (row * GRID_SIZE + col + 1) * scale })));
 
 /** What `formula` answers in a cell of `host`, errors by their code. */
@@ -133,7 +134,7 @@ function answerOn(host: string, formula: string): unknown {
     name,
     data: [...grid(index === 0 ? 1 : OTHER_SHEET_SCALE), name === host ? [{ v: `=${formula}` }] : []],
   }));
-  const value = calculateWorkbook(sheets, { skipFormatting: true }).find((sheet) => sheet.name === host)?.data[GRID_SIZE]?.[0];
+  const value = sheets.map((sheet) => calculateSheet(sheet, sheets, { skipFormatting: true })).find((sheet) => sheet.name === host)?.data[GRID_SIZE]?.[0];
   return errorCodeOf(value) ?? value;
 }
 

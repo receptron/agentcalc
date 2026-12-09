@@ -74,7 +74,7 @@ const columnA = (sheets: { name: string; data: StoredCellValue[] }[]): CellValue
 };
 
 describe("SUBTOTAL in a sheet", () => {
-  const table: CellValue[] = [10, 20, "=SUBTOTAL(9,A1:A2)", 30, 40, "=SUBTOTAL(9,A4:A5)"];
+  const table: StoredCellValue[] = [10, 20, "=SUBTOTAL(9,A1:A2)", 30, 40, "=SUBTOTAL(9,A4:A5)"];
 
   it("leaves the other SUBTOTALs out of a grand total", () => {
     const [, , first, , , second, grand, plainSum] = columnA([{ name: "S", data: [...table, "=SUBTOTAL(9,A1:A6)", "=SUM(A1:A6)"] }]);
@@ -100,7 +100,7 @@ describe("SUBTOTAL in a sheet", () => {
   });
 
   it("skips a cell calling SUBTOTAL or AGGREGATE anywhere in its formula, but not one only reading such a cell", () => {
-    const nested: CellValue[] = [1000, "=0+SUBTOTAL(9,A1)", "=IF(1,7,AGGREGATE(9,0,A1))", "=A2*2", '=IF(1,64,"SUBTOTAL(9)")'];
+    const nested: StoredCellValue[] = [1000, "=0+SUBTOTAL(9,A1)", "=IF(1,7,AGGREGATE(9,0,A1))", "=A2*2", '=IF(1,64,"SUBTOTAL(9)")'];
     const answers = columnA([{ name: "S", data: [...nested, "=SUBTOTAL(9,A1:A5)", "=AGGREGATE(9,0,A1:A5)", "=AGGREGATE(9,4,A1:A5)"] }]);
     assert.deepEqual(answers.slice(5), [1000 + 2000 + 64, 1000 + 2000 + 64, 1000 + 1000 + 7 + 2000 + 64]);
   });

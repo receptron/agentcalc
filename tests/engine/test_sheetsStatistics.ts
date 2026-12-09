@@ -38,7 +38,7 @@ describe("weightedPairs", () => {
   });
 
   it("leaves out a pair with a cell that is not a number", () => {
-    assert.deepEqual(weightedPairs([[2, "x", null, true]], [[1, 5, 5, 5]]), [{ value: 2, weight: 1 }]);
+    assert.deepEqual(weightedPairs([[2, "x", true]], [[1, 5, 5]]), [{ value: 2, weight: 1 }]);
     assert.deepEqual(weightedPairs([[2, 3]], [["", 4]]), [{ value: 3, weight: 4 }]);
     assert.deepEqual(weightedPairs([], []), []);
   });

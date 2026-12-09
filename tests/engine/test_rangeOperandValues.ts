@@ -4,7 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { calculateWorkbook, errorCodeOf } from "../../src/engine/index.ts";
+import { errorCodeOf } from "../../src/engine/index.ts";
+import { calculateSheet } from "../../src/engine/calculator.ts";
 import "../../src/engine/functions/index.ts";
 import { besideRangeOperator, decidedRange } from "../../src/engine/rangeOperandValues.ts";
 import { generatedRange, type GeneratedRange } from "./rangeOperandGenerator.ts";
@@ -124,7 +125,8 @@ function answerOf(formula: string): unknown {
   );
   const formulaRow = data[FORMULA_ROW];
   if (formulaRow) formulaRow[FORMULA_COLUMN] = { v: `=${formula}` };
-  const [sheet] = calculateWorkbook([{ name: "Sheet1", data }], { skipFormatting: true });
+  const sheets = [{ name: "Sheet1", data }];
+  const [sheet] = sheets.map((each) => calculateSheet(each, sheets, { skipFormatting: true }));
   const value = sheet?.data[FORMULA_ROW]?.[FORMULA_COLUMN];
   return errorCodeOf(value) ?? value;
 }

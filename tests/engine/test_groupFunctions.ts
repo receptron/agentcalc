@@ -10,6 +10,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR } from "../../src/engine/spreadshe
 import { functionLabel } from "../../src/engine/functions/groupByLabels.ts";
 import { seededRandom, pick, type Random } from "./seededRandom.ts";
 import { answer } from "./salesTable.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const leaf = (text: string): Grid<string> =>
   /^[A-Z]+$/.test(text) ? [[{ kind: "function", fn: text, text }]] : [[{ kind: "label", cell: text.replaceAll('"', "") }]];
@@ -61,7 +62,7 @@ describe("the rule — reading a vector of functions", () => {
 
 describe("GROUPBY with several functions", () => {
   it("across: a row of function names over the aggregates (pandas agg(['sum','mean']) for the numbers)", () => {
-    const keysAndValues: CellValue[][] = [
+    const keysAndValues: StoredCellValue[][] = [
       ["a", 2],
       ["b", 3],
       ["a", 4],
@@ -188,7 +189,7 @@ const FUNCTIONS = ["SUM", "AVERAGE", "COUNT", "MAX", "MIN", "COUNTA", "PERCENTOF
 const CASES = 12;
 const MAX_HEIGHT = 9;
 
-function generatedRows(random: Random): CellValue[][] {
+function generatedRows(random: Random): StoredCellValue[][] {
   const height = 2 + Math.floor(random() * MAX_HEIGHT);
   return Array.from({ length: height }, () => [
     pick(random, ["a", "b", "c"]),

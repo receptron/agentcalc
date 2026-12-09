@@ -11,6 +11,7 @@ import { parseCriteria } from "../../src/engine/criteriaMatching.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const MS_PER_DAY = 86_400_000;
 const SERIAL_EPOCH_MS = Date.UTC(1899, 11, 30);
@@ -79,7 +80,7 @@ describe("parseCriteria — a date after a comparison operator", () => {
   });
 });
 
-const calcIn = (rows: unknown[][], options: { preferDDMMYYYY?: boolean } = {}): unknown[][] => {
+const calcIn = (rows: StoredCellValue[][], options: { preferDDMMYYYY?: boolean } = {}): unknown[][] => {
   const data = new SpreadsheetEngine(options).calculate({ name: "S", data: rows.map((row) => row.map((v) => ({ v }))) } satisfies SheetData).data;
   return rows.map((row, rowIndex) => row.map((_, colIndex) => cellAt(data, rowIndex, colIndex)));
 };
@@ -87,7 +88,7 @@ const calcIn = (rows: unknown[][], options: { preferDDMMYYYY?: boolean } = {}): 
 const firstRowResults = (formulas: string[], options: { preferDDMMYYYY?: boolean } = {}): unknown[] => {
   const column = ["2020-01-01", 1, "2020-01-02"];
   const values = [10, 20, 30];
-  const rows: unknown[][] = column.map((date, index) => [date, values[index]]);
+  const rows: StoredCellValue[][] = column.map((date, index) => [date, values[index]]);
   rows[0].push(...formulas);
   return calcIn(rows, options)[0].slice(2);
 };
@@ -166,7 +167,7 @@ describe("COUNTIF with a generated date criteria", () => {
       const threshold = randomDate(random);
       const operator = Object.keys(COMPARE)[integerBelow(random, Object.keys(COMPARE).length)];
       const written = DATE_WRITERS[integerBelow(random, DATE_WRITERS.length)](threshold);
-      const rows: unknown[][] = dates.map((date) => [`${date.year}-${pad(date.month)}-${pad(date.day)}`]);
+      const rows: StoredCellValue[][] = dates.map((date) => [`${date.year}-${pad(date.month)}-${pad(date.day)}`]);
       rows[0].push(`=COUNTIF(A1:A${CELLS_PER_CASE},"${operator}${written}")`);
       const expected = dates.filter((date) => COMPARE[operator](serialOfDate(date), serialOfDate(threshold))).length;
       assert.equal(

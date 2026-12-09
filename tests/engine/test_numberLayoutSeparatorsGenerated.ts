@@ -31,7 +31,9 @@ const missing = (placeholder: string): string => (placeholder === "?" ? " " : ""
 
 /** The decimal text the rule asks for: the digit under `0`, else the digit up to the last one that is not zero. */
 function expectedDecimals(placeholders: string, number: number): string {
-  const fraction = fixedText(number, placeholders.length, true).split(".")[1] ?? "";
+  const text = fixedText(number, placeholders.length, true);
+  assert.ok(typeof text === "string", `fixedText(${number}, ${placeholders.length}) is text`);
+  const fraction = text.split(".")[1] ?? "";
   const lastSignificant = Array.from(fraction).findLastIndex((digit) => digit !== "0");
   return Array.from(placeholders, (placeholder, index) =>
     placeholder === "0" || index <= lastSignificant ? (fraction[index] ?? "") : missing(placeholder),

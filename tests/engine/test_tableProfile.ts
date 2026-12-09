@@ -82,12 +82,16 @@ describe("DESCRIBE", () => {
   });
 
   it("keeps a column without numbers (count 0), and one value has no spread, as pandas' NaN", () => {
+    const text = describeColumns([["p", "q", ""]]);
+    assert.ok(Array.isArray(text));
     assert.deepEqual(
-      describeColumns([["p", "q", ""]]).map((row) => row[1]),
+      text.map((row) => row[1]),
       [0, DIV_ZERO_ERROR, DIV_ZERO_ERROR, NUM_ERROR, NUM_ERROR, NUM_ERROR, NUM_ERROR, NUM_ERROR],
     );
+    const single = describeColumns([[3]]);
+    assert.ok(Array.isArray(single));
     assert.deepEqual(
-      describeColumns([[3]]).map((row) => row[1]),
+      single.map((row) => row[1]),
       [1, 3, DIV_ZERO_ERROR, 3, 3, 3, 3, 3],
     );
   });

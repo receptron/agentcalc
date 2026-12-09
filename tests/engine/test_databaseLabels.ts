@@ -21,13 +21,13 @@ function answerBeside(database: StoredCellValue[][], criteria: [StoredCellValue,
   return cellAt(sheet.data, 0, FORMULA_COLUMN);
 }
 
-const FRUIT_JA: CellValue[][] = [
+const FRUIT_JA: StoredCellValue[][] = [
   ["フルーツ", "売上"],
   ["アップル", 100],
   ["アップル", 200],
   ["ばなな", 400],
 ];
-const FRUIT_EN: CellValue[][] = [
+const FRUIT_EN: StoredCellValue[][] = [
   ["Fruit", "Sales"],
   ["Apple", 100],
   ["Apple", 200],

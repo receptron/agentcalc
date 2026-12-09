@@ -28,7 +28,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { JOIN_HOWS, isJoinHow, merged, type JoinHow, type MergeSide } from "../../src/engine/functions/table-merge-math.ts";
-import { VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { VALUE_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
@@ -54,6 +54,9 @@ const RIGHT: MergeSide = {
   keys: [0],
 };
 const HEADER = ["id", "x", "y"];
+
+/** The header row of a merge, or nothing when the merge answers an error. */
+const headerOf = (answer: CellArray | SpreadsheetError): CellValue[] | undefined => (Array.isArray(answer) ? answer[0] : undefined);
 
 const keyedSide = (keys: CellValue[], name: string): MergeSide => ({ header: ["id", name], body: keys.map((key, row) => [key, row]), keys: [0] });
 const headerSide = (header: CellValue[]): MergeSide => ({ header, body: [header.map((_name, column) => (column === 0 ? "a" : column))], keys: [0] });
@@ -360,12 +363,12 @@ describe("MERGE on several keys, with suffixes", () => {
   });
 
   it("names clashes with the suffixes given, a blank one leaving that side's names, as pandas", () => {
-    assert.deepEqual(merged(left, right, "inner", ["_l", "_r"])[0], ["g", "k", "x_l", "x_r"]);
-    assert.deepEqual(merged(left, right, "inner", ["", "_r"])[0], ["g", "k", "x", "x_r"]);
-    assert.deepEqual(merged(left, right, "inner", ["_a", "_a"])[0], ["g", "k", "x_a", "x_a"]);
+    assert.deepEqual(headerOf(merged(left, right, "inner", ["_l", "_r"])), ["g", "k", "x_l", "x_r"]);
+    assert.deepEqual(headerOf(merged(left, right, "inner", ["", "_r"])), ["g", "k", "x", "x_r"]);
+    assert.deepEqual(headerOf(merged(left, right, "inner", ["_a", "_a"])), ["g", "k", "x_a", "x_a"]);
     assert.deepEqual(merged(left, right, "inner", ["", ""]), VALUE_ERROR, "a clash with no suffix on either side");
-    assert.deepEqual(merged({ ...left, header: ["g", "k", "v"] }, right, "inner", ["", ""])[0], ["g", "k", "v", "x"]);
-    assert.deepEqual(merged({ ...left, header: ["g", "k", "x_r"] }, right, "inner", ["", "_r"])[0], ["g", "k", "x_r", "x"]);
+    assert.deepEqual(headerOf(merged({ ...left, header: ["g", "k", "v"] }, right, "inner", ["", ""])), ["g", "k", "v", "x"]);
+    assert.deepEqual(headerOf(merged({ ...left, header: ["g", "k", "x_r"] }, right, "inner", ["", "_r"])), ["g", "k", "x_r", "x"]);
     const withSuffixed: MergeSide = { ...left, header: ["g", "k", "x", "x_r"], body: [["a", 2, 11, 0]] };
     assert.deepEqual(merged(withSuffixed, right, "inner", ["", "_r"]), VALUE_ERROR, "a suffixed name the other side has");
   });
@@ -399,9 +402,9 @@ const KEYS = ["a", "b", "c", 1, 2, "", "1"];
 const KEY_HEADER = ["id", "grp"];
 
 /** A table keyed on its first one or two columns, each row's last cell its row number. */
-function generatedSide(random: () => number, valueName: string, keyCount: number): MergeSide {
+function generatedSide(random: () => number, valueName: string, keyCount: number): MergeSide & { header: StoredCellValue[]; body: StoredCellValue[][] } {
   const height = Math.floor(random() * TALLEST);
-  const keyCell = (): CellValue => KEYS[Math.floor(random() * KEYS.length)] ?? "a";
+  const keyCell = (): StoredCellValue => KEYS[Math.floor(random() * KEYS.length)] ?? "a";
   const body = Array.from({ length: height }, (_, row) => [...KEY_HEADER.slice(0, keyCount).map(keyCell), row]);
   return { header: [...KEY_HEADER.slice(0, keyCount), valueName], body, keys: KEY_HEADER.slice(0, keyCount).map((_name, column) => column) };
 }

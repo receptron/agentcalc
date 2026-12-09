@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { evaluateCondition, isTruthyCondition, readOperand, renderConditionOperand, splitComparison } from "../../src/engine/condition.ts";
 import { stripOuterParens } from "../../src/engine/outerParens.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 
 describe("splitComparison", () => {
@@ -343,7 +343,7 @@ describe("quoted text inside a condition", () => {
 });
 
 /** `formula` in B1, with `cell` in A1. */
-const ifs = (cell: CellValue, formula: string): unknown =>
+const ifs = (cell: StoredCellValue, formula: string): unknown =>
   cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: cell }, { v: formula }]] } satisfies SheetData).data, 0, 1);
 
 describe("IFS compares the way the rest of the engine does", () => {

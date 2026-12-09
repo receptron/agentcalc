@@ -28,7 +28,7 @@ describe("joinedReadings", () => {
     assert.equal(joinedReadings(["a"]), "a");
   });
   it("reads a number, a logical, an error and a blank as nothing", () => {
-    assert.equal(joinedReadings([1, "a", true, spreadsheetError("#N/A"), "", null, "b"]), "ab");
+    assert.equal(joinedReadings([1, "a", true, spreadsheetError("#N/A"), "", "b"]), "ab");
     assert.equal(joinedReadings([]), "");
     assert.equal(joinedReadings([0, false, spreadsheetError("#DIV/0!")]), "");
   });

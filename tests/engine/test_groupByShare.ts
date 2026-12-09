@@ -136,7 +136,8 @@ describe("the rule — which values are the whole", () => {
       {
         headers: [],
         totalDepth: 1,
-        sortPlan: { keyOrders: [1], valueColumn: null, valueOrder: 1 },
+        sortPlan: { keyOrders: [1], valueColumn: null, valueOrder: 1, named: [] },
+        relationship: "hierarchy",
       },
     );
     assert.deepEqual(table, [
@@ -148,7 +149,7 @@ describe("the rule — which values are the whole", () => {
 
   it("in PIVOTBY, the cell's column, and all included rows for the Total column", () => {
     const columns = [["p"], ["p"], ["q"], ["q"]];
-    const ascending = { keyOrders: [1], valueColumn: null, valueOrder: 1 };
+    const ascending = { keyOrders: [1], valueColumn: null, valueOrder: 1, named: [] };
     const data = { rowKeys: keys, columnKeys: columns, values, included: [true, true, true, true], functions: singleFunction(partOfWhole) };
     const table = pivotTable(data, { rowDepth: 1, columnDepth: 1, rowPlan: ascending, columnPlan: ascending, labels: null, relativeTo: 0 });
     assert.deepEqual(table, [

@@ -50,8 +50,8 @@ function spilledBeside(grids: StoredCellValue[][][], formulaOf: (ranges: string[
 
 const flag = (value: boolean): string => (value ? "TRUE" : "FALSE");
 
-function formulaFor(reference: ReferenceCase): { grids: CellValue[][][]; formulaOf: (ranges: string[]) => string } {
-  const grids: CellValue[][][] = [reference.y, ...(reference.x ? [reference.x] : []), ...(reference.newX ? [reference.newX] : [])];
+function formulaFor(reference: ReferenceCase): { grids: StoredCellValue[][][]; formulaOf: (ranges: string[]) => string } {
+  const grids: StoredCellValue[][][] = [reference.y, ...(reference.x ? [reference.x] : []), ...(reference.newX ? [reference.newX] : [])];
   const formulaOf = (ranges: string[]): string => {
     const [y, ...rest] = ranges;
     const x = reference.x ? rest.shift() : "";
@@ -85,7 +85,7 @@ describe("against the exact references", () => {
   });
 });
 
-const column = (values: CellValue[]): CellValue[][] => values.map((value) => [value]);
+const column = (values: StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 
 describe("on x far from 0 against its spread", () => {
   // Exact least squares over the cells' doubles: python3 with fractions.Fraction(float(v)) for each

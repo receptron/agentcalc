@@ -23,7 +23,7 @@ function calculated(rows: StoredCellValue[][], extraSheets: { name: string; data
 
 /** The table `formula`, written in column D beside A1:C3 below, spills (the cells it fills). */
 function answer(formula: string): CellValue[][] {
-  const rows: CellValue[][] = [
+  const rows: StoredCellValue[][] = [
     [1, 10, "", formula],
     [2, 20, "x", ""],
     [3, 30, "=1/0", ""],
@@ -199,7 +199,7 @@ const baseSeed = Number(process.env["ARRAY_SEED"] ?? Date.now() % 1_000_000);
 describe(`properties over generated formulas (seed ${baseSeed})`, () => {
   it("an element of an expression over ranges is what the same formula over that element's cells answers", () => {
     const random = seededRandom(baseSeed);
-    const cellValue = (): CellValue => (random() < 0.2 ? "" : Math.round(random() * 40 - 20));
+    const cellValue = (): StoredCellValue => (random() < 0.2 ? "" : Math.round(random() * 40 - 20));
     Array.from({ length: 20 }).forEach(() => {
       const height = 1 + Math.floor(random() * 6);
       const rows = Array.from({ length: height }, () => [cellValue(), cellValue()]);

@@ -23,7 +23,7 @@ import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/typ
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const ROWS: CellArray = [
+const ROWS: StoredCellValue[][] = [
   ["a", 1],
   ["b", 2],
   ["a", 1],
@@ -135,7 +135,7 @@ const MELTED_BY_TWO_IDS = [
 
 describe("MELT", () => {
   const HEADER = ["id", "name", "jan", "feb"];
-  const BODY: CellArray = [
+  const BODY: StoredCellValue[][] = [
     ["x", "p", 1, 3],
     ["y", "q", 2, ""],
   ];

@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { compareSortnCells, countUnique, everyColumnAscending, flattened, sortN, TIES } from "../../src/engine/functions/sheets-arrays-math.ts";
 import { NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellArray } from "../../src/engine/types.ts";
+import type { CellArray, StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -173,7 +173,7 @@ describe("COUNTUNIQUEIFS", () => {
 const baseSeed = Number(process.env["SHEETS_ARRAYS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const VALUES = [1, 2, 3, "a", "B", true];
-const randomRows = (random: () => number): CellArray =>
+const randomRows = (random: () => number): StoredCellValue[][] =>
   Array.from({ length: 1 + Math.floor(random() * 6) }, () => [VALUES[Math.floor(random() * VALUES.length)] ?? 1, Math.floor(random() * 3)]);
 
 describe(`for generated tables (seed ${baseSeed})`, () => {

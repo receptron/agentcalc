@@ -11,7 +11,15 @@ import { dependentCells } from "../../src/core/dependentCells.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-import { sheetOf, type Written } from "./writtenSheets.ts";
+import { type Written } from "./writtenSheets.ts";
+import type { SpreadsheetSheet } from "../../src/core/types.ts";
+import type { SheetData } from "../../src/engine/types.ts";
+
+/** A sheet named `name` holding `rows` as written, as both the engine and the agent-facing readers take it. */
+const sheetOf = (name: string, rows: readonly (readonly Written[])[]): SheetData & SpreadsheetSheet => ({
+  name,
+  data: rows.map((row) => row.map((v) => ({ v }))),
+});
 
 const DATA_ROWS: Written[][] = [
   [1, 10],

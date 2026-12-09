@@ -149,7 +149,7 @@ describe("the list", () => {
   it("treats a compatibility name as the function it stands for", () => {
     const sameAs = /^Same as ([A-Z0-9.]+)/;
     functionRegistry.getAllFunctions().forEach(({ name, description }) => {
-      const target = sameAs.exec(description)?.[1];
+      const target = description === undefined ? undefined : sameAs.exec(description)?.[1];
       if (target !== undefined) assert.equal(isElementwise(name), isElementwise(target), `${name} / ${target}`);
     });
   });

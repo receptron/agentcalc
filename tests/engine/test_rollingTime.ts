@@ -71,7 +71,8 @@ describe("timeWindows", () => {
       { start: 3, end: 4 },
     ]);
     assert.deepEqual(timeWindows([1, 2, 2, 5], 3 * DAY_MS, "left", 1), [null, { start: 0, end: 1 }, { start: 0, end: 1 }, { start: 1, end: 3 }]);
-    assert.deepEqual(timeWindows([1, 2, 2, 5], 3 * DAY_MS, "left", 0)[0], { start: 0, end: 0 });
+    const windows = timeWindows([1, 2, 2, 5], 3 * DAY_MS, "left", 0);
+    assert.deepEqual(Array.isArray(windows) ? windows[0] : undefined, { start: 0, end: 0 });
   });
 
   it("reads falling dates backwards, and refuses dates that rise and fall, or a min_periods not a whole number from 0", () => {

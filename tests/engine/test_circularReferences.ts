@@ -42,7 +42,7 @@ describe("circularLoops", () => {
 
 const sheetOf = (rows: StoredCellValue[][], name = "S"): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
 const calculated = (sheets: SheetData[]): CalculatedSheet[] => new SpreadsheetEngine().calculateWorkbook(sheets);
-const firstRow = (rows: CellValue[][]): CellValue[] => calculated([sheetOf(rows)])[0]?.data[0] ?? [];
+const firstRow = (rows: StoredCellValue[][]): CellValue[] => calculated([sheetOf(rows)])[0]?.data[0] ?? [];
 
 describe("a circular reference", () => {
   it("is #REF! in every cell of the loop, and in a cell reading it", () => {

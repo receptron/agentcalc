@@ -31,7 +31,7 @@ describe("spillReadFailure", () => {
 
 const GENERATED_SHEETS = 200;
 const SEED = Number(process.env["SPILL_READ_SEED"] ?? 906);
-const ANCHORS: CellValue[] = ["=SEQUENCE(3)", "=SEQUENCE(2,2)", "={1;2}", "=SEQUENCE(1,3)", "=1+1", "=1/0", '="x"', 7, ""];
+const ANCHORS: StoredCellValue[] = ["=SEQUENCE(3)", "=SEQUENCE(2,2)", "={1;2}", "=SEQUENCE(1,3)", "=1+1", "=1/0", '="x"', 7, ""];
 // Where a 5 may stand in the way of the anchor's spill, as [row, column]; null for nothing in the way.
 const BLOCKERS: ([number, number] | null)[] = [null, null, [1, 0], [0, 1], [1, 1], [2, 0]];
 const READERS = ["A1#", "INDEX(A1#,1)", "SUM(A1#)", "ROWS(A1#)", "ISREF(A1#)", "ERROR.TYPE(A1#)", "ANCHORARRAY(A1)", "IFERROR(A1#,-1)", "COUNT(A1#)"];

@@ -13,7 +13,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { assertRelativelyClose } from "./closeness.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
-type Written = string | number | boolean;
+type Written = string | number | boolean | null;
 
 /** A sheet of `rows` (row-major) defining `names`. */
 const sheetOf = (name: string, rows: Written[][], names: DefinedNameSpec[] = []): SheetData => ({
