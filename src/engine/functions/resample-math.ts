@@ -23,6 +23,7 @@ const FIXED_MILLISECONDS = new Map<string, number>([
   ["h", MS_PER_HOUR],
   ["min", MS_PER_MINUTE],
   ["s", MS_PER_SECOND],
+  ["ms", 1],
 ]);
 const MONTHS_PER_PERIOD = new Map<string, number>([
   ["M", 1],
@@ -32,7 +33,15 @@ const MONTHS_PER_PERIOD = new Map<string, number>([
 /** pandas' weekday anchors in the order of Excel's weekdays (0 = Sunday). */
 const DAY_CODES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const MONTH_CODES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-const RULE_TEXT = /^(\d*)(D|d|h|min|s|W|MS|ME|QS|QE|YS|YE)(?:-([A-Z]{3}))?$/;
+const RULE_TEXT = /^(\d*)(D|d|h|min|ms|s|W|MS|ME|QS|QE|YS|YE)(?:-([A-Z]{3}))?$/;
+
+/** The rule as pandas reads its letters: `min` in any case, and a week (`w`, `W-mon`) in any case; every
+ *  other alias only as written (`"ms"` is milliseconds, `"MS"` month starts, `"me"` nothing). */
+function canonicalRule(text: string): string {
+  const week = /^(\d*)[Ww](-[A-Za-z]{3})?$/.exec(text);
+  if (week) return `${week[1] ?? ""}W${(week[2] ?? "").toUpperCase()}`;
+  return text.replace(/^(\d*)min$/i, "$1min");
+}
 
 /** A rule as read: fixed lengths in milliseconds, weeks ending on a weekday, or runs of months. */
 export type PeriodRule =
@@ -58,11 +67,11 @@ function calendarRule(unit: string, multiple: number, anchor: string | undefined
 }
 
 /** pandas' Timedelta is a signed 64-bit count of nanoseconds; a longer fixed period raises there. */
-const PANDAS_LONGEST_TIMEDELTA_MS = 9_223_372_036_854;
+const PANDAS_LONGEST_TIMEDELTA_MS = 9_223_372_036_854.775_807;
 
 /** pandas' offset alias, an optional whole multiple first (`"7D"`, `"W-MON"`, `"2MS"`, `"QE-NOV"`), or null. */
 export function periodRule(text: string): PeriodRule | null {
-  const match = RULE_TEXT.exec(text);
+  const match = RULE_TEXT.exec(canonicalRule(text));
   if (!match) return null;
   const [, written = "", unit = "", anchor] = match;
   const multiple = written === "" ? 1 : Number(written);

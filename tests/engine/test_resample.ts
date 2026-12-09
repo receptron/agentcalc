@@ -21,6 +21,10 @@ const SALES = [
 describe("periodRule", () => {
   it("reads pandas' aliases with a multiple and an anchor", () => {
     assert.deepEqual(periodRule("7D"), { kind: "fixed", stepMs: 7 * 86_400_000 });
+    assert.deepEqual(periodRule("2w"), { kind: "week", endWeekday: 0, stepDays: 14 });
+    assert.deepEqual(periodRule("w-Mon"), { kind: "week", endWeekday: 1, stepDays: 7 });
+    assert.deepEqual(periodRule("MIN"), { kind: "fixed", stepMs: 60_000 });
+    assert.deepEqual(periodRule("5ms"), { kind: "fixed", stepMs: 5 });
     assert.deepEqual(periodRule("106751D"), { kind: "fixed", stepMs: 106_751 * 86_400_000 });
     assert.equal(periodRule("106752D"), null);
     assert.equal(periodRule("999999999999999999999999999999D"), null);
@@ -34,7 +38,7 @@ describe("periodRule", () => {
   });
 
   it("refuses what pandas would not read as a period, or reads otherwise", () => {
-    ["", "M", "Q", "Y", "0D", "-1D", "1.5D", "W-XYZ", "MS-JAN", "ME-DEC", "D-MON", "QS-SUN", "ms", "7 D", "w"].forEach((text) =>
+    ["", "M", "Q", "Y", "0D", "-1D", "1.5D", "W-XYZ", "MS-JAN", "ME-DEC", "D-MON", "QS-SUN", "me", "qs", "QS-feb", "Ms", "H", "S", "7 D"].forEach((text) =>
       assert.equal(periodRule(text), null, text),
     );
   });
