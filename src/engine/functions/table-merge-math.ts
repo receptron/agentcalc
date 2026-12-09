@@ -27,16 +27,17 @@ export interface MergeSide {
 }
 
 /** A row of the answer: the left row and the right row it joins, either missing. */
-type Pair = [number | null, number | null];
+export type Pair = [number | null, number | null];
 
 const keysOf = (side: MergeSide, row: number): CellValue[] => side.keys.map((key) => side.body[row]?.[key] ?? "");
 
-const identityOf = (side: MergeSide, row: number): string => JSON.stringify(keysOf(side, row).map(exactIdentity));
+/** What a row's keys are, as one text: rows whose keys all match have the same. */
+export const keysIdentity = (side: MergeSide, row: number): string => JSON.stringify(keysOf(side, row).map(exactIdentity));
 
 /** The rows of `side` whose keys match each identity, in order. */
 function rowsByKey(side: MergeSide): Map<string, number[]> {
   return side.body.reduce((rows, _row, index) => {
-    const id = identityOf(side, index);
+    const id = keysIdentity(side, index);
     rows.set(id, [...(rows.get(id) ?? []), index]);
     return rows;
   }, new Map<string, number[]>());
@@ -46,7 +47,7 @@ function rowsByKey(side: MergeSide): Map<string, number[]> {
 function drivenPairs(driver: MergeSide, other: MergeSide, keepAlone: boolean, driverIsLeft: boolean): Pair[] {
   const matches = rowsByKey(other);
   return driver.body.flatMap((_row, index): Pair[] => {
-    const found = matches.get(identityOf(driver, index)) ?? [];
+    const found = matches.get(keysIdentity(driver, index)) ?? [];
     const partners: (number | null)[] = found.length === 0 && keepAlone ? [null] : found;
     return partners.map((partner): Pair => (driverIsLeft ? [index, partner] : [partner, index]));
   });
@@ -160,10 +161,10 @@ function joinedHeader(left: readonly CellValue[], rightNames: readonly CellValue
   return refused ? null : [...leftRenamed, ...rightRenamed];
 }
 
-/** pandas `merge`: the joined header, then a row per pair. Each key pair with one header shares one
+/** The joined table: the joined header, then a row per pair. Each key pair with one header shares one
  *  column, filled from whichever side the row has; otherwise both key columns are kept. Key lists of
  *  different lengths, or suffixed names pandas refuses, are #VALUE!. */
-export function merged(left: MergeSide, right: MergeSide, how: JoinHow, suffixes: Suffixes = PANDAS_SUFFIXES): CellArray | SpreadsheetError {
+export function joinedTable(left: MergeSide, right: MergeSide, pairs: readonly Pair[], suffixes: Suffixes): CellArray | SpreadsheetError {
   if (left.keys.length !== right.keys.length) return VALUE_ERROR;
   const shared = sharedKeyColumns(left, right);
   const sharedNames = [...shared.keys()].map((column) => left.header[column] ?? "");
@@ -180,5 +181,10 @@ export function merged(left: MergeSide, right: MergeSide, how: JoinHow, suffixes
     ...left.header.map((_name, column) => leftCell(left, right, pair, column, shared)),
     ...rightColumns.map((column) => (pair[1] === null ? "" : (right.body[pair[1]]?.[column] ?? ""))),
   ];
-  return [header, ...joinedPairs(left, right, how).map(rowOf)];
+  return [header, ...pairs.map(rowOf)];
+}
+
+/** pandas `merge`: the rows `how` pairs, in pandas' order, joined as joinedTable joins them. */
+export function merged(left: MergeSide, right: MergeSide, how: JoinHow, suffixes: Suffixes = PANDAS_SUFFIXES): CellArray | SpreadsheetError {
+  return left.keys.length === right.keys.length ? joinedTable(left, right, joinedPairs(left, right, how), suffixes) : VALUE_ERROR;
 }
