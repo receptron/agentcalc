@@ -10,6 +10,7 @@ import { arithmeticError } from "../../src/engine/arithmeticOrder.ts";
 import { power } from "../../src/engine/math-ops.ts";
 import { POWER_CALL } from "../../src/engine/powerOperator.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, SpreadsheetError, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { excelUnaryMinus } from "./excelUnaryMinus.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -68,9 +69,6 @@ type Outcome = number | SpreadsheetError;
 
 const NUMBERS = ["0", "1", "2", "-1", "0.5", "3", "10", "400", "1E200", "1E300", "1E308", "1E-300", "-2", "0.1", "1E-10", "1E-160", "2.5E-308"];
 const SMALLEST_NORMAL = 2 ** -1022;
-// Excel's unary minus returns a value its zero test reads as zero, 0 up to below 2^-1026, unchanged: formulon
-// subnormal_flush_ops records =-EXP(-720)*2^600 as positive and =-(2^-1022*(1+2^-4)-2^-1022)*2^600 as negative.
-const ZERO_TEST_BELOW = 2 ** -1026;
 const OPERATORS = ["+", "-", "*", "/", "^"];
 const DEPTH = 4;
 const LEAF_CHANCE = 0.3;
@@ -99,14 +97,12 @@ function operated(operator: string, left: number, right: number): Outcome {
   return Number.isFinite(result) ? result : NUM_ERROR;
 }
 
-const excelNegated = (value: number): number => (value >= 0 && value < ZERO_TEST_BELOW ? value : -value);
-
 /** The tree calculated directly: each operator in turn, the left operand's error first. */
 function calculated(node: Tree): Outcome {
   if ("number" in node) return Number(node.number);
   if ("negated" in node) {
     const inner = calculated(node.negated);
-    return isSpreadsheetErrorValue(inner) ? inner : excelNegated(inner);
+    return isSpreadsheetErrorValue(inner) ? inner : excelUnaryMinus(inner);
   }
   const left = calculated(node.left);
   if (isSpreadsheetErrorValue(left)) return left;
