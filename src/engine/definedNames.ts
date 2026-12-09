@@ -31,6 +31,7 @@ export interface DefinedName {
   body: string;
   sheet: string;
   scope: "workbook" | "sheet";
+  comment?: string;
 }
 
 /** Every usable name of a workbook, keyed by upper-case spelling, and the ones that cannot be used. */
@@ -120,7 +121,8 @@ function addSheetNames(sheet: NamedSheet, isBuiltIn: (name: string) => boolean, 
       table.problems.push({ name: spec.name, sheet: sheet.name, reason: problem });
       return;
     }
-    holder.set(key, { name: spec.name, body: withSheetOnReferences(definitionBody(spec.refersTo), sheet.name), sheet: sheet.name, scope });
+    const comment = typeof spec.comment === "string" ? { comment: spec.comment } : {};
+    holder.set(key, { name: spec.name, body: withSheetOnReferences(definitionBody(spec.refersTo), sheet.name), sheet: sheet.name, scope, ...comment });
   });
 }
 
@@ -145,6 +147,9 @@ export function nameTableOf(sheets: readonly NamedSheet[], isBuiltIn: (name: str
   sheets.forEach((sheet) => addSheetNames(sheet, isBuiltIn, table));
   return table;
 }
+
+/** Every usable name of `table`: the workbook's, then each sheet's own. */
+export const everyName = (table: NameTable): DefinedName[] => [table.workbook, ...table.sheets.values()].flatMap((names) => Array.from(names.values()));
 
 /** Whether `table` holds any name at all. */
 export const hasNames = (table: NameTable): boolean => table.workbook.size > 0 || table.sheets.size > 0;
