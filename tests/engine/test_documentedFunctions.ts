@@ -81,9 +81,6 @@ const SIGNIFICANCE_FUNCTIONS = [
   "CRAMERS.V",
   "PROPORTIONS.ZTEST",
   "MCNEMAR.TEST",
-  "COHEN.D",
-  "HEDGES.G",
-  "BOOTSTRAP.CI",
 ];
 
 // A header row over three columns of numbers, as large as the examples' ranges.
