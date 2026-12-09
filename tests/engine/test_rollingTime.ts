@@ -34,6 +34,7 @@ describe("durationMilliseconds", () => {
     assert.equal(durationMilliseconds("D"), DAY_MS);
     assert.equal(durationMilliseconds("1.5D"), 36 * HOUR_MS);
     assert.equal(durationMilliseconds("90MIN"), durationMilliseconds("90min"));
+    assert.equal(durationMilliseconds("7 D"), 7 * DAY_MS);
     assert.equal(durationMilliseconds("1500us"), 1.5);
     assert.equal(durationMilliseconds("2NS"), 2e-6);
     ["1H", "1S", "1MS", "1M", "1d1H", "1W"].forEach((text) => assert.equal(durationMilliseconds(text), null, text));
@@ -47,7 +48,7 @@ describe("durationMilliseconds", () => {
   });
 
   it("refuses what pandas refuses, nothing, other text, and a duration not past zero", () => {
-    ["", "W", "1W", "12H", "30T", "MS", "7 D", "7", "x7D", "7Dx", "0D", "-1D", "0ms"].forEach((text) => assert.equal(durationMilliseconds(text), null, text));
+    ["", "W", "1W", "12H", "30T", "MS", "7", "x7D", "7Dx", "0D", "-1D", "0ms"].forEach((text) => assert.equal(durationMilliseconds(text), null, text));
   });
 });
 

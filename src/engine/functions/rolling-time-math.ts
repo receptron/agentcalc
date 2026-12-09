@@ -5,46 +5,17 @@
  */
 
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { pandasDurationNanoseconds } from "./pandas-duration";
 import type { WindowSpan } from "./series-transforms-math";
 
-const MS_PER_SECOND = 1000;
-const MS_PER_MICROSECOND = 1 / 1000;
-const MS_PER_NANOSECOND = MS_PER_MICROSECOND / 1000;
-const MS_PER_MINUTE = 60 * MS_PER_SECOND;
-const MS_PER_HOUR = 60 * MS_PER_MINUTE;
-const MS_PER_DAY = 24 * MS_PER_HOUR;
-
-/** pandas' fixed offsets a rolling window takes; `"d"` is pandas' older spelling of `"D"`. */
-const UNIT_MILLISECONDS = new Map<string, number>([
-  ["D", MS_PER_DAY],
-  ["d", MS_PER_DAY],
-  ["h", MS_PER_HOUR],
-  ["min", MS_PER_MINUTE],
-  ["s", MS_PER_SECOND],
-  ["ms", 1],
-  ["us", MS_PER_MICROSECOND],
-  ["ns", MS_PER_NANOSECOND],
-]);
-const DURATION_PART = /(\d+(?:\.\d*)?|\.\d+)?(min|us|ns|ms|D|d|h|s)/giy;
-const ANY_CASE_UNITS = new Set(["min", "us", "ns"]);
-/** pandas reads `min`, `us` and `ns` in any case (`"90MIN"`), every other unit only as written (`"1H"` and
- *  `"1MS"` raise), so the pattern matches in any case and this drops the case-sensitive misspellings. */
-const unitKey = (unit: string): string => (ANY_CASE_UNITS.has(unit.toLowerCase()) ? unit.toLowerCase() : unit);
-
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
-const PANDAS_TIMEDELTA_LIMIT_NS = 2 ** 63;
-/** pandas' Timedelta is a signed 64-bit count of nanoseconds, reached as a double as pandas reaches it
- *  (`"9223372036854.775ms"` raises there, `".774ms"` does not); a longer window raises. */
-const fitsPandasTimedelta = (milliseconds: number): boolean => milliseconds * NANOSECONDS_PER_MILLISECOND < PANDAS_TIMEDELTA_LIMIT_NS;
+const MS_PER_DAY = 86_400_000;
 
-/** A duration such as `"7D"`, `"1.5D"`, `"12h"` or `"1D12h"` in milliseconds (possibly a fraction of one),
- *  or null when the text is none or is not longer than zero or longer than pandas reads. */
+/** A duration as pandas reads one (`"7D"`, `"1.5D"`, `"12h"`, `"1D12h"`) in milliseconds, possibly a
+ *  fraction of one, or null when pandas reads none or one not longer than zero. */
 export function durationMilliseconds(text: string): number | null {
-  const parts = [...text.matchAll(DURATION_PART)];
-  const matched = parts.reduce((length, [part]) => length + part.length, 0);
-  if (text === "" || matched !== text.length) return null;
-  const total = parts.reduce((sum, [, count, unit]) => sum + Number(count ?? "1") * (UNIT_MILLISECONDS.get(unitKey(unit ?? "")) ?? Number.NaN), 0);
-  return total > 0 && fitsPandasTimedelta(total) ? total : null;
+  const nanoseconds = pandasDurationNanoseconds(text);
+  return nanoseconds !== null && nanoseconds > 0n ? Number(nanoseconds) / NANOSECONDS_PER_MILLISECOND : null;
 }
 
 export type ClosedSide = "right" | "left" | "both" | "neither";
