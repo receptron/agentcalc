@@ -77,6 +77,9 @@ export const isCellTable = (value: unknown): value is (number | string | null)[]
 export const isCellList = (value: unknown): value is (number | string | null)[] =>
   Array.isArray(value) && value.every((cell) => cell === null || typeof cell === "number" || typeof cell === "string");
 
+/** Whether a fixture field is a list of numbers only. */
+export const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((each) => typeof each === "number");
+
 /** One test per case of a fixture of columns: `check` gets what the case's formula spills beside its values. */
 export function describeColumnReference<Case extends { values: (number | string | null)[] }>(
   title: string,

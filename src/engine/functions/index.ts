@@ -18,6 +18,7 @@ import "./time-series";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";
+import "./series-pairs";
 import "./series-fill";
 import "./interpolation";
 import "./series-order";
