@@ -338,7 +338,7 @@ function checkSample(seed: number): void {
 }
 
 describe("generated samples", () => {
-  const baseSeed = Number(process.env.WEIGHTED_STATS_SEED ?? Date.now() % 1_000_000);
+  const baseSeed = Number(process.env["WEIGHTED_STATS_SEED"] ?? Date.now() % 1_000_000);
 
   it(`reduce to MEDIAN, STDEV.P and STDEV.S, ignore the weights' unit and rise with k (seed ${baseSeed})`, () => {
     console.log(`weighted statistics seed ${baseSeed}`);
