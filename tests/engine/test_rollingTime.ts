@@ -27,9 +27,14 @@ describe("durationMilliseconds", () => {
     assert.equal(durationMilliseconds("7D"), 7 * DAY_MS);
     assert.equal(durationMilliseconds("106751D"), 106_751 * DAY_MS);
     assert.equal(durationMilliseconds("106752D"), null);
+    assert.equal(durationMilliseconds("9223372036854.5ms"), 9_223_372_036_854.5);
     assert.equal(durationMilliseconds("999999999999999999999999999999D"), null);
     assert.equal(durationMilliseconds("D"), DAY_MS);
     assert.equal(durationMilliseconds("1.5D"), 36 * HOUR_MS);
+    assert.equal(durationMilliseconds("90MIN"), durationMilliseconds("90min"));
+    assert.equal(durationMilliseconds("1500us"), 1.5);
+    assert.equal(durationMilliseconds("2NS"), 2e-6);
+    ["1H", "1S", "1MS", "1M", "1d1H", "1W"].forEach((text) => assert.equal(durationMilliseconds(text), null, text));
     assert.equal(durationMilliseconds("12h"), 12 * HOUR_MS);
     assert.equal(durationMilliseconds("1D12h"), 36 * HOUR_MS);
     assert.equal(durationMilliseconds("90min"), 90 * 60_000);

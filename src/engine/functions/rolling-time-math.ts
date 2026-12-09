@@ -8,6 +8,8 @@ import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-er
 import type { WindowSpan } from "./series-transforms-math";
 
 const MS_PER_SECOND = 1000;
+const MS_PER_MICROSECOND = 1 / 1000;
+const MS_PER_NANOSECOND = MS_PER_MICROSECOND / 1000;
 const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
@@ -20,11 +22,17 @@ const UNIT_MILLISECONDS = new Map<string, number>([
   ["min", MS_PER_MINUTE],
   ["s", MS_PER_SECOND],
   ["ms", 1],
+  ["us", MS_PER_MICROSECOND],
+  ["ns", MS_PER_NANOSECOND],
 ]);
-const DURATION_PART = /(\d+(?:\.\d*)?|\.\d+)?(min|ms|D|d|h|s)/gy;
+const DURATION_PART = /(\d+(?:\.\d*)?|\.\d+)?(min|us|ns|ms|D|d|h|s)/giy;
+const ANY_CASE_UNITS = new Set(["min", "us", "ns"]);
+/** pandas reads `min`, `us` and `ns` in any case (`"90MIN"`), every other unit only as written (`"1H"` and
+ *  `"1MS"` raise), so the pattern matches in any case and this drops the case-sensitive misspellings. */
+const unitKey = (unit: string): string => (ANY_CASE_UNITS.has(unit.toLowerCase()) ? unit.toLowerCase() : unit);
 
 /** pandas' Timedelta is a signed 64-bit count of nanoseconds; a longer window raises there. */
-const PANDAS_LONGEST_TIMEDELTA_MS = 9_223_372_036_854;
+const PANDAS_LONGEST_TIMEDELTA_MS = 9_223_372_036_854.775_807;
 
 /** A duration such as `"7D"`, `"1.5D"`, `"12h"` or `"1D12h"` in milliseconds (possibly a fraction of one),
  *  or null when the text is none or is not longer than zero or longer than pandas reads. */
@@ -32,7 +40,7 @@ export function durationMilliseconds(text: string): number | null {
   const parts = [...text.matchAll(DURATION_PART)];
   const matched = parts.reduce((length, [part]) => length + part.length, 0);
   if (text === "" || matched !== text.length) return null;
-  const total = parts.reduce((sum, [, count, unit]) => sum + Number(count ?? "1") * (UNIT_MILLISECONDS.get(unit ?? "") ?? Number.NaN), 0);
+  const total = parts.reduce((sum, [, count, unit]) => sum + Number(count ?? "1") * (UNIT_MILLISECONDS.get(unitKey(unit ?? "")) ?? Number.NaN), 0);
   return total > 0 && total <= PANDAS_LONGEST_TIMEDELTA_MS ? total : null;
 }
 
