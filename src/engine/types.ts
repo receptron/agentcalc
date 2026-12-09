@@ -10,6 +10,7 @@ import type { BlankElement } from "./blankElementClass";
 import type { TableSpec } from "./tables";
 import type { DefinedNameSpec } from "./definedNames";
 import type { PivotTable } from "./pivotTables";
+import type { IterationOutcome } from "./iterativeCalculation";
 import type { DataTable } from "./dataTables";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
@@ -57,6 +58,8 @@ export interface SheetData {
   names?: DefinedNameSpec[];
   /** The pivot tables drawn on the sheet, each placed at its anchor before calculating (pivotAnchors.ts). */
   pivots?: PivotTable[];
+  /** The workbook's iterative-calculation setting, when this sheet holds it (iterationSettings.ts). */
+  iterativeCalculation?: unknown;
   /** Array formulas entered with Ctrl+Shift+Enter, each the A1 range its top-left cell's answer fills (arrayFormulaRanges.ts). */
   arrayFormulas?: readonly string[];
   /** The data tables drawn on the sheet, their results filled in before calculating (dataTableFill.ts). */
@@ -74,6 +77,8 @@ export interface CalculatedSheet {
   errors: CalculationError[]; // Any errors encountered
   /** The circular references the calculation met, each loop's cells; only when there is one. */
   circularLoops?: CircularCell[][];
+  /** How the circular references were iterated, when iterative calculation is on and the calculation met one. */
+  iteration?: IterationOutcome;
   /** The cells whose value is an error, read before display formatting; only on a formatted sheet. */
   errorPositions?: ErrorPosition[];
   /** The cells SPARKLINE draws a chart in; only on a formatted sheet with one. */

@@ -15,6 +15,7 @@ import "./padjust";
 import "./dummies";
 import "./logit";
 import "./time-series";
+import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";
 import "./series-fill";

@@ -77,6 +77,7 @@ function perfectlyAssociated(random: Random): number[][] {
 }
 
 const arrayOf = (table: readonly number[][]): string => `{${table.map((row) => row.join(",")).join(";")}}`;
+const transposed = (table: readonly number[][]): number[][] => (table[0] ?? []).map((_, column) => table.map((row) => row[column] ?? 0));
 // Column B doubles column A, so LINEST over both drops one as collinear.
 const bounded = (count: number): string[] => {
   const [xs, both, ys] = [`A1:A${count}`, `A1:B${count}`, `C1:C${count}`];
@@ -99,12 +100,13 @@ describe(`generated bounded answers (seed ${baseSeed}; rerun with UNIT_INTERVAL_
       );
     });
   });
-  it("CRAMERS.V of a perfectly associated table is at most 1 and within an ulp of it; Yates' correction only lowers it", () => {
+  it("CRAMERS.V of a perfectly associated table, and of its transpose, is exactly 1; Yates' correction only lowers it", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: CASES }).forEach((_, index) => {
       const table = perfectlyAssociated(random);
-      const [plain, corrected] = valuesOf([`=CRAMERS.V(${arrayOf(table)})`, `=CRAMERS.V(${arrayOf(table)},TRUE)`]).map(Number);
-      assert.ok(plain <= 1 && 1 - plain <= Number.EPSILON, `case ${index} ${arrayOf(table)} ${plain}`);
+      const formulas = [`=CRAMERS.V(${arrayOf(table)})`, `=CRAMERS.V(${arrayOf(transposed(table))})`, `=CRAMERS.V(${arrayOf(table)},TRUE)`];
+      const [plain, ofTranspose, corrected] = valuesOf(formulas).map(Number);
+      assert.ok(plain === 1 && ofTranspose === 1, `case ${index} ${arrayOf(table)} ${plain} ${ofTranspose}`);
       assert.ok(corrected >= 0 && corrected <= plain, `case ${index} ${arrayOf(table)} corrected ${corrected}`);
     });
   });
