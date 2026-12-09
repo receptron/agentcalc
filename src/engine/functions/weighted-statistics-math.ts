@@ -12,6 +12,8 @@ import { weightedAverage, type Weighted } from "./sheets-statistics-math";
 // enough for a k typed to 15 digits (as 0.333333333333333 for a third) to land.
 const BOUNDARY_TOLERANCE = 1e-10;
 const MEDIAN_POINT = 0.5;
+// A rescaled value and its deviation are within ±4, so their weighted sums stay finite below this.
+const SAFE_WEIGHT_TOTAL = Number.MAX_VALUE / 16;
 
 export interface CumulativePoint {
   value: number;
@@ -44,6 +46,9 @@ export function cumulativeWeights(pairs: readonly Weighted[]): CumulativePoint[]
   });
 }
 
+/** The average of two values; halved first when their sum would pass the largest number. */
+const midpoint = (left: number, right: number): number => (Number.isFinite(left + right) ? (left + right) / 2 : left / 2 + right / 2);
+
 /** The point at `target` along the cumulative weights: the first value whose cumulative weight
  *  reaches it, or the average of that value and the next when the target lands on it exactly. */
 function valueAtWeight(points: readonly CumulativePoint[], target: number, tolerance: number): number {
@@ -52,7 +57,7 @@ function valueAtWeight(points: readonly CumulativePoint[], target: number, toler
   const next = points[index + 1];
   if (point === undefined) return Number.NaN;
   const lands = Math.abs(point.cumulative - target) <= tolerance;
-  return lands && next !== undefined ? (point.value + next.value) / 2 : point.value;
+  return lands && next !== undefined ? midpoint(point.value, next.value) : point.value;
 }
 
 /** The weighted k-th percentile, k from 0 to 1 (#NUM! outside, as PERCENTILE.INC). */
@@ -70,13 +75,16 @@ export function weightedPercentile(pairs: readonly Weighted[], k: number): numbe
 
 export const weightedMedian = (pairs: readonly Weighted[]): number | SpreadsheetError => weightedPercentile(pairs, MEDIAN_POINT);
 
-/** The values of weight above 0 brought within ±2: divided by the largest magnitude, then taken from
- *  the first, so no square overflows and values that never vary give exactly 0. */
-function rescaled(pairs: readonly Weighted[]): { scale: number; pairs: Weighted[] } {
+/** The values of weight above 0 brought within ±2 (divided by the largest magnitude, then taken from
+ *  the first), so no square overflows and values that never vary give exactly 0; the weights are made
+ *  shares of the total only when it is large enough for a weighted sum to overflow, since dividing
+ *  small weights by it would lose them to underflow. */
+function rescaled(pairs: readonly Weighted[], total: number): { scale: number; pairs: Weighted[]; weightUnit: number } {
   const weighted = pairs.filter((pair) => pair.weight > 0);
   const scale = Math.max(...weighted.map((pair) => Math.abs(pair.value))) || 1;
   const origin = (weighted[0]?.value ?? 0) / scale;
-  return { scale, pairs: weighted.map((pair) => ({ value: pair.value / scale - origin, weight: pair.weight })) };
+  const weightUnit = total > SAFE_WEIGHT_TOTAL ? total : 1;
+  return { scale, pairs: weighted.map((pair) => ({ value: pair.value / scale - origin, weight: pair.weight / weightUnit })), weightUnit };
 }
 
 /** √(Σw(x − x̄)² / (Σw − ddof)), x̄ the weighted mean, over the values of weight above 0: ddof below 0
@@ -87,9 +95,10 @@ export function weightedStdev(pairs: readonly Weighted[], ddof: number): number 
   if (!(ddof >= 0)) return NUM_ERROR;
   const freedom = total - ddof;
   if (freedom <= 0) return DIV_ZERO_ERROR;
-  const { scale, pairs: shifted } = rescaled(pairs);
-  const mean = weightedAverage(shifted);
+  const { scale, pairs: scaled, weightUnit } = rescaled(pairs, total);
+  const mean = weightedAverage(scaled);
   if (typeof mean !== "number") return mean;
-  const squares = shifted.reduce((sum, pair) => sum + pair.weight * (pair.value - mean) ** 2, 0);
-  return finiteOrNum(scale * Math.sqrt(squares / freedom));
+  const squares = scaled.reduce((sum, pair) => sum + pair.weight * (pair.value - mean) ** 2, 0);
+  // Square roots taken apart, as their product could underflow before the root brings it back.
+  return finiteOrNum(scale * (Math.sqrt(squares) * Math.sqrt(weightUnit / freedom)));
 }

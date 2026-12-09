@@ -120,6 +120,11 @@ describe("the weighted percentile", () => {
     );
   });
 
+  it("averages two values whose sum would pass the largest number", () => {
+    assert.equal(formulaValue("=PERCENTILE.WEIGHTED({1e308,1.5e308},{1,1},0.5)"), 1.25e308);
+    assert.equal(formulaValue("=PERCENTILE.WEIGHTED({-1e308,-1.5e308},{1,1},0.5)"), -1.25e308);
+  });
+
   it("answers the first and last values at k = 0 and 1, however the weights round", () => {
     assert.equal(
       weightedPercentile(
@@ -223,6 +228,8 @@ describe("the weighted standard deviation", () => {
   });
 
   it("does not overflow on values whose squares would", () => {
+    assert.ok(isClose(formulaValue("=STDEV.WEIGHTED({-1e308,1e308},{1,1e308})"), 2e154));
+    assert.ok(isClose(formulaValue("=STDEV.WEIGHTED({1,0},{1e-300,1e300})"), 1e-300));
     assert.ok(isClose(formulaValue("=STDEV.WEIGHTED({1e200,-1e200},{1,1})"), 1e200));
     assert.ok(isClose(formulaValue("=STDEV.WEIGHTED({1.5e308,-1.5e308},{1,1})"), 1.5e308));
     assert.ok(isClose(formulaValue("=STDEV.WEIGHTED({1e-200,3e-200},{1,1})"), 1e-200));
