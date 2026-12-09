@@ -15,12 +15,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { RANK_METHODS, isRankMethod, ranked, shifted, type RankMethod } from "../../src/engine/functions/series-order-math.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const N = NA_ERROR;
-const column = (values: CellValue[]): CellValue[][] => values.map((value) => [value]);
+const column = (values: StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 const RANKED = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3];
 
 describe("SHIFT", () => {
@@ -111,13 +111,13 @@ describe("RANKS", () => {
   });
 });
 
-const baseSeed = Number(process.env.SERIES_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIES_ORDER_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const LONGEST = 15;
 const DISTINCT = 6;
 
 /** A series with ties and gaps. */
-function generated(random: () => number): CellValue[] {
+function generated(random: () => number): StoredCellValue[] {
   const length = Math.floor(random() * LONGEST);
   return Array.from({ length }, () => (random() < 0.15 ? "" : Math.floor(random() * DISTINCT) - 2));
 }

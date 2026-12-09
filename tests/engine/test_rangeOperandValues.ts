@@ -10,7 +10,7 @@ import { besideRangeOperator, decidedRange } from "../../src/engine/rangeOperand
 import { generatedRange, type GeneratedRange } from "./rangeOperandGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const SEED = Number(process.env.RANGE_OPERAND_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["RANGE_OPERAND_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 300;
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;

@@ -190,7 +190,7 @@ describe("the email and URL rules", () => {
   });
 });
 
-const baseSeed = Number(process.env.SHEETS_INFORMATION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHEETS_INFORMATION_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED = 400;
 const FIRST_YEAR = 1901;
 const LAST_YEAR = 9999;

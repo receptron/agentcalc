@@ -76,7 +76,7 @@ describe("IMLOG, IMTANH and IMCOTH", () => {
   });
 });
 
-const baseSeed = Number(process.env.COMPLEX_SHEETS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COMPLEX_SHEETS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED = 300;
 // Each part of an answer is written with 15 significant digits.
 const TOLERANCE = 1e-13;

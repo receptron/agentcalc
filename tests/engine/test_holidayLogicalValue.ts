@@ -41,7 +41,7 @@ describe("a computed logical as holidays", () => {
   });
 });
 
-const baseSeed = Number(process.env.HOLIDAY_LOGICAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["HOLIDAY_LOGICAL_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 120;
 const LOGICAL_SHARE = 0.5;
 const FUNCTIONS = ["WORKDAY(10,7,", "NETWORKDAYS(10,40,", "WORKDAY.INTL(10,7,1,", "NETWORKDAYS.INTL(10,40,1,"];

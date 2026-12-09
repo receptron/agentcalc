@@ -23,7 +23,7 @@ const foldedKeepingLength = (text: string): string =>
   }).join("");
 
 /** `text` cut at every match of `delimiters` (none: the text whole), the empty pieces dropped when asked. */
-function pieces(text: string, delimiters: string[], rule: SplitRule): string[] {
+export function pieces(text: string, delimiters: string[], rule: Pick<SplitRule, "ignoreEmpty" | "ignoreCase">): string[] {
   const fold = (value: string): string => (rule.ignoreCase ? foldedKeepingLength(value) : value);
   const needles = delimiters.map(fold);
   const matches = needles.length === 0 ? [] : allMatches(fold(text), needles);
@@ -33,9 +33,12 @@ function pieces(text: string, delimiters: string[], rule: SplitRule): string[] {
   return rule.ignoreEmpty ? cut.filter((piece) => piece !== "") : cut;
 }
 
-/** Excel's #VALUE! cases: empty text, no delimiter at all, or an empty one anywhere, even beside
+/** Whether a list of delimiters is one Excel refuses: none at all, or an empty one anywhere, even beside
  *  others (`TEXTSPLIT("a,b",{",",""})`). */
-const refusesSplit = (text: string, delimiters: string[]): boolean => text === "" || delimiters.length === 0 || delimiters.includes("");
+export const refusesDelimiters = (delimiters: string[]): boolean => delimiters.length === 0 || delimiters.includes("");
+
+/** Excel's #VALUE! cases: empty text, or delimiters `refusesDelimiters` refuses. */
+const refusesSplit = (text: string, delimiters: string[]): boolean => text === "" || refusesDelimiters(delimiters);
 
 /** TEXTSPLIT: the table of pieces, short rows padded; #VALUE! as `refusesSplit` says, #CALC! when nothing is left. */
 export function splitText(text: string, rule: SplitRule): CellValue[][] | SpreadsheetError {

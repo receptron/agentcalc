@@ -45,7 +45,7 @@ describe("an ordering against a number", () => {
   });
 });
 
-const baseSeed = Number(process.env.CRITERIA_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CRITERIA_ORDER_SEED"] ?? Date.now() % 1_000_000);
 const TEXTS = ["a", "A", "b", "ab", "B2", "z", "Zeta", "x10", "é", "e", "-x", " a"];
 const NUMBERS = [-2, 0, 0.5, 1, 3, 1e9];
 const numberOrder = (left: number, right: number): number => {

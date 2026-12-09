@@ -165,7 +165,7 @@ describe("choosesCallables and calledValuesWritten", () => {
   });
 });
 
-const baseSeed = Number(process.env.FUNCTION_VALUE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FUNCTION_VALUE_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 150;
 const ARGUMENTS = ["1", "-2", "A1", "{1,2}", "3,4"];
 const CALLED_VALUES = ["5", '"x"', "TRUE", "N(1)", "(1+2)"];

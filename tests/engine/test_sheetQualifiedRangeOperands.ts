@@ -124,7 +124,7 @@ describe("the passes after it leave a range continued by `:`", () => {
 });
 
 /** A sheet of numbers in A1:C3, Sheet2 the same times ten. */
-const grid = (scale: number): { v: unknown }[][] =>
+const grid = (scale: number): { v: number }[][] =>
   Array.from({ length: GRID_SIZE }, (_, row) => Array.from({ length: GRID_SIZE }, (_cell, col) => ({ v: (row * GRID_SIZE + col + 1) * scale })));
 
 /** What `formula` answers in a cell of `host`, errors by their code. */

@@ -35,11 +35,16 @@ describe("days360", () => {
 describe("yearFraction", () => {
   const start = serialOf(2012, 1, 1);
   const end = serialOf(2012, 7, 30);
+  const fractionOf = (basis: number): number => {
+    const fraction = yearFraction(start, end, basis);
+    assert.ok(typeof fraction === "number", `basis ${basis}`);
+    return fraction;
+  };
 
   it("answers Microsoft's examples", () => {
-    assert.equal(yearFraction(start, end, 0).toFixed(8), "0.58055556");
-    assert.equal(yearFraction(start, end, 1).toFixed(8), "0.57650273");
-    assert.equal(yearFraction(start, end, 3).toFixed(8), "0.57808219");
+    assert.equal(fractionOf(0).toFixed(8), "0.58055556");
+    assert.equal(fractionOf(1).toFixed(8), "0.57650273");
+    assert.equal(fractionOf(3).toFixed(8), "0.57808219");
   });
 
   it("divides actual days by 360 for basis 2, and counts 30/360 European for basis 4", () => {
@@ -89,7 +94,7 @@ describe("DAYS360 and YEARFRAC through the engine", () => {
 });
 
 const GENERATED_CASES = 500;
-const baseSeed = Number(process.env.DAYCOUNT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DAYCOUNT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`yearFraction over generated spans inside one year (seed ${baseSeed})`, () => {
   it("is the days over the year's length for basis 1, either way round", () => {

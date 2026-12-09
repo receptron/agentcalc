@@ -42,7 +42,7 @@ describe("VALUE separators and currency", () => {
   });
 });
 
-const baseSeed = Number(process.env.VALUESEP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["VALUESEP_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`grouped amounts (seed ${baseSeed})`, () => {
   it("read back as the number written", () => {

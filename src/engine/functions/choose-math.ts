@@ -14,7 +14,7 @@ export function chosenPosition(index: number, count: number): number | Spreadshe
 
 /** Whether SWITCH takes `candidate` as equal to `value`: two texts without regard to case, two
  *  numbers or two logical values as themselves, and nothing across kinds ("10" is not 10). */
-export function isSwitchMatch(value: CellValue, candidate: CellValue): boolean {
+export function isSwitchMatch(value: CellValue | null, candidate: CellValue | null): boolean {
   if (typeof value === "string" && typeof candidate === "string") return compareText(value, candidate) === 0;
   // An error is the answer before any comparison, never a value to match.
   if (isSpreadsheetErrorValue(value) || isSpreadsheetErrorValue(candidate)) return false;

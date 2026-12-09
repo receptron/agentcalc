@@ -15,7 +15,7 @@ import {
   type ExcelComparisonOperator,
 } from "../../src/engine/textComparison.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { seededRandom, pick, type Random } from "./seededRandom.ts";
 
@@ -156,7 +156,7 @@ const OPERATOR_LIST = Object.keys(REFERENCE_OUTCOME).filter((operator): operator
 const signOf = (ordering: number): number => (ordering > 0 ? 1 : ordering < 0 ? -1 : 0);
 
 const GENERATED_CASES = 1500;
-const baseSeed = Number(process.env.COMPARISON_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COMPARISON_SEED"] ?? Date.now() % 1_000_000);
 
 describe("compareCellValues over generated values", () => {
   it(`agrees with the sort-key reference and is antisymmetric (seed ${baseSeed})`, () => {
@@ -178,7 +178,7 @@ describe("compareCellValues over generated values", () => {
   });
 });
 
-const calcRow = (row: unknown[], formula: string): unknown => {
+const calcRow = (row: readonly StoredCellValue[], formula: string): unknown => {
   const data = new SpreadsheetEngine().calculate({ name: "S", data: [[...row, formula].map((v) => ({ v }))] } satisfies SheetData).data;
   return cellAt(data, 0, row.length);
 };

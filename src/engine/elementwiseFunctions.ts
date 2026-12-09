@@ -159,6 +159,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "EPOCHTODATE",
   "ISO.TODATE",
   "TZ.CONVERT",
+  "DATEPARSE",
   "POWER",
   "EXP",
   "LN",

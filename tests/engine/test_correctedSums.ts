@@ -113,7 +113,7 @@ const QUOTIENT_BITS = 128n;
 const quotient = (numerator: bigint, denominator: bigint): number => Number((numerator << QUOTIENT_BITS) / denominator) / 2 ** Number(QUOTIENT_BITS);
 
 describe("generated whole numbers far from 0", () => {
-  const seed = Number(process.env.SUMS_SEED ?? Math.floor(Math.random() * 1e6));
+  const seed = Number(process.env["SUMS_SEED"] ?? Math.floor(Math.random() * 1e6));
   it(`answer SLOPE, COVARIANCE.S and VAR.S within a few roundings of their exact values (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: 400 }).forEach((_, round) => {
@@ -145,7 +145,7 @@ describe("generated whole numbers far from 0", () => {
 });
 
 describe("data near 0 against its spread", () => {
-  const seed = Number(process.env.SUMS_SEED ?? Math.floor(Math.random() * 1e6));
+  const seed = Number(process.env["SUMS_SEED"] ?? Math.floor(Math.random() * 1e6));
   it(`gives DEVSQ exactly the plain two-pass sum, the correction being below its last digit (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: 400 }).forEach(() => {

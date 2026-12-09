@@ -6,9 +6,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 /** The table `formula` spills beside `columns` (from column A), as rows from its cell. */
-function spilled(formula: string, columns: CellValue[][]): CellValue[][] {
+function spilled(formula: string, columns: StoredCellValue[][]): CellValue[][] {
   const height = Math.max(1, ...columns.map((column) => column.length));
   const data = Array.from({ length: height }, (_, row) => columns.map((column) => ({ v: column[row] ?? "" })));
   data[0]?.push({ v: "" }, { v: formula });
@@ -17,7 +18,8 @@ function spilled(formula: string, columns: CellValue[][]): CellValue[][] {
 }
 
 /** Columns from rows, as `spilled` takes them. */
-const fromRows = (rows: CellValue[][]): CellValue[][] => Array.from({ length: rows[0]?.length ?? 0 }, (_, col) => rows.map((row) => row[col] ?? ""));
+const fromRows = (rows: StoredCellValue[][]): StoredCellValue[][] =>
+  Array.from({ length: rows[0]?.length ?? 0 }, (_, col) => rows.map((row) => row[col] ?? ""));
 
 const TOLERANCE = 1e-9;
 const assertClose = (actual: CellValue[][], expected: number[][], label = ""): void => {
@@ -182,7 +184,7 @@ describe("argument rules", () => {
   });
 });
 
-const baseSeed = Number(process.env.MATRIX_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["MATRIX_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 30;
 
 const randomMatrix = (random: () => number, size: number): number[][] =>

@@ -66,7 +66,7 @@ const OTHERS = ["2", '">0"', "1", "0", '"x"', "3"];
 const WRAPS = ["IF(TRUE,#)", "CHOOSE(1,#)", "SWITCH(1,1,#)", "IFS(TRUE,#)", "LET(x,#,x)", "IF(FALSE,0,#)"];
 const MOST_GENERATED_ARGUMENTS = 3;
 const GENERATED_FORMULAS = 150;
-const baseSeed = Number(process.env.RANGE_CHOICE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RANGE_CHOICE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a chosen reference reads as the reference written (seed ${baseSeed})`, () => {
   it("over generated calls of the registered functions", () => {

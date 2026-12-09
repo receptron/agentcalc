@@ -9,14 +9,14 @@ import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import type { SpreadsheetCell } from "../../src/engine/types.ts";
+import type { SourceCell, SpreadsheetCell, StoredCellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 const isCellValueForTest = (value: unknown): value is CellValue => typeof value === "number" || isSpreadsheetErrorValue(value);
 
 /** Each formula's value, with `data` in rows 1 and 2 and the formulas below them. */
-function valuesOf(data: SpreadsheetCell[][], formulas: string[]): unknown[] {
+function valuesOf(data: SourceCell[][], formulas: string[]): unknown[] {
   const grid = new SpreadsheetEngine().calculate({ name: "S", data: [...data, ...formulas.map((formula) => [{ v: formula }])] } satisfies SheetData).data;
   return formulas.map((_, index) => cellAt(grid, data.length + index, 0));
 }
@@ -219,10 +219,20 @@ describe("an error in a conditional aggregate's ranges", () => {
   });
 });
 
-const baseSeed = Number(process.env.RANGE_ERRORS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RANGE_ERRORS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const WIDTH = 5;
-const CELLS: SpreadsheetCell[] = [{ v: 1 }, { v: 4 }, { v: -2 }, { v: "a" }, { v: "" }, {}, { v: "=1/0" }, { v: "=SQRT(-1)" }, { v: "=1+1" }];
+const CELLS: Exclude<SourceCell, StoredCellValue | null>[] = [
+  { v: 1 },
+  { v: 4 },
+  { v: -2 },
+  { v: "a" },
+  { v: "" },
+  {},
+  { v: "=1/0" },
+  { v: "=SQRT(-1)" },
+  { v: "=1+1" },
+];
 const ERROR_OF: Record<string, string> = { "=1/0": "#DIV/0!", "=SQRT(-1)": "#NUM!" };
 
 describe(`errors scattered through a range (seed ${baseSeed})`, () => {

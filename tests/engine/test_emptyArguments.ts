@@ -67,7 +67,7 @@ describe("a trailing empty argument any other function is handed without", () =>
   });
 });
 
-const baseSeed = Number(process.env.EMPTYARGS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTYARGS_SEED"] ?? Date.now() % 1_000_000);
 const PIECES = ["1", "A1", '"a,b"', "(1,2)", "{1,2}", "SUM(1,2)", ""];
 
 describe(`trailing commas (seed ${baseSeed})`, () => {

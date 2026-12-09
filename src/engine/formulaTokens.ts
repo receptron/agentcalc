@@ -16,12 +16,12 @@ export interface FormulaToken {
 // The error literals every Excel reads in a formula; the engine also reads its own (`#SPILL!`, `#CALC!`).
 const EXCEL_ERROR_LITERALS: readonly string[] = ["#DIV/0!", "#VALUE!", "#NULL!", "#NAME?", "#NUM!", "#REF!", "#N/A"];
 
-const WORD = new RegExp(String.raw`[\p{L}_$\\][${NAME_CHARACTERS}$\\]*`, "uy");
-const NUMBER = /\d+(?:\.\d*)?(?:[Ee][+-]?\d+)?|\.\d+(?:[Ee][+-]?\d+)?/y;
-const QUOTED: Readonly<Record<string, RegExp>> = { '"': /"(?:[^"]|"")*(?:"|$)/y, "'": /'(?:[^']|'')*(?:'|$)/y };
+export const WORD = new RegExp(String.raw`[\p{L}_$\\][${NAME_CHARACTERS}$\\]*`, "uy");
+export const NUMBER = /\d+(?:\.\d*)?(?:[Ee][+-]?\d+)?|\.\d+(?:[Ee][+-]?\d+)?/y;
+export const QUOTED: Readonly<Record<string, RegExp>> = { '"': /"(?:[^"]|"")*(?:"|$)/y, "'": /'(?:[^']|'')*(?:'|$)/y };
 
 /** What `pattern` (sticky) matches at `start`, or undefined. */
-function matchAt(pattern: RegExp, text: string, start: number): string | undefined {
+export function matchAt(pattern: RegExp, text: string, start: number): string | undefined {
   pattern.lastIndex = start;
   return pattern.exec(text)?.[0];
 }
@@ -65,3 +65,10 @@ export const isOther = (token: { kind: string; text: string } | undefined, char:
 export const otherText = (token: { kind: string; text: string } | undefined): string | null => (token?.kind === "other" ? token.text : null);
 
 export const isWhitespace = (token: { text: string }): boolean => token.text.trim() === "";
+
+/** The token after `index` that is not whitespace, as a call's `(` may follow its name after spaces. */
+export const nextSolidToken = (tokens: readonly FormulaToken[], index: number): FormulaToken | undefined =>
+  tokens.slice(index + 1).find((token) => !isWhitespace(token));
+
+/** The index of the last token before `index` that is not whitespace, or -1. */
+export const lastSolidIndex = (tokens: readonly FormulaToken[], index: number): number => tokens.slice(0, index).findLastIndex((token) => !isWhitespace(token));

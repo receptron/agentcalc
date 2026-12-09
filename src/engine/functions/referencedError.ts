@@ -10,7 +10,7 @@ import type { CellValue } from "../types";
 const REFUSED = "#ERROR!";
 
 /** Whether `value` is the engine's refusal of a formula, #ERROR!, which no Excel rule reads as another value. */
-export const isRefusal = (value: CellValue): value is SpreadsheetError => isSpreadsheetErrorValue(value) && value.code === REFUSED;
+export const isRefusal = (value: unknown): value is SpreadsheetError => isSpreadsheetErrorValue(value) && value.code === REFUSED;
 
 /** An argument's value as such a function reads it: `readAs` for an error read through a reference,
  *  anything else as it stands. */

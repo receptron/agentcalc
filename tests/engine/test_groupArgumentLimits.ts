@@ -53,7 +53,7 @@ describe("rowsKept", () => {
 
 describeRecordedCases("GROUPBY and PIVOTBY argument limits against Excel's recorded answers", "groupby-argument-limits-excel.json");
 
-const seed = Number(process.env.GROUP_LIMITS_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["GROUP_LIMITS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const MAX_ROWS = 5;
 const MAX_KEY_WIDTH = 3;

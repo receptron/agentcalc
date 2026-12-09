@@ -54,7 +54,7 @@ describe("a criteria given an array", () => {
   });
 });
 
-const baseSeed = Number(process.env.LOOKUP_LIFT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOOKUP_LIFT_SEED"] ?? Date.now() % 1_000_000);
 const CALLS = [
   "VLOOKUP(#,A1:C4,3,FALSE)",
   "MATCH(#,A1:A4,0)",

@@ -121,7 +121,7 @@ const KINDS: readonly Kind[] = ["blank", "emptyText", "text", "number"];
 const RUNS = 60;
 const MAX_ROWS = 7;
 
-const baseSeed = Number(process.env.CRITERIA_EMPTY_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CRITERIA_EMPTY_TEXT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated (seed ${baseSeed})`, () => {
   it("counts each criteria as the model of the four kinds of cell does", () => {

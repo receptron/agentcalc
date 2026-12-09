@@ -28,6 +28,7 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
+import { recursionLimit } from "../recursionLimit";
 import { alikeReferenceOf } from "./chosenArgument";
 import { initialReference } from "./accumulatorStart";
 import {
@@ -35,7 +36,6 @@ import {
   isSpreadsheetErrorValue,
   NA_ERROR,
   NAME_ERROR,
-  NUM_ERROR,
   REF_ERROR,
   spreadsheetError,
   VALUE_ERROR,
@@ -376,26 +376,12 @@ const calledValueHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
 };
 
-// Too many recursive calls are #NUM! in Excel. Deferred calls nested this deep are taken as a recursion that does
-// not end, which bounds its time; a LAMBDA whose body exhausts the stack sooner is caught where it does.
-const MAX_DEFERRED_DEPTH = 200;
-const deferredDepth = { value: 0 };
-
-const exhaustsStack = (failure: unknown): boolean => failure instanceof RangeError && /call stack/i.test(failure.message);
+// Deferred calls nested past the recursion limit are #NUM!, as Excel's recursion too deep is.
+const deeperDeferredCall = recursionLimit();
 
 // LAMBDA.APPLY(callee, arguments…): the call of a LAMBDA handed a LAMBDA, written out and inlined only now.
-const deferredCallHandler: FunctionHandler = (args, context) => {
-  if (deferredDepth.value >= MAX_DEFERRED_DEPTH) return NUM_ERROR;
-  deferredDepth.value += 1;
-  try {
-    return valueOf(`(${requiredArg(context, args, 0)})(${args.slice(1).join(", ")})`, context);
-  } catch (failure) {
-    if (exhaustsStack(failure)) return NUM_ERROR;
-    throw failure;
-  } finally {
-    deferredDepth.value -= 1;
-  }
-};
+const deferredCallHandler: FunctionHandler = (args, context) =>
+  deeperDeferredCall(() => valueOf(`(${requiredArg(context, args, 0)})(${args.slice(1).join(", ")})`, context));
 
 // An omitted parameter used as a value reads as an empty argument does: 0. The information functions read it as blank.
 const omittedValueHandler: FunctionHandler = () => 0;

@@ -2,7 +2,7 @@
  * What a formula reads of one cell through a reference, on its own sheet or another: its value, whether
  * it is empty, and the formula and format it is written with.
  */
-import type { CellValue, SheetData, SpreadsheetCell } from "./types";
+import type { CellValue, SheetData, SourceCell, SpreadsheetCell } from "./types";
 import type { CellPosition, CellReader, ResolvedSheetRef } from "./openSheetTypes";
 import { displayFormatOf, type WrittenCell } from "./cellFormatting";
 import { dateDecision } from "./dateDisplay";
@@ -68,7 +68,7 @@ export function sheetCellReads(sources: CellReadSources) {
   };
 
   /** The rows of the sheet a reference names, as written. */
-  const sourceSheetOf = (ref: string): SpreadsheetCell[][] | undefined => {
+  const sourceSheetOf = (ref: string): SourceCell[][] | undefined => {
     const written = splitSheetReference(ref)?.sheetName;
     const name = written === undefined ? sheetName : sheetNamed(written);
     return name === sheetName ? data : processedAllSheets?.find((other) => other.name === name)?.data;

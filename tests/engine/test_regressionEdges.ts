@@ -143,7 +143,7 @@ const MAX_POINTS = 6;
 const INTRUDE_SHARE = 0.15;
 const NEAR_OFFSET = 1e-15;
 const CASES = 300;
-const baseSeed = Number(process.env.REGRESSION_EDGES_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["REGRESSION_EDGES_SEED"] ?? Date.now() % 1_000_000);
 
 function dataColumn(random: Random, xs: number[]): Written[] {
   const kind = pick(random, DATA_KINDS);

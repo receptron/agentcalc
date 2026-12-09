@@ -108,7 +108,7 @@ describe("TEXT", () => {
   });
 });
 
-const baseSeed = Number(process.env.TEXTLAYOUT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TEXTLAYOUT_SEED"] ?? Date.now() % 1_000_000);
 const PIECES = ["@", "0", "_)", "_ ", "[Red]", "[Color3]", "[$€-407]", "[$-409]", '"a b"', '"q"', "\\;", '\\"', "x", " ", "[h]", "[>1]"];
 
 describe(`plainCode (seed ${baseSeed})`, () => {

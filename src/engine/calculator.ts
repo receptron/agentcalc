@@ -5,7 +5,7 @@
  */
 
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
-import type { SheetData, CellValue, CalculatedSheet, CalculationError, FormulaInfo, SpreadsheetCell, CalculateOptions } from "./types";
+import type { SheetData, CellValue, CalculatedSheet, CalculationError, FormulaInfo, FormulaValue, SpreadsheetCell, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
 import { formulaTokens } from "./formulaTokens";
 import { withTypedInternalNamesUnknown } from "./typedInternalCalls";
@@ -44,11 +44,20 @@ import { reachOfAnswer, type TableReach } from "./tableReach";
 import { newSparklineRecord } from "./sparklineCells";
 import { calculatedWithLoops, MAX_LOOP_CALCULATIONS, MAX_REACH_CALCULATIONS, settledReach, type ReachedSheet } from "./settledCalculation";
 import { sheetSpills } from "./sheetSpills";
+import { arrayFormulaRanges } from "./arrayFormulaRanges";
+import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
+import { tableSetOf } from "./tables";
+import { withStructuredReferences } from "./structuredReferences";
+import { rowHidingReader } from "./hiddenRows";
+import { withDefinedNames } from "./definedNameExpansion";
+import { sheetNameScope } from "./definedNameScope";
+import { withNamesAndTablesWritten } from "./namesAndTablesWritten";
 import { withPivotAnchors } from "./pivotAnchors";
 import { pivotContaining, type PivotFound } from "./pivotLookup";
+import { withTablesFor, type SheetCalculation } from "./dataTableFill";
 
 /**
  * Normalize malformed data structures
@@ -104,6 +113,13 @@ export function normalizeData(data: any): SpreadsheetCell[][] {
 // downstream parseFloat reads as 3 (issue #2332).
 type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
 
+/** The date order a sheet is calculated in: the workbook's own when its sheet carries one, else the calculation's. */
+function sheetDateOrder(sheet: SheetData, options: CalculateOptions): { preferDDMMYYYY: boolean; monthFirstDates: boolean } {
+  const owned = sheet.preferDDMMYYYY !== undefined || sheet.monthFirstDates !== undefined;
+  const from = owned ? sheet : options;
+  return { preferDDMMYYYY: from.preferDDMMYYYY ?? false, monthFirstDates: from.monthFirstDates ?? false };
+}
+
 /**
  * Calculate formulas in a single sheet
  *
@@ -112,6 +128,14 @@ type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
  * @returns Calculated sheet with formulas evaluated
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
+  const order = sheetDateOrder(sheet, options);
+  const plainCalculation: SheetCalculation = (each, sheets) => calculatedAsIs(each, sheets, { skipFormatting: true, ...order }).data;
+  const tabled = withTablesFor(sheet, allSheets, order.preferDDMMYYYY, plainCalculation);
+  return calculatedAsIs(tabled.sheet, tabled.allSheets, { ...options, ...order });
+}
+
+/** `sheet` calculated with its data tables, if any, already filled (dataTableFill.ts). */
+function calculatedAsIs(sheet: SheetData, allSheets: SheetData[] | undefined, options: SheetCalculateOptions): CalculatedSheet {
   const calculateKnowing = (trace: ReadTrace, knownReach: TableReach): ReachedSheet => {
     const reach = new Map<string, ReadArea>();
     const calculated = openSheet(sheet, allSheets, options, { opened: new Map(), trace, inProgress: newCalculationInProgress(), knownReach, reach }).finish();
@@ -160,6 +184,7 @@ function openSheet(
 ): { finish: () => CalculatedSheet } {
   const { opened, trace, inProgress, knownReach, reach } = calculation;
   const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
+  const monthFirstDates = options.monthFirstDates ?? false;
   const skipFormatting = options.skipFormatting ?? false;
   // Normalize malformed data structures first
   const normalizedData = withPivotAnchors(normalizeData(sheet.data), sheet.pivots, sheet.name);
@@ -179,6 +204,13 @@ function openSheet(
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
+  // Header cells as stored, before dates are read in them: a header is the column's name, as Excel keeps it.
+  const { tables } = tableSetOf(allSheets ?? [sheet]);
+  /** A formula's body with its structured references written as A1 references, before Excel's reading of it. */
+  const withTables = (body: string, cell: CellCoordinates): string => withStructuredReferences(body, tables, { sheet: sheetName, ...cell });
+  const nameScope = sheetNameScope(processedAllSheets ?? [sheet], sheetName);
+  /** A formula's body with the defined names it uses written in, before Excel's reading of it. */
+  const withNames = (body: string): string => (nameScope === null ? body : withDefinedNames(body, nameScope));
   const errors: CalculationError[] = [];
   const formulas: FormulaInfo[] = [];
 
@@ -224,6 +256,8 @@ function openSheet(
     return extentOf(splitSheetReference(reference)?.sheetName ?? null, rangeReach);
   };
 
+  // The sheet's array formulas (Ctrl+Shift+Enter) by their top-left cell.
+  const arrayRanges = arrayFormulaRanges(sheet.arrayFormulas);
   const formulaAt = (row: number, col: number): string | null => {
     const cell = data[row]?.[col];
     const value = isObj(cell) ? cell.v : undefined;
@@ -244,6 +278,7 @@ function openSheet(
       calculating,
       resolveFormulaCell: (formulaText, position) => resolveFormulaCell(formulaText, position),
       traceKeyOf: (row, col) => traceKeyOf(row, col),
+      isArrayFormulaAnchor: (row, col) => arrayRanges.has(`${row},${col}`),
     });
 
   /** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, a bracketed reference beside it unbracketed, a number literal past 15 significant digits cut to 15,
@@ -292,10 +327,16 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const written = withIntersectionsResolved(readAsExcel(withTypedInternalNamesUnknown(formulaText.substring(1), isEngineName)), { row, col });
+      const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
+      const resolved = withNamesAndTablesWritten(formulaText.substring(1), typedNamesRead, (text) => withTables(text, { row, col }));
+      const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const { value, refusal } = evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col });
-      const result = placeResult(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
+      const { value, refusal } = evaluateAnswer(
+        withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+        { row, col },
+        arrayRanges.has(positionKey),
+      );
+      const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;
       return result;
     } catch (error) {
@@ -305,8 +346,9 @@ function openSheet(
       // The error VALUE, not its text: a cell that reads this one must see a
       // real error, and the display pass renders it back to `#DIV/0!`.
       const errorValue = spreadsheetError(display);
-      cells[col] = errorValue;
-      return errorValue;
+      const result = arrayRanges.has(positionKey) ? placedAnswer(errorValue, { row, col }, formulaText, false, null) : errorValue;
+      cells[col] = result;
+      return result;
     } finally {
       if (tracedKey !== null) trace.stack.pop();
       cellsBeingCalculated.pop();
@@ -318,14 +360,20 @@ function openSheet(
 
   const traceKeyOf = (row: number, col: number): string => cellKey(trace, { sheet: sheetName, row, col });
 
-  /** A cell on a circular reference: #REF!, reported once, never calculated. */
+  /** A formula cell's answer placed in the grid; an array formula's is fitted to its range first, which it then fills. */
+  const placedAnswer = (value: FormulaValue, at: CellCoordinates, formulaText: string, readALoop: boolean, refusal: string | null): CellValue => {
+    const range = arrayRanges.get(`${at.row},${at.col}`);
+    return placeResult(range === undefined ? value : fittedAnswer(value, range), at, formulaText, readALoop, range === undefined ? refusal : null);
+  };
+
+  /** A cell on a circular reference: #REF!, reported once, never calculated; an array formula's fills its range. */
   const answerLoopCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
     if (!evaluated.has(`${row},${col}`)) {
       reportError({ cell: { row, col }, formula: formulaText, error: "Circular reference: the cell is part of a loop", type: "circular" });
       noteCellUndo(row, col);
       journal.note(() => evaluated.delete(`${row},${col}`));
       evaluated.add(`${row},${col}`);
-      cells[col] = REF_ERROR;
+      cells[col] = arrayRanges.has(`${row},${col}`) ? placedAnswer(REF_ERROR, { row, col }, formulaText, true, null) : REF_ERROR;
     }
     return REF_ERROR;
   };
@@ -403,7 +451,7 @@ function openSheet(
   const openOther = (name: string): OpenSheet | null => {
     const targetSheet = processedAllSheets?.find((s) => s.name === name);
     if (!targetSheet || !targetSheet.data) return null;
-    openSheet(targetSheet, processedAllSheets, { preferDDMMYYYY, skipFormatting: true }, calculation);
+    openSheet(targetSheet, processedAllSheets, { ...sheetDateOrder(targetSheet, { preferDDMMYYYY, monthFirstDates }), skipFormatting: true }, calculation);
     return opened.get(name) ?? null;
   };
   const { getCellValue, isCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt } = sheetCellReads({
@@ -434,6 +482,7 @@ function openSheet(
     sheetName,
     sheetNames,
     preferDDMMYYYY,
+    monthFirstDates,
     trace,
     journal,
     cellsBeingCalculated,
@@ -449,6 +498,8 @@ function openSheet(
     extentOf,
     sheetExtentOf,
     spillAreaOf,
+    rowHiding: rowHidingReader(sheet, processedAllSheets, sheetNamed),
+    nameScope,
     pivotTableAt,
   });
 
@@ -492,6 +543,6 @@ function openSheet(
  * @param sheets - Array of sheets to calculate
  * @returns Array of calculated sheets
  */
-export function calculateWorkbook(sheets: SheetData[], options: CalculateOptions = {}): CalculatedSheet[] {
+export function calculateWorkbook(sheets: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet[] {
   return sheets.map((sheet) => calculateSheet(sheet, sheets, options));
 }

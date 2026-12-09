@@ -35,7 +35,7 @@ describe("a coupon date before 1900, against Excel's recorded answers", () => {
   });
 });
 
-const baseSeed = Number(process.env.COUPON_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COUPON_SEED"] ?? Date.now() % 1_000_000);
 const FREQUENCIES = [1, 2, 4];
 const EARLY_SERIALS = 62;
 const LATER_SERIALS = 800;
