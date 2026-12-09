@@ -9,6 +9,7 @@ import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
 import type { DefinedNameSpec } from "./definedNames";
 import type { PivotTable } from "./pivotTables";
+import type { DataTable } from "./dataTables";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
  *  formula error is never stored — it only exists as a computed result. */
@@ -38,6 +39,10 @@ export interface SheetData {
   pivots?: PivotTable[];
   /** Array formulas entered with Ctrl+Shift+Enter, each the A1 range its top-left cell's answer fills (arrayFormulaRanges.ts). */
   arrayFormulas?: readonly string[];
+  /** The data tables drawn on the sheet, their results filled in before calculating (dataTableFill.ts). */
+  dataTables?: DataTable[];
+  /** The workbook's own date order: when set, it reads ambiguous dates in place of the calculation's `preferDDMMYYYY`. */
+  preferDDMMYYYY?: boolean;
 }
 
 export interface CalculatedSheet {

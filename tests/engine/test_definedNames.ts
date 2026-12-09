@@ -338,6 +338,17 @@ describe("a defined name's scope", () => {
     assert.equal(valueIn(sheets, 1, "A1"), 3);
   });
 
+  it("calls a sheet's own LAMBDA calling itself with spaces before its bracket, from another sheet", () => {
+    ["Tally (n-1)", "Tally  (n-1)", "Tally\n(n-1)"].forEach((call) => {
+      const sheets = [
+        sheetOf("Inputs", [[0]], [{ name: "Tally", refersTo: `=LAMBDA(n, IF(n<1, 0, 1+${call}))`, scope: "sheet" }]),
+        sheetOf("Use", [["=Inputs!Tally(3)", "=Inputs!Tally(2)"]], [{ name: "Tally", refersTo: "=LAMBDA(n, 100)", scope: "sheet" }]),
+      ];
+      assert.equal(valueIn(sheets, 1, "A1"), 3, call);
+      assert.equal(valueIn(sheets, 1, "B1"), 2, call);
+    });
+  });
+
   it("reads the names a definition uses in the definition's own scope", () => {
     const sheets = [
       sheetOf("A", [["=Shown"]], [workbookName("Shown", "=Base*2"), workbookName("Base", "=10")]),
