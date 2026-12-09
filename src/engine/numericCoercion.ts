@@ -136,7 +136,7 @@ export function valueOfText(text: string, reading: DateReading): number | null {
  * number only. Text is skipped even when it reads as a number, as in Excel; a number typed into a
  * cell is already a number here, since the cell reader parses it.
  */
-export function isRangeNumber(value: CellValue): boolean {
+export function isRangeNumber(value: CellValue | null): boolean {
   return typeof value === "number" && !isNaN(value);
 }
 

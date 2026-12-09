@@ -37,12 +37,16 @@ export interface RowSpan {
   last: number;
 }
 
+/** A cell as a sheet is written to the engine: a cell, a cell holding no value (a format alone, or nothing), its plain
+ *  value, or null for a blank. normalizeData keeps each as it is, and the engine reads them all. */
+export type SourceCell = SpreadsheetCell | { v?: null; f?: string } | StoredCellValue | null;
+
 /** How a sheet hides a row: not at all, by hand (or its layout), or through its filter. */
 export type RowHiding = "shown" | "hidden" | "filtered";
 
 export interface SheetData {
   name: string;
-  data: SpreadsheetCell[][];
+  data: SourceCell[][];
   /** The Excel tables this sheet holds (tables.ts), which structured references such as `Sales[Amount]` name. */
   tables?: TableSpec[];
   /** The rows the sheet hides, which SUBTOTAL 101–111 and AGGREGATE's odd options leave out (hiddenRows.ts). */

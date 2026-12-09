@@ -48,6 +48,6 @@ export function sheetNumber(name: string, sheetNames: readonly string[]): number
 
 /** SHEET of a value that is no reference: text is a sheet's name, its number or #N/A for none; any
  *  other value (a number, a logical, an array, which is not lifted) is #N/A, as Excel answers. */
-export function sheetNumberOfValue(value: FormulaValue, sheetNames: readonly string[]): number | SpreadsheetError {
+export function sheetNumberOfValue(value: FormulaValue | null, sheetNames: readonly string[]): number | SpreadsheetError {
   return typeof value === "string" ? (sheetNumber(value, sheetNames) ?? NA_ERROR) : NA_ERROR;
 }
