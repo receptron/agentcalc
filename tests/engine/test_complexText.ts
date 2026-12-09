@@ -55,7 +55,7 @@ describe("complex text, read as Excel reads it", () => {
   });
 });
 
-const baseSeed = Number(process.env.COMPLEX_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COMPLEX_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED = 2000;
 const MAX_DIGITS = 15;
 const EXPONENT_SPREAD = 20;

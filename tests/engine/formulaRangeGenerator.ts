@@ -5,7 +5,7 @@
 // still being calculated.
 
 import { pick, type Random } from "./seededRandom.ts";
-import type { SheetData, SpreadsheetCell } from "../../src/engine/types.ts";
+import type { SheetData, SourceCell, SpreadsheetCell } from "../../src/engine/types.ts";
 
 const KEY_ROWS = 6;
 const LOOKUP_COLUMNS = ["C", "D", "E"];
@@ -48,12 +48,12 @@ const keyFormula = (random: Random, row: number): string =>
     () => `=SEQUENCE(1,2,${pick(random, ["1", `C${row}`])})`,
   ])();
 
-const keyCell = (random: Random, row: number): SpreadsheetCell => {
+const keyCell = (random: Random, row: number): SourceCell => {
   if (random() < BLANK_SHARE) return null;
   return pick(random, [() => pick(random, ["k1", "K1", "k2", 1, "1", 2]), () => formula(keyFormula(random, row))])();
 };
 
-const amountCell = (random: Random, row: number): SpreadsheetCell => {
+const amountCell = (random: Random, row: number): SourceCell => {
   if (random() < BLANK_SHARE) return null;
   return pick(random, [() => row * 3, () => formula("=ROW()*2"), () => formula("=IF(RAND()<0.5,1,2)"), () => formula(`=A${row}`)])();
 };

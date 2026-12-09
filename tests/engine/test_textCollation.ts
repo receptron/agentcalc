@@ -213,7 +213,7 @@ const JAPANESE = Array.from("あぁかがぱアァカガパｱｧｶｶﾞﾊﾟ
 // characters whose order Mac Excel's ja-JP comparison takes from ICU's Japanese tailoring.
 const JAPANESE_ORDERED = [...Array.from("あぁかがぱアァカガパｱｧｶっツゃヤゔヴンんﾝヵヶゐヰをヲ"), "ｶﾞ", "ﾊﾟ", ..."ーｰゝゞヽヾ", ..."亜一阿愛日本東京中熙丼"];
 const COMBINING_MARKS = Array.from({ length: 0x70 }, (_, index) => String.fromCodePoint(0x300 + index));
-const baseSeed = Number(process.env.COLLATION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COLLATION_SEED"] ?? Date.now() % 1_000_000);
 
 /** compareText orders the two texts as `icu` does. */
 const assertOrdersAs = (icu: Intl.Collator, left: string, right: string): void =>

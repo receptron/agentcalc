@@ -113,7 +113,7 @@ export function assertRecordedCase(recorded: RecordedCase): void {
 }
 
 /** A suite checking every recorded case of `fixtures/<fileName>`, one test each. */
-export const describeRecordedCases = (title: string, fileName: string): void =>
+export const describeRecordedCases = (title: string, fileName: string): Promise<void> =>
   describe(title, () => {
     recordedCases(fileName).forEach((recorded) => {
       it(`${recorded.file} ${recorded.id}: ${recorded.formula}`, () => assertRecordedCase(recorded));

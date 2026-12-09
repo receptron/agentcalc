@@ -191,7 +191,7 @@ const formulaOf = ({ name, args, cumulative }: Generated): string =>
   `=${name}(${[...args.map(String), ...(cumulative === undefined ? [] : [cumulative ? "TRUE" : "FALSE"])].join(",")})`;
 
 describe("generated boundary arguments through the engine", () => {
-  const seed = Number(process.env.DOMAINS_SEED ?? Date.now());
+  const seed = Number(process.env["DOMAINS_SEED"] ?? Date.now());
   const random = seededRandom(seed);
   const cases = Array.from({ length: GENERATED_CASES }, () => pick(random, generators)(random));
   const answers = valuesOf(cases.map(formulaOf));

@@ -86,7 +86,7 @@ const MORE = ["SUM(x:A5)", "TYPE(x)", "N(x)", "AREAS(x)", "ISERROR(x)", "FORMULA
 const WRAPS = ["=#", "=ROW(#)", "=SUM(#)", "=ISREF(#)", '=#&""', "=ROWS(#)", "=COUNTA(#)", '=IFERROR(#,"e")'];
 
 const GENERATED_FORMULAS = 150;
-const baseSeed = Number(process.env.LET_REFERENCE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LET_REFERENCE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a bound call answers as its reference written (seed ${baseSeed})`, () => {
   it("over generated bindings, calculations and the calls around them", () => {

@@ -73,7 +73,7 @@ function mayAnswerBlank(text: string, cells: Cells): boolean {
 
 // A first value this reading takes as deciding nothing: a table answers one per element, and an empty
 // or non-finite value has always been read here as no error to catch.
-const decidesNothing = (value: CellValue | undefined): boolean =>
+const decidesNothing = (value: CellValue | null | undefined): boolean =>
   value === null || value === undefined || (typeof value === "number" && !Number.isFinite(value));
 
 /** IFERROR's or IFNA's argument as written: the first, unless its value is the error caught. An empty

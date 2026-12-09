@@ -57,8 +57,11 @@ const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTR
   ADD MINUS MULTIPLY DIVIDE EQ NE GT GTE LT LTE UMINUS UPLUS UNARY_PERCENT IMLOG IMTANH IMCOTH`.split(/\s+/);
 
 // pandas-style analysis functions an agent reaches for to look at or clean data in one formula.
-const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
+const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX COVMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
   ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT DROPNA DUPLICATED DROPDUPLICATES`.split(/\s+/);
+
+// Numerical functions an agent reaches for to integrate or differentiate sampled points, as numpy.
+const NUMERICAL_FUNCTIONS = ["TRAPEZOID", "GRADIENT"];
 
 // Timestamp functions an agent reaches for to read log and API times in the user's zone.
 const TIMESTAMP_FUNCTIONS = ["ISO.TODATE", "TZ.CONVERT"];
@@ -83,9 +86,6 @@ const SIGNIFICANCE_FUNCTIONS = [
   "MCNEMAR.TEST",
 ];
 
-// Weighted functions an agent reaches for over survey weights or pre-aggregated counts.
-const WEIGHTED_FUNCTIONS = ["AVERAGE.WEIGHTED", "MEDIAN.WEIGHTED", "PERCENTILE.WEIGHTED", "STDEV.WEIGHTED"];
-
 // A header row over three columns of numbers, as large as the examples' ranges.
 const EXAMPLE_ROWS = 100;
 const EXAMPLE_SPREAD = 50;
@@ -93,6 +93,9 @@ const EXAMPLE_TABLE = [
   ["a", "b", "c"],
   ...Array.from({ length: EXAMPLE_ROWS - 1 }, (_, row) => [row, (row * 7) % EXAMPLE_SPREAD, (row * row) % EXAMPLE_SPREAD]),
 ];
+
+// The sheet fields where the model defines its own functions and names, whose examples call no built-in.
+const DEFINING_FIELDS = ["functions", "names"];
 
 /** The guidance's example calls of the named functions, "=NAME(…)", a call inside them included. */
 const examplesCalling = (names: string[], text: string): string[] =>
@@ -106,6 +109,21 @@ const listedFunctions = (text: string): string[] =>
     .flatMap((match) => (match[1] ?? "").split(",").map((item) => item.trim()))
     .filter((item) => LISTED_NAME.test(item));
 
+/** Each name is listed in the guidance, and each example call of one answers a value over a table, not an error. */
+const assertListedAndAnswering = (names: string[]): void => {
+  const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+  assert.deepEqual(
+    names.filter((name) => !listed.has(name)),
+    [],
+  );
+  const examples = examplesCalling(names, SYSTEM_PROMPT);
+  assert.ok(examples.length > 0, "the guidance has example calls");
+  examples.forEach((formula) => {
+    const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
+    assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+  });
+};
+
 describe("documented functions match the registry", () => {
   it("the README lists every registered function under its category, and nothing else", () => {
     // A Windows checkout gives the README CRLF line endings.
@@ -113,10 +131,10 @@ describe("documented functions match the registry", () => {
     assert.deepEqual(Object.fromEntries(documented), registeredFunctionsByCategory());
   });
 
-  // The `functions` field (#114) is where the model DEFINES a workbook's own functions: its example
-  // calls one of those, and its body example is JavaScript, so neither is a built-in to look up.
+  // The `functions` field (#114) and the `names` field are where the model DEFINES a workbook's own functions and
+  // names: their examples call those (a named LAMBDA such as TAX), so neither is a built-in to look up.
   it("the model guidance only calls registered functions", () => {
-    const guidance = `${SYSTEM_PROMPT}\n${JSON.stringify(TOOL_DEFINITION, (key, value: unknown) => (key === "functions" ? undefined : value))}`;
+    const guidance = `${SYSTEM_PROMPT}\n${JSON.stringify(TOOL_DEFINITION, (key, value: unknown) => (DEFINING_FIELDS.includes(key) ? undefined : value))}`;
     const called = [...functionsIn(guidance), ...listedFunctions(guidance)];
     assert.ok(listedFunctions(guidance).length > 0, "the guidance lists functions");
     assert.deepEqual(
@@ -151,31 +169,11 @@ describe("documented functions match the registry", () => {
   });
 
   it("the model guidance names the significance functions, and each example answers a value over a table, not an error", () => {
-    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
-    assert.deepEqual(
-      SIGNIFICANCE_FUNCTIONS.filter((name) => !listed.has(name)),
-      [],
-    );
-    const examples = examplesCalling(SIGNIFICANCE_FUNCTIONS, SYSTEM_PROMPT);
-    assert.ok(examples.length > 0, "the guidance has example calls");
-    examples.forEach((formula) => {
-      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
-      assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
-    });
+    assertListedAndAnswering(SIGNIFICANCE_FUNCTIONS);
   });
 
-  it("the model guidance names the weighted functions, and each example answers a number over a table", () => {
-    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
-    assert.deepEqual(
-      WEIGHTED_FUNCTIONS.filter((name) => !listed.has(name)),
-      [],
-    );
-    const examples = examplesCalling(WEIGHTED_FUNCTIONS, SYSTEM_PROMPT);
-    assert.ok(examples.length > 0, "the guidance has example calls");
-    examples.forEach((formula) => {
-      const [answer] = spilledBeside(formula, EXAMPLE_TABLE).flat();
-      assert.equal(typeof answer, "number", `${formula}: ${JSON.stringify(answer)}`);
-    });
+  it("the model guidance names the numerical functions, and each example answers a value over a table, not an error", () => {
+    assertListedAndAnswering(NUMERICAL_FUNCTIONS);
   });
 
   it("the model guidance names the timestamp functions, and each example answers a date-time, not an error", () => {
@@ -220,10 +218,32 @@ describe("documented functions match the registry", () => {
   });
 });
 
-describe("the workbook-functions field", () => {
-  it("is in the tool definition, and only it was left out of the scan above", () => {
-    const sheetProperties = TOOL_DEFINITION.parameters.properties.sheets.items.properties;
-    assert.ok("functions" in sheetProperties);
-    assert.deepEqual(Object.keys(sheetProperties), ["name", "data", "csv", "conditionalFormats", "merges", "arrayFormulas", "functions", "pivots"]);
+describe("the fields that define a workbook's functions and names", () => {
+  it("are in the tool definition, and only they were left out of the scan above, beside the tables field", () => {
+    const sheetProperties = TOOL_DEFINITION.parameters?.properties["sheets"]?.items?.properties;
+    assert.ok(sheetProperties !== undefined);
+    DEFINING_FIELDS.forEach((field) => assert.ok(field in sheetProperties));
+    assert.deepEqual(Object.keys(sheetProperties), [
+      "name",
+      "data",
+      "csv",
+      "conditionalFormats",
+      "filterViews",
+      "activeFilterView",
+      "slicers",
+      "notes",
+      "validations",
+      "columns",
+      "rows",
+      "freeze",
+      "protection",
+      "merges",
+      "arrayFormulas",
+      "functions",
+      "names",
+      "tables",
+      "pivots",
+      "dataTables",
+    ]);
   });
 });

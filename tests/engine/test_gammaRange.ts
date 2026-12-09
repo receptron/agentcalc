@@ -8,7 +8,7 @@ import { binomialRange, gammaOf, permutationsWithRepetition } from "../../src/en
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const baseSeed = Number(process.env.GAMMARANGE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GAMMARANGE_SEED"] ?? Date.now() % 1_000_000);
 
 const close = (actual: unknown, expected: number, tolerance = 1e-3): void =>
   assert.ok(Math.abs(Number(actual) - expected) <= tolerance, `${String(actual)} vs ${expected}`);

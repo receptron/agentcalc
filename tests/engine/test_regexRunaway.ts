@@ -155,7 +155,7 @@ function assertQuick(seed: number, pattern: string, text: string): void {
   assert.ok(Date.now() - started_ms < QUICK_MS, `seed ${seed}: ${pattern} on ${JSON.stringify(text)} (rerun: ${rerun})`);
 }
 
-const baseSeed = Number(process.env.RUNAWAY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RUNAWAY_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a pattern let through finishes quickly (seed ${baseSeed})`, () => {
   it("for generated patterns against texts built to make them backtrack", () => checkGeneratedPatterns(baseSeed));

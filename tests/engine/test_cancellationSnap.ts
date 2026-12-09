@@ -68,7 +68,7 @@ describe("snappedSum", () => {
   });
 });
 
-const baseSeed = Number(process.env.SNAP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SNAP_SEED"] ?? Date.now() % 1_000_000);
 const LISTS = 150;
 
 describe(`generated value lists (SNAP_SEED=${baseSeed})`, () => {

@@ -11,7 +11,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { booleanArg, numberArg } from "./distribution-args";
 
 const dateArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
-  dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
+  dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context));
 
 /** The two dates, or the first error among them. */
 function datePair(args: string[], context: FunctionContext): [number, number] | SpreadsheetError {

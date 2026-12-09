@@ -53,7 +53,7 @@ describe("BETA.DIST with a tiny second shape", () => {
 });
 
 const HANDOVER_TOLERANCE = 1e-9;
-const baseSeed = Number(process.env.TINY_BETA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TINY_BETA_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`closed forms for a = 1 and a = 2 (seed ${baseSeed})`, () => {
   it("I_x(1, b) = 1 − y^b and I_x(2, b) = 1 − y^b (1 + b(1 − y))", () => {

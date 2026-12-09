@@ -7,7 +7,7 @@ import { snappedToWhole, snappedWhole, truncatedDigits } from "../../src/engine/
 import { expectAll, formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
-const SEED = Number(process.env.DIGIT_COUNT_SEED ?? Date.now());
+const SEED = Number(process.env["DIGIT_COUNT_SEED"] ?? Date.now());
 const GENERATED_CASES = 400;
 const DIGIT_SPAN = 30;
 const VALUE_SPAN = 2000;

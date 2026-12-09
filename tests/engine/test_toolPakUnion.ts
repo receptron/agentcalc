@@ -70,7 +70,7 @@ function callWith(random: Random, name: string, inserted: string): { call: strin
   return { call: `=${name}(${args.join(",")})`, plain, at };
 }
 
-const baseSeed = Number(process.env.TOOLPAK_UNION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TOOLPAK_UNION_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a union given to a ToolPak list function, generated (seed ${baseSeed})`, () => {
   it("answers #VALUE!, and one bracketed area answers as without the brackets", () => {

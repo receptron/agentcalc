@@ -128,7 +128,7 @@ describe("locale tag calendars against Excel's recorded answers", () => {
   });
 });
 
-const SEED = Number(process.env.TAG_CALENDAR_SEED ?? 957);
+const SEED = Number(process.env["TAG_CALENDAR_SEED"] ?? 957);
 const CASES = 400;
 const LAST_SERIAL = 2958465;
 const TANGUN_OFFSET = 2333;

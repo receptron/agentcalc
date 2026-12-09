@@ -117,7 +117,7 @@ describe("a reference whose sheet name is written in another case", () => {
 
 // Workbooks whose formulas read other sheets by name, calculated with the names written as the
 // sheets spell them and again with each name in a case chosen at random: every value is the same.
-const baseSeed = Number(process.env.SHEET_CASE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHEET_CASE_SEED"] ?? Date.now() % 1_000_000);
 const NAMES = ["Data", "Sales Q1", "Ölbild", "Totals"];
 const quoted = (name: string): string => (name.includes(" ") ? `'${name}'` : name);
 const recased = (random: Random, name: string): string =>

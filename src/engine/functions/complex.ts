@@ -42,7 +42,7 @@ import {
 import type { Complex } from "./complexNumber";
 import { argumentValue, isLeftOut, strictNumber, type Read } from "./engineeringArguments";
 import { parseComplex, type PartReader } from "./complexText";
-import { dayFirst, numberFromText } from "../numericCoercion";
+import { numberFromText } from "../numericCoercion";
 
 const ZERO: ReadComplex = { value: { re: 0, im: 0 }, suffix: null };
 
@@ -50,7 +50,7 @@ const ZERO: ReadComplex = { value: { re: 0, im: 0 }, suffix: null };
 const partReader =
   (context: FunctionContext): PartReader =>
   (text) =>
-    numberFromText(text, dayFirst(context));
+    numberFromText(text, context);
 
 /** A value read as a complex number; a blank cell is 0. */
 function complexOfValue(value: FormulaValue | CellValue, readNumber: PartReader): Read<ReadComplex> {

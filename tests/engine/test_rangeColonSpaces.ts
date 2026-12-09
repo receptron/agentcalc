@@ -14,7 +14,7 @@ import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import { spacedExpression } from "./rangeColonSpacesGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const SEED = Number(process.env.RANGE_SPACE_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["RANGE_SPACE_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 150;
 const GRID_SIZE = 6;
 const SHEET2_OFFSET = 100;

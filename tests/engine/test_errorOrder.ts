@@ -190,7 +190,7 @@ function written(node: Node, random: Random, outer = -1, onRight = false): strin
   return bracketed ? `(${body})` : body;
 }
 
-const baseSeed = Number(process.env.ERROR_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ERROR_ORDER_SEED"] ?? Date.now() % 1_000_000);
 // Seeds that once failed: text on the left of arithmetic, and a power that overflows (#402).
 const PINNED_SEEDS = [490747, 956045, 25844];
 

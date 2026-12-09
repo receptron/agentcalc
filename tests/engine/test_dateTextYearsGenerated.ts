@@ -63,7 +63,7 @@ function writtenDate(random: Random): Written {
 }
 
 describe("date text — every year of Excel's calendar, generated", () => {
-  const seed = Number(process.env.DATE_YEARS_SEED ?? Date.now() % 1_000_000);
+  const seed = Number(process.env["DATE_YEARS_SEED"] ?? Date.now() % 1_000_000);
   const random = seededRandom(seed);
   const reading = readingNow(false, new Date(Date.UTC(2026, 0, 1)));
 

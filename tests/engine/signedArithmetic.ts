@@ -4,10 +4,10 @@
 // that range as zero. Shared by the generated tests of unary minus.
 
 import { generalNumberText } from "../../src/engine/generalNumberText.ts";
+import { excelUnaryMinus, testsAsZero, ZERO_TEST_BELOW } from "./excelUnaryMinus.ts";
 import type { Random } from "./seededRandom.ts";
 
 const SMALLEST_NORMAL = 2 ** -1022;
-const ZERO_TEST_BELOW = 2 ** -1026;
 const BIG = 2 ** 600;
 
 /** The cells the formulas read, written as formulas so a subnormal value is stored as calculated. */
@@ -31,8 +31,7 @@ interface Built {
 const isError = (answer: Answer): answer is string => typeof answer === "string";
 const finite = (value: number): Answer => (Number.isFinite(value) ? value : "#NUM!");
 const flushed = (value: number): number => (Math.abs(value) < SMALLEST_NORMAL ? 0 : value);
-const testsAsZero = (value: number): boolean => value >= 0 && value < ZERO_TEST_BELOW;
-const negated = (answer: Answer): Answer => (isError(answer) || testsAsZero(answer) ? answer : -answer);
+const negated = (answer: Answer): Answer => (isError(answer) ? answer : excelUnaryMinus(answer));
 
 function applied(operator: string, left: Answer, right: Answer): Answer {
   if (isError(left)) return left;

@@ -126,7 +126,7 @@ function answers(formulas: string[]): unknown[] {
   return formulas.map((_, row) => cellAt(sheet, row, TEXTS.length));
 }
 
-const baseSeed = Number(process.env.LITERAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LITERAL_SEED"] ?? Date.now() % 1_000_000);
 
 describe("a text written as a literal and the same text in a cell", () => {
   it(`answer alike in ${GENERATED_CASES} generated formulas (seed ${baseSeed})`, () => {

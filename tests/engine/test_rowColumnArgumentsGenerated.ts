@@ -10,7 +10,7 @@ import { FORMULA_CELL, generatedCase, type RowColumnCase } from "./rowColumnArgu
 import { seededRandom } from "./seededRandom.ts";
 import { cellPosition } from "./recordedExcelCases.ts";
 
-const SEED = Number(process.env.ROW_COLUMN_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["ROW_COLUMN_SEED"] ?? Date.now() % 100000);
 const CASE_COUNT = 400;
 const SHEET_ROWS = 20;
 const SHEET_COLUMNS = 14;
