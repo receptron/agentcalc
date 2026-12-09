@@ -42,9 +42,9 @@ export const closedSide = (text: string): ClosedSide | null => CLOSED_SIDES.find
 
 /** +1 for dates that never fall, −1 for dates that never rise (and fall somewhere), null for neither. */
 function direction(times: readonly number[]): 1 | -1 | null {
-  const steps = times.slice(1).map((time, index) => Math.sign(time - (times[index] ?? time)));
-  if (!steps.includes(-1)) return 1;
-  return steps.includes(1) ? null : -1;
+  const steps = new Set(times.slice(1).map((time, index) => Math.sign(time - (times[index] ?? time))));
+  if (!steps.has(-1)) return 1;
+  return steps.has(1) ? null : -1;
 }
 
 /** The first index from `from` (not past `to`) where `holds` stops holding. */

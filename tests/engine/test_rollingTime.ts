@@ -76,8 +76,10 @@ describe("timeWindows", () => {
   });
 });
 
+/** ROLLING's 3-day SUM over DATED, the arguments after the function as written. */
+const rolling = (rest: string): CellValue[][] => spilledBeside(`=ROLLING(B1:B6,"3D",SUM${rest})`, DATED);
+
 describe("ROLLING over a duration", () => {
-  const rolling = (rest: string): CellValue[][] => spilledBeside(`=ROLLING(B1:B6,"3D",SUM${rest})`, DATED);
 
   it("answers pandas' rolling('3D', on=dates) for each closed side and min_periods", () => {
     assert.deepEqual(rolling(",,A1:A6"), column([1, 3, 6, 4, 5, 11]));
