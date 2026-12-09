@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellArray, CellValue } from "../../src/engine/types.ts";
+import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { groupByTable } from "../../src/engine/functions/group-by-math.ts";
 import { singleFunction } from "../../src/engine/functions/groupFunctionLayout.ts";
 import { pivotTable } from "../../src/engine/functions/pivotLayout.ts";
@@ -43,7 +43,7 @@ describe("GROUPBY with PERCENTOF — the recorded answers", () => {
   });
 
   it("reads ranges", () => {
-    const rows: CellValue[][] = [
+    const rows: StoredCellValue[][] = [
       ["a", 1],
       ["a", 2],
       ["b", 3],

@@ -10,6 +10,7 @@ import { fitHoltWintersExcel, forecastSteps, varianceAtStep, type HoltWintersFit
 import { forecastAtTarget, intervalAtTarget, MAX_HORIZON_STEPS, seasonLength, targetPosition } from "../../src/engine/functions/forecast-ets-target.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { lcgRandom as stream } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -194,7 +195,7 @@ describe("the forecast and interval at a target", () => {
 });
 
 /** What each formula answers, beside times in column A and values in column B. */
-function answers(times: CellValue[], values: CellValue[], formulas: string[]): CellValue[] {
+function answers(times: StoredCellValue[], values: StoredCellValue[], formulas: string[]): CellValue[] {
   const height = Math.max(times.length, formulas.length);
   const data = Array.from({ length: height }, (_, row) => [{ v: times[row] ?? "" }, { v: values[row] ?? "" }, { v: formulas[row] ?? "" }]);
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);

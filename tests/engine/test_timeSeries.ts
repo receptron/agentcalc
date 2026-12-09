@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { exponentialAverage } from "../../src/engine/functions/time-series-math.ts";
 import { seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -24,7 +25,7 @@ const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/time-series-
 const REFERENCE: ReferenceCase[] = Array.isArray(parsed) ? parsed.filter(isReferenceCase) : [];
 
 /** What `formula` spills, written in C1 beside `values` in column A (or in row 3 beside a row of them). */
-function answer(formula: (range: string) => string, values: CellValue[], asRow = false): CellValue[][] {
+function answer(formula: (range: string) => string, values: StoredCellValue[], asRow = false): CellValue[][] {
   const range = asRow ? `A1:${String.fromCharCode(64 + values.length)}1` : `A1:A${values.length}`;
   const rows = asRow ? [values, [], [formula(range)]] : values.map((value, index) => [value, "", index === 0 ? formula(range) : ""]);
   const data = rows.map((row) => row.map((v) => ({ v })));

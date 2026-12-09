@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { describeReference, isCellTable, type PandasReference } from "./pandasReference.ts";
 
 type FixtureTable = (number | string | null)[][];
@@ -54,7 +54,7 @@ const expectedOf = (each: TwoTableCase): CellValue[][] =>
 
 /** What the formula, written beside the sheet, spills over a block one row and one column larger than
  *  `expected`: rows that are wholly blank are kept, and the extra row and column must be blank. */
-function spilledBlock(formula: string, rows: CellValue[][], expected: CellValue[][]): CellValue[][] {
+function spilledBlock(formula: string, rows: (StoredCellValue | null)[][], expected: CellValue[][]): CellValue[][] {
   const width = rows[0]?.length ?? 0;
   const data = rows.map((row, r) => [...row, "", r === 0 ? formula : ""].map((v) => ({ v })));
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);

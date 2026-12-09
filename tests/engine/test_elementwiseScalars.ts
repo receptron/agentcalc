@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import { assertElementwiseOver } from "./elementwiseCalls.ts";
@@ -56,7 +56,7 @@ const CALLS = [
   "SLN(1000,#,5)",
   'TEXTBEFORE(#,"b")',
 ];
-const VALUES: CellValue[] = [-3, -1.5, 0, 0.25, 2, 7, "ab", "", "=1/0", "=NA()", true];
+const VALUES: StoredCellValue[] = [-3, -1.5, 0, 0.25, 2, 7, "ab", "", "=1/0", "=NA()", true];
 
 describe(`each element is the call on that cell (seed ${baseSeed})`, () => {
   it("for generated columns", () => {

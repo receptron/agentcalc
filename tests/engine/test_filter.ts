@@ -8,13 +8,14 @@ import { filterTable } from "../../src/engine/functions/array-functions-math.ts"
 import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 /** What `formula`, written beside `rows` (a column apart), spills. */
-function answer(formula: string, rows: CellValue[][]): CellValue[][] {
+function answer(formula: string, rows: StoredCellValue[][]): CellValue[][] {
   return spilledBeside(formula, rows);
 }
 
-const sales: CellValue[][] = [
+const sales: StoredCellValue[][] = [
   ["East", 120],
   ["West", 80],
   ["East", 40],
@@ -58,7 +59,7 @@ describe("FILTER", () => {
 
   it("answers a table if_empty as a table, and keeps an array's blank cells as 0 and error cells as their errors", () => {
     assert.deepEqual(answer('=FILTER(A1:B4,B1:B4>1000,{"-","-"})', sales), [["-", "-"]]);
-    const withGaps: CellValue[][] = [
+    const withGaps: StoredCellValue[][] = [
       ["East", ""],
       ["West", "=1/0"],
       ["East", 5],

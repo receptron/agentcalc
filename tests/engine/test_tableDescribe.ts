@@ -11,11 +11,11 @@ import assert from "node:assert/strict";
 import { describeIncluded, isTextColumn, objectSummary } from "../../src/engine/functions/table-describe-math.ts";
 import { describeColumns } from "../../src/engine/functions/table-profile-math.ts";
 import { CALC_ERROR, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const TABLE: CellValue[][] = [
+const TABLE: StoredCellValue[][] = [
   ["n", "t", "m"],
   [1, "b", 1],
   [2, "a", "a"],
@@ -91,9 +91,9 @@ const baseSeed = Number(process.env["TABLE_DESCRIBE_SEED"] ?? Date.now() % 1_000
 const CASES = 200;
 const LONGEST = 10;
 const WIDEST = 4;
-const POOL: CellValue[] = ["", "", "x", "Y", "y", 1, 2.5, -3, true];
+const POOL: StoredCellValue[] = ["", "", "x", "Y", "y", 1, 2.5, -3, true];
 
-const generatedTable = (random: () => number): CellValue[][] => {
+const generatedTable = (random: () => number): StoredCellValue[][] => {
   const height = 1 + Math.floor(random() * LONGEST);
   return Array.from({ length: 1 + Math.floor(random() * WIDEST) }, () => Array.from({ length: height }, () => POOL[Math.floor(random() * POOL.length)] ?? ""));
 };

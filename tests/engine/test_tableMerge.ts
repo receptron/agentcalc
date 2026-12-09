@@ -29,7 +29,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { JOIN_HOWS, isJoinHow, merged, type JoinHow, type MergeSide } from "../../src/engine/functions/table-merge-math.ts";
 import { VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellArray, CellValue } from "../../src/engine/types.ts";
+import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
@@ -282,7 +282,7 @@ describe("MERGE", () => {
   });
 
   it("reads its keys as headers or column numbers, right_key defaulting to left_key, and how in any case", () => {
-    const sheet: CellValue[][] = [
+    const sheet: StoredCellValue[][] = [
       ["id", "x", "", "id", "y"],
       ["b", 1, "", "a", 10],
       ["a", 2, "", "b", 30],
@@ -294,14 +294,14 @@ describe("MERGE", () => {
   });
 
   it("is #VALUE! for a key that is not there and for an unknown join", () => {
-    const sheet: CellValue[][] = [
+    const sheet: StoredCellValue[][] = [
       ["id", "x", "", "id", "y"],
       ["a", 1, "", "a", 2],
     ];
     ['=MERGE(A1:B2,D1:E2,"nope")', "=MERGE(A1:B2,D1:E2,3)", "=MERGE(A1:B2,D1:E2,1.5)", '=MERGE(A1:B2,D1:E2,1,1,"cross")'].forEach((formula) =>
       assert.deepEqual(spilledBeside(formula, sheet), [["#VALUE!"]], formula),
     );
-    const twoIds: CellValue[][] = [
+    const twoIds: StoredCellValue[][] = [
       ["id", "id", "", "id", "y"],
       ["a", 1, "", "a", 2],
     ];
@@ -375,7 +375,7 @@ describe("MERGE on several keys, with suffixes", () => {
   });
 
   it("reads keys as arrays or ranges, and suffixes as two texts, numbers or blanks", () => {
-    const sheet: CellValue[][] = [
+    const sheet: StoredCellValue[][] = [
       ["g", "k", "x", "", "g", "k", "x", "", "_l"],
       ["a", 1, 10, "", "a", 1, 20, "", ""],
     ];

@@ -8,7 +8,7 @@ import { dateFormat, impliedFormatOf, shownFormatOf } from "../../src/engine/imp
 import { displayFormatOf } from "../../src/engine/cellFormatting.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -62,7 +62,7 @@ describe("impliedFormatOf", () => {
 });
 
 /** What each formula of the first row shows, with `rest` as the rows below it. */
-function shown(formulas: string[], rest: { v: CellValue; f?: string }[][] = []): CellValue[] {
+function shown(formulas: string[], rest: { v: StoredCellValue; f?: string }[][] = []): CellValue[] {
   const data = [formulas.map((v) => ({ v })), ...rest];
   return new SpreadsheetEngine().calculate({ name: "S", data }).data[0] ?? [];
 }
@@ -219,7 +219,7 @@ const GENERATED_FORMULAS = [
 ];
 
 /** A row of a number cell, in a generated format, followed by formulas reading it. */
-function generatedRow(random: Random): { v: CellValue; f?: string }[] {
+function generatedRow(random: Random): { v: StoredCellValue; f?: string }[] {
   const format = pick(random, GENERATED_FORMATS);
   const first = { v: Math.round(random() * 50_000), ...(format === "" ? {} : { f: format }) };
   return [first, ...Array.from({ length: 4 }, () => ({ v: pick(random, GENERATED_FORMULAS) }))];

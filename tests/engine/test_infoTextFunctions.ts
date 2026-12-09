@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { encodedUrl } from "../../src/engine/functions/value-text-math.ts";
 import { topLeftCell } from "../../src/engine/functions/workbook-info-math.ts";
 import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
@@ -54,7 +54,7 @@ describe("FORMULATEXT and ISFORMULA", () => {
   });
 
   it("answer each cell of a range, spilling in its shape, as Excel 365 records", () => {
-    const rows: CellValue[][] = [["=1+1", "=2+2"]];
+    const rows: StoredCellValue[][] = [["=1+1", "=2+2"]];
     assert.deepEqual(spilledBeside("=FORMULATEXT(A1:B1)", rows), [["=1+1", "=2+2"]]);
     assert.deepEqual(spilledBeside("=ISFORMULA(B1:A1)", rows), [[true, true]]);
   });

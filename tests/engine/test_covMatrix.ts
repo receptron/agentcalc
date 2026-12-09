@@ -10,7 +10,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { covarianceMatrix } from "../../src/engine/functions/table-profile-math.ts";
 import { DIV_ZERO_ERROR, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import { closeToPandas } from "./pandasReference.ts";
 import { seededRandom } from "./seededRandom.ts";
@@ -20,7 +20,7 @@ function close(actual: CellValue | undefined, expected: number, label: string): 
   assert.ok(typeof actual === "number" && closeToPandas(actual, expected), `${label}: ${String(actual)} vs ${String(expected)}`);
 }
 
-const TABLE: CellValue[][] = [
+const TABLE: StoredCellValue[][] = [
   ["x", "y"],
   [1, 2],
   [2, ""],
@@ -93,7 +93,7 @@ describe(`COVMATRIX over generated tables (seed ${baseSeed})`, () => {
     Array.from({ length: CASES }).forEach(() => {
       const rows = 2 + Math.floor(random() * LONGEST);
       const columns = Array.from({ length: 1 + Math.floor(random() * WIDEST) }, () =>
-        Array.from({ length: rows }, (): CellValue => Math.round((random() - 0.5) * 100)),
+        Array.from({ length: rows }, (): StoredCellValue => Math.round((random() - 0.5) * 100)),
       );
       const [sample, population] = [covarianceMatrix(columns, true), covarianceMatrix(columns, false)];
       assert.ok(Array.isArray(sample) && Array.isArray(population));

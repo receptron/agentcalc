@@ -3,8 +3,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
-const TABLE: CellValue[][] = [
+const TABLE: StoredCellValue[][] = [
   ["a", 1, 10, 100],
   ["b", 2, 20, 200],
   ["c", 3, 30, 300],

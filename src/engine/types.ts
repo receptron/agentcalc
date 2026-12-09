@@ -37,8 +37,9 @@ export interface RowSpan {
   last: number;
 }
 
-/** A cell as a sheet is written to the engine: a cell, or its plain value, or null for a blank (normalizeData keeps all three). */
-export type SourceCell = SpreadsheetCell | StoredCellValue | null;
+/** A cell as a sheet is written to the engine: a cell, a cell holding no value (a format alone, or nothing), its plain
+ *  value, or null for a blank. normalizeData keeps each as it is, and the engine reads them all. */
+export type SourceCell = SpreadsheetCell | { v?: null; f?: string } | StoredCellValue | null;
 
 export interface SheetData {
   name: string;

@@ -9,7 +9,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { spillReadFailure } from "../../src/engine/spillReadFailure.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, REF_ERROR, SPILL_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -40,11 +40,11 @@ const READER_COLUMN = 4;
 const READER_ROWS = 4;
 
 /** The anchor's shown value and what each formula answers, the anchor in A1 and a 5 at `blocker`. */
-function calculated(anchor: CellValue, blocker: [number, number] | null, formulas: string[]): { anchor: CellValue; answers: CellValue[] } {
+function calculated(anchor: StoredCellValue, blocker: [number, number] | null, formulas: string[]): { anchor: CellValue; answers: CellValue[] } {
   const data = Array.from({ length: (formulas.length + 1) * READER_ROWS }, () =>
-    Array.from({ length: READER_COLUMN + 1 }, (): { v: CellValue } => ({ v: "" })),
+    Array.from({ length: READER_COLUMN + 1 }, (): { v: StoredCellValue } => ({ v: "" })),
   );
-  const put = (row: number, col: number, value: CellValue): void => {
+  const put = (row: number, col: number, value: StoredCellValue): void => {
     const cell = data[row]?.[col];
     if (cell) cell.v = value;
   };

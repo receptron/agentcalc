@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { DEFINABLE_FUNCTION_NAME_SOURCE, FUNCTION_NAME_SOURCE } from "../../src/engine/functionName.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import "../../src/engine/functions/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -27,7 +27,7 @@ describe("a function name", () => {
   });
 });
 
-const GRID: CellValue[][] = [
+const GRID: StoredCellValue[][] = [
   [1, 2, 3],
   [4, 5, 6],
   [7, 8, 9],

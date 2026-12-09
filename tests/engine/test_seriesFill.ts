@@ -12,11 +12,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { cumulativeProduct, cumulativeSum, filledFrom, filledWith, interpolated, isMissing } from "../../src/engine/functions/series-fill-math.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const column = (values: CellValue[]): CellValue[][] => values.map((value) => [value]);
+const column = (values: StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 const GAPPY = column(["", "", 2, "", 8, "", ""]);
 const flat = (rows: CellValue[][]): CellValue[] => rows.map((row) => row[0] ?? "");
 
@@ -112,7 +112,7 @@ describe(`for generated series (seed ${baseSeed})`, () => {
     Array.from({ length: CASES }).forEach(() => {
       const [start, step] = [random() * 100 - 50, random() * 10 - 5];
       const line = Array.from({ length: 2 + Math.floor(random() * LONGEST) }, (_, index) => start + step * index);
-      const holed: CellValue[] = line.map((value, index) => (index > 0 && index < line.length - 1 && random() < 0.5 ? "" : value));
+      const holed: StoredCellValue[] = line.map((value, index) => (index > 0 && index < line.length - 1 && random() < 0.5 ? "" : value));
       const filled = interpolated(holed);
       assert.ok(Array.isArray(filled));
       filled.forEach((value, index) =>
@@ -124,7 +124,7 @@ describe(`for generated series (seed ${baseSeed})`, () => {
   it("ffill leaves no point missing after the first known one, and keeps every known point", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: CASES }).forEach(() => {
-      const cells: CellValue[] = Array.from({ length: 1 + Math.floor(random() * LONGEST) }, () => (random() < 0.4 ? "" : Math.floor(random() * 9)));
+      const cells: StoredCellValue[] = Array.from({ length: 1 + Math.floor(random() * LONGEST) }, () => (random() < 0.4 ? "" : Math.floor(random() * 9)));
       const filled = filledFrom(cells, "ffill");
       const firstKnown = cells.findIndex((cell) => !isMissing(cell));
       filled.forEach((value, index) => {

@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { indexToColumn } from "../../src/engine/parser.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -28,9 +29,9 @@ const REFERENCE: ReferenceCase[] = Array.isArray(parsed) ? parsed.filter(isRefer
 
 /** Grids laid side by side from A1, a column apart, with `formula` written below them all. Answers
  *  each grid's range and what the formula spills. */
-function spilledBeside(grids: CellValue[][][], formulaOf: (ranges: string[]) => string): CellValue[][] {
+function spilledBeside(grids: StoredCellValue[][][], formulaOf: (ranges: string[]) => string): CellValue[][] {
   const height = Math.max(1, ...grids.map((grid) => grid.length));
-  const rows: CellValue[][] = Array.from({ length: height + 1 }, () => []);
+  const rows: StoredCellValue[][] = Array.from({ length: height + 1 }, () => []);
   const ranges = grids.map((grid, index) => {
     const left = grids.slice(0, index).reduce((col, earlier) => col + (earlier[0]?.length ?? 0) + 1, 0);
     grid.forEach((cells, r) =>

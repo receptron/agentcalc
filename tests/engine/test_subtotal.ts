@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { answerOverNothing, namesCell, rangesWithout, subtotalFunctionName } from "../../src/engine/subtotalRanges.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 describe("subtotalFunctionName", () => {
   it("names the eleven functions, 101–111 as 1–11, the number truncated", () => {
@@ -68,7 +68,7 @@ describe("answerOverNothing", () => {
   });
 });
 
-const columnA = (sheets: { name: string; data: CellValue[] }[]): CellValue[] => {
+const columnA = (sheets: { name: string; data: StoredCellValue[] }[]): CellValue[] => {
   const calculated = new SpreadsheetEngine().calculateWorkbook(sheets.map(({ name, data }) => ({ name, data: data.map((v) => [{ v }]) })));
   return (calculated[0]?.data ?? []).map((row) => row[0] ?? "");
 };

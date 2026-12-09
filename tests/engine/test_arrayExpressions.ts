@@ -9,13 +9,14 @@ import { alignedIndex, arrayOperands, combinedShape, parseArrayConstant } from "
 import { CALL_NAMES, answersTable } from "../../src/engine/registry.ts";
 import { NA_ERROR, spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const operandTexts = (formula: string): string[] => arrayOperands(formula, CALL_NAMES).map(({ kind, text }) => `${kind}:${text}`);
 
-const toSheet = (name: string, data: CellValue[][]) => ({ name, data: data.map((row) => row.map((v) => ({ v }))) });
+const toSheet = (name: string, data: StoredCellValue[][]) => ({ name, data: data.map((row) => row.map((v) => ({ v }))) });
 
 /** The sheet `rows` calculates to; a string starting with "=" is a formula. */
-function calculated(rows: CellValue[][], extraSheets: { name: string; data: CellValue[][] }[] = []): CellValue[][] {
+function calculated(rows: StoredCellValue[][], extraSheets: { name: string; data: StoredCellValue[][] }[] = []): CellValue[][] {
   const [first] = new SpreadsheetEngine().calculateWorkbook([toSheet("S", rows), ...extraSheets.map(({ name, data }) => toSheet(name, data))]);
   return first?.data ?? [];
 }

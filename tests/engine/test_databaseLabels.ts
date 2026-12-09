@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { sameLabel } from "../../src/engine/functions/database-math.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
@@ -15,7 +15,7 @@ import { pick, seededRandom } from "./seededRandom.ts";
 const FORMULA_COLUMN = 5;
 
 /** What `formula` answers in F1 beside a database in A1:B3 (or A1:B4) and criteria in D1:D2. */
-function answerBeside(database: CellValue[][], criteria: [CellValue, CellValue], formula: string): CellValue {
+function answerBeside(database: StoredCellValue[][], criteria: [StoredCellValue, StoredCellValue], formula: string): CellValue {
   const data = database.map((row, index) => [...row, "", index < criteria.length ? (criteria[index] ?? "") : "", "", index === 0 ? formula : ""]);
   const sheet = new SpreadsheetEngine().calculate({ name: "S", data: data.map((row) => row.map((v) => ({ v }))) });
   return cellAt(sheet.data, 0, FORMULA_COLUMN);

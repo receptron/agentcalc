@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { keptSpan, slicedBounds } from "../../src/engine/functions/sliceSpans.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -61,7 +61,7 @@ const DEFAULT_SEED = 20261207;
 const SEED = Number(process.env["TAKE_DROP_REFERENCE_SEED"] ?? DEFAULT_SEED);
 const GRID_ROWS = 6;
 const GRID_COLUMNS = 4;
-const VALUES: CellValue[] = ["", "", "", 1, -2, 0, "x", true, "=1/0", '=""', 4.5];
+const VALUES: StoredCellValue[] = ["", "", "", 1, -2, 0, "x", true, "=1/0", '=""', 4.5];
 // null stands for a count left out.
 const COUNTS = [null, 1, -1, 2, -2, 3, 9, -9, 1.7, -2.4];
 const READERS = [
@@ -132,7 +132,7 @@ const anchorOf = (index: number): { row: number; col: number } => ({ row: GRID_R
 /** The block each formula answers into (its spill, blank around it), the grid filled by `random`. */
 function answers(formulas: string[], random: Random): CellValue[][][] {
   const size = { rows: GRID_ROWS * (formulas.length + 1), cols: GRID_COLUMNS * (formulas.length + 1) };
-  const data = Array.from({ length: size.rows }, () => Array.from({ length: size.cols }, (): { v: CellValue } => ({ v: "" })));
+  const data = Array.from({ length: size.rows }, () => Array.from({ length: size.cols }, (): { v: StoredCellValue } => ({ v: "" })));
   data.slice(0, GRID_ROWS).forEach((row) => row.slice(0, GRID_COLUMNS).forEach((cell) => (cell.v = pick(random, VALUES))));
   formulas.forEach((formula, index) => {
     const cell = data[anchorOf(index).row]?.[anchorOf(index).col];

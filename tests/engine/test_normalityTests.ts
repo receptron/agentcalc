@@ -16,6 +16,7 @@ import {
   type AndersonDistribution,
 } from "../../src/engine/functions/normality-tests-math.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
 
@@ -35,7 +36,7 @@ const REFERENCE: ReferenceCase[] = Array.isArray(parsed) ? parsed.filter(isRefer
 const columnLetter = (index: number): string => String.fromCharCode("A".charCodeAt(0) + index);
 
 /** The value of `formula` in the cell beside `columns`, each written down a column from A1. */
-function answer(formula: (ranges: string[]) => string, columns: CellValue[][]): CellValue {
+function answer(formula: (ranges: string[]) => string, columns: StoredCellValue[][]): CellValue {
   const height = Math.max(...columns.map((column) => column.length), 1);
   const ranges = columns.map((column, index) => `${columnLetter(index)}1:${columnLetter(index)}${column.length}`);
   const data = Array.from({ length: height }, (_, row) => [...columns.map((column) => ({ v: column[row] ?? "" })), { v: row === 0 ? formula(ranges) : "" }]);

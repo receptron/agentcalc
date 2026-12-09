@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { circularLoops } from "../../src/engine/circularLoops.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CalculatedSheet, CellValue, SheetData } from "../../src/engine/types.ts";
+import type { CalculatedSheet, CellValue, SheetData, StoredCellValue } from "../../src/engine/types.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const reads = (edges: Record<string, string[]>): Map<string, Set<string>> => new Map(Object.entries(edges).map(([key, read]) => [key, new Set(read)]));
@@ -40,7 +40,7 @@ describe("circularLoops", () => {
   });
 });
 
-const sheetOf = (rows: CellValue[][], name = "S"): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
+const sheetOf = (rows: StoredCellValue[][], name = "S"): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
 const calculated = (sheets: SheetData[]): CalculatedSheet[] => new SpreadsheetEngine().calculateWorkbook(sheets);
 const firstRow = (rows: CellValue[][]): CellValue[] => calculated([sheetOf(rows)])[0]?.data[0] ?? [];
 

@@ -7,11 +7,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-const SHEET: CellValue[][] = [
+const SHEET: StoredCellValue[][] = [
   ["Name", "Sales", "Qty", "", "Sales", "", "", 1, 2],
   ["a", 10, 3, "", ">0", "", "", 3, "x"],
   ["b", 20, 5, "", "", "", "", 0.25, 0.5],
@@ -24,7 +24,7 @@ const READ_SIZE = 8;
 
 /** The cells `formula` answers into, written below SHEET, trimmed to the filled ones. */
 function answerOf(formula: string): CellValue[][] {
-  const rows = [...SHEET, ...Array.from({ length: FORMULA_ROW + READ_SIZE - SHEET.length }, (): CellValue[] => [])];
+  const rows = [...SHEET, ...Array.from({ length: FORMULA_ROW + READ_SIZE - SHEET.length }, (): StoredCellValue[] => [])];
   const data = rows.map((row, index) => (index === FORMULA_ROW ? [formula] : row).map((value) => ({ v: value })));
   const calculated = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data ?? [];
   const grid = calculated.slice(FORMULA_ROW, FORMULA_ROW + READ_SIZE).map((row) => row.slice(0, READ_SIZE));

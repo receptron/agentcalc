@@ -8,11 +8,12 @@ import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { inlineLambdaCalls, parseLambda, splitArguments, substituteName, substituteNames } from "../../src/engine/nameBinding.ts";
 import { isValidName } from "../../src/engine/boundNames.ts";
 import { seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 /** What `formula`, written in D1 beside A1:B3 below, spills. */
 function answer(
   formula: string,
-  rows: CellValue[][] = [
+  rows: StoredCellValue[][] = [
     [1, 10],
     [2, 20],
     [3, 30],
