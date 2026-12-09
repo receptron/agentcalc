@@ -126,6 +126,7 @@ describe("BOOTSTRAP.CI", () => {
     assert.deepEqual(spilled('=BOOTSTRAP.CI(A1:A8,AVERAGE,0.9,10,0,"normal")'), ["#VALUE!"]);
     assert.deepEqual(spilled("=BOOTSTRAP.CI(A1:A8,5)"), ["#VALUE!"]);
     assert.deepEqual(spilled('=BOOTSTRAP.CI(A1:A8,LAMBDA(x,"a"),0.9,10)'), ["#VALUE!"]);
+    assert.deepEqual(spilled("=BOOTSTRAP.CI(A1:A8,LAMBDA(x,{1,2}),0.9,10)"), ["#CALC!"]);
   });
 
   it("answers the statistic's error, the data's first error, #DIV/0! under two numbers, #NUM! for a degenerate BCa", () => {
