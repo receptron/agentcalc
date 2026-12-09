@@ -11,7 +11,8 @@ import { EXCEL_COLUMNS, EXCEL_ROWS } from "../../src/engine/excelGrid.ts";
 import { indirectBounds, referenceBounds } from "../../src/engine/referenceArithmetic.ts";
 import { isCellReferenceName } from "../../src/engine/boundNames.ts";
 import { printExcelFormula } from "../../src/vue/excelFormulaPrinter.ts";
-import type { FormulaNode } from "../../src/vue/excelFormulaAst.ts";
+import type { FormulaNode, SheetPrefix } from "../../src/vue/excelFormulaAst.ts";
+import { indexToColumn } from "../../src/engine/parser.ts";
 import { expression } from "../vue/formulaAstGenerator.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -81,6 +82,31 @@ describe("r1c1FormulaToA1: sheets", () => {
 
   it("joins a range whose second end is followed by a range on another sheet, not read as a 3-D prefix", () => {
     assert.equal(at("=SUM(R[1]:R3:'Q1'!R1C1)+SUM(C1:C2:Data!x)"), "=SUM(6:$3:'Q1'!$A$1)+SUM($A:$B:Data!x)");
+  });
+
+  it("reads a chain's middle end as an end, not a 3-D span's first sheet, before any prefix the next end carries", () => {
+    assert.equal(at("=R1C1:R2C2:'Q'!R3C3+R1C1:R2C2:Q!R3C3"), "=$A$1:$B$2:'Q'!$C$3+$A$1:$B$2:Q!$C$3");
+    assert.equal(at("=R1C1:R2C2:Jan:Mar!RC+R1C1:R2C2:'Q 1:Q 2'!RC"), "=$A$1:$B$2:Jan:Mar!B5+$A$1:$B$2:'Q 1:Q 2'!B5");
+    assert.equal(at("=R1C1:Data!R2C2:'Q'!R3C3"), "=$A$1:Data!$B$2:'Q'!$C$3");
+  });
+
+  it("reads that middle end in any case and any form: relative, bare, a fourth end", () => {
+    assert.equal(at("=R1C1:r2c2:'Q'!R3C3+R1C1:R2c2:Q!R3C3+R1C1:r2C2:Q!R3C3"), "=$A$1:$B$2:'Q'!$C$3+$A$1:$B$2:Q!$C$3+$A$1:$B$2:Q!$C$3");
+    assert.equal(at("=R1C1:R[1]C[-1]:Q!RC+R1C1:rc:Q!RC+R1C1:R2C2:R3C3:r4c4:Q!RC"), "=$A$1:A6:Q!B5+$A$1:B5:Q!B5+$A$1:$B$2:$C$3:$D$4:Q!B5");
+  });
+
+  it("reads a whole row or column in the middle of a chain as an end too", () => {
+    assert.equal(at("=SUM(R1:R2:'Q'!R3:R4)+SUM(R1:r:Q!R3:R4)"), "=SUM($1:$2:'Q'!$3:$4)+SUM($1:5:Q!$3:$4)");
+    assert.equal(at("=SUM(C1:C2:'Q'!C3:C4)+SUM(C1:c[1]:Jan:Mar!C3:C4)"), "=SUM($A:$B:'Q'!$C:$D)+SUM($A:C:Jan:Mar!$C:$D)");
+  });
+
+  it("still reads a 3-D span opened by a sheet's name, a word only like a reference among them", () => {
+    assert.equal(at("=R1C1:Jan:Mar!R2C2+R1C1:R1C1X:Mar!R2C2+R1C1:Rx:Q!RC"), "=$A$1:Jan:Mar!$B$2+$A$1:R1C1X:Mar!$B$2+$A$1:Rx:Q!B5");
+    assert.equal(at("=R1C1:'R2C2:Q'!R3C3+R1C1:'R2C2'!R3C3+SUM(R1:'R2:R3'!R4)"), "=$A$1:'R2C2:Q'!$C$3+$A$1:'R2C2'!$C$3+SUM($1:'R2:R3'!$4)");
+  });
+
+  it("leaves a span's second name as written when it reads as a reference, as Excel would have quoted it", () => {
+    assert.equal(at("=R1C1:Jan:R2C2!R3C3"), "=$A$1:Jan:R2C2!$C$3");
   });
 
   it("does not read a word followed by ! as a reference: it is a sheet's name", () => {
@@ -222,17 +248,75 @@ const randomCell = (random: Random): FormulaCell => ({
   col: Math.floor(random() * EXCEL_COLUMNS),
 });
 
+/** Each of ROUNDS trees from `treeOf`, printed in A1, written as R1C1 from a random cell, converts back to its A1 text. */
+function assertRoundTrips(seed: number, treeOf: (random: Random) => FormulaNode): void {
+  const random = seededRandom(seed);
+  const failures = Array.from({ length: ROUNDS }, () => {
+    const tree = treeOf(random);
+    const home = randomCell(random);
+    const r1c1 = `=${printExcelFormula(asR1C1(random, tree, home))}`;
+    const expected = `=${printExcelFormula(tree)}`;
+    const got = r1c1FormulaToA1(r1c1, home);
+    return got === expected ? null : { r1c1, home, expected, got };
+  }).filter((failure) => failure !== null);
+  assert.deepEqual(failures.slice(0, 3), [], `${failures.length} of ${ROUNDS} differ`);
+}
+
 describe(`r1c1FormulaToA1: generated round trips (R1C1_SEED=${SEED})`, () => {
   it("converts every generated formula, written as R1C1 from a random cell, back to its A1 text", () => {
-    const random = seededRandom(SEED);
-    const failures = Array.from({ length: ROUNDS }, () => {
-      const tree = withLookAlikes(random, expression(random));
-      const home = randomCell(random);
-      const r1c1 = `=${printExcelFormula(asR1C1(random, tree, home))}`;
-      const expected = `=${printExcelFormula(tree)}`;
-      return r1c1FormulaToA1(r1c1, home) === expected ? null : { r1c1, home, expected, got: r1c1FormulaToA1(r1c1, home) };
-    }).filter((failure) => failure !== null);
-    assert.deepEqual(failures.slice(0, 3), [], `${failures.length} of ${ROUNDS} differ`);
+    assertRoundTrips(SEED, (random) => withLookAlikes(random, expression(random)));
+  });
+});
+
+// ---- Generated: range chains, each end perhaps on a sheet ----
+
+const CHAIN_SHEETS: readonly (SheetPrefix | null)[] = [
+  null,
+  null,
+  { first: "Q" },
+  { first: "Q 1" },
+  { first: "基準" },
+  { first: "R1C1" },
+  { first: "rc" },
+  { first: "C" },
+  { first: "Jan", last: "Mar" },
+  { first: "Q 1", last: "Q 2" },
+  { first: "R2", last: "Q" },
+];
+const MAX_CHAIN_UNITS = 4;
+
+const onSomeSheet = <T extends ReferenceNode>(random: Random, node: T): T => {
+  const sheet = pick(random, CHAIN_SHEETS);
+  return sheet === null ? node : { ...node, sheet };
+};
+const anyColumn = (random: Random): string => indexToColumn(Math.floor(random() * EXCEL_COLUMNS));
+const anyRow = (random: Random): number => 1 + Math.floor(random() * EXCEL_ROWS);
+
+/** One link of a chain as its ends: a cell, or two whole rows or two whole columns, as a lone row spans itself. */
+function chainLink(random: Random): ReferenceNode[] {
+  const absolute = (): boolean => random() < 0.5;
+  const shape = pick(random, ["cell", "row", "column"]);
+  if (shape === "cell") {
+    return [onSomeSheet(random, { kind: "cell", column: anyColumn(random), row: anyRow(random), columnAbsolute: absolute(), rowAbsolute: absolute() })];
+  }
+  const end = (): ReferenceNode =>
+    shape === "row"
+      ? onSomeSheet(random, { kind: "row", row: anyRow(random), absolute: absolute() })
+      : onSomeSheet(random, { kind: "column", column: anyColumn(random), absolute: absolute() });
+  return [end(), end()];
+}
+
+/** A chain of one to MAX_CHAIN_UNITS links joined by `:`. */
+function rangeChain(random: Random): FormulaNode {
+  const ends = Array.from({ length: 1 + Math.floor(random() * MAX_CHAIN_UNITS) }, () => chainLink(random)).flat();
+  return ends.slice(1).reduce<FormulaNode>((left, right) => ({ kind: "binary", operator: ":", left, right }), ends[0] ?? PLAIN_CELL);
+}
+
+const PLAIN_CELL: FormulaNode = { kind: "cell", column: "A", row: 1, columnAbsolute: false, rowAbsolute: false };
+
+describe(`r1c1FormulaToA1: generated range chains (R1C1_SEED=${SEED})`, () => {
+  it("converts every chain of cells, rows and columns, each end perhaps on a sheet, back to its A1 text", () => {
+    assertRoundTrips(SEED + 2, rangeChain);
   });
 });
 
