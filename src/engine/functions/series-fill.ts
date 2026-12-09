@@ -9,6 +9,8 @@ import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError }
 import { isSoleReference } from "../spillCandidate";
 import type { CellValue } from "../types";
 import { cumulativeProduct, cumulativeSum, filledFrom, filledWith, interpolated, isMissing, type FillMethod } from "./series-fill-math";
+import { groupsArg } from "./series-groups";
+import { bySeriesGroups } from "./series-groups-math";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 
 const METHODS: readonly FillMethod[] = ["ffill", "bfill"];
@@ -32,7 +34,11 @@ const cumulativeHandler =
   (rule: (values: readonly number[]) => CellValue[]): FunctionHandler =>
   (args, context) => {
     const series = seriesArg(args, context, 0);
-    return isSpreadsheetErrorValue(series) ? series : alongSeries(series, rule(series.values));
+    if (isSpreadsheetErrorValue(series)) return series;
+    const groups = groupsArg(args, context, 1, series.values.length, series.isRow);
+    if (isSpreadsheetErrorValue(groups)) return groups;
+    const totals = bySeriesGroups(series.values, groups, rule);
+    return isSpreadsheetErrorValue(totals) ? totals : alongSeries(series, totals);
   };
 
 /** The fill argument as one value: a reference's blank cell is missing (#N/A, pandas' NaN), unlike a typed ""; a range of more than one cell is #VALUE!. */
@@ -75,9 +81,10 @@ const interpolateHandler: FunctionHandler = (args, context) => {
     name: "CUMSUM",
     handler: cumulativeHandler(cumulativeSum),
     minArgs: 1,
-    maxArgs: 1,
-    description: "The running total along a series, as pandas' cumsum; spills (not an Excel function)",
-    examples: ["CUMSUM(B2:B100)"],
+    maxArgs: 2,
+    description:
+      "The running total along a series, as pandas' cumsum; with by (group keys, one per point), within each group, as pandas' groupby cumsum; spills (not an Excel function)",
+    examples: ["CUMSUM(B2:B100)", "CUMSUM(C2:C100, A2:A100)"],
   },
   {
     name: "CUMPROD",
