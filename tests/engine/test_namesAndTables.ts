@@ -75,23 +75,24 @@ describe("defined names and tables together", () => {
   });
 });
 
+/** Sales at A1:B4 with row 3 hidden; D1 sums its visible Amounts, D2 all of them. */
+const hidden: SpreadsheetSheet = {
+  name: "Data",
+  data: [
+    ["Region", "Amount", null, "=SUBTOTAL(109,Sales[Amount])"],
+    ["N", 10, null, "=SUBTOTAL(9,Sales[Amount])"],
+    ["S", 20],
+    ["E", 30],
+  ],
+  tables: [{ name: "Sales", range: "A1:B4" }],
+  rows: [{ row: 3, hidden: true }],
+};
+const subtotals = (sheets: SpreadsheetSheet[], row: number): unknown[] => {
+  const calculated = calculatedWorkbook(sheets, NO_CUSTOM_FUNCTIONS).calculated[0];
+  return [calculated?.[row]?.[3], calculated?.[row + 1]?.[3]];
+};
+
 describe("hidden rows under a table column", () => {
-  /** Sales at A1:B4 with row 3 hidden; D1 sums its visible Amounts, D2 all of them. */
-  const hidden: SpreadsheetSheet = {
-    name: "Data",
-    data: [
-      ["Region", "Amount", null, "=SUBTOTAL(109,Sales[Amount])"],
-      ["N", 10, null, "=SUBTOTAL(9,Sales[Amount])"],
-      ["S", 20],
-      ["E", 30],
-    ],
-    tables: [{ name: "Sales", range: "A1:B4" }],
-    rows: [{ row: 3, hidden: true }],
-  };
-  const subtotals = (sheets: SpreadsheetSheet[], row: number): unknown[] => {
-    const calculated = calculatedWorkbook(sheets, NO_CUSTOM_FUNCTIONS).calculated[0];
-    return [calculated?.[row]?.[3], calculated?.[row + 1]?.[3]];
-  };
   it("leaves them out of SUBTOTAL 109 and keeps them in SUBTOTAL 9, as over a plain range", () => {
     assert.deepEqual(subtotals([hidden], 0), [40, 60]);
   });
