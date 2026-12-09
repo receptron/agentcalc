@@ -1,0 +1,4245 @@
+{
+  "seed": 20261209,
+  "pandas": "3.0.5",
+  "cases": [
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["east"], ["east"], ["south"], ["east"], ["east"], ["east"], ["south"], ["east"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [-27.0, -2, -7.0, 2, 0, -1, -2, -3, 39.66, -4, 29.0, -31.15, -13.0],
+      "expected": [-27.0, -2.0, -9.0, -25.0, -9.0, -10.0, -12.0, -28.0, 27.659999999999997, -4.0, 25.0, -3.490000000000002, 12.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["south"], ["east"], ["east"], ["south"], ["east"], ["east"], ["east"], ["south"], ["east"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [-27.0, -2, -7.0, 2, 0, -1, -2, -3, 39.66, -4, 29.0, -31.15, -13.0],
+      "expected": ["#N/A", "#N/A", -5.0, 29.0, 7.0, -1.0, -1.0, -5.0, 41.66, "#N/A", 33.0, -70.81, -42.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["south"], ["east"], ["east"], ["south"], ["east"], ["east"], ["east"], ["south"], ["east"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [4, -2, -33.233, -3, -23.5, -46.1, 1, -3.2, 11.6, 3, 5.15, -3, -38.0],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        15.616499999999998,
+        -1.75,
+        -0.29287154334546983,
+        0.9617021276595745,
+        -1.0216919739696313,
+        0.06666666666666665,
+        10.6,
+        "#N/A",
+        0.7166666666666668,
+        -1.2586206896551724,
+        -8.37864077669903
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "47.0"],
+      "keys": [["south"], ["east"], ["east"], ["south"], ["east"], ["east"], ["east"], ["south"], ["east"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [-27.0, -2, -7.0, 2, 0, -1, -2, -3, 39.66, -4, 29.0, -31.15, -13.0],
+      "expected": [47.0, 47.0, -2.0, -27.0, -7.0, 0.0, -1.0, 2.0, -2.0, 47.0, -4.0, 39.66, 29.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "TRUE"],
+      "keys": [["south"], ["east"], ["east"], ["south"], ["east"], ["east"], ["east"], ["south"], ["east"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [-3, 2, 0, 37.09, 3, -26.22, null, 3, 43.814, 5.3, null, null, -16.2],
+      "expected": [1.0, 3.0, 2.0, 3.0, 4.0, 1.0, "#N/A", 2.0, 5.0, 2.0, "#N/A", "#N/A", 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["south"], ["east"], ["east"], ["south"], ["east"], ["east"], ["east"], ["south"], ["east"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [],
+      "expected": [0, 0, 1, 1, 2, 3, 4, 2, 5, 0, 1, 6, 2]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [0, -10.9, 3, -44.0, 0, 3, -41.2, -4, 9.66, -4, -1, 3, -14.88, -4],
+      "expected": [0.0, -10.9, -7.9, -44.0, -7.9, -4.9, -85.2, -89.2, -79.54, -83.54, -5.9, -2.9000000000000004, -98.42, -102.42]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [0, -10.9, 3, -44.0, 0, 3, -41.2, -4, 9.66, -4, -1, 3, -14.88, -4],
+      "expected": ["#N/A", "#N/A", 13.9, -44.0, -3.0, 3.0, 2.799999999999997, 37.2, 13.66, -13.66, -4.0, 4.0, -10.88, 10.88]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [4, 38.82, 22.38, -1, -3, -16.44, 4, 2, 2, -3, 22.865, -2, 42.1, -2],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        -0.4234930448222566,
+        -1.25,
+        -1.1340482573726542,
+        4.48,
+        -5.0,
+        -0.5,
+        0.0,
+        -2.5,
+        -2.3908150851581507,
+        -1.0874699322108026,
+        -15.033333333333333,
+        -1.0475059382422802
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-4"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [0, -10.9, 3, -44.0, 0, 3, -41.2, -4, 9.66, -4, -1, 3, -14.88, -4],
+      "expected": [-4.0, -4.0, -10.9, 0.0, 3.0, 0.0, -44.0, -41.2, -4.0, 9.66, 3.0, -1.0, -4.0, -14.88]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "TRUE"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [3, 13.4, 46.588, 2, null, -46.71, -10.0, 1, 0, null, 0, 0, 20.0, -4],
+      "expected": [6.0, 4.0, 5.0, 5.0, "#N/A", 1.0, 1.0, 4.0, 3.0, "#N/A", 3.0, 3.0, 7.0, 2.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [],
+      "expected": [0, 0, 1, 1, 2, 3, 2, 3, 4, 5, 4, 5, 6, 7]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["east"], ["west"], ["east"], [null], ["east"]],
+      "values": [20.44, 20.54, -4, -20.0, 4.7],
+      "expected": [20.44, 20.54, 16.44, -20.0, 21.14]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["east"], ["west"], ["east"], [null], ["east"]],
+      "values": [20.44, 20.54, -4, -20.0, 4.7],
+      "expected": ["#N/A", "#N/A", -24.44, "#N/A", 8.7]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["east"], ["west"], ["east"], [null], ["east"]],
+      "values": [-39.0, 4, -2, -4, 4],
+      "expected": ["#N/A", "#N/A", -0.9487179487179487, "#N/A", -3.0]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-36.7"],
+      "keys": [["east"], ["west"], ["east"], [null], ["east"]],
+      "values": [20.44, 20.54, -4, -20.0, 4.7],
+      "expected": [-36.7, -36.7, 20.44, -36.7, -4.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [["east"], ["west"], ["east"], [null], ["east"]],
+      "values": [-38.434, null, 0, -3, 4],
+      "expected": [3.0, "#N/A", 2.0, 1.0, 1.0]
+    },
+    { "formula": "CUMCOUNT", "args": ["FALSE"], "keys": [["east"], ["west"], ["east"], [null], ["east"]], "values": [], "expected": [2, 0, 1, 0, 0] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["east"], ["east"], ["south"], ["north"], ["south"], ["north"], ["south"]],
+      "values": [2.0, -45.8, 1, -31.99, 19.448, -44.0, -8.524, -35.0],
+      "expected": [2.0, -45.8, -44.8, -31.99, 21.448, -75.99, 12.924000000000001, -110.99]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [["north"], ["east"], ["east"], ["south"], ["north"], ["south"], ["north"], ["south"]],
+      "values": [2.0, -45.8, 1, -31.99, 19.448, -44.0, -8.524, -35.0],
+      "expected": [-17.448, -46.8, "#N/A", 12.010000000000002, 27.972, -9.0, "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["north"], ["east"], ["east"], ["south"], ["north"], ["south"], ["north"], ["south"]],
+      "values": [1, -4, -1, 21.81, 34.9, 1, -29.5, -4],
+      "expected": [-0.9713467048710601, 3.0, "#N/A", 20.81, -2.1830508474576273, -1.25, "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "3"],
+      "keys": [["north"], ["east"], ["east"], ["south"], ["north"], ["south"], ["north"], ["south"]],
+      "values": [2.0, -45.8, 1, -31.99, 19.448, -44.0, -8.524, -35.0],
+      "expected": [19.448, 1.0, 3.0, -44.0, -8.524, -35.0, 3.0, 3.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"dense\"", "TRUE"],
+      "keys": [["north"], ["east"], ["east"], ["south"], ["north"], ["south"], ["north"], ["south"]],
+      "values": [-1.064, 0, 4, -2, 2.388, 0, 9.425, -3],
+      "expected": [1.0, 1.0, 2.0, 2.0, 2.0, 3.0, 3.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["north"], ["east"], ["east"], ["south"], ["north"], ["south"], ["north"], ["south"]],
+      "values": [],
+      "expected": [0, 0, 1, 0, 1, 1, 2, 2]
+    },
+    { "formula": "CUMSUM", "args": [], "keys": [["west"], [null], ["south"], ["east"]], "values": [3, 4, 2, -24.2], "expected": [3.0, 4.0, 2.0, -24.2] },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["west"], [null], ["south"], ["east"]],
+      "values": [3, 4, 2, -24.2],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["west"], [null], ["south"], ["east"]],
+      "values": [-5.57, 45.71, 44.69, 28.32],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "19.0"],
+      "keys": [["west"], [null], ["south"], ["east"]],
+      "values": [3, 4, 2, -24.2],
+      "expected": [19.0, 19.0, 19.0, 19.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "TRUE"],
+      "keys": [["west"], [null], ["south"], ["east"]],
+      "values": [null, 3, null, 12.6],
+      "expected": ["#N/A", 1.0, "#N/A", 1.0]
+    },
+    { "formula": "CUMCOUNT", "args": ["TRUE"], "keys": [["west"], [null], ["south"], ["east"]], "values": [], "expected": [0, 0, 0, 0] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["east"], ["east"], [null], [null], ["west"], ["north"], ["east"], [null], [null], ["south"], ["north"]],
+      "values": [-47.325, -2, 1, -4, 16.591, -49.1, -3, 4, 46.6, 3, 34.0],
+      "expected": [-47.325, -49.325, 1.0, -3.0, 16.591, -49.1, -52.325, 1.0, 47.6, 3.0, -15.100000000000001]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["east"], ["east"], [null], [null], ["west"], ["north"], ["east"], [null], [null], ["south"], ["north"]],
+      "values": [-47.325, -2, 1, -4, 16.591, -49.1, -3, 4, 46.6, 3, 34.0],
+      "expected": ["#N/A", 45.325, "#N/A", -5.0, "#N/A", "#N/A", -1.0, 8.0, 42.6, "#N/A", 83.1]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["east"], ["east"], [null], [null], ["west"], ["north"], ["east"], [null], [null], ["south"], ["north"]],
+      "values": [43.72, -3, 4, 16.8, -40.0, 3, 33.139, 7, -4, 3, -1],
+      "expected": [
+        "#N/A",
+        -1.0686184812442818,
+        "#N/A",
+        3.2,
+        "#N/A",
+        "#N/A",
+        -12.046333333333335,
+        -0.5833333333333334,
+        -1.5714285714285714,
+        "#N/A",
+        -1.3333333333333333
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "5.4"],
+      "keys": [["east"], ["east"], [null], [null], ["west"], ["north"], ["east"], [null], [null], ["south"], ["north"]],
+      "values": [-47.325, -2, 1, -4, 16.591, -49.1, -3, 4, 46.6, 3, 34.0],
+      "expected": [5.4, -47.325, 5.4, 1.0, 5.4, 5.4, -2.0, -4.0, 4.0, 5.4, -49.1]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [["east"], ["east"], [null], [null], ["west"], ["north"], ["east"], [null], [null], ["south"], ["north"]],
+      "values": [3, -10.6, null, -3, 17.788, 4, 0, null, -3, -28.89, 0],
+      "expected": [3.0, 1.0, "#N/A", 1.5, 1.0, 2.0, 2.0, "#N/A", 1.5, 1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["east"], ["east"], [null], [null], ["west"], ["north"], ["east"], [null], [null], ["south"], ["north"]],
+      "values": [],
+      "expected": [0, 1, 0, 1, 0, 0, 2, 2, 3, 0, 1]
+    },
+    { "formula": "CUMSUM", "args": [], "keys": [["north"], ["east"], ["east"], ["east"]], "values": [-1, 0, -2, 1], "expected": [-1, 0, -2, -1] },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [["north"], ["east"], ["east"], ["east"]],
+      "values": [-1, 0, -2, 1],
+      "expected": ["#N/A", "#N/A", "#N/A", 1.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [["north"], ["east"], ["east"], ["east"]],
+      "values": [-26.605, -36.295, 1, 2],
+      "expected": ["#N/A", "#N/A", "#N/A", -1.0551040088166415]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "35.2"],
+      "keys": [["north"], ["east"], ["east"], ["east"]],
+      "values": [-1, 0, -2, 1],
+      "expected": [35.2, 35.2, 35.2, 0.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "TRUE"],
+      "keys": [["north"], ["east"], ["east"], ["east"]],
+      "values": [-24.86, -2, -1, 33.5],
+      "expected": [1.0, 1.0, 2.0, 3.0]
+    },
+    { "formula": "CUMCOUNT", "args": ["TRUE"], "keys": [["north"], ["east"], ["east"], ["east"]], "values": [], "expected": [0, 0, 1, 2] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"]
+      ],
+      "values": [19.13, 19.5, 1, 47.8, 0, -48.2, 3, -26.0, 1, -41.08, -34.6, 0, 50.0, -4],
+      "expected": [19.13, 19.5, 1.0, 48.8, 19.5, 0.5999999999999943, 22.13, -25.400000000000006, -24.400000000000006, -21.58, -34.6, -21.58, 72.13, -38.6]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"]
+      ],
+      "values": [19.13, 19.5, 1, 47.8, 0, -48.2, 3, -26.0, 1, -41.08, -34.6, 0, 50.0, -4],
+      "expected": ["#N/A", "#N/A", "#N/A", 46.8, -19.5, -96.0, -16.13, 22.200000000000003, 27.0, -41.08, "#N/A", 41.08, 47.0, 30.6]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"]
+      ],
+      "values": [-36.727, 47.4, 4, 34.7, 9.75, 21.78, -40.22, -2, 1, -48.8, 14.167, 24.0, 8.9, 4],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        7.675000000000001,
+        -0.7943037974683544,
+        -0.3723342939481268,
+        0.09510714188471714,
+        -1.0918273645546372,
+        -1.5,
+        -6.005128205128205,
+        "#N/A",
+        -1.4918032786885247,
+        -1.2212829438090502,
+        -0.717653702265829
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-27.978"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"]
+      ],
+      "values": [19.13, 19.5, 1, 47.8, 0, -48.2, 3, -26.0, 1, -41.08, -34.6, 0, 50.0, -4],
+      "expected": [-27.978, -27.978, -27.978, 1.0, 19.5, 47.8, 19.13, -48.2, -26.0, 0.0, -27.978, -41.08, 3.0, -34.6]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"]
+      ],
+      "values": [0, 31.8, -14.0, -29.54, 2, 47.0, -45.075, -4, -1, -4, -3, 12.353, 41.0, -44.47],
+      "expected": [2.0, 1.0, 4.0, 5.0, 3.0, 1.0, 3.0, 3.0, 2.0, 4.0, 1.0, 2.0, 1.0, 2.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"]
+      ],
+      "values": [],
+      "expected": [2, 3, 4, 3, 2, 2, 1, 1, 0, 1, 1, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [-16.0, 16.7, -5.1, -1, 23.6, 3, -3, -11.86, 4, 1, -26.59, -37.2, 2, -3],
+      "expected": [
+        -16.0, 0.6999999999999993, -4.4, -5.4, 18.200000000000003, 21.200000000000003, 18.200000000000003, 6.340000000000003, 10.340000000000003,
+        11.340000000000003, -15.249999999999996, -52.45, -50.45, -53.45
+      ]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [-16.0, 16.7, -5.1, -1, 23.6, 3, -3, -11.86, 4, 1, -26.59, -37.2, 2, -3],
+      "expected": ["#N/A", "#N/A", 10.9, -17.7, 28.700000000000003, 4.0, -26.6, -14.86, 7.0, 12.86, -30.59, -38.2, 28.59, 34.2]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [3.808, 1, -1, 3, -4, -3, 34.2, 9.517, 49.76, 22.868, -10.0, 20.679, 2.867, 2],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        -1.2626050420168067,
+        2.0,
+        3.0,
+        -2.0,
+        -9.55,
+        -4.172333333333333,
+        0.4549707602339179,
+        1.4028580435011033,
+        -1.2009646302250805,
+        -0.09572328144131537,
+        -1.2867,
+        -0.9032835243483728
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "3.916"],
+      "keys": [
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [-16.0, 16.7, -5.1, -1, 23.6, 3, -3, -11.86, 4, 1, -26.59, -37.2, 2, -3],
+      "expected": [3.916, 3.916, -16.0, 16.7, -5.1, -1.0, 23.6, 3.0, -3.0, -11.86, 4.0, 1.0, -26.59, -37.2]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [0, -26.702, null, 42.291, 3, 2, null, -2, 3, -32.441, 4, 0, -9.8, null],
+      "expected": [5.5, 2.0, "#N/A", 11.0, 8.5, 7.0, "#N/A", 4.0, 8.5, 1.0, 10.0, 5.5, 3.0, "#N/A"]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [],
+      "expected": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["west", "y"],
+        ["south", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "y"],
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["east", "x"]
+      ],
+      "values": [0, -1, -4.0, -35.0, -4, 4, -1, 17.9, 2, 3, 4],
+      "expected": [0.0, -1.0, -4.0, -35.0, -4.0, 0.0, -1.0, 16.9, 18.9, -32.0, 0.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["west", "y"],
+        ["south", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "y"],
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["east", "x"]
+      ],
+      "values": [0, -1, -4.0, -35.0, -4, 4, -1, 17.9, 2, 3, 4],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", 8.0, "#N/A", 18.9, -15.899999999999999, 38.0, 8.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["west", "y"],
+        ["south", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "y"],
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["east", "x"]
+      ],
+      "values": [-43.0, -49.07, -30.12, 2, 2, -2, 4, 5.0, 2, -4, 39.881],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", -0.9335989375830014, "#N/A", 0.25, -0.6, -3.0, 18.9405]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "2"],
+      "keys": [
+        ["west", "y"],
+        ["south", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "y"],
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["east", "x"]
+      ],
+      "values": [0, -1, -4.0, -35.0, -4, 4, -1, 17.9, 2, 3, 4],
+      "expected": [2.0, 2.0, 2.0, 2.0, 2.0, -4.0, 2.0, -1.0, 17.9, -35.0, -4.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "FALSE"],
+      "keys": [
+        ["west", "y"],
+        ["south", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "y"],
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["east", "x"]
+      ],
+      "values": [46.0, -4, 33.3, -4, 4, -3, -3, null, -1, -3, -1],
+      "expected": [1.0, 1.0, 1.0, 2.0, 1.0, 2.0, 2.0, "#N/A", 1.0, 1.0, 2.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["west", "y"],
+        ["south", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "y"],
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["east", "x"]
+      ],
+      "values": [],
+      "expected": [0, 0, 1, 1, 1, 0, 2, 1, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"]
+      ],
+      "values": [4, 4, -4, -29.0, -2, 33.6, 27.0, 1, 16.563, 0, -3, -10.085],
+      "expected": [4.0, 4.0, 0.0, -29.0, 2.0, 4.600000000000001, 29.0, 1.0, 16.563, 1.0, -2.0, 6.477999999999998]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"]
+      ],
+      "values": [4, 4, -4, -29.0, -2, 33.6, 27.0, 1, 16.563, 0, -3, -10.085],
+      "expected": [8.0, 6.0, -20.563, -62.6, -29.0, "#N/A", "#N/A", 1.0, 26.648, 3.0, "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"]
+      ],
+      "values": [3, 3, -21.235, -20.99, 7, -4, 4, -1, -30.7, 37.32, 1, -2],
+      "expected": [
+        -1.141276194961149,
+        -0.5714285714285714,
+        -0.30830618892508144,
+        4.2475,
+        0.75,
+        "#N/A",
+        "#N/A",
+        -1.0267952840300107,
+        14.35,
+        36.32,
+        "#N/A",
+        "#N/A"
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "-4.219"],
+      "keys": [
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"]
+      ],
+      "values": [4, 4, -4, -29.0, -2, 33.6, 27.0, 1, 16.563, 0, -3, -10.085],
+      "expected": [-4.0, -2.0, 16.563, 33.6, 27.0, -4.219, -4.219, 0.0, -10.085, -3.0, -4.219, -4.219]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "FALSE"],
+      "keys": [
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"]
+      ],
+      "values": [4, 2, -2, null, null, 4, 5.78, 0, 36.95, 3, -1, null],
+      "expected": [2.0, 2.0, 3.0, "#N/A", "#N/A", 1.0, 1.0, 2.0, 1.0, 1.0, 3.0, "#N/A"]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"]
+      ],
+      "values": [],
+      "expected": [3, 2, 2, 1, 1, 0, 0, 2, 1, 1, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-4, -4, -4.1, -4, 4, 4, 0, -2],
+      "expected": [-4.0, -8.0, -12.1, -16.1, -12.1, -8.1, -8.1, -10.1]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-4, -4, -4.1, -4, 4, 4, 0, -2],
+      "expected": [0.0, 0.09999999999999964, -0.09999999999999964, -8.0, 0.0, 4.0, 2.0, "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-46.0, 7, -39.0, -20.1, 39.5, -4, 7, 35.0],
+      "expected": [-7.571428571428571, -1.1794871794871795, 0.9402985074626864, -1.508860759493671, -10.875, -1.5714285714285714, -0.8, "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "-49.0"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-4, -4, -4.1, -4, 4, 4, 0, -2],
+      "expected": [-4.0, -4.1, -4.0, 4.0, 4.0, 0.0, -2.0, -49.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "TRUE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [2.8, null, -7.43, -17.2, -1, 4.895, -38.0, 3],
+      "expected": [5.0, "#N/A", 3.0, 2.0, 4.0, 7.0, 1.0, 6.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [],
+      "expected": [0, 1, 2, 3, 4, 5, 6, 7]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [29.42, -5.749, -3, 2, -26.58, -47.51, -3],
+      "expected": [29.42, 23.671000000000003, 20.671000000000003, 22.671000000000003, -3.9089999999999954, -51.419, -54.41899999999999]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [29.42, -5.749, -3, 2, -26.58, -47.51, -3],
+      "expected": ["#N/A", -35.169000000000004, 2.7489999999999997, 5.0, -28.58, -20.93, 44.51]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-49.94, -16.959, 7, -2, -3, 3, -1],
+      "expected": ["#N/A", -0.6604124949939928, -1.4127601863317412, -1.2857142857142856, 0.5, -2.0, -1.3333333333333333]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-6.962"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [29.42, -5.749, -3, 2, -26.58, -47.51, -3],
+      "expected": [-6.962, 29.42, -5.749, -3.0, 2.0, -26.58, -47.51]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"dense\"", "TRUE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [null, 3, null, -38.546, 0, 31.81, 3.0],
+      "expected": ["#N/A", 3.0, "#N/A", 1.0, 2.0, 4.0, 3.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [],
+      "expected": [0, 1, 2, 3, 4, 5, 6]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["east"], ["west"], ["east"], ["north"], ["north"], ["east"], ["west"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"]],
+      "values": [-1, -2, -2, -44.57, 4, -35.4, -3, 33.5, 3, 4, -38.0, -2, 39.023],
+      "expected": [-1.0, -2.0, -3.0, -44.57, -40.57, -38.4, -5.0, 33.5, -37.57, -33.57, -4.5, -6.5, 5.453000000000003]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["east"], ["west"], ["east"], ["north"], ["north"], ["east"], ["west"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"]],
+      "values": [-1, -2, -2, -44.57, 4, -35.4, -3, 33.5, 3, 4, -38.0, -2, 39.023],
+      "expected": ["#N/A", "#N/A", -1.0, "#N/A", 48.57, -33.4, -1.0, "#N/A", -1.0, 1.0, -71.5, 36.0, 35.023]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["east"], ["west"], ["east"], ["north"], ["north"], ["east"], ["west"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"]],
+      "values": [3, 1.36, 10.78, 1, 4, 22.0, 0.9, -1, 2, 1.6, 4, 7, 35.084],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        2.5933333333333333,
+        "#N/A",
+        3.0,
+        1.0408163265306123,
+        -0.3382352941176471,
+        "#N/A",
+        -0.5,
+        -0.19999999999999996,
+        -5.0,
+        0.75,
+        20.927500000000002
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "43.0"],
+      "keys": [["east"], ["west"], ["east"], ["north"], ["north"], ["east"], ["west"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"]],
+      "values": [-1, -2, -2, -44.57, 4, -35.4, -3, 33.5, 3, 4, -38.0, -2, 39.023],
+      "expected": [43.0, 43.0, -1.0, 43.0, -44.57, -2.0, -2.0, 43.0, 4.0, 3.0, 33.5, -38.0, 4.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [["east"], ["west"], ["east"], ["north"], ["north"], ["east"], ["west"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"]],
+      "values": [null, 9.8, -4, -42.138, 4, -1, 1, 3, -3, null, 0, null, 41.7],
+      "expected": ["#N/A", 2.0, 1.0, 1.0, 3.0, 2.0, 1.0, 2.0, 2.0, "#N/A", 1.0, "#N/A", 4.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["east"], ["west"], ["east"], ["north"], ["north"], ["east"], ["west"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"]],
+      "values": [],
+      "expected": [0, 0, 1, 0, 1, 2, 1, 0, 2, 3, 1, 2, 4]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"]],
+      "values": [-2, 4, -49.83, 3, -2, 23.275, -25.0],
+      "expected": [-2.0, 2.0, -49.83, 5.0, 3.0, -26.555, -22.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [["north"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"]],
+      "values": [-2, 4, -49.83, 3, -2, 23.275, -25.0],
+      "expected": ["#N/A", "#N/A", "#N/A", 5.0, -6.0, "#N/A", -28.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [["north"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"]],
+      "values": [23.6, 4, 3, 7, -43.7, 32.856, -12.722],
+      "expected": ["#N/A", "#N/A", "#N/A", -0.7033898305084746, -11.925, "#N/A", -2.8174285714285716]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "-33.0"],
+      "keys": [["north"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"]],
+      "values": [-2, 4, -49.83, 3, -2, 23.275, -25.0],
+      "expected": [-33.0, -33.0, -33.0, -2.0, 4.0, -33.0, 3.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "TRUE"],
+      "keys": [["north"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"]],
+      "values": [null, -12.96, 4, 3, 1, null, null],
+      "expected": ["#N/A", 1.0, 1.0, 3.0, 2.0, "#N/A", "#N/A"]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["north"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"]],
+      "values": [],
+      "expected": [0, 1, 0, 2, 3, 1, 4]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], [null], ["south"], ["west"]],
+      "values": [-0.902, -43.59, 4, -4, 1, -30.09, 29.049, 16.201, 2, -48.0],
+      "expected": [-0.902, -43.59, 3.098, -0.9020000000000001, -42.59, -30.992, -13.541000000000004, 16.201, -28.992, -48.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], [null], ["south"], ["west"]],
+      "values": [-0.902, -43.59, 4, -4, 1, -30.09, 29.049, 16.201, 2, -48.0],
+      "expected": [-4.902, -44.59, 8.0, 26.09, -28.049, -32.09, "#N/A", "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], [null], ["south"], ["west"]],
+      "values": [-3, 44.36, 44.6, 7, 1, -8.409, -16.0, 1, -43.16, 7],
+      "expected": [-1.0672645739910314, 43.36, 5.371428571428572, -1.8324414317992628, -1.0625, -0.8051668211306765, "#N/A", "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "-26.76"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], [null], ["south"], ["west"]],
+      "values": [-0.902, -43.59, 4, -4, 1, -30.09, 29.049, 16.201, 2, -48.0],
+      "expected": [4.0, 1.0, -4.0, -30.09, 29.049, 2.0, -26.76, -26.76, -26.76, -26.76]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "FALSE"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], [null], ["south"], ["west"]],
+      "values": [37.5, 48.8, -3, 49.9, 4, 37.472, -3, 2, -45.76, 4],
+      "expected": [2.0, 1.0, 4.0, 1.0, 2.0, 3.0, 3.0, 1.0, 5.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], [null], ["south"], ["west"]],
+      "values": [],
+      "expected": [4, 2, 3, 2, 1, 1, 0, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["west"], ["south"], ["north"], ["north"], [null], [null], ["south"], ["west"], ["south"], [null], ["south"]],
+      "values": [-4, 38.2, 24.0, 45.1, 3, -40.953, 39.9, 25.0, 5.0, -1, 33.0],
+      "expected": [-4.0, 38.2, 24.0, 69.1, 3.0, -37.953, 78.1, 21.0, 83.1, -38.953, 116.1]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [["west"], ["south"], ["north"], ["north"], [null], [null], ["south"], ["west"], ["south"], [null], ["south"]],
+      "values": [-4, 38.2, 24.0, 45.1, 3, -40.953, 39.9, 25.0, 5.0, -1, 33.0],
+      "expected": [-29.0, -1.6999999999999957, -21.1, "#N/A", 43.953, -39.953, 34.9, "#N/A", -28.0, "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["west"], ["south"], ["north"], ["north"], [null], [null], ["south"], ["west"], ["south"], [null], ["south"]],
+      "values": [5.494, 1, 2.0, 3, 2.0, 4, 4, 3, -38.0, 44.9, 4],
+      "expected": [0.8313333333333333, -0.75, -0.33333333333333337, "#N/A", -0.5, -0.910913140311804, -1.1052631578947367, "#N/A", -10.5, "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "2"],
+      "keys": [["west"], ["south"], ["north"], ["north"], [null], [null], ["south"], ["west"], ["south"], [null], ["south"]],
+      "values": [-4, 38.2, 24.0, 45.1, 3, -40.953, 39.9, 25.0, 5.0, -1, 33.0],
+      "expected": [25.0, 39.9, 45.1, 2.0, -40.953, -1.0, 5.0, 2.0, 33.0, 2.0, 2.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "TRUE"],
+      "keys": [["west"], ["south"], ["north"], ["north"], [null], [null], ["south"], ["west"], ["south"], [null], ["south"]],
+      "values": [-38.7, -3, -7.48, null, null, -44.58, 0, null, null, -4, 4],
+      "expected": [1.0, 1.0, 1.0, "#N/A", "#N/A", 1.0, 2.0, "#N/A", "#N/A", 2.0, 3.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["west"], ["south"], ["north"], ["north"], [null], [null], ["south"], ["west"], ["south"], [null], ["south"]],
+      "values": [],
+      "expected": [0, 0, 0, 1, 0, 1, 1, 1, 2, 2, 3]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["east"], ["south"], ["south"]],
+      "values": [-1, -48.129, -45.125, 6.92],
+      "expected": [-1.0, -48.129, -46.125, -39.205]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["south"], ["east"], ["south"], ["south"]],
+      "values": [-1, -48.129, -45.125, 6.92],
+      "expected": ["#N/A", "#N/A", -44.125, 52.045]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["south"], ["east"], ["south"], ["south"]],
+      "values": [47.44, 4, 30.0, -39.5],
+      "expected": ["#N/A", "#N/A", -0.3676222596964587, -2.3166666666666664]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "4.181"],
+      "keys": [["south"], ["east"], ["south"], ["south"]],
+      "values": [-1, -48.129, -45.125, 6.92],
+      "expected": [4.181, 4.181, -1.0, -45.125]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "TRUE"],
+      "keys": [["south"], ["east"], ["south"], ["south"]],
+      "values": [-21.0, 4, -4, 3],
+      "expected": [1.0, 1.0, 2.0, 3.0]
+    },
+    { "formula": "CUMCOUNT", "args": ["TRUE"], "keys": [["south"], ["east"], ["south"], ["south"]], "values": [], "expected": [0, 0, 1, 2] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["east"], ["north"], ["east"], ["north"], ["north"], ["south"], ["north"], ["east"], ["north"]],
+      "values": [13.8, 37.08, 4, 40.344, -1, -33.17, 30.47, 4, -35.7],
+      "expected": [13.8, 37.08, 17.8, 77.424, 76.424, -33.17, 106.894, 21.8, 71.19399999999999]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [["east"], ["north"], ["east"], ["north"], ["north"], ["south"], ["north"], ["east"], ["north"]],
+      "values": [13.8, 37.08, 4, 40.344, -1, -33.17, 30.47, 4, -35.7],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -38.08, "#N/A", -9.874000000000002, -9.8, -34.7]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [["east"], ["north"], ["east"], ["north"], ["north"], ["south"], ["north"], ["east"], ["north"]],
+      "values": [2.329, 4, 1, 1, -2, 3, 7, -30.0, 1],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -1.5, "#N/A", 6.0, -13.881064834693, -1.5]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "10.371"],
+      "keys": [["east"], ["north"], ["east"], ["north"], ["north"], ["south"], ["north"], ["east"], ["north"]],
+      "values": [13.8, 37.08, 4, 40.344, -1, -33.17, 30.47, 4, -35.7],
+      "expected": [10.371, 10.371, 10.371, 10.371, 37.08, 10.371, 40.344, 13.8, -1.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [["east"], ["north"], ["east"], ["north"], ["north"], ["south"], ["north"], ["east"], ["north"]],
+      "values": [-11.05, null, -32.0, 4, null, null, -2, -36.0, 0.377],
+      "expected": [1.0, "#N/A", 2.0, 1.0, "#N/A", "#N/A", 3.0, 3.0, 2.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [["east"], ["north"], ["east"], ["north"], ["north"], ["south"], ["north"], ["east"], ["north"]],
+      "values": [],
+      "expected": [2, 4, 1, 3, 2, 0, 1, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["west", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        ["east", "y"],
+        [null, "x"],
+        ["west", "y"],
+        ["south", "x"],
+        [null, "x"],
+        ["east", "x"],
+        ["south", "y"]
+      ],
+      "values": [0, 3, 11.97, 14.51, -30.0, -25.185, 3, 49.09, 1, -1, 22.0, 0, -43.431],
+      "expected": [0.0, 3.0, 11.97, 14.51, -27.0, -25.185, 3.0, 49.09, 1.0, -1.0, 71.09, 11.97, -68.616]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["west", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        ["east", "y"],
+        [null, "x"],
+        ["west", "y"],
+        ["south", "x"],
+        [null, "x"],
+        ["east", "x"],
+        ["south", "y"]
+      ],
+      "values": [0, 3, 11.97, 14.51, -30.0, -25.185, 3, 49.09, 1, -1, 22.0, 0, -43.431],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -33.0, "#N/A", "#N/A", "#N/A", 1.0, "#N/A", -27.090000000000003, -11.97, -18.246]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["west", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        ["east", "y"],
+        [null, "x"],
+        ["west", "y"],
+        ["south", "x"],
+        [null, "x"],
+        ["east", "x"],
+        ["south", "y"]
+      ],
+      "values": [-2, 1, -2, -20.0, -1, 2.3, 46.042, 4, 38.61, -4, -4, -7.22, 1],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -2.0, "#N/A", "#N/A", "#N/A", -20.305, "#N/A", -2.0, 2.61, -0.5652173913043478]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-4"],
+      "keys": [
+        ["west", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        ["east", "y"],
+        [null, "x"],
+        ["west", "y"],
+        ["south", "x"],
+        [null, "x"],
+        ["east", "x"],
+        ["south", "y"]
+      ],
+      "values": [0, 3, 11.97, 14.51, -30.0, -25.185, 3, 49.09, 1, -1, 22.0, 0, -43.431],
+      "expected": [-4.0, -4.0, -4.0, -4.0, 3.0, -4.0, -4.0, -4.0, 0.0, -4.0, 49.09, 11.97, -25.185]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "FALSE"],
+      "keys": [
+        ["west", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        ["east", "y"],
+        [null, "x"],
+        ["west", "y"],
+        ["south", "x"],
+        [null, "x"],
+        ["east", "x"],
+        ["south", "y"]
+      ],
+      "values": [12.0, 4, 44.414, 43.99, null, null, -39.7, -14.885, null, -26.3, 4, 0, -3],
+      "expected": [1.0, 1.0, 1.0, 1.0, "#N/A", "#N/A", 1.0, 2.0, "#N/A", 1.0, 1.0, 2.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["west", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["west", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        ["east", "y"],
+        [null, "x"],
+        ["west", "y"],
+        ["south", "x"],
+        [null, "x"],
+        ["east", "x"],
+        ["south", "y"]
+      ],
+      "values": [],
+      "expected": [1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"]
+      ],
+      "values": [-36.99, 3, -37.0, 8.503, 4, 2, 7.283, -3, -11.0, -1, -2, 2, 2, -3],
+      "expected": [-36.99, -33.99, -37.0, -28.497, 4.0, 6.0, 7.283, -3.0, -44.99, 5.0, -5.0, 2.0, 4.0, 4.283]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"]
+      ],
+      "values": [-36.99, 3, -37.0, 8.503, 4, 2, 7.283, -3, -11.0, -1, -2, 2, 2, -3],
+      "expected": ["#N/A", 39.99, "#N/A", 45.503, "#N/A", -2.0, "#N/A", "#N/A", -14.0, -3.0, 1.0, "#N/A", 0.0, -10.283000000000001]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"]
+      ],
+      "values": [49.97, 45.0, 33.202, 36.693, 23.0, 1, -2, -33.758, 43.29, -33.2, 3, -4.134, -2.685, 4],
+      "expected": [
+        "#N/A",
+        -0.09945967580548332,
+        "#N/A",
+        0.10514426841756519,
+        "#N/A",
+        -0.9565217391304348,
+        "#N/A",
+        "#N/A",
+        -0.038000000000000034,
+        -34.2,
+        -1.0888678239232181,
+        "#N/A",
+        -0.3505079825834543,
+        -3.0
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-4"],
+      "keys": [
+        ["south", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"]
+      ],
+      "values": [-36.99, 3, -37.0, 8.503, 4, 2, 7.283, -3, -11.0, -1, -2, 2, 2, -3],
+      "expected": [-4.0, -36.99, -4.0, -37.0, -4.0, 4.0, -4.0, -4.0, 3.0, 2.0, -3.0, -4.0, 2.0, 7.283]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "FALSE"],
+      "keys": [
+        ["south", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"]
+      ],
+      "values": [-15.0, -29.0, 3, 0, -6.0, 1.0, 1, 0, -6.63, -4, -2, -44.1, null, 4.59],
+      "expected": [2.0, 3.0, 1.0, 2.0, 3.0, 1.0, 2.0, 1.0, 1.0, 2.0, 2.0, 1.0, "#N/A", 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["south", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"]
+      ],
+      "values": [],
+      "expected": [2, 1, 1, 0, 2, 1, 1, 1, 0, 0, 0, 1, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["west", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["west", "y"]
+      ],
+      "values": [-4, 0, -4, 7.0, 3, 8.0, -3, -2, 3, -30.8],
+      "expected": [-4.0, 0.0, -4.0, 7.0, 3.0, 4.0, -3.0, 1.0, 3.0, -34.8]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["west", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["west", "y"]
+      ],
+      "values": [-4, 0, -4, 7.0, 3, 8.0, -3, -2, 3, -30.8],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["west", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["west", "y"]
+      ],
+      "values": [-35.7, 4, 3, 7, 7, -1, 12.251, 1, 2.9, 1],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "-4"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["west", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["west", "y"]
+      ],
+      "values": [-4, 0, -4, 7.0, 3, 8.0, -3, -2, 3, -30.8],
+      "expected": [-4.0, -4.0, -4.0, -4.0, -4.0, -4.0, -4.0, -4.0, -4.0, -4.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "FALSE"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["west", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["west", "y"]
+      ],
+      "values": [null, -30.06, -2, null, -4, null, 15.1, null, 26.66, 4],
+      "expected": ["#N/A", 1.0, 2.0, "#N/A", 1.0, "#N/A", 1.0, "#N/A", 1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["south", "y"],
+        ["west", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["west", "y"]
+      ],
+      "values": [],
+      "expected": [1, 0, 1, 0, 1, 0, 0, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"]
+      ],
+      "values": [-4.0, -29.352, -24.0, 41.3, -1.0],
+      "expected": [-4.0, -29.352, -28.0, 11.947999999999997, -29.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"]
+      ],
+      "values": [-4.0, -29.352, -24.0, 41.3, -1.0],
+      "expected": ["#N/A", "#N/A", -20.0, 70.652, 23.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"]
+      ],
+      "values": [-47.001, 4, 0.6, 1, 7.715],
+      "expected": ["#N/A", "#N/A", -1.0127656858364715, -0.75, 11.858333333333334]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "30.135"],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"]
+      ],
+      "values": [-4.0, -29.352, -24.0, 41.3, -1.0],
+      "expected": [30.135, 30.135, -4.0, -29.352, -24.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"min\"", "TRUE"],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"]
+      ],
+      "values": [-20.0, -8.517, 0, -4, 2],
+      "expected": [1.0, 1.0, 2.0, 2.0, 3.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "x"]
+      ],
+      "values": [],
+      "expected": [0, 0, 1, 1, 2]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["east"], ["east"], ["south"], ["west"], ["west"], ["south"], ["south"], ["west"], ["west"], ["north"]],
+      "values": [2, 3, 1, 1, 4, -37.202, -3, 2.0, 9.52, -41.962],
+      "expected": [2.0, 5.0, 1.0, 1.0, 5.0, -36.202, -39.202, 7.0, 16.52, -41.962]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["east"], ["east"], ["south"], ["west"], ["west"], ["south"], ["south"], ["west"], ["west"], ["north"]],
+      "values": [2, 3, 1, 1, 4, -37.202, -3, 2.0, 9.52, -41.962],
+      "expected": ["#N/A", 1.0, "#N/A", "#N/A", 3.0, -38.202, 34.202, -2.0, 7.52, "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["east"], ["east"], ["south"], ["west"], ["west"], ["south"], ["south"], ["west"], ["west"], ["north"]],
+      "values": [4, 41.063, -3, 8.279, 1.9, -1, -1, 2, -1, -43.19],
+      "expected": ["#N/A", 9.26575, "#N/A", "#N/A", -0.7705036840198092, -0.6666666666666667, 0.0, 0.05263157894736836, -1.5, "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "46.7"],
+      "keys": [["east"], ["east"], ["south"], ["west"], ["west"], ["south"], ["south"], ["west"], ["west"], ["north"]],
+      "values": [2, 3, 1, 1, 4, -37.202, -3, 2.0, 9.52, -41.962],
+      "expected": [46.7, 2.0, 46.7, 46.7, 1.0, 1.0, -37.202, 4.0, 2.0, 46.7]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "FALSE"],
+      "keys": [["east"], ["east"], ["south"], ["west"], ["west"], ["south"], ["south"], ["west"], ["west"], ["north"]],
+      "values": [3, null, null, null, -9.7, 1, -39.1, null, null, -2],
+      "expected": [1.0, "#N/A", "#N/A", "#N/A", 1.0, 1.0, 2.0, "#N/A", "#N/A", 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [["east"], ["east"], ["south"], ["west"], ["west"], ["south"], ["south"], ["west"], ["west"], ["north"]],
+      "values": [],
+      "expected": [1, 0, 2, 3, 2, 1, 0, 1, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["west", "x"],
+        ["north", "x"]
+      ],
+      "values": [23.775, -4],
+      "expected": [23.775, -4.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [
+        ["west", "x"],
+        ["north", "x"]
+      ],
+      "values": [23.775, -4],
+      "expected": ["#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [
+        ["west", "x"],
+        ["north", "x"]
+      ],
+      "values": [-39.44, 1],
+      "expected": ["#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "4"],
+      "keys": [
+        ["west", "x"],
+        ["north", "x"]
+      ],
+      "values": [23.775, -4],
+      "expected": [4.0, 4.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"dense\"", "TRUE"],
+      "keys": [
+        ["west", "x"],
+        ["north", "x"]
+      ],
+      "values": [31.0, 21.5],
+      "expected": [1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["west", "x"],
+        ["north", "x"]
+      ],
+      "values": [],
+      "expected": [0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [0, 1, -7.971, 20.4, 1],
+      "expected": [0.0, 1.0, -6.971, 13.428999999999998, 14.428999999999998]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [0, 1, -7.971, 20.4, 1],
+      "expected": ["#N/A", "#N/A", -7.971, 19.4, 8.971]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-21.1, -10.41, 4, -5.72, 1],
+      "expected": ["#N/A", "#N/A", -1.1895734597156398, -0.45052833813640736, -0.75]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "3"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [0, 1, -7.971, 20.4, 1],
+      "expected": [3.0, 3.0, 0.0, 1.0, -7.971]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"min\"", "FALSE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-1, 22.32, 1, -3, -4],
+      "expected": [3.0, 1.0, 2.0, 4.0, 5.0]
+    },
+    { "formula": "CUMCOUNT", "args": ["FALSE"], "keys": [["north"], ["north"], ["north"], ["north"], ["north"]], "values": [], "expected": [4, 3, 2, 1, 0] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [4, -4, -2, 24.959, 13.784, 10.1, -44.0, 1, -3, -2],
+      "expected": [4.0, 0.0, -2.0, 22.959, 36.743, 46.843, 2.8430000000000035, 3.8430000000000035, 0.8430000000000035, -1.1569999999999965]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [4, -4, -2, 24.959, 13.784, 10.1, -44.0, 1, -3, -2],
+      "expected": ["#N/A", -8.0, 2.0, 26.959, -11.174999999999999, -3.684000000000001, -54.1, 45.0, -4.0, 1.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-2, -45.0, -9.8, -13.7, -12.0, 3, 48.0, -3, 7, -1],
+      "expected": ["#N/A", 21.5, -0.7822222222222222, 0.3979591836734693, -0.12408759124087587, -1.25, 15.0, -1.0625, -3.3333333333333335, -1.1428571428571428]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "3"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [4, -4, -2, 24.959, 13.784, 10.1, -44.0, 1, -3, -2],
+      "expected": [3.0, 4.0, -4.0, -2.0, 24.959, 13.784, 10.1, -44.0, 1.0, -3.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [1, 2.0, null, 2, -8.0, -19.94, 1, 1, -4, -3],
+      "expected": [6.0, 8.5, "#N/A", 8.5, 2.0, 1.0, 6.0, 6.0, 3.0, 4.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [],
+      "expected": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [-34.4, 3, -43.0, -2, 18.56, 1, 4, 4, -1, 16.0, -2.0, -3, 1, 1],
+      "expected": [-34.4, 3.0, -40.0, -36.4, -17.84, -16.84, -12.84, -8.84, -9.84, 6.16, -42.0, 3.16, 4.16, 5.16]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["north"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [-34.4, 3, -43.0, -2, 18.56, 1, 4, 4, -1, 16.0, -2.0, -3, 1, 1],
+      "expected": ["#N/A", "#N/A", -46.0, 32.4, 20.56, -17.56, 3.0, 0.0, -5.0, 17.0, 41.0, -19.0, 4.0, 0.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["north"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [-45.0, -2, 2, -3, 2, -19.2, 1, 7, -2, 1, 3, 4, -1, -24.93],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        -2.0,
+        -0.9333333333333333,
+        -1.6666666666666665,
+        -10.6,
+        -1.0520833333333333,
+        6.0,
+        -1.2857142857142856,
+        -1.5,
+        0.5,
+        3.0,
+        -1.25,
+        23.93
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-1"],
+      "keys": [
+        ["north"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [-34.4, 3, -43.0, -2, 18.56, 1, 4, 4, -1, 16.0, -2.0, -3, 1, 1],
+      "expected": [-1.0, -1.0, 3.0, -34.4, -2.0, 18.56, 1.0, 4.0, 4.0, -1.0, -43.0, 16.0, -3.0, 1.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "FALSE"],
+      "keys": [
+        ["north"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [-2, -43.3, -9.1, 2, null, -12.65, 1, 1, -24.39, 0, 30.327, -1, null, 3.681],
+      "expected": [7.0, 3.0, 2.0, 2.0, "#N/A", 8.0, 3.5, 3.5, 9.0, 5.0, 1.0, 6.0, "#N/A", 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["north"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"]
+      ],
+      "values": [],
+      "expected": [10, 2, 1, 9, 8, 7, 6, 5, 4, 3, 0, 2, 1, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [-1, 1, 4, -2],
+      "expected": [-1, 1, 3, 1]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [-1, 1, 4, -2],
+      "expected": ["#N/A", "#N/A", 5.0, -6.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [-37.243, 3, 49.0, -46.394],
+      "expected": ["#N/A", "#N/A", -2.3156834841446714, -1.9468163265306122]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "31.8"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [-1, 1, 4, -2],
+      "expected": [31.8, 31.8, -1.0, 4.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [35.5, -41.24, -2, null],
+      "expected": [2.0, 1.0, 1.0, "#N/A"]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [],
+      "expected": [0, 0, 1, 2]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["north", "x"]
+      ],
+      "values": [36.0, -1, 1, -1, -12.96, 6.6, 40.764, -0.7, 48.73, -1, 32.25],
+      "expected": [36.0, -1.0, 0.0, -1.0, 23.04, 29.64, 39.764, -0.7, 48.029999999999994, 28.64, 32.25]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["north", "x"]
+      ],
+      "values": [36.0, -1, 1, -1, -12.96, 6.6, 40.764, -0.7, 48.73, -1, 32.25],
+      "expected": ["#N/A", "#N/A", 2.0, -2.0, -48.96, 19.560000000000002, 41.764, "#N/A", 49.43, -7.6, "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["north", "x"]
+      ],
+      "values": [31.088, 1, 11.3, -2, 17.8, -28.654, -1, -4, -4, -14.0, -42.28],
+      "expected": ["#N/A", "#N/A", 10.3, -1.176991150442478, -0.42743180648481727, -2.6097752808988766, -0.5, "#N/A", 0.0, -0.5114120192643261, "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-1"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["north", "x"]
+      ],
+      "values": [36.0, -1, 1, -1, -12.96, 6.6, 40.764, -0.7, 48.73, -1, 32.25],
+      "expected": [-1.0, -1.0, -1.0, 1.0, 36.0, -12.96, -1.0, -1.0, -0.7, 6.6, -1.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"min\"", "FALSE"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["north", "x"]
+      ],
+      "values": [17.463, null, -4, 31.0, 8.4, 8.3, null, null, 10.1, -44.1, -8.15],
+      "expected": [1.0, "#N/A", 2.0, 1.0, 2.0, 3.0, "#N/A", "#N/A", 1.0, 4.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["north", "x"]
+      ],
+      "values": [],
+      "expected": [3, 3, 2, 1, 2, 1, 0, 1, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["east", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["west", "x"],
+        ["west", "y"]
+      ],
+      "values": [21.373, 4, -2, 1, -25.0],
+      "expected": [21.373, 4.0, -2.0, 1.0, -25.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [
+        ["east", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["west", "x"],
+        ["west", "y"]
+      ],
+      "values": [21.373, 4, -2, 1, -25.0],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [
+        ["east", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["west", "x"],
+        ["west", "y"]
+      ],
+      "values": [-4, 45.0, 26.3, -27.5, -41.1],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "22.0"],
+      "keys": [
+        ["east", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["west", "x"],
+        ["west", "y"]
+      ],
+      "values": [21.373, 4, -2, 1, -25.0],
+      "expected": [22.0, 22.0, 22.0, 22.0, 22.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [
+        ["east", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["west", "x"],
+        ["west", "y"]
+      ],
+      "values": [-28.133, 8.04, 37.501, -48.532, 0],
+      "expected": [1.0, 1.0, 1.0, 1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["east", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["west", "x"],
+        ["west", "y"]
+      ],
+      "values": [],
+      "expected": [0, 0, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["south"], ["south"]],
+      "values": [8.577, 0, 43.0, 3, 5.06, 5.682, -48.9, 2.3, -25.533, 4, 3, 34.26],
+      "expected": [8.577, 8.577, 51.577, 3.0, 8.059999999999999, 57.259, 8.359000000000002, 10.36, -17.174, 14.36, -14.174, 20.086]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["south"], ["south"]],
+      "values": [8.577, 0, 43.0, 3, 5.06, 5.682, -48.9, 2.3, -25.533, 4, 3, 34.26],
+      "expected": ["#N/A", "#N/A", 34.423, "#N/A", "#N/A", 5.682, -91.9, -0.7000000000000002, -31.215000000000003, -1.0599999999999996, 51.9, 59.793]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["south"], ["south"]],
+      "values": [25.52, 1, 7, -39.524, 3, -3, -3, 1.79, -36.1, 21.0, 4.464, -39.317],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        -0.7257053291536051,
+        "#N/A",
+        "#N/A",
+        -4.0,
+        -1.4285714285714286,
+        -1.045288938366562,
+        11.033333333333333,
+        6.0,
+        -2.4880000000000004,
+        0.08911357340720216
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "-47.0"],
+      "keys": [["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["south"], ["south"]],
+      "values": [8.577, 0, 43.0, 3, 5.06, 5.682, -48.9, 2.3, -25.533, 4, 3, 34.26],
+      "expected": [-47.0, -47.0, 8.577, -47.0, -47.0, 0.0, 43.0, 3.0, 5.682, 5.06, -48.9, -25.533]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"min\"", "TRUE"],
+      "keys": [["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["south"], ["south"]],
+      "values": [null, 0.129, 44.3, -1, -4, -15.94, 1, 15.0, -1, 4, -4, 2],
+      "expected": ["#N/A", 4.0, 7.0, 2.0, 1.0, 1.0, 5.0, 4.0, 3.0, 3.0, 2.0, 6.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["south"], ["south"]],
+      "values": [],
+      "expected": [0, 1, 2, 0, 1, 3, 4, 2, 5, 3, 6, 7]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [[null], ["north"], ["east"], [null], ["north"]],
+      "values": [16.25, 15.641, 3, 22.4, -30.45],
+      "expected": [16.25, 15.641, 3.0, 38.65, -14.809]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [[null], ["north"], ["east"], [null], ["north"]],
+      "values": [16.25, 15.641, 3, 22.4, -30.45],
+      "expected": ["#N/A", "#N/A", "#N/A", 6.149999999999999, -46.091]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [[null], ["north"], ["east"], [null], ["north"]],
+      "values": [-34.0, -1, 2, 3, 7],
+      "expected": ["#N/A", "#N/A", "#N/A", -1.088235294117647, -8.0]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "9.0"],
+      "keys": [[null], ["north"], ["east"], [null], ["north"]],
+      "values": [16.25, 15.641, 3, 22.4, -30.45],
+      "expected": [9.0, 9.0, 9.0, 16.25, 15.641]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"min\"", "TRUE"],
+      "keys": [[null], ["north"], ["east"], [null], ["north"]],
+      "values": [-4, 7.7, -1, 44.935, -4],
+      "expected": [1.0, 2.0, 1.0, 2.0, 1.0]
+    },
+    { "formula": "CUMCOUNT", "args": ["TRUE"], "keys": [[null], ["north"], ["east"], [null], ["north"]], "values": [], "expected": [0, 0, 0, 1, 1] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["south"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["south"]],
+      "values": [3.174, -3, 4, 2, -4.0, -14.3, 31.968, 37.0, -39.33, 0.27, 11.903, 4, 0],
+      "expected": [
+        3.174, -3.0, 7.1739999999999995, -1.0, -5.0, -19.3, 39.141999999999996, 76.142, -58.629999999999995, -58.35999999999999, -46.456999999999994,
+        -42.456999999999994, -42.456999999999994
+      ]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["north"], ["south"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["south"]],
+      "values": [3.174, -3, 4, 2, -4.0, -14.3, 31.968, 37.0, -39.33, 0.27, 11.903, 4, 0],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        0.8260000000000001,
+        5.0,
+        -6.0,
+        -10.3,
+        27.968,
+        5.032,
+        -25.029999999999998,
+        39.6,
+        11.633000000000001,
+        -7.9030000000000005,
+        -4.0
+      ]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["north"], ["south"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["south"]],
+      "values": [1, 7.31, 21.2, 26.79, 7, -4, 3, 16.0, -16.9, 1, -17.0, -46.221, 4],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        20.2,
+        2.66484268125855,
+        -0.7387084733109369,
+        -1.5714285714285714,
+        -0.8584905660377359,
+        4.333333333333333,
+        3.2249999999999996,
+        -1.0591715976331362,
+        -18.0,
+        1.718882352941176,
+        -1.0865407498755977
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "3"],
+      "keys": [["north"], ["south"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["south"]],
+      "values": [3.174, -3, 4, 2, -4.0, -14.3, 31.968, 37.0, -39.33, 0.27, 11.903, 4, 0],
+      "expected": [3.0, 3.0, 3.174, -3.0, 2.0, -4.0, 4.0, 31.968, -14.3, -39.33, 0.27, 11.903, 4.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [["north"], ["south"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["south"]],
+      "values": [null, -49.0, 4, 3, -1, -3, 0, -2, 45.5, 7.0, 46.41, 4, 2],
+      "expected": ["#N/A", 9.0, 1.0, 5.0, 7.0, 8.0, 2.0, 3.0, 2.0, 3.0, 1.0, 4.0, 6.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [["north"], ["south"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["south"]],
+      "values": [],
+      "expected": [3, 8, 2, 7, 6, 5, 1, 0, 4, 3, 2, 1, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "y"],
+        ["east", "y"],
+        ["east", "x"],
+        ["south", "y"],
+        ["west", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["west", "y"]
+      ],
+      "values": [-3, 16.93, 14.51, -2, 11.49, 2, -36.2, 20.211, 3, -1, 4, 35.0, 0, 39.782],
+      "expected": [-3.0, 13.93, 14.51, -2.0, 11.49, 2.0, -21.690000000000005, 31.701, 34.701, 1.0, 4.0, 39.0, 34.701, 18.09199999999999]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "y"],
+        ["east", "y"],
+        ["east", "x"],
+        ["south", "y"],
+        ["west", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["west", "y"]
+      ],
+      "values": [-3, 16.93, 14.51, -2, 11.49, 2, -36.2, 20.211, 3, -1, 4, 35.0, 0, 39.782],
+      "expected": ["#N/A", 19.93, "#N/A", "#N/A", "#N/A", "#N/A", -50.71, 8.720999999999998, -17.211, -3.0, "#N/A", 31.0, -3.0, 75.982]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "y"],
+        ["east", "y"],
+        ["east", "x"],
+        ["south", "y"],
+        ["west", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["west", "y"]
+      ],
+      "values": [-2.768, -2, -4, 7, 7, 26.0, 9.0, -41.93, 32.79, -9.0, -2, -4, -17.1, -3.842],
+      "expected": [
+        "#N/A",
+        -0.2774566473988439,
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        -3.25,
+        -6.99,
+        -1.7820176484617218,
+        -1.3461538461538463,
+        "#N/A",
+        1.0,
+        -1.5215004574565416,
+        -1.4268888888888889
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "1"],
+      "keys": [
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "y"],
+        ["east", "y"],
+        ["east", "x"],
+        ["south", "y"],
+        ["west", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["west", "y"]
+      ],
+      "values": [-3, 16.93, 14.51, -2, 11.49, 2, -36.2, 20.211, 3, -1, 4, 35.0, 0, 39.782],
+      "expected": [1.0, -3.0, 1.0, 1.0, 1.0, 1.0, 14.51, 11.49, 20.211, 2.0, 1.0, 4.0, 3.0, -36.2]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "y"],
+        ["east", "y"],
+        ["east", "x"],
+        ["south", "y"],
+        ["west", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["west", "y"]
+      ],
+      "values": [7.0, null, -1, 4, -16.0, 1, 1, null, null, 1, 30.2, -3, -1, 3],
+      "expected": [1.0, "#N/A", 3.0, 1.0, 2.0, 2.0, 2.0, "#N/A", "#N/A", 2.0, 1.0, 2.0, 1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["west", "x"],
+        ["west", "x"],
+        ["west", "y"],
+        ["east", "y"],
+        ["east", "x"],
+        ["south", "y"],
+        ["west", "y"],
+        ["east", "x"],
+        ["east", "x"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["west", "y"]
+      ],
+      "values": [],
+      "expected": [1, 0, 2, 0, 3, 1, 1, 2, 1, 0, 1, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["east"], ["east"], ["east"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [-39.5, 4, -1, -1, -4, 3, 14.795, -1, 3, -4, -1, -25.0, 2],
+      "expected": [-39.5, 4.0, 3.0, 2.0, -4.0, -36.5, -21.705, -22.705, -1.0, -5.0, -6.0, -23.0, -4.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [["south"], ["east"], ["east"], ["east"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [-39.5, 4, -1, -1, -4, 3, 14.795, -1, 3, -4, -1, -25.0, 2],
+      "expected": ["#N/A", "#N/A", "#N/A", -5.0, "#N/A", "#N/A", 54.295, -4.0, "#N/A", 0.0, -4.0, -24.0, 6.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [["south"], ["east"], ["east"], ["east"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [7, 4, -4, 3, -31.386, -1, -11.0, 38.0, -3, -16.0, 4, -3, -48.29],
+      "expected": ["#N/A", "#N/A", "#N/A", -0.25, "#N/A", "#N/A", -2.571428571428571, -39.0, "#N/A", -0.4902185687886319, -2.333333333333333, -0.25, 2.018125]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "-1"],
+      "keys": [["south"], ["east"], ["east"], ["east"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [-39.5, 4, -1, -1, -4, 3, 14.795, -1, 3, -4, -1, -25.0, 2],
+      "expected": [-1.0, -1.0, -1.0, 4.0, -1.0, -1.0, -39.5, 3.0, -1.0, -4.0, 3.0, -1.0, -4.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [["south"], ["east"], ["east"], ["east"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [2, null, -36.5, 11.76, 1.0, 0, 24.0, 2, -4, null, 1, -2.8, 2],
+      "expected": [2.5, "#N/A", 1.0, 3.0, 2.5, 1.0, 4.0, 2.5, 1.0, "#N/A", 2.5, 2.0, 4.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["south"], ["east"], ["east"], ["east"], ["north"], ["south"], ["south"], ["south"], ["north"], ["north"], ["north"], ["east"], ["north"]],
+      "values": [],
+      "expected": [0, 0, 1, 2, 0, 1, 2, 3, 1, 2, 3, 3, 4]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [3, 3, -1.257, 3, -3, -2, 1],
+      "expected": [3.0, 3.0, -1.257, 3.0, 0.0, 1.0, 1.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [3, 3, -1.257, 3, -3, -2, 1],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -6.0, -5.0, 4.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [4, -41.0, 4, 45.055, 37.572, -11.94, -28.24],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -1.916390243902439, -1.2650094329153256, -1.7516235494517192]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "2"],
+      "keys": [
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [3, 3, -1.257, 3, -3, -2, 1],
+      "expected": [2.0, 2.0, 2.0, 2.0, 3.0, 3.0, -3.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "TRUE"],
+      "keys": [
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [null, -1, 6.738, -4, 13.0, -1, 36.7],
+      "expected": ["#N/A", 1.0, 1.0, 1.0, 2.0, 2.0, 3.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [],
+      "expected": [0, 0, 0, 0, 1, 1, 2]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [-1, 3, -3],
+      "expected": [-1, 3, -3]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [-1, 3, -3],
+      "expected": ["#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [2, 33.63, 1],
+      "expected": ["#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-1"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [-1, 3, -3],
+      "expected": [-1, -1, -1]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [null, -23.43, -2],
+      "expected": ["#N/A", 1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["south", "y"],
+        ["north", "x"],
+        ["north", "y"]
+      ],
+      "values": [],
+      "expected": [0, 0, 0]
+    },
+    { "formula": "CUMSUM", "args": [], "keys": [["east"], ["south"], ["east"], ["east"]], "values": [-4, -2, 19.0, 3], "expected": [-4.0, -2.0, 15.0, 18.0] },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["east"], ["south"], ["east"], ["east"]],
+      "values": [-4, -2, 19.0, 3],
+      "expected": ["#N/A", "#N/A", 23.0, -16.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["east"], ["south"], ["east"], ["east"]],
+      "values": [-41.82, -23.2, -28.0, 1],
+      "expected": ["#N/A", "#N/A", -0.33046389287422284, -1.0357142857142858]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-1"],
+      "keys": [["east"], ["south"], ["east"], ["east"]],
+      "values": [-4, -2, 19.0, 3],
+      "expected": [-1.0, -1.0, -4.0, 19.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "TRUE"],
+      "keys": [["east"], ["south"], ["east"], ["east"]],
+      "values": [null, null, -3, null],
+      "expected": ["#N/A", "#N/A", 1.0, "#N/A"]
+    },
+    { "formula": "CUMCOUNT", "args": ["TRUE"], "keys": [["east"], ["south"], ["east"], ["east"]], "values": [], "expected": [0, 0, 1, 2] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ],
+      "values": [0, 2],
+      "expected": [0, 2]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ],
+      "values": [0, 2],
+      "expected": ["#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ],
+      "values": [2, -19.5],
+      "expected": ["#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "6.348"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ],
+      "values": [0, 2],
+      "expected": [6.348, 6.348]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "FALSE"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ],
+      "values": [1, 3],
+      "expected": [1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ],
+      "values": [],
+      "expected": [0, 0]
+    },
+    { "formula": "CUMSUM", "args": [], "keys": [["east"]], "values": [3], "expected": [3] },
+    { "formula": "DIFF", "args": ["1"], "keys": [["east"]], "values": [3], "expected": ["#N/A"] },
+    { "formula": "PCTCHANGE", "args": ["1"], "keys": [["east"]], "values": [-4], "expected": ["#N/A"] },
+    { "formula": "SHIFT", "args": ["1", "-3"], "keys": [["east"]], "values": [3], "expected": [-3] },
+    { "formula": "RANKS", "args": ["\"min\"", "FALSE"], "keys": [["east"]], "values": [null], "expected": ["#N/A"] },
+    { "formula": "CUMCOUNT", "args": ["FALSE"], "keys": [["east"]], "values": [], "expected": [0] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [2, -10.533, 2, -34.0, -3, -0.0, 26.1, 49.3, -3, 9.66, -46.32, 38.0, 4],
+      "expected": [
+        2.0, -8.533, -6.5329999999999995, -40.533, -43.533, -43.533, -17.433, 31.866999999999997, 28.866999999999997, 38.527, -7.793000000000006,
+        30.206999999999994, 34.206999999999994
+      ]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [2, -10.533, 2, -34.0, -3, -0.0, 26.1, 49.3, -3, 9.66, -46.32, 38.0, 4],
+      "expected": ["#N/A", -12.533, 12.533, -36.0, 31.0, 3.0, 26.1, 23.199999999999996, -52.3, 12.66, -55.980000000000004, 84.32, -34.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [-37.0, 0.761, 13.699, 3.0, 2, -3, -4, -4, -2, -16.193, -38.7, 7, 46.33],
+      "expected": [
+        "#N/A",
+        -1.0205675675675676,
+        17.00131406044678,
+        -0.7810059128403533,
+        -0.33333333333333337,
+        -2.5,
+        0.33333333333333326,
+        0.0,
+        -0.5,
+        7.096500000000001,
+        1.3899215710492188,
+        -1.1808785529715762,
+        5.618571428571428
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "3"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [2, -10.533, 2, -34.0, -3, -0.0, 26.1, 49.3, -3, 9.66, -46.32, 38.0, 4],
+      "expected": [3.0, 2.0, -10.533, 2.0, -34.0, -3.0, -0.0, 26.1, 49.3, -3.0, 9.66, -46.32, 38.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [null, 31.0, 3, 20.0, 2, 1, null, -45.6, null, null, null, -3, 2],
+      "expected": ["#N/A", 1.0, 3.0, 2.0, 5.0, 6.0, "#N/A", 8.0, "#N/A", "#N/A", "#N/A", 7.0, 5.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]],
+      "values": [],
+      "expected": [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["east"], ["north"], ["east"], ["west"], ["west"], ["west"], [null], ["west"], [null], ["south"], ["north"], ["south"], ["west"]],
+      "values": [3, 1, 2, -3.76, 2, -3, 3, -23.601, 49.0, -1, -3, 1, 0, 0],
+      "expected": [3.0, 1.0, 2.0, -2.76, 2.0, -1.0, 2.0, -23.601, 51.0, -24.601, 0.0, 3.0, 0.0, 51.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["south"], ["east"], ["north"], ["east"], ["west"], ["west"], ["west"], [null], ["west"], [null], ["south"], ["north"], ["south"], ["west"]],
+      "values": [3, 1, 2, -3.76, 2, -3, 3, -23.601, 49.0, -1, -3, 1, 0, 0],
+      "expected": ["#N/A", "#N/A", "#N/A", -4.76, "#N/A", -5.0, 6.0, "#N/A", 46.0, 22.601, -6.0, -1.0, 3.0, -49.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["south"], ["east"], ["north"], ["east"], ["west"], ["west"], ["west"], [null], ["west"], [null], ["south"], ["north"], ["south"], ["west"]],
+      "values": [-3, 33.494, 4, 2, -2, 32.0, -4, 10.492, 39.7, -1, -1, -28.2, 3, -1],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        -0.9402878127425808,
+        "#N/A",
+        -17.0,
+        -1.125,
+        "#N/A",
+        -10.925,
+        -1.0953107129241326,
+        -0.6666666666666667,
+        -8.05,
+        -4.0,
+        -1.0251889168765742
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-38.1"],
+      "keys": [["south"], ["east"], ["north"], ["east"], ["west"], ["west"], ["west"], [null], ["west"], [null], ["south"], ["north"], ["south"], ["west"]],
+      "values": [3, 1, 2, -3.76, 2, -3, 3, -23.601, 49.0, -1, -3, 1, 0, 0],
+      "expected": [-38.1, -38.1, -38.1, 1.0, -38.1, 2.0, -3.0, -38.1, 3.0, -23.601, 3.0, 2.0, -3.0, 49.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [["south"], ["east"], ["north"], ["east"], ["west"], ["west"], ["west"], [null], ["west"], [null], ["south"], ["north"], ["south"], ["west"]],
+      "values": [1.138, -12.2, 14.7, 2, 47.0, 0, 46.005, -48.0, 2, -3, -17.7, -3, null, -3],
+      "expected": [2.0, 1.0, 2.0, 2.0, 5.0, 2.0, 4.0, 1.0, 3.0, 2.0, 1.0, 1.0, "#N/A", 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["south"], ["east"], ["north"], ["east"], ["west"], ["west"], ["west"], [null], ["west"], [null], ["south"], ["north"], ["south"], ["west"]],
+      "values": [],
+      "expected": [0, 0, 0, 1, 0, 1, 2, 0, 3, 1, 1, 1, 2, 4]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["north"], ["south"], ["north"], ["north"]],
+      "values": [-16.946, -37.6, -4, 39.9, -23.39],
+      "expected": [-16.946, -37.6, -20.946, 2.299999999999997, -21.090000000000003]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [["south"], ["north"], ["south"], ["north"], ["north"]],
+      "values": [-16.946, -37.6, -4, 39.9, -23.39],
+      "expected": [-12.946000000000002, -77.5, "#N/A", 63.29, "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["south"], ["north"], ["south"], ["north"], ["north"]],
+      "values": [-32.24, -4, -1, 1, 7],
+      "expected": [31.240000000000002, -5.0, "#N/A", -0.8571428571428572, "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "1"],
+      "keys": [["south"], ["north"], ["south"], ["north"], ["north"]],
+      "values": [-16.946, -37.6, -4, 39.9, -23.39],
+      "expected": [-4.0, 39.9, 1.0, -23.39, 1.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"dense\"", "FALSE"],
+      "keys": [["south"], ["north"], ["south"], ["north"], ["north"]],
+      "values": [-3.96, 3, -1, null, 22.0],
+      "expected": [2.0, 2.0, 1.0, "#N/A", 1.0]
+    },
+    { "formula": "CUMCOUNT", "args": ["FALSE"], "keys": [["south"], ["north"], ["south"], ["north"], ["north"]], "values": [], "expected": [1, 2, 0, 1, 0] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["north"], ["north"]],
+      "values": [-22.73, 48.39, 30.235, 1, -9.22, -2, 46.806, 3, 3, 4],
+      "expected": [-22.73, 25.66, 30.235, 31.235, 16.439999999999998, 14.44, 61.245999999999995, 64.246, 34.235, 38.235]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["north"], ["north"]],
+      "values": [-22.73, 48.39, 30.235, 1, -9.22, -2, 46.806, 3, 3, 4],
+      "expected": [-71.12, 57.61, 29.235, -2.0, -7.220000000000001, -48.806, 43.806, "#N/A", -1.0, "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["north"], ["north"]],
+      "values": [-2, -8.106, -4, 43.02, -4, -31.57, 2, 4, 40.65, -3],
+      "expected": [
+        -0.7532691833209968,
+        1.0265,
+        -1.0929800092980009,
+        0.05830258302583036,
+        -0.8732974342730441,
+        -16.785,
+        -0.5,
+        "#N/A",
+        -14.549999999999999,
+        "#N/A"
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "3.0"],
+      "keys": [["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["north"], ["north"]],
+      "values": [-22.73, 48.39, 30.235, 1, -9.22, -2, 46.806, 3, 3, 4],
+      "expected": [48.39, -9.22, 1.0, 3.0, -2.0, 46.806, 3.0, 3.0, 4.0, 3.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "FALSE"],
+      "keys": [["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["north"], ["north"]],
+      "values": [null, 42.0, 10.032, 2, -47.0, null, 1.7, 4, -24.0, 2],
+      "expected": ["#N/A", 1.0, 1.0, 2.0, 4.0, "#N/A", 3.0, 2.0, 4.0, 3.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [["south"], ["south"], ["north"], ["north"], ["south"], ["south"], ["south"], ["south"], ["north"], ["north"]],
+      "values": [],
+      "expected": [5, 4, 3, 2, 3, 2, 1, 0, 1, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north", "x"],
+        ["north", "x"],
+        ["west", "x"],
+        ["east", "x"],
+        ["east", "y"]
+      ],
+      "values": [-2, 1, 3, 4, 27.0],
+      "expected": [-2.0, -1.0, 3.0, 4.0, 27.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["north", "x"],
+        ["north", "x"],
+        ["west", "x"],
+        ["east", "x"],
+        ["east", "y"]
+      ],
+      "values": [-2, 1, 3, 4, 27.0],
+      "expected": ["#N/A", 3.0, "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["north", "x"],
+        ["north", "x"],
+        ["west", "x"],
+        ["east", "x"],
+        ["east", "y"]
+      ],
+      "values": [42.4, -22.1, 9.7, -4, -2],
+      "expected": ["#N/A", -1.5212264150943398, "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-2"],
+      "keys": [
+        ["north", "x"],
+        ["north", "x"],
+        ["west", "x"],
+        ["east", "x"],
+        ["east", "y"]
+      ],
+      "values": [-2, 1, 3, 4, 27.0],
+      "expected": [-2.0, -2.0, -2.0, -2.0, -2.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"min\"", "TRUE"],
+      "keys": [
+        ["north", "x"],
+        ["north", "x"],
+        ["west", "x"],
+        ["east", "x"],
+        ["east", "y"]
+      ],
+      "values": [3, 4, null, -44.82, -26.0],
+      "expected": [1.0, 2.0, "#N/A", 1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["north", "x"],
+        ["north", "x"],
+        ["west", "x"],
+        ["east", "x"],
+        ["east", "y"]
+      ],
+      "values": [],
+      "expected": [0, 1, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["east"], ["east"], ["east"], ["east"], ["north"], ["north"], ["north"], ["north"], ["west"], ["south"]],
+      "values": [3, -25.1, 2, -37.0, 2, 4, 4, -16.63, -10.5, 33.0],
+      "expected": [3.0, -22.1, -20.1, -57.1, 2.0, 6.0, 10.0, -6.629999999999999, -10.5, 33.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [["east"], ["east"], ["east"], ["east"], ["north"], ["north"], ["north"], ["north"], ["west"], ["south"]],
+      "values": [3, -25.1, 2, -37.0, 2, 4, 4, -16.63, -10.5, 33.0],
+      "expected": [28.1, -27.1, 39.0, "#N/A", -2.0, 0.0, 20.63, "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["east"], ["east"], ["east"], ["east"], ["north"], ["north"], ["north"], ["north"], ["west"], ["south"]],
+      "values": [-3, 19.0, -1.5, 11.489, 3, 7, -1, 25.296, -26.78, 7],
+      "expected": [
+        -1.1578947368421053,
+        -13.666666666666666,
+        -1.1305596657672556,
+        "#N/A",
+        -0.5714285714285714,
+        -8.0,
+        -1.0395319418089817,
+        "#N/A",
+        "#N/A",
+        "#N/A"
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "-7.98"],
+      "keys": [["east"], ["east"], ["east"], ["east"], ["north"], ["north"], ["north"], ["north"], ["west"], ["south"]],
+      "values": [3, -25.1, 2, -37.0, 2, 4, 4, -16.63, -10.5, 33.0],
+      "expected": [-25.1, 2.0, -37.0, -7.98, 4.0, 4.0, -16.63, -7.98, -7.98, -7.98]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [["east"], ["east"], ["east"], ["east"], ["north"], ["north"], ["north"], ["north"], ["west"], ["south"]],
+      "values": [-27.84, 26.269, 21.126, -24.7, -1, -3.5, 1, -0.94, 1, -48.8],
+      "expected": [1.0, 4.0, 3.0, 2.0, 2.0, 1.0, 4.0, 3.0, 1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["east"], ["east"], ["east"], ["east"], ["north"], ["north"], ["north"], ["north"], ["west"], ["south"]],
+      "values": [],
+      "expected": [0, 1, 2, 3, 0, 1, 2, 3, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "y"]
+      ],
+      "values": [29.67, 3, -29.33, 1, 47.0, 26.0, 0, 9.484, 25.9],
+      "expected": [29.67, 3.0, 0.3400000000000034, 4.0, 47.0, 26.0, 0.0, 9.824000000000003, 25.9]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "y"]
+      ],
+      "values": [29.67, 3, -29.33, 1, 47.0, 26.0, 0, 9.484, 25.9],
+      "expected": ["#N/A", "#N/A", -59.0, -2.0, "#N/A", "#N/A", "#N/A", 38.814, "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "y"]
+      ],
+      "values": [2, 4, -2, 2, 13.22, 28.098, -3, -4, 2],
+      "expected": ["#N/A", "#N/A", -2.0, -0.5, "#N/A", "#N/A", "#N/A", 1.0, "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-23.16"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "y"]
+      ],
+      "values": [29.67, 3, -29.33, 1, 47.0, 26.0, 0, 9.484, 25.9],
+      "expected": [-23.16, -23.16, 29.67, 3.0, -23.16, -23.16, -23.16, -29.33, -23.16]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"dense\"", "TRUE"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "y"]
+      ],
+      "values": [-4, -49.0, 0, null, 29.0, -48.0, -2, 4, null],
+      "expected": [1.0, 1.0, 2.0, "#N/A", 1.0, 1.0, 1.0, 3.0, "#N/A"]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"],
+        ["south", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "y"],
+        ["north", "x"],
+        ["south", "x"],
+        ["south", "y"]
+      ],
+      "values": [],
+      "expected": [0, 0, 1, 1, 0, 0, 0, 2, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["west", "x"],
+        ["south", "y"],
+        ["west", "x"]
+      ],
+      "values": [6.0, 3, 46.0, 3, 41.864, 33.13, 38.472, 3, -1],
+      "expected": [6.0, 9.0, 46.0, 3.0, 44.864, 33.13, 38.472, 12.0, 37.472]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["west", "x"],
+        ["south", "y"],
+        ["west", "x"]
+      ],
+      "values": [6.0, 3, 46.0, 3, 41.864, 33.13, 38.472, 3, -1],
+      "expected": ["#N/A", -3.0, "#N/A", "#N/A", 38.864, "#N/A", "#N/A", 0.0, -39.472]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["west", "x"],
+        ["south", "y"],
+        ["west", "x"]
+      ],
+      "values": [1, -3, -3, -5.535, -1, 1, -8.765, 25.38, 1],
+      "expected": ["#N/A", -4.0, "#N/A", "#N/A", -0.8193315266485999, "#N/A", "#N/A", -9.459999999999999, -1.1140901312036509]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-30.3"],
+      "keys": [
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["west", "x"],
+        ["south", "y"],
+        ["west", "x"]
+      ],
+      "values": [6.0, 3, 46.0, 3, 41.864, 33.13, 38.472, 3, -1],
+      "expected": [-30.3, 6.0, -30.3, -30.3, 3.0, -30.3, -30.3, 3.0, 38.472]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"dense\"", "FALSE"],
+      "keys": [
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["west", "x"],
+        ["south", "y"],
+        ["west", "x"]
+      ],
+      "values": [null, 8.6, 29.64, 4.96, -3, -30.0, 3, -37.0, -23.66],
+      "expected": ["#N/A", 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 2.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["south", "y"],
+        ["south", "y"],
+        ["north", "x"],
+        ["east", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["west", "x"],
+        ["south", "y"],
+        ["west", "x"]
+      ],
+      "values": [],
+      "expected": [2, 1, 0, 1, 0, 0, 1, 0, 0]
+    },
+    { "formula": "CUMSUM", "args": [], "keys": [["north"], ["west"], ["south"]], "values": [32.0, -2, 2], "expected": [32.0, -2.0, 2.0] },
+    { "formula": "DIFF", "args": ["1"], "keys": [["north"], ["west"], ["south"]], "values": [32.0, -2, 2], "expected": ["#N/A", "#N/A", "#N/A"] },
+    { "formula": "PCTCHANGE", "args": ["1"], "keys": [["north"], ["west"], ["south"]], "values": [47.03, 9.0, 4], "expected": ["#N/A", "#N/A", "#N/A"] },
+    { "formula": "SHIFT", "args": ["1", "-3"], "keys": [["north"], ["west"], ["south"]], "values": [32.0, -2, 2], "expected": [-3.0, -3.0, -3.0] },
+    {
+      "formula": "RANKS",
+      "args": ["\"average\"", "TRUE"],
+      "keys": [["north"], ["west"], ["south"]],
+      "values": [-40.18, null, 41.18],
+      "expected": [1.0, "#N/A", 1.0]
+    },
+    { "formula": "CUMCOUNT", "args": ["TRUE"], "keys": [["north"], ["west"], ["south"]], "values": [], "expected": [0, 0, 0] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["north"], ["east"], ["north"], ["east"], ["north"], ["east"], ["south"], ["north"], ["south"], ["east"]],
+      "values": [14.9, 23.0, 0, 2, 0, 35.0, 1, -1, -3.136, 1],
+      "expected": [14.9, 23.0, 14.9, 25.0, 14.9, 60.0, 1.0, 13.9, -2.136, 61.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [["north"], ["east"], ["north"], ["east"], ["north"], ["east"], ["south"], ["north"], ["south"], ["east"]],
+      "values": [14.9, 23.0, 0, 2, 0, 35.0, 1, -1, -3.136, 1],
+      "expected": [14.9, 21.0, 0.0, -33.0, 1.0, 34.0, 4.136, "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["north"], ["east"], ["north"], ["east"], ["north"], ["east"], ["south"], ["north"], ["south"], ["east"]],
+      "values": [27.8, 28.25, 1, 3, 7, -3, 7, 23.24, -4, 22.9],
+      "expected": [26.8, 8.416666666666666, -0.8571428571428572, -2.0, -0.6987951807228916, -1.1310043668122272, -2.75, "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "-20.0"],
+      "keys": [["north"], ["east"], ["north"], ["east"], ["north"], ["east"], ["south"], ["north"], ["south"], ["east"]],
+      "values": [14.9, 23.0, 0, 2, 0, 35.0, 1, -1, -3.136, 1],
+      "expected": [0.0, 2.0, 0.0, 35.0, -1.0, 1.0, -3.136, -20.0, -20.0, -20.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"dense\"", "FALSE"],
+      "keys": [["north"], ["east"], ["north"], ["east"], ["north"], ["east"], ["south"], ["north"], ["south"], ["east"]],
+      "values": [0, -3, -31.61, -3, 1, null, 23.3, null, null, -3],
+      "expected": [2.0, 1.0, 3.0, 1.0, 1.0, "#N/A", 1.0, "#N/A", "#N/A", 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [["north"], ["east"], ["north"], ["east"], ["north"], ["east"], ["south"], ["north"], ["south"], ["east"]],
+      "values": [],
+      "expected": [3, 3, 2, 2, 1, 1, 1, 0, 0, 0]
+    },
+    { "formula": "CUMSUM", "args": [], "keys": [["east"], [null], ["east"]], "values": [13.71, 1, -3], "expected": [13.71, 1.0, 10.71] },
+    { "formula": "DIFF", "args": ["-1"], "keys": [["east"], [null], ["east"]], "values": [13.71, 1, -3], "expected": [16.71, "#N/A", "#N/A"] },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [["east"], [null], ["east"]],
+      "values": [19.403, 37.0, -45.826],
+      "expected": [-1.4234059267664645, "#N/A", "#N/A"]
+    },
+    { "formula": "SHIFT", "args": ["-1", "-1"], "keys": [["east"], [null], ["east"]], "values": [13.71, 1, -3], "expected": [-3.0, -1.0, -1.0] },
+    { "formula": "RANKS", "args": ["\"average\"", "TRUE"], "keys": [["east"], [null], ["east"]], "values": [3, null, 5.115], "expected": [1.0, "#N/A", 2.0] },
+    { "formula": "CUMCOUNT", "args": ["TRUE"], "keys": [["east"], [null], ["east"]], "values": [], "expected": [0, 0, 1] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["south"], ["west"], ["east"], [null], ["west"], ["south"]],
+      "values": [0, -2, 4, -3, -3, -33.9, -11.921],
+      "expected": [0.0, -2.0, 4.0, -3.0, -3.0, -29.9, -13.921]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["south"], ["south"], ["west"], ["east"], [null], ["west"], ["south"]],
+      "values": [0, -2, 4, -3, -3, -33.9, -11.921],
+      "expected": ["#N/A", -2.0, "#N/A", "#N/A", "#N/A", -37.9, -9.921]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["south"], ["south"], ["west"], ["east"], [null], ["west"], ["south"]],
+      "values": [7.0, 7, -4, 33.4, 7, 42.22, 21.0],
+      "expected": ["#N/A", 0.0, "#N/A", "#N/A", "#N/A", -11.555, 2.0]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "24.7"],
+      "keys": [["south"], ["south"], ["west"], ["east"], [null], ["west"], ["south"]],
+      "values": [0, -2, 4, -3, -3, -33.9, -11.921],
+      "expected": [24.7, 0.0, 24.7, 24.7, 24.7, 4.0, -2.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [["south"], ["south"], ["west"], ["east"], [null], ["west"], ["south"]],
+      "values": [-2, -2, 2, -48.8, 14.055, 0, -1],
+      "expected": [3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [["south"], ["south"], ["west"], ["east"], [null], ["west"], ["south"]],
+      "values": [],
+      "expected": [2, 1, 1, 0, 0, 0, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["east"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["north"]],
+      "values": [1, -38.2, -22.0, -3, 17.342, 2, 33.0, -4, -3, 1.609, 4, 2.05, 35.01],
+      "expected": [1.0, -38.2, -21.0, -24.0, 17.342, -36.2, 9.0, -40.2, -43.2, 10.609, -39.2, -37.150000000000006, -2.1400000000000077]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["east"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["north"]],
+      "values": [1, -38.2, -22.0, -3, 17.342, 2, 33.0, -4, -3, 1.609, 4, 2.05, 35.01],
+      "expected": ["#N/A", "#N/A", -23.0, 19.0, "#N/A", 40.2, 36.0, -6.0, 1.0, -31.391, 7.0, -1.9500000000000002, 32.96]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["east"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["north"]],
+      "values": [48.434, 7, 29.0, 1, 23.72, -31.187, 1, -21.9, 1, 3, -3, 41.145, -34.744],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        -0.40124705785192216,
+        -0.9655172413793104,
+        "#N/A",
+        -5.455285714285714,
+        0.0,
+        -0.29778433321576303,
+        -1.0456621004566211,
+        2.0,
+        -4.0,
+        -14.715000000000002,
+        -1.8444282415846396
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "19.0"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["east"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["north"]],
+      "values": [1, -38.2, -22.0, -3, 17.342, 2, 33.0, -4, -3, 1.609, 4, 2.05, 35.01],
+      "expected": [19.0, 19.0, 1.0, -22.0, 19.0, -38.2, -3.0, 2.0, -4.0, 33.0, -3.0, 4.0, 2.05]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"dense\"", "TRUE"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["east"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["north"]],
+      "values": [4, null, 0, 19.643, -3, 44.0, -25.04, -28.0, -2.6, 4.6, -47.816, 0, 4.0],
+      "expected": [3.0, "#N/A", 2.0, 5.0, 1.0, 6.0, 1.0, 2.0, 3.0, 4.0, 1.0, 4.0, 5.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [["south"], ["north"], ["south"], ["south"], ["east"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["north"]],
+      "values": [],
+      "expected": [0, 0, 1, 2, 0, 1, 3, 2, 3, 4, 4, 5, 6]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [3, 39.1, -31.1, 2, -11.192, -31.24, -2, -2, -26.35, 0, -1],
+      "expected": [3.0, 39.1, -31.1, 41.1, 29.908, -1.3319999999999972, -33.1, 1.0, -59.45, 0.0, -1.0]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["2"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [3, 39.1, -31.1, 2, -11.192, -31.24, -2, -2, -26.35, 0, -1],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -50.292, -33.239999999999995, "#N/A", "#N/A", 4.75, "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["2"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [-1, -21.84, -4, -8.9, 3, 3, -16.7, 26.0, 7, 3, -3],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -1.1373626373626373, -1.3370786516853932, "#N/A", "#N/A", -2.75, "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["2", "0"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [3, 39.1, -31.1, 2, -11.192, -31.24, -2, -2, -26.35, 0, -1],
+      "expected": [0.0, 0.0, 0.0, 0.0, 39.1, 2.0, 0.0, 0.0, -31.1, 0.0, 0.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "FALSE"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [-3, 3, -2, -4, null, null, -2, 4, 40.8, 1, 11.2],
+      "expected": [2.0, 1.0, 2.0, 2.0, "#N/A", "#N/A", 3.0, 1.0, 1.0, 2.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["north", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "y"],
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [],
+      "expected": [1, 3, 2, 2, 1, 0, 1, 0, 0, 1, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [0, 43.441, -5.6],
+      "expected": [0.0, 43.441, 37.841]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [0, 43.441, -5.6],
+      "expected": ["#N/A", "#N/A", -49.041000000000004]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [-0.429, -20.27, 1],
+      "expected": ["#N/A", "#N/A", -1.0493339911198816]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "45.8"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [0, 43.441, -5.6],
+      "expected": [45.8, 45.8, 43.441]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"min\"", "FALSE"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [0, -4, -3],
+      "expected": [1.0, 2.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"]
+      ],
+      "values": [],
+      "expected": [0, 1, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["east", "x"],
+        ["west", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["west", "x"],
+        ["west", "y"],
+        ["south", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"]
+      ],
+      "values": [8.1, -3, 45.378, -48.43, -4, -3, -38.0, 18.7, -42.572, 39.2, 4],
+      "expected": [8.1, -3.0, 45.378, -48.43, -52.43, -3.0, -41.0, 18.7, -83.572, 47.300000000000004, 22.7]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [
+        ["east", "x"],
+        ["west", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["west", "x"],
+        ["west", "y"],
+        ["south", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"]
+      ],
+      "values": [8.1, -3, 45.378, -48.43, -4, -3, -38.0, 18.7, -42.572, 39.2, 4],
+      "expected": [-31.1, 35.0, "#N/A", -44.43, "#N/A", "#N/A", 4.572000000000003, 14.7, "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [
+        ["east", "x"],
+        ["west", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["west", "x"],
+        ["west", "y"],
+        ["south", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"]
+      ],
+      "values": [2, -42.0, -31.4, -2.0, -25.194, 31.2, 4, -4, 42.882, 4, -17.332],
+      "expected": [-0.5, -11.5, "#N/A", -0.9206160196872271, "#N/A", "#N/A", -0.9067207686208666, -0.7692130163858759, "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "11.759"],
+      "keys": [
+        ["east", "x"],
+        ["west", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["west", "x"],
+        ["west", "y"],
+        ["south", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"]
+      ],
+      "values": [8.1, -3, 45.378, -48.43, -4, -3, -38.0, 18.7, -42.572, 39.2, 4],
+      "expected": [39.2, -38.0, 11.759, -4.0, 11.759, 11.759, -42.572, 4.0, 11.759, 11.759, 11.759]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"first\"", "TRUE"],
+      "keys": [
+        ["east", "x"],
+        ["west", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["west", "x"],
+        ["west", "y"],
+        ["south", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"]
+      ],
+      "values": [-2, -18.52, 4, 22.88, 14.75, -48.7, 3, 35.71, null, -22.85, 4],
+      "expected": [2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 2.0, "#N/A", 1.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["TRUE"],
+      "keys": [
+        ["east", "x"],
+        ["west", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        ["south", "y"],
+        ["west", "x"],
+        ["west", "y"],
+        ["south", "x"],
+        ["west", "y"],
+        ["east", "x"],
+        ["south", "x"]
+      ],
+      "values": [],
+      "expected": [0, 0, 0, 0, 1, 0, 1, 0, 2, 1, 1]
+    },
+    { "formula": "CUMSUM", "args": [], "keys": [["north"], ["north"]], "values": [45.795, -4], "expected": [45.795, 41.795] },
+    { "formula": "DIFF", "args": ["1"], "keys": [["north"], ["north"]], "values": [45.795, -4], "expected": ["#N/A", -49.795] },
+    { "formula": "PCTCHANGE", "args": ["1"], "keys": [["north"], ["north"]], "values": [3.9, -46.83], "expected": ["#N/A", -13.007692307692308] },
+    { "formula": "SHIFT", "args": ["1", "0"], "keys": [["north"], ["north"]], "values": [45.795, -4], "expected": [0.0, 45.795] },
+    { "formula": "RANKS", "args": ["\"first\"", "TRUE"], "keys": [["north"], ["north"]], "values": [-37.3, 2], "expected": [1.0, 2.0] },
+    { "formula": "CUMCOUNT", "args": ["TRUE"], "keys": [["north"], ["north"]], "values": [], "expected": [0, 1] },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"]
+      ],
+      "values": [1, -27.046, -2, -22.3, -8.765, 21.5, 2, -4, 2, 4, 2, -32.019, 0, -46.0],
+      "expected": [
+        1.0, -26.046, -2.0, -24.3, -33.065, -11.565000000000001, -9.565000000000001, -13.565000000000001, -11.565000000000001, -7.565000000000001,
+        -5.565000000000001, -58.065, -58.065, -104.065
+      ]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["1"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"]
+      ],
+      "values": [1, -27.046, -2, -22.3, -8.765, 21.5, 2, -4, 2, 4, 2, -32.019, 0, -46.0],
+      "expected": ["#N/A", -28.046, "#N/A", -20.3, 13.535, 30.265, -19.5, -6.0, 6.0, 2.0, -2.0, -4.972999999999999, 32.019, -46.0]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["1"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"]
+      ],
+      "values": [40.788, 1, 30.7, 24.5, -3, 7, -1.0, -4, 28.925, 4, -1, 3, -2, 3],
+      "expected": [
+        "#N/A",
+        -0.975482985191723,
+        "#N/A",
+        -0.2019543973941368,
+        -1.1224489795918366,
+        -3.3333333333333335,
+        -1.1428571428571428,
+        3.0,
+        -8.23125,
+        -0.8617113223854798,
+        -1.25,
+        2.0,
+        -1.6666666666666665,
+        -2.5
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["1", "-1"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"]
+      ],
+      "values": [1, -27.046, -2, -22.3, -8.765, 21.5, 2, -4, 2, 4, 2, -32.019, 0, -46.0],
+      "expected": [-1.0, 1.0, -1.0, -2.0, -22.3, -8.765, 21.5, 2.0, -4.0, 2.0, 4.0, -27.046, -32.019, 0.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"]
+      ],
+      "values": [null, -8.0, 48.0, -26.77, 3, -4, -2, -15.401, -37.0, null, null, -2, -4, 36.93],
+      "expected": ["#N/A", 4.0, 1.0, 6.0, 2.0, 4.0, 3.0, 5.0, 7.0, "#N/A", "#N/A", 2.0, 3.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"]
+      ],
+      "values": [],
+      "expected": [4, 3, 8, 7, 6, 5, 4, 3, 2, 1, 0, 2, 1, 0]
+    },
+    {
+      "formula": "CUMSUM",
+      "args": [],
+      "keys": [
+        ["east"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["south"],
+        ["east"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["north"],
+        ["south"]
+      ],
+      "values": [45.1, -4, -1, -36.68, 48.04, -46.539, -3, -4, -41.6, -39.0, 4, -3, -6.0, 17.0],
+      "expected": [45.1, -4.0, -5.0, 8.420000000000002, 48.04, -38.119, 45.04, 41.04, -46.6, -85.6, -81.6, -41.119, -87.6, 58.04]
+    },
+    {
+      "formula": "DIFF",
+      "args": ["-1"],
+      "keys": [
+        ["east"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["south"],
+        ["east"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["north"],
+        ["south"]
+      ],
+      "values": [45.1, -4, -1, -36.68, 48.04, -46.539, -3, -4, -41.6, -39.0, 4, -3, -6.0, 17.0],
+      "expected": [81.78, -3.0, 40.6, 9.859000000000002, 51.04, -43.539, 1.0, -21.0, -2.6000000000000014, -43.0, 10.0, "#N/A", "#N/A", "#N/A"]
+    },
+    {
+      "formula": "PCTCHANGE",
+      "args": ["-1"],
+      "keys": [
+        ["east"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["south"],
+        ["east"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["north"],
+        ["south"]
+      ],
+      "values": [-2, 1, 2, 2, -8.24, 3, 19.72, 21.8, 18.164, -11.59, 49.9, -27.69, 29.4, 4],
+      "expected": [
+        -2.0,
+        -0.5,
+        -0.8898920942523674,
+        -0.33333333333333337,
+        -1.4178498985801218,
+        -1.1083423618634887,
+        -0.09541284403669736,
+        4.45,
+        -2.5672131147540984,
+        -1.2322645290581162,
+        0.6972789115646258,
+        "#N/A",
+        "#N/A",
+        "#N/A"
+      ]
+    },
+    {
+      "formula": "SHIFT",
+      "args": ["-1", "-1"],
+      "keys": [
+        ["east"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["south"],
+        ["east"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["north"],
+        ["south"]
+      ],
+      "values": [45.1, -4, -1, -36.68, 48.04, -46.539, -3, -4, -41.6, -39.0, 4, -3, -6.0, 17.0],
+      "expected": [-36.68, -1.0, -41.6, -46.539, -3.0, -3.0, -4.0, 17.0, -39.0, 4.0, -6.0, -1.0, -1.0, -1.0]
+    },
+    {
+      "formula": "RANKS",
+      "args": ["\"max\"", "FALSE"],
+      "keys": [
+        ["east"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["south"],
+        ["east"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["north"],
+        ["south"]
+      ],
+      "values": [9.4, 18.0, -37.1, 4, 1, 1, 2, 0, 1.0, -2, 3, -4, 3, 13.5],
+      "expected": [1.0, 1.0, 6.0, 2.0, 3.0, 3.0, 2.0, 4.0, 4.0, 5.0, 3.0, 4.0, 3.0, 1.0]
+    },
+    {
+      "formula": "CUMCOUNT",
+      "args": ["FALSE"],
+      "keys": [
+        ["east"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["south"],
+        ["east"],
+        ["south"],
+        ["south"],
+        ["north"],
+        ["north"],
+        ["north"],
+        ["east"],
+        ["north"],
+        ["south"]
+      ],
+      "values": [],
+      "expected": [3, 5, 4, 2, 3, 1, 2, 1, 3, 2, 1, 0, 0, 0]
+    }
+  ]
+}
