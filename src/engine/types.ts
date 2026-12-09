@@ -40,6 +40,8 @@ export interface SheetData {
   dataTables?: DataTable[];
   /** The workbook's own date order: when set, it reads ambiguous dates in place of the calculation's `preferDDMMYYYY`. */
   preferDDMMYYYY?: boolean;
+  /** The workbook's own month-first order: formula date text read as en-US Excel reads it, not the engine's default. */
+  monthFirstDates?: boolean;
 }
 
 export interface CalculatedSheet {
@@ -97,6 +99,8 @@ export interface CalculateOptions {
    *  two leading numbers are both 12 or under; anything else decides itself.
    *  See engine/date-locale.ts for how a locale maps onto this. */
   preferDDMMYYYY?: boolean;
+  /** Read formula date text with a numeric month as en-US Excel does (month first), not as the default. */
+  monthFirstDates?: boolean;
 }
 
 export interface EngineOptions extends CalculateOptions {

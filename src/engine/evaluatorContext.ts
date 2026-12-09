@@ -48,6 +48,8 @@ export interface EvaluatorContext {
   valueOnlyRange?: ((range: string) => ValueOnlyRange | null) | undefined;
   /** Reading order for an ambiguous slash date; see engine/date-locale.ts. */
   preferDDMMYYYY?: boolean | undefined;
+  /** Formula date text read month first, as en-US Excel does; see FunctionContext. */
+  monthFirstDates?: boolean | undefined;
   /** Whether the referenced cell holds nothing. `getCellValue` reads such a cell as 0, which
    *  is right for arithmetic and wrong for `&`, where a blank cell joins as "". */
   isCellEmpty?: ((ref: string) => boolean) | undefined;

@@ -27,6 +27,7 @@ interface EvaluationSources {
   sheetName: string;
   sheetNames: string[];
   preferDDMMYYYY: boolean;
+  monthFirstDates: boolean;
   trace: ReadTrace;
   journal: ProbeJournal;
   cellsBeingCalculated: CellCoordinates[];
@@ -53,6 +54,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetName,
     sheetNames,
     preferDDMMYYYY,
+    monthFirstDates,
     trace,
     journal,
     cellsBeingCalculated,
@@ -116,6 +118,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     getRangeGrid,
     valueOnlyRange,
     preferDDMMYYYY,
+    monthFirstDates,
     isCellEmpty,
     currentCell: cellsBeingCalculated.at(-1),
     currentSheet: sheetName,

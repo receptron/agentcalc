@@ -46,7 +46,7 @@ const timeHandler = numericHandler(3, (parts) => {
 // A date argument is read as Excel reads it: a date written as text (`2025-01`) is that date, and
 // other text is #VALUE!, not serial 0.
 const serialArg = (args: string[], context: FunctionContext, index: number): number | SpreadsheetError =>
-  dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context.preferDDMMYYYY));
+  dateTimeArgument(context.evaluateFormula(requiredArg(context, args, index)), readingNow(context));
 
 /** A handler answering one part of its argument's serial (see `partsOfSerial`). */
 const partOf =

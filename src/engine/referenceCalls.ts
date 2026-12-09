@@ -10,7 +10,6 @@ import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./outerParens";
 import { isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
-import { dayFirst } from "./numericCoercion";
 import { snappedToWhole } from "./digitCount";
 import { evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
@@ -73,7 +72,7 @@ function valueOf(arg: string, context: EvaluatorContext): CellValue {
 function numberAt(args: string[], index: number, context: EvaluatorContext, fallback?: number): number | SpreadsheetError | undefined {
   const arg = args[index];
   if (arg === undefined || arg.trim() === "") return fallback;
-  return numberOrError(valueOf(arg, context), dayFirst(context));
+  return numberOrError(valueOf(arg, context), context);
 }
 
 const numberOnly = (value: number | SpreadsheetError | undefined): number | undefined => (typeof value === "number" ? value : undefined);
