@@ -7,7 +7,7 @@ import { expandRangeOrCell, parseRangeBounds, rangeOrCellArea } from "./formulaR
 import { areaCells, areaCellsInGrid, areaSize, isAreaInGrid, reachOf, unitedReach, type CellArea, type CellPlace, type GridReach } from "./cellArea";
 import type { CriteriaCells, SparseGrid } from "./sparseCells";
 import { areaRuns, isInsideRun, type InsideRun } from "./areaRuns";
-import type { CellValue, SpreadsheetCell, FormulaValue } from "./types";
+import type { CellValue, FormulaValue, SourceCell } from "./types";
 import { cellsOf, isCellArray, rowsOfRange } from "./cellArray";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isRecord } from "./guards";
@@ -59,7 +59,7 @@ export const isStoredValueSource = (cell: unknown): boolean =>
 interface AreaSource {
   sheetData: ResolvedSheetRef["sheetData"];
   read: ResolvedSheetRef["read"];
-  sourceRows: SpreadsheetCell[][] | undefined;
+  sourceRows: SourceCell[][] | undefined;
 }
 
 interface CellReading {
@@ -206,7 +206,7 @@ interface ValueOnlyEntry {
 export interface RangeReadingSources {
   resolveSheetData: (fullRef: string) => ResolvedSheetRef | null;
   /** The rows of the sheet a reference names, as written. */
-  sourceSheetOf: (ref: string) => SpreadsheetCell[][] | undefined;
+  sourceSheetOf: (ref: string) => SourceCell[][] | undefined;
   evaluateValue: (formula: string) => FormulaValue;
   /** A formula's value with its blank elements kept (blankElement.ts). */
   evaluateKeepingBlanks: (formula: string) => FormulaValue;

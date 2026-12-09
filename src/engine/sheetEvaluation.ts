@@ -3,7 +3,7 @@
  * and a cell formula's answer with why its table cannot spill.
  */
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
-import type { CellValue, FormulaValue, SpreadsheetCell } from "./types";
+import type { CellValue, FormulaValue, SourceCell, SpreadsheetCell } from "./types";
 import { scalarOf } from "./cellArray";
 import type { TableShape } from "./arrayExpression";
 import { isHugeTable, spillRefusal } from "./spillRefusal";
@@ -34,7 +34,7 @@ interface EvaluationSources {
   cellsBeingCalculated: CellCoordinates[];
   sparklines: ReturnType<typeof newSparklineRecord>;
   resolveSheetData: (fullRef: string) => ResolvedSheetRef | null;
-  sourceSheetOf: (ref: string) => SpreadsheetCell[][] | undefined;
+  sourceSheetOf: (ref: string) => SourceCell[][] | undefined;
   getCellValue: (ref: string) => CellValue;
   isCellEmpty: (ref: string) => boolean;
   cellFormula: (ref: string) => string | null;

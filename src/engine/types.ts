@@ -37,9 +37,12 @@ export interface RowSpan {
   last: number;
 }
 
+/** A cell as a sheet is written to the engine: a cell, or its plain value, or null for a blank (normalizeData keeps all three). */
+export type SourceCell = SpreadsheetCell | StoredCellValue | null;
+
 export interface SheetData {
   name: string;
-  data: SpreadsheetCell[][];
+  data: SourceCell[][];
   /** The Excel tables this sheet holds (tables.ts), which structured references such as `Sales[Amount]` name. */
   tables?: TableSpec[];
   /** The rows the sheet hides, which SUBTOTAL 101–111 and AGGREGATE's odd options leave out (hiddenRows.ts). */
