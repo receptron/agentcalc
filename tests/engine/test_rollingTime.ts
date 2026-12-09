@@ -32,12 +32,11 @@ describe("durationMilliseconds", () => {
     assert.equal(durationMilliseconds("10s"), 10_000);
     assert.equal(durationMilliseconds("250ms"), 250);
     assert.equal(durationMilliseconds("7d"), 7 * DAY_MS);
+    assert.equal(durationMilliseconds("0.0001ms"), 0.0001);
   });
 
   it("refuses what pandas refuses, nothing, other text, and a duration not past zero", () => {
-    ["", "W", "1W", "12H", "30T", "MS", "7 D", "7", "x7D", "7Dx", "0D", "-1D", "0.0001ms"].forEach((text) =>
-      assert.equal(durationMilliseconds(text), null, text),
-    );
+    ["", "W", "1W", "12H", "30T", "MS", "7 D", "7", "x7D", "7Dx", "0D", "-1D", "0ms"].forEach((text) => assert.equal(durationMilliseconds(text), null, text));
   });
 });
 
@@ -93,6 +92,7 @@ describe("ROLLING over a duration", () => {
     assert.deepEqual(spilledBeside('=ROLLING(B1:B6,"36h",COUNT,,A1:A6)', DATED), column([1, 2, 3, 1, 1, 2]));
     assert.deepEqual(spilledBeside('=ROLLING(B1:B6,"7D",LAMBDA(w,MAX(w)-MIN(w)),,A1:A6)', DATED), column([0, 1, 2, 3, 1, 2]));
     assert.deepEqual(spilledBeside('=ROLLING({1,2,3},"2D",SUM,,{10,11,13})', [[""]]), [[1, 3, 3]]);
+    assert.deepEqual(spilledBeside('=ROLLING({10;20;30},"0.0001ms",SUM,,{45000;45000;45001})', [[""]]), column([10, 30, 30]));
   });
 
   it("refuses a duration without dates, dates with a count window or a text pandas would not read, dates of another length or shape, dates that rise and fall, and an unknown side", () => {
