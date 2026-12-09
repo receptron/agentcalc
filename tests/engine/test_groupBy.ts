@@ -272,7 +272,7 @@ describe("the rules", () => {
   });
 });
 
-const baseSeed = Number(process.env.GROUP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GROUP_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`properties over generated data (seed ${baseSeed})`, () => {
   it("GROUPBY with SUM is SUMIF for each key, and its Total is SUM; PIVOTBY's cells are SUMIFS", () => {

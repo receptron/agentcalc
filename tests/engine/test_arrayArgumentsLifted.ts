@@ -142,7 +142,7 @@ function elementAt(name: string, forms: readonly Form[], row: number, col: numbe
 }
 
 const CALLS = 120;
-const seed = Number(process.env.ARRAY_ARGUMENT_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["ARRAY_ARGUMENT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`each element is the call with that element in its place (seed ${seed})`, () => {
   it("for generated calls", () => {

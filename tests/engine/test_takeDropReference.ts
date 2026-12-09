@@ -58,7 +58,7 @@ describe("slicedBounds", () => {
 
 const GENERATED_CASES = 600;
 const DEFAULT_SEED = 20261207;
-const SEED = Number(process.env.TAKE_DROP_REFERENCE_SEED ?? DEFAULT_SEED);
+const SEED = Number(process.env["TAKE_DROP_REFERENCE_SEED"] ?? DEFAULT_SEED);
 const GRID_ROWS = 6;
 const GRID_COLUMNS = 4;
 const VALUES: CellValue[] = ["", "", "", 1, -2, 0, "x", true, "=1/0", '=""', 4.5];

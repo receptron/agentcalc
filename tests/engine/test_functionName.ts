@@ -80,7 +80,7 @@ describe("ARRAY_CONSTRAIN", () => {
   });
 });
 
-const baseSeed = Number(process.env.FUNCTION_NAME_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FUNCTION_NAME_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 150;
 const ARGUMENTS = ["A1", "A1:A3", "A1:C3", "2", "{1,2;3,4}", '"x"', "TRUE", "-1", "0.5"];
 const VOLATILE = /RAND|NOW|TODAY/;

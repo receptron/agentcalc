@@ -49,7 +49,7 @@ describe("writtenNumber", () => {
   });
 });
 
-const baseSeed = Number(process.env.WRITTEN_NUMBER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["WRITTEN_NUMBER_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CELLS = 400;
 const WRITTEN = [
   "15",

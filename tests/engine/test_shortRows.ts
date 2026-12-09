@@ -99,7 +99,7 @@ function generatedSheets(random: Random): { short: Row[]; full: Row[] } {
   return { short, full: written };
 }
 
-const baseSeed = Number(process.env.SHORT_ROWS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHORT_ROWS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_SHEETS = 150;
 const FORMULAS_PER_SHEET = 12;
 

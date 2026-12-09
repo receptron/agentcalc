@@ -193,7 +193,7 @@ describe("combinedShape and alignedIndex", () => {
   });
 });
 
-const baseSeed = Number(process.env.ARRAY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ARRAY_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`properties over generated formulas (seed ${baseSeed})`, () => {
   it("an element of an expression over ranges is what the same formula over that element's cells answers", () => {

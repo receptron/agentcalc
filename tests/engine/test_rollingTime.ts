@@ -135,7 +135,7 @@ describe("ROLLING over a duration", () => {
   });
 });
 
-const baseSeed = Number(process.env.ROLLING_TIME_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ROLLING_TIME_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 150;
 const MAX_LENGTH = 12;
 const VALUE_RANGE = 100;

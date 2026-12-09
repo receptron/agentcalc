@@ -176,7 +176,7 @@ describe("the readers of a formula's references", () => {
   });
 });
 
-const baseSeed = Number(process.env.THREE_D_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["THREE_D_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_RUNS = 120;
 const ROWS = 3;
 const VALUES: Written[] = [0, 1, -2, 3.5, 7, 12, "x", "", true, "=1/0"];

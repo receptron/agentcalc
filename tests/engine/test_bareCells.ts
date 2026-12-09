@@ -57,7 +57,7 @@ describe("a bare cell calculates as the { v } cell", () => {
   });
 });
 
-const baseSeed = Number(process.env.BARE_CELLS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BARE_CELLS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_WORKBOOKS = 300;
 const ROWS = 3;
 const COLUMNS = 3;

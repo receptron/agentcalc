@@ -183,7 +183,7 @@ describe("PIVOTBY with several functions", () => {
 });
 
 // The property: each function's part of a multi-function answer is the single-function answer.
-const baseSeed = Number(process.env.GROUP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GROUP_SEED"] ?? Date.now() % 1_000_000);
 const FUNCTIONS = ["SUM", "AVERAGE", "COUNT", "MAX", "MIN", "COUNTA", "PERCENTOF", "LAMBDA(x,SUM(x)*2)"];
 const CASES = 12;
 const MAX_HEIGHT = 9;

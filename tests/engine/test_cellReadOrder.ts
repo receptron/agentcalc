@@ -103,7 +103,7 @@ const FORMULAS: ((ref: string) => string)[] = [
   (ref) => `=IFERROR(${ref}/2,"e")`,
 ];
 
-const baseSeed = Number(process.env.READ_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["READ_ORDER_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 400;
 
 describe(`read order over generated cells (seed ${baseSeed})`, () => {

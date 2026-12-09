@@ -11,7 +11,7 @@ import { fixedText } from "../../src/engine/numberText.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-const SEED = Number(process.env.NUMBERLAYOUT_SEPARATORS_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["NUMBERLAYOUT_SEPARATORS_SEED"] ?? Date.now() % 100000);
 const CASES = 2000;
 const PLACEHOLDERS = ["0", "#", "?"];
 const MAX_RUN = 5;

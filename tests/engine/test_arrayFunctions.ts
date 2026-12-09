@@ -232,7 +232,7 @@ describe("the functions together", () => {
   });
 });
 
-const baseSeed = Number(process.env.ARRAY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ARRAY_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 40;
 
 const randomTable = (random: Random): CellValue[][] => {

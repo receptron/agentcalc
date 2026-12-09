@@ -121,7 +121,7 @@ describe("LOOKUP", () => {
   });
 });
 
-const baseSeed = Number(process.env.LOOKUP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOOKUP_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`sorted columns (seed ${baseSeed})`, () => {
   it("answer from the last row not past the target", () => {

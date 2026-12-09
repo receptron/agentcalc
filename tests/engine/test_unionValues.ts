@@ -205,7 +205,7 @@ describe("unionPieces", () => {
   });
 });
 
-const baseSeed = Number(process.env.UNION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["UNION_SEED"] ?? Date.now() % 1_000_000);
 const SIZE = 5;
 const READERS = ["SUM", "COUNT", "MAX", "MIN", "AVERAGE", "PRODUCT", "COUNTA"];
 

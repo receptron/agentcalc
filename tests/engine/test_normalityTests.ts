@@ -225,7 +225,7 @@ describe("the argument rules", () => {
 
 // ---------------------------------------------------------------- generated samples
 
-const seed = Number(process.env.NORMALITY_TESTS_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["NORMALITY_TESTS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED = 200;
 const PROPERTY_TOLERANCE = 1e-9;
 

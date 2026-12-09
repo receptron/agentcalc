@@ -219,7 +219,7 @@ describe("an error in a conditional aggregate's ranges", () => {
   });
 });
 
-const baseSeed = Number(process.env.RANGE_ERRORS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["RANGE_ERRORS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const WIDTH = 5;
 const CELLS: SpreadsheetCell[] = [{ v: 1 }, { v: 4 }, { v: -2 }, { v: "a" }, { v: "" }, {}, { v: "=1/0" }, { v: "=SQRT(-1)" }, { v: "=1+1" }];

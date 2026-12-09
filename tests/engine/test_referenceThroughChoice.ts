@@ -46,7 +46,7 @@ const MAX_STEPS = 12;
 // The share of steps that open a call, and (up to the second bound) that close a bracket.
 const OPENS_BELOW = 0.4;
 const CLOSES_BELOW = 0.75;
-const enclosingSeed = Number(process.env.ENCLOSING_SEED ?? Date.now() % 1_000_000);
+const enclosingSeed = Number(process.env["ENCLOSING_SEED"] ?? Date.now() % 1_000_000);
 
 interface BracketStep {
   written: string;
@@ -129,7 +129,7 @@ describe("the issue's formulas", () => {
   });
 });
 
-const baseSeed = Number(process.env.REFERENCE_CHOICE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["REFERENCE_CHOICE_SEED"] ?? Date.now() % 1_000_000);
 const DECOYS = ["B2", "F9", "C3:D4", "7", '"x"', "1/0"];
 
 /** A reference on the grid: a cell, or a range of a few cells. */

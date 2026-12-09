@@ -72,7 +72,7 @@ describe("a blank cell", () => {
   });
 });
 
-const baseSeed = Number(process.env.BLANK_ARGS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BLANK_ARGS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 300;
 // Each other side, and the literal a blank beside it reads as.
 const OTHERS: [string, string][] = [

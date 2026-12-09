@@ -50,7 +50,7 @@ const CATCHERS: readonly PassingOn[] = [(x) => `IFERROR(${x},1)`, (x) => `IFNA($
 const READS_LOGICAL_AS_GIVEN = /^=(?:COUNT|SUM)\(/;
 
 const SHEETS = 4;
-const seed = Number(process.env.BLANK_ELEMENT_PASS_ON_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["BLANK_ELEMENT_PASS_ON_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`blank elements passed on over generated sheets (seed ${seed})`, () => {
   const random = seededRandom(seed);

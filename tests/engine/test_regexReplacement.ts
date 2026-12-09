@@ -112,7 +112,7 @@ describe("case forcing", () => {
   });
 });
 
-const baseSeed = Number(process.env.REGEX_REPLACEMENT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["REGEX_REPLACEMENT_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 500;
 const LONGEST = 8;
 const ALPHABET = "ab1$\\{}<>&'`_gxQEuUlL0";

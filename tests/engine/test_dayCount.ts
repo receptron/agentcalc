@@ -89,7 +89,7 @@ describe("DAYS360 and YEARFRAC through the engine", () => {
 });
 
 const GENERATED_CASES = 500;
-const baseSeed = Number(process.env.DAYCOUNT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DAYCOUNT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`yearFraction over generated spans inside one year (seed ${baseSeed})`, () => {
   it("is the days over the year's length for basis 1, either way round", () => {

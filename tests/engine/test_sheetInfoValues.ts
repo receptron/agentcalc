@@ -40,7 +40,7 @@ describe("SHEET, SHEETS and CELL against Excel's recorded answers", () => {
 
 const GENERATED_CASES = 600;
 const SPREAD = 2000;
-const baseSeed = Number(process.env.SHEET_INFO_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHEET_INFO_SEED"] ?? Date.now() % 1_000_000);
 
 /** A literal argument and what SHEET answers for it by the rule, an error as its code. */
 interface Literal {

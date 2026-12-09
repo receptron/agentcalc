@@ -103,7 +103,7 @@ describe("FILTER", () => {
   });
 });
 
-const baseSeed = Number(process.env.FILTER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FILTER_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`properties over generated data (seed ${baseSeed})`, () => {
   it("the rows kept are the rows whose own condition is TRUE, in order, and their sum is SUMIF's", () => {

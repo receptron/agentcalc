@@ -110,7 +110,7 @@ const LEAST_VALUES = 4;
 const HUNDREDTHS = 100;
 const RELATIVE_TOLERANCE = 1e-9;
 const GENERATED_CASES = 200;
-const baseSeed = Number(process.env.SCALE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SCALE_SEED"] ?? Date.now() % 1_000_000);
 
 /** Whether `answer` is `expected`, or #NUM! where `expected` is past the largest number. */
 function matchesScaled(answer: unknown, expected: number, scale: number, degree: number): boolean {

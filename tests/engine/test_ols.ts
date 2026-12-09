@@ -222,7 +222,7 @@ describe("the pure rules", () => {
 
 // ---------------------------------------------------------------- generated data
 
-const baseSeed = Number(process.env.OLS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["OLS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 60;
 const MOST_REGRESSORS = 3;
 const NORMAL_EQUATIONS_TOLERANCE = 1e-7;

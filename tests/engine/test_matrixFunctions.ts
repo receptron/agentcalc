@@ -182,7 +182,7 @@ describe("argument rules", () => {
   });
 });
 
-const baseSeed = Number(process.env.MATRIX_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["MATRIX_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 30;
 
 const randomMatrix = (random: () => number, size: number): number[][] =>

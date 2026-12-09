@@ -170,7 +170,7 @@ describe("COUNTUNIQUEIFS", () => {
   });
 });
 
-const baseSeed = Number(process.env.SHEETS_ARRAYS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHEETS_ARRAYS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const VALUES = [1, 2, 3, "a", "B", true];
 const randomRows = (random: () => number): CellArray =>

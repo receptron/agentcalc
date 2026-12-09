@@ -230,7 +230,7 @@ describe("MELT", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_RESHAPE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_RESHAPE_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const TALLEST = 12;
 const WIDEST = 4;

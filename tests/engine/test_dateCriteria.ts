@@ -156,7 +156,7 @@ const COMPARE: Record<string, (value: number, threshold: number) => boolean> = {
 
 const GENERATED_CASES = 150;
 const CELLS_PER_CASE = 8;
-const baseSeed = Number(process.env.DATE_CRITERIA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATE_CRITERIA_SEED"] ?? Date.now() % 1_000_000);
 
 describe("COUNTIF with a generated date criteria", () => {
   it(`agrees with a count over Date.UTC serials (seed ${baseSeed})`, () => {

@@ -231,7 +231,7 @@ describe("topLeftCell", () => {
   });
 });
 
-const baseSeed = Number(process.env.INFO_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INFO_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const CHARACTERS = ["a", "Z", "0", " ", '"', "'", ",", ";", "{", "}", "&", "%", "=", "+", "é", "日", "😀", "#", "-", "~", "."];
 const randomText = (random: Random): string => Array.from({ length: Math.floor(random() * 8) }, () => pick(random, CHARACTERS)).join("");
 const literal = (text: string): string => `"${text.replaceAll('"', '""')}"`;

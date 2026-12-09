@@ -58,7 +58,7 @@ describe("the pair sums", () => {
   });
 });
 
-const baseSeed = Number(process.env.PAIRSUMS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["PAIRSUMS_SEED"] ?? Date.now() % 1_000_000);
 const TERMS = [
   ["SUMX2MY2", "A1:A#^2-B1:B#^2"],
   ["SUMX2PY2", "A1:A#^2+B1:B#^2"],

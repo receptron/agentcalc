@@ -69,7 +69,7 @@ describe("the beta distribution with huge shapes", () => {
   });
 });
 
-const baseSeed = Number(process.env.BETA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BETA_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 120;
 const LEAST_HUGE_EXPONENT = 20;
 // Up to the largest double, 1.79E308, where ln B itself is past the largest number.

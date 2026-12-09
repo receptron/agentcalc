@@ -10,7 +10,7 @@ import { decimalValue } from "../../src/engine/functions/numeral-math.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-const seed = Number(process.env.DECIMAL_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["DECIMAL_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 20000;
 const LONGEST_SHORT_TEXT = 6;
 const LONG_TEXT_SHARE = 0.05;

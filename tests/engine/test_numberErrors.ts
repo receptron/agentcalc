@@ -72,7 +72,7 @@ describe("an error given to a math function", () => {
   });
 });
 
-const baseSeed = Number(process.env.NUMBERERRORS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["NUMBERERRORS_SEED"] ?? Date.now() % 1_000_000);
 const ERRORS = ["#N/A", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?"];
 const NUMBERS = ["1", "2.5", "4", "10", "0.5"];
 

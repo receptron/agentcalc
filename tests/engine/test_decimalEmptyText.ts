@@ -74,7 +74,7 @@ describe("empty text elsewhere in the engineering functions, unrecorded and unch
   });
 });
 
-const baseSeed = Number(process.env.DECIMAL_EMPTY_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DECIMAL_EMPTY_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const DECIMAL_FUNCTIONS = ["DEC2BIN", "DEC2OCT", "DEC2HEX"];
 const DIGIT_FUNCTIONS = ["BIN2DEC", "OCT2DEC", "HEX2DEC", "BIN2HEX", "OCT2BIN", "HEX2OCT"];
 const EMPTY_TEXTS = ['""', '""&""', 'IF(TRUE,"")', "A1"];

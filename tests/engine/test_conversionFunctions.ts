@@ -82,7 +82,7 @@ describe("shiftedWholePart", () => {
   });
 
   it("matches moving the digits of a written decimal, for generated decimals", () => {
-    const seed = Number(process.env.SHIFTED_WHOLE_PART_SEED ?? Date.now() % 1_000_000);
+    const seed = Number(process.env["SHIFTED_WHOLE_PART_SEED"] ?? Date.now() % 1_000_000);
     const random = seededRandom(seed);
     Array.from({ length: 500 }).forEach(() => {
       const whole = String(Math.floor(random() * 10 ** Math.floor(random() * 12)));
@@ -187,7 +187,7 @@ describe("the TO_ functions", () => {
   });
 
   it("TO_TEXT of a cell is the text that cell shows, for generated sheets", () => {
-    const seed = Number(process.env.TO_TEXT_SEED ?? Date.now() % 1_000_000);
+    const seed = Number(process.env["TO_TEXT_SEED"] ?? Date.now() % 1_000_000);
     const random = seededRandom(seed);
     Array.from({ length: 40 }).forEach(() => {
       const row = generatedRow(random);

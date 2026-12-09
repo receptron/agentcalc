@@ -156,7 +156,7 @@ const OPERATOR_LIST = Object.keys(REFERENCE_OUTCOME).filter((operator): operator
 const signOf = (ordering: number): number => (ordering > 0 ? 1 : ordering < 0 ? -1 : 0);
 
 const GENERATED_CASES = 1500;
-const baseSeed = Number(process.env.COMPARISON_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COMPARISON_SEED"] ?? Date.now() % 1_000_000);
 
 describe("compareCellValues over generated values", () => {
   it(`agrees with the sort-key reference and is antisymmetric (seed ${baseSeed})`, () => {

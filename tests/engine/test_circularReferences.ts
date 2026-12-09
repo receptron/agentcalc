@@ -142,7 +142,7 @@ function expectedErrors(graph: number[][]): boolean[] {
 const COLUMNS = "ABCDEFGH";
 const formulaOf = (read: number[]): string => `=1${read.map((cell) => `+${COLUMNS[cell]}1`).join("")}`;
 
-const baseSeed = Number(process.env.CIRCULAR_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CIRCULAR_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated references (seed ${baseSeed})`, () => {
   it("a cell is #REF! exactly when it is on a loop or reaches one", () => {

@@ -223,7 +223,7 @@ describe("the pure rules", () => {
 
 // ---------------------------------------------------------------- generated data
 
-const baseSeed = Number(process.env.LOGIT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOGIT_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 40;
 const MOST_CASES = 10 * CASES;
 const SCORE_TOLERANCE = 1e-8;

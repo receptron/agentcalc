@@ -13,7 +13,7 @@ import { isCellReferenceArgument } from "../../src/engine/cellReferenceArgument.
 import { generatedChain } from "./rangeOperatorGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 
-const SEED = Number(process.env.RANGE_OPERATOR_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["RANGE_OPERATOR_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 400;
 const GRID_SIZE = 3;
 const FORMULA_ROW = 5;

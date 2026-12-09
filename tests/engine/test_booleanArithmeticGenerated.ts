@@ -287,7 +287,7 @@ function checkSeed(seed: number): void {
 
 describe("TRUE / FALSE in generated arithmetic, joins and comparisons", () => {
   it("answers as Excel's rules do", () => {
-    checkSeed(Number(process.env.BOOLEAN_ARITHMETIC_SEED ?? Date.now() % 1_000_000));
+    checkSeed(Number(process.env["BOOLEAN_ARITHMETIC_SEED"] ?? Date.now() % 1_000_000));
   });
 
   it("answers as Excel's rules do on the regression seeds", () => {

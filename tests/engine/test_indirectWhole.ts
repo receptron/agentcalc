@@ -89,7 +89,7 @@ describe("INDIRECT of whole columns and rows", () => {
   });
 });
 
-const baseSeed = Number(process.env.INDIRECT_WHOLE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INDIRECT_WHOLE_SEED"] ?? Date.now() % 1_000_000);
 const GRID_ROWS = 6;
 const GRID_COLUMNS = 5;
 

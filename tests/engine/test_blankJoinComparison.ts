@@ -188,7 +188,7 @@ function generatedCase(random: Random): GeneratedCase {
 }
 
 const GENERATED_CASES = 300;
-const baseSeed = Number(process.env.BLANK_JOIN_COMPARISON_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BLANK_JOIN_COMPARISON_SEED"] ?? Date.now() % 1_000_000);
 
 describe("joins compared over generated operands", () => {
   it(`compare the joined text, a blank joined as nothing (seed ${baseSeed})`, () => {

@@ -105,7 +105,7 @@ const USES = [
 ];
 
 const GENERATED_FORMULAS = 150;
-const baseSeed = Number(process.env.INDEX_EMPTY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["INDEX_EMPTY_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a picked cell reads as the reference written (seed ${baseSeed})`, () => {
   it("over generated calls and the formulas around them", () => {

@@ -33,7 +33,7 @@ describe("a reversed range", () => {
   });
 });
 
-const baseSeed = Number(process.env.REVERSED_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["REVERSED_SEED"] ?? Date.now() % 1_000_000);
 
 const corner = (random: Random): string => `${indexToColumn(Math.floor(random() * 40))}${1 + Math.floor(random() * 60)}`;
 

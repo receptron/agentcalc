@@ -40,7 +40,7 @@ describe("element by element", () => {
   });
 });
 
-const baseSeed = Number(process.env.SCALAR_LIFT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SCALAR_LIFT_SEED"] ?? Date.now() % 1_000_000);
 const CALLS = [
   "QUOTIENT(#,3)",
   "MROUND(#,2)",

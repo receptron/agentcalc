@@ -175,7 +175,7 @@ const unsettledFormulas = (inputs: readonly SheetData[], outputs: readonly Calcu
 const describeWorkbook = (sheets: readonly SheetData[]): string =>
   JSON.stringify(sheets.map(({ name, data }) => [name, data.map((row) => row.map((cell) => cell.v))]));
 
-const baseSeed = Number(process.env.FIXED_POINT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FIXED_POINT_SEED"] ?? Date.now() % 1_000_000);
 const WORKBOOKS = 120;
 
 describe(`generated workbooks of chains and tables (seed ${baseSeed})`, () => {

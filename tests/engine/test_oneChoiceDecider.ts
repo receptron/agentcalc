@@ -75,7 +75,7 @@ describe("the empty-cell reading of IFERROR and IFNA", () => {
   });
 });
 
-const baseSeed = Number(process.env.CHOICE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CHOICE_SEED"] ?? Date.now() % 1_000_000);
 const DECIDING: CellValue[] = [true, false, 0, 1, 2, 2.5, 3, -1, "a", "", "2", null, spreadsheetError("#N/A"), spreadsheetError("#DIV/0!")];
 const INDICES: CellValue[] = [1, 2, 3, 4, 2.7, 0, -1, "2", "1", "a", true, false, null, spreadsheetError("#N/A")];
 const CHOSEN = ["(A1,B1)", "(C1,(D1,E1))", "A1", "B2", ""];

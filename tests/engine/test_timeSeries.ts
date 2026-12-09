@@ -188,7 +188,7 @@ describe("properties", () => {
   });
 });
 
-const emaSeed = Number(process.env.EMA_SEED ?? Date.now() % 1_000_000);
+const emaSeed = Number(process.env["EMA_SEED"] ?? Date.now() % 1_000_000);
 const EMA_SERIES = 200;
 const LONGEST_SERIES = 15;
 const NAN_CHANCE = 0.1;

@@ -120,7 +120,7 @@ describe("a typed engine call in a formula", () => {
   });
 });
 
-const baseSeed = Number(process.env.TYPED_INTERNAL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TYPED_INTERNAL_SEED"] ?? Date.now() % 1_000_000);
 const FORMULAS = 300;
 const UNKNOWN_NAME = "NO.SUCH";
 /** The unknown-name formula's column: past what the typed one spills ({1,2} is two columns wide). */

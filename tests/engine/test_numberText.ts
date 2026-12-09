@@ -146,7 +146,7 @@ describe("through the engine", () => {
   });
 });
 
-const baseSeed = Number(process.env.NUMBERTEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["NUMBERTEXT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`FIXED read back (seed ${baseSeed})`, () => {
   it("NUMBERVALUE reads FIXED's text as the rounded number", () => {

@@ -10,7 +10,7 @@ import { isCellReferenceArgument } from "../../src/engine/cellReferenceArgument.
 import { valuesOn } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-const SEED = Number(process.env.CELL_REFERENCE_ARGUMENT_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["CELL_REFERENCE_ARGUMENT_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 150;
 const GRID_ROWS = 3;
 const GRID_COLUMNS = 3;

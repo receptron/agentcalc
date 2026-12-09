@@ -282,7 +282,7 @@ describe("ERF and ERFC", () => {
   });
 });
 
-const baseSeed = Number(process.env.ENGINEERING_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ENGINEERING_SEED"] ?? Date.now() % 1_000_000);
 
 const RADIX_RANGES: readonly (readonly [string, number])[] = [
   ["BIN", 2 ** 9],

@@ -254,7 +254,7 @@ describe("through the lookups", () => {
   });
 });
 
-const baseSeed = Number(process.env.LOOKUPSEARCH_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOOKUPSEARCH_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated (seed ${baseSeed})`, () => {
   it("over a sorted list, the binary searches answer what a scan answers", () => {

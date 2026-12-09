@@ -189,7 +189,7 @@ describe("LAMBDA, MAP, BYROW, BYCOL and REDUCE", () => {
   });
 });
 
-const baseSeed = Number(process.env.LAMBDA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LAMBDA_SEED"] ?? Date.now() % 1_000_000);
 
 // Math.round can answer -0, and -0 + -0 stays -0 in an expected sum; Excel has no -0, the engine answers 0.
 const wholeNumber = (random: () => number): number => Math.round(random() * 40 - 20) + 0;

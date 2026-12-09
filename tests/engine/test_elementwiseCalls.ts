@@ -173,7 +173,7 @@ describe("distributions and counting functions (#338)", () => {
   });
 });
 
-const baseSeed = Number(process.env.ELEMENTWISE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ELEMENTWISE_SEED"] ?? Date.now() % 1_000_000);
 const CALLS = [
   "ABS(#)",
   "ROUND(#/3,1)",

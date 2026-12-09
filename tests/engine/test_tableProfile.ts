@@ -135,7 +135,7 @@ describe("CORRMATRIX", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_PROFILE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_PROFILE_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const LONGEST = 10;
 const WIDEST = 4;

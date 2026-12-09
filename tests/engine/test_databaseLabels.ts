@@ -68,7 +68,7 @@ describe("D-function labels as Mac Excel ja-JP reads them", () => {
   });
 });
 
-const baseSeed = Number(process.env.DATABASE_LABEL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DATABASE_LABEL_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 3000;
 const MAX_LENGTH = 6;
 const FORMS = [

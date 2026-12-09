@@ -129,7 +129,7 @@ describe("DUPLICATED", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_CLEAN_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_CLEAN_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const SHEET_CASES = 40;
 const TALLEST = 10;

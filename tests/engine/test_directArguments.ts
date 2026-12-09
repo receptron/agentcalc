@@ -43,7 +43,7 @@ describe("a value written as an aggregate's argument", () => {
   });
 });
 
-const baseSeed = Number(process.env.DIRECT_ARGS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DIRECT_ARGS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 300;
 // Each written argument, and what Excel reads it as in an aggregate.
 const WRITTEN: [string, number | string][] = [

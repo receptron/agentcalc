@@ -96,7 +96,7 @@ describe("a range with the sheet at both ends, in a workbook", () => {
   });
 });
 
-const baseSeed = Number(process.env.SHEET_ENDS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHEET_ENDS_SEED"] ?? Date.now() % 1_000_000);
 const SHEET_NAMES = ["Data", "My Sheet"];
 const GENERATED_RUNS = 60;
 const HALF = 0.5;

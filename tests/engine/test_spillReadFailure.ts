@@ -30,7 +30,7 @@ describe("spillReadFailure", () => {
 });
 
 const GENERATED_SHEETS = 200;
-const SEED = Number(process.env.SPILL_READ_SEED ?? 906);
+const SEED = Number(process.env["SPILL_READ_SEED"] ?? 906);
 const ANCHORS: CellValue[] = ["=SEQUENCE(3)", "=SEQUENCE(2,2)", "={1;2}", "=SEQUENCE(1,3)", "=1+1", "=1/0", '="x"', 7, ""];
 // Where a 5 may stand in the way of the anchor's spill, as [row, column]; null for nothing in the way.
 const BLOCKERS: ([number, number] | null)[] = [null, null, [1, 0], [0, 1], [1, 1], [2, 0]];

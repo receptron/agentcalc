@@ -50,7 +50,7 @@ const aggregatePairs = ({ call, elements }: Producer): ReadingPair[] =>
   AGGREGATES.map((aggregate) => ({ viaProducer: `=${aggregate(call)}`, spill: 1, viaElements: [`=${aggregate(elements.join(","))}`] }));
 
 const SHEETS = 6;
-const seed = Number(process.env.BLANK_ELEMENT_AGGREGATE_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["BLANK_ELEMENT_AGGREGATE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`numeric aggregates over producers on generated sheets (seed ${seed})`, () => {
   const random = seededRandom(seed);

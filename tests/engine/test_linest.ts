@@ -279,7 +279,7 @@ function exactLine(xs: readonly number[], ys: readonly number[]): { slope: numbe
   return { slope: Number(across) / Number(spread), intercept: Number(interceptNumerator) / Number(count * spread) };
 }
 
-const baseSeed = Number(process.env.LINEST_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LINEST_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`properties over generated data (seed ${baseSeed})`, () => {
   it("TREND at the known x of several variables is LINEST's coefficients applied to them, and the residuals sum to 0 with a constant", () => {

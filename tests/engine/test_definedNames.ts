@@ -433,7 +433,7 @@ describe("an error literal is no LET name", () => {
 const GENERATED_CASES = 150;
 const GRID_ROWS = 6;
 const GRID_COLUMNS = 4;
-const baseSeed = Number(process.env.DEFINED_NAME_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DEFINED_NAME_SEED"] ?? Date.now() % 1_000_000);
 
 const COLUMN_LETTERS = ["A", "B", "C", "D"];
 const READERS = ["SUM(#)", "AVERAGE(#)", "MAX(#)", "MIN(#)", "COUNT(#)", "ROWS(#)", "COLUMNS(#)", "INDEX(#,1,1)", "SUMPRODUCT(#,#)", "#*2", "-#", '#&"x"'];

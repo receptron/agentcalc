@@ -101,7 +101,7 @@ describe("INTERPOLATE", () => {
   });
 });
 
-const baseSeed = Number(process.env.SERIES_FILL_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIES_FILL_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const TOLERANCE = 1e-9;
 const LONGEST = 12;

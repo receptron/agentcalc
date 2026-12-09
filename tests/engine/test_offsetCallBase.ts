@@ -126,7 +126,7 @@ describe("OFFSET of a call answering a reference", () => {
 
 const GENERATED_CASES = 240;
 const DEFAULT_SEED = 20261208;
-const SEED = Number(process.env.OFFSET_CALL_BASE_SEED ?? DEFAULT_SEED);
+const SEED = Number(process.env["OFFSET_CALL_BASE_SEED"] ?? DEFAULT_SEED);
 const LETTERS = "ABCDE";
 const SHEET = "Sheet1!";
 const ROW_OFFSETS = ["0", "1", "-1", "2", "-4", "1048576", "-10"];

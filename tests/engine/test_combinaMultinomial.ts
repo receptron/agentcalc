@@ -85,7 +85,7 @@ describe("MULTINOMIAL", () => {
 const PASCAL_ROWS = 70;
 // Past 2^53 the two products round their factors in a different order.
 const RELATIVE_TOLERANCE = 1e-12;
-const baseSeed = Number(process.env.COMBINA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COMBINA_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`identities (seed ${baseSeed})`, () => {
   it("hold for generated whole numbers", () => {

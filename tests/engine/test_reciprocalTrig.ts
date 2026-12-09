@@ -56,7 +56,7 @@ describe("element by element", () => {
   });
 });
 
-const baseSeed = Number(process.env.TRIG_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TRIG_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated angles (seed ${baseSeed})`, () => {
   it("a reciprocal times its function is 1, and COT undoes ACOT", () => {

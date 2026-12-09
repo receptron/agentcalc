@@ -290,7 +290,7 @@ describe("QUERY", () => {
   });
 });
 
-const baseSeed = Number(process.env.QUERY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["QUERY_SEED"] ?? Date.now() % 1_000_000);
 const KEYS = ["a", "b", "c", "B"];
 
 /** A header row and `height` rows of a key, a number (sometimes blank) and a word. */

@@ -105,7 +105,7 @@ describe("MERGEASOF", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_MERGE_ASOF_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_MERGE_ASOF_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const TALLEST = 8;
 const SPREAD = 20;

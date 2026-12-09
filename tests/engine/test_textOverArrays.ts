@@ -49,7 +49,7 @@ describe("element by element", () => {
   });
 });
 
-const baseSeed = Number(process.env.TEXTARRAYS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TEXTARRAYS_SEED"] ?? Date.now() % 1_000_000);
 const VALUES: CellValue[] = ["a", "B", "", 1, 2.5, true, false, "é"];
 
 describe(`CONCAT over a range (seed ${baseSeed})`, () => {

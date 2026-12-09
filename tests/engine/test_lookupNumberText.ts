@@ -121,7 +121,7 @@ function exactAnswers(cells: readonly CellValue[], lookupValue: CellValue): Cell
 
 const isSame = (cell: CellValue, lookupValue: CellValue): boolean => cell === lookupValue;
 
-const baseSeed = Number(process.env.LOOKUP_NUMBER_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOOKUP_NUMBER_TEXT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated (seed ${baseSeed})`, () => {
   it("an exact match finds only a cell of the lookup value's kind", () => {

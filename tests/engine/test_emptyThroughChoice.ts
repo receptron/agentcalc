@@ -119,7 +119,7 @@ describe("random draws", () => {
   });
 });
 
-const baseSeed = Number(process.env.EMPTY_CHOICE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTY_CHOICE_SEED"] ?? Date.now() % 1_000_000);
 const CHOICES = [
   "IF(TRUE,#)",
   "IF(FALSE,0,#)",

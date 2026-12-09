@@ -297,7 +297,7 @@ describe("TTEST.1SAMP's tails", () => {
 
 // ---------------------------------------------------------------- generated samples
 
-const baseSeed = Number(process.env.GROUP_TESTS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["GROUP_TESTS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 60;
 const TUKEY_CASES = 8;
 const FISHER_CASES = 80;

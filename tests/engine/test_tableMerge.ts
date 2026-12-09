@@ -392,7 +392,7 @@ describe("MERGE on several keys, with suffixes", () => {
   });
 });
 
-const baseSeed = Number(process.env.TABLE_MERGE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TABLE_MERGE_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const TALLEST = 8;
 const KEYS = ["a", "b", "c", 1, 2, "", "1"];

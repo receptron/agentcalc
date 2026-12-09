@@ -111,7 +111,7 @@ describe("RANKS", () => {
   });
 });
 
-const baseSeed = Number(process.env.SERIES_ORDER_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIES_ORDER_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const LONGEST = 15;
 const DISTINCT = 6;

@@ -98,7 +98,7 @@ const claimed = (text: string): boolean => {
   return monthFirstDateReading(date, YEAR) !== null || numericDateReading(date, YEAR) !== null;
 };
 
-const SEED = Number(process.env.MONTH_FIRST_DATES_SEED ?? 1289);
+const SEED = Number(process.env["MONTH_FIRST_DATES_SEED"] ?? 1289);
 const CASES = 400;
 
 describe(`generated date text (seed ${SEED})`, () => {

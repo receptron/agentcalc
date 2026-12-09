@@ -62,7 +62,7 @@ describe("MAKEARRAY", () => {
   });
 });
 
-const baseSeed = Number(process.env.SCAN_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SCAN_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 40;
 
 describe(`for generated data (seed ${baseSeed})`, () => {

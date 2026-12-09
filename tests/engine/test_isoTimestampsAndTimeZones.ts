@@ -116,15 +116,15 @@ describe("TZ.CONVERT", () => {
   });
 
   it("does not depend on the machine's own time zone", () => {
-    const original = process.env.TZ;
+    const original = process.env["TZ"];
     const answers = ["Pacific/Kiritimati", "America/Adak", "UTC"].map((zone) => {
-      process.env.TZ = zone;
+      process.env["TZ"] = zone;
       return [
         formulaValue('=TZ.CONVERT(ISO.TODATE("2024-03-10T06:59:59Z"), "UTC", "America/Chicago")'),
         formulaValue('=ISO.TODATE("2024-07-01T00:00:00-07:00")'),
       ];
     });
-    process.env.TZ = original;
+    process.env["TZ"] = original;
     answers.forEach((pair) => assert.deepEqual(pair, ["2024-03-10 00:59:59", "2024-07-01 07:00:00"]));
   });
 });
@@ -163,7 +163,7 @@ describe("the wall-time rule on made-up zones", () => {
   });
 });
 
-const baseSeed = Number(process.env.TIME_ZONE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TIME_ZONE_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED = 300;
 const FIRST_YEAR = 1901;
 const LAST_YEAR = 9998;

@@ -29,7 +29,7 @@ describe("a wrong argument count", () => {
   });
 });
 
-const baseSeed = Number(process.env.ARGUMENT_COUNT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ARGUMENT_COUNT_SEED"] ?? Date.now() % 1_000_000);
 const PARAMETERS = ["p", "q", "s", "t"];
 
 describe(`argument counts, generated (seed ${baseSeed})`, () => {
