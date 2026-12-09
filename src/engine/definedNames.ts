@@ -31,6 +31,7 @@ export interface DefinedName {
   body: string;
   sheet: string;
   scope: "workbook" | "sheet";
+  comment?: string;
 }
 
 /** Every usable name of a workbook, keyed by upper-case spelling, and the ones that cannot be used. */
@@ -120,7 +121,8 @@ function addSheetNames(sheet: NamedSheet, isBuiltIn: (name: string) => boolean, 
       table.problems.push({ name: spec.name, sheet: sheet.name, reason: problem });
       return;
     }
-    holder.set(key, { name: spec.name, body: withSheetOnReferences(definitionBody(spec.refersTo), sheet.name), sheet: sheet.name, scope });
+    const comment = typeof spec.comment === "string" ? { comment: spec.comment } : {};
+    holder.set(key, { name: spec.name, body: withSheetOnReferences(definitionBody(spec.refersTo), sheet.name), sheet: sheet.name, scope, ...comment });
   });
 }
 
