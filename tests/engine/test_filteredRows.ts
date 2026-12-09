@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { filteredSpans, isInFilteredSpans, leavesFilteredRowsOut } from "../../src/engine/filteredRows.js";
+import { filteredSpans, leavesFilteredRowsOut } from "../../src/engine/filteredRows.js";
+import { isRowHiddenIn } from "../../src/engine/hiddenRows.js";
 import { seededRandom } from "./seededRandom.ts";
 
 describe("leavesFilteredRowsOut", () => {
@@ -26,9 +27,9 @@ describe("filteredSpans", () => {
     const random = seededRandom(seed);
     Array.from({ length: 200 }, () => new Set(Array.from({ length: Math.floor(random() * 40) }, () => Math.floor(random() * 60)))).forEach((rows) => {
       const spans = filteredSpans(rows);
-      Array.from({ length: 62 }, (_, row) => row).forEach((row) => assert.equal(isInFilteredSpans(spans, row), rows.has(row), `seed ${seed}, row ${row}`));
+      Array.from({ length: 62 }, (_, row) => row).forEach((row) => assert.equal(isRowHiddenIn(spans, row), rows.has(row), `seed ${seed}, row ${row}`));
       spans.slice(1).forEach((span, index) => assert.ok(span.first > (spans[index]?.last ?? -1) + 1, `seed ${seed}: spans apart`));
     });
-    assert.equal(isInFilteredSpans(undefined, 0), false);
+    assert.equal(isRowHiddenIn(undefined, 0), false);
   });
 });
