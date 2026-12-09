@@ -10,6 +10,7 @@ import type { ReadArea } from "./spillProbe";
 import type { PivotFound } from "./pivotLookup";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { SheetExtent } from "./wholeReferences";
+import type { NameScope } from "./definedNameExpansion";
 
 /**
  * Evaluation context for formulas
@@ -83,4 +84,7 @@ export interface EvaluatorContext {
   rootEvaluation?: ((formula: string) => FormulaValue) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
+  /** The defined names a formula sees, written in again wherever a part of it is evaluated: a named LAMBDA's call of
+   *  itself is left as its name until then. */
+  definedNames?: NameScope | undefined;
 }
