@@ -127,7 +127,7 @@ const besideHandler =
   };
 
 /** The delimiters written at `index`, none when the argument is left out or empty. */
-const delimitersArg = (args: string[], context: FunctionContext, index: number): Read<string[]> =>
+export const delimitersArg = (args: string[], context: FunctionContext, index: number): Read<string[]> =>
   (args[index]?.trim() ?? "") === "" ? [] : allRead(textsOf(args[index] ?? "", context));
 
 /** TEXTSPLIT(text, col_delimiter, [row_delimiter], [ignore_empty], [match_mode], [pad_with]). */
