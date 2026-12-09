@@ -61,7 +61,7 @@ const DATA_SHEET = "W";
 const FORMULA_SHEET = "E";
 
 /** The answers of `formulas`, each written on sheet E over sheet `dataName` holding `data`. */
-function answersOnOtherSheet(data: SheetData["data"], formulas: readonly string[], dataName = DATA_SHEET): CellValue[] {
+function answersOnOtherSheet(data: SheetData["data"], formulas: readonly string[], dataName = DATA_SHEET): (CellValue | null)[] {
   const sheets = [
     { name: dataName, data },
     { name: FORMULA_SHEET, data: formulas.map((formula) => [{ v: `=${formula}` }]) },

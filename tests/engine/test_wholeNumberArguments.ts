@@ -196,7 +196,7 @@ describe("the snapped arguments of ADDRESS, TEXTBEFORE/TEXTAFTER, FIXED/DOLLAR, 
   });
 });
 
-const baseSeed = Number(process.env.WHOLE_ARGS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["WHOLE_ARGS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 const SNAP_NOISE = 1e-7;
 const FAR_NOISE = 3e-7;

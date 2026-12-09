@@ -8,11 +8,12 @@ import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { inlineLambdaCalls, parseLambda, splitArguments, substituteName, substituteNames } from "../../src/engine/nameBinding.ts";
 import { isValidName } from "../../src/engine/boundNames.ts";
 import { seededRandom } from "./seededRandom.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 /** What `formula`, written in D1 beside A1:B3 below, spills. */
 function answer(
   formula: string,
-  rows: CellValue[][] = [
+  rows: StoredCellValue[][] = [
     [1, 10],
     [2, 20],
     [3, 30],
@@ -189,7 +190,7 @@ describe("LAMBDA, MAP, BYROW, BYCOL and REDUCE", () => {
   });
 });
 
-const baseSeed = Number(process.env.LAMBDA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LAMBDA_SEED"] ?? Date.now() % 1_000_000);
 
 // Math.round can answer -0, and -0 + -0 stays -0 in an expected sum; Excel has no -0, the engine answers 0.
 const wholeNumber = (random: () => number): number => Math.round(random() * 40 - 20) + 0;

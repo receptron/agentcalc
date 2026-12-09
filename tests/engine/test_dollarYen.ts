@@ -88,7 +88,7 @@ const generatedDecimals = (random: Random): number => {
 };
 
 describe("generated values: DOLLAR is USDOLLAR in yen", () => {
-  const seed = Number(process.env.DOLLAR_YEN_SEED ?? Date.now());
+  const seed = Number(process.env["DOLLAR_YEN_SEED"] ?? Date.now());
   const random = seededRandom(seed);
 
   it(`with and without decimals (seed ${seed})`, () => {

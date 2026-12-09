@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculateSheet, evaluateFormula, type SheetData } from "../../src/engine/index.ts";
+import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
 
 const valuesOf = (sheet: SheetData, all: SheetData[] = [sheet]): unknown[][] => calculateSheet(sheet, all, { skipFormatting: true }).data;
 
@@ -63,7 +64,15 @@ describe("ROW and COLUMN", () => {
   });
 
   it("without a reference, are #VALUE! outside a sheet, where there is no cell", () => {
-    const outside = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: (formula: string) => evaluateFormula(formula, outside) };
+    const outside: EvaluatorContext = {
+      getCellValue: () => 0,
+      getRangeValues: () => [],
+      evaluateFormula: (formula: string) => {
+        const value = evaluateFormula(formula, outside);
+        assert.ok(!Array.isArray(value), "one value, not a table");
+        return value;
+      },
+    };
     assert.equal(String(evaluateFormula("ROW()", outside)), "#VALUE!");
   });
 });

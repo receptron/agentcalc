@@ -10,7 +10,7 @@ import { seededRandom } from "./seededRandom.ts";
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
-const SEED = Number(process.env.CLOCK_TEXT_SEED ?? Date.now() % 100000);
+const SEED = Number(process.env["CLOCK_TEXT_SEED"] ?? Date.now() % 100000);
 const CASES = 2000;
 
 const ms = (text: string): number | null => clockAtEnd(text)?.milliseconds ?? null;

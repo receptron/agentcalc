@@ -2,7 +2,7 @@
 // whole references to them, each with the same formula written out to a given bound.
 
 import type { SheetData } from "../../src/engine/index.ts";
-import type { SpreadsheetCell } from "../../src/engine/types.ts";
+import type { SourceCell } from "../../src/engine/types.ts";
 import { pick, type Random } from "./seededRandom.ts";
 
 const MOST_ROWS = 6;
@@ -17,8 +17,8 @@ export interface PairedSheets {
   widths: Record<string, number>;
 }
 
-const dataRow = (random: Random): SpreadsheetCell[] =>
-  Array.from({ length: 1 + Math.floor(random() * COLUMNS.length) }, (): SpreadsheetCell => ({ v: pick(random, VALUES) }));
+const dataRow = (random: Random): SourceCell[] =>
+  Array.from({ length: 1 + Math.floor(random() * COLUMNS.length) }, (): SourceCell => ({ v: pick(random, VALUES) }));
 
 function dataSheet(random: Random, name: string): SheetData {
   return { name, data: Array.from({ length: 1 + Math.floor(random() * MOST_ROWS) }, () => dataRow(random)) };

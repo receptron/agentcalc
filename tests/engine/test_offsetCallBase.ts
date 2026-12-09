@@ -10,7 +10,7 @@ import { offsetBase } from "../../src/engine/offsetBase.ts";
 import type { SheetData } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { formulaValuesOn } from "./formulaSheet.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
@@ -57,12 +57,12 @@ describe("offsetBase", () => {
 
 const GRID_ROWS = 6;
 const GRID_COLUMNS = 5;
-const VALUES: CellValue[] = ["", 1, -2, 0, "x", true, 4.5];
+const VALUES: StoredCellValue[] = ["", 1, -2, 0, "x", true, 4.5];
 
 /** Sheet1: column A holds 1 to 6 (XLOOKUP's keys), B to E values drawn by `random`. */
 function dataSheet(random: Random): SheetData {
   const data = Array.from({ length: GRID_ROWS }, (_row, row) =>
-    Array.from({ length: GRID_COLUMNS }, (_cell, col): { v: CellValue } => ({ v: col === 0 ? row + 1 : pick(random, VALUES) })),
+    Array.from({ length: GRID_COLUMNS }, (_cell, col): { v: StoredCellValue } => ({ v: col === 0 ? row + 1 : pick(random, VALUES) })),
   );
   return { name: "Sheet1", data };
 }
@@ -126,7 +126,7 @@ describe("OFFSET of a call answering a reference", () => {
 
 const GENERATED_CASES = 240;
 const DEFAULT_SEED = 20261208;
-const SEED = Number(process.env.OFFSET_CALL_BASE_SEED ?? DEFAULT_SEED);
+const SEED = Number(process.env["OFFSET_CALL_BASE_SEED"] ?? DEFAULT_SEED);
 const LETTERS = "ABCDE";
 const SHEET = "Sheet1!";
 const ROW_OFFSETS = ["0", "1", "-1", "2", "-4", "1048576", "-10"];

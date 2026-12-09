@@ -80,7 +80,7 @@ describe("an empty argument to a ToolPak function", () => {
   });
 });
 
-const baseSeed = Number(process.env.EMPTY_ARGS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTY_ARGS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 200;
 // ToolPak calls written in full, with the number of places that refuse an empty argument.
 const CALLS: [string, string[], number][] = [

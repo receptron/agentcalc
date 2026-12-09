@@ -145,7 +145,7 @@ const raised = (digits: string): string => String(BigInt(digits) + 1n);
 const scientific = (digits: string, exponent: number): string =>
   `${digits[0]}.${digits.slice(1)}E${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
 
-const baseSeed = Number(process.env.FIFTEEN_DIGITS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["FIFTEEN_DIGITS_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated ties keep their lower digits, the double above them rounds up (seed ${baseSeed})`, () => {
   const ties = generatedTies(seededRandom(baseSeed));

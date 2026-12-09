@@ -113,7 +113,7 @@ function calculated(node: Tree): Outcome {
 /** Zero without its sign: a cell holds 0 where JavaScript may calculate -0. */
 const unsignedZero = (value: unknown): unknown => (value === 0 ? 0 : value);
 
-const baseSeed = Number(process.env.ARITHMETIC_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ARITHMETIC_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a generated formula answers its tree calculated operator by operator (seed ${baseSeed})`, () => {
   it("for generated expressions over small, large and zero numbers", () => {

@@ -234,7 +234,7 @@ describe("PROPORTIONS.ZTEST's arguments", () => {
 
 // ---------------------------------------------------------------- generated tables
 
-const baseSeed = Number(process.env.COUNT_TESTS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["COUNT_TESTS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 60;
 
 const tableOf = (random: Random, rows: number, columns: number): number[][] => {

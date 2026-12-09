@@ -55,7 +55,7 @@ describe("a lower-case reference in a formula", () => {
   });
 });
 
-const baseSeed = Number(process.env.LOWERCASE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOWERCASE_SEED"] ?? Date.now() % 1_000_000);
 const REFERENCES = ["A1", "B2", "$A$1", "A1:B2", "A:A", "B$1", "Data!A1", "'My Data'!A1"];
 const KEEP = ['"a1"', "2", "TRUE", "LOG10(100)", "1e3"];
 const SHAPES = ["#", "#+#", "SUM(#,#)", "#&#", "IF(#>1,#,0)", "LET(v,#,v*2)", "COUNT(#)", "INDEX(#,1)", "CONCAT(#,#)"];

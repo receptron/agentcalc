@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { describeReference, isCellTable, type PandasReference } from "./pandasReference.ts";
 
 type FixtureTable = (number | string | null)[][];
@@ -30,13 +30,13 @@ const columnLetter = (column: number): string => String.fromCharCode(LETTER_A + 
 const widthOf = (table: readonly (readonly unknown[])[]): number => table[0]?.length ?? 0;
 
 /** A cell as the sheet holds it: a number written as text ("1") by a formula, as typing it would read a number. */
-const written = (cell: number | string | null | undefined): CellValue =>
+const written = (cell: number | string | null | undefined): StoredCellValue =>
   typeof cell === "string" && cell !== "" && Number.isFinite(Number(cell)) ? `="${cell}"` : (cell ?? "");
 
-const rowOf = (table: FixtureTable, row: number): CellValue[] => Array.from({ length: widthOf(table) }, (_cell, column) => written(table[row]?.[column]));
+const rowOf = (table: FixtureTable, row: number): StoredCellValue[] => Array.from({ length: widthOf(table) }, (_cell, column) => written(table[row]?.[column]));
 
 /** The sheet: the left table from A1, a blank column, then the right table; blanks where pandas has None. */
-function sheetOf(each: TwoTableCase): CellValue[][] {
+function sheetOf(each: TwoTableCase): StoredCellValue[][] {
   const height = Math.max(each.left.length, each.right.length);
   return Array.from({ length: height }, (_row, row) => [...rowOf(each.left, row), "", ...rowOf(each.right, row)]);
 }
@@ -54,7 +54,7 @@ const expectedOf = (each: TwoTableCase): CellValue[][] =>
 
 /** What the formula, written beside the sheet, spills over a block one row and one column larger than
  *  `expected`: rows that are wholly blank are kept, and the extra row and column must be blank. */
-function spilledBlock(formula: string, rows: CellValue[][], expected: CellValue[][]): CellValue[][] {
+function spilledBlock(formula: string, rows: StoredCellValue[][], expected: CellValue[][]): CellValue[][] {
   const width = rows[0]?.length ?? 0;
   const data = rows.map((row, r) => [...row, "", r === 0 ? formula : ""].map((v) => ({ v })));
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);

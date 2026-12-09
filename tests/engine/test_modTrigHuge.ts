@@ -23,7 +23,7 @@ import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.t
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 
-const baseSeed = Number(process.env.MOD_TRIG_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["MOD_TRIG_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 20000;
 const SMALLEST_EXPONENT = -290;
 const LARGEST_EXPONENT = 300;

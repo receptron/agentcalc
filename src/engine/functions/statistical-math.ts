@@ -3,6 +3,8 @@
  * be unit-tested directly.
  */
 
+import type { DateOrder } from "../timeText";
+
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
@@ -72,14 +74,14 @@ const MODE_REPEAT_THRESHOLD = 2;
 
 /** A value written as an aggregate's argument, read as a number: logical values as 1 or 0, numeric text
  *  as its number, other text as #VALUE!. */
-export type WrittenValueReading = (value: CellValue, preferDDMMYYYY: boolean) => (number | SpreadsheetError)[];
+export type WrittenValueReading = (value: CellValue, dateOrder: DateOrder) => (number | SpreadsheetError)[];
 
-export const writtenValueNumber: WrittenValueReading = (value, preferDDMMYYYY) => [toScalarNumber(value, preferDDMMYYYY)];
+export const writtenValueNumber: WrittenValueReading = (value, dateOrder) => [toScalarNumber(value, dateOrder)];
 
 /** MODE's family reads a written value as other aggregates do, except text that is no number, which it
  *  leaves out: Excel's MODE(1,2,"x") is #N/A, not #VALUE!. */
-export const modeWrittenNumbers: WrittenValueReading = (value, preferDDMMYYYY) => {
-  const read = toScalarNumber(value, preferDDMMYYYY);
+export const modeWrittenNumbers: WrittenValueReading = (value, dateOrder) => {
+  const read = toScalarNumber(value, dateOrder);
   return typeof value === "string" && isSpreadsheetErrorValue(read) ? [] : [read];
 };
 

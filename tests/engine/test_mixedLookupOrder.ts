@@ -79,7 +79,7 @@ describe("through MATCH, VLOOKUP and HLOOKUP", () => {
   });
 });
 
-const baseSeed = Number(process.env.MIXEDLOOKUP_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["MIXEDLOOKUP_SEED"] ?? Date.now() % 1_000_000);
 const POOLS: CellValue[][] = [
   [-5, -1, 0, 0.5, 1, 2, 3, 10],
   ["", "a", "B", "b", "c", "10", "zz"],

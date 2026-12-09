@@ -5,11 +5,11 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { SpreadsheetCell } from "../../src/engine/types.ts";
+import type { SourceCell } from "../../src/engine/types.ts";
 import { formulaValuesOn } from "./formulaSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-type Row = SpreadsheetCell[];
+type Row = SourceCell[];
 
 /** The formulas' values, from a sheet "F" that reads the sheet "Data". */
 const formulaValues = (dataRows: Row[], formulas: string[]): unknown[] => formulaValuesOn({ name: "Data", data: dataRows }, formulas);
@@ -42,7 +42,7 @@ describe("a row that stops before the range does", () => {
 });
 
 // Each data cell is one of these.
-const CELL_VALUES: SpreadsheetCell[] = [
+const CELL_VALUES: SourceCell[] = [
   { v: 1 },
   { v: 2 },
   { v: 5 },
@@ -61,7 +61,7 @@ const ROWS = 6;
 const RANGE_END = ROWS + 2;
 
 /** A range of one column and `height` rows from `top`, possibly past the last row. */
-const columnRange = (random: Random, column: string, top: number, height: number): string => `Data!${column}${top}:${column}${top + height - 1}`;
+const columnRange = (_random: Random, column: string, top: number, height: number): string => `Data!${column}${top}:${column}${top + height - 1}`;
 
 function generatedFormula(random: Random): string {
   const height = 1 + Math.floor(random() * (RANGE_END - 1));
@@ -99,7 +99,7 @@ function generatedSheets(random: Random): { short: Row[]; full: Row[] } {
   return { short, full: written };
 }
 
-const baseSeed = Number(process.env.SHORT_ROWS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHORT_ROWS_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_SHEETS = 150;
 const FORMULAS_PER_SHEET = 12;
 

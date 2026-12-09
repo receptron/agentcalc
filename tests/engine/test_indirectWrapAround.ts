@@ -99,7 +99,7 @@ describe("OFFSET and A1-style INDIRECT do not wrap", () => {
 // on a named sheet) from origins at every edge. Property: with every relative offset shorter than its
 // axis, the text names what it names with each offset replaced by the in-grid one reaching the same
 // wrapped place; with any offset as long as its axis, it names nothing.
-const SEED = Number(process.env.INDIRECT_WRAP_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["INDIRECT_WRAP_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 3000;
 const AXIS = { R: EXCEL_ROWS, C: EXCEL_COLUMNS } as const;
 type Kind = keyof typeof AXIS;

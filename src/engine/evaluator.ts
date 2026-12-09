@@ -28,13 +28,15 @@ const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const LEFTOVER_NAME = new RegExp(NAME_SOURCE, "u");
 const FOLLOWS_NAME = new RegExp(String.raw`[${NAME_CHARACTERS}$]$`, "u");
 import type { CellValue, FormulaValue } from "./types";
+import { withDefinedNames } from "./definedNameExpansion";
+import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray } from "./arrayMatchType";
 import { isSoleRangeReference } from "./spillCandidate";
-import { dayFirst, numberFromText } from "./numericCoercion";
+import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
 import { isEscapedAt } from "./escapes";
 import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "./blankOperands";
@@ -170,9 +172,21 @@ function withFunctionValuesWritten(text: string): string {
 export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
   blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
 
+// Named LAMBDA calls written out one level per evaluation: past the recursion limit, #NUM!.
+const oneLevelDeeper = recursionLimit();
+
 /** A formula's value as `evaluateFormula` answers it, an array's blank elements kept (blankElement.ts):
  *  only for the readers that tell one from a 0. */
 export function evaluateKeepingBlanks(writtenFormula: string, context: EvaluatorContext): FormulaValue {
+  // A defined name still standing is a named LAMBDA's call of itself: written out now, one recursion level deeper. A call
+  // in brackets is evaluated again without them, where it is written out, so that one call counts one level.
+  const expands = context.definedNames !== undefined && callInBrackets(writtenFormula.trim()) === null;
+  const named = expands && context.definedNames !== undefined ? withDefinedNames(writtenFormula, context.definedNames) : writtenFormula;
+  return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
+}
+
+/** `evaluateKeepingBlanks` past the defined names, which are written in. */
+function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
   const inlined = withFunctionValuesWritten(sheetOnce);
@@ -282,6 +296,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
             return ref !== null && context.isCellEmpty?.(ref) === true;
           },
           preferDDMMYYYY: context.preferDDMMYYYY,
+          monthFirstDates: context.monthFirstDates,
           currentCell: context.currentCell,
           currentSheet: context.currentSheet,
           cellFormula: context.cellFormula,
@@ -290,6 +305,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
           shownFormatAt: context.shownFormatAt,
           sheetNames: context.sheetNames,
           spillAreaOf: context.spillAreaOf,
+          rowHiding: context.rowHiding,
           pivotTableAt: context.pivotTableAt,
           drawSparkline: context.drawSparkline,
           refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
@@ -458,7 +474,7 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   expr = blankElementCallsAsZero(expr);
 
   // Text beside an arithmetic operator is its number (`=B3-"06/01/2025"`), or the expression is #VALUE!. TRUE / FALSE there are 1 / 0.
-  const readNumber = (text: string): number | null => numberFromText(text, dayFirst(context));
+  const readNumber = (text: string): number | null => numberFromText(text, context);
   const numericText = textOperandsAsNumbers(expr, readNumber);
   if (isSpreadsheetErrorValue(numericText)) throw failureAt(expr, nonNumericTextAt(expr, readNumber), propagatedError(numericText.code), context);
   expr = booleanOperandsAsNumbers(numericText);

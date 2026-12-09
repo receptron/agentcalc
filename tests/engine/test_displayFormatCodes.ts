@@ -71,7 +71,7 @@ describe("a cell's display", () => {
   });
 });
 
-const baseSeed = Number(process.env.DISPLAYCODES_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DISPLAYCODES_SEED"] ?? Date.now() % 1_000_000);
 const NUMBER_PIECES = ["0", "#", ",", ".", "%", "$", " ", "(", ")", "-", "0.00", "#,##0"];
 const ANY_PIECES = [...NUMBER_PIECES, "/", ":", "y", "m", "d", "h", "s", "AM/PM", ";", '"x"', "_)"];
 

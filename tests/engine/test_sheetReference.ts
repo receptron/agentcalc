@@ -84,7 +84,7 @@ const splitBefore = (ref: string): { sheetName: string; ref: string } | null => 
   return sheetName === undefined || inner === undefined ? null : { sheetName, ref: inner };
 };
 
-const baseSeed = Number(process.env.SHEET_REF_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SHEET_REF_SEED"] ?? Date.now() % 1_000_000);
 const PIECES = ["Data", "My Sheet", "'", "!", "A1", ":", "B2", "x", " ", "$A$1", "Q1", "''"];
 
 describe(`references without a doubled apostrophe (seed ${baseSeed})`, () => {

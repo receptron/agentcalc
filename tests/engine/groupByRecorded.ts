@@ -4,6 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue, type SheetData } from "../../src/engine/index.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 
 type RecordedValue = string | number | boolean | { error: string };
 
@@ -39,8 +40,8 @@ const GRID_ROWS = 12;
 const columnIndex = (letters: string): number => [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
 /** The setup cells by "row,column", 0-based. */
-function setupCells(setup: RecordedCase["setup"]): Map<string, CellValue> {
-  const cells = new Map<string, CellValue>();
+function setupCells(setup: RecordedCase["setup"]): Map<string, StoredCellValue> {
+  const cells = new Map<string, StoredCellValue>();
   Object.entries(setup).forEach(([address, value]) => {
     const match = /^([A-Z]+)(\d+)$/.exec(address);
     if (match?.[1] && match[2]) cells.set(`${Number(match[2]) - 1},${columnIndex(match[1])}`, value);

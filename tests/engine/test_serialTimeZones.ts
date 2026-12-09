@@ -12,7 +12,7 @@ import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const ZONES = ["America/New_York", "Europe/London", "Australia/Sydney", "Asia/Tokyo"];
-const zoneBefore = process.env.TZ;
+const zoneBefore = process.env["TZ"];
 const MS_PER_DAY = 86_400_000;
 const BASE = Date.UTC(1899, 11, 30);
 const MARCH_1_1900 = 61;
@@ -27,30 +27,30 @@ const instantOfMoment = (serial: number): number => {
 };
 
 afterEach(() => {
-  if (zoneBefore === undefined) delete process.env.TZ;
-  else process.env.TZ = zoneBefore;
+  if (zoneBefore === undefined) delete process.env["TZ"];
+  else process.env["TZ"] = zoneBefore;
 });
 
 describe("a day the zone changes to summer time", () => {
   it("keeps the hour", () => {
-    process.env.TZ = "America/New_York";
+    process.env["TZ"] = "America/New_York";
     assert.equal(formulaValue("=HOUR(DATE(2024,3,10)+TIME(12,0,0))"), 12);
     assert.equal(formulaValue('=TEXT(DATE(2024,11,3)+TIME(9,30,0),"hh:mm")'), "09:30");
   });
 
   it("keeps the hour in Tokyo's summer time of 1948", () => {
-    process.env.TZ = "Asia/Tokyo";
+    process.env["TZ"] = "Asia/Tokyo";
     assert.equal(new Date(instantOfMoment(17787.681357205147)).toISOString(), "1948-09-11T16:21:09.000Z");
   });
 });
 
-const baseSeed = Number(process.env.SERIALTZ_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIALTZ_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`serials in zones with summer time (seed ${baseSeed})`, () => {
   it("stand for the same instant as in UTC", () => {
     const random = seededRandom(baseSeed);
     ZONES.forEach((zone) => {
-      process.env.TZ = zone;
+      process.env["TZ"] = zone;
       Array.from({ length: 2000 }).forEach(() => {
         const serial = MARCH_1_1900 + random() * (LAST_SERIAL - MARCH_1_1900);
         assert.equal(instantOfMoment(serial), instantOf(serial), `seed ${baseSeed}: ${zone} ${serial}`);

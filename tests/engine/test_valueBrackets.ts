@@ -29,7 +29,7 @@ describe("VALUE with brackets", () => {
   });
 });
 
-const baseSeed = Number(process.env.VALUEBRACKETS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["VALUEBRACKETS_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated brackets (seed ${baseSeed})`, () => {
   it("are the negative of the unsigned number inside", () => {

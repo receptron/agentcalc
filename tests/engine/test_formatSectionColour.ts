@@ -44,7 +44,7 @@ describe("formatColourOf", () => {
   });
 });
 
-const seed = Number(process.env.FORMAT_COLOUR_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["FORMAT_COLOUR_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 600;
 const COLOURS = ["Red", "Blue", "Green", "Magenta", "Cyan", "Yellow", "Black", "White"];
 const CONDITIONS = ["", "", "[<0]", "[>100]", "[>=5]", "[=0]", "[<>3]"];

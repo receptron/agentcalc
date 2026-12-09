@@ -229,7 +229,7 @@ function logicalCall(name: "AND" | "NOT", args: readonly Node[]): Reading {
   const errors = readings.filter((reading) => typeof reading === "object");
   if (errors.length > 1) return OPEN;
   const [firstError] = errors;
-  if (firstError !== undefined && firstError !== OPEN) return firstError;
+  if (firstError !== undefined) return firstError;
   return name === "NOT" ? !readings[0] : readings.every(Boolean);
 }
 
@@ -274,7 +274,7 @@ const REGRESSION_SEEDS = [857, 1895, 200748];
 function checkSeed(seed: number): void {
   const random = seededRandom(seed);
   const decided = Array.from({ length: GENERATED_CASES }, () => generate(random, MAX_DEPTH))
-    .map((node) => ({ formula: `=${written(node)}`, expected: reference(node) }))
+    .map((node): { formula: string; expected: Reading } => ({ formula: `=${written(node)}`, expected: reference(node) }))
     .flatMap(({ formula, expected }) => (expected === OPEN ? [] : [{ formula, expected }]));
   const replay = `seed ${seed} (rerun with BOOLEAN_ARITHMETIC_SEED=${seed})`;
   assert.ok(decided.length >= GENERATED_CASES * MIN_DECIDED_SHARE, `${replay}: only ${decided.length} cases decided`);
@@ -287,7 +287,7 @@ function checkSeed(seed: number): void {
 
 describe("TRUE / FALSE in generated arithmetic, joins and comparisons", () => {
   it("answers as Excel's rules do", () => {
-    checkSeed(Number(process.env.BOOLEAN_ARITHMETIC_SEED ?? Date.now() % 1_000_000));
+    checkSeed(Number(process.env["BOOLEAN_ARITHMETIC_SEED"] ?? Date.now() % 1_000_000));
   });
 
   it("answers as Excel's rules do on the regression seeds", () => {

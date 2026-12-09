@@ -139,7 +139,7 @@ describe("closed forms", () => {
   });
 });
 
-const baseSeed = Number(process.env.DISTRIBUTION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DISTRIBUTION_SEED"] ?? Date.now() % 1_000_000);
 const ROUND_TRIPS = 300;
 
 describe("quantiles invert the cdfs over generated values", () => {

@@ -132,7 +132,7 @@ const ROUND_TRIP_TIMES = [" hh:mm:ss", " h:mm:ss AM/PM", '"T"hhmmss', " h:mm:ss 
 
 describe("DATEPARSE(TEXT(d, f), f) is d", () => {
   it("over generated moments and codes", () => {
-    const seed = Number(process.env.DATE_PARSE_SEED ?? Date.now() % 1_000_000);
+    const seed = Number(process.env["DATE_PARSE_SEED"] ?? Date.now() % 1_000_000);
     const random = seededRandom(seed);
     const failures = Array.from({ length: ROUND_TRIPS }, () => {
       const code = pick(random, ROUND_TRIP_DATES) + pick(random, ROUND_TRIP_TIMES);

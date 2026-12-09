@@ -72,6 +72,7 @@ describe("blankChosen", () => {
     },
     isCellEmpty: (ref: string) => ref.replaceAll("$", "") === "B1",
     isBuiltIn: (name: string) => ["IF", "CHOOSE", "SUM", "RAND", "RANDBETWEEN", "TODAY"].includes(name),
+    mayAnswerTable: () => false,
   };
 
   it("names the empty cell a choosing call answers", () => {
@@ -119,7 +120,7 @@ describe("random draws", () => {
   });
 });
 
-const baseSeed = Number(process.env.EMPTY_CHOICE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EMPTY_CHOICE_SEED"] ?? Date.now() % 1_000_000);
 const CHOICES = [
   "IF(TRUE,#)",
   "IF(FALSE,0,#)",

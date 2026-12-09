@@ -94,7 +94,7 @@ function pairedFormulas(): [string, string][] {
   );
 }
 
-const seed = Number(process.env.DATABASE_BLANK_ELEMENTS_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["DATABASE_BLANK_ELEMENTS_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`database functions over TAKE of generated ranges (seed ${seed})`, () => {
   const random = seededRandom(seed);

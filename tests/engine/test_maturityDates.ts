@@ -56,7 +56,7 @@ const expectAnswer = (actual: unknown, formula: number, label: string): void =>
 const someDay = (random: Random): number => FIRST_DAY + Math.floor(random() * DAY_SPAN);
 
 describe("generated dates in any order", () => {
-  const seed = Number(process.env.MATURITY_DATES_SEED ?? Date.now());
+  const seed = Number(process.env["MATURITY_DATES_SEED"] ?? Date.now());
   const random = seededRandom(seed);
   it(`answer #NUM! exactly when issue < settlement < maturity fails (seed ${seed})`, () => {
     Array.from({ length: GENERATED }, () => [someDay(random), someDay(random), someDay(random), Math.floor(random() * BASES)]).forEach(

@@ -16,11 +16,11 @@ interface Span {
 export interface ExactMatchIndex {
   /** The position a scan finds from the first cell (1) or the last (-1), -1 for none; undefined when
    *  the value is not one the index answers (a wildcard text, a logical value, an error), to scan. */
-  position: (lookupValue: CellValue, direction: 1 | -1, rule: LookupTextRule) => number | undefined;
+  position: (lookupValue: CellValue | null, direction: 1 | -1, rule: LookupTextRule) => number | undefined;
 }
 
 /** The cells an index is built over: texts and numbers only. */
-export const isIndexableCell = (value: CellValue): value is string | number => typeof value === "string" || typeof value === "number";
+export const isIndexableCell = (value: CellValue | null): value is string | number => typeof value === "string" || typeof value === "number";
 
 const usesWildcards = (text: string): boolean => text.includes("*") || text.includes("?");
 
@@ -65,7 +65,7 @@ export function exactMatchIndex(cells: readonly (string | number)[]): ExactMatch
     return made;
   };
 
-  const position = (lookupValue: CellValue, direction: 1 | -1, rule: LookupTextRule): number | undefined => {
+  const position = (lookupValue: CellValue | null, direction: 1 | -1, rule: LookupTextRule): number | undefined => {
     if (typeof lookupValue === "string") {
       return usesWildcards(lookupValue) ? undefined : nearest([texts(rule).get(lookupTextKey(lookupValue, rule))], direction);
     }

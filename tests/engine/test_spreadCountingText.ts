@@ -34,7 +34,7 @@ describe("VARA, VARPA, STDEVA, STDEVPA", () => {
   });
 });
 
-const baseSeed = Number(process.env.SPREADA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SPREADA_SEED"] ?? Date.now() % 1_000_000);
 const CELLS: (string | number | boolean)[] = [0, 1, 2.5, -3, 7, "x", "", true, false];
 
 describe(`generated columns (seed ${baseSeed})`, () => {

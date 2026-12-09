@@ -50,7 +50,7 @@ describe("in formulas", () => {
   });
 });
 
-const baseSeed = Number(process.env.ROW_RANGE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ROW_RANGE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated ranges (seed ${baseSeed})`, () => {
   it("ROW(range) is SEQUENCE over its rows, COLUMN over its columns", () => {

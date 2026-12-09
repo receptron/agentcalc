@@ -207,7 +207,7 @@ describe("Kendall's exact p", () => {
 
 // ---------------------------------------------------------------- generated samples
 
-const baseSeed = Number(process.env.CORRELATION_TEST_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CORRELATION_TEST_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 150;
 const LARGEST_SAMPLE = 30;
 const LARGEST_ENUMERATED = 7;
