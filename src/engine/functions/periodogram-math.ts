@@ -43,17 +43,34 @@ export function detrended(values: readonly number[], detrend: Detrend): number[]
  *  stands for its negative frequency too, so counts twice. */
 const binWeight = (bin: number, length: number): number => (bin === 0 || bin * 2 === length ? 1 : 2);
 
+/** A positive finite number as mantissa · 2^exponent, the mantissa in [1, 2). */
+function binaryParts(value: number): { mantissa: number; exponent: number } {
+  const exponent = Math.floor(Math.log2(value));
+  return { mantissa: timesPowerOfTwo(value, -exponent), exponent };
+}
+
+/** How each bin's |Xₖ|² of the series scaled by 2^-seriesExponent becomes its power: divided by n and by
+ *  `divisor` (fs's mantissa or n), then multiplied by 2^shift, so no step overflows or underflows on its
+ *  own where the power itself is finite. */
+function powerScale(scaling: Scaling, fs: number, length: number, seriesExponent: number): { divisor: number; shift: number } {
+  if (scaling === "spectrum") return { divisor: length, shift: 2 * seriesExponent };
+  const { mantissa, exponent } = binaryParts(fs);
+  return { divisor: mantissa, shift: 2 * seriesExponent - exponent };
+}
+
 /** PERIODOGRAM: rows of [frequency, power], n//2 + 1 of them. "density" is |Xₖ|²/(fs·n) (power per unit of
- *  frequency), "spectrum" |Xₖ|²/n²; fs at or below 0, or a power past the largest number, is #NUM!. */
+ *  frequency), "spectrum" |Xₖ|²/n²; fs at or below 0, or a power past the largest number, is #NUM!. The
+ *  series is worked brought near 1 by a power of two and each power shifted back. */
 export function periodogram(values: readonly number[], fs: number, scaling: Scaling, detrend: Detrend): number[][] | SpreadsheetError {
   if (!(fs > 0) || !Number.isFinite(fs)) return NUM_ERROR;
   const length = values.length;
-  const signal = detrended(values, detrend);
+  const seriesExponent = scaleExponent(values);
+  const signal = detrended(scaledBy(values, seriesExponent), detrend);
   const { re, im } = fourierTransform({ re: signal, im: signal.map(() => 0) }, false);
-  const scale = scaling === "density" ? 1 / (fs * length) : 1 / (length * length);
+  const { divisor, shift } = powerScale(scaling, fs, length, seriesExponent);
   const rows = Array.from({ length: Math.floor(length / 2) + 1 }, (_, bin) => [
-    (bin * fs) / length,
-    ((re[bin] ?? 0) ** 2 + (im[bin] ?? 0) ** 2) * scale * binWeight(bin, length),
+    (bin / length) * fs,
+    timesPowerOfTwo((((re[bin] ?? 0) ** 2 + (im[bin] ?? 0) ** 2) / length / divisor) * binWeight(bin, length), shift),
   ]);
   return rows.every((row) => row.every(Number.isFinite)) ? rows : NUM_ERROR;
 }

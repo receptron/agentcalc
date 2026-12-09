@@ -152,6 +152,23 @@ describe("the arguments", () => {
     ]);
   });
 
+  it("answers a power whose square passes the largest number, or falls below the smallest, when the power itself does not", () => {
+    const [high] = spilledBeside('=PERIODOGRAM(A1:A2,1E100,"density","none")', [[1e200], [-1e200]]).slice(1);
+    assert.ok(Math.abs(Number(high?.[1]) / 2e300 - 1) < PROPERTY_TOLERANCE, JSON.stringify(high));
+    const [low] = spilledBeside('=PERIODOGRAM(A1:A2,1E-100,"density","none")', [[1e-200], [-1e-200]]).slice(1);
+    assert.ok(Math.abs(Number(low?.[1]) / 2e-300 - 1) < PROPERTY_TOLERANCE, JSON.stringify(low));
+    assert.deepEqual(spilledBeside('=PERIODOGRAM(A1:A2,1,"spectrum","none")', [[1e160], [-1e160]]), [[NUM_ERROR]]);
+    const [spectrumNear] = spilledBeside('=PERIODOGRAM(A1:A2,1,"spectrum","none")', [[1e150], [-1e150]]).slice(1);
+    assert.ok(Math.abs(Number(spectrumNear?.[1]) / 1e300 - 1) < PROPERTY_TOLERANCE, JSON.stringify(spectrumNear));
+  });
+
+  it("keeps the digits of a subnormal series", () => {
+    assert.deepEqual(
+      spilledBeside("=FFT(A1:A3,FALSE,TRUE)", [[3e-320], [1e-320], [2e-320]]).map((row) => row[0]),
+      [6e-320, 1.5e-320, 1.5e-320],
+    );
+  });
+
   it("answers #NUM! past the largest number", () => {
     assert.deepEqual(spilledBeside("=FFT(A1:A2,FALSE,TRUE)", [[1e308], [1e308]]), [[NUM_ERROR]]);
   });
@@ -232,7 +249,7 @@ function checkPeriodogram(random: Random, where: string): void {
   near(totalPower(spectrum), "spectrum sum");
   assert.equal(density.length, Math.floor(length / 2) + 1, `${where}: bins`);
   assert.ok(
-    density.every((row, bin) => row[0] === (bin * fs) / length && (row[1] ?? -1) >= 0),
+    density.every((row, bin) => Math.abs((row[0] ?? NaN) - (bin * fs) / length) <= PROPERTY_TOLERANCE * fs && (row[1] ?? -1) >= 0),
     `${where}: frequencies and powers`,
   );
 }

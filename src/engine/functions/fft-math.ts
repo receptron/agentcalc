@@ -4,6 +4,8 @@
  * other by Bluestein's chirp-z method over a power of two. Pure.
  */
 
+import { scaleExponent, timesPowerOfTwo } from "./pairScale";
+
 /** A complex series as its real and imaginary parts, of one length. */
 export interface ComplexSeries {
   re: number[];
@@ -147,10 +149,23 @@ function withoutRounding({ re, im }: ComplexSeries): ComplexSeries {
   return { re: re.map(cleaned), im: im.map(cleaned) };
 }
 
-/** numpy.fft.fft, or with `inverse` numpy.fft.ifft (the conjugate trick, divided by n); see withoutRounding. */
-export function fourierTransform(series: ComplexSeries, inverse: boolean): ComplexSeries {
+/** The inverse by the conjugate trick: conjugate, transform forward, conjugate and divide by n. */
+function inverseOf(series: ComplexSeries): ComplexSeries {
   const length = series.re.length;
-  if (!inverse) return withoutRounding(forward(series));
   const turned = forward({ re: series.re, im: series.im.map((value) => -value) });
-  return withoutRounding({ re: turned.re.map((value) => value / length), im: turned.im.map((value) => -value / length) });
+  return { re: turned.re.map((value) => value / length), im: turned.im.map((value) => -value / length) };
+}
+
+const shiftedSeries = ({ re, im }: ComplexSeries, exponent: number): ComplexSeries => ({
+  re: re.map((value) => timesPowerOfTwo(value, exponent)),
+  im: im.map((value) => timesPowerOfTwo(value, exponent)),
+});
+
+/** numpy.fft.fft, or with `inverse` numpy.fft.ifft; see withoutRounding. A series far from 1 is worked
+ *  brought near it by a power of two (exact, and the transform is linear), so subnormal parts keep
+ *  their digits through the chirps and twiddles. */
+export function fourierTransform(series: ComplexSeries, inverse: boolean): ComplexSeries {
+  const exponent = scaleExponent([...series.re, ...series.im]);
+  const scaled = shiftedSeries(series, -exponent);
+  return shiftedSeries(withoutRounding(inverse ? inverseOf(scaled) : forward(scaled)), exponent);
 }
