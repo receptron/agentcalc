@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { closeToPandas, describeReference, isCellList, pandasReference } from "./pandasReference.ts";
 
@@ -43,7 +43,7 @@ function formulaOf(each: ExpandingCase): string {
   return `=${each.formula}(${values})`;
 }
 
-const sheetOf = (each: ExpandingCase): CellValue[][] => each.values.map((value, row) => [value, each.others?.[row] ?? ""]);
+const sheetOf = (each: ExpandingCase): StoredCellValue[][] => each.values.map((value, row) => [value, each.others?.[row] ?? ""]);
 
 /** pandas' value at a point: a number, "#N/A" (too few points) or "NaN" (nothing to divide by), which is any error. */
 function agrees(actual: CellValue | undefined, expected: number | string): boolean {

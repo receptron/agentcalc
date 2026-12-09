@@ -17,15 +17,15 @@ import { cumulativeMax, cumulativeMin } from "../../src/engine/functions/series-
 import { expandingWindows } from "../../src/engine/functions/series-transforms-math.ts";
 import { alongWindows } from "../../src/engine/functions/series-transforms.ts";
 import { NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { closeToPandas } from "./pandasReference.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const S = [3, 1, 4, 1, 5, 9, 2, 6];
 const S2 = [1, 3, 2, 5, 4, 7, 6, 8];
-const PAIRED = S.map((value, row): CellValue[] => [value, S2[row] ?? 0]);
-const column = (values: readonly CellValue[]): CellValue[][] => values.map((value) => [value]);
+const PAIRED = S.map((value, row): StoredCellValue[] => [value, S2[row] ?? 0]);
+const column = (values: readonly StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 const flat = (rows: CellValue[][]): CellValue[] => rows.map((row) => row[0] ?? "");
 
 /** Each answer is pandas' number, or "#N/A" exactly. */
@@ -125,7 +125,7 @@ describe("ROLLING2", () => {
   });
 });
 
-const baseSeed = Number(process.env.EXPANDING_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["EXPANDING_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 100;
 const LONGEST = 12;
 const FUNCTIONS = ["SUM", "AVERAGE", "MAX", "MIN", "MEDIAN", "STDEV"];
