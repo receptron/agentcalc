@@ -4987,6 +4987,1983 @@
       "arg": "\"spearman\"",
       "values": [[-33.6], [-9], [-8], [-18.013], [null], [null], [null], [-1], [-6], [-2], [21.839], [29.81]],
       "expected": [[1.0]]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["c", "d", "a"],
+        ["a", "a", "b"],
+        ["b", "d", "a"],
+        ["b", "c", "b"],
+        ["b", "b", "a"]
+      ],
+      "expected": [
+        ["count", 5.0, 5.0, 5.0],
+        ["unique", 3.0, 4.0, 2.0],
+        ["top", "b", "d", "a"],
+        ["freq", 3.0, 2.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["c", "d", "a"],
+        ["a", "a", "b"],
+        ["b", "d", "a"],
+        ["b", "c", "b"],
+        ["b", "b", "a"]
+      ],
+      "expected": [
+        ["count", 5.0, 5.0, 5.0],
+        ["unique", 3.0, 4.0, 2.0],
+        ["top", "b", "d", "a"],
+        ["freq", 3.0, 2.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [-21.308, null],
+        ["b", -3],
+        [-22.0, 4],
+        [-8, null],
+        [0.602, -42.0],
+        [null, -9],
+        ["b", 4],
+        ["d", -2],
+        ["c", null],
+        [null, 13.0]
+      ],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 7.0],
+        ["top", "b"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [-21.308, null],
+        ["b", -3],
+        [-22.0, 4],
+        [-8, null],
+        [0.602, -42.0],
+        [null, -9],
+        ["b", 4],
+        ["d", -2],
+        ["c", null],
+        [null, 13.0]
+      ],
+      "expected": [
+        ["count", 8.0, 7.0],
+        ["unique", 7.0, null],
+        ["top", "b", null],
+        ["freq", 2.0, null],
+        ["mean", null, -5.0],
+        ["std", null, 17.72004514666935],
+        ["min", null, -42.0],
+        ["25%", null, -6.0],
+        ["50%", null, -2.0],
+        ["75%", null, 4.0],
+        ["max", null, 13.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["d"], ["a"], [7], [48.2], ["a"], ["a"]],
+      "expected": [
+        ["count", 6.0],
+        ["unique", 4.0],
+        ["top", "a"],
+        ["freq", 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["d"], ["a"], [7], [48.2], ["a"], ["a"]],
+      "expected": [
+        ["count", 6.0],
+        ["unique", 4.0],
+        ["top", "a"],
+        ["freq", 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["c"]],
+      "expected": [
+        ["count", 1.0],
+        ["unique", 1.0],
+        ["top", "c"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["c"]],
+      "expected": [
+        ["count", 1.0],
+        ["unique", 1.0],
+        ["top", "c"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["d", "c", -2],
+        ["b", "c", "a"],
+        ["a", "d", -2.111],
+        ["b", "b", -11.0]
+      ],
+      "expected": [
+        ["count", 4.0, 4.0, 4.0],
+        ["unique", 3.0, 3.0, 4.0],
+        ["top", "b", "c", -2.0],
+        ["freq", 2.0, 2.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["d", "c", -2],
+        ["b", "c", "a"],
+        ["a", "d", -2.111],
+        ["b", "b", -11.0]
+      ],
+      "expected": [
+        ["count", 4.0, 4.0, 4.0],
+        ["unique", 3.0, 3.0, 4.0],
+        ["top", "b", "c", -2.0],
+        ["freq", 2.0, 2.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["a", "a", "d"],
+        [null, "d", null],
+        ["d", "b", null],
+        [-9, "c", "a"],
+        ["c", "b", null],
+        [7.0, "a", "d"],
+        [-1, "d", "b"],
+        ["a", "d", "b"],
+        [6, "b", "c"]
+      ],
+      "expected": [
+        ["count", 8.0, 9.0, 6.0],
+        ["unique", 7.0, 4.0, 4.0],
+        ["top", "a", "d", "d"],
+        ["freq", 2.0, 3.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["a", "a", "d"],
+        [null, "d", null],
+        ["d", "b", null],
+        [-9, "c", "a"],
+        ["c", "b", null],
+        [7.0, "a", "d"],
+        [-1, "d", "b"],
+        ["a", "d", "b"],
+        [6, "b", "c"]
+      ],
+      "expected": [
+        ["count", 8.0, 9.0, 6.0],
+        ["unique", 7.0, 4.0, 4.0],
+        ["top", "a", "d", "d"],
+        ["freq", 2.0, 3.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [[-1, "a"]],
+      "expected": [
+        ["count", 1.0],
+        ["unique", 1.0],
+        ["top", "a"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[-1, "a"]],
+      "expected": [
+        ["count", 1.0, 1.0],
+        ["unique", null, 1.0],
+        ["top", null, "a"],
+        ["freq", null, 1.0],
+        ["mean", -1.0, null],
+        ["std", "NaN", null],
+        ["min", -1.0, null],
+        ["25%", -1.0, null],
+        ["50%", -1.0, null],
+        ["75%", -1.0, null],
+        ["max", -1.0, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["a"], ["c"], [3.05], [-4], ["a"], [49.9], [-19.9], ["b"]],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 7.0],
+        ["top", "a"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["a"], ["c"], [3.05], [-4], ["a"], [49.9], [-19.9], ["b"]],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 7.0],
+        ["top", "a"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["a"], ["a"], ["c"], ["c"]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 2.0],
+        ["top", "a"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["a"], ["a"], ["c"], ["c"]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 2.0],
+        ["top", "a"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [-9, "d", "c"],
+        [null, 4, "b"],
+        [-18.86, "b", "b"],
+        [3, 5, null],
+        [0, "b", null],
+        [16.0, "c", "d"],
+        [2, "b", "a"]
+      ],
+      "expected": [
+        ["count", 7.0, 5.0],
+        ["unique", 5.0, 4.0],
+        ["top", "b", "b"],
+        ["freq", 3.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [-9, "d", "c"],
+        [null, 4, "b"],
+        [-18.86, "b", "b"],
+        [3, 5, null],
+        [0, "b", null],
+        [16.0, "c", "d"],
+        [2, "b", "a"]
+      ],
+      "expected": [
+        ["count", 6.0, 7.0, 5.0],
+        ["unique", null, 5.0, 4.0],
+        ["top", null, "b", "b"],
+        ["freq", null, 3.0, 2.0],
+        ["mean", -1.1433333333333333, null, null],
+        ["std", 11.814028384368587, null, null],
+        ["min", -18.86, null, null],
+        ["25%", -6.75, null, null],
+        ["50%", 1.0, null, null],
+        ["75%", 2.75, null, null],
+        ["max", 16.0, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["b", "a", -5],
+        ["d", "a", "c"],
+        ["c", "d", "c"],
+        [null, "c", "c"],
+        ["b", 46.428, null]
+      ],
+      "expected": [
+        ["count", 4.0, 5.0, 4.0],
+        ["unique", 3.0, 4.0, 2.0],
+        ["top", "b", "a", "c"],
+        ["freq", 2.0, 2.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["b", "a", -5],
+        ["d", "a", "c"],
+        ["c", "d", "c"],
+        [null, "c", "c"],
+        ["b", 46.428, null]
+      ],
+      "expected": [
+        ["count", 4.0, 5.0, 4.0],
+        ["unique", 3.0, 4.0, 2.0],
+        ["top", "b", "a", "c"],
+        ["freq", 2.0, 2.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [null, "c", "d", -11.5],
+        ["d", "d", "d", 5],
+        [null, null, 38.0, 30.0],
+        [null, "b", "d", 4.661],
+        ["a", null, "a", 7]
+      ],
+      "expected": [
+        ["count", 2.0, 3.0, 5.0],
+        ["unique", 2.0, 3.0, 3.0],
+        ["top", "d", "c", "d"],
+        ["freq", 1.0, 1.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [null, "c", "d", -11.5],
+        ["d", "d", "d", 5],
+        [null, null, 38.0, 30.0],
+        [null, "b", "d", 4.661],
+        ["a", null, "a", 7]
+      ],
+      "expected": [
+        ["count", 2.0, 3.0, 5.0, 5.0],
+        ["unique", 2.0, 3.0, 3.0, null],
+        ["top", "d", "c", "d", null],
+        ["freq", 1.0, 1.0, 3.0, null],
+        ["mean", null, null, null, 7.0322000000000005],
+        ["std", null, null, null, 14.838427618855038],
+        ["min", null, null, null, -11.5],
+        ["25%", null, null, null, 4.661],
+        ["50%", null, null, null, 5.0],
+        ["75%", null, null, null, 7.0],
+        ["max", null, null, null, 30.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [8.384, "a", "b"],
+        [29.667, "d", null],
+        [6, "c", "c"]
+      ],
+      "expected": [
+        ["count", 3.0, 2.0],
+        ["unique", 3.0, 2.0],
+        ["top", "a", "b"],
+        ["freq", 1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [8.384, "a", "b"],
+        [29.667, "d", null],
+        [6, "c", "c"]
+      ],
+      "expected": [
+        ["count", 3.0, 3.0, 2.0],
+        ["unique", null, 3.0, 2.0],
+        ["top", null, "a", "b"],
+        ["freq", null, 1.0, 1.0],
+        ["mean", 14.683666666666667, null, null],
+        ["std", 13.030582194719212, null, null],
+        ["min", 6.0, null, null],
+        ["25%", 7.192, null, null],
+        ["50%", 8.384, null, null],
+        ["75%", 19.0255, null, null],
+        ["max", 29.667, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["d"], [37.5], [null]],
+      "expected": [
+        ["count", 2.0],
+        ["unique", 2.0],
+        ["top", "d"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["d"], [37.5], [null]],
+      "expected": [
+        ["count", 2.0],
+        ["unique", 2.0],
+        ["top", "d"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[-9], [null], [-38.1], [null], [null]],
+      "expected": [
+        ["count", 2.0],
+        ["mean", -23.55],
+        ["std", 20.576807332528535],
+        ["min", -38.1],
+        ["25%", -30.825000000000003],
+        ["50%", -23.55],
+        ["75%", -16.275],
+        ["max", -9.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [null, "c"],
+        ["b", "c"],
+        ["c", "d"],
+        ["d", "c"],
+        [-45.628, "c"],
+        [-9.86, "b"],
+        [null, "d"]
+      ],
+      "expected": [
+        ["count", 5.0, 7.0],
+        ["unique", 5.0, 3.0],
+        ["top", "b", "c"],
+        ["freq", 1.0, 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [null, "c"],
+        ["b", "c"],
+        ["c", "d"],
+        ["d", "c"],
+        [-45.628, "c"],
+        [-9.86, "b"],
+        [null, "d"]
+      ],
+      "expected": [
+        ["count", 5.0, 7.0],
+        ["unique", 5.0, 3.0],
+        ["top", "b", "c"],
+        ["freq", 1.0, 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["b", 1, 7.4, "b"],
+        ["a", -45.9, 0, "d"],
+        ["d", 9, 7.82, "c"]
+      ],
+      "expected": [
+        ["count", 3.0, 3.0],
+        ["unique", 3.0, 3.0],
+        ["top", "b", "b"],
+        ["freq", 1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["b", 1, 7.4, "b"],
+        ["a", -45.9, 0, "d"],
+        ["d", 9, 7.82, "c"]
+      ],
+      "expected": [
+        ["count", 3.0, 3.0, 3.0, 3.0],
+        ["unique", 3.0, null, null, 3.0],
+        ["top", "b", null, null, "b"],
+        ["freq", 1.0, null, null, 1.0],
+        ["mean", null, -11.966666666666667, 5.073333333333333, null],
+        ["std", null, 29.65810737948956, 4.398651308450504, null],
+        ["min", null, -45.9, 0.0, null],
+        ["25%", null, -22.45, 3.7, null],
+        ["50%", null, 1.0, 7.4, null],
+        ["75%", null, 5.0, 7.61, null],
+        ["max", null, 9.0, 7.82, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [9, "c", "c"],
+        [-7, "b", "d"],
+        [5.4, "c", "b"],
+        ["c", "a", "c"],
+        ["a", "c", "a"],
+        [-5, "d", "b"],
+        ["a", "a", "d"],
+        ["b", "b", "d"],
+        [22.0, "b", "a"]
+      ],
+      "expected": [
+        ["count", 9.0, 9.0, 9.0],
+        ["unique", 8.0, 4.0, 4.0],
+        ["top", "a", "c", "d"],
+        ["freq", 2.0, 3.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [9, "c", "c"],
+        [-7, "b", "d"],
+        [5.4, "c", "b"],
+        ["c", "a", "c"],
+        ["a", "c", "a"],
+        [-5, "d", "b"],
+        ["a", "a", "d"],
+        ["b", "b", "d"],
+        [22.0, "b", "a"]
+      ],
+      "expected": [
+        ["count", 9.0, 9.0, 9.0],
+        ["unique", 8.0, 4.0, 4.0],
+        ["top", "a", "c", "d"],
+        ["freq", 2.0, 3.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [9, "a"],
+        ["b", "a"],
+        ["d", 35.83],
+        ["c", 0],
+        ["b", "c"]
+      ],
+      "expected": [
+        ["count", 5.0, 5.0],
+        ["unique", 4.0, 4.0],
+        ["top", "b", "a"],
+        ["freq", 2.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [9, "a"],
+        ["b", "a"],
+        ["d", 35.83],
+        ["c", 0],
+        ["b", "c"]
+      ],
+      "expected": [
+        ["count", 5.0, 5.0],
+        ["unique", 4.0, 4.0],
+        ["top", "b", "a"],
+        ["freq", 2.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["a", 6, "a"],
+        ["a", null, "b"],
+        ["c", null, "d"],
+        [null, -24.716, "c"],
+        ["b", 2, "a"],
+        ["d", 8, "d"],
+        [null, -37.2, null],
+        ["b", null, null]
+      ],
+      "expected": [
+        ["count", 6.0, 6.0],
+        ["unique", 4.0, 4.0],
+        ["top", "a", "a"],
+        ["freq", 2.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["a", 6, "a"],
+        ["a", null, "b"],
+        ["c", null, "d"],
+        [null, -24.716, "c"],
+        ["b", 2, "a"],
+        ["d", 8, "d"],
+        [null, -37.2, null],
+        ["b", null, null]
+      ],
+      "expected": [
+        ["count", 6.0, 5.0, 6.0],
+        ["unique", 4.0, null, 4.0],
+        ["top", "a", null, "a"],
+        ["freq", 2.0, null, 2.0],
+        ["mean", null, -9.183200000000001, null],
+        ["std", null, 20.475991092008222, null],
+        ["min", null, -37.2, null],
+        ["25%", null, -24.716, null],
+        ["50%", null, 2.0, null],
+        ["75%", null, 6.0, null],
+        ["max", null, 8.0, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["d", 8, null],
+        ["c", "d", "d"]
+      ],
+      "expected": [
+        ["count", 2.0, 2.0, 1.0],
+        ["unique", 2.0, 2.0, 1.0],
+        ["top", "d", 8.0, "d"],
+        ["freq", 1.0, 1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["d", 8, null],
+        ["c", "d", "d"]
+      ],
+      "expected": [
+        ["count", 2.0, 2.0, 1.0],
+        ["unique", 2.0, 2.0, 1.0],
+        ["top", "d", 8.0, "d"],
+        ["freq", 1.0, 1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["a"], ["b"], ["d"], ["b"], ["d"], ["d"], ["c"], ["d"]],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 4.0],
+        ["top", "d"],
+        ["freq", 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["a"], ["b"], ["d"], ["b"], ["d"], ["d"], ["c"], ["d"]],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 4.0],
+        ["top", "d"],
+        ["freq", 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [-4, "c", null, null],
+        [5, "d", "d", "c"],
+        [-32.441, "b", "b", "d"],
+        [8, null, "c", null]
+      ],
+      "expected": [
+        ["count", 3.0, 3.0, 2.0],
+        ["unique", 3.0, 3.0, 2.0],
+        ["top", "c", "d", "c"],
+        ["freq", 1.0, 1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [-4, "c", null, null],
+        [5, "d", "d", "c"],
+        [-32.441, "b", "b", "d"],
+        [8, null, "c", null]
+      ],
+      "expected": [
+        ["count", 4.0, 3.0, 3.0, 2.0],
+        ["unique", null, 3.0, 3.0, 2.0],
+        ["top", null, "c", "d", "c"],
+        ["freq", null, 1.0, 1.0, 1.0],
+        ["mean", -5.860250000000001, null, null, null],
+        ["std", 18.43952603105622, null, null, null],
+        ["min", -32.441, null, null, null],
+        ["25%", -11.11025, null, null, null],
+        ["50%", 0.5, null, null, null],
+        ["75%", 5.75, null, null, null],
+        ["max", 8.0, null, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["a"], [null], [null], [7], ["b"], [null], [2]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 4.0],
+        ["top", "a"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["a"], [null], [null], [7], ["b"], [null], [2]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 4.0],
+        ["top", "a"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [26.6, "b", "b"],
+        [6, -4, -8],
+        [-19.0, "a", 48.81],
+        [-47.0, "a", "a"],
+        [-30.12, "d", "c"],
+        [6, "d", "b"],
+        [-8.0, 5, 45.597],
+        [10.0, 0, "c"],
+        [-12.0, "a", "a"]
+      ],
+      "expected": [
+        ["count", 9.0, 9.0],
+        ["unique", 6.0, 6.0],
+        ["top", "a", "b"],
+        ["freq", 3.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [26.6, "b", "b"],
+        [6, -4, -8],
+        [-19.0, "a", 48.81],
+        [-47.0, "a", "a"],
+        [-30.12, "d", "c"],
+        [6, "d", "b"],
+        [-8.0, 5, 45.597],
+        [10.0, 0, "c"],
+        [-12.0, "a", "a"]
+      ],
+      "expected": [
+        ["count", 9.0, 9.0, 9.0],
+        ["unique", null, 6.0, 6.0],
+        ["top", null, "a", "b"],
+        ["freq", null, 3.0, 2.0],
+        ["mean", -7.502222222222222, null, null],
+        ["std", 22.52283384577626, null, null],
+        ["min", -47.0, null, null],
+        ["25%", -19.0, null, null],
+        ["50%", -8.0, null, null],
+        ["75%", 6.0, null, null],
+        ["max", 26.6, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [45.0, 18.9, "d", "a"],
+        [-2, -1, "d", "d"],
+        [null, -7.44, "d", "c"]
+      ],
+      "expected": [
+        ["count", 3.0, 3.0],
+        ["unique", 1.0, 3.0],
+        ["top", "d", "a"],
+        ["freq", 3.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [45.0, 18.9, "d", "a"],
+        [-2, -1, "d", "d"],
+        [null, -7.44, "d", "c"]
+      ],
+      "expected": [
+        ["count", 2.0, 3.0, 3.0, 3.0],
+        ["unique", null, null, 1.0, 3.0],
+        ["top", null, null, "d", "a"],
+        ["freq", null, null, 3.0, 1.0],
+        ["mean", 21.5, 3.486666666666666, null, null],
+        ["std", 33.23401871576773, 13.731224757221524, null, null],
+        ["min", -2.0, -7.44, null, null],
+        ["25%", 9.75, -4.220000000000001, null, null],
+        ["50%", 21.5, -1.0, null, null],
+        ["75%", 33.25, 8.95, null, null],
+        ["max", 45.0, 18.9, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["a", 4, "c", 40.131],
+        [null, -24.102, "c", -6],
+        ["b", "a", "d", -46.434],
+        ["b", -4.4, "c", 6.0],
+        ["b", 5.78, "c", 38.0]
+      ],
+      "expected": [
+        ["count", 4.0, 5.0, 5.0],
+        ["unique", 2.0, 5.0, 2.0],
+        ["top", "b", 4.0, "c"],
+        ["freq", 3.0, 1.0, 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["a", 4, "c", 40.131],
+        [null, -24.102, "c", -6],
+        ["b", "a", "d", -46.434],
+        ["b", -4.4, "c", 6.0],
+        ["b", 5.78, "c", 38.0]
+      ],
+      "expected": [
+        ["count", 4.0, 5.0, 5.0, 5.0],
+        ["unique", 2.0, 5.0, 2.0, null],
+        ["top", "b", 4.0, "c", null],
+        ["freq", 3.0, 1.0, 4.0, null],
+        ["mean", null, null, null, 6.3394],
+        ["std", null, null, null, 35.64292901544428],
+        ["min", null, null, null, -46.434],
+        ["25%", null, null, null, -6.0],
+        ["50%", null, null, null, 6.0],
+        ["75%", null, null, null, 38.0],
+        ["max", null, null, null, 40.131]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["b"]],
+      "expected": [
+        ["count", 1.0],
+        ["unique", 1.0],
+        ["top", "b"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["b"]],
+      "expected": [
+        ["count", 1.0],
+        ["unique", 1.0],
+        ["top", "b"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [-49.0, null],
+        [-1, "c"],
+        [null, "a"],
+        [null, "c"],
+        [-7.31, null],
+        [-6, "a"],
+        [-5, "d"],
+        [35.9, null]
+      ],
+      "expected": [
+        ["count", 5.0],
+        ["unique", 3.0],
+        ["top", "c"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [-49.0, null],
+        [-1, "c"],
+        [null, "a"],
+        [null, "c"],
+        [-7.31, null],
+        [-6, "a"],
+        [-5, "d"],
+        [35.9, null]
+      ],
+      "expected": [
+        ["count", 6.0, 5.0],
+        ["unique", null, 3.0],
+        ["top", null, "c"],
+        ["freq", null, 2.0],
+        ["mean", -5.401666666666666, null],
+        ["std", 26.945048091749005, null],
+        ["min", -49.0, null],
+        ["25%", -6.9825, null],
+        ["50%", -5.5, null],
+        ["75%", -2.0, null],
+        ["max", 35.9, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["b", -7, "c"],
+        ["b", 34.21, "d"],
+        ["d", 9, null],
+        [9, 4, "b"],
+        [null, 3, "a"],
+        [-9, -7, null],
+        [null, null, "c"],
+        [31.293, 21.0, "d"]
+      ],
+      "expected": [
+        ["count", 6.0, 6.0],
+        ["unique", 5.0, 4.0],
+        ["top", "b", "c"],
+        ["freq", 2.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["b", -7, "c"],
+        ["b", 34.21, "d"],
+        ["d", 9, null],
+        [9, 4, "b"],
+        [null, 3, "a"],
+        [-9, -7, null],
+        [null, null, "c"],
+        [31.293, 21.0, "d"]
+      ],
+      "expected": [
+        ["count", 6.0, 7.0, 6.0],
+        ["unique", 5.0, null, 4.0],
+        ["top", "b", null, "c"],
+        ["freq", 2.0, null, 2.0],
+        ["mean", null, 8.172857142857143, null],
+        ["std", null, 14.987522270526366, null],
+        ["min", null, -7.0, null],
+        ["25%", null, -2.0, null],
+        ["50%", null, 4.0, null],
+        ["75%", null, 15.0, null],
+        ["max", null, 34.21, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [null, "b", "a"],
+        [-38.546, "d", "d"],
+        [0, "b", null],
+        [31.81, "d", null]
+      ],
+      "expected": [
+        ["count", 4.0, 2.0],
+        ["unique", 2.0, 2.0],
+        ["top", "b", "a"],
+        ["freq", 2.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [null, "b", "a"],
+        [-38.546, "d", "d"],
+        [0, "b", null],
+        [31.81, "d", null]
+      ],
+      "expected": [
+        ["count", 3.0, 4.0, 2.0],
+        ["unique", null, 2.0, 2.0],
+        ["top", null, "b", "a"],
+        ["freq", null, 2.0, 1.0],
+        ["mean", -2.2453333333333334, null, null],
+        ["std", 35.23170199313869, null, null],
+        ["min", -38.546, null, null],
+        ["25%", -19.273, null, null],
+        ["50%", 0.0, null, null],
+        ["75%", 15.905, null, null],
+        ["max", 31.81, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [-5, "d"],
+        [33.0, "d"],
+        [8, "b"],
+        [-35.4, "a"]
+      ],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 3.0],
+        ["top", "d"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [-5, "d"],
+        [33.0, "d"],
+        [8, "b"],
+        [-35.4, "a"]
+      ],
+      "expected": [
+        ["count", 4.0, 4.0],
+        ["unique", null, 3.0],
+        ["top", null, "d"],
+        ["freq", null, 2.0],
+        ["mean", 0.15000000000000036, null],
+        ["std", 28.466764246515034, null],
+        ["min", -35.4, null],
+        ["25%", -12.6, null],
+        ["50%", 1.5, null],
+        ["75%", 14.25, null],
+        ["max", 33.0, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [[5, "c", "d"]],
+      "expected": [
+        ["count", 1.0, 1.0],
+        ["unique", 1.0, 1.0],
+        ["top", "c", "d"],
+        ["freq", 1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[5, "c", "d"]],
+      "expected": [
+        ["count", 1.0, 1.0, 1.0],
+        ["unique", null, 1.0, 1.0],
+        ["top", null, "c", "d"],
+        ["freq", null, 1.0, 1.0],
+        ["mean", 5.0, null, null],
+        ["std", "NaN", null, null],
+        ["min", 5.0, null, null],
+        ["25%", 5.0, null, null],
+        ["50%", 5.0, null, null],
+        ["75%", 5.0, null, null],
+        ["max", 5.0, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["a", 7, -7, "d"],
+        ["b", 9, -2, -43.7],
+        ["a", 8, -4, "d"],
+        ["b", -3, -9, -4],
+        ["a", 1, 7, "c"],
+        [null, 5, -1, "b"],
+        ["d", -7, 47.0, "d"],
+        [null, -49.08, 6, "c"],
+        ["b", 47.0, -4.0, "b"]
+      ],
+      "expected": [
+        ["count", 7.0, 9.0],
+        ["unique", 3.0, 5.0],
+        ["top", "a", "d"],
+        ["freq", 3.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["a", 7, -7, "d"],
+        ["b", 9, -2, -43.7],
+        ["a", 8, -4, "d"],
+        ["b", -3, -9, -4],
+        ["a", 1, 7, "c"],
+        [null, 5, -1, "b"],
+        ["d", -7, 47.0, "d"],
+        [null, -49.08, 6, "c"],
+        ["b", 47.0, -4.0, "b"]
+      ],
+      "expected": [
+        ["count", 7.0, 9.0, 9.0, 9.0],
+        ["unique", 3.0, null, null, 5.0],
+        ["top", "a", null, null, "d"],
+        ["freq", 3.0, null, null, 3.0],
+        ["mean", null, 1.9911111111111113, 3.6666666666666665, null],
+        ["std", null, 24.647935230179243, 17.10263137648707, null],
+        ["min", null, -49.08, -9.0, null],
+        ["25%", null, -3.0, -4.0, null],
+        ["50%", null, 5.0, -2.0, null],
+        ["75%", null, 8.0, 6.0, null],
+        ["max", null, 47.0, 47.0, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[0], [8], [-5], [null]],
+      "expected": [
+        ["count", 3.0],
+        ["mean", 1.0],
+        ["std", 6.557438524302],
+        ["min", -5.0],
+        ["25%", -2.5],
+        ["50%", 0.0],
+        ["75%", 4.0],
+        ["max", 8.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["d", "b"]],
+      "expected": [
+        ["count", 1.0, 1.0],
+        ["unique", 1.0, 1.0],
+        ["top", "d", "b"],
+        ["freq", 1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["d", "b"]],
+      "expected": [
+        ["count", 1.0, 1.0],
+        ["unique", 1.0, 1.0],
+        ["top", "d", "b"],
+        ["freq", 1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["c", 8],
+        [35.6, -4],
+        [8, 48.8],
+        [7.0, -7],
+        ["a", 49.9],
+        ["a", 9],
+        [7.5, 3],
+        [4, -46.0],
+        ["c", 3],
+        [-3, -45.76]
+      ],
+      "expected": [
+        ["count", 10.0],
+        ["unique", 8.0],
+        ["top", "c"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["c", 8],
+        [35.6, -4],
+        [8, 48.8],
+        [7.0, -7],
+        ["a", 49.9],
+        ["a", 9],
+        [7.5, 3],
+        [4, -46.0],
+        ["c", 3],
+        [-3, -45.76]
+      ],
+      "expected": [
+        ["count", 10.0, 10.0],
+        ["unique", 8.0, null],
+        ["top", "c", null],
+        ["freq", 2.0, null],
+        ["mean", null, 1.893999999999999],
+        ["std", null, 32.09976676966153],
+        ["min", null, -46.0],
+        ["25%", null, -6.25],
+        ["50%", null, 3.0],
+        ["75%", null, 8.75],
+        ["max", null, 49.9]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["b"], ["a"], ["b"], ["d"], ["a"], ["b"], ["b"], [null], ["a"]],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 3.0],
+        ["top", "b"],
+        ["freq", 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["b"], ["a"], ["b"], ["d"], ["a"], ["b"], ["b"], [null], ["a"]],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 3.0],
+        ["top", "b"],
+        ["freq", 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["a", "a"],
+        ["b", "c"],
+        [null, "b"],
+        ["d", 7],
+        ["a", 8],
+        ["d", "a"],
+        ["b", "b"],
+        ["b", "b"],
+        ["c", "a"]
+      ],
+      "expected": [
+        ["count", 8.0, 9.0],
+        ["unique", 4.0, 5.0],
+        ["top", "b", "a"],
+        ["freq", 3.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["a", "a"],
+        ["b", "c"],
+        [null, "b"],
+        ["d", 7],
+        ["a", 8],
+        ["d", "a"],
+        ["b", "b"],
+        ["b", "b"],
+        ["c", "a"]
+      ],
+      "expected": [
+        ["count", 8.0, 9.0],
+        ["unique", 4.0, 5.0],
+        ["top", "b", "a"],
+        ["freq", 3.0, 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["d"], ["d"], ["b"], [3], ["c"], [-8], [-3], ["a"]],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 7.0],
+        ["top", "d"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["d"], ["d"], ["b"], [3], ["c"], [-8], [-3], ["a"]],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 7.0],
+        ["top", "d"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["a"], ["d"], [8], ["d"], ["d"], [47.86], [49.0]],
+      "expected": [
+        ["count", 7.0],
+        ["unique", 5.0],
+        ["top", "d"],
+        ["freq", 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["a"], ["d"], [8], ["d"], ["d"], [47.86], [49.0]],
+      "expected": [
+        ["count", 7.0],
+        ["unique", 5.0],
+        ["top", "d"],
+        ["freq", 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [39.19, "b", -48.89],
+        [4, "c", 6],
+        [-25.0, "d", 2],
+        [5, 23.83, null],
+        [4.181, "c", "b"],
+        [7, "d", "b"],
+        [21.7, 0, null],
+        [2, "c", -8],
+        [-5, "a", null]
+      ],
+      "expected": [
+        ["count", 9.0, 6.0],
+        ["unique", 6.0, 5.0],
+        ["top", "c", "b"],
+        ["freq", 3.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [39.19, "b", -48.89],
+        [4, "c", 6],
+        [-25.0, "d", 2],
+        [5, 23.83, null],
+        [4.181, "c", "b"],
+        [7, "d", "b"],
+        [21.7, 0, null],
+        [2, "c", -8],
+        [-5, "a", null]
+      ],
+      "expected": [
+        ["count", 9.0, 9.0, 6.0],
+        ["unique", null, 6.0, 5.0],
+        ["top", null, "c", "b"],
+        ["freq", null, 3.0, 2.0],
+        ["mean", 5.8967777777777775, null, null],
+        ["std", 17.518843310688194, null, null],
+        ["min", -25.0, null, null],
+        ["25%", 2.0, null, null],
+        ["50%", 4.181, null, null],
+        ["75%", 7.0, null, null],
+        ["max", 39.19, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [34.591, null],
+        [-38.299, "b"],
+        [5.168, "a"]
+      ],
+      "expected": [
+        ["count", 2.0],
+        ["unique", 2.0],
+        ["top", "b"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [34.591, null],
+        [-38.299, "b"],
+        [5.168, "a"]
+      ],
+      "expected": [
+        ["count", 3.0, 2.0],
+        ["unique", null, 2.0],
+        ["top", null, "b"],
+        ["freq", null, 1.0],
+        ["mean", 0.48666666666666725, null],
+        ["std", 36.669799376780524, null],
+        ["min", -38.299, null],
+        ["25%", -16.5655, null],
+        ["50%", 5.168, null],
+        ["75%", 19.8795, null],
+        ["max", 34.591, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[-39.914], [-4], [4], [7], [1], [8], [-7], [3], [null]],
+      "expected": [
+        ["count", 8.0],
+        ["mean", -3.48925],
+        ["std", 15.582629850940714],
+        ["min", -39.914],
+        ["25%", -4.75],
+        ["50%", 2.0],
+        ["75%", 4.75],
+        ["max", 8.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[null], [-3], [-45.07], [4], [9], [10.97], [null], [null]],
+      "expected": [
+        ["count", 5.0],
+        ["mean", -4.82],
+        ["std", 23.1380844064499],
+        ["min", -45.07],
+        ["25%", -3.0],
+        ["50%", 4.0],
+        ["75%", 9.0],
+        ["max", 10.97]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["d"], ["b"], [-8], ["d"]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 3.0],
+        ["top", "d"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["d"], ["b"], [-8], ["d"]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 3.0],
+        ["top", "d"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["c", "c", -14.6, null],
+        ["a", "d", -14.885, 26.07],
+        ["a", "d", null, null],
+        ["a", null, -26.3, null]
+      ],
+      "expected": [
+        ["count", 4.0, 3.0],
+        ["unique", 2.0, 2.0],
+        ["top", "a", "d"],
+        ["freq", 3.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["c", "c", -14.6, null],
+        ["a", "d", -14.885, 26.07],
+        ["a", "d", null, null],
+        ["a", null, -26.3, null]
+      ],
+      "expected": [
+        ["count", 4.0, 3.0, 3.0, 1.0],
+        ["unique", 2.0, 2.0, null, null],
+        ["top", "a", "d", null, null],
+        ["freq", 3.0, 2.0, null, null],
+        ["mean", null, null, -18.595, 26.07],
+        ["std", null, null, 6.674247148555409, "NaN"],
+        ["min", null, null, -26.3, 26.07],
+        ["25%", null, null, -20.5925, 26.07],
+        ["50%", null, null, -14.885, 26.07],
+        ["75%", null, null, -14.7425, 26.07],
+        ["max", null, null, -14.6, 26.07]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[5], [1], [-5], [-7], [10.463]],
+      "expected": [
+        ["count", 5.0],
+        ["mean", 0.8925999999999998],
+        ["std", 7.1674733204944685],
+        ["min", -7.0],
+        ["25%", -5.0],
+        ["50%", 1.0],
+        ["75%", 5.0],
+        ["max", 10.463]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[-42.0], [-36.99], [36.8], [8.503], [39.588]],
+      "expected": [
+        ["count", 5.0],
+        ["mean", 1.180199999999998],
+        ["std", 39.112167201524386],
+        ["min", -42.0],
+        ["25%", -36.99],
+        ["50%", 8.503],
+        ["75%", 36.8],
+        ["max", 39.588]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [-3, "d", "b", null],
+        [-1.8, "d", "d", "b"],
+        [-7, "a", "d", null],
+        [-6, -4, "d", "a"],
+        [-19.33, "c", "c", "d"]
+      ],
+      "expected": [
+        ["count", 5.0, 5.0, 3.0],
+        ["unique", 4.0, 3.0, 3.0],
+        ["top", "d", "d", "b"],
+        ["freq", 2.0, 3.0, 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [-3, "d", "b", null],
+        [-1.8, "d", "d", "b"],
+        [-7, "a", "d", null],
+        [-6, -4, "d", "a"],
+        [-19.33, "c", "c", "d"]
+      ],
+      "expected": [
+        ["count", 5.0, 5.0, 5.0, 3.0],
+        ["unique", null, 4.0, 3.0, 3.0],
+        ["top", null, "d", "d", "b"],
+        ["freq", null, 2.0, 3.0, 1.0],
+        ["mean", -7.425999999999999, null, null, null],
+        ["std", 6.985011095195197, null, null, null],
+        ["min", -19.33, null, null, null],
+        ["25%", -7.0, null, null, null],
+        ["50%", -6.0, null, null, null],
+        ["75%", -3.0, null, null, null],
+        ["max", -1.8, null, null, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["c"], ["a"], ["d"], ["a"]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 3.0],
+        ["top", "a"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["c"], ["a"], ["d"], ["a"]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 3.0],
+        ["top", "a"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        [0, "a"],
+        [-6.63, "b"],
+        [-9, "c"],
+        [-4, "b"]
+      ],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 3.0],
+        ["top", "b"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        [0, "a"],
+        [-6.63, "b"],
+        [-9, "c"],
+        [-4, "b"]
+      ],
+      "expected": [
+        ["count", 4.0, 4.0],
+        ["unique", null, 3.0],
+        ["top", null, "b"],
+        ["freq", null, 2.0],
+        ["mean", -4.9075, null],
+        ["std", 3.8567116822495304, null],
+        ["min", -9.0, null],
+        ["25%", -7.2225, null],
+        ["50%", -5.3149999999999995, null],
+        ["75%", -3.0, null],
+        ["max", 0.0, null]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [[null], ["d"], [null], ["a"], ["b"], ["d"]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 3.0],
+        ["top", "d"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[null], ["d"], [null], ["a"], ["b"], ["d"]],
+      "expected": [
+        ["count", 4.0],
+        ["unique", 3.0],
+        ["top", "d"],
+        ["freq", 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["b", "d", null, 2],
+        ["d", "a", "a", -5],
+        ["d", "a", "a", null],
+        ["b", "b", null, 9],
+        ["a", "d", "d", -1],
+        ["d", "b", "c", 15.1],
+        ["a", "b", "b", null],
+        ["c", "b", "b", 26.66],
+        ["a", "b", "c", 8]
+      ],
+      "expected": [
+        ["count", 9.0, 9.0, 7.0],
+        ["unique", 4.0, 3.0, 4.0],
+        ["top", "d", "b", "a"],
+        ["freq", 3.0, 5.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["b", "d", null, 2],
+        ["d", "a", "a", -5],
+        ["d", "a", "a", null],
+        ["b", "b", null, 9],
+        ["a", "d", "d", -1],
+        ["d", "b", "c", 15.1],
+        ["a", "b", "b", null],
+        ["c", "b", "b", 26.66],
+        ["a", "b", "c", 8]
+      ],
+      "expected": [
+        ["count", 9.0, 9.0, 7.0, 7.0],
+        ["unique", 4.0, 3.0, 4.0, null],
+        ["top", "d", "b", "a", null],
+        ["freq", 3.0, 5.0, 2.0, null],
+        ["mean", null, null, null, 7.822857142857143],
+        ["std", null, null, null, 10.687889898206777],
+        ["min", null, null, null, -5.0],
+        ["25%", null, null, null, 0.5],
+        ["50%", null, null, null, 8.0],
+        ["75%", null, null, null, 12.05],
+        ["max", null, null, null, 26.66]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["a", 30.0],
+        ["b", 8],
+        ["c", -3],
+        ["c", -24.0],
+        ["c", 30.632]
+      ],
+      "expected": [
+        ["count", 5.0],
+        ["unique", 3.0],
+        ["top", "c"],
+        ["freq", 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["a", 30.0],
+        ["b", 8],
+        ["c", -3],
+        ["c", -24.0],
+        ["c", 30.632]
+      ],
+      "expected": [
+        ["count", 5.0, 5.0],
+        ["unique", 3.0, null],
+        ["top", "c", null],
+        ["freq", 3.0, null],
+        ["mean", null, 8.326400000000001],
+        ["std", null, 23.133713164989317],
+        ["min", null, -24.0],
+        ["25%", null, -3.0],
+        ["50%", null, 8.0],
+        ["75%", null, 30.0],
+        ["max", null, 30.632]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [[null], ["b"], [39.303]],
+      "expected": [
+        ["count", 2.0],
+        ["unique", 2.0],
+        ["top", "b"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [[null], ["b"], [39.303]],
+      "expected": [
+        ["count", 2.0],
+        ["unique", 2.0],
+        ["top", "b"],
+        ["freq", 1.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["d", "d", 9],
+        ["d", "b", 1],
+        ["c", "a", 37.563],
+        ["c", "c", null],
+        ["b", "d", 2.0],
+        ["a", "b", 0.17],
+        ["d", "d", 3],
+        ["b", "d", 0.8]
+      ],
+      "expected": [
+        ["count", 8.0, 8.0],
+        ["unique", 4.0, 4.0],
+        ["top", "d", "d"],
+        ["freq", 3.0, 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["d", "d", 9],
+        ["d", "b", 1],
+        ["c", "a", 37.563],
+        ["c", "c", null],
+        ["b", "d", 2.0],
+        ["a", "b", 0.17],
+        ["d", "d", 3],
+        ["b", "d", 0.8]
+      ],
+      "expected": [
+        ["count", 8.0, 8.0, 7.0],
+        ["unique", 4.0, 4.0, null],
+        ["top", "d", "d", null],
+        ["freq", 3.0, 4.0, null],
+        ["mean", null, null, 7.647571428571429],
+        ["std", null, null, 13.523130971994403],
+        ["min", null, null, 0.17],
+        ["25%", null, null, 0.9],
+        ["50%", null, null, 2.0],
+        ["75%", null, null, 6.0],
+        ["max", null, null, 37.563]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["c", -6, 32.124],
+        ["b", 46.503, -39.44],
+        ["b", -35.22, -9],
+        ["b", -39.1, 38.28],
+        ["d", 4, 39.46],
+        ["b", -2, null],
+        ["a", -29.0, -33.97],
+        ["c", -12.0, 9.3]
+      ],
+      "expected": [
+        ["count", 8.0],
+        ["unique", 4.0],
+        ["top", "b"],
+        ["freq", 4.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["c", -6, 32.124],
+        ["b", 46.503, -39.44],
+        ["b", -35.22, -9],
+        ["b", -39.1, 38.28],
+        ["d", 4, 39.46],
+        ["b", -2, null],
+        ["a", -29.0, -33.97],
+        ["c", -12.0, 9.3]
+      ],
+      "expected": [
+        ["count", 8.0, 8.0, 7.0],
+        ["unique", 4.0, null, null],
+        ["top", "b", null, null],
+        ["freq", 4.0, null, null],
+        ["mean", null, -9.102125, 5.250571428571429],
+        ["std", null, 27.542170193761834, 33.51215295410081],
+        ["min", null, -39.1, -39.44],
+        ["25%", null, -30.555, -21.485],
+        ["50%", null, -9.0, 9.3],
+        ["75%", null, -0.5, 35.202],
+        ["max", null, 46.503, 39.46]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [["d"], ["c"], ["d"], ["d"], ["b"], ["c"], ["c"]],
+      "expected": [
+        ["count", 7.0],
+        ["unique", 3.0],
+        ["top", "d"],
+        ["freq", 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [["d"], ["c"], ["d"], ["d"], ["b"], ["c"], ["c"]],
+      "expected": [
+        ["count", 7.0],
+        ["unique", 3.0],
+        ["top", "d"],
+        ["freq", 3.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"object\"",
+      "values": [
+        ["c", "a"],
+        [null, "d"],
+        ["c", null],
+        [null, null],
+        [20.22, null],
+        [8, "a"],
+        ["a", null],
+        [25.97, null],
+        ["d", null],
+        [null, null]
+      ],
+      "expected": [
+        ["count", 7.0, 3.0],
+        ["unique", 6.0, 2.0],
+        ["top", "c", "a"],
+        ["freq", 2.0, 2.0]
+      ]
+    },
+    {
+      "formula": "DESCRIBE",
+      "arg": ",\"all\"",
+      "values": [
+        ["c", "a"],
+        [null, "d"],
+        ["c", null],
+        [null, null],
+        [20.22, null],
+        [8, "a"],
+        ["a", null],
+        [25.97, null],
+        ["d", null],
+        [null, null]
+      ],
+      "expected": [
+        ["count", 7.0, 3.0],
+        ["unique", 6.0, 2.0],
+        ["top", "c", "a"],
+        ["freq", 2.0, 2.0]
+      ]
     }
   ]
 }
