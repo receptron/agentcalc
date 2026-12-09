@@ -12,7 +12,8 @@ import { correlationCoefficient, type CorrelationMethod } from "./correlation-te
 import { finiteCell } from "./series-transforms-math";
 import { sampleStdev } from "./statistical-math";
 
-const firstError = (cells: readonly CellValue[]): SpreadsheetError | undefined => cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
+export const firstError = (cells: readonly CellValue[]): SpreadsheetError | undefined =>
+  cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
 
 interface Tally {
   value: CellValue;
@@ -36,11 +37,11 @@ export function valueCounts(cells: readonly CellValue[], normalize: boolean): Ce
 }
 
 /** DESCRIBE's row labels, pandas' index of `describe()`. */
-const DESCRIBE_LABELS: readonly string[] = ["count", "mean", "std", "min", "25%", "50%", "75%", "max"];
+export const DESCRIBE_LABELS: readonly string[] = ["count", "mean", "std", "min", "25%", "50%", "75%", "max"];
 const QUANTILES = [0, 0.25, 0.5, 0.75, 1];
 
 /** One column's summary in DESCRIBE_LABELS order, over its numbers only. */
-function columnSummary(cells: readonly CellValue[]): CellValue[] {
+export function columnSummary(cells: readonly CellValue[]): CellValue[] {
   const numbers = cells.filter((cell): cell is number => typeof cell === "number");
   const average = numbers.length === 0 ? DIV_ZERO_ERROR : mean(numbers);
   const quantiles = QUANTILES.map((q) => finiteCell(percentileInclusive(numbers, q)));
@@ -48,7 +49,7 @@ function columnSummary(cells: readonly CellValue[]): CellValue[] {
 }
 
 /** A label column, then one column per input column; the headers on top when given. */
-function labelled(rowLabels: readonly CellValue[], columns: readonly CellValue[][], headers: readonly CellValue[] | undefined): CellArray {
+export function labelled(rowLabels: readonly CellValue[], columns: readonly CellValue[][], headers: readonly CellValue[] | undefined): CellArray {
   const rows = rowLabels.map((label, index) => [label, ...columns.map((column) => column[index] ?? "")]);
   return headers ? [["", ...headers], ...rows] : rows;
 }

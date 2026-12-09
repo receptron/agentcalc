@@ -8,7 +8,7 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { ADF_AUTOLAGS, ADF_REGRESSIONS, augmentedDickeyFuller } from "./adf-math";
-import { wordArg } from "./group-tests";
+import { wordArg } from "./wordArg";
 import { booleanArg, isLeftOut, numberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 import { crossCorrelation, defaultPacfLags, PACF_METHOD_NAMES, partialAutocorrelation } from "./time-series-diagnostics-math";
