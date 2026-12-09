@@ -41,6 +41,8 @@ export interface SheetData {
   arrayFormulas?: readonly string[];
   /** The data tables drawn on the sheet, their results filled in before calculating (dataTableFill.ts). */
   dataTables?: DataTable[];
+  /** The workbook's own date order: when set, it reads ambiguous dates in place of the calculation's `preferDDMMYYYY`. */
+  preferDDMMYYYY?: boolean;
 }
 
 export interface CalculatedSheet {
