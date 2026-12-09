@@ -140,6 +140,16 @@ describe("the arguments", () => {
     assert.deepEqual(detrended([1, 0, 0, 1], "linear"), [0.5, -0.5, -0.5, 0.5]);
     assert.deepEqual(detrended([4], "linear"), [0]);
     assert.deepEqual(detrended([1, 2], "none"), [1, 2]);
+    assert.deepEqual(detrended([1e308, -1e308], "linear"), [0, 0]);
+    assert.deepEqual(detrended([1e308, 1e308], "constant"), [0, 0]);
+    assert.deepEqual(detrended([3e-320, 1e-320], "constant"), [1e-320, -1e-320]);
+  });
+
+  it("answers a series near the largest number whose detrended power is finite", () => {
+    assert.deepEqual(spilledBeside('=PERIODOGRAM(A1:A2,1,"density","linear")', [[1e308], [-1e308]]), [
+      [0, 0],
+      [0.5, 0],
+    ]);
   });
 
   it("answers #NUM! past the largest number", () => {

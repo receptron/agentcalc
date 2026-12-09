@@ -5,6 +5,7 @@
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { fourierTransform } from "./fft-math";
+import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
 
 export const SCALINGS = ["density", "spectrum"] as const;
 export type Scaling = (typeof SCALINGS)[number];
@@ -23,12 +24,19 @@ function linearlyDetrended(values: readonly number[]): number[] {
   return values.map((value, index) => value - level - slope * (index - centre));
 }
 
-/** The values with the trend `detrend` names taken off. */
-export function detrended(values: readonly number[], detrend: Detrend): number[] {
-  if (detrend === "none") return [...values];
-  if (detrend === "linear") return linearlyDetrended(values);
+const centred = (values: readonly number[]): number[] => {
   const level = mean(values);
   return values.map((value) => value - level);
+};
+
+/** The values with the trend `detrend` names taken off, worked on them brought near 1 by a power of two
+ *  (exact), so a mean or covariance of values near the largest number does not overflow. */
+export function detrended(values: readonly number[], detrend: Detrend): number[] {
+  if (detrend === "none") return [...values];
+  const exponent = scaleExponent(values);
+  const scaled = scaledBy(values, exponent);
+  const taken = detrend === "linear" ? linearlyDetrended(scaled) : centred(scaled);
+  return taken.map((value) => timesPowerOfTwo(value, exponent));
 }
 
 /** The bins of a one-sided spectrum of `length` points: every bin but 0 and (length even) the Nyquist one
