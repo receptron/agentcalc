@@ -135,9 +135,14 @@ describe("the arguments", () => {
     assert.equal(formulaValue('=MNORM({1,-5,3},"INF")'), 5);
     assert.equal(formulaValue('=MNORM({1,-5,3},"-inf")'), 1);
     assert.equal(formulaValue("=MRANK({1,2;2,4.000001},0.01)"), 1);
-    ['=MEIGEN({1},"U")', '=MSVD({1},"vectors")', '=MNORM({1,2;3,4},"max")', '=MNORM({1,2;3,4},"constructor")', "=MNORM({1,2;3,4},3)", "=MNORM({1,2;3,4},TRUE)"].forEach((formula) =>
-      assert.equal(formulaValue(formula), VALUE_ERROR, formula),
-    );
+    [
+      '=MEIGEN({1},"U")',
+      '=MSVD({1},"vectors")',
+      '=MNORM({1,2;3,4},"max")',
+      '=MNORM({1,2;3,4},"constructor")',
+      "=MNORM({1,2;3,4},3)",
+      "=MNORM({1,2;3,4},TRUE)",
+    ].forEach((formula) => assert.equal(formulaValue(formula), VALUE_ERROR, formula));
     assert.equal(formulaValue("=MRANK({1,2;3,4},-1)"), NUM_ERROR);
     assert.equal(formulaValue('=MRANK({1,2;3,4},"a")'), VALUE_ERROR);
   });
