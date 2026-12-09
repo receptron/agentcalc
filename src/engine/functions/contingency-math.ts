@@ -24,10 +24,12 @@ export interface Contingency {
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
+const columnsOf = (observed: readonly number[][]): number[][] => (observed[0] ?? []).map((_, column) => observed.map((row) => row[column] ?? 0));
+
 /** Each row total times each column total over the grand total: the counts independence expects. */
 function expectedTable(observed: readonly number[][]): number[][] {
   const rowTotals = observed.map(sum);
-  const columnTotals = (observed[0] ?? []).map((_, column) => sum(observed.map((row) => row[column] ?? 0)));
+  const columnTotals = columnsOf(observed).map(sum);
   const total = sum(rowTotals);
   return rowTotals.map((rowTotal) => columnTotals.map((columnTotal) => rowTotal * (columnTotal / total)));
 }
@@ -41,6 +43,21 @@ const yatesCorrected = (observed: readonly number[][], expected: readonly number
       return count + Math.sign(gap) * Math.min(YATES_STEP, Math.abs(gap));
     }),
   );
+
+/** Yates' correction applies only to a table with one degree of freedom, a 2×2. */
+const yatesApplies = (correction: boolean, dof: number): boolean => correction && dof === 1;
+
+const nonzeroCount = (line: readonly number[]): number => line.filter((count) => count !== 0).length;
+
+/** Each line across the longer side holds one nonzero count, and no line is empty: each category there
+ *  falls in a single category of the shorter side. χ²/n = Σ O²/(R·C) − 1 then equals min(r, c) − 1
+ *  exactly (O/C ≤ 1 bounds it, with equality only here), so Cramér's V is exactly 1. */
+export function isPerfectAssociation(observed: readonly number[][]): boolean {
+  const columns = columnsOf(observed);
+  const [across, along] = observed.length <= columns.length ? [columns, observed] : [observed, columns];
+  const onePerLine = across.length > 0 && across.every((line) => nonzeroCount(line) === 1);
+  return onePerLine && along.every((line) => nonzeroCount(line) > 0);
+}
 
 /** Σ (observed − expected)² / expected over every cell. */
 const pearsonStatistic = (observed: readonly number[][], expected: readonly number[][]): number =>
@@ -56,7 +73,7 @@ export function chiSquareContingency(observed: readonly number[][], correction: 
   if (cells.some((cell) => !(cell > 0))) return DIV_ZERO_ERROR;
   const dof = (observed.length - 1) * ((observed[0]?.length ?? 1) - 1);
   if (dof === 0) return { statistic: 0, pvalue: 1, dof, expected };
-  const statistic = pearsonStatistic(correction && dof === 1 ? yatesCorrected(observed, expected) : observed, expected);
+  const statistic = pearsonStatistic(yatesApplies(correction, dof) ? yatesCorrected(observed, expected) : observed, expected);
   return !Number.isFinite(statistic) ? NUM_ERROR : { statistic, pvalue: chiSquareUpper(statistic, dof), dof, expected };
 }
 
@@ -70,12 +87,14 @@ export function contingencySummary({ statistic, pvalue, dof, expected }: Conting
 }
 
 /** Cramér's V: √(χ² / (n · min(r − 1, c − 1))). A single row or column, where scipy answers NaN, is
- *  #DIV/0!. The share is at most 1 (Yates only shrinks the statistic), but the rounded expected counts
- *  can carry it past; scipy answers just above 1 for a perfect association. */
+ *  #DIV/0!. A perfect association is exactly 1, where the rounded expected counts carry scipy's answer
+ *  to either side of it; uncorrected, as Yates' correction lowers the statistic. Any other share is
+ *  below 1, and kept there should rounding carry it past. */
 export function cramersV(observed: readonly number[][], correction: boolean): number | SpreadsheetError {
   const test = chiSquareContingency(observed, correction);
   if (isSpreadsheetErrorValue(test)) return test;
   const smallerSide = Math.min(observed.length, observed[0]?.length ?? 1) - 1;
   if (smallerSide === 0) return DIV_ZERO_ERROR;
+  if (!yatesApplies(correction, test.dof) && isPerfectAssociation(observed)) return 1;
   return Math.sqrt(withinUnitInterval(test.statistic / sum(observed.map(sum)) / smallerSide));
 }

@@ -243,6 +243,7 @@ describe("the fields that define a workbook's functions and names", () => {
       "names",
       "tables",
       "pivots",
+      "iterativeCalculation",
       "dataTables",
       "scenarios",
     ]);
