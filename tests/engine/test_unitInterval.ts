@@ -61,7 +61,7 @@ const TENTHS = 10;
 
 const tenths = (random: Random, span: number): number => Math.round((random() * 2 - 1) * span * TENTHS) / TENTHS;
 
-/** Points on a line y = a·x + b with one-decimal data: the sums of squares round, the fit is exact. */
+// One-decimal data on an exact line: the sums of squares round though the fit is perfect.
 function collinearColumns(random: Random): [number[], number[]] {
   const count = pick(random, [2, 3, 4, 6, 9]);
   const [slope, offset] = [tenths(random, 10) || 1, tenths(random, 100)];
@@ -69,22 +69,22 @@ function collinearColumns(random: Random): [number[], number[]] {
   return [xs, xs.map((x) => slope * x + offset)];
 }
 
-/** A table in which each column's counts sit in one row only and every row has a count. */
 function perfectlyAssociated(random: Random): number[][] {
-  const [rows, columns] = [pick(random, [2, 3]), pick(random, [3, 4, 5])];
+  const columns = pick(random, [2, 3, 4, 5]);
+  const rows = columns === 2 ? 2 : pick(random, [2, 3]);
   const owner = Array.from({ length: columns }, (_, column) => (column < rows ? column : Math.floor(random() * rows)));
   return Array.from({ length: rows }, (_, row) => owner.map((at) => (at === row ? 1 + Math.floor(random() * 9) : 0)));
 }
 
 const arrayOf = (table: readonly number[][]): string => `{${table.map((row) => row.join(",")).join(";")}}`;
+// Column B doubles column A, so LINEST over both drops one as collinear.
 const bounded = (count: number): string[] => {
-  const [xs, ys] = [`A1:A${count}`, `B1:B${count}`];
+  const [xs, both, ys] = [`A1:A${count}`, `A1:B${count}`, `C1:C${count}`];
   return [
     `=ABS(CORREL(${xs},${ys}))`,
     `=ABS(PEARSON(${xs},${ys}))`,
     `=RSQ(${ys},${xs})`,
-    `=INDEX(LINEST(${ys},${xs},TRUE,TRUE),3,1)`,
-    `=INDEX(LINEST(${ys},${xs},FALSE,TRUE),3,1)`,
+    ...[xs, both].flatMap((x) => [`=INDEX(LINEST(${ys},${x},TRUE,TRUE),3,1)`, `=INDEX(LINEST(${ys},${x},FALSE,TRUE),3,1)`]),
   ];
 };
 
@@ -94,15 +94,18 @@ describe(`generated bounded answers (seed ${baseSeed}; rerun with UNIT_INTERVAL_
     Array.from({ length: CASES }).forEach((_, index) => {
       const [xs, ys] = collinearColumns(random);
       const formulas = bounded(xs.length);
-      valuesOf(formulas, [xs, ys]).forEach((value, at) => assert.ok(typeof value !== "number" || value <= 1, `case ${index} ${formulas[at]} ${String(value)}`));
+      valuesOf(formulas, [xs, xs.map((x) => 2 * x), ys]).forEach((value, at) =>
+        assert.ok(typeof value !== "number" || value <= 1, `case ${index} ${formulas[at]} ${String(value)}`),
+      );
     });
   });
-  it("CRAMERS.V of a perfectly associated table is at most 1 and within an ulp of it", () => {
+  it("CRAMERS.V of a perfectly associated table is at most 1 and within an ulp of it; Yates' correction only lowers it", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: CASES }).forEach((_, index) => {
       const table = perfectlyAssociated(random);
-      const value = Number(valuesOf([`=CRAMERS.V(${arrayOf(table)})`])[0]);
-      assert.ok(value <= 1 && 1 - value <= Number.EPSILON, `case ${index} ${arrayOf(table)} ${value}`);
+      const [plain, corrected] = valuesOf([`=CRAMERS.V(${arrayOf(table)})`, `=CRAMERS.V(${arrayOf(table)},TRUE)`]).map(Number);
+      assert.ok(plain <= 1 && 1 - plain <= Number.EPSILON, `case ${index} ${arrayOf(table)} ${plain}`);
+      assert.ok(corrected >= 0 && corrected <= plain, `case ${index} ${arrayOf(table)} corrected ${corrected}`);
     });
   });
 });
