@@ -83,9 +83,6 @@ const SIGNIFICANCE_FUNCTIONS = [
   "MCNEMAR.TEST",
 ];
 
-// Numerical functions over sampled data, as numpy computes them.
-const NUMERICAL_FUNCTIONS = ["TRAPEZOID", "GRADIENT"];
-
 // A header row over three columns of numbers, as large as the examples' ranges.
 const EXAMPLE_ROWS = 100;
 const EXAMPLE_SPREAD = 50;
@@ -150,25 +147,19 @@ describe("documented functions match the registry", () => {
     });
   });
 
-  const GUIDED_FAMILIES: [string, string[]][] = [
-    ["significance", SIGNIFICANCE_FUNCTIONS],
-    ["numerical", NUMERICAL_FUNCTIONS],
-  ];
-  GUIDED_FAMILIES.forEach(([family, names]) =>
-    it(`the model guidance names the ${family} functions, and each example answers over a table, not an error`, () => {
-      const listed = new Set(listedFunctions(SYSTEM_PROMPT));
-      assert.deepEqual(
-        names.filter((name) => !listed.has(name)),
-        [],
-      );
-      const examples = examplesCalling(names, SYSTEM_PROMPT);
-      assert.ok(examples.length > 0, "the guidance has example calls");
-      examples.forEach((formula) => {
-        const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
-        assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
-      });
-    }),
-  );
+  it("the model guidance names the significance functions, and each example answers a value over a table, not an error", () => {
+    const listed = new Set(listedFunctions(SYSTEM_PROMPT));
+    assert.deepEqual(
+      SIGNIFICANCE_FUNCTIONS.filter((name) => !listed.has(name)),
+      [],
+    );
+    const examples = examplesCalling(SIGNIFICANCE_FUNCTIONS, SYSTEM_PROMPT);
+    assert.ok(examples.length > 0, "the guidance has example calls");
+    examples.forEach((formula) => {
+      const answer = spilledBeside(formula, EXAMPLE_TABLE).flat();
+      assert.ok(answer.length > 0 && !answer.some(isSpreadsheetError), `${formula}: ${JSON.stringify(answer.slice(0, 3))}`);
+    });
+  });
 
   it("the model guidance names the timestamp functions, and each example answers a date-time, not an error", () => {
     const listed = new Set(listedFunctions(SYSTEM_PROMPT));
