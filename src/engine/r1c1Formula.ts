@@ -30,7 +30,8 @@ interface R1C1End {
 }
 
 const END = /R(?:\[(-?\d+)\]|(\d+))?(?:C(?:\[(-?\d+)\]|(\d+))?)?|C(?:\[(-?\d+)\]|(\d+))?/iy;
-const NAME_CHARACTER = new RegExp(`[${NAME_CHARACTERS}\\\\$]`, "u");
+// Sticky with `u`, so a letter past the Basic Multilingual Plane (`𠮷`) is read whole, not as half a surrogate pair.
+const NAME_CHARACTER = new RegExp(`[${NAME_CHARACTERS}\\\\$]`, "uy");
 const REF_ERROR = "#REF!";
 const BRACKET_DEPTH: Readonly<Record<string, number>> = { "[": 1, "]": -1 };
 const OFF_GRID = "off grid";
@@ -51,8 +52,8 @@ const axisPart = (relative: string | undefined, absolute: string | undefined, wr
 function endAt(text: string, start: number): R1C1End | null {
   const match = groupsAt(END, text, start);
   if (match === null || match[0] === "") return null;
-  const after = text[start + match[0].length] ?? "";
-  if (NAME_CHARACTER.test(after) || after === "!") return null;
+  const end = start + match[0].length;
+  if (matchAt(NAME_CHARACTER, text, end) !== undefined || text[end] === "!") return null;
   const [written, rowOffset, rowNumber, colOffset, colNumber, onlyColOffset, onlyColNumber] = match;
   const hasRow = /^R/i.test(written);
   const hasCol = /C/i.test(written);
@@ -102,11 +103,12 @@ interface PairedEnd {
 }
 
 function pairedEnd(text: string, first: R1C1End, start: number): PairedEnd | null {
-  const colon = start + first.length;
-  if (text[colon] !== ":") return null;
-  const prefixLength = sheetPrefixLength(text, colon + 1);
-  const end = endAt(text, colon + 1 + prefixLength);
-  return end && kindOf(end) === kindOf(first) ? { end, prefix: text.slice(colon + 1, colon + 1 + prefixLength) } : null;
+  const after = start + first.length + 1;
+  if (text[after - 1] !== ":") return null;
+  // What reads as a prefix may be the next range's start (`R1:R2:'Q1'!A1`): an end without it is tried too.
+  const candidates = [sheetPrefixLength(text, after), 0].map((prefixLength) => ({ prefixLength, end: endAt(text, after + prefixLength) }));
+  const found = candidates.find(({ end }) => end !== null && kindOf(end) === kindOf(first));
+  return found?.end ? { end: found.end, prefix: text.slice(after, after + found.prefixLength) } : null;
 }
 
 /** A reference's A1 text from its ends: a lone whole row or column spans itself (`R2` is `$2:$2`). */

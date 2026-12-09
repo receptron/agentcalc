@@ -79,6 +79,10 @@ describe("r1c1FormulaToA1: sheets", () => {
     assert.equal(at("=SUM(Data!R1:Data!R3)+SUM(Data!R1C1:'My data'!R2C2)"), "=SUM(Data!$1:Data!$3)+SUM(Data!$A$1:'My data'!$B$2)");
   });
 
+  it("joins a range whose second end is followed by a range on another sheet, not read as a 3-D prefix", () => {
+    assert.equal(at("=SUM(R[1]:R3:'Q1'!R1C1)+SUM(C1:C2:Data!x)"), "=SUM(6:$3:'Q1'!$A$1)+SUM($A:$B:Data!x)");
+  });
+
   it("does not read a word followed by ! as a reference: it is a sheet's name", () => {
     assert.equal(at("=R1C1!A1"), "=R1C1!A1");
   });
@@ -119,7 +123,7 @@ describe("r1c1FormulaToA1: what is left alone", () => {
   });
 
   it("leaves a word that does not read whole as a reference: names, functions, errors", () => {
-    const words = "=ROUND(R1C1X,RCX)+CR1+RC1A+R1C1.x+Rx+COUNT(Cx)+R_1+RC_+#REF!+#NULL!+CHOOSE(1,2)+r1c1z";
+    const words = "=ROUND(R1C1X,RCX)+CR1+RC1A+R1C1.x+Rx+COUNT(Cx)+R_1+RC_+#REF!+#NULL!+CHOOSE(1,2)+r1c1z+R1C1𠮷+RC税+𠮷R1C1";
     assert.equal(at(words), words);
   });
 
