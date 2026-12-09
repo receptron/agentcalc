@@ -4,9 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { errorCodeOf } from "../../src/engine/index.ts";
-import { calculateSheet } from "../../src/engine/calculator.ts";
-import type { StoredCellValue } from "../../src/engine/types.ts";
+import { calculateWorkbook, errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
 import { isRangeWithNonReference, loneSheetSpans, rangeChains, wholeReference } from "../../src/engine/rangeOperands.ts";
@@ -138,7 +136,7 @@ describe("readsAsRange (NPV, IRR, MIRR) and isCellReferenceArgument (aggregates)
 });
 
 /** A sheet of numbers in A1:C3 (A1 negative, so IRR has a root), Sheet2 the same times ten. */
-function grid(scale: number): { v: StoredCellValue }[][] {
+function grid(scale: number): { v: number | string }[][] {
   return Array.from({ length: FORMULA_ROW + 1 }, (_, row) =>
     Array.from({ length: FORMULA_COLUMN + 1 }, (_cell, col) => ({ v: row < GRID_SIZE && col < GRID_SIZE ? (row * GRID_SIZE + col + 1) * scale : "" })),
   );
@@ -150,11 +148,13 @@ function answerOf(formula: string): unknown {
   const [firstRow, formulaRow] = [data[0], data[FORMULA_ROW]];
   if (firstRow) firstRow[0] = { v: NEGATIVE_FIRST_CELL };
   if (formulaRow) formulaRow[FORMULA_COLUMN] = { v: `=${formula}` };
-  const sheets = [
-    { name: "Sheet1", data },
-    { name: "Sheet2", data: grid(OTHER_SHEET_SCALE) },
-  ];
-  const [sheet] = sheets.map((each) => calculateSheet(each, sheets, { skipFormatting: true }));
+  const [sheet] = calculateWorkbook(
+    [
+      { name: "Sheet1", data },
+      { name: "Sheet2", data: grid(OTHER_SHEET_SCALE) },
+    ],
+    { skipFormatting: true },
+  );
   const value = sheet?.data[FORMULA_ROW]?.[FORMULA_COLUMN];
   return errorCodeOf(value) ?? value;
 }

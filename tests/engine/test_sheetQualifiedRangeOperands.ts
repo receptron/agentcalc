@@ -4,8 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { errorCodeOf } from "../../src/engine/index.ts";
-import { calculateSheet } from "../../src/engine/calculator.ts";
+import { calculateWorkbook, errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
 import { chainSheet, rangeChains, type ChainSheet } from "../../src/engine/rangeOperands.ts";
@@ -134,7 +133,7 @@ function answerOn(host: string, formula: string): unknown {
     name,
     data: [...grid(index === 0 ? 1 : OTHER_SHEET_SCALE), name === host ? [{ v: `=${formula}` }] : []],
   }));
-  const value = sheets.map((sheet) => calculateSheet(sheet, sheets, { skipFormatting: true })).find((sheet) => sheet.name === host)?.data[GRID_SIZE]?.[0];
+  const value = calculateWorkbook(sheets, { skipFormatting: true }).find((sheet) => sheet.name === host)?.data[GRID_SIZE]?.[0];
   return errorCodeOf(value) ?? value;
 }
 

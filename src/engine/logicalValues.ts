@@ -28,7 +28,7 @@ export function directListValues(value: CellValue): CellValue[] {
 }
 
 /** `value` as a logical value: its error, #VALUE! for text that is none, else what it reads as. */
-export function logicalOf(value: CellValue): boolean | SpreadsheetError {
+export function logicalOf(value: CellValue | null): boolean | SpreadsheetError {
   if (isSpreadsheetErrorValue(value)) return value;
   if (typeof value === "string" && !isLogicalText(value)) return VALUE_ERROR;
   return coerceToBoolean(value);

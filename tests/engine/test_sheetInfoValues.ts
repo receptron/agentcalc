@@ -26,7 +26,7 @@ describe("sheetNumberOfValue", () => {
   });
 
   it("is #N/A for any value that is not text: a number, a logical, an array", () => {
-    [0, 1, 2, -1, 1.5, Number.NaN, true, false, [["Data"]], [["Main"], ["Data"]], [[1]], []].forEach((value) =>
+    [0, 1, 2, -1, 1.5, Number.NaN, true, false, null, [["Data"]], [["Main"], ["Data"]], [[1]], []].forEach((value) =>
       assert.equal(sheetNumberOfValue(value, SHEET_NAMES), NA_ERROR, JSON.stringify(value)),
     );
   });

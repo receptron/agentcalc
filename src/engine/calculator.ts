@@ -543,6 +543,6 @@ function openSheet(
  * @param sheets - Array of sheets to calculate
  * @returns Array of calculated sheets
  */
-export function calculateWorkbook(sheets: SheetData[], options: CalculateOptions = {}): CalculatedSheet[] {
+export function calculateWorkbook(sheets: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet[] {
   return sheets.map((sheet) => calculateSheet(sheet, sheets, options));
 }

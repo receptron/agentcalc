@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { isCodeText } from "../../src/engine/codeText.ts";
 import { writtenNumber } from "../../src/engine/writtenNumber.ts";
 import "../../src/engine/functions/index.ts";
-import { calculateSheet, normalizeData } from "../../src/engine/calculator.ts";
-import type { CalculatedSheet, SheetData } from "../../src/engine/types.ts";
+import { calculateWorkbook, normalizeData } from "../../src/engine/calculator.ts";
+import type { SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 describe("isCodeText", () => {
@@ -79,13 +79,9 @@ const WRITTEN = [
   "9007199254740993",
 ];
 
-/** The sheets calculated as one workbook, each formatted for display unless `skipFormatting`. */
-const calculatedWorkbook = (sheets: SheetData[], skipFormatting: boolean): CalculatedSheet[] =>
-  sheets.map((sheet) => calculateSheet(sheet, sheets, { skipFormatting }));
-
 const calculated = (text: string, skipFormatting: boolean): unknown[][] => {
   const sheet: SheetData = { name: "S", data: normalizeData([[{ v: text }, { v: "=A1+0" }, { v: "=ISTEXT(A1)" }]]) };
-  return calculatedWorkbook([sheet], skipFormatting)[0]?.data ?? [];
+  return calculateWorkbook([sheet], { skipFormatting })[0]?.data ?? [];
 };
 
 describe(`a written number in the grid, generated (WRITTEN_NUMBER_SEED=${baseSeed})`, () => {
@@ -115,12 +111,12 @@ describe("text in a Text-format cell (@)", () => {
   const answers = (formulas: string[]): unknown[] => {
     const input: SheetData = { name: "In", data: normalizeData([TEXT_CELLS]) };
     const out: SheetData = { name: "Out", data: normalizeData([formulas.map((v) => ({ v }))]) };
-    return calculatedWorkbook([input, out], true)[1]?.data[0] ?? [];
+    return calculateWorkbook([input, out], { skipFormatting: true })[1]?.data[0] ?? [];
   };
 
   it("stays text in the grid, a date included", () => {
     const input: SheetData = { name: "In", data: normalizeData([TEXT_CELLS]) };
-    assert.deepEqual(calculatedWorkbook([input], true)[0]?.data[0], ["15", "2025-01-03", "1,200", 15]);
+    assert.deepEqual(calculateWorkbook([input], { skipFormatting: true })[0]?.data[0], ["15", "2025-01-03", "1,200", 15]);
   });
 
   it("is text to formulas on any sheet: SUM skips it, ISTEXT is TRUE, arithmetic still reads its number", () => {

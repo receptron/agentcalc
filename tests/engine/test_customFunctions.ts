@@ -403,7 +403,7 @@ describe("the functions are the workbook's alone", () => {
   });
 
   it("does not load QuickJS for a workbook without functions", async () => {
-    const sheetWithoutFunctions = { name: "S", functions: undefined };
+    const sheetWithoutFunctions: { name: string; functions?: unknown } = { name: "S" };
     const set = await loadCustomFunctions([sheetWithoutFunctions]);
     assert.equal(set.definitions.size, 0);
   });

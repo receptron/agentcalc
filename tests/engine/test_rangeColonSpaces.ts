@@ -4,8 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { errorCodeOf, extractCellReferences } from "../../src/engine/index.ts";
-import { calculateSheet } from "../../src/engine/calculator.ts";
+import { calculateWorkbook, errorCodeOf, extractCellReferences } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
@@ -103,7 +102,7 @@ function answered(formula: string): unknown[][] {
     { name: "Sheet2", data: numbers(SHEET2_OFFSET) },
     { name: "My Sheet", data: numbers(MY_SHEET_OFFSET) },
   ];
-  const [first] = books.map((book) => calculateSheet(book, books, { skipFormatting: true }));
+  const [first] = calculateWorkbook(books, { skipFormatting: true });
   return (first?.data ?? []).map((row) => row.map((value) => errorCodeOf(value) ?? value));
 }
 
