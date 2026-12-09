@@ -131,7 +131,7 @@ function generatedName(random: Random): string {
 const written = (template: string, name: string): string => template.replace(/(?<![A-Za-z])N(?![A-Za-z])/g, name);
 
 describe("a name of other scripts, generated", () => {
-  const seed = Number(process.env.UNICODE_NAME_SEED ?? Date.now() % 1_000_000);
+  const seed = Number(process.env["UNICODE_NAME_SEED"] ?? Date.now() % 1_000_000);
   const random = seededRandom(seed);
   const CASES = 400;
 

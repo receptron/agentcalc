@@ -189,7 +189,7 @@ describe("placedArguments", () => {
   });
 });
 
-const baseSeed = Number(process.env.CHOSEN_VALUE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CHOSEN_VALUE_SEED"] ?? Date.now() % 1_000_000);
 const AGGREGATES = ["SUM", "COUNT", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV", "SUMSQ", "AVERAGEA", "MINA", "DEVSQ", "AND", "OR"];
 const CHOICES = ["TRUE", "FALSE", '"3"', '"x"', "5", "-2", "A1", "B2", "B3", "C1", "A1:A3", "B1:B3", "1/0", "NA()"];
 

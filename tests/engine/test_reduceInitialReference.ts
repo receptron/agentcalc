@@ -60,7 +60,7 @@ describe("the initial reference, unrecorded", () => {
   });
 });
 
-const baseSeed = Number(process.env.REDUCE_INITIAL_REFERENCE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["REDUCE_INITIAL_REFERENCE_SEED"] ?? Date.now() % 1_000_000);
 const REFERENCES = ["A1", "$A$1", "A2", "A3", "Z9", "B1", "B2", "A1:A2", "B1:B2", "(A1)"];
 const BODIES = ["ISREF(a)", "ROW(a)", "a&v", "a+v", "ROWS(a)", 'IF(ISBLANK(a),"b",a)', 'CELL("address",a)', "N(a)", "ISTEXT(a)", "TYPE(a)", "COLUMNS(a)"];
 const SOURCES: readonly (readonly [string, readonly string[]])[] = [

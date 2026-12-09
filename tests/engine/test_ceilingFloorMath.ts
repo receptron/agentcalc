@@ -47,7 +47,7 @@ describe("edges", () => {
   });
 });
 
-const baseSeed = Number(process.env.ROUNDING_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ROUNDING_SEED"] ?? Date.now() % 1_000_000);
 const TOLERANCE = 1e-9;
 
 describe(`generated numbers (seed ${baseSeed})`, () => {

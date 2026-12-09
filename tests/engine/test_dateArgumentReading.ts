@@ -55,7 +55,7 @@ describe("recorded answers (formulon's Mac 365 goldens, IronCalc's workbooks)", 
   });
 });
 
-const seed = Number(process.env.DATE_ARGS_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["DATE_ARGS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 400;
 const DECEMBER = 12;
 // Serial 0 is day 0 of January 1900, so its MD to 31 January is the whole 31.

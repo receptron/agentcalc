@@ -9,6 +9,7 @@ import { kendall, kendallTotals, spearman } from "./descriptive-math";
 import { normalUpperTail } from "./distribution-math";
 import type { NumericPairs } from "./numericPairs";
 import { regularizedBetaFromLogs } from "./special-functions";
+import { withinSignedUnitInterval } from "./unitInterval";
 
 type Result = number | SpreadsheetError;
 
@@ -27,7 +28,7 @@ const KENDALL_EXACT_SIZE = 33;
 /** The two-sided p of a correlation r over n pairs, I_{1−r²}((n − 2)/2, ½): Student's t with n − 2
  *  degrees of freedom at t = r·√((n − 2)/(1 − r²)), taken through logs so 1 − r² keeps its digits. */
 export function correlationTail(r: number, n: number): number {
-  const clamped = Math.min(1, Math.max(-1, r));
+  const clamped = withinSignedUnitInterval(r);
   return regularizedBetaFromLogs(Math.log1p(clamped) + Math.log1p(-clamped), 2 * Math.log(Math.abs(clamped)), (n - PAIRS_WITHOUT_FREEDOM) / 2, 0.5);
 }
 

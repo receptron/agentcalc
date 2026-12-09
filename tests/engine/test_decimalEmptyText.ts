@@ -8,6 +8,7 @@ import { engineeringNumber } from "../../src/engine/functions/engineeringNumber.
 import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
+import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 
 describe("engineeringNumber", () => {
   it("reads empty text as 0 or as #VALUE!, as asked", () => {
@@ -16,7 +17,7 @@ describe("engineeringNumber", () => {
   });
 
   it("reads every other value the same either way", () => {
-    const cases = [
+    const cases: [FormulaValue, CellValue][] = [
       [5, 5],
       [-2.5, -2.5],
       ["12", 12],
@@ -28,7 +29,7 @@ describe("engineeringNumber", () => {
       [false, VALUE_ERROR],
       [[[1]], VALUE_ERROR],
       [NA_ERROR, NA_ERROR],
-    ] as const;
+    ];
     cases.forEach(([value, expected]) => {
       assert.equal(engineeringNumber(value, "zero", false), expected, String(value));
       assert.equal(engineeringNumber(value, "refused", false), expected, String(value));
@@ -74,7 +75,7 @@ describe("empty text elsewhere in the engineering functions, unrecorded and unch
   });
 });
 
-const baseSeed = Number(process.env.DECIMAL_EMPTY_TEXT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DECIMAL_EMPTY_TEXT_SEED"] ?? Date.now() % 1_000_000);
 const DECIMAL_FUNCTIONS = ["DEC2BIN", "DEC2OCT", "DEC2HEX"];
 const DIGIT_FUNCTIONS = ["BIN2DEC", "OCT2DEC", "HEX2DEC", "BIN2HEX", "OCT2BIN", "HEX2OCT"];
 const EMPTY_TEXTS = ['""', '""&""', 'IF(TRUE,"")', "A1"];

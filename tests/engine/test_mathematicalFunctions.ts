@@ -20,11 +20,11 @@ import {
 } from "../../src/engine/math-ops.ts";
 import { modulo } from "../../src/engine/excelModulo.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { cellAt } from "./cellAccess.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 
-const closeTo = (actual: number, expected: number, eps = 1e-9): boolean => Math.abs(actual - expected) <= eps;
+const closeTo = (actual: number | SpreadsheetError, expected: number, eps = 1e-9): boolean => typeof actual === "number" && Math.abs(actual - expected) <= eps;
 
 describe("roundTo / roundUpTo / roundDownTo — direction", () => {
   it("rounds half away from zero, not toward +infinity", () => {

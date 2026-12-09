@@ -9,7 +9,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { spillReadFailure } from "../../src/engine/spillReadFailure.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, REF_ERROR, SPILL_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -30,8 +30,8 @@ describe("spillReadFailure", () => {
 });
 
 const GENERATED_SHEETS = 200;
-const SEED = Number(process.env.SPILL_READ_SEED ?? 906);
-const ANCHORS: CellValue[] = ["=SEQUENCE(3)", "=SEQUENCE(2,2)", "={1;2}", "=SEQUENCE(1,3)", "=1+1", "=1/0", '="x"', 7, ""];
+const SEED = Number(process.env["SPILL_READ_SEED"] ?? 906);
+const ANCHORS: StoredCellValue[] = ["=SEQUENCE(3)", "=SEQUENCE(2,2)", "={1;2}", "=SEQUENCE(1,3)", "=1+1", "=1/0", '="x"', 7, ""];
 // Where a 5 may stand in the way of the anchor's spill, as [row, column]; null for nothing in the way.
 const BLOCKERS: ([number, number] | null)[] = [null, null, [1, 0], [0, 1], [1, 1], [2, 0]];
 const READERS = ["A1#", "INDEX(A1#,1)", "SUM(A1#)", "ROWS(A1#)", "ISREF(A1#)", "ERROR.TYPE(A1#)", "ANCHORARRAY(A1)", "IFERROR(A1#,-1)", "COUNT(A1#)"];
@@ -40,11 +40,11 @@ const READER_COLUMN = 4;
 const READER_ROWS = 4;
 
 /** The anchor's shown value and what each formula answers, the anchor in A1 and a 5 at `blocker`. */
-function calculated(anchor: CellValue, blocker: [number, number] | null, formulas: string[]): { anchor: CellValue; answers: CellValue[] } {
+function calculated(anchor: StoredCellValue, blocker: [number, number] | null, formulas: string[]): { anchor: CellValue; answers: CellValue[] } {
   const data = Array.from({ length: (formulas.length + 1) * READER_ROWS }, () =>
-    Array.from({ length: READER_COLUMN + 1 }, (): { v: CellValue } => ({ v: "" })),
+    Array.from({ length: READER_COLUMN + 1 }, (): { v: StoredCellValue } => ({ v: "" })),
   );
-  const put = (row: number, col: number, value: CellValue): void => {
+  const put = (row: number, col: number, value: StoredCellValue): void => {
     const cell = data[row]?.[col];
     if (cell) cell.v = value;
   };

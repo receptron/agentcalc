@@ -191,7 +191,7 @@ describe("CUT and QCUT as formulas", () => {
   });
 });
 
-const baseSeed = Number(process.env.BINNING_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["BINNING_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 200;
 const LONGEST = 20;
 const MOST_BINS = 6;

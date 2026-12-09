@@ -19,7 +19,7 @@ import type { FormulaValue } from "./types";
 import { isCellArray } from "./cellArray";
 
 /** What a condition or an index evaluates to, a failure as an error value. */
-export type Evaluate = (text: string) => FormulaValue;
+export type Evaluate = (text: string) => FormulaValue | null;
 
 const CHOOSING_CALL = /^(LET|IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA)\s*\(/i;
 
@@ -34,7 +34,7 @@ export function callParts(text: string): { name: string; args: string[] } | null
 
 /** A number, logical value or text written as a formula reads it, text as the engine's own literal;
  *  null for anything else (an error, a table). */
-function writtenValue(value: FormulaValue): string | null {
+function writtenValue(value: FormulaValue | null): string | null {
   if (typeof value === "number") return Number.isFinite(value) ? bracketedOperand(value) : null;
   if (typeof value === "string") return renderOperand(value);
   return typeof value === "boolean" ? (value ? "TRUE" : "FALSE") : null;

@@ -42,7 +42,7 @@ describe("the functions", () => {
   });
 });
 
-const baseSeed = Number(process.env.SERIALPARTS_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SERIALPARTS_SEED"] ?? Date.now() % 1_000_000);
 const SECONDS_PER_DAY = 86400;
 const HALF_SECOND_IN_DAYS = 0.5 / SECONDS_PER_DAY + 1e-9;
 /** The first serial past 1900-03-01's noon; serials below it are Excel's, a day off the real calendar. */

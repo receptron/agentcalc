@@ -78,7 +78,7 @@ const CALLS: Readonly<Record<string, readonly [string, string, readonly string[]
 };
 
 const CASES = 200;
-const baseSeed = Number(process.env.SECOND_FIRST_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["SECOND_FIRST_SEED"] ?? Date.now() % 1_000_000);
 
 describe("both arguments of a two-argument engineering function failing", () => {
   it(`answer as the second alone failing does (seed ${baseSeed})`, () => {

@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 /** A fixture written by a reference script: the seed it drew from, and its cases. */
@@ -34,8 +34,24 @@ export function describeReference<Case>(title: string, reference: PandasReferenc
   });
 }
 
+/** The answer has the expected table's shape, and each of its cells `agrees` with pandas' cell. */
+export function assertTableAgrees<Expected>(
+  answers: readonly (readonly CellValue[])[],
+  expected: readonly (readonly Expected[])[],
+  agrees: (actual: CellValue | undefined, expected: Expected) => boolean,
+): void {
+  assert.deepEqual(
+    answers.map((row) => row.length),
+    expected.map((row) => row.length),
+    JSON.stringify(answers),
+  );
+  expected.forEach((row, r) =>
+    row.forEach((cell, c) => assert.ok(agrees(answers[r]?.[c], cell), `row ${r}, column ${c}: ${String(answers[r]?.[c])} vs ${String(cell)}`)),
+  );
+}
+
 /** A pandas value as a cell: None (NaN) is a blank cell. */
-const asCell = (value: number | string | null): CellValue => value ?? "";
+const asCell = (value: number | string | null): StoredCellValue => value ?? "";
 
 /** What the formula built for range A1:An spills beside `values` written down column A, read as one list. */
 const columnAnswer = (formula: (range: string) => string, values: readonly (number | string | null)[]): CellValue[] =>

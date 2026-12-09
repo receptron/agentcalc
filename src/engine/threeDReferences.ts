@@ -76,11 +76,25 @@ interface Rewrite extends Extent {
   readonly text: string;
 }
 
-/** The rewrite of the lone span at `extent`, its spaces left out; undefined when it names no span the pass reads. */
-function spanRewrite(tokens: readonly FormulaToken[], extent: Extent, sheetNames: readonly string[]): Rewrite | undefined {
+/** The span at `extent`, its spaces left out, and where it ends; null when it names no span the pass reads. */
+function spanAt(tokens: readonly FormulaToken[], extent: Extent): { span: Span; end: SpanEnd } | null {
   const written = tokens.slice(extent.first, extent.last + 1).filter((token) => !isWhitespace(token));
   const span = wholeSpan(written.map((token) => token.text).join(""));
-  return span === null ? undefined : { ...extent, text: writtenSpan(span, spanEnd(tokens, extent, !span.area.includes(":")), sheetNames) };
+  return span === null ? null : { span, end: spanEnd(tokens, extent, !span.area.includes(":")) };
+}
+
+/** The rewrite of the lone span at `extent`; undefined when it names no span the pass reads. */
+function spanRewrite(tokens: readonly FormulaToken[], extent: Extent, sheetNames: readonly string[]): Rewrite | undefined {
+  const found = spanAt(tokens, extent);
+  return found === null ? undefined : { ...extent, text: writtenSpan(found.span, found.end, sheetNames) };
+}
+
+/** Whether every reference across several sheets standing alone in `formula` is read by a function that reads one,
+ *  rather than answered with the error of where it stands. */
+export function readsEverySpan(formula: string): boolean {
+  if (!formula.includes("!") || !formula.includes(":")) return true;
+  const tokens = formulaTokens(formula, SPREADSHEET_ERRORS);
+  return loneSheetSpans(tokens).every((extent) => (spanAt(tokens, extent)?.end ?? "read") === "read");
 }
 
 /** `formula` with each reference across several sheets standing alone written as the areas it names, in

@@ -34,7 +34,7 @@ describe("a blank element handed to a LAMBDA", () => {
 const BRACKETED: PassingOn = (x) => `((${x}))`;
 
 const SHEETS = 4;
-const seed = Number(process.env.BLANK_ELEMENT_LAMBDA_SEED ?? Date.now() % 1_000_000);
+const seed = Number(process.env["BLANK_ELEMENT_LAMBDA_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`blank elements handed to a LAMBDA over generated sheets (seed ${seed})`, () => {
   const random = seededRandom(seed);

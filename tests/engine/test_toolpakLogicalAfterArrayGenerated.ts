@@ -63,7 +63,7 @@ function answers(formulas: string[]): unknown[] {
   return formulas.map((_, row) => cellAt(sheet, row, FORMULA_COLUMN));
 }
 
-const baseSeed = Number(process.env.TOOLPAK_ARRAY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["TOOLPAK_ARRAY_SEED"] ?? Date.now() % 1_000_000);
 
 describe("a ToolPak logical after array constants, generated", () => {
   it(`answers #VALUE! after error-free constants (seed ${baseSeed})`, () => {

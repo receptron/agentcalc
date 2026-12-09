@@ -103,7 +103,7 @@ const expectedAnswer = (written: string | SpreadsheetError | null): string =>
   typeof written === "string" && written.length <= MAX_FORMATTED_TEXT_LENGTH ? written : VALUE_TEXT;
 
 describe("generated values: the written text when it fits, else #VALUE!", () => {
-  const seed = Number(process.env.FORMATTED_LENGTH_SEED ?? Date.now());
+  const seed = Number(process.env["FORMATTED_LENGTH_SEED"] ?? Date.now());
   const random = seededRandom(seed);
 
   it(`FIXED, DOLLAR, USDOLLAR and TEXT (seed ${seed})`, () => {

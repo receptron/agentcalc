@@ -43,7 +43,7 @@ describe("oddRootPower and power of a negative base", () => {
   });
 });
 
-const baseSeed = Number(process.env.ODD_ROOT_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["ODD_ROOT_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 2000;
 const LARGEST_INDEX = 2_000_000;
 const LARGEST_NUMERATOR = 9;

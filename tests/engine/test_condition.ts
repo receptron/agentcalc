@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { evaluateCondition, isTruthyCondition, readOperand, renderConditionOperand, splitComparison } from "../../src/engine/condition.ts";
 import { stripOuterParens } from "../../src/engine/outerParens.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 
 describe("splitComparison", () => {
@@ -247,23 +247,23 @@ describe("evaluateCondition — code is data", () => {
   // the formula. They must now be read as operands and nothing more.
   it("does not execute an assignment", () => {
     const marker = globalThis as Record<string, unknown>;
-    marker.spreadsheetConditionProbe = false;
+    marker["spreadsheetConditionProbe"] = false;
     assert.equal(evaluateCondition("globalThis.spreadsheetConditionProbe=true"), false, "an assignment is text, and text is not a comparison match");
-    assert.equal(marker.spreadsheetConditionProbe, false, "nothing ran");
+    assert.equal(marker["spreadsheetConditionProbe"], false, "nothing ran");
   });
 
   it("does not execute a call or a sequence", () => {
     const marker = globalThis as Record<string, unknown>;
-    marker.spreadsheetConditionProbe2 = false;
+    marker["spreadsheetConditionProbe2"] = false;
     evaluateCondition("(globalThis.spreadsheetConditionProbe2=true, 1)>0");
-    assert.equal(marker.spreadsheetConditionProbe2, false);
+    assert.equal(marker["spreadsheetConditionProbe2"], false);
   });
 
   it("does not honour a logical operator smuggled into the condition", () => {
     const marker = globalThis as Record<string, unknown>;
-    marker.spreadsheetConditionProbe3 = false;
+    marker["spreadsheetConditionProbe3"] = false;
     evaluateCondition("1>0&&(globalThis.spreadsheetConditionProbe3=true)");
-    assert.equal(marker.spreadsheetConditionProbe3, false);
+    assert.equal(marker["spreadsheetConditionProbe3"], false);
   });
 
   it("never throws on syntactically broken input", () => {
@@ -343,7 +343,7 @@ describe("quoted text inside a condition", () => {
 });
 
 /** `formula` in B1, with `cell` in A1. */
-const ifs = (cell: CellValue, formula: string): unknown =>
+const ifs = (cell: StoredCellValue, formula: string): unknown =>
   cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: cell }, { v: formula }]] } satisfies SheetData).data, 0, 1);
 
 describe("IFS compares the way the rest of the engine does", () => {

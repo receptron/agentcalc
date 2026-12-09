@@ -55,7 +55,7 @@ describe("the beta and gamma functions with a shape below ½", () => {
   });
 });
 
-const baseSeed = Number(process.env.LOG_GAMMA_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LOG_GAMMA_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated (seed ${baseSeed})`, () => {
   const random = seededRandom(baseSeed);

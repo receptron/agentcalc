@@ -44,7 +44,7 @@ describe("an undefined name", () => {
   });
 });
 
-const baseSeed = Number(process.env.UNDEFINED_NAME_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["UNDEFINED_NAME_SEED"] ?? Date.now() % 1_000_000);
 const NAMES = ["foo", "BAR", "x_y", "abc", "Qty", "名前", "Größe"];
 const VALUES = ["1", "A1", '"t"', "TRUE", "A2"];
 const SHAPES = ["#", "#+1", "A1*#", '#&"!"', "#=A2", "SUM(#,2)", "CONCAT(#,A1)", "IF(A1>0,#,0)", "-(#)", "LET(v,#,v)"];

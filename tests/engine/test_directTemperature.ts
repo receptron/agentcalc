@@ -71,7 +71,7 @@ describe("CONVERT answers Excel recorded exactly", () => {
   });
 });
 
-const baseSeed = Number(process.env.DIRECT_TEMPERATURE_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["DIRECT_TEMPERATURE_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 500;
 const VALUE_SPREAD = 2000;
 const ROUND_TRIP_ULPS = 2;

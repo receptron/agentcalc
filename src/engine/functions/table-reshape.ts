@@ -1,13 +1,27 @@
 /**
- * DROPDUPLICATES, DUPLICATED, DROPNA and MELT: not Excel functions; they compute what pandas'
- * `drop_duplicates`, `duplicated`, `dropna` and `melt` do to a table. The rules live in table-reshape-math.ts.
+ * DROPDUPLICATES, DUPLICATED, DROPNA, MELT and EXPLODE: not Excel functions; they compute what pandas'
+ * `drop_duplicates`, `duplicated`, `dropna`, `melt` and `explode` do to a table. The rules live in table-reshape-math.ts.
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { fitsInSheet } from "../cellArray";
+import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { booleanArg, cellGrid, isLeftOut, tableArg, type Read } from "./table-args";
-import { duplicatedFlags, isKeepChoice, isMissingHow, melted, withoutDuplicates, withoutMissing, type KeepChoice, type MissingHow } from "./table-reshape-math";
+import {
+  duplicatedFlags,
+  exploded,
+  explodedItems,
+  isKeepChoice,
+  isMissingHow,
+  melted,
+  withoutDuplicates,
+  withoutMissing,
+  type KeepChoice,
+  type MissingHow,
+} from "./table-reshape-math";
+import { delimitersArg } from "./text-characters";
+import { pieces, refusesDelimiters } from "./text-split-math";
 
 const widthOf = (table: CellArray): number => table.reduce((widest, row) => Math.max(widest, row.length), 0);
 const allColumns = (width: number): number[] => Array.from({ length: width }, (_, column) => column);
@@ -113,6 +127,43 @@ const meltHandler: FunctionHandler = (args, context) => {
   return header.includes(value) ? VALUE_ERROR : melted(header, body, idColumns, { variable, value });
 };
 
+/** EXPLODE's column: a 1-based number within the table, or a header only one column has when there is a header row. */
+function explodeColumnArg(args: string[], context: FunctionContext, grid: CellArray, hasHeader: boolean): Read<number> {
+  const pick = context.evaluateFormula(requiredArg(context, args, 1));
+  if (isSpreadsheetErrorValue(pick)) return pick;
+  if (isWholeIn(pick, 1, widthOf(grid))) return pick - 1;
+  const column = hasHeader && typeof pick === "string" ? soleColumn(grid[0] ?? [], pick) : -1;
+  return column >= 0 ? column : VALUE_ERROR;
+}
+
+/** EXPLODE's delimiters, read as TEXTSPLIT reads its col_delimiter; none or an empty one is #VALUE!. */
+function explodeDelimitersArg(args: string[], context: FunctionContext): Read<string[]> {
+  const delimiters = delimitersArg(args, context, 2);
+  if (isSpreadsheetErrorValue(delimiters)) return delimiters;
+  return refusesDelimiters(delimiters) ? VALUE_ERROR : delimiters;
+}
+
+/** The body rows exploded on `column`, the header (when there is one) above; #NUM! past the sheet, counted before any row is built. */
+function explodedTable(grid: CellArray, column: number, split: (text: string) => string[], hasHeader: boolean): CellArray | SpreadsheetError {
+  const [head, body] = hasHeader ? [grid.slice(0, 1), grid.slice(1)] : [[], grid];
+  const items = body.map((row) => explodedItems(row[column] ?? "", split));
+  const height = head.length + items.reduce((total, rowItems) => total + rowItems.length, 0);
+  if (!fitsInSheet(height, widthOf(grid))) return NUM_ERROR;
+  return [...head, ...exploded(body, column, items)];
+}
+
+// EXPLODE(table, column, delimiter, [has_header], [ignore_empty])
+const explodeHandler: FunctionHandler = (args, context) => {
+  const grid = cellGrid(args, context, 0);
+  const hasHeader = booleanArg(args, context, 3, false);
+  const ignoreEmpty = booleanArg(args, context, 4, false);
+  const column = explodeColumnArg(args, context, grid, hasHeader === true);
+  const delimiters = explodeDelimitersArg(args, context);
+  if (isSpreadsheetErrorValue(column) || isSpreadsheetErrorValue(delimiters) || isSpreadsheetErrorValue(hasHeader) || isSpreadsheetErrorValue(ignoreEmpty))
+    return [column, delimiters, hasHeader, ignoreEmpty].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
+  return explodedTable(grid, column, (text) => pieces(text, delimiters, { ignoreEmpty, ignoreCase: false }), hasHeader);
+};
+
 [
   {
     name: "DROPDUPLICATES",
@@ -149,5 +200,14 @@ const meltHandler: FunctionHandler = (args, context) => {
     description:
       "Turns a wide table with a header row into a long one, as pandas' melt: the id columns (a count of leading columns, or headers) repeat beside each other column's header and value; spills (not an Excel function)",
     examples: ["MELT(A1:M20, 1)", 'MELT(A1:E20, {"region","product"}, "month", "sales")'],
+  },
+  {
+    name: "EXPLODE",
+    handler: explodeHandler,
+    minArgs: 3,
+    maxArgs: 5,
+    description:
+      "Splits the cells of one column at a delimiter and gives each row once per item, the other cells repeated, as pandas' str.split then explode; the column is a 1-based number, or a header with has_header TRUE; ignore_empty TRUE drops empty items; spills (not an Excel function)",
+    examples: ['EXPLODE(A2:C100, 3, ";")', 'EXPLODE(A1:C100, "tags", ",", TRUE, TRUE)'],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Lookup & Reference", spills: true }));

@@ -113,7 +113,7 @@ describe("MAKEARRAY reading an empty count, as Excel recorded it", () => {
   });
 });
 
-const baseSeed = Number(process.env.REQUIRED_EMPTY_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["REQUIRED_EMPTY_SEED"] ?? Date.now() % 1_000_000);
 const GENERATED_CASES = 400;
 const EMPTY_CHANCE = 0.4;
 const FILLERS = ["1", "2", "0.5", '"a"', "TRUE", "{1,2}"];

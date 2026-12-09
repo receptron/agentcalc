@@ -67,7 +67,7 @@ describe("exactLambda", () => {
   });
 });
 
-const baseSeed = Number(process.env.LARGE_SHAPES_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["LARGE_SHAPES_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 300;
 const CONSISTENCY = 1e-13;
 // A step this small changes the true value by far less than the tolerance, so only a jump between methods shows.

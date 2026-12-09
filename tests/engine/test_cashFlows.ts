@@ -148,7 +148,7 @@ describe("through the engine", () => {
   });
 });
 
-const baseSeed = Number(process.env.CASHFLOW_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CASHFLOW_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`cash flows over generated data (seed ${baseSeed})`, () => {
   it("XNPV at XIRR's rate is 0, and the cumulative parts of a whole loan pay its payments", () => {
