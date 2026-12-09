@@ -16,7 +16,7 @@ import {
   rotatePair,
   roundingFloor,
   scaleExponent,
-  shifted,
+  shiftedMatrix,
   timesSign,
   transpose,
   upperPairs,
@@ -88,7 +88,7 @@ function leftVectors(work: Matrix, norms: number[], order: number[]): number[][]
  *  null when the sweeps do not settle. */
 function tallSvd(matrix: Matrix): Svd | null {
   const exponent = scaleExponent(matrix.flat());
-  const work = transpose(shifted(matrix, -exponent));
+  const work = transpose(shiftedMatrix(matrix, -exponent));
   const vColumns = identity(work.length);
   if (!orthogonalize(work, vColumns)) return null;
   const norms = work.map(euclidean);

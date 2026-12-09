@@ -22,7 +22,8 @@ export function matrixRank(matrix: Matrix, tolerance?: number): number | Spreads
   const values = singularValues(matrix);
   if (isSpreadsheetErrorValue(values)) return values;
   const size = Math.max(matrix.length, matrix[0]?.length ?? 0);
-  const threshold = tolerance ?? (values[0] ?? 0) * size * Number.EPSILON;
+  // ε first, so a largest value near the largest number does not overflow the product.
+  const threshold = tolerance ?? (values[0] ?? 0) * Number.EPSILON * size;
   return values.filter((value) => value > threshold).length;
 }
 

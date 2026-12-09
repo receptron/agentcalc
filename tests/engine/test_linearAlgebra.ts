@@ -167,6 +167,10 @@ describe("the arguments", () => {
     assert.deepEqual(spilledBeside("=MSOLVE({1E308,1E308;1E308,-1E308},{1E308;0})", [[0]]), [[0.5], [0.5]]);
     assert.deepEqual(spilledBeside("=MSOLVE({1E-300,0;0,1E-300},{1E300;1})", [[0]]), [[NUM_ERROR]]);
     assert.deepEqual(spilledBeside("=MSOLVE({1E-300,0;0,2E-300},{1E-300;1E-300})", [[0]]), [[1], [0.5]]);
+    assert.deepEqual(spilledBeside("=MSOLVE({1E308,0;0,1E-308},{1E308;1E-308})", [[0]]), [[1], [1]]);
+    assert.equal(formulaValue("=MRANK({1E308,0;0,1})"), 1);
+    assert.equal(formulaValue("=MRANK({1E308,0;0,1E300})"), 2);
+    assert.equal(formulaValue("=MRANK({1E308,0;0,1E-300})"), 1);
     assert.equal(formulaValue('=MEIGEN({1E300,0;0,2E300},"values")'), 1e300);
     assert.equal(formulaValue('=MSVD({3E-300,0;0,4E-300},"values")'), 4e-300);
     assert.ok(Math.abs(Number(formulaValue("=MNORM({3E200,4E200})")) / 5e200 - 1) <= PROPERTY_TOLERANCE);

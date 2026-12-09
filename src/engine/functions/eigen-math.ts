@@ -14,7 +14,7 @@ import {
   rotatePair,
   roundingFloor,
   scaleExponent,
-  shifted,
+  shiftedMatrix,
   symmetricPart,
   transpose,
   upperPairs,
@@ -73,7 +73,7 @@ export function symmetricEigen(matrix: Matrix): Eigen | SpreadsheetError {
   const symmetric = symmetricPart(matrix);
   if (isSpreadsheetErrorValue(symmetric)) return symmetric;
   const exponent = scaleExponent(symmetric.flat());
-  const a = shifted(symmetric, -exponent);
+  const a = shiftedMatrix(symmetric, -exponent);
   const vectorColumns = identity(a.length);
   if (!diagonalize(a, vectorColumns)) return NUM_ERROR;
   const values = a.map((row, index) => timesPowerOfTwo(row[index] ?? 0, exponent));

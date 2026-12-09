@@ -27,7 +27,7 @@ export function scaleExponent(values: readonly number[]): number {
 }
 
 /** Each entry times 2^exponent, exact while it stays in the number range. */
-export const shifted = (matrix: Matrix, exponent: number): Matrix => matrix.map((row) => row.map((value) => timesPowerOfTwo(value, exponent)));
+export const shiftedMatrix = (matrix: Matrix, exponent: number): Matrix => matrix.map((row) => row.map((value) => timesPowerOfTwo(value, exponent)));
 
 /** The Euclidean length, scaled first so that no square overflows or underflows. */
 export function euclidean(values: readonly number[]): number {
@@ -102,16 +102,22 @@ export const roundingFloor = (size: number): number => Number.EPSILON * Number.E
 export const upperPairs = (size: number): [number, number][] =>
   Array.from({ length: size }, (_, p) => Array.from({ length: size - p - 1 }, (_cell, offset): [number, number] => [p, p + 1 + offset])).flat();
 
+/** Each row of `matrix` times 2 to the minus its exponent in `exponents`. */
+const rowsShifted = (matrix: Matrix, exponents: number[]): Matrix =>
+  matrix.map((row, index) => row.map((value) => timesPowerOfTwo(value, -(exponents[index] ?? 0))));
+
 /** MSOLVE: the X with A·X = B, B of A's height and any width. A not square or B of another height is
- *  #VALUE!; a singular A (decided as MINVERSE decides it) #NUM!. A and B are each shifted by a power of two
- *  first, which changes no pivot's zeroness but keeps the elimination from overflowing. */
+ *  #VALUE!; a singular A (decided as MINVERSE decides it) #NUM!. Each equation (a row of A with the same
+ *  row of B) is first shifted by the power of two that brings the row of A's largest entry into [1, 2):
+ *  X is unchanged and the shift exact, so entries near the largest number cannot overflow the
+ *  elimination, nor rows far apart in size underflow one another. Only an entry more than 2^1074 below
+ *  its own row's largest is lost (below that row's rounding); a matrix singular after that is #NUM!. */
 export function solveSystem(a: Matrix, b: Matrix): Matrix | SpreadsheetError {
   if (!isSquare(a) || b.length !== a.length) return VALUE_ERROR;
-  const [aExponent, bExponent] = [scaleExponent(a.flat()), scaleExponent(b.flat())];
-  const decomposition = decompose(shifted(a, -aExponent));
+  const exponents = a.map(scaleExponent);
+  const decomposition = decompose(rowsShifted(a, exponents));
   if (!decomposition) return NUM_ERROR;
-  const solution = transpose(transpose(shifted(b, -bExponent)).map((rightSide) => solve(decomposition, rightSide)));
-  return finiteOrNum(shifted(solution, bExponent - aExponent));
+  return finiteOrNum(transpose(transpose(rowsShifted(b, exponents)).map((rightSide) => solve(decomposition, rightSide))));
 }
 
 /** Fills column `j` of the Cholesky factor; false when its pivot is not positive. */
