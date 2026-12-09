@@ -22,10 +22,14 @@ export interface ShiftedPoints {
 
 const dividedBy = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
 
-/** The known points and the x asked, each axis shifted so its largest known magnitude is in [1, 2). */
-export function shiftedNearOne({ xs, ys }: KnownPoints, x: number): ShiftedPoints {
-  const [xExponent, yExponent] = [scaleExponent(xs), scaleExponent(ys)];
-  return { points: { xs: dividedBy(xs, xExponent), ys: dividedBy(ys, yExponent) }, x: timesPowerOfTwo(x, -xExponent), xExponent, yExponent };
+/** The known points and the x asked, each axis shifted so its largest known magnitude is in [1, 2); left as
+ *  written when the x asked would pass the largest number, being more than the range of a number beyond
+ *  the knots' size, where a shift cannot keep it and the end piece's own terms decide the answer. */
+export function shiftedNearOne(points: KnownPoints, x: number): ShiftedPoints {
+  const [xExponent, yExponent] = [scaleExponent(points.xs), scaleExponent(points.ys)];
+  const shiftedX = timesPowerOfTwo(x, -xExponent);
+  if (!Number.isFinite(shiftedX)) return { points, x, xExponent: 0, yExponent: 0 };
+  return { points: { xs: dividedBy(points.xs, xExponent), ys: dividedBy(points.ys, yExponent) }, x: shiftedX, xExponent, yExponent };
 }
 
 /** An answer found on shifted points, at the points' own scale. */

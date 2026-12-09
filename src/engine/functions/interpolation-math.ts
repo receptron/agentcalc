@@ -40,20 +40,26 @@ function lastAtOrBefore(xs: readonly number[], x: number, low: number, high: num
 /** The piece holding x: the first for x before the known points, the last for x at or after the last one. */
 const pieceAt = (xs: readonly number[], x: number): number => lastAtOrBefore(xs, x, 0, xs.length - 1);
 
-/** numpy `interp`: on the line between the neighbouring known points, the end y outside them. */
-function linearAt({ xs, ys }: KnownPoints, x: number): number {
+/** The end y for x at or outside the known points, as written; null for x inside them. */
+function endValue({ xs, ys }: KnownPoints, x: number): number | null {
   if (x <= at(xs, 0)) return at(ys, 0);
-  if (x >= at(xs, xs.length - 1)) return at(ys, ys.length - 1);
+  return x >= at(xs, xs.length - 1) ? at(ys, ys.length - 1) : null;
+}
+
+/** numpy `interp` for x inside the known points: on the line between its neighbours. */
+function linearAt({ xs, ys }: KnownPoints, x: number): number {
   const i = pieceAt(xs, x);
   const slope = (at(ys, i + 1) - at(ys, i)) / (at(xs, i + 1) - at(xs, i));
   return slope * (x - at(xs, i)) + at(ys, i);
 }
 
-/** INTERP: y at x on the line through the known points, clamped to the end values outside them; worked on
- *  the points shifted near 1 (interpolationScale.ts). */
+/** INTERP: y at x on the line through the known points, clamped to the end values outside them; inside
+ *  them worked on the points shifted near 1 (interpolationScale.ts). */
 export function interpolatedAt(points: KnownPoints, x: number): number | SpreadsheetError {
   const error = knownPointsError(points, FEWEST_FOR_LINE);
   if (error) return error;
+  const end = endValue(points, x);
+  if (end !== null) return end;
   const shifted = shiftedNearOne(points, x);
   return finiteOrNum(shiftedBack(linearAt(shifted.points, shifted.x), shifted));
 }

@@ -52,6 +52,12 @@ describe("shiftedNearOne", () => {
     assert.deepEqual(shiftedNearOne({ xs: [], ys: [] }, 3), { points: { xs: [], ys: [] }, x: 3, xExponent: 0, yExponent: 0 });
   });
 
+  it("leaves the points as written when the x asked would pass the largest number", () => {
+    const points = { xs: [1e-300, 2e-300, 3e-300], ys: [7, 7, 7] };
+    assert.deepEqual(shiftedNearOne(points, 1e300), { points, x: 1e300, xExponent: 0, yExponent: 0 });
+    assert.equal(splineAt(points, 1e300, "natural"), 7);
+  });
+
   it("rounds an x asked far below the known x to 0, where it no longer moves the answer", () => {
     assert.equal(shiftedNearOne({ xs: [1e300, 2e300], ys: [1, 2] }, 1e-300).x, 0);
   });
@@ -101,6 +107,11 @@ describe("the issue's formulas", () => {
       formulaValue('=SPLINE(2.5E300,{1E300,2E300,3E300,4E300,5E300},{1,4,9,16,25},"natural")'),
       formulaValue('=SPLINE(2.5,{1,2,3,4,5},{1,4,9,16,25},"natural")'),
     );
+  });
+
+  it("answer INTERP's end y as written at and outside the known points, though a shift would round it away", () => {
+    assert.equal(formulaValue("=INTERP(1,{1,2},{5E-324,1E308})"), 5e-324);
+    assert.equal(formulaValue("=INTERP(0,{1,2},{5E-324,1E308})"), 5e-324);
   });
 
   it("answer INTERP where a slope or a difference of y passes the largest number", () => {
