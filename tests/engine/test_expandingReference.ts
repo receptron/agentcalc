@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { closeToPandas, describeReference, isCellList, pandasReference } from "./pandasReference.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { closeToPandas, describeReference, isCellList, isNumberList, pandasReference } from "./pandasReference.ts";
 
 interface ExpandingCase {
   formula: "CUMMAX" | "CUMMIN" | "EXPANDING" | "ROLLING2";
@@ -19,18 +20,13 @@ interface ExpandingCase {
   expected: (number | string)[];
 }
 
-const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((each) => typeof each === "number");
+const FORMULAS: readonly string[] = ["CUMMAX", "CUMMIN", "EXPANDING", "ROLLING2"];
 
 const isExpandingCase = (value: unknown): value is ExpandingCase =>
-  typeof value === "object" &&
-  value !== null &&
-  "formula" in value &&
-  typeof value.formula === "string" &&
-  ["CUMMAX", "CUMMIN", "EXPANDING", "ROLLING2"].includes(value.formula) &&
-  "values" in value &&
-  isNumberList(value.values) &&
-  "expected" in value &&
-  isCellList(value.expected);
+  isObject(value) &&
+  FORMULAS.includes(String(Reflect.get(value, "formula"))) &&
+  isNumberList(Reflect.get(value, "values")) &&
+  isCellList(Reflect.get(value, "expected"));
 
 const reference = pandasReference("expanding-reference.json", isExpandingCase);
 
