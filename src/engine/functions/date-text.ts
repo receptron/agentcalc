@@ -10,7 +10,7 @@ import { isLoneLiteral, literalText } from "../stringLiterals";
 import { dateValueOf, timeValueOf, type DateReading } from "../timeText";
 
 /** The text argument at `index`, or the error it evaluated to; anything but text is #VALUE!. */
-function textArgument(args: string[], context: FunctionContext, index: number): string | SpreadsheetError {
+export function textArgument(args: string[], context: FunctionContext, index: number): string | SpreadsheetError {
   const written = requiredArg(context, args, index).trim();
   if (isLoneLiteral(written)) return literalText(written);
   const value = context.evaluateFormula(written);
