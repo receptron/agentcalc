@@ -40,6 +40,7 @@ describe("resamplePeriods", () => {
   it("lays out every period from the first date's to the last's, rows in order", () => {
     const dates = [day(2024, 3, 20), day(2024, 1, 3), day(2024, 1, 5)];
     assert.deepEqual(resamplePeriods(dates, "MS"), { labels: [day(2024, 1, 1), day(2024, 2, 1), day(2024, 3, 1)], members: [[1, 2], [], [0]] });
+    assert.deepEqual(resamplePeriods([45292.8, 45292.1, 45293, 45292.1], "D"), { labels: [45292, 45293], members: [[1, 3, 0], [2]] });
     assert.deepEqual(resamplePeriods(dates, "ME"), { labels: [day(2024, 1, 31), day(2024, 2, 29), day(2024, 3, 31)], members: [[1, 2], [], [0]] });
     assert.deepEqual(resamplePeriods([day(2024, 1, 7), day(2024, 1, 8)], "W"), { labels: [day(2024, 1, 7), day(2024, 1, 14)], members: [[0], [1]] });
   });
@@ -68,6 +69,20 @@ describe("RESAMPLE", () => {
     assert.deepEqual(weeks[0], [day(2024, 1, 8), 7.5]);
     assert.deepEqual(weeks[1], [day(2024, 1, 15), "#DIV/0!"]);
     assert.deepEqual(weeks.at(-1), [day(2024, 3, 25), 4]);
+  });
+
+  it("gives the function a period's values by date, as pandas sorts before it aggregates", () => {
+    assert.deepEqual(
+      spilledBeside('=RESAMPLE(A1:A3,B1:B3,"D",LAMBDA(v,INDEX(v,1)))', [
+        [45292.8, 1],
+        [45292.1, 2],
+        [45293, 3],
+      ]),
+      [
+        [45292, 2],
+        [45293, 3],
+      ],
+    );
   });
 
   it("aggregates each value column, a LAMBDA included", () => {

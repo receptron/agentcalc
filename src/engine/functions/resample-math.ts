@@ -117,7 +117,8 @@ function gridFor(rule: PeriodRule, first: number): PeriodGrid {
   return rule.kind === "week" ? weekGrid(rule.endWeekday, rule.stepDays, first) : monthGrid(rule, first);
 }
 
-/** Every period from the first date's to the last date's: its label, and the rows (in order) in it. */
+/** Every period from the first date's to the last date's: its label, and the rows in it, by date (rows of
+ *  one date in their order), as pandas sorts by the dates before it aggregates. */
 export interface Periods {
   labels: number[];
   members: number[][];
@@ -138,6 +139,7 @@ export function resamplePeriods(dates: readonly number[], ruleText: string): Per
   const count = periods.reduce((most, period) => Math.max(most, period)) - firstPeriod + 1;
   if (count > MAX_PERIODS) return NUM_ERROR;
   const members = Array.from({ length: count }, (): number[] => []);
-  periods.forEach((period, row) => members[period - firstPeriod]?.push(row));
+  const byDate = [...dates.keys()].toSorted((left, right) => (dates[left] ?? 0) - (dates[right] ?? 0) || left - right);
+  byDate.forEach((row) => members[(periods[row] ?? firstPeriod) - firstPeriod]?.push(row));
   return { labels: Array.from({ length: count }, (_, offset) => grid.labelOf(firstPeriod + offset)), members };
 }
