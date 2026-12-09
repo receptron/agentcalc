@@ -236,6 +236,8 @@ const ONE_VALUE_BESIDE_A_LIST: Readonly<Record<string, readonly number[]>> = {
   XIRR: [2],
   FORECAST: [0],
   "FORECAST.LINEAR": [0],
+  INTERP: [0],
+  SPLINE: [0],
   LINEST: [2, 3],
   LOGEST: [2, 3],
   TREND: [3],

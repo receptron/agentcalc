@@ -17,6 +17,7 @@ import "./time-series";
 import "./series-transforms";
 import "./resample";
 import "./series-fill";
+import "./interpolation";
 import "./series-order";
 import "./binning";
 import "./outliers";
