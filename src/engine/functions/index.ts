@@ -23,6 +23,7 @@ import "./power-analysis";
 import "./time-series";
 import "./ewm";
 import "./quantile";
+import "./histogram";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";

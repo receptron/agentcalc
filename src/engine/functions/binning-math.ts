@@ -21,7 +21,7 @@ export interface BinSides {
 }
 
 /** numpy's linspace: count + 1 evenly spaced edges from low to high, the last exactly high. */
-function evenlySpaced(low: number, high: number, count: number): number[] {
+export function evenlySpaced(low: number, high: number, count: number): number[] {
   const step = (high - low) / count;
   return Array.from({ length: count + 1 }, (_, index) => (index === count ? high : low + index * step));
 }
