@@ -5,10 +5,11 @@
  * distribution or the normal one as scipy.stats does by default (see each function).
  */
 
-import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { chiSquareUpper, fCdf, fUpper } from "./distribution-families-math";
 import { normalCdf, normalQuantile, summarize } from "./distribution-math";
 import { oneWaySums } from "./anova-math";
+import { sampleMean } from "./sampleMean";
 
 type Result = number | SpreadsheetError;
 
@@ -92,14 +93,29 @@ export function chiSquareTest(observed: number[], expected: number[], { rows, co
 
 // ---------------------------------------------------------------- analysis of variance
 
-/** ANOVA.TEST: the one-way analysis of variance's p value, F's right tail. Fewer than two groups,
- *  an empty group, or no spread within the groups (one value in each included): #DIV/0!. */
-export function oneWayAnova(groups: number[][]): Result {
+/** A one-way analysis of variance: F, its degrees of freedom, and each group's mean. */
+export interface AnovaStatistic {
+  f: number;
+  betweenDegrees: number;
+  withinDegrees: number;
+  means: number[];
+}
+
+/** The one-way analysis of variance's F. Fewer than two groups, an empty group, or no spread within
+ *  the groups (one value in each included): #DIV/0!. */
+export function oneWayAnovaStatistic(groups: number[][]): AnovaStatistic | SpreadsheetError {
   if (groups.length < 2 || groups.some((group) => group.length === 0)) return DIV_ZERO_ERROR;
   const { between, within } = oneWaySums(groups);
   const [betweenDegrees, withinDegrees] = [groups.length - 1, groups.flat().length - groups.length];
   if (within === 0) return DIV_ZERO_ERROR;
-  return fUpper(between / betweenDegrees / (within / withinDegrees), betweenDegrees, withinDegrees);
+  return { f: between / betweenDegrees / (within / withinDegrees), betweenDegrees, withinDegrees, means: groups.map(sampleMean) };
+}
+
+/** ANOVA.TEST: the one-way analysis of variance's p value, F's right tail. */
+export function oneWayAnova(groups: number[][]): Result {
+  const statistic = oneWayAnovaStatistic(groups);
+  if (isSpreadsheetErrorValue(statistic)) return statistic;
+  return fUpper(statistic.f, statistic.betweenDegrees, statistic.withinDegrees);
 }
 
 // ---------------------------------------------------------------- ranks
