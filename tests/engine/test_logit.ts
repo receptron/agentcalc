@@ -12,18 +12,10 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject, isRows, type ReferenceCell } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
+import { expectTable, isClose } from "./summaryTable.ts";
 import { determinant, isFullRank, isSeparated, minor } from "./logitSeparation.ts";
 import { isBinaryOutcome, nullLogLikelihood } from "../../src/engine/functions/logit-math.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-
-const RELATIVE_TOLERANCE = 1e-9;
-const ABSOLUTE_FLOOR = 1e-12;
-
-const isClose = (actual: unknown, expected: number, tolerance = RELATIVE_TOLERANCE, floor = ABSOLUTE_FLOOR): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + floor;
-
-const sameCell = (actual: CellValue | undefined, expected: unknown): boolean =>
-  typeof expected === "number" ? isClose(actual, expected) : actual === expected;
 
 interface Prediction {
   formula: string;
@@ -47,14 +39,6 @@ const isLogitCase = (value: unknown): value is LogitCase =>
   isPrediction(Reflect.get(value, "predict"));
 
 const cases = referenceCases("logit-reference.json", isLogitCase);
-
-const expectTable = (formula: string, rows: StoredCellValue[][], expected: unknown[][]): void => {
-  const answer = spilledBeside(formula, rows);
-  assert.equal(answer.length, expected.length, `${formula}: ${answer.length} rows`);
-  expected.forEach((row, r) =>
-    row.forEach((cell, c) => assert.ok(sameCell(answer[r]?.[c], cell), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${String(cell)}`)),
-  );
-};
 
 describe("against statsmodels", () => {
   it("answers LOGIT's summary and LOGIT.PREDICT's probabilities for every case of the fixture", () => {

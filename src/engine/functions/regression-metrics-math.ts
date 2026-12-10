@@ -6,7 +6,8 @@
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { mean, sumOfSquaredDeviations } from "./analysis-math";
-import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
+import { scaleExponent, scaledBy } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 export const REGRESSION_METRICS = ["r2", "mae", "rmse", "mape"] as const;
 export type RegressionMetric = (typeof REGRESSION_METRICS)[number];

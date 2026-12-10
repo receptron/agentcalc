@@ -8,19 +8,10 @@ import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
+import { expectTable, isClose } from "./summaryTable.ts";
 import { durbinWatson, withoutHeader } from "../../src/engine/functions/ols-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-
-const RELATIVE_TOLERANCE = 1e-9;
-// statsmodels' pseudo-inverse leaves a coefficient that is 0.6 as 0.599999999999999.
-const ABSOLUTE_FLOOR = 1e-12;
-
-const isClose = (actual: unknown, expected: number, tolerance = RELATIVE_TOLERANCE, floor = ABSOLUTE_FLOOR): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + floor;
-
-const sameCell = (actual: CellValue | undefined, expected: unknown): boolean =>
-  typeof expected === "number" ? isClose(actual, expected) : actual === expected;
 
 interface Answer {
   formula: string;
@@ -52,14 +43,6 @@ const cases = referenceCases("ols-reference.json", isOlsCase);
 
 /** What `formula` spills beside `rows`, every cell kept (a summary row's blanks included). */
 const spilled = (formula: string, rows: StoredCellValue[][]): CellValue[][] => spilledBeside(formula, rows);
-
-const expectTable = (formula: string, rows: StoredCellValue[][], expected: unknown[][]): void => {
-  const answer = spilled(formula, rows);
-  assert.equal(answer.length, expected.length, `${formula}: ${answer.length} rows`);
-  expected.forEach((row, r) =>
-    row.forEach((cell, c) => assert.ok(sameCell(answer[r]?.[c], cell), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${String(cell)}`)),
-  );
-};
 
 describe("against statsmodels", () => {
   it("answers OLS's summary for every case of the fixture", () => {

@@ -21,7 +21,7 @@ export const PACF_METHOD_NAMES: Readonly<Record<string, PacfMethod>> = { ywadjus
 const nearOne = (values: readonly number[]): number[] => scaledBy(values, scaleExponent(values));
 
 /** Each value less the mean, after the values are brought near 1. */
-function deviations(values: readonly number[]): number[] {
+export function deviations(values: readonly number[]): number[] {
   const scaled = nearOne(values);
   const center = sampleMean(scaled);
   return scaled.map((value) => value - center);
@@ -31,7 +31,7 @@ function deviations(values: readonly number[]): number[] {
 export const defaultPacfLags = (count: number): number => Math.max(Math.min(Math.trunc(10 * Math.log10(count)), Math.floor(count / 2) - 1), 1);
 
 /** The autocovariances at lags 0..order: Σ dₜdₜ₊ₖ over n − k (adjusted) or over n. */
-function autocovariances(centered: readonly number[], order: number, adjusted: boolean): number[] {
+export function autocovariances(centered: readonly number[], order: number, adjusted: boolean): number[] {
   const n = centered.length;
   return Array.from({ length: order + 1 }, (_, lag) => dot(centered.slice(0, n - lag), centered.slice(lag)) / (adjusted ? n - lag : n));
 }

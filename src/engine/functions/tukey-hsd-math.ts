@@ -7,7 +7,8 @@
 import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { summarize } from "./distribution-math";
-import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
+import { scaleExponent, scaledBy } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { studentizedRangeUpper, studentizedRangeUpperQuantile } from "./studentized-range-math";
 
 // The family-wise error rate of the intervals and of "reject", statsmodels' and scipy's default.
