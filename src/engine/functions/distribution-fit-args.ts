@@ -25,10 +25,10 @@ function numbersAt(args: string[], context: FunctionContext, at: number): Read<n
 }
 
 /** The sample: the numbers of the first argument, text, logicals and blanks skipped. */
-export const sampleArg = (args: string[], context: FunctionContext): Read<number[]> => numbersAt(args, context, SAMPLE_AT);
+const sampleArg = (args: string[], context: FunctionContext): Read<number[]> => numbersAt(args, context, SAMPLE_AT);
 
 /** The distribution: one of scipy's names in any case; anything else, or nothing, is #VALUE!. */
-export const familyArg = (args: string[], context: FunctionContext): Read<FitFamily> =>
+const familyArg = (args: string[], context: FunctionContext): Read<FitFamily> =>
   isLeftOut(args, FAMILY_AT) ? VALUE_ERROR : wordArg(args, context, FAMILY_AT, FIT_FAMILIES, "norm");
 
 /** The sample, then the distribution: the first error in that order is the answer. */
