@@ -25,6 +25,7 @@ import "./ewm";
 import "./quantile";
 import "./histogram";
 import "./kde";
+import "./robust-slopes";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";
