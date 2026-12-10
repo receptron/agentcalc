@@ -29,6 +29,7 @@ import "./kde";
 import "./robust-slopes";
 import "./power-transforms";
 import "./findpeaks";
+import "./lowess";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";

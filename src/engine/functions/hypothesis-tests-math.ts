@@ -1,8 +1,9 @@
 /**
  * The p values of F.TEST, Z.TEST, CHISQ.TEST, and of the tests Excel does not have: one-way
  * analysis of variance, Mann-Whitney U, Wilcoxon signed-rank, two-sample Kolmogorov-Smirnov and
- * Shapiro-Wilk (Royston's AS R94). Every rank test is two-sided, and picks an exact null
- * distribution or the normal one as scipy.stats does by default (see each function).
+ * Shapiro-Wilk (Royston's AS R94). The rank tests take scipy's alternative, and pick an exact null
+ * distribution or the normal one as scipy.stats does by default (see each function); they and the
+ * analysis of variance answer their statistic beside the p value.
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
@@ -10,6 +11,8 @@ import { chiSquareUpper, fCdf, fUpper } from "./distribution-families-math";
 import { normalCdf, normalQuantile, summarize } from "./distribution-math";
 import { oneWaySums } from "./anova-math";
 import { sampleMean } from "./sampleMean";
+import type { FisherAlternative } from "./fisher-exact-math";
+import type { TestOutcome } from "./testResult";
 
 type Result = number | SpreadsheetError;
 
@@ -111,11 +114,11 @@ export function oneWayAnovaStatistic(groups: number[][]): AnovaStatistic | Sprea
   return { f: between / betweenDegrees / (within / withinDegrees), betweenDegrees, withinDegrees, means: groups.map(sampleMean) };
 }
 
-/** ANOVA.TEST: the one-way analysis of variance's p value, F's right tail. */
-export function oneWayAnova(groups: number[][]): Result {
+/** ANOVA.TEST: F and the one-way analysis of variance's p value, F's right tail. */
+export function oneWayAnovaTest(groups: number[][]): TestOutcome {
   const statistic = oneWayAnovaStatistic(groups);
   if (isSpreadsheetErrorValue(statistic)) return statistic;
-  return fUpper(statistic.f, statistic.betweenDegrees, statistic.withinDegrees);
+  return { statistic: statistic.f, pvalue: fUpper(statistic.f, statistic.betweenDegrees, statistic.withinDegrees) };
 }
 
 // ---------------------------------------------------------------- ranks
@@ -169,22 +172,30 @@ function mannWhitneyExactUpper(u: number, m: number, n: number): number {
   return Number(tail) / Number(total);
 }
 
-/** MANNWHITNEY.TEST: the two-sided p value of the Mann-Whitney U test. Exact when a sample has at
- *  most 8 values, no values tie and m·n is at most 10^6; otherwise normal, with the tie and continuity corrections.
- *  An empty sample, or every value equal: #DIV/0!. */
-export function mannWhitney(first: number[], second: number[]): Result {
+/** The U whose upper tail is the p value: U₁ (the first sample's) for "greater", U₂ = m·n − U₁ for
+ *  "less", the larger of the two for "two-sided", whose tail is then doubled. */
+const mannWhitneyTailU = (firstU: number, product: number, alternative: FisherAlternative): number => {
+  if (alternative === "greater") return firstU;
+  return alternative === "less" ? product - firstU : Math.max(firstU, product - firstU);
+};
+
+/** MANNWHITNEY.TEST: U₁, the first sample's U, and the p value of the Mann-Whitney U test, as
+ *  scipy.stats.mannwhitneyu. Exact when a sample has at most 8 values, no values tie and m·n is at
+ *  most 10^6; otherwise normal, with the tie and continuity corrections. An empty sample, or every
+ *  value equal: #DIV/0!. */
+export function mannWhitneyTest(first: number[], second: number[], alternative: FisherAlternative): TestOutcome {
   const [m, n] = [first.length, second.length];
   if (m === 0 || n === 0) return DIV_ZERO_ERROR;
   const { ranks, tieSizes } = midRanks([...first, ...second]);
-  const firstRankSum = ranks.slice(0, m).reduce((sum, rank) => sum + rank, 0);
-  const firstU = firstRankSum - (m * (m + 1)) / 2;
-  const u = Math.max(firstU, m * n - firstU);
+  const firstU = ranks.slice(0, m).reduce((sum, rank) => sum + rank, 0) - (m * (m + 1)) / 2;
+  const u = mannWhitneyTailU(firstU, m * n, alternative);
+  const tails = alternative === "two-sided" ? 2 : 1;
   const exact = Math.min(m, n) <= MANN_WHITNEY_EXACT_MAX_SMALLER && m * n <= MANN_WHITNEY_EXACT_MAX_PRODUCT && !hasTies(tieSizes);
-  if (exact) return clampProbability(2 * mannWhitneyExactUpper(u, m, n));
+  if (exact) return { statistic: firstU, pvalue: clampProbability(tails * mannWhitneyExactUpper(u, m, n)) };
   const total = m + n;
   const spread = Math.sqrt(((m * n) / 12) * (total + 1 - tieTerm(tieSizes) / (total * (total - 1))));
   if (!(spread > 0)) return DIV_ZERO_ERROR;
-  return clampProbability(2 * normalCdf(-(u - (m * n) / 2 - 0.5) / spread));
+  return { statistic: firstU, pvalue: clampProbability(tails * normalCdf(-(u - (m * n) / 2 - 0.5) / spread)) };
 }
 
 // ---------------------------------------------------------------- Wilcoxon signed-rank
@@ -205,22 +216,37 @@ function wilcoxonExactLower(t: number, n: number): number {
   return below / 2 ** n;
 }
 
-/** WILCOXON.TEST: the two-sided p value of the Wilcoxon signed-rank test of the differences
- *  against 0, zero differences dropped. Exact for at most 50 differences when none is zero and
- *  none ties; otherwise normal with the tie correction and no continuity correction. No nonzero
- *  difference, or no spread: #DIV/0!. */
-export function wilcoxonSignedRank(differences: number[]): Result {
+/** The exact p value of the positive rank sum r₊ of n differences: P(W ≤ r₊) for "less", P(W ≥ r₊) =
+ *  P(W ≤ n(n + 1)/2 − r₊) for "greater", twice the tail of the smaller rank sum for "two-sided". */
+function wilcoxonExact(positiveSum: number, n: number, alternative: FisherAlternative): number {
+  const negativeSum = (n * (n + 1)) / 2 - positiveSum;
+  if (alternative === "less") return clampProbability(wilcoxonExactLower(positiveSum, n));
+  if (alternative === "greater") return clampProbability(wilcoxonExactLower(negativeSum, n));
+  return clampProbability(2 * wilcoxonExactLower(Math.min(positiveSum, negativeSum), n));
+}
+
+/** The normal tail of z = (r₊ − n(n + 1)/4) / σ the alternative names. */
+function wilcoxonNormal(z: number, alternative: FisherAlternative): number {
+  if (alternative === "less") return normalCdf(z);
+  return alternative === "greater" ? normalCdf(-z) : twoSidedNormal(z);
+}
+
+/** WILCOXON.TEST: the statistic (the smaller rank sum when two-sided, r₊ otherwise, as scipy) and the
+ *  p value of the Wilcoxon signed-rank test of the differences against 0, zero differences dropped.
+ *  Exact for at most 50 differences when none is zero and none ties; otherwise normal with the tie
+ *  correction and no continuity correction. No nonzero difference, or no spread: #DIV/0!. */
+export function wilcoxonTest(differences: number[], alternative: FisherAlternative): TestOutcome {
   const nonzero = differences.filter((difference) => difference !== 0);
   const n = nonzero.length;
   if (n === 0) return DIV_ZERO_ERROR;
   const { ranks, tieSizes } = midRanks(nonzero.map(Math.abs));
   const positiveSum = ranks.reduce((sum, rank, index) => ((nonzero[index] ?? 0) > 0 ? sum + rank : sum), 0);
-  const smaller = Math.min(positiveSum, (n * (n + 1)) / 2 - positiveSum);
+  const statistic = alternative === "two-sided" ? Math.min(positiveSum, (n * (n + 1)) / 2 - positiveSum) : positiveSum;
   const exact = n === differences.length && n <= WILCOXON_EXACT_MAX && !hasTies(tieSizes);
-  if (exact) return clampProbability(2 * wilcoxonExactLower(smaller, n));
+  if (exact) return { statistic, pvalue: wilcoxonExact(positiveSum, n, alternative) };
   const spread = Math.sqrt((n * (n + 1) * (2 * n + 1)) / 24 - tieTerm(tieSizes) / 48);
   if (!(spread > 0)) return DIV_ZERO_ERROR;
-  return twoSidedNormal((positiveSum - (n * (n + 1)) / 4) / spread);
+  return { statistic, pvalue: wilcoxonNormal((positiveSum - (n * (n + 1)) / 4) / spread, alternative) };
 }
 
 // ---------------------------------------------------------------- Kolmogorov-Smirnov
@@ -230,9 +256,19 @@ const KS_EXACT_MAX_PRODUCT = 10_000_000;
 const KOLMOGOROV_TERMS = 100;
 const KOLMOGOROV_SMALL_LAMBDA = 1;
 
-/** The largest gap between the two empirical distribution functions, in units of 1 / (m·n) so
- *  that it is an integer: max |i·n − j·m| after each distinct value. */
-function largestGap(first: number[], second: number[]): number {
+/** How far the first sample's empirical distribution function lies above the second's after i and j
+ *  values, in units of 1 / (m·n) so that it is an integer: i·n − j·m. */
+type Excess = (i: number, j: number) => number;
+
+/** The distance the alternative measures: the excess itself for "greater", its negation for "less",
+ *  its size for "two-sided". */
+function distanceFor(m: number, n: number, alternative: FisherAlternative): Excess {
+  if (alternative === "greater") return (i, j) => i * n - j * m;
+  return alternative === "less" ? (i, j) => j * m - i * n : (i, j) => Math.abs(i * n - j * m);
+}
+
+/** The largest distance between the two empirical distribution functions after each distinct value. */
+function largestGap(first: number[], second: number[], distance: Excess): number {
   const [left, right] = [Float64Array.from(first).toSorted(), Float64Array.from(second).toSorted()];
   const pooled = Float64Array.from([...left, ...right]).toSorted();
   const counter = { i: 0, j: 0, gap: 0 };
@@ -240,19 +276,19 @@ function largestGap(first: number[], second: number[]): number {
     if (pooled[position + 1] === value) return;
     while (counter.i < left.length && (left[counter.i] ?? Infinity) <= value) counter.i += 1;
     while (counter.j < right.length && (right[counter.j] ?? Infinity) <= value) counter.j += 1;
-    counter.gap = Math.max(counter.gap, Math.abs(counter.i * right.length - counter.j * left.length));
+    counter.gap = Math.max(counter.gap, distance(counter.i, counter.j));
   });
   return counter.gap;
 }
 
 /** P(D ≥ gap) exactly: the share of monotone lattice paths from (0,0) to (m,n) that reach a point
- *  with |i·n − j·m| ≥ gap, summed as the probability of first reaching such a point, so a small p
- *  keeps its digits. A point counts only after `observed[i + j]` values, where D is observed: tied
+ *  whose distance is at least gap, summed as the probability of first reaching such a point, so a small
+ *  p keeps its digits. A point counts only after `observed[i + j]` values, where D is observed: tied
  *  values are passed as one block, so a point inside a block is never seen. */
-function ksExactOutside(m: number, n: number, gap: number, observed: readonly boolean[]): number {
+function ksExactOutside(m: number, n: number, gap: number, observed: readonly boolean[], distance: Excess): number {
   const reach = new Float64Array(n + 1);
   const outside = { mass: 0 };
-  const isOutside = (i: number, j: number): boolean => observed[i + j] === true && Math.abs(i * n - j * m) >= gap;
+  const isOutside = (i: number, j: number): boolean => observed[i + j] === true && distance(i, j) >= gap;
   Array.from({ length: m + 1 }, (_, i) => i).forEach((i) => {
     Array.from({ length: n + 1 }, (_, j) => j).forEach((j) => {
       const fromLeft = i === 0 ? 0 : (reach[j] ?? 0) * ((m - i + 1) / (m - i + 1 + n - j));
@@ -278,17 +314,34 @@ function kolmogorovUpper(lambda: number): number {
   return clampProbability(2 * terms.reduce((sum, k) => sum + (k % 2 === 1 ? 1 : -1) * Math.exp(-2 * k * k * lambda * lambda), 0));
 }
 
-/** KS.TEST: the two-sided p value of the two-sample Kolmogorov-Smirnov test. Exact by counting
- *  lattice paths up to 10^7 of them, Kolmogorov's limit beyond. An empty sample: #DIV/0!. */
-export function kolmogorovSmirnov(first: number[], second: number[]): Result {
+/** Hodges' approximation to the one-sided P(D⁺ ≥ d) (his equation 5.3, m the larger sample), as
+ *  scipy's ks_2samp answers past its exact count. */
+function hodgesUpper(d: number, first: number, second: number): number {
+  const [m, n] = [Math.max(first, second), Math.min(first, second)];
+  const z = Math.sqrt((m * n) / (m + n)) * d;
+  return clampProbability(Math.exp(-2 * z * z - (2 * z * (m + 2 * n)) / Math.sqrt(m * n * (m + n)) / 3));
+}
+
+/** The p value of a gap past the exact count: Kolmogorov's limit when two-sided, Hodges' otherwise. */
+function ksLimit(gap: number, m: number, n: number, alternative: FisherAlternative): number {
+  const d = gap / (m * n);
+  return alternative === "two-sided" ? kolmogorovUpper(d * Math.sqrt((m * n) / (m + n))) : hodgesUpper(d, m, n);
+}
+
+/** KS.TEST: D, the largest distance between the two samples' empirical distribution functions the
+ *  alternative measures (scipy's D⁺ for "greater", D⁻ for "less"), and its p value. Exact by counting
+ *  lattice paths up to 10^7 of them, the limiting law beyond. An empty sample: #DIV/0!. */
+export function kolmogorovSmirnovTest(first: number[], second: number[], alternative: FisherAlternative): TestOutcome {
   const [m, n] = [first.length, second.length];
   if (m === 0 || n === 0) return DIV_ZERO_ERROR;
-  const gap = largestGap(first, second);
-  if (gap === 0) return 1;
-  if (m * n > KS_EXACT_MAX_PRODUCT) return kolmogorovUpper((gap / (m * n)) * Math.sqrt((m * n) / (m + n)));
+  const distance = distanceFor(m, n, alternative);
+  const gap = largestGap(first, second, distance);
+  const statistic = gap / (m * n);
+  if (gap === 0) return { statistic, pvalue: 1 };
+  if (m * n > KS_EXACT_MAX_PRODUCT) return { statistic, pvalue: ksLimit(gap, m, n, alternative) };
   const pooled = Float64Array.from([...first, ...second]).toSorted();
   const observed = Array.from({ length: m + n + 1 }, (_, count) => count > 0 && pooled[count - 1] !== pooled[count]);
-  return clampProbability(ksExactOutside(m, n, gap, observed));
+  return { statistic, pvalue: clampProbability(ksExactOutside(m, n, gap, observed, distance)) };
 }
 
 // ---------------------------------------------------------------- Shapiro-Wilk
@@ -364,15 +417,16 @@ function shapiroProbability(oneMinusW: number, n: number): number {
   return normalCdf(-(y - mean) / sd);
 }
 
-/** SHAPIRO.TEST: the p value of the Shapiro-Wilk test of normality, by Royston's algorithm AS R94
- *  (as R's shapiro.test and scipy.stats.shapiro compute it). Fewer than three values, or values
+/** SHAPIRO.TEST: W and the p value of the Shapiro-Wilk test of normality, by Royston's algorithm
+ *  AS R94 (as R's shapiro.test and scipy.stats.shapiro compute it). Fewer than three values, or values
  *  that never vary: #DIV/0!. */
-export function shapiroWilk(values: number[]): Result {
+export function shapiroWilkTest(values: number[]): TestOutcome {
   const n = values.length;
   if (n < SW_MIN_VALUES) return DIV_ZERO_ERROR;
   const sorted = Float64Array.from(values).toSorted();
   if ((sorted[n - 1] ?? 0) - (sorted[0] ?? 0) === 0) return DIV_ZERO_ERROR;
   const center = sorted[Math.floor(n / 2)] ?? 0;
   const centered = sorted.map((value) => value - center);
-  return shapiroProbability(shapiroOneMinusW(centered, shapiroCoefficients(n)), n);
+  const oneMinusW = shapiroOneMinusW(centered, shapiroCoefficients(n));
+  return { statistic: 1 - oneMinusW, pvalue: shapiroProbability(oneMinusW, n) };
 }
