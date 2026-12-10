@@ -180,6 +180,12 @@ describe("has-math", () => {
     assert.deepEqual(searchedKeys([1, "A", true, null, NA_ERROR]), new Set([1, lookupTextKey("A", "collation"), true]));
   });
 
+  it("searchedKeys: built once per array read, so HAS over many values stays linear", () => {
+    const cells = [1, "a"];
+    assert.equal(searchedKeys(cells), searchedKeys(cells));
+    assert.notEqual(searchedKeys(cells), searchedKeys([1, "a"]));
+  });
+
   it("hasValue: the value's error first, then the array's emptiness", () => {
     assert.equal(hasValue([], NA_ERROR), NA_ERROR);
     assert.equal(hasValue([], 1), CALC_ERROR);

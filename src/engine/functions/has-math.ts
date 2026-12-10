@@ -24,11 +24,25 @@ const keyOf = (value: LookupCell): ElementKey | null => {
 
 const elementsOf = (cells: readonly LookupCell[]): LookupCell[] => cells.filter((cell) => !isBlank(cell));
 
-/** The keys of an array's elements, or #CALC! for an array with none. */
-export function searchedKeys(cells: readonly LookupCell[]): ReadonlySet<ElementKey> | SpreadsheetError {
+type SearchedKeys = ReadonlySet<ElementKey> | SpreadsheetError;
+
+// HAS over an array value is called once per value on the same array; a stored range's read is one
+// array object while it is current (valueOnlyRange), so its keys are built once rather than per value.
+const keysOfRead = new WeakMap<readonly LookupCell[], SearchedKeys>();
+
+function keysOf(cells: readonly LookupCell[]): SearchedKeys {
   const elements = elementsOf(cells);
   if (elements.length === 0) return CALC_ERROR;
   return new Set(elements.map(keyOf).filter((key) => key !== null));
+}
+
+/** The keys of an array's elements, or #CALC! for an array with none. */
+export function searchedKeys(cells: readonly LookupCell[]): SearchedKeys {
+  const known = keysOfRead.get(cells);
+  if (known !== undefined) return known;
+  const keys = keysOf(cells);
+  keysOfRead.set(cells, keys);
+  return keys;
 }
 
 const isFound = (keys: ReadonlySet<ElementKey>, value: LookupCell): boolean => {
