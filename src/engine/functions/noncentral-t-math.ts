@@ -72,7 +72,7 @@ function cdfByIntegral(t: number, df: number, delta: number): number {
   const chiSquareAbove = (z: number): number => regularizedGammaUpper(df / 2, (df / 2) * ((z + delta) / t) ** 2);
   const [middle, width] = [t - delta, t * Math.sqrt(2 / df)];
   const inside = [...FALL_WIDTHS.map((widths) => middle + widths * width), ...NORMAL_BREAKS].filter((z) => z > low && z < Z_REACH);
-  const breaks = [low, ...inside.sort((a, b) => a - b), Z_REACH];
+  const breaks = [low, ...inside.toSorted((a, b) => a - b), Z_REACH];
   return normalCdf(-delta) + integrate((z) => normalDensity(z) * chiSquareAbove(z), breaks, INTEGRAL_TOLERANCE);
 }
 
