@@ -14,9 +14,9 @@ type KdeBandwidthRule = (typeof KDE_BANDWIDTHS)[number];
 /** A bandwidth rule's name, or the factor itself. */
 export type KdeBandwidth = KdeBandwidthRule | number;
 
-/** A fitted estimate: the data and x are divided by `scale` before the kernels are taken. */
+/** A fitted estimate: each kernel is a normal density with standard deviation `scale` about a point. */
 export interface KdeModel {
-  scaledPoints: readonly number[];
+  points: readonly number[];
   weights: readonly number[];
   scale: number;
   factor: number;
@@ -60,15 +60,18 @@ export function fitKde(values: readonly number[], bandwidth: KdeBandwidth, given
   const variance = weightedVariance(values, weights);
   if (!(variance > 0 && Number.isFinite(variance))) return DIV_ZERO_ERROR;
   const scale = Math.sqrt(variance) * factor;
-  return { scaledPoints: values.map((value) => value / scale), weights, scale, factor };
+  return { points: values, weights, scale, factor };
 }
 
-/** The estimated density at x: each point's weight times its Gaussian kernel, as scipy's gaussian_kernel_estimate adds them. */
+/**
+ * The estimated density at x: each point's weight times its Gaussian kernel, added as scipy's
+ * gaussian_kernel_estimate adds them. scipy divides the point and x by the scale before subtracting,
+ * which loses the digits points close together share; the difference is taken first here.
+ */
 export function kdeDensity(model: KdeModel, x: number): number {
-  const scaledX = x / model.scale;
   const norm = INVERSE_ROOT_TWO_PI / model.scale;
-  return model.scaledPoints.reduce((sum, point, index) => {
-    const residual = point - scaledX;
+  return model.points.reduce((sum, point, index) => {
+    const residual = (point - x) / model.scale;
     return sum + (model.weights[index] ?? 0) * (Math.exp(-(residual * residual) / 2) * norm);
   }, 0);
 }

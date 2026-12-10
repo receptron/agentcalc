@@ -29,7 +29,7 @@ const assertClose = (actual: readonly CellValue[], expected: readonly number[]):
 
 const fitted = (values: readonly number[], ...rest: [Parameters<typeof fitKde>[1], number[]?]): KdeModel => {
   const model = fitKde(values, ...rest);
-  if (!("scale" in model)) throw new Error(`no fit: ${model.message}`);
+  if (!("scale" in model)) throw new Error(`no fit: ${String(model)}`);
   return model;
 };
 
@@ -90,6 +90,10 @@ describe("KDE's pure rule", () => {
   });
   it("is the sample variance with equal weights", () => {
     assert.ok(closeTo(weightedVariance([1, 2, 3, 4], [0.25, 0.25, 0.25, 0.25]), 5 / 3));
+  });
+  it("subtracts before scaling, so points close together far from 0 keep their digits (scipy's 1.3986236786761228 is off in the 8th)", () => {
+    const clustered = Array.from({ length: 7 }, (_, index) => 1e8 + 0.1 * index);
+    assert.ok(closeTo(kdeDensity(fitted(clustered, "scott"), 1e8 + 0.25), 1.3986236619943762, 1e-15));
   });
   it("refuses fewer than two values, no spread, and a factor that is not a positive number", () => {
     assert.equal(fitKde([1], "scott"), DIV_ZERO_ERROR);

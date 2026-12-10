@@ -7,7 +7,8 @@ and its .factor, over samples drawn from a fixed seed (normal, two peaks, skewed
 numbers with ties, small and large magnitudes, blanks left out), bandwidths "scott", "silverman" and
 numbers, with and without weights, at x across the data and in both tails; with each density also to 40
 digits by mpmath from the same formula, so a disagreement with scipy can be judged against the truth.
-scipy's refusals (one value, no spread, a single weighted point) are "#DIV/0!".
+scipy's refusals (one value, no spread, a single weighted point) are "#DIV/0!". A clustered sample far
+from 0 shows scipy losing digits by scaling before subtracting, where the exact value decides.
 
 Writes tests/engine/fixtures/kde-reference.json, which tests/engine/test_kdeReference.ts compares the
 engine against.
@@ -84,6 +85,7 @@ def answered(case):
 FIXED = [
     {"shape": "issue", "values": [1.0, 1.5, 2.0, 2.2, 3.1, 4.0, 4.4, 6.0], "weights": None, "bandwidth": "scott", "x": [0.0, 2.0, 4.0, 6.0]},
     {"shape": "issue", "values": [1.0, 1.5, 2.0, 2.2, 3.1, 4.0, 4.4, 6.0], "weights": None, "bandwidth": "silverman", "x": [0.0, 2.0, 4.0, 6.0]},
+    {"shape": "clustered", "values": [1e8 + 0.1 * i for i in range(7)], "weights": None, "bandwidth": "scott", "x": [1e8 + 0.25, 1e8 + 0.5, 1e8 - 0.3]},
     {"shape": "one", "values": [3.0], "weights": None, "bandwidth": "scott", "x": [3.0]},
     {"shape": "constant", "values": [2.0, 2.0, 2.0], "weights": None, "bandwidth": "scott", "x": [2.0]},
     {"shape": "one weighted", "values": [1.0, 2.0, 3.0], "weights": [0.0, 0.0, 1.0], "bandwidth": "scott", "x": [2.0]},
