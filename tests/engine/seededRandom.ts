@@ -16,6 +16,12 @@ export function seededRandom(seed: number): Random {
   };
 }
 
+/** `check` run `trials` times, each told the random source drawn from `seed`. */
+export function forTrials(seed: number, trials: number, check: (random: Random) => void): void {
+  const random = seededRandom(seed);
+  Array.from({ length: trials }).forEach(() => check(random));
+}
+
 /** One of `items`, chosen by `random`. */
 export const pick = <T>(random: Random, items: readonly T[]): T => {
   const item = items[Math.floor(random() * items.length)];
