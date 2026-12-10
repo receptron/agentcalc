@@ -146,6 +146,7 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "PIVOTBY",
   "ROLLING",
   "BOOTSTRAP.CI",
+  "CURVEFIT",
   "EXPANDING",
   "ROLLING2",
 ]);
