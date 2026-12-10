@@ -16,6 +16,7 @@ import "./padjust";
 import "./dummies";
 import "./logit";
 import "./curvefit";
+import "./autoreg";
 import "./model-metrics";
 import "./time-series";
 import "./ewm";
