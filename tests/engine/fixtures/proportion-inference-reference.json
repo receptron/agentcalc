@@ -1,0 +1,3736 @@
+{
+  "cases": [
+    {
+      "formula": "=BINOM.TEST(0,1,0.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.02489,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.02489,\"less\")",
+      "columns": [[0]],
+      "value": "0.97511"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.02489,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.5"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.719,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.281"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.719,\"less\")",
+      "columns": [[0]],
+      "value": "0.281"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1,0.719,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.03978,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.03978"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.03978,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.03978,\"greater\")",
+      "columns": [[0]],
+      "value": "0.03978"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.9859,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.9859,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,0.9859,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9859"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,1.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,1.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,1,1.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.03255,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.03255,\"less\")",
+      "columns": [[0]],
+      "value": "0.9359595025"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.03255,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.5"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.25"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.7753,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.05049009000000001"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.7753,\"less\")",
+      "columns": [[0]],
+      "value": "0.05049009000000001"
+    },
+    {
+      "formula": "=BINOM.TEST(0,2,0.7753,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.01715,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0340058775"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.01715,\"less\")",
+      "columns": [[0]],
+      "value": "0.9997058775"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.01715,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0340058775"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.75"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.75"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.5311,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.5311,\"less\")",
+      "columns": [[0]],
+      "value": "0.71793279"
+    },
+    {
+      "formula": "=BINOM.TEST(1,2,0.5311,\"greater\")",
+      "columns": [[0]],
+      "value": "0.78013279"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.04577,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0020948929"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.04577,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.04577,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0020948929"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.5"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.25"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.8193,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.8193,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,0.8193,\"greater\")",
+      "columns": [[0]],
+      "value": "0.6712524900000001"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,1.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,1.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,2,1.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.02229,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.02229,\"less\")",
+      "columns": [[0]],
+      "value": "0.8934089232180316"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.02229,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.3358,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.17576588769712898"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.3358,\"less\")",
+      "columns": [[0]],
+      "value": "0.1292689902098946"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.3358,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0625"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.03125"
+    },
+    {
+      "formula": "=BINOM.TEST(0,5,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.03809,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.176483702418178"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.03809,\"less\")",
+      "columns": [[0]],
+      "value": "0.9865655213911784"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.03809,\"greater\")",
+      "columns": [[0]],
+      "value": "0.176483702418178"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.2,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.2,\"less\")",
+      "columns": [[0]],
+      "value": "0.7372799999999999"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.2,\"greater\")",
+      "columns": [[0]],
+      "value": "0.67232"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.375"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.1875"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.96875"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.7758,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.010367286945506104"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.7758,\"less\")",
+      "columns": [[0]],
+      "value": "0.010367286945506104"
+    },
+    {
+      "formula": "=BINOM.TEST(1,5,0.7758,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9994335285306145"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.03642,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.012324136694686523"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.03642,\"less\")",
+      "columns": [[0]],
+      "value": "0.9995429253942933"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.03642,\"greater\")",
+      "columns": [[0]],
+      "value": "0.012324136694686523"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.4,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.4,\"less\")",
+      "columns": [[0]],
+      "value": "0.68256"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.4,\"greater\")",
+      "columns": [[0]],
+      "value": "0.6630400000000001"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.5"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.8125"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.7658,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.08755813208107967"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.7658,\"less\")",
+      "columns": [[0]],
+      "value": "0.08755813208107967"
+    },
+    {
+      "formula": "=BINOM.TEST(2,5,0.7658,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9877759318413678"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.003866,\"two-sided\")",
+      "columns": [[0]],
+      "value": "5.74465116508302e-07"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.003866,\"less\")",
+      "columns": [[0]],
+      "value": "0.9999999988865463"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.003866,\"greater\")",
+      "columns": [[0]],
+      "value": "5.74465116508302e-07"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.8125"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.6,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.6,\"less\")",
+      "columns": [[0]],
+      "value": "0.6630400000000001"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.6,\"greater\")",
+      "columns": [[0]],
+      "value": "0.68256"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.7862,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.29120133064816944"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.7862,\"less\")",
+      "columns": [[0]],
+      "value": "0.29120133064816944"
+    },
+    {
+      "formula": "=BINOM.TEST(3,5,0.7862,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9309324049748022"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.04526,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.8992089494338417e-07"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.04526,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.04526,\"greater\")",
+      "columns": [[0]],
+      "value": "1.8992089494338417e-07"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.1085,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.503656690178125e-05"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.1085,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.1085,\"greater\")",
+      "columns": [[0]],
+      "value": "1.503656690178125e-05"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0625"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.03125"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,1.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,1.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(5,5,1.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.04516,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.04516,\"less\")",
+      "columns": [[0]],
+      "value": "0.5743376003391555"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.04516,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.00048828125"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.000244140625"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.6811,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.1062524127679195e-06"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.6811,\"less\")",
+      "columns": [[0]],
+      "value": "1.1062524127679195e-06"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.6811,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.04455,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.42124390570459386"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.04455,\"less\")",
+      "columns": [[0]],
+      "value": "0.902585711763954"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.04455,\"greater\")",
+      "columns": [[0]],
+      "value": "0.42124390570459386"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.08333,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.08333,\"less\")",
+      "columns": [[0]],
+      "value": "0.736006218356305"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.08333,\"greater\")",
+      "columns": [[0]],
+      "value": "0.6479890118694406"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.00634765625"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.003173828125"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.999755859375"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.997,\"two-sided\")",
+      "columns": [[0]],
+      "value": "2.119918149000021e-27"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.997,\"less\")",
+      "columns": [[0]],
+      "value": "2.119918149000021e-27"
+    },
+    {
+      "formula": "=BINOM.TEST(1,12,0.997,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.0105,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.00678479706669917"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.0105,\"less\")",
+      "columns": [[0]],
+      "value": "0.9997627784956605"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.0105,\"greater\")",
+      "columns": [[0]],
+      "value": "0.00678479706669917"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.1667,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.1667,\"less\")",
+      "columns": [[0]],
+      "value": "0.6773077551047058"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.1667,\"greater\")",
+      "columns": [[0]],
+      "value": "0.6187857993157027"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.4188,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.08657557031448582"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.4188,\"less\")",
+      "columns": [[0]],
+      "value": "0.06524286807564326"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.4188,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9856683324096853"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.03857421875"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.019287109375"
+    },
+    {
+      "formula": "=BINOM.TEST(2,12,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.996826171875"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.02139,\"two-sided\")",
+      "columns": [[0]],
+      "value": "7.920743964496136e-08"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.02139,\"less\")",
+      "columns": [[0]],
+      "value": "0.9999999985236175"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.02139,\"greater\")",
+      "columns": [[0]],
+      "value": "7.920743964496136e-08"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.1459,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.004024838416304166"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.1459,\"less\")",
+      "columns": [[0]],
+      "value": "0.9994350018898827"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.1459,\"greater\")",
+      "columns": [[0]],
+      "value": "0.004024838416304166"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.61279296875"
+    },
+    {
+      "formula": "=BINOM.TEST(6,12,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.61279296875"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.02624,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0655307033100359e-19"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.02624,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.02624,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0655307033100359e-19"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.04348,\"two-sided\")",
+      "columns": [[0]],
+      "value": "4.565353646454647e-17"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.04348,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.04348,\"greater\")",
+      "columns": [[0]],
+      "value": "4.565353646454647e-17"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.00048828125"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.000244140625"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,1.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,1.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,1.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.04997,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.4024347363371613"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.04997,\"less\")",
+      "columns": [[0]],
+      "value": "0.214842199066505"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.04997,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.1079,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.06975659671193407"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.1079,\"less\")",
+      "columns": [[0]],
+      "value": "0.03253914828703566"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.1079,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.862645149230957e-09"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "9.313225746154785e-10"
+    },
+    {
+      "formula": "=BINOM.TEST(0,30,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.04701,\"two-sided\")",
+      "columns": [[0]],
+      "value": "9.556113495174207e-13"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.04701,\"less\")",
+      "columns": [[0]],
+      "value": "0.999999999999956"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.04701,\"greater\")",
+      "columns": [[0]],
+      "value": "9.556113495174207e-13"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.572232224047184"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.572232224047184"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.8546,\"two-sided\")",
+      "columns": [[0]],
+      "value": "4.778162843873662e-06"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.8546,\"less\")",
+      "columns": [[0]],
+      "value": "4.778162843873662e-06"
+    },
+    {
+      "formula": "=BINOM.TEST(15,30,0.8546,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9999992542991027"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.004876,\"two-sided\")",
+      "columns": [[0]],
+      "value": "7.736285626072339e-45"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.004876,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.004876,\"greater\")",
+      "columns": [[0]],
+      "value": "7.736285626072339e-45"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.016124801710247997"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.9973885603249073"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.008062400855123998"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.7162,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.7162,\"less\")",
+      "columns": [[0]],
+      "value": "0.6497045191941568"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.7162,\"greater\")",
+      "columns": [[0]],
+      "value": "0.509599618051745"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.7333,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.7333,\"less\")",
+      "columns": [[0]],
+      "value": "0.569331740499239"
+    },
+    {
+      "formula": "=BINOM.TEST(22,30,0.7333,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5935056576365517"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.04135,\"two-sided\")",
+      "columns": [[0]],
+      "value": "3.120796258682673e-42"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.04135,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.04135,\"greater\")",
+      "columns": [[0]],
+      "value": "3.120796258682673e-42"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.4935,\"two-sided\")",
+      "columns": [[0]],
+      "value": "6.289479561583711e-10"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.4935,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.4935,\"greater\")",
+      "columns": [[0]],
+      "value": "6.289479561583711e-10"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.862645149230957e-09"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "9.313225746154785e-10"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,1.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,1.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(30,30,1.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.0236,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.18030458671432592"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.0236,\"less\")",
+      "columns": [[0]],
+      "value": "0.0917861332824784"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.0236,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.5777218104420236e-30"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "7.888609052210118e-31"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.9013,\"two-sided\")",
+      "columns": [[0]],
+      "value": "2.7021861704049013e-101"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.9013,\"less\")",
+      "columns": [[0]],
+      "value": "2.7021861704049013e-101"
+    },
+    {
+      "formula": "=BINOM.TEST(0,100,0.9013,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.003035,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.5176378206611036e-28"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.003035,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.003035,\"greater\")",
+      "columns": [[0]],
+      "value": "1.5176378206611036e-28"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.02046,\"two-sided\")",
+      "columns": [[0]],
+      "value": "2.187105145560692e-13"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.02046,\"less\")",
+      "columns": [[0]],
+      "value": "0.9999999999999816"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.02046,\"greater\")",
+      "columns": [[0]],
+      "value": "2.187105145560692e-13"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.19,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.19,\"less\")",
+      "columns": [[0]],
+      "value": "0.5609448848633862"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.19,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5402832510225685"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "2.7027625220487884e-10"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.3513812610243942e-10"
+    },
+    {
+      "formula": "=BINOM.TEST(19,100,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9999999999692609"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.03701,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.3929869808491053e-38"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.03701,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.03701,\"greater\")",
+      "columns": [[0]],
+      "value": "1.3929869808491053e-38"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.46,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.46,\"less\")",
+      "columns": [[0]],
+      "value": "0.5409777578591983"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.46,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5388656799568292"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.48411841360729163"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.24205920680364582"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.815899191336652"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.7915,\"two-sided\")",
+      "columns": [[0]],
+      "value": "3.414747525404844e-13"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.7915,\"less\")",
+      "columns": [[0]],
+      "value": "3.414747525404844e-13"
+    },
+    {
+      "formula": "=BINOM.TEST(46,100,0.7915,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9999999999999256"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.01367,\"two-sided\")",
+      "columns": [[0]],
+      "value": "3.1574036137435445e-65"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.01367,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.01367,\"greater\")",
+      "columns": [[0]],
+      "value": "3.1574036137435445e-65"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.04615,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.612526273998709e-39"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.04615,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.04615,\"greater\")",
+      "columns": [[0]],
+      "value": "1.612526273998709e-39"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.5397946186935891"
+    },
+    {
+      "formula": "=BINOM.TEST(50,100,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5397946186935891"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.03528,\"two-sided\")",
+      "columns": [[0]],
+      "value": "5.660537162662952e-146"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.03528,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.03528,\"greater\")",
+      "columns": [[0]],
+      "value": "5.660537162662952e-146"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.5777218104420236e-30"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "7.888609052210118e-31"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.778,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.7218946597817334e-11"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.778,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,0.778,\"greater\")",
+      "columns": [[0]],
+      "value": "1.2530248931547445e-11"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,1.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,1.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(100,100,1.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.0003985,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.0003985,\"less\")",
+      "columns": [[0]],
+      "value": "0.6712729644819438"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.0003985,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.3048,\"two-sided\")",
+      "columns": [[0]],
+      "value": "2.0112069658187206e-158"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.3048,\"less\")",
+      "columns": [[0]],
+      "value": "1.2875480356524544e-158"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.3048,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.8665272370064378e-301"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "9.332636185032189e-302"
+    },
+    {
+      "formula": "=BINOM.TEST(0,1000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.02986,\"two-sided\")",
+      "columns": [[0]],
+      "value": "4.920478238456667e-167"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.02986,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.02986,\"greater\")",
+      "columns": [[0]],
+      "value": "4.920478238456667e-167"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.267,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.267,\"less\")",
+      "columns": [[0]],
+      "value": "0.5164654200331324"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.267,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5120417244850128"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "8.354704767509389e-51"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "4.1773523837546943e-51"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.8258,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.8258,\"less\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(267,1000,0.8258,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.04573,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.04573,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.04573,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.1812,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.614676303083817e-115"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.1812,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.1812,\"greater\")",
+      "columns": [[0]],
+      "value": "1.614676303083817e-115"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.512612509089181"
+    },
+    {
+      "formula": "=BINOM.TEST(500,1000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.512612509089181"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.01226,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.01226,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.01226,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.9042574548250118e-73"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "9.521287274125059e-74"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.7509,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.04058586385199581"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.7509,\"less\")",
+      "columns": [[0]],
+      "value": "0.982710059599104"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.7509,\"greater\")",
+      "columns": [[0]],
+      "value": "0.020768922686942172"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.779,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.779,\"less\")",
+      "columns": [[0]],
+      "value": "0.5123730512648177"
+    },
+    {
+      "formula": "=BINOM.TEST(779,1000,0.779,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5180197808984456"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.03188,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.03188,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.03188,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.2595,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.2595,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.2595,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.8665272370064378e-301"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "9.332636185032189e-302"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,1.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,1.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1000,1000,1.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.007431,\"two-sided\")",
+      "columns": [[0]],
+      "value": "2.191124966045609e-81"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.007431,\"less\")",
+      "columns": [[0]],
+      "value": "1.0415467466533894e-81"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.007431,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.5117,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.5117,\"less\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(0,25000,0.5117,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.03482,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.03482,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.03482,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.2524,\"two-sided\")",
+      "columns": [[0]],
+      "value": "6.129656122170938e-112"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.2524,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.2524,\"greater\")",
+      "columns": [[0]],
+      "value": "3.3139239471088345e-112"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.3157,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.9945716029505973"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.3157,\"less\")",
+      "columns": [[0]],
+      "value": "0.5057617093669138"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.3157,\"greater\")",
+      "columns": [[0]],
+      "value": "0.4996665024544613"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(7893,25000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.03729,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.03729,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.03729,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.4662,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.4662,\"less\")",
+      "columns": [[0]],
+      "value": "0.5025858745022558"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.4662,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5024719094326051"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.4923,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.5025794408041705e-16"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.4923,\"less\")",
+      "columns": [[0]],
+      "value": "7.77367078408977e-17"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.4923,\"greater\")",
+      "columns": [[0]],
+      "value": "0.9999999999999999"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.1810133300274363e-26"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "5.9050666501371816e-27"
+    },
+    {
+      "formula": "=BINOM.TEST(11655,25000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.03929,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.03929,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.03929,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "0.5025231072908208"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.5025231072908208"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.8293,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.8293,\"less\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12500,25000,0.8293,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.005615,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.005615,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.005615,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.2981,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.2981,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.2981,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.5,\"two-sided\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.5,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,0.5,\"greater\")",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,1.0,\"two-sided\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,1.0,\"less\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(25000,25000,1.0,\"greater\")",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(7,20,0.5)",
+      "columns": [[0]],
+      "value": "0.26317596435546875"
+    },
+    {
+      "formula": "=BINOM.TEST(0,12,0.0)",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(3,12,0.0)",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(12,12,1.0)",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(5,12,1.0)",
+      "columns": [[0]],
+      "value": "0.0"
+    },
+    {
+      "formula": "=BINOM.TEST(2,4,0.5)",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(1,3,0.25)",
+      "columns": [[0]],
+      "value": "1.0"
+    },
+    {
+      "formula": "=BINOM.TEST(21,20,0.5)",
+      "columns": [[0]],
+      "value": "#NUM!"
+    },
+    {
+      "formula": "=BINOM.TEST(-1,20,0.5)",
+      "columns": [[0]],
+      "value": "#NUM!"
+    },
+    {
+      "formula": "=BINOM.TEST(0,0,0.5)",
+      "columns": [[0]],
+      "value": "#NUM!"
+    },
+    {
+      "formula": "=BINOM.TEST(3,20,1.5)",
+      "columns": [[0]],
+      "value": "#NUM!"
+    },
+    {
+      "formula": "=BINOM.TEST(3,20,-0.1)",
+      "columns": [[0]],
+      "value": "#NUM!"
+    }
+  ],
+  "tables": [
+    {
+      "formula": "=PROPORTION.CI(0,1,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.7934506856227627"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.975"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.832500514520587"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.0003855809807559011", "0.8532536836904249"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.4015,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.41308672229963067"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.4015,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.79925"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.4015,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.46673170521707785"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.4015,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.02506925619416963", "0.47092338015108887"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1,0.4015,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.2065493143772374", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.025", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.167499485479413", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.14674631630957513", "0.9996144190192441"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.4891,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.6763586158271231", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.4891,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.24455", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.4891,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.6286631508363371", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.4891,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.5900668161848319", "0.9626430959488701"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1,0.4891,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.657619772493347"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.841886116991581"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.7097727477840314"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.00021690847003096603", "0.666821754401209"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.4448,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.22596678199190126"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.4448,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.5284069550979362"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.4448,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.26346917629509675"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.4448,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.01746505906386788", "0.2795677618529494"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,2,0.4448,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.09453120573423068", "0.9054687942657693"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.01257911709342505", "0.9874208829065749"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.09453120573423068", "0.9054687942657693"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.06083027592009735", "0.9391697240799026"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.2099,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.16829691288827908", "0.8317030871117209"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.2099,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.05392917812671128", "0.9460708218732887"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.2099,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.16829691288827914", "0.8317030871117208"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.2099,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.16178967623265186", "0.8382103237673482"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,2,0.2099,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.05670045432809373", "0.9432995456719062"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.342380227506653", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.15811388300841897", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.2902272522159686", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.33317824559879095", "0.999783091529969"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.3542,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.6997036373954574", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.3542,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.4208325082500163", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.3542,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.6540996068264018", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.3542,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.669663926774307", "0.9889966901902171"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,2,0.3542,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.43448246478317487"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.5218237501049815"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.4890548596328603"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["9.342060003954474e-05", "0.3793771422990394"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.2617,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.20124498958568593"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.2617,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.3341832057555106"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.2617,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.2355750429229446"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.2617,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.002578369099837178", "0.195021823306695"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,5,0.2617,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.036224108632430196", "0.6244653702374748"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0050507633794680575", "0.7164179361180896"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.020320631293716584", "0.6403688475761884"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.022512765999155124", "0.6286264006319943"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.5506090162306327"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.2063,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.06284116183784258", "0.48242068915009095"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.2063,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.02153800307810847", "0.5801842942094328"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.2063,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.05351944325261587", "0.4917424077353178"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.2063,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.061177393476146515", "0.4800080343026675"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,5,0.2063,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.4260763242418719"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.11762077423264788", "0.7692757187239871"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.052744950526316906", "0.8533672003653269"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.11598664954499116", "0.7709098434116438"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.09439032734434406", "0.7905833359239951"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.8294065944921178"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.2626,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.1997097066605368", "0.640418143793185"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.2626,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.13122593368881824", "0.7252670117066307"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.2626,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.19898074364515622", "0.6411471068085657"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.2626,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.1989063518586527", "0.6416827874462807"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,5,0.2626,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.15456179737959205", "0.645438202620408"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.2307242812760129", "0.8823792257673522"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.14663279963467313", "0.9472550494736831"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.2290901565883562", "0.8840133504550088"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.20941666407600484", "0.905609672655656"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.17059340550788216", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.2501,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.35403140468422156", "0.8041277489256086"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.2501,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.2694215940616277", "0.872434042744289"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.2501,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.35326376093224376", "0.8048953926775864"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.2501,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.3524117272372268", "0.8056557511991849"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(3,5,0.2501,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.3480242854939634", "0.8519757145060365"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.5655175352168252", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.4781762498950185", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.5109451403671397", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.6206228577009606", "0.9999065793999604"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.2732,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.8063724110171775", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.2732,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.671568225615999", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.2732,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.7730671543018011", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.2732,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.8100814856264353", "0.9971880808617444"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(5,5,0.2732,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.24249400665524096"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.2646484693970512"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.281985321888164"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["4.007531007659885e-05", "0.1853059383124851"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.1599,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.14133433268338277"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.1599,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.1898448339540777"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.1599,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.16700975591954753"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.1599,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.00041102499593654603", "0.11757978313504638"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,12,0.1599,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.014865094404917095", "0.35387991114111705"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0021075932318602264", "0.38479616515094406"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.375333427705877"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.00914432623414848", "0.3284957264005885"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.23971022075206438"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.2954,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.030990038512471618", "0.2053507274010006"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.2954,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.01322976551214367", "0.2559090969977075"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.2954,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.024829271835869526", "0.2115114940776027"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.2954,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.03299616050121993", "0.20384804745789778"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,12,0.2954,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.1668168959661111"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.04696514218385381", "0.4480308622529735"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.020862525460092384", "0.48413774868596715"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.034982712171442526", "0.4600132922653848"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.03633775639867184", "0.43624793593638345"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.3775252186469434"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.1516,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.06478147603073778", "0.36606968906437687"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.1516,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.038520883020481435", "0.40745580866016823"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.1516,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.058189086455548295", "0.37266207863956624"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.1516,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.06049097585063083", "0.3594517523286139"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(2,12,0.1516,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.01240328606904223", "0.3209300472642911"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.253781597633706", "0.746218402366294"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.21094463823929666", "0.7890553617607033"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.253781597633706", "0.746218402366294"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.24301125787197192", "0.7569887421280281"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.21710356648095702", "0.7828964335190429"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.1016,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.2863560004504381", "0.7136439995495619"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.1016,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.2461743338340783", "0.7538256661659217"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.1016,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.286356000450438", "0.713643999549562"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.1016,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.28049496927525996", "0.71950503072474"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(6,12,0.1016,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.26369835186000173", "0.7363016481399982"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.7575059933447589", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.7353515306029488", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.7180146781118362", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.8146940616875149", "0.9999599246899235"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.2421,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.897644291541087", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.2421,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.8386493205888327", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.2421,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.8783220873076213", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.2421,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.9065829524719984", "0.9990538946425913"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12,12,0.2421,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.1135133931739688"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.1157033082220278"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.1347116961396264"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["1.6231861223464347e-05", "0.07967817381726001"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.2936,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.03546404592318128"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.2936,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0619538575046346"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.2936,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.042585564093758035"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.2936,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.000565749258416917", "0.03419615635249982"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,30,0.2936,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.3315412564053376", "0.6684587435946624"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.3129702858680275", "0.6870297141319726"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.3315412564053376", "0.6684587435946624"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.32802135564784235", "0.6719786443521576"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.32108058562828423", "0.6789194143717158"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.1971,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.3853878096253708", "0.6146121903746292"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.1971,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.36898199834051876", "0.6310180016594813"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.1971,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.3853878096253708", "0.6146121903746292"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.1971,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.38480802315629975", "0.6151919768437002"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(15,30,0.1971,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.38225262193233966", "0.6177473780676603"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.555520383048111", "0.8581733668040368"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.5411063486052486", "0.8772051901276452"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.5534793219986629", "0.8602144278534849"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.5590043193205789", "0.8650586342386677"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.5750910492850392", "0.8915756173816274"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.444,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.6674943731725781", "0.7902325354951633"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.444,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.6492079131128072", "0.803951563565307"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.444,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.6673349146552849", "0.7903919940124566"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.444,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.6666092681534257", "0.7889251023433977"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(22,30,0.444,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.6715324420748741", "0.7951342245917925"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.8864866068260311", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.8842966917779722", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.8652883038603735", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.9203218261827399", "0.9999837681387765"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.04866,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.8852940988911071", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.04866,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.883496303870311", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.04866,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.8638980001546822", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.04866,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.9196062295530172", "0.9999846267677366"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(30,30,0.04866,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.03699349820698569"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.03621669264517642"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.04441205113410959"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["4.898073104397486e-06", "0.024745270015269893"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.4898,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.004747014364285755"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.4898,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.013970546528044659"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.4898,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.005726167351235839"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.4898,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.0004851434250587535", "0.006721244945018592"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,100,0.4898,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.12514751509768735", "0.27778845379064376"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.11844319613254355", "0.28069795797361247"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.12432225532794904", "0.2786137135603821"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.1225396271230991", "0.2750973166414079"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.11311043552569529", "0.26688956447430473"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.1718,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.14226691364114347", "0.24909732707686338"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.1718,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.1370919756940453", "0.2536568612482465"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.1718,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.14197105066381585", "0.24939319005419106"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.1718,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.1414769714410217", "0.2482117845451004"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(19,100,0.1718,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.13639432245202043", "0.24360567754797957"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.365608083090241", "0.5573513967663177"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.3598433529794119", "0.5625884201335287"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.3655970865803302", "0.5573623932762287"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.3646194351832517", "0.5576589403982595"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.36231589837335754", "0.5576841016266425"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.2794,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.40686316466388384", "0.5140620155021964"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.2794,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.40192277191349574", "0.5190476311988783"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.2794,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.4068611915927756", "0.5140639885733046"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.2794,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.4068219152678659", "0.5140627509629868"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(46,100,0.2794,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.4060899360343896", "0.5139100639656105"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.4038315303659956", "0.5961684696340044"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.39832112950330095", "0.6016788704966991"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.4038315303659956", "0.5961684696340044"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.4031739508964181", "0.596826049103582"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.4020018007729973", "0.5979981992270027"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.4759,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.4644446223072631", "0.535555377692737"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.4759,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.45952358966395385", "0.5404764103360462"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.4759,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.4644446223072631", "0.535555377692737"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.4759,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.4644883271177621", "0.5355116728822379"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(50,100,0.4759,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.46435438278238217", "0.5356456172176178"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.9630065017930143", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.9637833073548235", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.9555879488658904", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.9752547299847301", "0.9999951019268956"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.03505,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.9574624547654688", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.03505,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.960365566603205", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.03505,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.9489742271301159", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.03505,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.9722478828389397", "0.9999975934797064"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(100,100,0.03505,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.003826758485555125"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0036820838968656716"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.004616716146226422"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["4.90911694794441e-07", "0.0025081643414222986"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.2146,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0015377513046983405"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.2146,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0022296372872208556"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.2146,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0018558119271452097"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.2146,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["9.095143752649316e-06", "0.0012956078236361882"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,1000,0.2146,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.24051036845887874", "0.29527290099538994"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.23979995120688538", "0.29557910341140176"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.24049591037790488", "0.2952873590763638"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.2402822064428308", "0.2950642923490749"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.23958074130730614", "0.29441925869269386"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.0734,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.24272720343078205", "0.2927616944860701"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.0734,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.24206692777786443", "0.2931122639017992"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.0734,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.24271616481175826", "0.2927727331050938"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.0734,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.24255080034511675", "0.2925986435854713"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(267,1000,0.0734,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.2419537892865293", "0.29204621071347076"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.4690696003681042", "0.5309303996318958"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.4685491729717918", "0.5314508270282081"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.4690696003681042", "0.5309303996318958"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.46904771269911394", "0.5309522873008861"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.4690102483847719", "0.5309897516152281"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.3491,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.4852017068189686", "0.5147982931810313"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.3491,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.48470263018144993", "0.5152973698185501"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.3491,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.4852017068189686", "0.5147982931810313"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.3491,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.48520216412668477", "0.5147978358733152"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(500,1000,0.3491,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.48519522121673253", "0.5148047787832675"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.7522428263299143", "0.803621842435146"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.7519815367883571", "0.8043646255471616"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.7522207344382176", "0.8036439343268426"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.7525008451850307", "0.8038868766629313"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.7532834351222432", "0.8047165648777569"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.1816,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.7609840473827575", "0.7960219857214067"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.1816,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.760543411789102", "0.7965792026455107"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.1816,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.7609770120634725", "0.7960290210406917"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.1816,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.7610568106215059", "0.7960941598405924"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(779,1000,0.1816,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.7614724636564469", "0.7965275363435531"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.996173241514445", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.9963179161031344", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.9953832838537736", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.9974918356585777", "0.9999995090883053"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.4608,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.9994563449624833", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.4608,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.9985331385443368", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.4608,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.9993438025693997", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.4608,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.999281243058717", "0.9999571169775949"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1000,1000,0.4608,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.00015363474556582434"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0001475442924346777"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.00018544937054564155"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["1.964118573777536e-08", "0.00010047167134920168"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.457,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.0", "2.2128800100648565e-05"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.457,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.0", "5.904701940203846e-05"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.457,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.0", "2.671173809609217e-05"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.457,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["1.686780469081482e-06", "2.900277371452273e-05"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,25000,0.457,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.0", "0.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.3099870456796645", "0.3215095779421613"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.3099600499512095", "0.3215228128187287"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.30998697612632037", "0.3215096474955054"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.3099799493479811", "0.32150271685841786"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.3099583608226379", "0.3214816391773621"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.08831,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.3107313460021291", "0.3207514744166629"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.08831,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.3107066875435223", "0.3207669460046991"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.08831,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.3107313002600291", "0.3207515201587629"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.08831,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.3107266002551108", "0.32074686235872707"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7893,25000,0.08831,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.310709690475632", "0.320730309524368"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.46002189317878456", "0.47238849253001586"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.4600004580638325", "0.4724074012251037"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.4600218909985902", "0.4723884947102101"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.46002043894754974", "0.472387386749395"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.4600162274655081", "0.47238377253449193"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.09331,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.46090934063805", "0.471498273838589"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.09331,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.46088844320847555", "0.4715175634710349"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.09331,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.4609093392693163", "0.47149827520732257"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.09331,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.4609084270539863", "0.47149755086232253"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(11655,25000,0.09331,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.46090523655864885", "0.47149476344135116"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.493802525805503", "0.506197474194497"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.49378235205413973", "0.5062176479458602"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.493802525805503", "0.506197474194497"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.4938023497338863", "0.5061976502661136"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.4938020496769544", "0.5061979503230456"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.1578,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.4955334310410986", "0.5044665689589014"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.1578,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.49551338792965965", "0.5044866120703404"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.1578,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.4955334310410986", "0.5044665689589014"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.1578,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.49553338659537394", "0.5044666134046261"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(12500,25000,0.1578,\"normal\")",
+      "columns": [[0]],
+      "values": [["0.49553325281220145", "0.5044667471877985"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.05,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.9998463652544344", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.05,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.9998524557075653", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.05,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.9998145506294545", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.05,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.9998995283286508", "0.9999999803588142"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.05,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.4212,\"wilson\")",
+      "columns": [[0]],
+      "values": [["0.9999741220846509", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.4212,\"beta\")",
+      "columns": [[0]],
+      "values": [["0.9999376901541678", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.4212,\"agresti_coull\")",
+      "columns": [[0]],
+      "values": [["0.9999687627112809", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.4212,\"jeffreys\")",
+      "columns": [[0]],
+      "values": [["0.9999686548661806", "0.9999985732757707"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(25000,25000,0.4212,\"normal\")",
+      "columns": [[0]],
+      "values": [["1.0", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(7,20)",
+      "columns": [[0]],
+      "values": [["0.18119182410108203", "0.5671457233147638"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(0,9)",
+      "columns": [[0]],
+      "values": [["0.0", "0.29914504841954415"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(9,9)",
+      "columns": [[0]],
+      "values": [["0.7008549515804557", "1.0"]]
+    },
+    {
+      "formula": "=PROPORTION.CI(1,1000)",
+      "columns": [[0]],
+      "values": [["0.00017654637062607765", "0.005642558597957937"]]
+    }
+  ]
+}
