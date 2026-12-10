@@ -18,6 +18,7 @@ import "./logit";
 import "./poisson-wls";
 import "./model-metrics";
 import "./time-series";
+import "./ewm";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";
