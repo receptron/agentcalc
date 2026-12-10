@@ -64,8 +64,8 @@ const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX COVMATRIX GROUPBY PI
 // Weighted statistics an agent reaches for over survey weights and pre-aggregated counts.
 const WEIGHTED_FUNCTIONS = ["AVERAGE.WEIGHTED", "MEDIAN.WEIGHTED", "PERCENTILE.WEIGHTED", "STDEV.WEIGHTED"];
 
-// Numerical functions an agent reaches for to integrate or differentiate sampled points, as numpy.
-const NUMERICAL_FUNCTIONS = ["TRAPEZOID", "GRADIENT"];
+// Numerical functions an agent reaches for to integrate, differentiate or transform sampled points, as numpy.
+const NUMERICAL_FUNCTIONS = ["TRAPEZOID", "GRADIENT", "FFT", "IFFT", "PERIODOGRAM"];
 
 // Linear algebra functions an agent reaches for to solve and decompose matrices, as numpy.linalg.
 const LINEAR_ALGEBRA_FUNCTIONS = ["MSOLVE", "MEIGEN", "MSVD", "MCHOLESKY", "MRANK", "MTRACE", "MNORM"];
