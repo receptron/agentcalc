@@ -59,6 +59,11 @@ describe("the issue's examples (statsmodels 0.15.0)", () => {
     near("=POWER.PROPORTIONS(0.12, 0.10, 3000)", 0.6977936186610992, POWER_TOLERANCE);
   });
 
+  it("answers a one-sided power on the wrong side to the last digit of 1, not relative to itself", () => {
+    // mpmath gives 1.16e-121 here; scipy's noncentral t answers 3.1e-30, so statsmodels is no reference.
+    near('=POWER.TTEST(-10, 10, 0.05, , , "larger")', 0, Number.EPSILON);
+  });
+
   it("solves a negative effect size for the smaller alternative", () => {
     near('=POWER.TTEST(, 1176.72, , 0.9444, , "smaller")', -0.1335170767, SOLVED_TOLERANCE);
   });
