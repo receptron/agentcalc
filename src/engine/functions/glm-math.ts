@@ -161,7 +161,7 @@ function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], 
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const average = weightedAverage(data);
-  const starts = data.ys.map((y, row) => model.family.start(y, data.weights[row] ?? 1, average));
+  const starts = data.ys.map((y) => model.family.start(y, average));
   const coefficients = irls(data, model, starts);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
   const means = meansOf(model, etasAt(data.design, coefficients));

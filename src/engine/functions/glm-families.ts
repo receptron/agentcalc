@@ -14,8 +14,9 @@ export type FamilyName = "gaussian" | "binomial" | "poisson" | "gamma" | "negati
 export const FAMILY_NAMES: readonly FamilyName[] = ["gaussian", "binomial", "poisson", "gamma", "negativebinomial"];
 // statsmodels' NegativeBinomial family's default alpha.
 export const DEFAULT_ALPHA = 1;
-// statsmodels starts most families at the mean of each outcome and the outcomes' mean.
+// statsmodels starts IRLS halfway from each outcome to the outcomes' mean, the binomial halfway to even odds.
 const START_SHARE = 0.5;
+const EVEN_ODDS = 0.5;
 const LOG_2PI = Math.log(2 * Math.PI);
 
 export interface Family {
@@ -24,7 +25,7 @@ export interface Family {
   variance: (mean: number) => number;
   validOutcomes: (ys: readonly number[], weights: readonly number[]) => boolean;
   validMean: (mean: number) => boolean;
-  start: (y: number, weight: number, average: number) => number;
+  start: (y: number, average: number) => number;
   /** The observation's share of the deviance, twice its unit deviance times its weight. */
   deviance: (y: number, mean: number, weight: number) => number;
   logLikelihood: (y: number, mean: number, weight: number, scale: number) => number;
@@ -33,7 +34,7 @@ export interface Family {
 /** x ln(x / m) + m − x, 0 ln 0 read as 0. */
 const halfDeviance = (x: number, m: number): number => (x === 0 ? m : bd0(x, m));
 const positive = (mean: number): boolean => mean > 0 && Number.isFinite(mean);
-const halfwayToAverage = (y: number, _weight: number, average: number): number => START_SHARE * y + START_SHARE * average;
+const halfwayToAverage = (y: number, average: number): number => START_SHARE * y + START_SHARE * average;
 
 const gaussian: Family = {
   links: ["identity", "log", "inverse"],
@@ -80,7 +81,7 @@ const binomial: Family = {
   variance: (mean) => mean * (1 - mean),
   validOutcomes: (ys, weights) => ys.every((y, row) => y >= 0 && y <= 1 && (weights[row] ?? 0) > 0 && Number.isFinite(weights[row] ?? 0)),
   validMean: (mean) => mean > 0 && mean < 1,
-  start: (y, weight) => (weight * y + START_SHARE) / (weight + 1),
+  start: (y) => halfwayToAverage(y, EVEN_ODDS),
   deviance: (y, mean, weight) => 2 * (halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (1 - y), weight * (1 - mean))),
   // ln C(n, ny) μ^(ny) (1 − μ)^(n − ny) by the saddle point: ln Γ of n would cancel away past a million trials.
   logLikelihood: (y, mean, weight) => binomialLogTerm(weight * y, weight, mean, 1 - mean),
