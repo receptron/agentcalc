@@ -1,4 +1,4 @@
-// PACF, CCF and ADFULLER: against statsmodels itself (tests/tools/generate_time_series_diagnostics_reference.py),
+// PACF, CCF, ADFULLER, KPSS.TEST and GRANGER.TEST: against statsmodels itself (tests/tools/generate_time_series_diagnostics_reference.py),
 // against the argument rules, and over generated series against references written here.
 
 import { describe, it } from "node:test";
@@ -16,15 +16,17 @@ const RELATIVE_TOLERANCE = 1e-9;
 const REGRESSIONS: AdfRegression[] = ["c", "ct", "ctt", "n"];
 
 interface ReferenceCase {
-  fn: "PACF" | "CCF" | "ADFULLER" | "MACKINNONP" | "MACKINNONCRIT";
+  fn: "PACF" | "CCF" | "ADFULLER" | "MACKINNONP" | "MACKINNONCRIT" | "KPSS" | "GRANGER";
   values?: number[];
   x?: number[];
   y?: number[];
-  nlags?: number | null;
+  nlags?: number | string | null;
   method?: string;
   adjusted?: boolean;
   maxlag?: number | null;
   regression?: AdfRegression;
+  bound?: "smaller" | "greater" | null;
+  error?: string;
   autolag?: string | null;
   stat?: number;
   nobs?: number;
@@ -63,7 +65,8 @@ const close = (actual: CellValue | undefined, expected: number, label: string, t
 };
 
 const word = (text: string | null | undefined): string => (text === null || text === undefined ? "" : `"${text}"`);
-const optional = (value: number | null | undefined): string => (value === null || value === undefined ? "" : String(value));
+const optional = (value: number | string | null | undefined): string =>
+  value === null || value === undefined ? "" : typeof value === "string" ? `"${value}"` : String(value);
 
 /** The spilled column `column` against the reference's expected values, one per row. */
 function matchesColumn(answer: CellValue[][], reference: ReferenceCase, column: number, label: string): void {
@@ -107,8 +110,40 @@ function checkMackinnon(reference: ReferenceCase, label: string): void {
   mackinnonCriticalValues(regression, reference.nobs ?? 1).forEach((value, index) => close(value, expected[index] ?? 0, `${label} [${index}]`));
 }
 
+/** A case statsmodels refuses: the one error cell the engine answers. */
+const refused = (answer: CellValue[][], reference: ReferenceCase, label: string): boolean => {
+  if (reference.error === undefined) return false;
+  assert.deepEqual(answer, [[reference.error]], label);
+  return true;
+};
+
+function checkKpss(reference: ReferenceCase, label: string): void {
+  const answer = spilled(([range]) => `=KPSS.TEST(${range},${word(reference.regression)},${optional(reference.nlags)})`, [reference.values ?? []]);
+  if (refused(answer, reference, label)) return;
+  matchesColumn(answer, reference, 1, label);
+  assert.equal(answer[1]?.[0], reference.bound ? `p-value (actual is ${reference.bound})` : "p-value", label);
+}
+
+const GRANGER_COLUMNS = 7;
+
+function checkGranger(reference: ReferenceCase, label: string): void {
+  const answer = spilled(([y, x]) => `=GRANGER.TEST(${y},${x},${optional(reference.maxlag)})`, [reference.y ?? [], reference.x ?? []]);
+  if (refused(answer, reference, label)) return;
+  const expected = Array.isArray(reference.expected) ? reference.expected : [];
+  assert.equal(answer.length - 1, expected.length / GRANGER_COLUMNS, label);
+  expected.forEach((value, at) => close(answer[1 + Math.floor(at / GRANGER_COLUMNS)]?.[at % GRANGER_COLUMNS], value, `${label} [${at}]`));
+}
+
 describe("against statsmodels", () => {
-  const checks = { PACF: checkPacf, CCF: checkCcf, ADFULLER: checkAdf, MACKINNONP: checkMackinnon, MACKINNONCRIT: checkMackinnon };
+  const checks = {
+    PACF: checkPacf,
+    CCF: checkCcf,
+    ADFULLER: checkAdf,
+    MACKINNONP: checkMackinnon,
+    MACKINNONCRIT: checkMackinnon,
+    KPSS: checkKpss,
+    GRANGER: checkGranger,
+  };
   REFERENCE.forEach((reference, index) => {
     it(`${reference.fn} case ${index}`, () => checks[reference.fn](reference, `${reference.fn} case ${index}`));
   });
