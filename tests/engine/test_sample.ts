@@ -4,6 +4,8 @@
 // The raw words are numpy 2.5.2's:
 //   python3 -c "import numpy as np; [print([int(r.randint(0, 2**32, dtype=np.uint64)) for _ in range(2)])
 //     for r in (np.random.RandomState(s) for s in (5489, 1, 4294967295))]"
+//   python3 -c "import numpy as np; r=np.random.RandomState(5489); w=[int(r.randint(0, 2**32, dtype=np.uint64)) for _ in range(2000)];
+//     print([w[i] for i in (399, 623, 624, 1999)])"
 // and #1411's example rows are pandas 3.0.5's:
 //   python3 -c "import pandas as pd; d=pd.DataFrame({'i':range(10)});
 //     print(d.sample(4, random_state=1)['i'].tolist(), d.sample(5, replace=True, random_state=1)['i'].tolist(),
@@ -36,11 +38,13 @@ describe("mersenneTwister and boundedIndex", () => {
     assert.deepEqual(firstWords(1), [1791095845, 4282876139]);
     assert.deepEqual(firstWords(MAX_SEED), [419326371, 479346978]);
   });
-  it("keeps drawing past the state's end", () => {
-    const next = mersenneTwister(7);
+  it("keeps numpy's words past the first twist and the state's end", () => {
+    const next = mersenneTwister(5489);
     const words = Array.from({ length: 2000 }, next);
-    assert.ok(words.every((word) => Number.isInteger(word) && word >= 0 && word <= MAX_SEED));
-    assert.ok(new Set(words).size > 1990);
+    assert.deepEqual(
+      [399, 623, 624, 1999].map((at) => words[at]),
+      [3938991454, 4020325887, 4178893912, 3949147603],
+    );
   });
   it("masks each word and draws again past max, without a draw for max 0", () => {
     const words = [0b1110, 0b0111, 0b0101];
