@@ -19,7 +19,8 @@ describe("pivotFormula", () => {
       formula,
       "=LET(pivot_source,TRIMRANGE(Data!A1:E9),pivot_header,TAKE(pivot_source,1),pivot_kept,ROWS(pivot_source)-1," +
         'IF(IFERROR(AND(pivot_kept=0,ISNUMBER(XMATCH({"Region","Product","Quarter","Sales"},pivot_header,0))),FALSE),' +
-        '{"","","Quarter";"","","合計";"Region","Product","Sales";"総計","",""},' +
+        'VSTACK(HSTACK("","",INDEX(pivot_header,1,XMATCH("Quarter",pivot_header,0))),HSTACK("","","合計"),' +
+        'HSTACK(INDEX(pivot_header,1,XMATCH("Region",pivot_header,0)),INDEX(pivot_header,1,XMATCH("Product",pivot_header,0)),INDEX(pivot_header,1,XMATCH("Sales",pivot_header,0))),HSTACK("総計","","")),' +
         'PIVOTBY(CHOOSECOLS(pivot_source,XMATCH({"Region","Product"},pivot_header,0)),' +
         'CHOOSECOLS(pivot_source,XMATCH({"Quarter"},pivot_header,0)),CHOOSECOLS(pivot_source,XMATCH({"Sales"},pivot_header,0)),AVERAGE,3,2,,1)))',
     );
@@ -30,7 +31,8 @@ describe("pivotFormula", () => {
     assert.equal(
       formula,
       "=LET(pivot_source,TRIMRANGE(Sheet1!A1:E9),pivot_header,TAKE(pivot_source,1),pivot_kept,ROWS(pivot_source)-1," +
-        'IF(IFERROR(AND(pivot_kept=0,ISNUMBER(XMATCH({"Region","Sales","Qty"},pivot_header,0))),FALSE),{"Region","Sales","Qty";"合計","",""},' +
+        'IF(IFERROR(AND(pivot_kept=0,ISNUMBER(XMATCH({"Region","Sales","Qty"},pivot_header,0))),FALSE),' +
+        'VSTACK(HSTACK(INDEX(pivot_header,1,XMATCH("Region",pivot_header,0)),INDEX(pivot_header,1,XMATCH("Sales",pivot_header,0)),INDEX(pivot_header,1,XMATCH("Qty",pivot_header,0))),HSTACK("合計","","")),' +
         'GROUPBY(CHOOSECOLS(pivot_source,XMATCH({"Region"},pivot_header,0)),CHOOSECOLS(pivot_source,XMATCH({"Sales","Qty"},pivot_header,0)),SUM,3,1)))',
     );
   });

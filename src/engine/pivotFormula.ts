@@ -10,7 +10,7 @@
 import { quotedSheetName } from "./sheetNameQuoting";
 import type { PivotTable } from "./pivotTables";
 import { filterArray, filterRows } from "./pivotFilters";
-import { arrayConstant, emptyPivotShell, textConstant } from "./pivotEmptyShell";
+import { emptyPivotShell, shellFormula, textConstant } from "./pivotEmptyShell";
 
 // PIVOTBY's and GROUPBY's field_headers: the source has headers, and they are shown.
 const HEADERS_SHOWN = 3;
@@ -80,12 +80,15 @@ function fieldsNamed(pivot: PivotTable): string {
   return `ISNUMBER(XMATCH({${fields.map(textConstant).join(",")}},pivot_header,0))`;
 }
 
+/** A field's name as the source's header spells it. */
+const headerSpelling = (field: string): string => `INDEX(pivot_header,1,XMATCH(${textConstant(field)},pivot_header,0))`;
+
 /** The tail drawing `table`, or the empty pivot's shell when the source names every field and keeps no row; a source that is an error draws `table`. */
 function withEmptyShell(pivot: PivotTable, table: LetTail): LetTail {
   const empty = `IFERROR(AND(pivot_kept=0,${fieldsNamed(pivot)}),FALSE)`;
   return {
     bindings: `${table.bindings}pivot_kept,${keptRows(pivot)},`,
-    result: `IF(${empty},${arrayConstant(emptyPivotShell(pivot))},${table.result})`,
+    result: `IF(${empty},${shellFormula(emptyPivotShell(pivot), headerSpelling)},${table.result})`,
   };
 }
 

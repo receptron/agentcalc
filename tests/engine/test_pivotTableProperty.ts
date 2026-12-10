@@ -129,7 +129,7 @@ function assertReads(read: CellValue | undefined, shown: CellValue, label: strin
 /** The table the pivot should draw: the hand-written formula's over data rows, the shell over none, the drawn error over no header. */
 function expectedTable(pivot: GeneratedPivot, sheets: SheetData[], drawn: CellValue[][]): CellValue[][] {
   if (pivot.kind === "empty") return errorCodeOf(drawn[0]?.[0]) === null ? [["an error"]] : [[drawn[0]?.[0] ?? ""]];
-  if (pivot.kind !== "rows") return emptyPivotShell(pivot);
+  if (pivot.kind !== "rows") return emptyPivotShell(pivot).map((row) => row.map((cell) => (typeof cell === "string" ? cell : cell.field)));
   const byHand = { name: "Q", data: [[], [{ v: "" }, { v: handWritten(pivot) }]] };
   return drawnTable(calculatedSheet([...sheets, byHand], "Q"));
 }
@@ -156,5 +156,21 @@ describe(`pivot tables over generated sources (PIVOT_SEED=${SEED})`, () => {
       const answered = calculatedSheet([...sheets, { name: "G", data: [reads] }], "G")[0] ?? [];
       cells.forEach((cell, index) => assertReads(answered[index], cell.shown, `${label}: ${reads[index]?.v}`));
     });
+  });
+});
+
+describe("an empty pivot's shell", () => {
+  it("names its fields as the source's header spells them, as the pivot does over data rows", () => {
+    const pivots = [{ source: "Data!A1:E9", at: ANCHOR, rows: ["region"], columns: ["MONTH"], values: ["sales"] }];
+    const header = ["Region", "Month", "Product", "Salesperson", "Sales"];
+    const empty = drawnTable(calculatedSheet(pivotSheets({ data: [header], pivots }), "P"));
+    assert.deepEqual(empty, [
+      ["", "Month"],
+      ["", TOTAL_LABEL],
+      ["Region", "Sales"],
+      [TOTAL_LABEL, ""],
+    ]);
+    const filled = drawnTable(calculatedSheet(pivotSheets({ data: [header, ["North", "March", "Meat", "Davolio", 1]], pivots }), "P"));
+    assert.deepEqual(filled[2]?.slice(0, 2), empty[2]);
   });
 });
