@@ -135,6 +135,10 @@ describe("the model metrics' arguments", () => {
     assert.equal(one('=REGRESSION.SCORE({0;1}, {1;1}, "mape")'), "#DIV/0!");
   });
 
+  it("divides mape by each actual itself, a tiny one too, where scikit-learn raises it to machine epsilon", () => {
+    assert.equal(one('=REGRESSION.SCORE({1E-20;1}, {0;1}, "mape")'), 0.5);
+  });
+
   it("is #NUM! for an overflowing error", () => {
     assert.equal(one('=REGRESSION.SCORE({1E300;-1E300}, {-1E300;1E300}, "rmse")'), "#NUM!");
   });

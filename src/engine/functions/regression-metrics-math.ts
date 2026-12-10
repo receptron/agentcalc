@@ -21,7 +21,7 @@ function r2Score(actual: number[], predicted: readonly number[]): number | Sprea
   return total === 0 ? DIV_ZERO_ERROR : 1 - sumOfSquares(errorsOf(actual, predicted)) / total;
 }
 
-/** The mean of |error| / |actual|; #DIV/0! for an actual of 0. */
+/** The mean of |error| / |actual|; #DIV/0! for an actual of 0, where scikit-learn divides by machine epsilon instead of any smaller actual. */
 function meanAbsolutePercentageError(actual: readonly number[], predicted: readonly number[]): number | SpreadsheetError {
   if (actual.includes(0)) return DIV_ZERO_ERROR;
   return mean(errorsOf(actual, predicted).map((error, index) => Math.abs(error) / Math.abs(actual[index] ?? 1)));
