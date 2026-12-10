@@ -43,6 +43,7 @@ import "./table-reshape";
 import "./table-merge";
 import "./table-compare";
 import "./survival";
+import "./distribution-fit";
 import "./table-merge-asof";
 import "./forecast-ets";
 import "./distributions";
