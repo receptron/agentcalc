@@ -79,6 +79,7 @@ const NOT_UNION_READERS = new Set([
   "COUNTUNIQUEIFS",
   "HSTACK",
   "VSTACK",
+  "APPEND",
   "SUMPRODUCT",
   "SORTBY",
   "CHOOSECOLS",
