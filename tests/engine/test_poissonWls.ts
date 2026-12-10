@@ -43,6 +43,8 @@ describe("against statsmodels", () => {
 
 const COUNTS = [2, 3, 6, 7, 8, 9, 10, 12, 15].map((y, index) => [y, index]);
 const WEIGHTED = [1.1, 2.3, 2.8, 4.5, 4.9, 6.8, 6.9, 9.6].map((y, index) => [y, index + 1, index + 1]);
+// Counts this far from 1 square past the largest number.
+const HUGE_SCALE = 1e300;
 // The issue writes its figures to six decimals.
 const ISSUE_DIGITS = 5e-7;
 const labelled = (table: CellValue[][], label: string): CellValue[] => table.find((row) => row[0] === label) ?? [];
@@ -93,6 +95,16 @@ describe("POISSON.REG's arguments", () => {
     assert.equal(firstCell('=POISSON.REG(A1:A9,B1:B9,TRUE,FALSE,"x")', COUNTS), "#VALUE!");
     assert.equal(firstCell("=POISSON.REG(A1:A9,B1:B9,TRUE,FALSE,NA())", COUNTS), "#VALUE!");
     assert.equal(firstCell("=POISSON.REG(A1:A9,B1:B8)", COUNTS), "#REF!");
+  });
+
+  it("scales deviance and Pearson χ² with counts near the largest number, without overflow", () => {
+    const small = spilledBeside("=POISSON.REG(A1:A9,B1:B9)", COUNTS);
+    const large = spilledBeside(
+      "=POISSON.REG(A1:A9,B1:B9)",
+      COUNTS.map(([y = 0, x = 0]) => [y * HUGE_SCALE, x]),
+    );
+    ["Deviance", "Pearson chi2"].forEach((label) => assert.ok(isClose(labelled(large, label)[1], Number(labelled(small, label)[1]) * HUGE_SCALE), label));
+    assert.ok(isClose(labelled(large, "x1")[1], Number(labelled(small, "x1")[1])));
   });
 
   it("keeps only the header and coefficient rows when summary is FALSE", () => {

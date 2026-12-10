@@ -83,6 +83,9 @@ export function fitPoisson(data: LogitData): Read<LogitFit> {
 /** y ln(y/μ), 0 at y = 0. */
 const deviancePart = (y: number, mean: number): number => (y === 0 ? 0 : y * Math.log(y / mean));
 
+/** (y − μ)² / μ, divided before it is squared so counts near the largest number do not overflow. */
+const pearsonPart = (y: number, mean: number): number => (y - mean) * ((y - mean) / mean);
+
 /** The summary rows under the coefficient table, as statsmodels' GLM summary heads them. */
 export function poissonRows(data: LogitData, fit: LogitFit): CellValue[][] {
   const { ys, design } = data;
@@ -92,7 +95,7 @@ export function poissonRows(data: LogitData, fit: LogitFit): CellValue[][] {
     ys.map(() => sampleMean(ys)),
   );
   const deviance = 2 * ys.reduce((sum, y, row) => sum + deviancePart(y, means[row] ?? 1) - (y - (means[row] ?? 0)), 0);
-  const pearson = ys.reduce((sum, y, row) => sum + (y - (means[row] ?? 0)) ** 2 / (means[row] ?? 1), 0);
+  const pearson = ys.reduce((sum, y, row) => sum + pearsonPart(y, means[row] ?? 1), 0);
   return [
     ["Log-Likelihood", fit.logLikelihood],
     ["Deviance", deviance],
