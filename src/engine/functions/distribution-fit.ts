@@ -6,7 +6,7 @@
 
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { optionalNumbers, PARAMETERS_AT, sampleAndFamily } from "./distribution-fit-args";
+import { parametersArg, PARAMETERS_AT, sampleAndFamily } from "./distribution-fit-args";
 import { fitDistribution, fitRows, ksRows, testAgainst } from "./distribution-fit-math";
 import { isLeftOut, numberArg } from "./table-args";
 
@@ -27,7 +27,7 @@ const distFitHandler: FunctionHandler = (args, context) => {
 const ksOneSampleHandler: FunctionHandler = (args, context) => {
   const sample = sampleAndFamily(args, context);
   if (isSpreadsheetErrorValue(sample)) return sample;
-  const tuple = optionalNumbers(args, context, PARAMETERS_AT);
+  const tuple = parametersArg(args, context, PARAMETERS_AT);
   const result = isSpreadsheetErrorValue(tuple) ? tuple : testAgainst(sample.values, sample.family, tuple);
   return isSpreadsheetErrorValue(result) ? result : ksRows(result);
 };
@@ -46,7 +46,7 @@ const ksOneSampleHandler: FunctionHandler = (args, context) => {
     handler: ksOneSampleHandler,
     minArgs: 2,
     maxArgs: 3,
-    description: `The one-sample two-sided Kolmogorov-Smirnov test of the numbers in data against dist, ${FAMILIES_TEXT}, as scipy.stats.kstest with its exact distribution: spills statistic and pvalue. params are scipy's parameters in its order, loc included (norm: loc, scale; gamma: a, loc, scale); left out they are DIST.FIT's, and a p value against parameters fitted to the same data is too high (the Lilliefors problem), so a small one is still evidence against the fit and a large one is weaker than it looks; spills (not an Excel function)`,
+    description: `The one-sample two-sided Kolmogorov-Smirnov test of the numbers in data against dist, ${FAMILIES_TEXT}, as scipy.stats.kstest with its exact distribution: spills statistic and pvalue. params are scipy's parameters in its order, loc included (norm: loc, scale; gamma: a, loc, scale), each a number (#VALUE! otherwise); left out they are DIST.FIT's, and a p value against parameters fitted to the same data is too high (the Lilliefors problem), so a small one is still evidence against the fit and a large one is weaker than it looks; spills (not an Excel function)`,
     examples: ['KS.1SAMP(A2:A200, "norm", {0, 1})', 'KS.1SAMP(A2:A200, "gamma")'],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));

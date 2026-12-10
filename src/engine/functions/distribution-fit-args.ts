@@ -39,9 +39,16 @@ export function sampleAndFamily(args: string[], context: FunctionContext): Read<
   return isSpreadsheetErrorValue(family) ? family : { values, family };
 }
 
-/** The numbers at `at`, or null when the argument is left out. */
-export const optionalNumbers = (args: string[], context: FunctionContext, at: number): Read<number[] | null> =>
-  isLeftOut(args, at) ? null : numbersAt(args, context, at);
+/** scipy's parameter tuple at `at`, or null when left out. Positions matter, so every cell must be a
+ *  number: the first error cell is the answer, and text, a logical or a blank is #VALUE!. */
+export function parametersArg(args: string[], context: FunctionContext, at: number): Read<number[] | null> {
+  if (isLeftOut(args, at)) return null;
+  const cells: CellValue[] = blankAwareRangeReader(context)(requiredArg(context, args, at));
+  const error = cells.find(isSpreadsheetErrorValue);
+  if (error !== undefined) return error;
+  const numbers = cells.filter((cell): cell is number => typeof cell === "number");
+  return numbers.length === cells.length ? numbers : VALUE_ERROR;
+}
 
 /** The distribution KS.TEST's second argument names, or null when it is a sample: a reference to more
  *  than one cell is always a sample, and anything else names a distribution only as text spelling one. */
@@ -56,6 +63,6 @@ export function namedFamily(args: string[], context: FunctionContext): FitFamily
 export function oneSampleTest(args: string[], context: FunctionContext, family: FitFamily): Read<KsResult> {
   const values = sampleArg(args, context);
   if (isSpreadsheetErrorValue(values)) return values;
-  const tuple = optionalNumbers(args, context, PARAMETERS_AT);
+  const tuple = parametersArg(args, context, PARAMETERS_AT);
   return isSpreadsheetErrorValue(tuple) ? tuple : testAgainst(values, family, tuple);
 }

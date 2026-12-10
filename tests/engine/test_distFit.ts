@@ -161,6 +161,27 @@ describe("DIST.FIT and KS.1SAMP in a sheet", () => {
   it("test against the parameters given, of the wrong count or refused as #NUM!", () => {
     const ks = spilledBeside('=KS.1SAMP(A1:A3, "norm", {0, 1})', [[0.1], [-0.5], [1.2]]);
     assert.ok(close(ks[0]?.[1], 0.3085375387259869) && close(ks[1]?.[1], 0.8629367731074884));
+    assert.equal(answer('=KS.1SAMP(A1:A3, "norm", {0, "x", 1})', [[1], [2], [3]]), "#VALUE!");
+    assert.equal(answer('=KS.1SAMP(A1:A3, "norm", {0, TRUE})', [[1], [2], [3]]), "#VALUE!");
+    assert.equal(
+      answer('=KS.1SAMP(A1:A3, "norm", B1:B3)', [
+        [1, 0],
+        [2, ""],
+        [3, 1],
+      ]),
+      "#VALUE!",
+    );
+    assert.equal(
+      answer('=KS.1SAMP(A1:A3, "norm", B1:B2)', [
+        [1, 0],
+        [2, "=1/0"],
+        [3, ""],
+      ]),
+      "#DIV/0!",
+    );
+    assert.equal(formulaValue('=KS.TEST({0.1,-0.5,1.2},"norm",{0,"x",1})'), "#VALUE!");
+    const fromCells = spilledBeside('=KS.1SAMP(A1:A3, "norm", B1:B2)', [[0.1, 0], [-0.5, 1], [1.2, ""]]);
+    assert.ok(close(fromCells[1]?.[1], 0.8629367731074884), String(fromCells[1]?.[1]));
     assert.equal(spilledBeside('=KS.1SAMP(A1:A3, "norm", {0})', [[1], [2], [3]])[0]?.[0], "#NUM!");
     assert.equal(spilledBeside('=KS.1SAMP(A1:A3, "norm", {0, -1})', [[1], [2], [3]])[0]?.[0], "#NUM!");
     assert.equal(spilledBeside('=KS.1SAMP(A1:A3, "gamma", {0, 0, 1})', [[1], [2], [3]])[0]?.[0], "#NUM!");
