@@ -17,6 +17,7 @@ import "./dummies";
 import "./logit";
 import "./curvefit";
 import "./model-metrics";
+import "./power-analysis";
 import "./time-series";
 import "./ewm";
 import "./time-series-diagnostics";
