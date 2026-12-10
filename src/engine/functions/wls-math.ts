@@ -17,16 +17,24 @@ import { withinUnitInterval } from "./unitInterval";
 
 type Read<T> = T | SpreadsheetError;
 
-/** Each weight's square root, the weights first brought near 1 by an even power of two: the estimates
- *  do not depend on the weights' scale, and an even power keeps the root exact. */
-function rootWeights(weights: readonly number[]): number[] {
-  const exponent = 2 * Math.round(scaleExponent(weights) / 2);
-  return scaledBy(weights, exponent).map(Math.sqrt);
-}
+/** Each weight's square root, weights far from 1 first brought near it by an even power of two
+ *  (scaleExponent's): the estimates do not depend on the weights' scale, and an even power keeps the
+ *  root exact. */
+const rootWeights = (weights: readonly number[]): number[] => scaledBy(weights, scaleExponent(weights)).map(Math.sqrt);
 
-/** Weights statsmodels can fit with: numbers at least 0, not all 0. */
-export const isWeighting = (weights: readonly number[]): boolean =>
-  weights.every((weight) => weight >= 0 && Number.isFinite(weight)) && weights.some((weight) => weight > 0);
+// √w multiplies each row, so a weight below the largest by more than 1/ε² puts its row below one
+// unit in the last place of that row's values: it can no longer change the fit (statsmodels' pinv
+// then answers wrong coefficients without a warning).
+const RESOLVABLE_WEIGHT_RATIO = Number.EPSILON ** -2;
+
+/** Weights WLS can fit with: numbers at least 0, not all 0, the positive ones within a ratio of 1/ε²
+ *  of each other. */
+export function isWeighting(weights: readonly number[]): boolean {
+  if (!weights.every((weight) => weight >= 0 && Number.isFinite(weight))) return false;
+  const positive = weights.filter((weight) => weight > 0);
+  const [smallest, largest] = positive.reduce(([low, high], weight) => [Math.min(low, weight), Math.max(high, weight)], [Infinity, 0]);
+  return positive.length > 0 && largest / smallest < RESOLVABLE_WEIGHT_RATIO;
+}
 
 const times = (values: readonly number[], roots: readonly number[]): number[] => values.map((value, row) => value * (roots[row] ?? 0));
 

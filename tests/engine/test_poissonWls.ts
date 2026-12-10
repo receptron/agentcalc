@@ -148,6 +148,19 @@ describe("WLS's arguments", () => {
     );
   });
 
+  it("fits weights far apart while double precision still resolves them, and is #NUM! past that", () => {
+    const line = [
+      [2, 1],
+      [4, 2],
+      [6, 3],
+    ];
+    const withWeights = (weights: number[]): StoredCellValue[][] => line.map((row, index) => [...row, weights[index] ?? 0]);
+    const close = spilledBeside("=WLS(A1:A3,B1:B3,C1:C3)", withWeights([1e-10, 1, 1e10]));
+    assert.ok(isClose(labelled(close, "const")[1], 0) && isClose(labelled(close, "x1")[1], 2));
+    assert.equal(firstCell("=WLS(A1:A3,B1:B3,C1:C3)", withWeights([1e-20, 1, 1e20])), "#NUM!");
+    assert.equal(firstCell("=WLS(A1:A3,B1:B3,C1:C3)", withWeights([1e-300, 1, 1e300])), "#NUM!");
+  });
+
   it("drops the weights' first cell with the header, and keeps only the coefficients when summary is FALSE", () => {
     const headed = [["y", "x", "w"], ...WEIGHTED];
     const table = spilledBeside("=WLS(A1:A9,B1:B9,C1:C9,TRUE,TRUE)", headed);
@@ -162,8 +175,9 @@ describe("the pure rules", () => {
   it("counts are numbers at least 0 and not all 0; weights likewise", () => {
     assert.ok(isCountOutcome([0, 1, 2.5]));
     [[], [0, 0], [1, -1], [1, Number.NaN], [1, Number.POSITIVE_INFINITY]].forEach((ys) => assert.ok(!isCountOutcome(ys), String(ys)));
-    assert.ok(isWeighting([0, 1e-300, 2]));
-    [[], [0], [1, -0.5], [Number.NaN]].forEach((weights) => assert.ok(!isWeighting(weights), String(weights)));
+    assert.ok(isWeighting([0, 1e-300, 2e-290]));
+    assert.ok(isWeighting([0, 1, 2 ** 103]));
+    [[], [0], [1, -0.5], [Number.NaN], [1e-300, 1, 1e300], [1, 2 ** 104]].forEach((weights) => assert.ok(!isWeighting(weights), String(weights)));
   });
 });
 
