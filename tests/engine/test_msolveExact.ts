@@ -1,0 +1,115 @@
+// MSOLVE held to the exact solution (BigInt fractions, exactRational.ts) on systems whose rows and right
+// sides are spread far across the number range: A = D1·M·D2 with M well conditioned and D1, D2 diagonals of
+// powers of two. Equilibration takes D1 off exactly, so D2·X is as accurate as M·D2's solution whatever D1
+// and B's size. Scaled partial pivoting chooses rows by their largest entries, so a wide D2 can change the
+// pivots and with them the accuracy of the decomposition, which is not what this tests: a dense M has D2 = 1,
+// and a wide D2 goes with an M that is upper triangular with its rows shuffled, where each column
+// has one candidate pivot, so its unknowns, spread far apart, are found by substitution alone.
+// Generated cases print their seed; rerun one with MSOLVE_EXACT_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { seededRandom, type Random } from "./seededRandom.ts";
+import { solveSystem } from "../../src/engine/functions/linear-algebra-math.ts";
+import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
+import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { absolute, atMostRational, exactSolution, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+
+const GENERATED_CASES = 200;
+const MAX_SIDE = 4;
+const SMALLEST_NORMAL = 2 ** -1022;
+// D1 shifts rows by up to 2^±ROW_SHIFT and, for a triangular M, D2 columns by up to 2^±COLUMN_SHIFT; B's
+// entries span 2^±B_SPREAD, its columns shifted by up to 2^±B_SHIFT.
+const ROW_SHIFT = 450;
+const COLUMN_SHIFT = 450;
+const B_SPREAD = 300;
+const B_SHIFT = 700;
+// D2·X may be off by this share of its largest entry: far above M's rounding, far below a lost digit's.
+const TOLERANCE: Rational = rationalOf(2 ** -40);
+// Each entry of X is rounded once at the end, by at most half the smallest number below the normal ones.
+const LAST_ROUNDING: Rational = rationalOf(2 ** -1074);
+const LARGEST: Rational = rationalOf(Number.MAX_VALUE);
+
+const isNormalOrZero = (value: number): boolean => value === 0 || (Math.abs(value) >= SMALLEST_NORMAL && Number.isFinite(value));
+
+const largest = (values: readonly Rational[]): Rational =>
+  values.reduce((top, value) => (atMostRational(absolute(value), top) ? top : absolute(value)), rationalOf(0));
+
+/** Column `col` of `answer` against the exact X: max |w·(x − e)| ≤ TOLERANCE · max |w·e| + max w · LAST_ROUNDING. */
+function assertColumnClose(answer: Matrix, exact: Rational[][], weights: readonly Rational[], col: number, label: string): void {
+  const expected = exact.map((row, r) => times(weights[r] ?? rationalOf(1), row[col] ?? rationalOf(0)));
+  const errors = answer.map((row, r) => times(weights[r] ?? rationalOf(1), minus(rationalOf(row[col] ?? 0), exact[r]?.[col] ?? rationalOf(0))));
+  const bound = plus(times(TOLERANCE, largest(expected)), times(largest(weights), LAST_ROUNDING));
+  assert.ok(atMostRational(largest(errors), bound), label);
+}
+
+/** A well-conditioned M: off-diagonal entries in (−1, 1), each diagonal entry larger than its row's others;
+ *  zero below the diagonal when `triangular`. */
+const conditioned = (random: Random, size: number, triangular: boolean): Matrix =>
+  Array.from({ length: size }, (_, r) => {
+    const row = Array.from({ length: size }, (_cell, c) => (c === r || (triangular && c < r) || random() < 0.2 ? 0 : random() * 2 - 1));
+    const sum = row.reduce((total, value) => total + Math.abs(value), 0);
+    return row.map((value, c) => (c === r ? (random() < 0.5 ? -1 : 1) * (sum + 1 + random()) : value));
+  });
+
+const randomShifts = (random: Random, size: number, spread: number): number[] => Array.from({ length: size }, () => Math.floor((random() * 2 - 1) * spread));
+
+const randomEntry = (random: Random): number => (random() < 0.15 ? 0 : (random() - 0.5) * 2 ** Math.floor((random() * 2 - 1) * B_SPREAD));
+
+const shuffled = (random: Random, rows: Matrix): Matrix =>
+  rows
+    .map((row) => ({ row, key: random() }))
+    .toSorted((left, right) => left.key - right.key)
+    .map(({ row }) => row);
+
+/** D1·M·D2, M dense with D2 = 1 or triangular with its rows shuffled and D2 wide, and D2's exponents. */
+function randomMatrix(random: Random, size: number): { a: Matrix; columnShifts: number[] } {
+  const triangular = random() < 0.5;
+  const rowShifts = randomShifts(random, size, ROW_SHIFT);
+  const columnShifts = randomShifts(random, size, triangular ? COLUMN_SHIFT : 0);
+  const m = triangular ? shuffled(random, conditioned(random, size, true)) : conditioned(random, size, false);
+  return { a: m.map((row, r) => row.map((value, c) => timesPowerOfTwo(value, (rowShifts[r] ?? 0) + (columnShifts[c] ?? 0)))), columnShifts };
+}
+
+function randomSystem(random: Random): { a: Matrix; b: Matrix; columnShifts: number[] } {
+  const size = 1 + Math.floor(random() * MAX_SIDE);
+  const { a, columnShifts } = randomMatrix(random, size);
+  const width = 1 + Math.floor(random() * 2);
+  const bShifts = randomShifts(random, width, B_SHIFT);
+  const b = Array.from({ length: size }, () => Array.from({ length: width }, (_, c) => timesPowerOfTwo(randomEntry(random), bShifts[c] ?? 0)));
+  return { a, b, columnShifts };
+}
+
+describe("MSOLVE against the exact solution", () => {
+  it("answers a solution that the first substitution overflows, not #NUM!", () => {
+    const a = [
+      [0, 4.356341239165301e-103],
+      [1.8504454309038274e-66, -5.493489171586682e102],
+    ];
+    const b = [[2.2300792056551327e-138], [2.1250081949300176e-260]];
+    const exact = exactSolution(a, b);
+    const answer = solveSystem(a, b);
+    if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail(JSON.stringify(answer));
+    [0, 1].forEach((row) => assertColumnClose([answer[row] ?? []], [exact[row] ?? []], [rationalOf(1)], 0, `row ${row}`));
+  });
+});
+
+const baseSeed = Number(process.env["MSOLVE_EXACT_SEED"] ?? Date.now() % 1_000_000);
+
+describe(`MSOLVE against the exact solution on widely scaled systems (seed ${baseSeed})`, () => {
+  it("answers D2·X as accurately as M·D2's solution, whatever the scales of the rows, of B and, where they cannot move the pivots, of the columns", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: GENERATED_CASES }).forEach(() => {
+      const { a, b, columnShifts } = randomSystem(random);
+      if (![...a.flat(), ...b.flat()].every(isNormalOrZero)) return;
+      const exact = exactSolution(a, b);
+      if (exact === null || !exact.flat().every((value) => atMostRational(absolute(value), LARGEST))) return;
+      const label = `seed ${baseSeed}: ${JSON.stringify({ a, b })}`;
+      const answer = solveSystem(a, b);
+      if (isSpreadsheetErrorValue(answer)) return assert.fail(`${label} answered ${answer.code}`);
+      const weights = columnShifts.map((shift) => rationalOf(2 ** shift));
+      (b[0] ?? []).forEach((_, col) => assertColumnClose(answer, exact, weights, col, label));
+    });
+  });
+});

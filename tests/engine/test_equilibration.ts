@@ -7,7 +7,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { balancedRightSide, determinantShift, equilibrated, halfScaleExponent, inverseShift, scaleExponent } from "../../src/engine/functions/equilibration.ts";
+import {
+  determinantShift,
+  equilibrated,
+  halfScaleExponent,
+  inverseShift,
+  relativeTopExponent,
+  scaleExponent,
+} from "../../src/engine/functions/equilibration.ts";
 import { determinant, inverse, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { cholesky, solveSystem } from "../../src/engine/functions/linear-algebra-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
@@ -89,30 +96,12 @@ describe("equilibrated", () => {
     assert.equal(inverseShift(balanced, 1, 0), -((balanced.columnExponents[1] ?? 0) + (balanced.rowExponents[0] ?? 0)));
   });
 
-  it("leaves MSOLVE's B shifted only as A's rows while that stays in the range of a number", () => {
-    assert.deepEqual(
-      balancedRightSide(
-        [
-          [1, 3],
-          [1, 0.5],
-        ],
-        [996, -997],
-      ).columnExponents,
-      [0, 0],
-    );
-    assert.deepEqual(balancedRightSide([[0], [0]], [5, 7]), { matrix: [[0], [0]], columnExponents: [0] });
-  });
-
-  it("centres a column of MSOLVE's B on 1 when shifting it as A's rows would pass the range of a number", () => {
-    const { matrix, columnExponents } = balancedRightSide(
-      [
-        [3, 1e-300],
-        [0.5, 1e-290],
-      ],
-      [800, 10],
-    );
-    assert.deepEqual(columnExponents, [0, Math.floor((Math.floor(Math.log2(1e-300)) - 800 + Math.floor(Math.log2(1e-290)) - 10) / 2)]);
-    matrix.flat().forEach((value) => assert.ok(isNormalOrZero(value), String(value)));
+  it("reads the top of MSOLVE's B column relative to A's rows, worked on exponents", () => {
+    assert.equal(relativeTopExponent([3, 1e-300], [800, 10]), 1 - 800);
+    assert.equal(relativeTopExponent([1e-300, 0.5], [-1000, 10]), Math.floor(Math.log2(1e-300)) + 1000);
+    assert.equal(relativeTopExponent([5e-324, 0], [0, 0]), -1074);
+    assert.equal(relativeTopExponent([0, -0], [5, 7]), null);
+    assert.equal(relativeTopExponent([], []), null);
   });
 
   it("answers an empty matrix as empty, and a 0 shift for all-zero values", () => {
@@ -193,6 +182,63 @@ describe("answers shifted back into the subnormal numbers, rounded once", () => 
     const expected = exactlyShiftedBy(base, (_, c) => -(shifts[c] ?? 0));
     assert.deepEqual(inverse(shiftedBy(a, (r) => shifts[r] ?? 0)), expected);
     assert.ok(Math.abs(expected[0]?.[1] ?? 0) < SMALLEST_NORMAL);
+  });
+});
+
+/** MSOLVE(2^k·A, 2^m·B) against 2^(m−k)·MSOLVE(A, B), the latter shifted exactly. */
+function assertSolveShifts({ a, b, k, m }: { a: Matrix; b: Matrix; k: number; m: number }): void {
+  const expected = expectedShift(solveSystem(a, b), () => m - k);
+  const answer = solveSystem(
+    shiftedBy(a, () => k),
+    shiftedBy(b, () => m),
+  );
+  assert.deepEqual(shown(answer), expected);
+}
+
+describe("MSOLVE answers B shifted far from A as B, shifted", () => {
+  it("answers a solution near the largest number, not #NUM! (seed 62)", () => {
+    const system = {
+      a: [
+        [-16433.38330078125, 0.000013825138921674807, 0],
+        [0, 1091.706729888916, 1743.3645486831665],
+        [-14912.578796386719, -0.001486937366280472, -0.000040297224558116795],
+      ],
+      b: [
+        [-9.205894486719046e-7, 260.5462484359741],
+        [22624.254913330078, -0.2582933893427253],
+        [0, 140.64066123962402],
+      ],
+      k: -767,
+      m: 241,
+    };
+    assertSolveShifts(system);
+    assert.ok(
+      !isSpreadsheetErrorValue(
+        solveSystem(
+          shiftedBy(system.a, () => system.k),
+          shiftedBy(system.b, () => system.m),
+        ),
+      ),
+    );
+  });
+
+  it("keeps the last digits of a solution near the smallest normal number (seed 112)", () => {
+    assertSolveShifts({
+      a: [
+        [Number("22600.538696289062"), -0.0000012487061624710805, 0.000007158228413572942, -0.0006776685459044529],
+        [-30469.386596679688, 0, -0.0000014011723417084454, 0.0008924708490667399],
+        [3.4460599422454834, -0.0000020268663849520863, -2.6083557536082935e-10, 119188.84716796875],
+        [0, -0.000005394368617572809, -0.00861023084144108, 0],
+      ],
+      b: [
+        [0.0002601881581085763, 11.73540210723877],
+        [-0.0000905626078520072, 0.000970981676800875],
+        [1.7995683904737234, 1.5222308302753618e-7],
+        [0, 0],
+      ],
+      k: 142,
+      m: -851,
+    });
   });
 });
 

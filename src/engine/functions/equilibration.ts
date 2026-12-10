@@ -13,8 +13,6 @@ import { timesPowerOfTwo } from "./scaledNumber";
 
 // Below 2^-1022 a number is subnormal: it keeps fewer digits, and below 2^-1074 none.
 const SMALLEST_NORMAL_EXPONENT = -1022;
-// At 2^1024 a number is infinite.
-const LARGEST_EXPONENT = 1023;
 
 export interface Equilibrated {
   /** R·A·C. */
@@ -61,13 +59,6 @@ const columnsOfExponents = (relative: (number | null)[][]): number[][] =>
 const columnExponentsOf = (relative: (number | null)[][]): number[] =>
   columnsOfExponents(relative).map((exponents) => (exponents.length === 0 ? 0 : Math.max(...exponents)));
 
-/** 0 while every exponent is a normal number's; else the middle of their span, so the column is centred on 1. */
-function centringExponent(exponents: readonly number[]): number {
-  if (exponents.length === 0) return 0;
-  const [low, high] = [Math.min(...exponents), Math.max(...exponents)];
-  return low >= SMALLEST_NORMAL_EXPONENT && high <= LARGEST_EXPONENT ? 0 : Math.floor((low + high) / 2);
-}
-
 export function equilibrated(matrix: Matrix): Equilibrated {
   const rowExponents = matrix.map(scaleExponent);
   const relative = exponentsBelowRow(matrix, rowExponents);
@@ -83,20 +74,15 @@ export const inverseShift = ({ rowExponents, columnExponents }: Equilibrated, ro
 export const determinantShift = ({ rowExponents, columnExponents }: Equilibrated): number =>
   [...rowExponents, ...columnExponents].reduce((sum, exponent) => sum + exponent, 0);
 
-export interface BalancedRightSide {
-  /** R·B·T. */
-  matrix: Matrix;
-  /** Column j of R·B·T is column j of R·B times 2^-columnExponents[j]. */
-  columnExponents: number[];
+/** The largest binary exponent among `column`'s nonzero entries, each less its row's exponent; null when
+ *  all are 0. Shifting the column by its negative brings that entry of R·B into [1, 2). */
+export function relativeTopExponent(column: readonly number[], rowExponents: readonly number[]): number | null {
+  const exponents =
+    columnsOfExponents(
+      exponentsBelowRow(
+        column.map((value) => [value]),
+        rowExponents,
+      ),
+    )[0] ?? [];
+  return exponents.length === 0 ? null : Math.max(...exponents);
 }
-
-/** MSOLVE's B with each row shifted as A's (R·B), and a column of that past the range of a number centred
- *  on 1 (T), worked on exponents so a B far smaller or larger than A does not underflow or overflow. */
-export function balancedRightSide(b: Matrix, rowExponents: readonly number[]): BalancedRightSide {
-  const columnExponents = columnsOfExponents(exponentsBelowRow(b, rowExponents)).map(centringExponent);
-  return { matrix: shifted(b, rowExponents, columnExponents), columnExponents };
-}
-
-/** A·X = B as A'·Y = R·B·T with X = C·Y·T⁻¹: the power of two that turns entry (row, col) of Y into X's. */
-export const solutionShift = (balanced: Equilibrated, rightSide: BalancedRightSide, row: number, col: number): number =>
-  (rightSide.columnExponents[col] ?? 0) - (balanced.columnExponents[row] ?? 0);
