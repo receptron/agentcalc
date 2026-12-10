@@ -97,8 +97,8 @@ describe("INTERP", () => {
     );
   });
 
-  it("is #NUM! for an answer past the largest number", () => {
-    assert.deepEqual(interpolatedAt({ xs: [0, 1e-300], ys: [0, 1e300] }, 5e-301), NUM_ERROR);
+  it("answers between y, though the slope between them passes the largest number; no points are #NUM!", () => {
+    close(interpolatedAt({ xs: [0, 1e-300], ys: [0, 1e300] }, 5e-301), 5e299, "slope 1E600");
     assert.deepEqual(interpolatedAt({ xs: [], ys: [] }, 1), NUM_ERROR);
   });
 });
