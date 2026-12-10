@@ -15,6 +15,8 @@ import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 const ISSUE_TOLERANCE = 1e-12;
 const PROPERTY_TOLERANCE = 1e-9;
+// Where the cells' own rounding, not the method, limits the digits both statsmodels and the engine get.
+const CELL_ROUNDING_TOLERANCE = 1e-6;
 
 const answer = (formula: string, rows: StoredCellValue[][] = [[""]]): CellValue[][] => asWritten(spilledBeside(formula, rows));
 const one = (formula: string, rows?: StoredCellValue[][]): CellValue => answer(formula, rows)[0]?.[0] ?? "";
@@ -86,6 +88,10 @@ describe("the arguments of GRANGER.TEST and KPSS.TEST", () => {
     assert.equal(one("=GRANGER.TEST({1;2;3;4;5;6;7;8}, {5;1;4;2;8;3;6;7}, 1)"), "#DIV/0!");
     assert.equal(one("=KPSS.TEST({3;3;3;3})"), "#DIV/0!");
     assert.equal(one('=KPSS.TEST({1;2;3;4;5}, "ct", 1)'), "#DIV/0!");
+    // A residual far above the fit's own rounding is no straight line: statsmodels 0.15.0 answers
+    // 0.029999997263301294, the cells' own rounding limiting both answers' digits.
+    const zigzag = "{0.99999999;2.00000001;2.99999999;4.00000001;4.99999999;6.00000001;6.99999999;8.00000001;8.99999999;10.00000001}";
+    assertClose(answer(`=KPSS.TEST(${zigzag}, "ct", 0)`)[0]?.[1], 0.029999997263301294, "zigzag", CELL_ROUNDING_TOLERANCE);
   });
 
   it("reads regression and nlags as statsmodels does", () => {

@@ -29,8 +29,6 @@ const CUBE_ROOT = 1 / 3;
 const SCHWERT_SCALE = 12;
 const SCHWERT_BASE = 100;
 const SCHWERT_POWER = 0.25;
-// statsmodels' own share for a fit leaving nothing unexplained.
-const VANISHED_SHARE = Number.EPSILON;
 
 const mean = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0) / values.length;
 function centred(values: readonly number[]): number[] {
@@ -99,11 +97,12 @@ function pLabel(statistic: number, critical: readonly number[]): string {
   return statistic < (critical[0] ?? 0) ? "p-value (actual is greater)" : "p-value";
 }
 
-/** Whether the residuals leave nothing: a constant series, or for "ct" a straight line. */
+/** Whether the residuals leave nothing: a constant series, or for "ct" a straight line. A residual no
+ *  larger than the rounding the fit itself makes (n·ε of the largest value) counts as none. */
 function residualsVanish(values: readonly number[], residuals: readonly number[]): boolean {
-  const left = dot(residuals, residuals);
-  const spread = centred(values);
-  return left === 0 || left < VANISHED_SHARE * dot(spread, spread);
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  const rounding = values.length * Number.EPSILON * largest;
+  return residuals.every((residual) => Math.abs(residual) <= rounding);
 }
 
 /** KPSS.TEST: the statistic, its p-value, the lags used and the four critical values, each beside its
