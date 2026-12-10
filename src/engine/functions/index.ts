@@ -24,6 +24,7 @@ import "./time-series";
 import "./ewm";
 import "./quantile";
 import "./histogram";
+import "./kde";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";
