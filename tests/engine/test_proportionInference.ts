@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import { binomialTest } from "../../src/engine/functions/binomial-test-math.ts";
 import { binomialPmf } from "../../src/engine/functions/distribution-families-math.ts";
 import { PROPORTION_METHODS, proportionInterval, type Interval } from "../../src/engine/functions/proportion-interval-math.ts";
+import { normalUpperQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
@@ -158,6 +159,24 @@ describe("the rules on their own", () => {
       assert.equal(limitsOf(proportionInterval(0, n, 0.05, "wilson"))[0], 0, `${n}`);
       assert.equal(limitsOf(proportionInterval(n, n, 0.05, "wilson"))[1], 1, `${n}`);
     });
+  });
+
+  it("keeps Wilson's limit at no successes over the most trials a double counts, z²/n / (1 + z²/n)", () => {
+    const n = Number.MAX_SAFE_INTEGER;
+    const ratio = normalUpperQuantile(0.025) ** 2 / n;
+    assert.ok(isClose(limitsOf(proportionInterval(0, n, 0.05, "wilson"))[1], ratio / (1 + ratio), 1e-12));
+  });
+
+  it("refuses trials past 2^53, which a double no longer counts in whole numbers", () => {
+    assert.equal(proportionInterval(1, 2 ** 53, 0.05, "wilson"), NUM_ERROR);
+    assert.equal(binomialTest(1, 2 ** 53, 0.5, "less"), NUM_ERROR);
+  });
+
+  it("is closer than scipy where scipy loses digits at a billion trials and more", () => {
+    // mpmath at 40 digits: I(x; 2, 1e9 − 1) = 0.975 at 5.5716433782029e-9; scipy's beta.isf answers 5.5716434291e-9.
+    assert.ok(isClose(limitsOf(proportionInterval(1, 1e9, 0.05, "beta"))[1], 5.5716433782029e-9, 1e-12));
+    // k is the mode, so every outcome is no likelier than it: the p value is 1, where scipy answers 0.99972.
+    assert.equal(binomialTest(333_333_333_333, 1e12, 1 / 3, "two-sided"), 1);
   });
 
   it("pins Clopper-Pearson's open end to 0 and 1 at no successes and all of them", () => {

@@ -44,9 +44,10 @@ function twoSided(binomial: Binomial, k: number): number {
   return atMost(binomial, index) + above(binomial, k - 1);
 }
 
-const isValid = (k: number, trials: number, p: number): boolean => Number.isFinite(trials) && trials >= 1 && k >= 0 && k <= trials && p >= 0 && p <= 1;
+const isValid = (k: number, trials: number, p: number): boolean =>
+  trials >= 1 && trials <= Number.MAX_SAFE_INTEGER && k >= 0 && k <= trials && p >= 0 && p <= 1;
 
-/** The p value of k successes in n whole trials at p; k or n out of range, or p outside [0, 1], is #NUM!. */
+/** The p value of k successes in n whole trials at p; k out of range, n below 1 or past 2^53, or p outside [0, 1], is #NUM!. */
 export function binomialTest(k: number, trials: number, p: number, alternative: FisherAlternative): number | SpreadsheetError {
   if (!isValid(k, trials, p)) return NUM_ERROR;
   const binomial = { trials, p };
