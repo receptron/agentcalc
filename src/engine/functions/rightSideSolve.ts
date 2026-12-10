@@ -2,8 +2,10 @@
  * One column of MSOLVE's B solved against A's equilibrated decomposition, at a power of two chosen from the
  * solution itself: solved once with the column's largest entry near 1 (shifted further down while that
  * overflows), then again with the solution's largest entry just under the largest number, so its small
- * entries keep their digits. Each shift is read off B's exponents relative to A's rows and off the
- * solution, all of which move with B, so B times a power of two is answered as B, shifted. Pure.
+ * entries keep their digits. A solution already above that line is solved at its own size first (or as near
+ * it as the column allows), since shifting it down would lose entries the answer holds. Shifts by powers of
+ * two are exact, so B times a power of two is answered as B, shifted, unless a frame over- or underflows,
+ * and these choices keep every frame as far from both as the answer allows. Pure.
  */
 
 import { solve, type Decomposition } from "./matrix-math";
@@ -49,6 +51,8 @@ export function solvedColumn(decomposition: Decomposition, column: readonly numb
   if (top === null) return attempt(0);
   const first = firstFinite(attempt, top, OVERFLOW_STEPS);
   if (!isFiniteSolution(first) || first.values.every((value) => value === 0)) return first;
-  const placed = attempt(first.exponent + scaleExponent(first.values) - (LARGEST_EXPONENT - HEADROOM));
-  return isFiniteSolution(placed) ? placed : first;
+  const headExponent = first.exponent + scaleExponent(first.values) - (LARGEST_EXPONENT - HEADROOM);
+  const ownSize = Math.max(0, top - LARGEST_EXPONENT);
+  const placements = headExponent > ownSize ? [ownSize, headExponent] : [headExponent];
+  return placements.map(attempt).find(isFiniteSolution) ?? first;
 }

@@ -81,7 +81,39 @@ function randomSystem(random: Random): { a: Matrix; b: Matrix; columnShifts: num
   return { a, b, columnShifts };
 }
 
+// One rounding at 53 bits is half a unit. An entry may also be off by the smallest number: when the solution
+// reaches the top of the range, B's column fits only shifted below the solution's own size, so a subnormal
+// entry is rounded there and shifted back.
+const HALF_UNIT: Rational = rationalOf(2 ** -53);
+const SMALLEST: Rational = rationalOf(Number.MIN_VALUE);
+// A diagonal system's B spans the number range: entries from 2^-FULL_SPAN to 2^FULL_SPAN.
+const FULL_SPAN = 1070;
+
+/** Each entry of `answer` within HALF_UNIT of the exact entry's size plus SMALLEST of it. */
+function assertEntriesClose(answer: Matrix, exact: Rational[][], label: string): void {
+  exact.forEach((row, r) =>
+    row.forEach((value, c) => {
+      const bound = plus(times(HALF_UNIT, absolute(value)), SMALLEST);
+      assert.ok(atMostRational(absolute(minus(rationalOf(answer[r]?.[c] ?? 0), value)), bound), `${label} entry ${r},${c}`);
+    }),
+  );
+}
+
 describe("MSOLVE against the exact solution", () => {
+  it("keeps a solution's smallest entry beside one near the largest number", () => {
+    const [a, b] = [
+      [
+        [1, 0],
+        [0, 1],
+      ],
+      [
+        [2 ** 1023, 1],
+        [Number.MIN_VALUE, Number.MIN_VALUE],
+      ],
+    ];
+    assert.deepEqual(solveSystem(a, b), b);
+  });
+
   it("answers a solution that the first substitution overflows, not #NUM!", () => {
     const a = [
       [0, 4.356341239165301e-103],
@@ -97,6 +129,18 @@ describe("MSOLVE against the exact solution", () => {
 
 const baseSeed = Number(process.env["MSOLVE_EXACT_SEED"] ?? Date.now() % 1_000_000);
 
+const fullSpanEntry = (random: Random): number => (random() < 0.5 ? -1 : 1) * (1 + random()) * 2 ** Math.floor((random() * 2 - 1) * FULL_SPAN);
+
+/** A diagonal A with entries spread 2^±ROW_SHIFT and its rows shuffled, and a B spanning the number range. */
+function diagonalSystem(random: Random): { a: Matrix; b: Matrix } {
+  const size = 1 + Math.floor(random() * MAX_SIDE);
+  const diagonal = Array.from({ length: size }, (_, r) =>
+    Array.from({ length: size }, (_cell, c) => (c === r ? (random() < 0.5 ? -1 : 1) * (1 + random()) * 2 ** Math.floor((random() * 2 - 1) * ROW_SHIFT) : 0)),
+  );
+  const width = 1 + Math.floor(random() * 2);
+  return { a: shuffled(random, diagonal), b: Array.from({ length: size }, () => Array.from({ length: width }, () => fullSpanEntry(random))) };
+}
+
 describe(`MSOLVE against the exact solution on widely scaled systems (seed ${baseSeed})`, () => {
   it("answers D2·X as accurately as M·D2's solution, whatever the scales of the rows, of B and, where they cannot move the pivots, of the columns", () => {
     const random = seededRandom(baseSeed);
@@ -110,6 +154,20 @@ describe(`MSOLVE against the exact solution on widely scaled systems (seed ${bas
       if (isSpreadsheetErrorValue(answer)) return assert.fail(`${label} answered ${answer.code}`);
       const weights = columnShifts.map((shift) => rationalOf(2 ** shift));
       (b[0] ?? []).forEach((_, col) => assertColumnClose(answer, exact, weights, col, label));
+    });
+  });
+
+  it("answers each entry of a diagonal system within one rounding, however far apart B's entries are", () => {
+    const random = seededRandom(baseSeed + 1);
+    Array.from({ length: GENERATED_CASES }).forEach(() => {
+      const { a, b } = diagonalSystem(random);
+      if (![...a.flat(), ...b.flat()].every(isNormalOrZero)) return;
+      const exact = exactSolution(a, b);
+      if (exact === null || !exact.flat().every((value) => atMostRational(absolute(value), LARGEST))) return;
+      const label = `seed ${baseSeed}: ${JSON.stringify({ a, b })}`;
+      const answer = solveSystem(a, b);
+      if (isSpreadsheetErrorValue(answer)) return assert.fail(`${label} answered ${answer.code}`);
+      assertEntriesClose(answer, exact, label);
     });
   });
 });
