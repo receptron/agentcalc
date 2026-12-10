@@ -22,24 +22,39 @@ interface Repeat {
 type NodeShape = { kind: "characters"; set: CharacterSet } | { kind: "position" } | { kind: "group"; alternatives: PatternNode[][]; looksAround: boolean };
 type PatternNode = Repeat & NodeShape;
 
-const union = (sets: CharacterSet[]): CharacterSet => new Set(sets.flatMap((set) => [...set]));
-const overlaps = (a: CharacterSet, b: CharacterSet): boolean => [...a].some((char) => b.has(char));
+/** The steps the check has taken: each node it visits, and each character a set operation touches. A
+ *  test passes its own to see that the work grows with the pattern's length and no faster. */
+export interface Work {
+  steps: number;
+}
+
+function union(sets: CharacterSet[], work: Work): CharacterSet {
+  work.steps += sets.reduce((count, set) => count + set.size, 0);
+  return new Set(sets.flatMap((set) => [...set]));
+}
+
+function overlaps(a: CharacterSet, b: CharacterSet, work: Work): boolean {
+  work.steps += a.size;
+  return [...a].some((char) => b.has(char));
+}
 
 interface Reading {
   flags: string;
   probe: string[];
   /** Every probe character: what an atom no probe character matches is taken to share with anything. */
   every: CharacterSet;
+  work: Work;
 }
 
 const HEX = 16;
 const CODE_ESCAPE = /\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))/g;
 
 /** The probe for `source`: the base characters, the ones it writes, and the ones its escapes name. */
-function readingOf(source: string, flags: string): Reading {
+function readingOf(source: string, flags: string, work: Work): Reading {
   const named = [...source.matchAll(CODE_ESCAPE)].map((match) => String.fromCodePoint(parseInt(match[1] ?? match[2] ?? match[3] ?? "0", HEX)));
   const probe = [...new Set([...BASE_PROBE, ...source, ...named])];
-  return { flags, probe, every: new Set(probe) };
+  work.steps += source.length + probe.length;
+  return { flags, probe, every: new Set(probe), work };
 }
 
 /** The probe characters one atom (`a`, `\d`, `[^x]`, `.`) matches, or all of them when it matches
@@ -47,6 +62,7 @@ function readingOf(source: string, flags: string): Reading {
 function setOf(atom: string, reading: Reading): CharacterSet {
   try {
     const whole = new RegExp(`^(?:${atom})$`, reading.flags);
+    reading.work.steps += reading.probe.length;
     const matched = reading.probe.filter((char) => whole.test(char));
     return matched.length > 0 ? new Set(matched) : reading.every;
   } catch {
@@ -127,6 +143,7 @@ function alternativesFrom(source: string, start: number, reading: Reading): { al
 
 /** The item at `index`: an atom or a bracketed group, with the quantifier after it. */
 function itemAt(source: string, index: number, reading: Reading): { node: PatternNode; length: number } {
+  reading.work.steps += 1;
   const prefix = source[index] === "(" ? (GROUP_PREFIX.exec(source.slice(index))?.[0] ?? "(") : "";
   const inner = prefix ? alternativesFrom(source, index + prefix.length, reading) : null;
   const atom = inner ? null : atomAt(source, index, reading);
@@ -140,33 +157,46 @@ function itemAt(source: string, index: number, reading: Reading): { node: Patter
 
 const consumes = (node: PatternNode): boolean => !(node.kind === "position" || (node.kind === "group" && node.looksAround));
 
-function nullable(node: PatternNode): boolean {
+function nullable(node: PatternNode, work: Work): boolean {
+  work.steps += 1;
   if (node.min === 0 || !consumes(node)) return true;
-  return node.kind === "group" && node.alternatives.some((sequence) => sequence.every(nullable));
+  return node.kind === "group" && node.alternatives.some((sequence) => sequence.every((inner) => nullable(inner, work)));
+}
+
+type GroupNode = Extract<PatternNode, { kind: "group" }>;
+
+/** A node's own characters, or for a group the union of the sets `ofGroup` gives; none for a position
+ *  or a lookaround, which take no character. */
+function setOfNode(node: PatternNode, work: Work, ofGroup: (group: GroupNode) => CharacterSet[]): CharacterSet {
+  work.steps += 1;
+  if (!consumes(node)) return EMPTY;
+  if (node.kind !== "group") return node.kind === "characters" ? node.set : EMPTY;
+  return union(ofGroup(node), work);
 }
 
 /** Every character `node` can take. */
-function charactersOf(node: PatternNode): CharacterSet {
-  if (!consumes(node)) return EMPTY;
-  return node.kind === "characters" ? node.set : node.kind === "group" ? union(node.alternatives.flat().map(charactersOf)) : EMPTY;
-}
+const charactersOf = (node: PatternNode, work: Work): CharacterSet =>
+  setOfNode(node, work, (group) => group.alternatives.flat().map((inner) => charactersOf(inner, work)));
 
 /** The characters `nodes` can start with: each node's while the ones before it can match nothing. */
-function firstOfSequence(nodes: PatternNode[]): CharacterSet {
-  const reached = nodes.findIndex((node) => !nullable(node));
-  return union(nodes.slice(0, reached === -1 ? nodes.length : reached + 1).map(firstOf));
+function firstOfSequence(nodes: PatternNode[], work: Work): CharacterSet {
+  const reached = nodes.findIndex((node) => !nullable(node, work));
+  return union(
+    nodes.slice(0, reached === -1 ? nodes.length : reached + 1).map((node) => firstOf(node, work)),
+    work,
+  );
 }
 
-function firstOf(node: PatternNode): CharacterSet {
-  if (!consumes(node)) return EMPTY;
-  return node.kind === "characters" ? node.set : node.kind === "group" ? union(node.alternatives.map(firstOfSequence)) : EMPTY;
+function firstOf(node: PatternNode, work: Work): CharacterSet {
+  return setOfNode(node, work, (group) => group.alternatives.map((sequence) => firstOfSequence(sequence, work)));
 }
 
 /** Whether two of `sets` share a character: each against all before it, gathered as it goes. */
-function alike(sets: CharacterSet[]): boolean {
+function alike(sets: CharacterSet[], work: Work): boolean {
   const seen = new Set<string>();
   return sets.some((set) => {
-    if (overlaps(set, seen)) return true;
+    if (overlaps(set, seen, work)) return true;
+    work.steps += set.size;
     set.forEach((char) => seen.add(char));
     return false;
   });
@@ -178,39 +208,41 @@ const NOTHING: CharacterSet = new Set([""]);
 /** What each alternative starts with. One that can match nothing also starts with what follows the
  *  group (`(?:a|)a` splits as `(?:a|aa)` does) and with NOTHING; not in a group that may match nothing
  *  (`?`, `*`), where a repeat that took nothing is dropped and only what an alternative takes counts. */
-function startsOfAlternatives(alternatives: PatternNode[][], min: number, follow: CharacterSet): CharacterSet[] {
+function startsOfAlternatives(alternatives: PatternNode[][], min: number, follow: CharacterSet, work: Work): CharacterSet[] {
   return alternatives.map((sequence) => {
-    const first = firstOfSequence(sequence);
-    return min > 0 && sequence.every(nullable) ? union([first, follow, NOTHING]) : first;
+    const first = firstOfSequence(sequence, work);
+    return min > 0 && sequence.every((node) => nullable(node, work)) ? union([first, follow, NOTHING], work) : first;
   });
 }
 
 /** Whether a node can end in more than one place: its length varies (`a+`, `a?`, `a{1,3}`) and it can
  *  take what follows it (inside a repeat, the next repeat's start included). */
-const slides = (node: PatternNode, follow: CharacterSet): boolean => consumes(node) && node.min !== node.max && overlaps(charactersOf(node), follow);
+const slides = (node: PatternNode, follow: CharacterSet, work: Work): boolean =>
+  consumes(node) && node.min !== node.max && overlaps(charactersOf(node, work), follow, work);
 
 /** How many ways `nodes`, with `followAfter` after them, can split a match: the count of pieces that
  *  can slide, each one multiplying the ways to split by the text's length, or UNBOUNDED once a piece
  *  slides inside a repeat, where the ways grow with the text without limit. */
-function slidingIn(nodes: PatternNode[], followAfter: CharacterSet, repeated: boolean): number {
+function slidingIn(nodes: PatternNode[], followAfter: CharacterSet, repeated: boolean, work: Work): number {
   const follows: CharacterSet[] = [];
   nodes.reduceRight((after, node, index) => {
     follows[index] = after;
-    return nullable(node) ? union([firstOf(node), after]) : firstOf(node);
+    return nullable(node, work) ? union([firstOf(node, work), after], work) : firstOf(node, work);
   }, followAfter);
-  return nodes.reduce((count, node, index) => (count === UNBOUNDED ? count : count + slidingAt(node, follows[index] ?? EMPTY, repeated)), 0);
+  return nodes.reduce((count, node, index) => (count === UNBOUNDED ? count : count + slidingAt(node, follows[index] ?? EMPTY, repeated, work)), 0);
 }
 
 /** The same for one node: a sliding piece (UNBOUNDED inside a repeat), alternatives starting alike
  *  inside a repeat, and what is inside a group, where a group matched more than once is followed by
  *  its own start too. */
-function slidingAt(node: PatternNode, follow: CharacterSet, repeated: boolean): number {
-  const own = slides(node, follow) ? (repeated ? UNBOUNDED : 1) : 0;
+function slidingAt(node: PatternNode, follow: CharacterSet, repeated: boolean, work: Work): number {
+  work.steps += 1;
+  const own = slides(node, follow, work) ? (repeated ? UNBOUNDED : 1) : 0;
   if (node.kind !== "group" || own === UNBOUNDED) return own;
   const again = node.max > 1;
-  const inside = again ? union([follow, firstOf(node)]) : follow;
-  if ((repeated || again) && alike(startsOfAlternatives(node.alternatives, node.min, inside))) return UNBOUNDED;
-  return node.alternatives.reduce((count, sequence) => count + slidingIn(sequence, inside, repeated || again), own);
+  const inside = again ? union([follow, firstOf(node, work)], work) : follow;
+  if ((repeated || again) && alike(startsOfAlternatives(node.alternatives, node.min, inside, work), work)) return UNBOUNDED;
+  return node.alternatives.reduce((count, sequence) => count + slidingIn(sequence, inside, repeated || again, work), own);
 }
 
 /** Pieces that can slide outside any repeat, as `\d+\d+` or `.*a.*a`, at most: each multiplies the
@@ -220,10 +252,10 @@ const MAX_SLIDING_PIECES = 3;
 /** Whether the JavaScript pattern `source` (one RegExp accepts with `flags`) can backtrack without end.
  *  A pattern nested too deeply to walk is taken to: the check must answer, and such a pattern is no
  *  formula's. */
-export function backtracksWithoutEnd(source: string, flags: string): boolean {
+export function backtracksWithoutEnd(source: string, flags: string, work: Work = { steps: 0 }): boolean {
   try {
-    const reading = readingOf(source, flags.includes("i") ? "ui" : "u");
-    const pieces = alternativesFrom(source, 0, reading).alternatives.map((sequence) => slidingIn(sequence, EMPTY, false));
+    const reading = readingOf(source, flags.includes("i") ? "ui" : "u", work);
+    const pieces = alternativesFrom(source, 0, reading).alternatives.map((sequence) => slidingIn(sequence, EMPTY, false, work));
     return pieces.some((count) => count > MAX_SLIDING_PIECES);
   } catch {
     return true;
