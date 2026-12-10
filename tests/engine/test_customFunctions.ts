@@ -11,6 +11,24 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { cellAt } from "./cellAccess.ts";
 
+// One call's deadline, owned here so moving the source's either way fails.
+const CALL_DEADLINE_MS = 50;
+// Far more instructions than QuickJS runs before the call's deadline on the ticking clock.
+const LONG_LOOP = 10_000_000;
+
+/** Runs `work` on a clock that moves one millisecond each time it is read; the time it took on that clock. */
+function onTickingClock<T>(work: () => T): { result: T; elapsed_ms: number } {
+  const realNow = Date.now;
+  const clock = { now_ms: realNow() };
+  const started_ms = clock.now_ms;
+  Date.now = () => (clock.now_ms += 1);
+  try {
+    return { result: work(), elapsed_ms: clock.now_ms - started_ms };
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 const spec = (name: string, params: string[], body: string): CustomFunctionSpec => ({ name, params, body });
 const isBuiltIn = (name: string) => functionRegistry.isBuiltIn(name);
 
@@ -176,6 +194,8 @@ const FUNCTIONS: CustomFunctionSpec[] = [
   spec("TO.JSON", [], "return { toJSON() { return 7; } };"),
   spec("SLOW.GETTER", [], "return { get x() { while (true) {} } };"),
   spec("SLOW.THROW", [], "throw { get message() { while (true) {} } };"),
+  // Finite, so a getter read outside the deadline would finish (and fail the test) rather than hang it.
+  spec("LONG.THROW", [], `throw { get message() { for (let i = 0; i < ${LONG_LOOP}; i += 1); return "finished"; } };`),
   spec("TABLE", [], "return [[1, 2], [3, 4]];"),
   spec("LIST", [], "return ['a', 'b', 'c'];"),
   spec("RAGGED", [], "return [1, [2, 3]];"),
@@ -260,16 +280,22 @@ describe("calling a workbook's functions", () => {
     );
   });
 
-  // Five million numbers is far past the cap and quick to ask for: without the cap it answers 5000000.
-  // Reading what a function returned or threw must not run its code outside the deadline.
-  it("does not serialize a returned object, nor wait on a thrown one's getters", () => {
-    const started = Date.now();
-    const out = calculate([[{ v: "=TO.JSON()" }, { v: "=SLOW.GETTER()" }, { v: "=SLOW.THROW()" }]]);
+  // Reading what a function returned or threw must not run its code outside the deadline. The clock
+  // ticks once per read, and QuickJS reads it once per fixed run of instructions, so the time a call
+  // takes on this clock is the work it did, the same on any machine.
+  it("does not serialize a returned object, and stops a thrown object's getter at the call's deadline", () => {
+    const quick = onTickingClock(() => calculate([[{ v: "=THROWS()" }]]));
+    const long = onTickingClock(() => calculate([[{ v: "=LONG.THROW()" }]]));
+    assert.deepEqual([cellAt(quick.result, 0, 0), cellAt(long.result, 0, 0)], ["#VALUE!", "#VALUE!"]);
+    // The getter runs, and costs the call exactly its deadline more than a call that throws at once.
+    assert.equal(long.elapsed_ms - quick.elapsed_ms, CALL_DEADLINE_MS);
+    const { result, elapsed_ms } = onTickingClock(() => calculate([[{ v: "=TO.JSON()" }, { v: "=SLOW.GETTER()" }, { v: "=SLOW.THROW()" }]]));
     assert.deepEqual(
-      [0, 1, 2].map((col) => cellAt(out, 0, col)),
+      [0, 1, 2].map((col) => cellAt(result, 0, col)),
       ["#VALUE!", "#VALUE!", "#VALUE!"],
     );
-    assert.ok(Date.now() - started < 1000, "nothing ran past the call's deadline");
+    // Only SLOW.THROW's getter runs, and only to its call's deadline: the other two cost what a quick call does.
+    assert.ok(elapsed_ms - long.elapsed_ms <= 2 * quick.elapsed_ms, `${elapsed_ms} ms on the ticking clock`);
   });
 
   it("spills a table it returns: an array of rows, a flat array as a column, ragged rows filled with #N/A", () => {

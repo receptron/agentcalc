@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { fourierTransform, type ComplexSeries } from "../../src/engine/functions/fft-math.ts";
+import { fourierTransform, type ComplexSeries, type TransformWork } from "../../src/engine/functions/fft-math.ts";
 import { detrended, periodogram } from "../../src/engine/functions/periodogram-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
@@ -20,10 +20,12 @@ const GENERATED_CASES = 60;
 const MAX_LENGTH = 300;
 // The plain O(n²) sum is compared only up to this length, where its own rounding stays small.
 const PLAIN_SUM_LENGTH = 64;
+const SHORT_PRIME_LENGTH = 17;
+const SHORT_POWER_LENGTH = 16;
 const LARGE_PRIME_LENGTH = 65_537;
 const LARGE_POWER_LENGTH = 65_536;
-// A generous budget for both large transforms on a loaded CI runner.
-const TIME_BUDGET_MS = 30_000;
+// Bluestein's method: the padded series, the chirp, and the inverse of their product.
+const BLUESTEIN_TRANSFORMS = 3;
 const NUM_ERROR = "#NUM!";
 const VALUE_ERROR = "#VALUE!";
 
@@ -268,15 +270,43 @@ describe("generated series", () => {
   });
 });
 
-describe("a long series", () => {
-  it(`transforms a prime length ${LARGE_PRIME_LENGTH} and a power of two ${LARGE_POWER_LENGTH} within the time budget`, () => {
-    const random = seededRandom(LARGE_PRIME_LENGTH);
-    const started = performance.now();
-    [LARGE_PRIME_LENGTH, LARGE_POWER_LENGTH].forEach((length) => {
+/** The butterflies one transform of `length` runs, worked out here rather than read from the source: a
+ *  power of two is one radix-2 transform, (n/2)·log₂n butterflies; any other length is Bluestein's three
+ *  radix-2 transforms of the smallest power of two at or above 2n − 1. */
+function expectedButterflies(length: number): number {
+  if (Number.isInteger(Math.log2(length))) return radix2Butterflies(length);
+  const padded = 2 ** Math.ceil(Math.log2(2 * length - 1));
+  return BLUESTEIN_TRANSFORMS * radix2Butterflies(padded);
+}
+
+const radix2Butterflies = (size: number): number => (size / 2) * Math.log2(size);
+
+/** The transform of `x` (or its inverse) with the butterflies it ran. */
+function countedTransform(x: ComplexSeries, inverse: boolean): { series: ComplexSeries; butterflies: number } {
+  const work: TransformWork = { butterflies: 0 };
+  return { series: fourierTransform(x, inverse, work), butterflies: work.butterflies };
+}
+
+describe("the work a transform does", () => {
+  it(`is the butterflies of n·log n transforms, for every length up to ${MAX_LENGTH}`, () => {
+    const random = seededRandom(MAX_LENGTH);
+    Array.from({ length: MAX_LENGTH }, (_, index) => index + 1).forEach((length) => {
       const x = randomSeries(random, length);
-      assertSeriesClose(fourierTransform(fourierTransform(x, false), true), x, PROPERTY_TOLERANCE * sizeOf(x), `n=${length}`);
+      [false, true].forEach((inverse) => assert.equal(countedTransform(x, inverse).butterflies, expectedButterflies(length), `n=${length} inverse=${inverse}`));
     });
-    const elapsed = performance.now() - started;
-    assert.ok(elapsed < TIME_BUDGET_MS, `took ${elapsed} ms`);
+  });
+});
+
+describe("a long series", () => {
+  it(`transforms a prime length ${LARGE_PRIME_LENGTH} and a power of two ${LARGE_POWER_LENGTH} in n·log n butterflies`, () => {
+    const random = seededRandom(LARGE_PRIME_LENGTH);
+    // A short length of each kind first: a transform that is not n·log n fails here rather than running for minutes.
+    [SHORT_PRIME_LENGTH, SHORT_POWER_LENGTH, LARGE_PRIME_LENGTH, LARGE_POWER_LENGTH].forEach((length) => {
+      const x = randomSeries(random, length);
+      const forward = countedTransform(x, false);
+      const back = countedTransform(forward.series, true);
+      assert.deepEqual([forward.butterflies, back.butterflies], [expectedButterflies(length), expectedButterflies(length)], `n=${length}`);
+      assertSeriesClose(back.series, x, PROPERTY_TOLERANCE * sizeOf(x), `n=${length}`);
+    });
   });
 });
