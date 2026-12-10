@@ -7,7 +7,8 @@
 
 import type { CellValue } from "../types";
 import type { Regression, RegressionData } from "./linest-math";
-import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
+import { scaleExponent, scaledBy } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 /** Regression data scaled near 1, with the exponent each side was divided by. */
 export interface ScaledRegression {

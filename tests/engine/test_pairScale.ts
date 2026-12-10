@@ -1,17 +1,20 @@
 // Regression and correlation over data far from 1 answer as over data near 1. The generated check
 // multiplies small data by powers of two past the safe range and expects each statistic to be
 // exactly the small data's, multiplied back by the powers as the statistic scales: a power of two
-// multiplies exactly. Rerun with PAIR_SCALE_SEED=<seed>.
+// multiplies exactly, and into the subnormal numbers rounds once (held to the oracle in exactDyadic.ts).
+// Rerun with PAIR_SCALE_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { pairScaled, scaleExponent, timesPowerOfTwo } from "../../src/engine/functions/pairScale.ts";
+import { pairScaled, scaleExponent } from "../../src/engine/functions/pairScale.ts";
+import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import type { NumericPairs } from "../../src/engine/functions/numericPairs.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { rootOfProduct } from "../../src/engine/functions/analysis-math.ts";
-import { pick, seededRandom } from "./seededRandom.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { exactlyTimesPowerOfTwo } from "./exactDyadic.ts";
 
 const scaledBy = (values: number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, exponent));
 const lastColumn = (count: number): string => String.fromCharCode("A".charCodeAt(0) + count - 1);
@@ -170,9 +173,52 @@ describe(`a statistic of data scaled by powers of two is that of the data, scale
       const [yExponent, xExponent] = [farExponent(random), random() < 0.5 ? 0 : farExponent(random)];
       const reference = pairStatistic(name, ys, xs);
       const scaled = pairStatistic(name, scaledBy(ys, yExponent), scaledBy(xs, xExponent));
-      const expected = typeof reference === "number" ? timesPowerOfTwo(reference, yDegree * yExponent + xDegree * xExponent) : reference;
-      if (typeof expected === "number" && (!Number.isFinite(expected) || (expected !== 0 && Math.abs(expected) < 2 ** -1022))) return;
+      const expected = typeof reference === "number" ? exactlyTimesPowerOfTwo(reference, yDegree * yExponent + xDegree * xExponent) : reference;
+      if (typeof expected === "number" && !Number.isFinite(expected)) return;
       assert.equal(scaled, expected, `seed ${baseSeed}: ${name} y·2^${yExponent} x·2^${xExponent} ${String(ys)} | ${String(xs)}`);
+    });
+  });
+});
+
+// SLOPE of y near 2^Y_EXPONENT over x near 2^X_EXPONENT: both are scaled near 1, and the slope is shifted
+// back by more than 2^-1000; a nearly flat y keeps the scaled slope below 2^-TILT_BELOW, so the answer is
+// subnormal and the first 2^-1000 of the shift alone would already reach the subnormal numbers.
+const Y_EXPONENT = -600;
+const X_EXPONENT = 400;
+const X_EXPONENT_SPREAD = 6;
+const TILT_BELOW = 23;
+const TILT_SPREAD = 25;
+const SLOPE_POINTS = 3;
+
+/** y and x for a SLOPE whose answer is subnormal, shifted back from near 1 by more than 2^-1000. */
+function subnormalSlopeData(random: Random): { ys: number[]; xs: number[] } {
+  const xPower = X_EXPONENT + Math.floor(random() * X_EXPONENT_SPREAD);
+  const xs = Array.from({ length: SLOPE_POINTS }, () => (1 + random()) * 2 ** xPower);
+  const tilt = (1 + random()) * 2 ** -(TILT_BELOW + Math.floor(random() * TILT_SPREAD));
+  return { ys: xs.map((x) => (1 + tilt * x * 2 ** -xPower) * 2 ** Y_EXPONENT), xs };
+}
+
+/** SLOPE of the data against SLOPE of the data scaled near 1, shifted back rounded once. */
+function assertSlopeRoundedOnce(ys: number[], xs: number[], label: string): void {
+  const [yExponent, xExponent] = [scaleExponent(ys), scaleExponent(xs)];
+  const scaledSlope = pairStatistic("SLOPE", scaledBy(ys, -yExponent), scaledBy(xs, -xExponent));
+  if (typeof scaledSlope !== "number") return assert.fail(`${label}: ${String(scaledSlope)}`);
+  assert.equal(pairStatistic("SLOPE", ys, xs), exactlyTimesPowerOfTwo(scaledSlope, yExponent - xExponent), label);
+}
+
+describe("a slope shifted back into the subnormal numbers is rounded once", () => {
+  it("answers the single rounding of the scaled slope", () => {
+    const ys = [2.409919898544569e-181, 2.4099199113578895e-181, 2.409919913849738e-181];
+    const xs = [5.403348580412153e121, 7.473664158651878e121, 7.8762851966250115e121];
+    assertSlopeRoundedOnce(ys, xs, "pinned");
+    assert.equal(pairStatistic("SLOPE", ys, xs), 6.1890664987693e-311);
+  });
+
+  it(`for generated data (seed ${baseSeed})`, () => {
+    const random = seededRandom(baseSeed + 1);
+    Array.from({ length: GENERATED_CASES }).forEach(() => {
+      const { ys, xs } = subnormalSlopeData(random);
+      assertSlopeRoundedOnce(ys, xs, `seed ${baseSeed}: ${String(ys)} | ${String(xs)}`);
     });
   });
 });

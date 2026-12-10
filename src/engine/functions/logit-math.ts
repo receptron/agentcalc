@@ -13,7 +13,8 @@ import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { inverse, type Matrix } from "./matrix-math";
-import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
+import { scaleExponent, scaledBy } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 type Read<T> = T | SpreadsheetError;
 

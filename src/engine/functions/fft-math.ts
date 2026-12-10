@@ -4,7 +4,8 @@
  * other by Bluestein's chirp-z method over a power of two. Pure.
  */
 
-import { scaleExponent, timesPowerOfTwo } from "./pairScale";
+import { scaleExponent } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 /** A complex series as its real and imaginary parts, of one length. */
 export interface ComplexSeries {
