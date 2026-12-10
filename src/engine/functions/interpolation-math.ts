@@ -5,7 +5,8 @@
  */
 
 import { NA_ERROR, NUM_ERROR, finiteOrNum, type SpreadsheetError } from "../spreadsheet-errors";
-import { shiftedBack, shiftedNearOne, shiftedUnit, type ShiftedPoints } from "./interpolationScale";
+import { shiftedBack, shiftedNearOne, type ShiftedPoints } from "./interpolationScale";
+import { parabolaAt } from "./parabolaThrough";
 import { solveTridiagonal, type TridiagonalSystem } from "./tridiagonal";
 
 export interface KnownPoints {
@@ -84,23 +85,9 @@ function endRow(points: KnownPoints, dx: readonly number[], slope: readonly numb
   return [span, beforeLast, (last ** 2 * at(slope, slope.length - 2) + (2 * span + last) * beforeLast * at(slope, slope.length - 1)) / span];
 }
 
-/** scipy's system for three points under not-a-knot at both ends: the parabola through them. Its end rows
- *  are scipy's times `unit`, the size of 1 in the data's x, so on shifted points pivoting picks the rows
- *  it picks on the points as written. */
-function parabolaSystem(dx: readonly number[], slope: readonly number[], unit: number): TridiagonalSystem {
-  const [, diagonal, upper, rhs] = insideRow(dx, slope, 1);
-  return {
-    lower: [0, at(dx, 1), unit],
-    diagonal: [unit, diagonal, unit],
-    upper: [unit, upper, 0],
-    rhs: [2 * at(slope, 0) * unit, rhs, 2 * at(slope, 1) * unit],
-  };
-}
-
 /** scipy's tridiagonal system for the slopes at the knots, its first and last rows the boundary's. */
-function slopeSystem(points: KnownPoints, boundary: SplineBoundary, unit: number): TridiagonalSystem {
+function slopeSystem(points: KnownPoints, boundary: SplineBoundary): TridiagonalSystem {
   const [dx, slope] = [widths(points.xs), slopes(points)];
-  if (points.xs.length === PARABOLA_POINTS && boundary === "not-a-knot") return parabolaSystem(dx, slope, unit);
   const inside = points.xs.slice(1, -1).map((_, offset) => insideRow(dx, slope, offset + 1));
   const [startDiagonal, startUpper, startRhs] = startRow(points, dx, slope, boundary);
   const [endLower, endDiagonal, endRhs] = endRow(points, dx, slope, boundary);
@@ -113,9 +100,9 @@ function slopeSystem(points: KnownPoints, boundary: SplineBoundary, unit: number
 }
 
 /** The slope at each knot; two points share the line's slope, as scipy makes not-a-knot there. */
-function knotSlopes({ points }: ShiftedPoints, boundary: SplineBoundary, unit: number): number[] {
+function knotSlopes({ points }: ShiftedPoints, boundary: SplineBoundary): number[] {
   if (points.xs.length === FEWEST_FOR_SPLINE) return [...slopes(points), ...slopes(points)];
-  return solveTridiagonal(slopeSystem(points, boundary, unit));
+  return solveTridiagonal(slopeSystem(points, boundary));
 }
 
 /** The cubic Hermite piece through the knots on either side of x, with their slopes, at x (scipy's `CubicHermiteSpline`). */
@@ -129,12 +116,18 @@ function hermiteAt({ xs, ys }: KnownPoints, knot: readonly number[], x: number):
   return at(ys, i) + offset * (at(knot, i) + offset * (square + offset * cubic));
 }
 
+/** The spline on shifted points: three under not-a-knot are the parabola through them, as scipy defines it. */
+function shiftedSplineAt(shifted: ShiftedPoints, boundary: SplineBoundary): number {
+  const { points, x } = shifted;
+  if (points.xs.length === PARABOLA_POINTS && boundary === "not-a-knot") return parabolaAt(points, x);
+  return hermiteAt(points, knotSlopes(shifted, boundary), x);
+}
+
 /** SPLINE: the cubic spline through the known points at x, its end pieces extended outside them (scipy's
  *  extrapolate=True); worked on the points shifted near 1 (interpolationScale.ts). */
 export function splineAt(points: KnownPoints, x: number, boundary: SplineBoundary): number | SpreadsheetError {
   const error = knownPointsError(points, FEWEST_FOR_SPLINE);
   if (error) return error;
   const shifted = shiftedNearOne(points, x);
-  const knots = knotSlopes(shifted, boundary, shiftedUnit(shifted));
-  return finiteOrNum(shiftedBack(hermiteAt(shifted.points, knots, shifted.x), shifted));
+  return finiteOrNum(shiftedBack(shiftedSplineAt(shifted, boundary), shifted));
 }
