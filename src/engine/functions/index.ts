@@ -37,6 +37,7 @@ import "./normality-tests";
 import "./correlation-tests";
 import "./group-tests";
 import "./count-tests";
+import "./robust-statistics";
 import "./proportion-inference";
 import "./effect-sizes";
 import "./shape";
