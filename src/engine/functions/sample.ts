@@ -11,6 +11,9 @@ import { nextStream } from "./random";
 import { MAX_SEED, sampledRows, sampleFits, sampleSeed, sampleSize } from "./sample-math";
 import { booleanArg, cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
 
+/** The widest row: a ragged table spills as wide as that. */
+const widthOf = (table: CellArray): number => table.reduce((widest, row) => Math.max(widest, row.length), 0);
+
 const [TABLE_AT, SIZE_AT, SEED_AT, REPLACE_AT, HEADER_AT] = [0, 1, 2, 3, 4];
 
 /** The seed: as sampleSeed reads it, or, left out, drawn from the cell's stream as RAND draws, so the
@@ -45,7 +48,7 @@ function sampled(grid: CellArray, { nOrFrac, seed, replace, hasHeader }: SampleS
   const [head, body] = hasHeader ? [grid.slice(0, 1), grid.slice(1)] : [[], grid];
   const size = sampleSize(nOrFrac, body.length, replace);
   if (isSpreadsheetErrorValue(size)) return size;
-  if (!sampleFits(size, grid[0]?.length ?? 0, hasHeader)) return NUM_ERROR;
+  if (!sampleFits(size, widthOf(grid), hasHeader)) return NUM_ERROR;
   const rows = sampledRows(body.length, size, replace, seed).map((row) => body[row] ?? []);
   return head.length + rows.length === 0 ? CALC_ERROR : [...head, ...rows];
 }
