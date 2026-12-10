@@ -1,5 +1,5 @@
 // The noncentral t CDF (noncentral-t-math.ts), new to the engine for POWER.TTEST. Checked against
-// scipy's nctdtr (fixtures/noncentral-t-reference.json, from
+// scipy's nctdtr and, for large noncentralities, mpmath (fixtures/noncentral-t-reference.json, from
 // tests/tools/generate_noncentral_t_reference.py) and against what it must be: the central t at no
 // noncentrality, the mirror F(t; ν, δ) = 1 − F(−t; ν, −δ), rising in t and falling in δ. Generated
 // cases print their seed; rerun one with NONCENTRAL_T_SEED=<seed>.
@@ -17,7 +17,7 @@ const ABSOLUTE_TOLERANCE = 1e-13;
 const isCase = (value: unknown): value is [number, number, number, number] =>
   Array.isArray(value) && value.length === 4 && value.every((entry) => typeof entry === "number");
 
-describe("the noncentral t CDF against scipy's nctdtr", () => {
+describe("the noncentral t CDF against scipy's nctdtr and mpmath", () => {
   referenceCases("noncentral-t-reference.json", isCase).forEach(([t, df, delta, expected]) =>
     it(`F(${t}; ${df}, ${delta})`, () => {
       const actual = noncentralTCdf(t, df, delta);
