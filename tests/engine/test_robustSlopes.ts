@@ -66,6 +66,11 @@ describe("THEILSLOPES' and SIEGELSLOPES' arguments", () => {
     assert.deepEqual(theil([1, 2, 3], [1, 2]), [["#N/A"]]);
   });
 
+  it("takes an alpha whose half underflows as ndtri(0), the widest limits, as alpha 1E-300 gives them (scipy raises)", () => {
+    assert.deepEqual(theil([1, 2, 4, 7], [0, 1, 2, 3], ",5E-324")[1], [2, 0, 1, 3]);
+    assert.deepEqual(theil([1, 2, 4, 7], [0, 1, 2, 3], ",1E-300")[1], [2, 0, 1, 3]);
+  });
+
   it("refuses an alpha not strictly between 0 and 1 and an unknown method", () => {
     [",0", ",1", ",-0.5", ",2"].forEach((alpha) => assert.deepEqual(theil(ISSUE_Y, ISSUE_X, alpha), [["#NUM!"]], alpha));
     assert.deepEqual(theil(ISSUE_Y, ISSUE_X, ',"x"'), [["#VALUE!"]]);

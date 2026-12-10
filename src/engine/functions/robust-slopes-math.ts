@@ -79,7 +79,8 @@ function roundHalfEven(value: number): number {
  */
 function confidenceLimits(sortedSlopes: readonly number[], ys: readonly number[], xs: readonly number[], alpha: number): [number, number] {
   const tail = alpha > HALF ? 1 - alpha : alpha;
-  const z = normalQuantile(tail / 2);
+  // An alpha whose half underflows to 0 is ndtri(0) = −∞, the widest limits; scipy raises there instead.
+  const z = tail / 2 > 0 ? normalQuantile(tail / 2) : Number.NEGATIVE_INFINITY;
   const [count, n] = [sortedSlopes.filter(Number.isFinite).length, ys.length];
   const variance = (n * (n - 1) * (2 * n + SEN_SCALE) - [...tieCounts(xs), ...tieCounts(ys)].reduce((sum, ties) => sum + tieTerm(ties), 0)) / SEN_DIVISOR;
   if (variance < 0) return [Number.NaN, Number.NaN];
