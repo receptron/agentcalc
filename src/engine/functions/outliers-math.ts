@@ -9,8 +9,8 @@ import type { CellValue } from "../types";
 import { percentileInclusive } from "./analysis-math";
 import { sampleMean } from "./sampleMean";
 
-const LOWER_QUARTILE = 0.25;
-const UPPER_QUARTILE = 0.75;
+export const LOWER_QUARTILE = 0.25;
+export const UPPER_QUARTILE = 0.75;
 export const IQR_FENCE = 1.5;
 export const ZSCORE_LIMIT = 3;
 export type OutlierMethod = "iqr" | "zscore";
