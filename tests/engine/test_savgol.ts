@@ -28,7 +28,10 @@ const assertClose = (actual: readonly CellValue[], expected: readonly number[]):
 
 describe("worked examples (scipy 1.18.1, numpy 2.5.2)", () => {
   it("smooths with a quadratic over five points, the ends fitted to the first and last window", () => {
-    assertClose(beside("=SAVGOL(A1:A8, 5, 2)", Y), [2.228571428571430, 3.685714285714286, 4.571428571428569, 4.428571428571426, 5.085714285714284, 6.74285714285714, 7.971428571428578, 9.057142857142862]);
+    assertClose(
+      beside("=SAVGOL(A1:A8, 5, 2)", Y),
+      [2.22857142857143, 3.685714285714286, 4.571428571428569, 4.428571428571426, 5.085714285714284, 6.74285714285714, 7.971428571428578, 9.057142857142862],
+    );
   });
 
   it("extends the series by the mode instead, and takes a derivative over delta", () => {
@@ -76,6 +79,11 @@ describe("the arguments", () => {
   });
 });
 
+/** Where each position around a series of four points reads from in `mode`. */
+const indicesOverFour = (mode: "mirror" | "nearest" | "constant" | "wrap"): (number | undefined)[] =>
+  [-3, -2, -1, 0, 3, 4, 5, 6].map((index) => extendedIndex(index, 4, mode));
+const total = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
+
 describe("the rules", () => {
   it("gives the textbook weights for five points and a quadratic", () => {
     const weights = savgolCoefficients(5, 2, 0, 1, 2);
@@ -83,11 +91,10 @@ describe("the rules", () => {
   });
 
   it("extends past the ends as ndimage does in each mode", () => {
-    const indices = (mode: "mirror" | "nearest" | "constant" | "wrap"): (number | undefined)[] => [-3, -2, -1, 0, 3, 4, 5, 6].map((index) => extendedIndex(index, 4, mode));
-    assert.deepEqual(indices("mirror"), [3, 2, 1, 0, 3, 2, 1, 0]);
-    assert.deepEqual(indices("nearest"), [0, 0, 0, 0, 3, 3, 3, 3]);
-    assert.deepEqual(indices("constant"), [undefined, undefined, undefined, 0, 3, undefined, undefined, undefined]);
-    assert.deepEqual(indices("wrap"), [1, 2, 3, 0, 3, 0, 1, 2]);
+    assert.deepEqual(indicesOverFour("mirror"), [3, 2, 1, 0, 3, 2, 1, 0]);
+    assert.deepEqual(indicesOverFour("nearest"), [0, 0, 0, 0, 3, 3, 3, 3]);
+    assert.deepEqual(indicesOverFour("constant"), [undefined, undefined, undefined, 0, 3, undefined, undefined, undefined]);
+    assert.deepEqual(indicesOverFour("wrap"), [1, 2, 3, 0, 3, 0, 1, 2]);
     assert.equal(extendedIndex(-5, 1, "mirror"), 0);
   });
 });
@@ -96,7 +103,8 @@ const TRIALS = 150;
 const baseSeed = Number(process.env["SAVGOL_SEED"] ?? Date.now() % 1_000_000);
 console.log(`SAVGOL_SEED=${baseSeed}`);
 
-const drawnSeries = (random: Random, least = 1): number[] => Array.from({ length: least + Math.floor(random() * 40) }, () => Math.round((random() * 20 - 10) * 1000) / 1000);
+const drawnSeries = (random: Random, least = 1): number[] =>
+  Array.from({ length: least + Math.floor(random() * 40) }, () => Math.round((random() * 20 - 10) * 1000) / 1000);
 const MODES = ["interp", "mirror", "nearest", "constant", "wrap"] as const;
 
 describe("generated series", () => {
@@ -105,7 +113,9 @@ describe("generated series", () => {
       const window = 1 + 2 * Math.floor(random() * 6);
       const order = Math.floor(random() * Math.min(window, 4));
       const terms = Array.from({ length: order + 1 }, () => random() * 2 - 1);
-      const values = Array.from({ length: window + Math.floor(random() * 30) }, (_, x) => terms.reduce((sum, term, power) => sum + term * (x / 10) ** power, 0));
+      const values = Array.from({ length: window + Math.floor(random() * 30) }, (_, x) =>
+        terms.reduce((sum, term, power) => sum + term * (x / 10) ** power, 0),
+      );
       savgol(values, { window, order, deriv: 0, delta: 1, mode: "interp" }).forEach((value, index) =>
         assert.ok(Math.abs(value - (values[index] ?? 0)) < 1e-9, `seed ${baseSeed}: window ${window}, order ${order}, point ${index}`),
       );
@@ -129,7 +139,6 @@ describe("generated series", () => {
       const full = convolve(a, v, "full");
       assert.equal(full.length, a.length + v.length - 1);
       convolve(v, a, "full").forEach((value, index) => assert.ok(Math.abs(value - (full[index] ?? 0)) < 1e-9, `seed ${baseSeed}`));
-      const total = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
       assert.ok(Math.abs(total(full) - total(a) * total(v)) < 1e-6 * Math.max(1, Math.abs(total(a) * total(v))), `seed ${baseSeed}`);
     });
   });

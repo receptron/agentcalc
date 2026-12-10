@@ -35,7 +35,10 @@ type FilterCase = SavgolCase | ConvolveCase;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 const isSavgolCase = (value: Record<string, unknown>): boolean =>
-  value["function"] === "SAVGOL" && isNumberList(value["values"]) && isNumberList(value["exact"]) && ["window", "order", "deriv", "delta"].every((key) => typeof value[key] === "number");
+  value["function"] === "SAVGOL" &&
+  isNumberList(value["values"]) &&
+  isNumberList(value["exact"]) &&
+  ["window", "order", "deriv", "delta"].every((key) => typeof value[key] === "number");
 
 const isConvolveCase = (value: Record<string, unknown>): boolean => value["function"] === "CONVOLVE" && isNumberList(value["a"]) && isNumberList(value["v"]);
 

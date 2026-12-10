@@ -19,7 +19,12 @@ const CONVOLVE_MODE_AT = 2;
 
 /** scipy's limits: 1 ≤ window ≤ the points (the engine's, in every mode), 0 ≤ order < window, deriv ≥ 0 (each truncated); delta 0 divides a derivative. */
 function savgolOptions(args: string[], context: FunctionContext, count: number): Read<SavgolOptions> {
-  const read = allRead([numberArg(args, context, WINDOW_AT), numberArg(args, context, ORDER_AT), optionalNumberArg(args, context, DERIV_AT, 0), optionalNumberArg(args, context, DELTA_AT, 1)]);
+  const read = allRead([
+    numberArg(args, context, WINDOW_AT),
+    numberArg(args, context, ORDER_AT),
+    optionalNumberArg(args, context, DERIV_AT, 0),
+    optionalNumberArg(args, context, DELTA_AT, 1),
+  ]);
   if (isSpreadsheetErrorValue(read)) return read;
   const mode = wordArg(args, context, MODE_AT, SAVGOL_MODES, "interp");
   if (isSpreadsheetErrorValue(mode)) return mode;
