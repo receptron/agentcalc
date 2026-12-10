@@ -22,13 +22,12 @@ function countArg(read: Read<number>): Read<number> {
   return count >= 0 ? count : NUM_ERROR;
 }
 
-/** lags and horizon, the horizon 1 when left out and #NUM! when its table would not fit a sheet. */
+/** lags and horizon, the horizon 1 when left out. */
 function counts(args: string[], context: FunctionContext): Read<{ lags: number; horizon: number }> {
   const lags = countArg(numberArg(args, context, 1));
   if (isSpreadsheetErrorValue(lags)) return lags;
   const horizon = countArg(optionalNumberArg(args, context, 2, DEFAULT_HORIZON));
-  if (isSpreadsheetErrorValue(horizon)) return horizon;
-  return fitsInSheet(horizon + lags, LABEL_AND_VALUE) ? { lags, horizon } : NUM_ERROR;
+  return isSpreadsheetErrorValue(horizon) ? horizon : { lags, horizon };
 }
 
 // AUTOREG(series, lags, [horizon], [trend])
@@ -40,7 +39,9 @@ const autoregHandler: FunctionHandler = (args, context) => {
   const trend = wordArg(args, context, 3, AUTOREG_TRENDS, "c");
   if (isSpreadsheetErrorValue(trend)) return trend;
   const fit = fitAutoregression(series.values, read.lags, trend);
-  return isSpreadsheetErrorValue(fit) ? fit : autoregTable(fit, forecasts(fit, series.values, read.horizon));
+  if (isSpreadsheetErrorValue(fit)) return fit;
+  if (!fitsInSheet(fit.names.length + read.horizon, LABEL_AND_VALUE)) return NUM_ERROR;
+  return autoregTable(fit, forecasts(fit, series.values, read.horizon));
 };
 
 functionRegistry.register({

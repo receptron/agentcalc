@@ -30,7 +30,8 @@ const lagNames = (lags: number): string[] => Array.from({ length: lags }, (_, of
 const laggedColumn = (values: readonly number[], lags: number, offset: number): number[] => values.slice(lags - offset, values.length - offset);
 
 /** The fit of `values` on `lags` lags and the trend; #NUM! when the rows left are fewer than the terms, there is
- *  no term at all, or a column adds nothing to those before it (a series that never varies). */
+ *  no term at all, or a column the others already explain (a constant series with a constant and a lag), where
+ *  statsmodels answers a pseudo-inverse's minimum-norm fit. */
 export function fitAutoregression(values: readonly number[], lags: number, trend: AutoregTrend): AutoregFit | SpreadsheetError {
   const terms = trendNames(trend).length + lags;
   // Checked before any column is built, so a lag count far past the series costs nothing.

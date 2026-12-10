@@ -65,6 +65,9 @@ def add_case(cases, z, lags, horizon, trend, written_trend=True, written_horizon
 cases = []
 add_case(cases, [1, 3, 2, 5, 4, 6, 5, 8, 7, 9], 1, 3, "c", written_trend=False)
 add_case(cases, [1, 3, 2, 5, 4, 6, 5, 8, 7, 9], 1, 1, "c", written_trend=False, written_horizon=False)
+# A series that never varies is still identified with a constant alone, or with one lag and no constant.
+add_case(cases, [4, 4, 4, 4, 4, 4], 0, 2, "c")
+add_case(cases, [4, 4, 4, 4, 4, 4], 1, 2, "n")
 for index in range(40):
     trend = TRENDS[index % len(TRENDS)]
     lags = rng.randint(0 if trend != "n" else 1, 6)

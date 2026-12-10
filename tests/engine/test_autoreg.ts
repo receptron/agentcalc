@@ -10,6 +10,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { AUTOREG_TRENDS, autoregTable, fitAutoregression, forecasts, type AutoregTrend } from "../../src/engine/functions/autoreg-math.ts";
+import { MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -105,7 +106,7 @@ describe("AUTOREG's arguments", () => {
     assert.deepEqual(spilledBeside("=AUTOREG(A1:J1,1,3)", [ISSUE]), issue("=AUTOREG(A1:A10,1,3)"));
   });
 
-  it("is #NUM! for a negative count, too few values for the terms, no term at all, or a series that never varies", () => {
+  it("is #NUM! for a negative count, too few values for the terms, no term at all, or collinear terms", () => {
     [
       "=AUTOREG(A1:A10,-1)",
       "=AUTOREG(A1:A10,1,-1)",
@@ -115,6 +116,11 @@ describe("AUTOREG's arguments", () => {
       "=AUTOREG(A1:A10,1,2000000)",
     ].forEach((formula) => assert.deepEqual(issue(formula), [["#NUM!"]], formula));
     assert.deepEqual(spilledBeside("=AUTOREG(A1:A6,1)", column([4, 4, 4, 4, 4, 4])), [["#NUM!"]]);
+  });
+
+  it("counts the trend's rows when checking that the table fits a sheet", () => {
+    // A horizon of a whole sheet's rows fits alone, but not with the constant's row above it.
+    assert.deepEqual(spilledBeside(`=AUTOREG(A1:A2,0,${MAX_TABLE_ROWS},"c")`, column([1, 2])), [["#NUM!"]]);
   });
 
   it("fits as many rows as terms exactly, as statsmodels allows", () => {
