@@ -8,7 +8,7 @@
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { chiSquareUpper, fCdf, fUpper } from "./distribution-families-math";
 import { normalCdf, normalQuantile, summarize } from "./distribution-math";
-import { sampleMean } from "./sampleMean";
+import { oneWaySums } from "./anova-math";
 
 type Result = number | SpreadsheetError;
 
@@ -96,12 +96,8 @@ export function chiSquareTest(observed: number[], expected: number[], { rows, co
  *  an empty group, or no spread within the groups (one value in each included): #DIV/0!. */
 export function oneWayAnova(groups: number[][]): Result {
   if (groups.length < 2 || groups.some((group) => group.length === 0)) return DIV_ZERO_ERROR;
-  const all = groups.flat();
-  const grandMean = sampleMean(all);
-  const groupMeans = groups.map(sampleMean);
-  const between = groups.reduce((sum, group, index) => sum + group.length * ((groupMeans[index] ?? 0) - grandMean) ** 2, 0);
-  const within = groups.reduce((sum, group, index) => sum + group.reduce((inner, value) => inner + (value - (groupMeans[index] ?? 0)) ** 2, 0), 0);
-  const [betweenDegrees, withinDegrees] = [groups.length - 1, all.length - groups.length];
+  const { between, within } = oneWaySums(groups);
+  const [betweenDegrees, withinDegrees] = [groups.length - 1, groups.flat().length - groups.length];
   if (within === 0) return DIV_ZERO_ERROR;
   return fUpper(between / betweenDegrees / (within / withinDegrees), betweenDegrees, withinDegrees);
 }
