@@ -61,11 +61,15 @@ function roundHalfEven(value: number): number {
   return Math.abs(value % 1) === HALF && rounded % 2 !== 0 ? rounded - 1 : rounded;
 }
 
-/** Sen's confidence limits of the median slope: the sorted slopes at the ranks scipy picks, NaN when Sen's variance is negative. */
+/**
+ * Sen's confidence limits of the median slope: the sorted slopes at the ranks scipy picks, NaN when
+ * Sen's variance is negative. The ranks count only finite slopes, as scipy's N does, though they index
+ * every slope (a run of x too short to divide by gives an infinite one).
+ */
 function confidenceLimits(sortedSlopes: readonly number[], ys: readonly number[], xs: readonly number[], alpha: number): [number, number] {
   const tail = alpha > HALF ? 1 - alpha : alpha;
   const z = normalQuantile(tail / 2);
-  const [count, n] = [sortedSlopes.length, ys.length];
+  const [count, n] = [sortedSlopes.filter(Number.isFinite).length, ys.length];
   const variance = (n * (n - 1) * (2 * n + SEN_SCALE) - [...tieCounts(xs), ...tieCounts(ys)].reduce((sum, ties) => sum + tieTerm(ties), 0)) / SEN_DIVISOR;
   if (variance < 0) return [Number.NaN, Number.NaN];
   const sigma = Math.sqrt(variance);

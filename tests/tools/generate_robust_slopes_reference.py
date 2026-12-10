@@ -5,8 +5,9 @@
 """Reference robust lines from scipy itself: scipy.stats.theilslopes(y, x, alpha=...) (slope,
 intercept, low_slope, high_slope) and scipy.stats.siegelslopes(y, x, method=...) for both methods, over
 points drawn from a fixed seed: lines with noise and outliers, whole-number x with ties, a constant y,
-small and large magnitudes, two points, and every x equal (scipy's NaN: "#DIV/0!" when there is no slope,
-"#N/A" for a confidence limit Sen's variance cannot give).
+small and large magnitudes, two points, x too close together to divide by (an infinite slope, which
+scipy's ranks leave out of their count), and every x equal (scipy's NaN: "#DIV/0!" when there is no
+slope, "#N/A" for a confidence limit Sen's variance cannot give; an infinite limit "#NUM!").
 
 Writes tests/engine/fixtures/robust-slopes-reference.json, which
 tests/engine/test_robustSlopesReference.ts compares the engine against.
@@ -44,7 +45,9 @@ def drawn_points(rng):
 
 
 def cell(value):
-    return "#N/A" if math.isnan(value) else float(value)
+    if math.isnan(value):
+        return "#N/A"
+    return float(value) if math.isfinite(value) else "#NUM!"
 
 
 def answered(values):
@@ -66,6 +69,8 @@ FIXED = [
     ("two", [1.0, 2.0], [1.0, 2.0]),
     ("ties", [1.0, 1.0, 2.0, 2.0], [1.0, 2.0, 3.0, 4.0]),
     ("constant_tied", [1.0, 1.0, 2.0], [4.0, 4.0, 4.0]),
+    ("infinite_slope", [0.0, 5e-324, 1.0, 2.0, 3.0], [1.0, 2.0, 3.0, 4.0, 9.0]),
+    ("infinite_slope", [0.0, 5e-324, 1.0, 2.0, 3.0], [3.0, 2.0, 1.0, 0.0, 9.0]),
 ]
 
 
