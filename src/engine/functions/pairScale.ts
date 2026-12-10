@@ -12,13 +12,12 @@
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { NumericPairs } from "./numericPairs";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 type Result = number | SpreadsheetError;
 
 // Checked on both sides by `node --import tsx/esm --test tests/engine/test_pairScale.ts`.
 const SAFE_EXPONENT = 240;
-// 2^1000 is the largest power of two multiplied in one step, well inside the range of a double.
-const STEP_EXPONENT = 1000;
 
 const largestMagnitude = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
 
@@ -30,13 +29,6 @@ export function scaleExponent(values: readonly number[]): number {
   const exponent = Math.floor(Math.log2(largest));
   if (Math.abs(exponent) <= SAFE_EXPONENT) return 0;
   return exponent - (exponent % 2);
-}
-
-/** `value` · 2^exponent, in steps no power of which overflows on its own. */
-export function timesPowerOfTwo(value: number, exponent: number): number {
-  if (exponent === 0) return value;
-  const step = Math.sign(exponent) * Math.min(Math.abs(exponent), STEP_EXPONENT);
-  return timesPowerOfTwo(value * 2 ** step, exponent - step);
 }
 
 /** `values` divided by 2^exponent. */
