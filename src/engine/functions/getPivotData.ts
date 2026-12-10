@@ -13,6 +13,7 @@ import { trimmedSource } from "../pivotFormula";
 import type { PivotFound } from "../pivotLookup";
 import { groupAggregatorFor } from "./groupAggregator";
 import { pivotSelection, type PivotPair, type PivotSelection } from "./getPivotDataMath";
+import { shareFunction } from "../pivotOptions";
 import { referenced } from "./workbook-info";
 import { topLeftCell } from "./workbook-info-math";
 
@@ -47,12 +48,13 @@ function pivotOf(arg: string, context: FunctionContext): PivotFound | null {
 /** Column `col` of `grid`'s rows `rows`, as a column. */
 const columnOf = (grid: CellArray, col: number, rows: readonly number[]): CellArray => rows.map((row) => [grid[row]?.[col] ?? ""]);
 
-/** The value field's function over the selected rows of the source body, as PIVOTBY aggregates a cell. */
+/** The value field's function over the selected rows of the source body, as PIVOTBY aggregates a cell: a share
+ *  over its total's rows for a field shown as one. */
 function aggregated(body: CellArray, selection: PivotSelection, context: FunctionContext): CellValue {
-  const aggregate = groupAggregatorFor(selection.aggregation, context);
+  const functionText = selection.showAs === null ? selection.aggregation : shareFunction(selection.aggregation);
+  const aggregate = groupAggregatorFor(functionText, context);
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
-  const everyRow = body.map((_, row) => row);
-  return aggregate(columnOf(body, selection.valueColumn, selection.rows), columnOf(body, selection.valueColumn, everyRow));
+  return aggregate(columnOf(body, selection.valueColumn, selection.rows), columnOf(body, selection.valueColumn, selection.wholeRows));
 }
 
 const getPivotDataHandler: FunctionHandler = (args, context) => {
