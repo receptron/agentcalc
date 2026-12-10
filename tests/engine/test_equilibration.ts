@@ -1,7 +1,8 @@
 // The power-of-two equilibration MINVERSE, MDETERM and MSOLVE eliminate on (and MCHOLESKY's even shift):
 // its shifts on ordinary and extreme matrices, and, over generated matrices, that the four answer a matrix
-// shifted by powers of two exactly as they answer the matrix, shifted back, digit for digit. Generated cases print their seed;
-// rerun one with EQUILIBRATION_SEED=<seed>.
+// shifted by powers of two exactly as they answer the matrix, shifted back, digit for digit. The expected side
+// is shifted by an exact oracle, rounded once, so a subnormal determinant is compared digit for digit too,
+// and also against the exact determinant. Generated cases print their seed; rerun one with EQUILIBRATION_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +11,7 @@ import { balancedRightSide, determinantShift, equilibrated, halfScaleExponent, i
 import { determinant, inverse, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { cholesky, solveSystem } from "../../src/engine/functions/linear-algebra-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
+import { atMost, distance, dyadicOf, exactDeterminant, exactSum, exactlyTimesPowerOfTwo, roundedToDouble, type Dyadic } from "./exactDyadic.ts";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 const NUM_ERROR = "#NUM!";
@@ -18,13 +20,21 @@ const GENERATED_CASES = 300;
 const MAX_SIDE = 7;
 // Shifts that keep every entry, inverse entry and pivot of the generated matrices normal.
 const LARGEST_SHIFT = 900;
+// Half the smallest number: the most a single rounding into the subnormal numbers moves a value.
+const HALF_SMALLEST: Dyadic = { integer: 1n, power: -1075 };
+// Determinant shifts aim at 2^SUBNORMAL_AIM, give or take half of AIM_SPREAD binary places.
+const SUBNORMAL_AIM = -1050;
+const AIM_SPREAD = 60;
+const EXACT_MAX_SIDE = 5;
 
 const shiftedRows = (matrix: Matrix, exponents: readonly number[]): Matrix =>
   matrix.map((row, index) => row.map((value) => timesPowerOfTwo(value, -(exponents[index] ?? 0))));
 
 const largestOf = (row: readonly number[]): number => row.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
 
-const isNormalOrZero = (value: number): boolean => value === 0 || (Math.abs(value) >= SMALLEST_NORMAL && Number.isFinite(value));
+const isNormal = (value: number): boolean => Math.abs(value) >= SMALLEST_NORMAL && Number.isFinite(value);
+
+const isNormalOrZero = (value: number): boolean => value === 0 || isNormal(value);
 
 describe("equilibrated", () => {
   it("shifts each row's largest entry into [1, 2), and no column, on an ordinary matrix", () => {
@@ -132,17 +142,59 @@ const randomShift = (random: Random): number => Math.floor((random() * 2 - 1) * 
 const shiftedBy = (matrix: Matrix, exponent: (row: number, col: number) => number): Matrix =>
   matrix.map((row, r) => row.map((value, c) => timesPowerOfTwo(value, exponent(r, c))));
 
+const exactlyShiftedBy = (matrix: Matrix, exponent: (row: number, col: number) => number): Matrix =>
+  matrix.map((row, r) => row.map((value, c) => exactlyTimesPowerOfTwo(value, exponent(r, c))));
+
 /** `answer` shifted entry by entry: #NUM! when an entry passes the largest number, null when one falls
  *  below the smallest normal number (rounded there, so not comparable digit for digit). */
 function expectedShift(answer: Matrix | SpreadsheetError, exponent: (row: number, col: number) => number): Matrix | string | null {
   if (isSpreadsheetErrorValue(answer)) return answer.code;
-  const shifted = shiftedBy(answer, exponent);
+  const shifted = exactlyShiftedBy(answer, exponent);
   if (!shifted.flat().every(Number.isFinite)) return NUM_ERROR;
   return shifted.flat().every(isNormalOrZero) ? shifted : null;
 }
 
 /** The answer as written, an error as its code. */
 const shown = (answer: Matrix | number | SpreadsheetError): Matrix | number | string => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
+
+/** MDETERM(D·A) against det D · MDETERM(A), the latter rounded once: equal digit for digit while
+ *  MDETERM(A) is normal, since row shifts leave the elimination unchanged. */
+function assertDeterminantShifts(a: Matrix, shifts: readonly number[], label: string): void {
+  const det = determinant(a);
+  if (typeof det === "number" && !isNormalOrZero(det)) return;
+  const total = shifts.reduce((sum, shift) => sum + shift, 0);
+  const scaledDet = typeof det === "number" ? exactlyTimesPowerOfTwo(det, total) : det;
+  const expected = typeof scaledDet === "number" && !Number.isFinite(scaledDet) ? NUM_ERROR : shown(scaledDet);
+  assert.deepEqual(shown(determinant(shiftedBy(a, (r) => shifts[r] ?? 0))), expected, label);
+}
+
+describe("answers shifted back into the subnormal numbers, rounded once", () => {
+  it("rounds det D · MDETERM(A) once, as MDETERM(D·A) does (seed 310859)", () => {
+    const a = [
+      [0, 0, -0.00046193464140742435],
+      [-6.454098422080278, 0.0000850822202096424, -0.00010320064166080556],
+      [0.0005396478750299138, -0.0000777783491230366, 1.5322398357093334],
+    ];
+    const shiftedA = shiftedBy(a, (r) => [-79, -106, -817][r] ?? 0);
+    assertDeterminantShifts(a, [-79, -106, -817], "seed 310859");
+    assert.equal(determinant(shiftedA), -1094951291231115 * Number.MIN_VALUE);
+    // The exact det(D·A) rounds to the neighbour: MDETERM(A) is itself a rounding off the exact det(A).
+    assert.equal(roundedToDouble(exactDeterminant(shiftedA)), -1094951291231114 * Number.MIN_VALUE);
+  });
+
+  it("MINVERSE(D·A) = MINVERSE(A)·D⁻¹ with an entry of it subnormal", () => {
+    const a = [
+      [-14726.815895080566, 0.00022851233131859772],
+      [0, 1.5545582175254822],
+    ];
+    const shifts = [1005, 1001];
+    const base = inverse(a);
+    if (isSpreadsheetErrorValue(base)) return assert.fail(base.code);
+    const expected = exactlyShiftedBy(base, (_, c) => -(shifts[c] ?? 0));
+    assert.deepEqual(inverse(shiftedBy(a, (r) => shifts[r] ?? 0)), expected);
+    assert.ok(Math.abs(expected[0]?.[1] ?? 0) < SMALLEST_NORMAL);
+  });
+});
 
 const baseSeed = Number(process.env["EQUILIBRATION_SEED"] ?? Date.now() % 1_000_000);
 
@@ -157,11 +209,7 @@ describe(`answers shift with the matrix, digit for digit (seed ${baseSeed})`, ()
       const shiftedA = shiftedBy(a, (r) => shifts[r] ?? 0);
       const expected = expectedShift(inverse(a), (_, c) => -(shifts[c] ?? 0));
       if (expected !== null) assert.deepEqual(shown(inverse(shiftedA)), expected, label);
-      const det = determinant(a);
-      const total = shifts.reduce((sum, shift) => sum + shift, 0);
-      const scaledDet = typeof det === "number" ? timesPowerOfTwo(det, total) : det;
-      const expectedDet = typeof scaledDet === "number" && !Number.isFinite(scaledDet) ? NUM_ERROR : shown(scaledDet);
-      if (typeof det !== "number" || isNormalOrZero(det)) assert.deepEqual(shown(determinant(shiftedA)), expectedDet, label);
+      assertDeterminantShifts(a, shifts, label);
     });
   });
 
@@ -189,6 +237,42 @@ describe(`answers shift with the matrix, digit for digit (seed ${baseSeed})`, ()
         shiftedBy(b, () => m),
       );
       if (expected !== null) assert.deepEqual(shown(answer), expected, `seed ${baseSeed}: ${JSON.stringify({ a, b, k, m })}`);
+    });
+  });
+});
+
+/** Shifts of `size` rows that add up to `total`, the remainder on the first row. */
+const shiftsAddingTo = (total: number, size: number): number[] =>
+  Array.from({ length: size }, (_, row) => Math.floor(total / size) + (row === 0 ? total - size * Math.floor(total / size) : 0));
+
+/** A matrix with a normal MDETERM and the row shifts that bring it near the subnormal numbers, or null. */
+function subnormalDeterminantCase(random: Random): { a: Matrix; shifts: number[]; det: number } | null {
+  const size = 1 + Math.floor(random() * EXACT_MAX_SIDE);
+  const a = randomMatrix(random, size, size);
+  const det = determinant(a);
+  if (typeof det !== "number" || det === 0 || !isNormalOrZero(det)) return null;
+  const total = Math.round(SUBNORMAL_AIM - Math.log2(Math.abs(det)) + (random() - 0.5) * AIM_SPREAD);
+  const shifts = shiftsAddingTo(total, size);
+  const shiftedExactly = a.every((row, r) => row.every((value) => value === 0 || isNormal(timesPowerOfTwo(value, shifts[r] ?? 0))));
+  return shiftedExactly ? { a, shifts, det } : null;
+}
+
+describe(`MDETERM in the subnormal numbers against the exact determinant (seed ${baseSeed})`, () => {
+  it("is det D · MDETERM(A) rounded once, and no further from the exact det(D·A) than that rounding allows", () => {
+    const random = seededRandom(baseSeed + 3);
+    Array.from({ length: GENERATED_CASES }).forEach(() => {
+      const generated = subnormalDeterminantCase(random);
+      if (generated === null) return;
+      const { a, shifts, det } = generated;
+      const total = shifts.reduce((sumSoFar, shift) => sumSoFar + shift, 0);
+      const shiftedA = shiftedBy(a, (r) => shifts[r] ?? 0);
+      const answer = determinant(shiftedA);
+      const label = `seed ${baseSeed}: ${JSON.stringify({ a, shifts })}`;
+      assert.equal(answer, exactlyTimesPowerOfTwo(det, total), label);
+      if (typeof answer !== "number") return assert.fail(label);
+      const exactShifted = exactDeterminant(shiftedA);
+      const shiftedError = distance({ ...dyadicOf(det), power: dyadicOf(det).power + total }, exactShifted);
+      assert.ok(atMost(distance(dyadicOf(answer), exactShifted), exactSum(shiftedError, HALF_SMALLEST)), label);
     });
   });
 });
