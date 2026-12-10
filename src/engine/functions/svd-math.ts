@@ -8,6 +8,7 @@ import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { identity, type Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { scaleExponent } from "./equilibration";
+import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import {
   dot,
   euclidean,
@@ -22,8 +23,6 @@ import {
   upperPairs,
 } from "./linear-algebra-math";
 
-// As for the eigen sweeps: one-sided Jacobi converges quadratically; this only bounds the work.
-const MAX_SWEEPS = 100;
 // Gram–Schmidt projects twice, enough to keep a completed vector orthogonal to working precision.
 const PROJECTIONS = 2;
 
@@ -48,12 +47,12 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
 }
 
 /** Sweeps until one rotates nothing, or the limit; false when the limit is reached first. */
-function orthogonalize(work: Matrix, vColumns: Matrix): boolean {
+function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork): boolean {
   const pairs = upperPairs(work.length);
   // The squared lengths are rotated, so their floor is the squared size of the matrix (unchanged by rotation).
   const floor = roundingFloor(work.reduce((sum, column) => sum + dot(column, column), 0));
   const sweep = (): boolean => pairs.reduce((rotated, pair) => rotate(work, vColumns, pair, floor) || rotated, false);
-  return Array.from({ length: MAX_SWEEPS }).some(() => !sweep());
+  return sweepUntilSettled(sweep, sweepWork);
 }
 
 /** `vector` less its projections on `basis`, twice over. */
@@ -86,11 +85,11 @@ function leftVectors(work: Matrix, norms: number[], order: number[]): number[][]
 /** The decomposition of an m×n matrix with m ≥ n, worked on the matrix shifted by a power of two to bring
  *  its largest magnitude into [1, 2);
  *  null when the sweeps do not settle. */
-function tallSvd(matrix: Matrix): Svd | null {
+function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
   const exponent = scaleExponent(matrix.flat());
   const work = transpose(shiftedMatrix(matrix, -exponent));
   const vColumns = identity(work.length);
-  if (!orthogonalize(work, vColumns)) return null;
+  if (!orthogonalize(work, vColumns, sweepWork)) return null;
   const norms = work.map(euclidean);
   const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
   const uColumns = leftVectors(work, norms, order);
@@ -110,9 +109,9 @@ function signed({ values, u, v }: Svd): Svd {
 
 /** The thin SVD of any non-empty matrix: one wider than tall is worked as its transpose. #NUM! when a
  *  value passes the largest number or the sweeps do not settle. */
-export function singularValueDecomposition(matrix: Matrix): Svd | SpreadsheetError {
+export function singularValueDecomposition(matrix: Matrix, sweepWork: SweepWork = { sweeps: 0 }): Svd | SpreadsheetError {
   const tall = matrix.length >= (matrix[0]?.length ?? 0);
-  const worked = tallSvd(tall ? matrix : transpose(matrix));
+  const worked = tallSvd(tall ? matrix : transpose(matrix), sweepWork);
   if (worked === null || !worked.values.every(Number.isFinite)) return NUM_ERROR;
   return signed(tall ? worked : { values: worked.values, u: worked.v, v: worked.u });
 }

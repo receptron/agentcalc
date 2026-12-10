@@ -4,11 +4,32 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { binomialRange, gammaOf, permutationsWithRepetition } from "../../src/engine/functions/gamma-range-math.ts";
+import { binomialRange, gammaOf, permutationsWithRepetition, type BinomialTerms } from "../../src/engine/functions/gamma-range-math.ts";
+import { binomialCdf, binomialPmf } from "../../src/engine/functions/distribution-families-math.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const baseSeed = Number(process.env["GAMMARANGE_SEED"] ?? Date.now() % 1_000_000);
+
+// The range length past which BINOM.DIST.RANGE stops summing terms, owned here so moving the source's either way fails.
+const SUMMED_TERMS_BOUND = 1000;
+const MILLIONS = 10_000_000;
+const LOW = 5;
+
+interface TermsAsked {
+  pmf: number;
+  cdf: number;
+}
+
+/** What `work` answers with terms that count how often each kind is asked for. */
+function countedTerms(work: (terms: BinomialTerms) => unknown): { answer: unknown; asked: TermsAsked } {
+  const asked = { pmf: 0, cdf: 0 };
+  const terms: BinomialTerms = {
+    pmf: (successes, trials, p) => ((asked.pmf += 1), binomialPmf(successes, trials, p)),
+    cdf: (successes, trials, p) => ((asked.cdf += 1), binomialCdf(successes, trials, p)),
+  };
+  return { answer: work(terms), asked };
+}
 
 const close = (actual: unknown, expected: number, tolerance = 1e-3): void =>
   assert.ok(Math.abs(Number(actual) - expected) <= tolerance, `${String(actual)} vs ${expected}`);
@@ -64,11 +85,23 @@ describe("BINOM.DIST.RANGE", () => {
     close(formulaValue("=BINOM.DIST.RANGE(60,0.75,45,50)"), 0.524);
   });
 
-  it("answers a range over millions of trials at once", () => {
-    const started = Date.now();
-    close(binomialRange(10_000_000, 0.5, 0, 10_000_000), 1, 1e-12);
-    close(binomialRange(10_000_000, 0.5, 0, 5_000_000), 0.5 + Number(formulaValue("=BINOM.DIST(5000000,10000000,0.5,FALSE)")) / 2, 1e-8);
-    assert.ok(Date.now() - started < 200);
+  it("sums a range of fewer than a thousand terms, and works a longer one from two cumulative values", () => {
+    const trials = 3 * SUMMED_TERMS_BOUND;
+    const asked = (low: number, high: number): TermsAsked => countedTerms((terms) => binomialRange(trials, 0.3, low, high, terms)).asked;
+    assert.deepEqual(asked(0, SUMMED_TERMS_BOUND - 1), { pmf: SUMMED_TERMS_BOUND, cdf: 0 });
+    assert.deepEqual(asked(0, SUMMED_TERMS_BOUND), { pmf: 0, cdf: 1 });
+    assert.deepEqual(asked(LOW, LOW + SUMMED_TERMS_BOUND - 1), { pmf: SUMMED_TERMS_BOUND, cdf: 0 });
+    assert.deepEqual(asked(LOW, LOW + SUMMED_TERMS_BOUND), { pmf: 0, cdf: 2 });
+  });
+
+  it("answers a range over millions of trials from two cumulative values, not term by term", () => {
+    const whole = countedTerms((terms) => binomialRange(MILLIONS, 0.5, 0, MILLIONS, terms));
+    close(whole.answer, 1, 1e-12);
+    assert.deepEqual(whole.asked, { pmf: 0, cdf: 1 });
+    const half = countedTerms((terms) => binomialRange(MILLIONS, 0.5, LOW, MILLIONS / 2, terms));
+    close(half.answer, Number(formulaValue(`=BINOM.DIST.RANGE(${MILLIONS},0.5,${LOW},${MILLIONS / 2})`)), 0);
+    close(binomialRange(MILLIONS, 0.5, 0, MILLIONS / 2), 0.5 + Number(formulaValue(`=BINOM.DIST(${MILLIONS / 2},${MILLIONS},0.5,FALSE)`)) / 2, 1e-8);
+    assert.deepEqual(half.asked, { pmf: 0, cdf: 2 });
   });
 
   it("never passes 1, the whole range included", () => {

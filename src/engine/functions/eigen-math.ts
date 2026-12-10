@@ -8,6 +8,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { identity, type Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { scaleExponent } from "./equilibration";
+import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import {
   euclidean,
   jacobiRotation,
@@ -20,10 +21,6 @@ import {
   upperPairs,
   withLeadingPositive,
 } from "./linear-algebra-math";
-
-// Jacobi's off-diagonal entries shrink quadratically once small, so a converging matrix needs far fewer
-// sweeps than this; it only bounds the work.
-const MAX_SWEEPS = 100;
 
 export interface Eigen {
   /** Ascending. */
@@ -52,11 +49,11 @@ function rotate(a: Matrix, vectorColumns: Matrix, [p, q]: [number, number], floo
 }
 
 /** Sweeps until one rotates nothing, or the limit; false when the limit is reached first. */
-function diagonalize(a: Matrix, vectorColumns: Matrix): boolean {
+function diagonalize(a: Matrix, vectorColumns: Matrix, work: SweepWork): boolean {
   const pairs = upperPairs(a.length);
   const floor = roundingFloor(euclidean(a.flat()));
   const sweep = (): boolean => pairs.reduce((rotated, pair) => rotate(a, vectorColumns, pair, floor) || rotated, false);
-  return Array.from({ length: MAX_SWEEPS }).some(() => !sweep());
+  return sweepUntilSettled(sweep, work);
 }
 
 /** The values ascending, each with its vector, signed. */
@@ -69,13 +66,13 @@ function ordered(values: number[], vectorColumns: Matrix): Eigen {
 /** The eigen decomposition of a symmetric matrix: #VALUE! when it is not one (symmetricPart), #NUM! when
  *  a value passes the largest number or the sweeps do not settle. Worked on the matrix shifted by a power
  *  of two to bring its largest magnitude into [1, 2), so no rotation overflows. */
-export function symmetricEigen(matrix: Matrix): Eigen | SpreadsheetError {
+export function symmetricEigen(matrix: Matrix, work: SweepWork = { sweeps: 0 }): Eigen | SpreadsheetError {
   const symmetric = symmetricPart(matrix);
   if (isSpreadsheetErrorValue(symmetric)) return symmetric;
   const exponent = scaleExponent(symmetric.flat());
   const a = shiftedMatrix(symmetric, -exponent);
   const vectorColumns = identity(a.length);
-  if (!diagonalize(a, vectorColumns)) return NUM_ERROR;
+  if (!diagonalize(a, vectorColumns, work)) return NUM_ERROR;
   const values = a.map((row, index) => timesPowerOfTwo(row[index] ?? 0, exponent));
   return values.every(Number.isFinite) ? ordered(values, vectorColumns) : NUM_ERROR;
 }

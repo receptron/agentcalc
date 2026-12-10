@@ -13,6 +13,7 @@ import { seededRandom, type Random } from "./seededRandom.ts";
 import { multiply, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { cholesky, solveSystem, trace, transpose } from "../../src/engine/functions/linear-algebra-math.ts";
 import { symmetricEigen } from "../../src/engine/functions/eigen-math.ts";
+import { sweepUntilSettled, type SweepWork } from "../../src/engine/functions/jacobiSweeps.ts";
 import { singularValueDecomposition } from "../../src/engine/functions/svd-math.ts";
 import { matrixNorm, matrixRank } from "../../src/engine/functions/matrix-norm-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -26,8 +27,10 @@ const SIGN_TIE = 1e-9;
 // A rank decided with a gap this wide relative to the largest singular value cannot depend on rounding.
 const RANK_TOLERANCE = 1e-8;
 const LARGE_SIDE = 100;
-// A generous budget for one decomposition of LARGE_SIDE on a loaded CI runner.
-const TIME_BUDGET_MS = 20_000;
+// The sweeps a Jacobi decomposition may run before it answers #NUM!, owned here so moving the source's either way fails.
+const SWEEP_BOUND = 100;
+// Jacobi converges quadratically, so a random LARGE_SIDE matrix settles within a few sweeps.
+const LARGE_SIDE_SWEEPS = 15;
 const NUM_ERROR = "#NUM!";
 const VALUE_ERROR = "#VALUE!";
 
@@ -317,16 +320,33 @@ describe("generated matrices", () => {
   });
 });
 
+/** Whether a loop of sweeps settles when the first `rotating` sweeps rotate something and the next does not, and how many it ran. */
+function sweepsRun(rotating: number): { settled: boolean; sweeps: number } {
+  const work: SweepWork = { sweeps: 0 };
+  const calls = { made: 0 };
+  const settled = sweepUntilSettled(() => (calls.made += 1) <= rotating, work);
+  assert.equal(work.sweeps, calls.made, "every sweep is counted");
+  return { settled, sweeps: work.sweeps };
+}
+
+describe("the sweeps a Jacobi decomposition runs", () => {
+  it(`settle when the ${SWEEP_BOUND}th sweep rotates nothing, and stop there when it still rotates`, () => {
+    assert.deepEqual(sweepsRun(0), { settled: true, sweeps: 1 });
+    assert.deepEqual(sweepsRun(SWEEP_BOUND - 1), { settled: true, sweeps: SWEEP_BOUND });
+    assert.deepEqual(sweepsRun(SWEEP_BOUND), { settled: false, sweeps: SWEEP_BOUND });
+    assert.deepEqual(sweepsRun(SWEEP_BOUND + 1), { settled: false, sweeps: SWEEP_BOUND });
+  });
+});
+
 describe("a large matrix", () => {
-  it(`decomposes a ${LARGE_SIDE}×${LARGE_SIDE} matrix within the time budget`, () => {
+  it(`decomposes a ${LARGE_SIDE}×${LARGE_SIDE} matrix in at most ${LARGE_SIDE_SWEEPS} sweeps, and solves it`, () => {
     const random = seededRandom(LARGE_SIDE);
     const a = randomMatrix(random, LARGE_SIDE, LARGE_SIDE);
-    const started = performance.now();
-    const eigen = symmetricEigen(symmetricOf(a));
-    const svd = singularValueDecomposition(a);
+    const [eigenWork, svdWork]: SweepWork[] = [{ sweeps: 0 }, { sweeps: 0 }];
+    const eigen = symmetricEigen(symmetricOf(a), eigenWork);
+    const svd = singularValueDecomposition(a, svdWork);
     const solved = solveSystem(a, randomMatrix(random, LARGE_SIDE, 1));
-    const elapsed = performance.now() - started;
     assert.ok(![eigen, svd, solved].some(isSpreadsheetErrorValue));
-    assert.ok(elapsed < TIME_BUDGET_MS, `took ${elapsed} ms`);
+    [eigenWork, svdWork].forEach(({ sweeps }) => assert.ok(sweeps >= 1 && sweeps <= LARGE_SIDE_SWEEPS, `${sweeps} sweeps`));
   });
 });

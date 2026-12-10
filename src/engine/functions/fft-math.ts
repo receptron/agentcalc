@@ -12,6 +12,11 @@ export interface ComplexSeries {
   im: number[];
 }
 
+/** The butterflies a transform has run, counted for a test that passes its own. */
+export interface TransformWork {
+  butterflies: number;
+}
+
 const isPowerOfTwo = (length: number): boolean => length > 0 && (length & (length - 1)) === 0;
 
 /** The smallest power of two at or above `length`. */
@@ -68,7 +73,7 @@ function butterfly({ re, im }: ComplexSeries, top: number, half: number, twiddle
 }
 
 /** The forward transform of a power-of-two length, in place; each twiddle worked out on its own, not by recurrence. */
-function radix2(series: ComplexSeries): void {
+function radix2(series: ComplexSeries, work: TransformWork): void {
   const length = series.re.length;
   bitReverse(series);
   const twiddles = Array.from({ length: length / 2 }, (_, k) => turn(k, length));
@@ -79,6 +84,7 @@ function radix2(series: ComplexSeries): void {
     const stride = length / size;
     butterflies.forEach((index) => {
       const k = index % half;
+      work.butterflies += 1;
       butterfly(series, (index - k) * 2 + k, half, twiddles[k * stride] ?? { cos: 1, sin: 0 });
     });
   });
@@ -93,9 +99,9 @@ const chirp = (length: number): ComplexSeries => {
 const zeros = (length: number): number[] => Array.from({ length }, () => 0);
 
 /** The forward transform of a power-of-two length, as a new series. */
-function radix2Copy(series: ComplexSeries): ComplexSeries {
+function radix2Copy(series: ComplexSeries, work: TransformWork): ComplexSeries {
   const copy = { re: [...series.re], im: [...series.im] };
-  radix2(copy);
+  radix2(copy, work);
   return copy;
 }
 
@@ -123,20 +129,21 @@ function wrappedChirp(chirps: ComplexSeries, size: number): ComplexSeries {
 
 /** The forward transform of any length by Bluestein's method: jk = (j² + k² − (k − j)²)/2 turns it into
  *  a convolution with the chirp, worked by radix-2 transforms of a power of two at or above 2n − 1. */
-function bluestein(series: ComplexSeries): ComplexSeries {
+function bluestein(series: ComplexSeries, work: TransformWork): ComplexSeries {
   const length = series.re.length;
   const size = powerOfTwoAtLeast(2 * length - 1);
   const chirps = chirp(length);
   const weighted = times(series, chirps);
   const padded = { re: [...weighted.re, ...zeros(size - length)], im: [...weighted.im, ...zeros(size - length)] };
-  const product = times(radix2Copy(padded), radix2Copy(wrappedChirp(chirps, size)));
+  const product = times(radix2Copy(padded, work), radix2Copy(wrappedChirp(chirps, size), work));
   // The inverse of a power-of-two transform: conjugate, transform, conjugate, divide by the size.
-  const convolved = radix2Copy({ re: product.re, im: product.im.map((value) => -value) });
+  const convolved = radix2Copy({ re: product.re, im: product.im.map((value) => -value) }, work);
   const head = { re: convolved.re.slice(0, length).map((value) => value / size), im: convolved.im.slice(0, length).map((value) => -value / size) };
   return times(head, chirps);
 }
 
-const forward = (series: ComplexSeries): ComplexSeries => (isPowerOfTwo(series.re.length) ? radix2Copy(series) : bluestein(series));
+const forward = (series: ComplexSeries, work: TransformWork): ComplexSeries =>
+  isPowerOfTwo(series.re.length) ? radix2Copy(series, work) : bluestein(series, work);
 
 /** The series with each part at or below n·ε times its largest part made 0: below the transform's own
  *  rounding, so `IFFT(FFT(x))` of a real x answers real numbers rather than x ± 1e-16i. Adding 0 turns a
@@ -150,9 +157,9 @@ function withoutRounding({ re, im }: ComplexSeries): ComplexSeries {
 }
 
 /** The inverse by the conjugate trick: conjugate, transform forward, conjugate and divide by n. */
-function inverseOf(series: ComplexSeries): ComplexSeries {
+function inverseOf(series: ComplexSeries, work: TransformWork): ComplexSeries {
   const length = series.re.length;
-  const turned = forward({ re: series.re, im: series.im.map((value) => -value) });
+  const turned = forward({ re: series.re, im: series.im.map((value) => -value) }, work);
   return { re: turned.re.map((value) => value / length), im: turned.im.map((value) => -value / length) };
 }
 
@@ -164,8 +171,8 @@ const shiftedSeries = ({ re, im }: ComplexSeries, exponent: number): ComplexSeri
 /** numpy.fft.fft, or with `inverse` numpy.fft.ifft; see withoutRounding. A series far from 1 is worked
  *  brought near it by a power of two (exact, and the transform is linear), so subnormal parts keep
  *  their digits through the chirps and twiddles. */
-export function fourierTransform(series: ComplexSeries, inverse: boolean): ComplexSeries {
+export function fourierTransform(series: ComplexSeries, inverse: boolean, work: TransformWork = { butterflies: 0 }): ComplexSeries {
   const exponent = scaleExponent([...series.re, ...series.im]);
   const scaled = shiftedSeries(series, -exponent);
-  return shiftedSeries(withoutRounding(inverse ? inverseOf(scaled) : forward(scaled)), exponent);
+  return shiftedSeries(withoutRounding(inverse ? inverseOf(scaled, work) : forward(scaled, work)), exponent);
 }

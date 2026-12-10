@@ -34,9 +34,18 @@ export function permutationsWithRepetition(number: number, chosen: number): Resu
   return !isCountable(n) || !Number.isFinite(k) || k < 0 ? NUM_ERROR : exactPower(n, k);
 }
 
+/** The binomial terms a range is worked from: one probability, or a cumulative one. A test passes its
+ *  own to count how many of each a range asks for. */
+export interface BinomialTerms {
+  pmf: (successes: number, trials: number, p: number) => number;
+  cdf: (successes: number, trials: number, p: number) => number;
+}
+
+const BINOMIAL_TERMS: BinomialTerms = { pmf: binomialPmf, cdf: binomialCdf };
+
 /** BINOM.DIST.RANGE: the probability of `low` to `high` successes in `trials` (all truncated);
  *  #NUM! for trials below 0, a probability outside 0–1, or bounds outside 0..trials or reversed. */
-export function binomialRange(trials: number, probability: number, low: number, high = low): Result {
+export function binomialRange(trials: number, probability: number, low: number, high = low, terms: BinomialTerms = BINOMIAL_TERMS): Result {
   const [n, s, s2] = [Math.trunc(trials), Math.trunc(low), Math.trunc(high)];
   const outside = n < 0 || probability < 0 || probability > 1 || s < 0 || s > n || s2 < s || s2 > n;
   if (outside) return NUM_ERROR;
@@ -46,7 +55,7 @@ export function binomialRange(trials: number, probability: number, low: number, 
   if (s2 - s < MAX_SUMMED_TERMS)
     return Math.min(
       CERTAINTY,
-      Array.from({ length: s2 - s + 1 }, (_, offset) => binomialPmf(s + offset, n, probability)).reduce((sum, p) => sum + p, 0),
+      Array.from({ length: s2 - s + 1 }, (_, offset) => terms.pmf(s + offset, n, probability)).reduce((sum, p) => sum + p, 0),
     );
-  return finiteOrNum(Math.min(CERTAINTY, binomialCdf(s2, n, probability) - (s === 0 ? 0 : binomialCdf(s - 1, n, probability))));
+  return finiteOrNum(Math.min(CERTAINTY, terms.cdf(s2, n, probability) - (s === 0 ? 0 : terms.cdf(s - 1, n, probability))));
 }
