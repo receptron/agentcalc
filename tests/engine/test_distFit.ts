@@ -180,7 +180,11 @@ describe("DIST.FIT and KS.1SAMP in a sheet", () => {
       "#DIV/0!",
     );
     assert.equal(formulaValue('=KS.TEST({0.1,-0.5,1.2},"norm",{0,"x",1})'), "#VALUE!");
-    const fromCells = spilledBeside('=KS.1SAMP(A1:A3, "norm", B1:B2)', [[0.1, 0], [-0.5, 1], [1.2, ""]]);
+    const fromCells = spilledBeside('=KS.1SAMP(A1:A3, "norm", B1:B2)', [
+      [0.1, 0],
+      [-0.5, 1],
+      [1.2, ""],
+    ]);
     assert.ok(close(fromCells[1]?.[1], 0.8629367731074884), String(fromCells[1]?.[1]));
     assert.equal(spilledBeside('=KS.1SAMP(A1:A3, "norm", {0})', [[1], [2], [3]])[0]?.[0], "#NUM!");
     assert.equal(spilledBeside('=KS.1SAMP(A1:A3, "norm", {0, -1})', [[1], [2], [3]])[0]?.[0], "#NUM!");
