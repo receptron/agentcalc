@@ -172,6 +172,16 @@ describe("PERMUTATION.TEST's arguments", () => {
     assert.deepEqual(sheetAnswer(x, y, ",5")[0], ["#VALUE!"]);
   });
 
+  it("takes the default means as AVERAGE does near the largest number, and a difference too large for a number as #NUM!", () => {
+    const huge = [1e308, 1e308];
+    assert.deepEqual(sheetAnswer(huge, huge, ",,,6"), sheetAnswer(huge, huge, ",LAMBDA(a,b,AVERAGE(a)-AVERAGE(b)),,6"));
+    assert.deepEqual(sheetAnswer(huge, huge, ",,,6"), [
+      ["statistic", 0],
+      ["pvalue", 1],
+    ]);
+    assert.deepEqual(sheetAnswer(huge, [-1e308, -1e308], ",,,6")[0], ["#NUM!"]);
+  });
+
   it("answers the statistic's error, the data's first error, and #DIV/0! under two numbers in a sample", () => {
     assert.deepEqual(sheetAnswer(x, y, ",LAMBDA(a,b,1/0)")[0], ["#DIV/0!"]);
     assert.deepEqual(

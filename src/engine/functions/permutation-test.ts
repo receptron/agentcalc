@@ -7,6 +7,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { mean } from "./analysis-math";
 import { readRanges } from "./hypothesis-tests";
 import { pairAggregatorFor } from "./let-lambda";
 import { choose, exactDistribution, permutationPValue, randomDistribution, type Alternative, type PairStatistic } from "./permutation-math";
@@ -25,10 +26,11 @@ const MIN_SAMPLE = 2;
 const ALTERNATIVES: readonly Alternative[] = ["two-sided", "less", "greater"];
 const [STATISTIC_INDEX, ALTERNATIVE_INDEX, RESAMPLES_INDEX, SEED_INDEX] = [2, 3, 4, 5];
 
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
-
-/** scipy's usual example statistic: the difference of the means. */
-const meanDifference: PairStatistic = (first, second) => mean(first) - mean(second);
+/** scipy's usual example statistic: the difference of the means, as AVERAGE takes them near the largest number. */
+const meanDifference: PairStatistic = (first, second) => {
+  const difference = mean(first) - mean(second);
+  return Number.isFinite(difference) ? difference : NUM_ERROR;
+};
 
 const column = (values: readonly number[]): CellValue[][] => values.map((value) => [value]);
 
