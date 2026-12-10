@@ -4,8 +4,9 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { decompose, finiteOrNum, isSquare, solve, type Matrix } from "./matrix-math";
-import { balancedRightSide, equilibrated, halfScaleExponent, largestMagnitude, solutionShift } from "./equilibration";
+import { decompose, finiteOrNum, isSquare, type Matrix } from "./matrix-math";
+import { equilibrated, halfScaleExponent, largestMagnitude } from "./equilibration";
+import { solvedColumn } from "./rightSideSolve";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // An entry may differ from its mirror by this share of the largest magnitude and still be read as symmetric,
@@ -92,16 +93,19 @@ export const upperPairs = (size: number): [number, number][] =>
   Array.from({ length: size }, (_, p) => Array.from({ length: size - p - 1 }, (_cell, offset): [number, number] => [p, p + 1 + offset])).flat();
 
 /** MSOLVE: the X with A·X = B, B of A's height and any width. A not square or B of another height is
- *  #VALUE!; a singular A (decided as MINVERSE decides it) #NUM!. Solved on A equilibrated and B shifted
- *  to match (equilibration.ts), and shifted back; an X past the largest number is #NUM!. */
+ *  #VALUE!; a singular A (decided as MINVERSE decides it) #NUM!. Solved on A equilibrated (equilibration.ts),
+ *  each column of B at a power of two chosen from its solution (rightSideSolve.ts), and shifted back; an X
+ *  past the largest number is #NUM!. */
 export function solveSystem(a: Matrix, b: Matrix): Matrix | SpreadsheetError {
   if (!isSquare(a) || b.length !== a.length) return VALUE_ERROR;
   const balanced = equilibrated(a);
   const decomposition = decompose(balanced.matrix);
   if (!decomposition) return NUM_ERROR;
-  const rightSide = balancedRightSide(b, balanced.rowExponents);
-  const y = transpose(transpose(rightSide.matrix).map((column) => solve(decomposition, column)));
-  return finiteOrNum(y.map((row, i) => row.map((value, j) => timesPowerOfTwo(value, solutionShift(balanced, rightSide, i, j)))));
+  const columns = transpose(b).map((column) => solvedColumn(decomposition, column, balanced.rowExponents));
+  const shiftedBack = columns.map(({ values, exponent }) =>
+    values.map((value, row) => timesPowerOfTwo(value, exponent - (balanced.columnExponents[row] ?? 0))),
+  );
+  return finiteOrNum(transpose(shiftedBack));
 }
 
 /** Fills column `j` of the Cholesky factor; false when its pivot is not positive. */
