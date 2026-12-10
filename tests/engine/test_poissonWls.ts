@@ -107,6 +107,19 @@ describe("POISSON.REG's arguments", () => {
     assert.ok(isClose(labelled(large, "x1")[1], Number(labelled(small, "x1")[1])));
   });
 
+  it("fits counts near the largest number without a constant, and keeps deviance at least 0 for an exact fit", () => {
+    const huge = [
+      [1e300, 1],
+      [2e300, 2],
+      [4e300, 3],
+    ];
+    const slope = Number(labelled(spilledBeside("=POISSON.REG(A1:A3,B1:B3,FALSE)", huge), "x1")[1]);
+    const score = huge.reduce((sum, [y = 0, x = 0]) => sum + x * (y / 1e300 - Math.exp(slope * x - Math.log(1e300))), 0);
+    assert.ok(Math.abs(score) < 1e-6, String(score));
+    const exact = spilledBeside("=POISSON.REG(A1:A3,B1:B3)", huge);
+    ["Deviance", "Pearson chi2"].forEach((label) => assert.ok(Number(labelled(exact, label)[1]) >= 0, label));
+  });
+
   it("keeps only the header and coefficient rows when summary is FALSE", () => {
     const full = spilledBeside("=POISSON.REG(A1:A9,B1:B9)", COUNTS);
     assert.deepEqual(spilledBeside("=POISSON.REG(A1:A9,B1:B9,TRUE,FALSE,FALSE)", COUNTS), full.slice(0, 3));

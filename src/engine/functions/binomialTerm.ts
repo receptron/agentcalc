@@ -83,6 +83,13 @@ export function binomialTermOfSides(x: number, rest: number, p: number, q: numbe
   return Math.exp(remainders - deviances - 0.5 * logSpread);
 }
 
+/** ln(e^(−mean) meanˣ / x!) by the same saddle point, for x ≥ 0 and mean > 0: without the cancellation
+ *  of x ln(mean) − mean − ln x! when x and the mean are far from 1. */
+export function poissonLogTerm(x: number, mean: number): number {
+  if (x === 0) return -mean;
+  return -stirlingRemainder(x) - deviance(x, mean) - LN_SQRT_2PI - 0.5 * Math.log(x);
+}
+
 /** e^(−mean) meanˣ / x!, the Poisson term, by the same saddle point (R's dpois_raw). */
 export function poissonTerm(x: number, mean: number): number {
   if (mean === 0) return x === 0 ? 1 : 0;
