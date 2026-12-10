@@ -97,6 +97,13 @@ describe("POWER.TTEST and POWER.PROPORTIONS arguments", () => {
     ].forEach((formula) => assert.equal(one(formula), "#NUM!", formula));
   });
 
+  it("is #NUM! when so few degrees of freedom put the critical value past the largest number", () => {
+    // ν = 0.01's critical value at 5e-7 is near 5e598 (mpmath); scipy's t.isf answers 6.7e152, whose
+    // own tail is far from 5e-7, so statsmodels' power there is not a reference.
+    assert.equal(one("=POWER.TTEST(0.5, 1.005, 1E-6)"), "#NUM!");
+    assert.equal(typeof one("=POWER.TTEST(0.5, 1.01, 0.05)"), "number");
+  });
+
   it("is #NUM! where a power cannot be reached or 2 per group already has it", () => {
     [
       "=POWER.TTEST(0, , 0.05, 0.8)",
