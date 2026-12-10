@@ -80,6 +80,7 @@ import "./bonds";
 import "./odd-bonds";
 import "./french-depreciation";
 import "./lookup";
+import "./has";
 import "./reference-calls";
 import "./single";
 import "./arrayformula";
