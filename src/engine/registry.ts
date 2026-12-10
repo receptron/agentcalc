@@ -220,7 +220,7 @@ const DATABASE_FUNCTIONS = ["DAVERAGE", "DCOUNT", "DCOUNTA", "DGET", "DMAX", "DM
 // constant answers field by field.
 const LIFTS_NO_REFERENCE = new Set(DATABASE_FUNCTIONS);
 
-const K_TH_OF_A_LIST = ["LARGE", "SMALL", "PERCENTILE", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC", "TRIMMEAN"];
+const K_TH_OF_A_LIST = ["LARGE", "SMALL", "PERCENTILE", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC", "TRIMMEAN", "QUANTILE"];
 const RANK_OF_X_IN_A_LIST = ["PERCENTRANK", "PERCENTRANK.INC", "PERCENTRANK.EXC"];
 
 // Functions that read a list (cash flows, data points, a database) beside arguments that are one value

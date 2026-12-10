@@ -18,6 +18,7 @@ import "./logit";
 import "./model-metrics";
 import "./time-series";
 import "./ewm";
+import "./quantile";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";
