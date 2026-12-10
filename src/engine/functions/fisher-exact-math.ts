@@ -6,6 +6,7 @@
  */
 
 import { hypergeometricPmf, type Hypergeometric } from "./distribution-families-math";
+import type { TestResult } from "./testResult";
 
 export type FisherAlternative = "two-sided" | "less" | "greater";
 export const FISHER_ALTERNATIVES: readonly FisherAlternative[] = ["two-sided", "less", "greater"];
@@ -74,7 +75,7 @@ function twoSided(a: number, margins: Margins): number {
 
 /** FISHER.TEST over the counts a, b, c, d of the table [[a, b], [c, d]], whole and not negative. A
  *  row or column of zeros leaves nothing to test: 1, as scipy. "less" is P(X ≤ a), "greater" P(X ≥ a). */
-export function fisherExact(counts: readonly number[], alternative: FisherAlternative): number {
+function fisherExact(counts: readonly number[], alternative: FisherAlternative): number {
   const [a = 0, b = 0, c = 0, d = 0] = counts;
   if (a + b === 0 || c + d === 0 || a + c === 0 || b + d === 0) return 1;
   const margins = marginsOf([a, b, c, d]);
@@ -82,3 +83,17 @@ export function fisherExact(counts: readonly number[], alternative: FisherAltern
   if (alternative === "greater") return Math.min(1, upperTail(a, margins));
   return twoSided(a, margins);
 }
+
+/** The sample odds ratio a·d / (b·c), scipy.stats.fisher_exact's statistic: infinite when b·c is 0,
+ *  NaN for a row or column of zeros, as scipy. */
+function sampleOddsRatio(counts: readonly number[]): number {
+  const [a = 0, b = 0, c = 0, d = 0] = counts;
+  if (a + b === 0 || c + d === 0 || a + c === 0 || b + d === 0) return Number.NaN;
+  return c > 0 && b > 0 ? (a * d) / (c * b) : Infinity;
+}
+
+/** FISHER.TEST's odds ratio beside its p value. */
+export const fisherTest = (counts: readonly number[], alternative: FisherAlternative): TestResult => ({
+  statistic: sampleOddsRatio(counts),
+  pvalue: fisherExact(counts, alternative),
+});

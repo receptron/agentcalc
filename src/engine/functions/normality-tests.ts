@@ -2,8 +2,8 @@
  * FRIEDMAN.TEST, JARQUEBERA.TEST and ANDERSON.TEST: not Excel or Google Sheets functions; scipy.stats'
  * friedmanchisquare, jarque_bera and anderson (method="interpolate"). Each range is read once,
  * blank-aware, and the first error cell in argument order is the answer, as ANOVA.TEST reads them;
- * FRIEDMAN.TEST pairs its ranges by position, as WILCOXON.TEST pairs two. The rules live in
- * normality-tests-math.ts.
+ * FRIEDMAN.TEST pairs its ranges by position, as WILCOXON.TEST pairs two, and its last TRUE spills the
+ * statistic beside the p value. The rules live in normality-tests-math.ts.
  */
 
 import { isRangeNumber } from "../numericCoercion";
@@ -12,6 +12,9 @@ import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spr
 import type { CellValue } from "../types";
 import { wordArg } from "./wordArg";
 import { overSamples, readRanges } from "./hypothesis-tests";
+import { DETAIL_SPILLS } from "./testArgs";
+import { testAnswer } from "./testResult";
+import { withDetailFlag } from "./trailingWord";
 import { ANDERSON_DISTRIBUTIONS, andersonDarling, friedman, jarqueBera } from "./normality-tests-math";
 import { rangeNumbers } from "./statistical";
 
@@ -26,12 +29,12 @@ function blocksOf(ranges: CellValue[][]): number[][] | SpreadsheetError {
   return positions.filter((cells) => cells.every(isRangeNumber)).map((cells) => cells.map(toNumber));
 }
 
-const friedmanHandler: FunctionHandler = (args, context) => {
+const friedmanHandler = withDetailFlag((detail): FunctionHandler => (args, context) => {
   const ranges = readRanges(args, context, args.length);
   if (!Array.isArray(ranges)) return ranges;
   const blocks = blocksOf(ranges);
-  return isSpreadsheetErrorValue(blocks) ? blocks : friedman(blocks);
-};
+  return isSpreadsheetErrorValue(blocks) ? blocks : testAnswer(friedman(blocks), detail);
+});
 
 /** ANDERSON.TEST(range, [dist]): the range before the distribution's name. */
 const andersonHandler: FunctionHandler = (args, context) => {
@@ -44,12 +47,13 @@ const andersonHandler: FunctionHandler = (args, context) => {
 const NORMALITY_TESTS = [
   {
     name: "FRIEDMAN.TEST",
+    ...DETAIL_SPILLS,
     handler: friedmanHandler,
     minArgs: 3,
-    maxArgs: MAX_TREATMENTS,
+    maxArgs: MAX_TREATMENTS + 1,
     description:
-      "Returns the p value of the Friedman test that three or more related samples (one range per treatment, matched by position) come from the same distribution, as scipy.stats.friedmanchisquare (not an Excel function)",
-    examples: ["FRIEDMAN.TEST(B2:B20, C2:C20, D2:D20)"],
+      "Returns the p value of the Friedman test that three or more related samples (one range per treatment, matched by position) come from the same distribution; a last TRUE spills the statistic and the p value, as scipy.stats.friedmanchisquare (not an Excel function)",
+    examples: ["FRIEDMAN.TEST(B2:B20, C2:C20, D2:D20)", "FRIEDMAN.TEST(B2:B20, C2:C20, D2:D20, TRUE)"],
   },
   {
     name: "JARQUEBERA.TEST",
