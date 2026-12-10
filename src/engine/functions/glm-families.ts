@@ -5,7 +5,7 @@
  * family has a weight of 1. Gaussian and Gamma estimate their scale; the rest have a scale of 1.
  */
 
-import { deviance as bd0, poissonLogTerm } from "./binomialTerm";
+import { binomialLogTerm, deviance as bd0, poissonLogTerm } from "./binomialTerm";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
 import { logGamma } from "./special-functions";
@@ -74,13 +74,6 @@ const gamma: Family = {
   logLikelihood: (y, mean, _weight, scale) => gammaLogDensity(y, mean, scale),
 };
 
-/** The binomial log-likelihood of a share y of n trials at probability μ, ln C(n, ny) included. */
-function binomialLogLikelihood(y: number, mean: number, trials: number): number {
-  const [successes, failures] = [trials * y, trials * (1 - y)];
-  const choose = logGamma(trials + 1) - logGamma(successes + 1) - logGamma(failures + 1);
-  return choose + (successes === 0 ? 0 : successes * Math.log(mean)) + (failures === 0 ? 0 : failures * Math.log1p(-mean));
-}
-
 const binomial: Family = {
   links: ["logit", "probit", "cloglog", "log", "identity"],
   estimatesScale: false,
@@ -89,7 +82,8 @@ const binomial: Family = {
   validMean: (mean) => mean > 0 && mean < 1,
   start: (y, weight) => (weight * y + START_SHARE) / (weight + 1),
   deviance: (y, mean, weight) => 2 * (halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (1 - y), weight * (1 - mean))),
-  logLikelihood: (y, mean, weight) => binomialLogLikelihood(y, mean, weight),
+  // ln C(n, ny) μ^(ny) (1 − μ)^(n − ny) by the saddle point: ln Γ of n would cancel away past a million trials.
+  logLikelihood: (y, mean, weight) => binomialLogTerm(weight * y, weight, mean, 1 - mean),
 };
 
 /** The negative binomial family with variance μ + αμ², α fixed. */

@@ -109,6 +109,14 @@ describe("GLM's arguments", () => {
     assert.ok(coefficientsOf(poisson).every((row) => typeof row[2] === "number"));
   });
 
+  it("keeps the binomial log-likelihood's digits for trials far past a million", () => {
+    const [trials, rows] = [1e20, [[5e19], [5e19]]];
+    const table = spilledBeside(`=GLM(A1:A2,,"binomial","logit",TRUE,FALSE,TRUE,${trials})`, rows);
+    // Each row is C(n, n/2) 2⁻ⁿ, whose log is −½ ln(πn/2) to far below rounding at this n.
+    const expected = -Math.log((Math.PI / 2) * trials);
+    assert.ok(isClose(table.find((row) => row[0] === "Log-Likelihood")?.[1], expected, PROPERTY_TOLERANCE));
+  });
+
   it("keeps only the header and coefficient rows when summary is FALSE", () => {
     const full = spilledBeside('=GLM(A1:A8,B1:B8,"poisson")', SAMPLE);
     assert.deepEqual(spilledBeside('=GLM(A1:A8,B1:B8,"poisson",,,,FALSE)', SAMPLE), full.slice(0, 3));
