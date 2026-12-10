@@ -19,10 +19,10 @@ export type CovarianceType = "nonrobust" | RobustType;
 export const COVARIANCE_TYPES: readonly CovarianceType[] = ["nonrobust", "hc0", "hc1", "hc2", "hc3"];
 
 // 1 − h at or below this is a leverage of 1 to rounding: HC2 and HC3 would divide 0 by 0 there.
-const LEVERAGE_ROUNDING = 1e-10;
+export const LEVERAGE_ROUNDING = 1e-10;
 
 /** Each observation's leverage, the diagonal of the hat matrix: Σⱼ basisⱼᵢ² / Dⱼ. */
-const leverages = (basis: readonly number[][], squaredLengths: readonly number[], count: number): number[] =>
+export const leverages = (basis: readonly number[][], squaredLengths: readonly number[], count: number): number[] =>
   Array.from({ length: count }, (_, row) => basis.reduce((sum, column, j) => sum + (column[row] ?? 0) ** 2 / (squaredLengths[j] ?? 1), 0));
 
 /** ω for each observation; HC2 and HC3 with a leverage of 1 have none: #NUM!. */

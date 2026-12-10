@@ -12,6 +12,7 @@ import type { CellValue } from "../types";
 import { fitRegression, linestTable, regressionData, type RegressionData } from "./linest-math";
 import { gridArg } from "./linest";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
+import { influenceTable } from "./ols-influence-math";
 import { defaultNames, olsSummary, withoutHeader, type OlsFit } from "./ols-math";
 import { asRegressionFailure } from "./regressionFailure";
 import { COVARIANCE_TYPES, robustLinestTable, type CovarianceType } from "./robust-covariance-math";
@@ -78,6 +79,12 @@ function numberColumns(grid: CellValue[][]): number[][] | SpreadsheetError {
   return Array.from({ length: grid[0]?.length ?? 0 }, (_, column) => grid.map((row) => toNumber(row[column] ?? "")));
 }
 
+// OLS.INFLUENCE(known_y, [known_x], [const]): one row per observation under a header.
+const influenceHandler: FunctionHandler = (args, context) => {
+  const read = olsData(args, context, null);
+  return isSpreadsheetErrorValue(read) ? read : influenceTable(read.data, read.withConstant);
+};
+
 // VIF(known_x): one factor per column of known_x, in a row beneath them.
 const vifHandler: FunctionHandler = (args, context) => {
   const columns = numberColumns(gridArg(requiredArg(context, args, 0), context));
@@ -101,6 +108,15 @@ const vifHandler: FunctionHandler = (args, context) => {
     maxArgs: 3,
     description: "Each y less the value the least-squares fit gives it, laid out as known_y; spills (not an Excel function)",
     examples: ["OLS.RESID(B2:B100, C2:E100)"],
+  },
+  {
+    name: "OLS.INFLUENCE",
+    handler: influenceHandler,
+    minArgs: 1,
+    maxArgs: 3,
+    description:
+      "Each observation's influence on the least-squares fit, as statsmodels' OLSInfluence summary_frame: a header row, then per observation Cook's distance, the internally studentized residual, the leverage, DFFITS from it, the externally studentized residual and DFFITS from that; spills (not an Excel function)",
+    examples: ["OLS.INFLUENCE(B2:B100, C2:E100)"],
   },
   {
     name: "VIF",
