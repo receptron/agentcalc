@@ -1,0 +1,3917 @@
+{
+  "scikit-learn": "1.9.0",
+  "seed": 1400,
+  "cases": [
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A10, B1:B10, \"recall\", \"macro\")",
+      "rows": [
+        [4, 4],
+        [2, 4],
+        [2, 4],
+        [4, ""],
+        [2, 2],
+        [2, 2],
+        [2, 4],
+        ["", 2],
+        [4, 4],
+        [4, 4]
+      ],
+      "expected": [[0.7]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"f1\", \"macro\")",
+      "rows": [
+        ["", -3],
+        [-3, 1],
+        [1, 1],
+        [7, -3]
+      ],
+      "expected": [[0.2222222222222222]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"recall\", \"weighted\")", "rows": [["dog", "cat"]], "expected": [[0.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A27, B1:B27, \"f1\", \"weighted\")",
+      "rows": [
+        ["dog", "cat"],
+        ["cat", "cat"],
+        ["dog", ""],
+        ["dog", "dog"],
+        ["dog", ""],
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "cat"],
+        ["dog", "dog"],
+        ["cat", ""],
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"]
+      ],
+      "expected": [[0.7464285714285713]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"recall\", \"micro\")",
+      "rows": [
+        [0, 0],
+        [1, 1],
+        [0, 1],
+        [0, 1]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A26, B1:B26, \"recall\", \"weighted\")",
+      "rows": [
+        [-3, -3],
+        [-3, -3],
+        [-3, -3],
+        [-3, -3],
+        [5, 5],
+        [-3, -3],
+        [5, 5],
+        [-3, -3],
+        [5, 5],
+        [-3, -3],
+        [-3, -3],
+        [-3, -3],
+        [5, 5],
+        [5, 5],
+        [-3, 5],
+        [5, 5],
+        [5, 5],
+        [-3, -3],
+        [5, -3],
+        [-3, -3],
+        [-3, -3],
+        [5, 5],
+        [5, 5],
+        [5, 5],
+        [-3, -3],
+        [-3, -3]
+      ],
+      "expected": [[0.9230769230769231]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A39, B1:B39, \"f1\", \"macro\")",
+      "rows": [
+        [0, 0],
+        [1, 1],
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 1],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [1, 1]
+      ],
+      "expected": [[0.7590940288263555]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"recall\", \"macro\")",
+      "rows": [
+        [0, 0],
+        [1, 0]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"f1\", \"macro\")",
+      "rows": [
+        [-3, -3],
+        [-3, -3],
+        [-2, -3]
+      ],
+      "expected": [[0.4]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"recall\", \"micro\")",
+      "rows": [
+        [8, 8],
+        [8, 8],
+        [8, 8]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A23, B1:B23, \"f1\", \"macro\")",
+      "rows": [
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [0, 1],
+        [1, 1]
+      ],
+      "expected": [[0.486815415821501]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A38, B1:B38, \"precision\", \"macro\")",
+      "rows": [
+        [4, 4],
+        [2, 4],
+        [4, 2],
+        [4, 4],
+        [4, 4],
+        [2, 2],
+        [2, 2],
+        [4, 2],
+        [4, 4],
+        [4, 2],
+        [4, 4],
+        [2, 2],
+        [2, 4],
+        [2, 2],
+        [4, 4],
+        [4, 4],
+        [4, 4],
+        [4, 4],
+        [2, 4],
+        [4, 4],
+        [2, 4],
+        [4, 4],
+        [4, 2],
+        [2, 4],
+        [4, 2],
+        [4, 2],
+        [4, 4],
+        [2, 2],
+        [4, 4],
+        [4, 4],
+        [4, 2],
+        [2, 4],
+        [2, 2],
+        [4, 2],
+        [4, 4],
+        [2, 4],
+        [4, 4],
+        [4, 2]
+      ],
+      "expected": [[0.5478260869565217]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"precision\", \"micro\")", "rows": [[1, -1]], "expected": [[0.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A40, B1:B40, \"precision\", \"macro\")",
+      "rows": [
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        ["", 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [1, 0],
+        ["", 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        ["", 0],
+        [0, 0],
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        ["", 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [1, ""],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, ""],
+        [1, 0],
+        [1, 0]
+      ],
+      "expected": [[0.2647058823529412]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"f1\", \"macro\")",
+      "rows": [
+        [8, 8],
+        [8, 8],
+        [8, 8]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A23, B1:B23, \"recall\", \"macro\")",
+      "rows": [
+        [0, ""],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        ["", 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [1, 1],
+        [0, ""],
+        [1, 1],
+        [1, 0],
+        [0, 0],
+        [0, ""],
+        [0, ""],
+        [0, 1],
+        ["", 1],
+        [1, 1]
+      ],
+      "expected": [[0.8285714285714285]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A28, B1:B28, \"f1\", \"micro\")",
+      "rows": [
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["dog", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["dog", "cat"],
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["dog", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["dog", "cat"],
+        ["dog", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "cat"],
+        ["cat", "dog"],
+        ["dog", "cat"]
+      ],
+      "expected": [[0.6428571428571429]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A36, B1:B36, \"f1\", \"weighted\")",
+      "rows": [
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+        [1, 1]
+      ],
+      "expected": [[0.8317460317460318]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"recall\", \"weighted\")",
+      "rows": [
+        [1, ""],
+        [0, ""],
+        [0, 0],
+        [1, 0]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"precision\", \"micro\")",
+      "rows": [
+        [2, 2],
+        [8, 8],
+        [8, 6],
+        [6, 6]
+      ],
+      "expected": [[0.75]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A24, B1:B24, \"f1\", \"micro\")",
+      "rows": [
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [1, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1]
+      ],
+      "expected": [[0.875]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"precision\", \"weighted\")",
+      "rows": [
+        [5, 5],
+        [6, 5],
+        [5, 5]
+      ],
+      "expected": [[0.4444444444444444]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A10, B1:B10, \"f1\", \"macro\")",
+      "rows": [
+        [3, -3],
+        [3, -3],
+        [-3, -3],
+        [2, 2],
+        [2, 3],
+        [2, 2],
+        [2, 2],
+        [6, 6],
+        [3, 6],
+        [3, -3]
+      ],
+      "expected": [[0.4809523809523809]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"recall\", \"micro\")",
+      "rows": [
+        [2, 2],
+        [2, 2],
+        [2, 2],
+        [2, -2]
+      ],
+      "expected": [[0.75]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"precision\", \"weighted\")",
+      "rows": [
+        ["dog", "cat"],
+        ["dog", "dog"]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A9, B1:B9, \"precision\", \"macro\")",
+      "rows": [
+        ["dog", "bird"],
+        ["fish", "bird"],
+        ["bird", "bird"],
+        ["fish", "dog"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["bird", "bird"],
+        ["fish", "cat"]
+      ],
+      "expected": [[0.25]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"precision\", \"weighted\")",
+      "rows": [
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [1, 1]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"precision\", \"macro\")",
+      "rows": [
+        ["cat", "dog"],
+        ["dog", "cat"],
+        ["bird", "fish"],
+        ["fish", "fish"]
+      ],
+      "expected": [[0.125]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"recall\", \"weighted\")", "rows": [["dog", "cat"]], "expected": [[0.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A39, B1:B39, \"recall\", \"weighted\")",
+      "rows": [
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [0, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [1, 1],
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 1],
+        [0, 1],
+        [1, 0],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+        [1, 1],
+        [1, 1],
+        [1, 0]
+      ],
+      "expected": [[0.5897435897435898]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A27, B1:B27, \"f1\", \"macro\")",
+      "rows": [
+        [7, 7],
+        [2, 2],
+        [3, 3],
+        [3, 3],
+        [7, 7],
+        [-1, ""],
+        [7, 7],
+        [7, 2],
+        [7, 7],
+        [2, 3],
+        [2, 2],
+        [3, -1],
+        [7, 7],
+        [7, ""],
+        [-1, -1],
+        [2, 7],
+        [2, 2],
+        [7, 7],
+        ["", -1],
+        [2, ""],
+        [2, 2],
+        [-1, ""],
+        [3, 3],
+        [-1, -1],
+        [2, 2],
+        [2, ""],
+        [7, 7]
+      ],
+      "expected": [[0.7985576923076924]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A35, B1:B35, \"f1\", \"micro\")",
+      "rows": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 0],
+        [1, 1],
+        [1, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0]
+      ],
+      "expected": [[0.7714285714285715]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"recall\", \"micro\")",
+      "rows": [
+        [0, 4],
+        [0, 0]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"precision\", \"macro\")",
+      "rows": [
+        [1, ""],
+        [0, 0],
+        [1, 1]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A38, B1:B38, \"recall\", \"micro\")",
+      "rows": [
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [5, 5],
+        [5, 5],
+        [-1, -1],
+        [5, 5],
+        [5, 5],
+        [5, 5],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [5, 5],
+        [5, 5],
+        [-1, -1],
+        [5, 5],
+        [-1, -1],
+        [-1, -1],
+        [5, 5],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [-1, -1],
+        [5, 5],
+        [5, 5],
+        [-1, -1],
+        [5, 5],
+        [5, 5],
+        [5, 5],
+        [-1, -1],
+        [-1, -1]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A24, B1:B24, \"precision\", \"micro\")",
+      "rows": [
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"precision\", \"macro\")",
+      "rows": [
+        [8, 8],
+        ["", 8],
+        ["", 5]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"f1\", \"macro\")",
+      "rows": [
+        [7, 7],
+        ["", 0],
+        [8, 8]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A10, B1:B10, \"f1\", \"macro\")",
+      "rows": [
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "expected": [[0.4117647058823529]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A21, B1:B21, \"f1\", \"micro\")",
+      "rows": [
+        [1, 0],
+        [1, ""],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [1, 0],
+        [0, 0],
+        [1, ""],
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        ["", 1],
+        [0, 0],
+        [1, 1],
+        ["", 1],
+        [0, 1],
+        [1, 1],
+        [0, 0]
+      ],
+      "expected": [[0.5882352941176471]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"mcc\")", "rows": [[9, 9]], "expected": [[0.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"mcc\")",
+      "rows": [
+        [1, 0],
+        ["", 0],
+        [1, 0]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"mcc\")",
+      "rows": [
+        [4, 4],
+        [4, 4]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"mcc\")",
+      "rows": [
+        [1, 1],
+        [1, 1],
+        [1, 0]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"mcc\")",
+      "rows": [
+        [-2, 8],
+        [-2, 8],
+        [8, 8]
+      ],
+      "expected": [[0.0]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"balanced_accuracy\")", "rows": [["bird", "bird"]], "expected": [[1.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"balanced_accuracy\")",
+      "rows": [
+        [0, 0],
+        ["", 0],
+        [1, 0],
+        [1, ""]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A37, B1:B37, \"mcc\")",
+      "rows": [
+        [4, 4],
+        [-3, -1],
+        [-1, -1],
+        [-3, -3],
+        [-3, 4],
+        [4, -3],
+        [-3, -3],
+        [-3, -3],
+        [-3, -1],
+        [4, -1],
+        [4, 4],
+        [-3, -3],
+        [-3, -3],
+        [-3, -3],
+        [-1, -1],
+        [-1, -3],
+        [-1, -3],
+        [4, -3],
+        [4, -3],
+        [4, -1],
+        [4, -3],
+        [-3, -3],
+        [4, -3],
+        [-3, -3],
+        [4, -3],
+        [-3, -1],
+        [-3, -1],
+        [4, 4],
+        [-3, 4],
+        [-1, -3],
+        [-3, -3],
+        [-3, -1],
+        [-1, -1],
+        [-3, -3],
+        [-3, -1],
+        [-3, 4],
+        [-3, -3]
+      ],
+      "expected": [[0.11945812807881774]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A21, B1:B21, \"mcc\")",
+      "rows": [
+        [-3, -3],
+        [-3, -3],
+        [-3, -3],
+        [8, -3],
+        [8, 8],
+        [8, 8],
+        [8, 8],
+        [8, -3],
+        [8, 8],
+        [-3, -3],
+        [-3, -3],
+        [-3, -3],
+        [-3, -3],
+        [8, -3],
+        [-3, -3],
+        [8, 8],
+        [-3, -3],
+        [8, 8],
+        [8, 8],
+        [8, 8],
+        [8, 8]
+      ],
+      "expected": [[0.75]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A28, B1:B28, \"mcc\")",
+      "rows": [
+        ["cat", "cat"],
+        ["cat", "dog"],
+        ["dog", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["dog", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "cat"],
+        ["cat", "cat"],
+        ["cat", "cat"]
+      ],
+      "expected": [[0.5692307692307692]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"mcc\")",
+      "rows": [
+        [1, 1],
+        [0, 0],
+        [0, 1]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"mcc\")",
+      "rows": [
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["dog", "cat"]
+      ],
+      "expected": [[-0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"balanced_accuracy\")",
+      "rows": [
+        ["cat", "bird"],
+        ["dog", "dog"]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A21, B1:B21, \"mcc\")",
+      "rows": [
+        [5, 8],
+        [8, 8],
+        [8, 8],
+        [5, 4],
+        [4, 8],
+        [5, 8],
+        [4, 4],
+        [8, 8],
+        [4, 8],
+        [8, 8],
+        [5, 8],
+        [4, 8],
+        [8, 8],
+        [8, 4],
+        [5, 8],
+        [4, 8],
+        [5, 8],
+        [4, 4],
+        [8, 8],
+        [5, 4],
+        [5, 8]
+      ],
+      "expected": [[0.12028789665711086]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"mcc\")",
+      "rows": [
+        [7, 7],
+        [9, 7]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"balanced_accuracy\")",
+      "rows": [
+        [6, 6],
+        [1, 1]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A5, B1:B5, \"mcc\")",
+      "rows": [
+        [6, 3],
+        [3, 0],
+        [6, -3],
+        [6, 3],
+        [-3, -3]
+      ],
+      "expected": [[0.0668153104781061]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A28, B1:B28, \"mcc\")",
+      "rows": [
+        ["", 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+        [0, ""],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        ["", 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, ""],
+        [1, ""],
+        [1, 1],
+        [0, 0]
+      ],
+      "expected": [[0.9166666666666666]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"mcc\")", "rows": [[1, 1]], "expected": [[0.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"mcc\")",
+      "rows": [
+        ["cat", "dog"],
+        ["cat", "cat"]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A13, B1:B13, \"mcc\")",
+      "rows": [
+        [1, 4],
+        [4, 4],
+        [4, 4],
+        [4, ""],
+        [1, 4],
+        [4, 1],
+        [4, 4],
+        [4, 4],
+        [1, 1],
+        [4, 4],
+        [1, 1],
+        [1, 1],
+        [1, 1]
+      ],
+      "expected": [[0.50709255283711]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A20, B1:B20, \"mcc\")",
+      "rows": [
+        [7, 7],
+        [7, 7],
+        [7, 7],
+        [7, 7],
+        [0, 0],
+        [7, 7],
+        [7, 7],
+        [7, 7],
+        [7, 7],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [7, 7],
+        [7, 7],
+        [7, 7],
+        [7, 7],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"mcc\")",
+      "rows": [
+        [1, 1],
+        [-2, -2],
+        [-2, -2]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A24, B1:B24, \"balanced_accuracy\")",
+      "rows": [
+        ["dog", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "cat"],
+        ["cat", "cat"],
+        ["dog", "cat"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"]
+      ],
+      "expected": [[0.8125]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"mcc\")",
+      "rows": [
+        [1, 1],
+        [1, 1]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"mcc\")",
+      "rows": [
+        [1, ""],
+        [1, 1]
+      ],
+      "expected": [[0.0]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"mcc\")", "rows": [[2, 9]], "expected": [[0.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"mcc\")",
+      "rows": [
+        ["dog", "dog"],
+        ["dog", "dog"]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A2, B1:B2, \"balanced_accuracy\")",
+      "rows": [
+        ["cat", ""],
+        ["cat", "fish"]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A15, B1:B15, \"balanced_accuracy\")",
+      "rows": [
+        ["bird", "bird"],
+        ["fish", "cat"],
+        ["fish", "fish"],
+        ["fish", "fish"],
+        ["fish", "fish"],
+        ["cat", "bird"],
+        ["cat", "cat"],
+        ["bird", "fish"],
+        ["fish", ""],
+        ["dog", "dog"],
+        ["bird", "bird"],
+        ["bird", "fish"],
+        ["cat", "bird"],
+        ["dog", "bird"],
+        ["fish", "bird"]
+      ],
+      "expected": [[0.4833333333333333]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"balanced_accuracy\")", "rows": [["cat", "cat"]], "expected": [[1.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"mcc\")",
+      "rows": [
+        [-3, -3],
+        [-3, -3],
+        [7, 7]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A20, B1:B20, \"mcc\")",
+      "rows": [
+        [1, 1],
+        [-2, 4],
+        [4, 4],
+        [4, 4],
+        [4, 4],
+        [7, 7],
+        [4, 4],
+        [1, 1],
+        [4, 4],
+        [-2, 7],
+        [1, 1],
+        [7, 7],
+        [1, 1],
+        [7, 7],
+        [7, 7],
+        [4, 4],
+        [1, 1],
+        [7, 7],
+        [4, 4],
+        [-2, 7]
+      ],
+      "expected": [[0.8098525368510662]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A3, B1:B3, \"mcc\")",
+      "rows": [
+        [3, -1],
+        [-1, -1],
+        [3, -1]
+      ],
+      "expected": [[0.0]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"balanced_accuracy\")", "rows": [[0, 0]], "expected": [[1.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A4, B1:B4, \"mcc\")",
+      "rows": [
+        [8, 8],
+        [-3, -3],
+        [5, 5],
+        [5, 5]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A38, B1:B38, \"balanced_accuracy\")",
+      "rows": [
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 1],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1]
+      ],
+      "expected": [[0.8694444444444445]]
+    },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"balanced_accuracy\")", "rows": [[-2, -2]], "expected": [[1.0]] },
+    { "formula": "=CLASSIFICATION.SCORE(A1:A1, B1:B1, \"balanced_accuracy\")", "rows": [[0, 0]], "expected": [[1.0]] },
+    {
+      "formula": "=CLASSIFICATION.SCORE(A1:A13, B1:B13, \"balanced_accuracy\")",
+      "rows": [
+        [2, 2],
+        [2, 2],
+        [2, 2],
+        [6, 2],
+        [7, -2],
+        [2, -2],
+        [7, -2],
+        [2, 7],
+        [6, 7],
+        [-2, 2],
+        [2, -2],
+        [6, 6],
+        [7, -2]
+      ],
+      "expected": [[0.20833333333333331]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2, \"quadratic\")",
+      "rows": [
+        [-3, -3],
+        [4, 4]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2, \"none\")",
+      "rows": [
+        [-1, -1],
+        [5, 5]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A4, B1:B4, \"quadratic\")",
+      "rows": [
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0]
+      ],
+      "expected": [[0.0]]
+    },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"linear\")", "rows": [[-1, 7]], "expected": [[0.0]] },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2, \"none\")",
+      "rows": [
+        [5, 5],
+        [5, 5]
+      ],
+      "expected": "#DIV/0!"
+    },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"none\")", "rows": [[4, -3]], "expected": [[0.0]] },
+    {
+      "formula": "=COHEN.KAPPA(A1:A35, B1:B35, \"linear\")",
+      "rows": [
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 0],
+        [0, 0],
+        [1, 1],
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [0, 0],
+        [0, 1],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "expected": [[0.4318181818181819]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A4, B1:B4, \"none\")",
+      "rows": [
+        [6, 5],
+        [5, 6],
+        [6, 6],
+        [8, 6]
+      ],
+      "expected": [[-0.33333333333333326]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A4, B1:B4)",
+      "rows": [
+        [3, 6],
+        [6, 6],
+        [3, ""],
+        [3, 6]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A20, B1:B20, \"linear\")",
+      "rows": [
+        [0, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+        [0, 1],
+        [1, 1],
+        [0, 1],
+        [1, 0],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 1]
+      ],
+      "expected": [[0.15094339622641506]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A24, B1:B24)",
+      "rows": [
+        ["bird", "bird"],
+        ["bird", "bird"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["bird", "bird"],
+        ["bird", "bird"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["bird", "bird"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["bird", "dog"],
+        ["cat", "cat"],
+        ["bird", "bird"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["bird", "bird"],
+        ["bird", "bird"]
+      ],
+      "expected": [[0.9375]]
+    },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"linear\")", "rows": [[0, 0]], "expected": "#DIV/0!" },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"none\")", "rows": [[0, 1]], "expected": [[0.0]] },
+    {
+      "formula": "=COHEN.KAPPA(A1:A3, B1:B3, \"linear\")",
+      "rows": [
+        [3, -3],
+        [3, 2],
+        [3, 2]
+      ],
+      "expected": [[0.0]]
+    },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"none\")", "rows": [[8, 8]], "expected": "#DIV/0!" },
+    {
+      "formula": "=COHEN.KAPPA(A1:A7, B1:B7, \"linear\")",
+      "rows": [
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [1, 0]
+      ],
+      "expected": [[0.15999999999999992]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A3, B1:B3, \"none\")",
+      "rows": [
+        [7, 5],
+        [1, 1],
+        [6, 8]
+      ],
+      "expected": [[0.25]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A16, B1:B16, \"quadratic\")",
+      "rows": [
+        [-3, 2],
+        [2, -3],
+        [-2, 5],
+        [-3, -3],
+        [5, 5],
+        [2, 5],
+        [5, ""],
+        [2, 2],
+        [-3, -3],
+        [5, 5],
+        [5, 2],
+        [-3, 2],
+        [2, ""],
+        ["", 2],
+        [2, 2],
+        ["", 2]
+      ],
+      "expected": [[0.47058823529411764]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A4, B1:B4, \"linear\")",
+      "rows": [
+        [5, 5],
+        [0, 0],
+        [9, 9],
+        [5, 5]
+      ],
+      "expected": [[1.0]]
+    },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"quadratic\")", "rows": [[0, 0]], "expected": "#DIV/0!" },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0],
+        [1, 0]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A4, B1:B4, \"linear\")",
+      "rows": [
+        [4, 0],
+        [4, 4],
+        [0, 0],
+        [0, 0]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2, \"quadratic\")",
+      "rows": [
+        [2, 7],
+        [8, 8]
+      ],
+      "expected": [[0.6666666666666667]]
+    },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"quadratic\")", "rows": [["dog", "dog"]], "expected": "#DIV/0!" },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2)",
+      "rows": [
+        [7, 2],
+        [8, 2]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2, \"linear\")",
+      "rows": [
+        ["bird", "dog"],
+        ["bird", "cat"]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A34, B1:B34, \"none\")",
+      "rows": [
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["cat", "cat"],
+        ["cat", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["dog", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["cat", "cat"],
+        ["cat", "cat"],
+        ["dog", "dog"],
+        ["dog", "dog"]
+      ],
+      "expected": [[0.6433566433566433]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2, \"none\")",
+      "rows": [
+        [4, 4],
+        [4, 4]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A29, B1:B29, \"quadratic\")",
+      "rows": [
+        [8, 4],
+        [4, 4],
+        [4, 4],
+        [9, 9],
+        [8, 8],
+        [9, 9],
+        [4, 8],
+        [8, 8],
+        [9, 9],
+        [8, 8],
+        [9, 9],
+        [8, 8],
+        [9, 9],
+        [8, 8],
+        [9, 9],
+        [4, 4],
+        [8, 8],
+        [4, 9],
+        [9, 9],
+        [4, 4],
+        [9, 8],
+        [8, 8],
+        [8, 9],
+        [9, 9],
+        [8, 8],
+        [4, 4],
+        [4, 9],
+        [8, 8],
+        [9, 9]
+      ],
+      "expected": [[0.6588235294117647]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A4, B1:B4, \"none\")",
+      "rows": [
+        ["", -2],
+        [1, 1],
+        [1, 1],
+        [1, 1]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A19, B1:B19)",
+      "rows": [
+        [1, 1],
+        [1, 1],
+        [1, 2],
+        [1, 1],
+        [2, 1],
+        [1, 2],
+        [2, 1],
+        [1, 1],
+        [2, 1],
+        [1, 1],
+        [2, 2],
+        [1, 1],
+        [2, 1],
+        [1, 2],
+        [2, 1],
+        [1, 1],
+        [2, 1],
+        [1, 2],
+        [2, 1]
+      ],
+      "expected": [[-0.25149700598802394]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A19, B1:B19, \"none\")",
+      "rows": [
+        [-3, -3],
+        [9, -3],
+        [-3, -3],
+        [9, 9],
+        [-3, 9],
+        [9, -3],
+        [-3, -3],
+        [9, 9],
+        [9, -3],
+        [9, 9],
+        [9, 9],
+        [9, 9],
+        [9, -3],
+        [9, 9],
+        [-3, -3],
+        [9, -3],
+        [-3, -3],
+        [-3, -3],
+        [9, 9]
+      ],
+      "expected": [[0.3936170212765958]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A40, B1:B40, \"linear\")",
+      "rows": [
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 0],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0]
+      ],
+      "expected": [[0.595959595959596]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A4, B1:B4, \"none\")",
+      "rows": [
+        ["dog", "dog"],
+        ["bird", "bird"],
+        ["bird", "bird"],
+        ["bird", ""]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A2, B1:B2, \"linear\")",
+      "rows": [
+        [6, 6],
+        [4, 4]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A3, B1:B3, \"none\")",
+      "rows": [
+        [6, 2],
+        [1, 1],
+        [1, 6]
+      ],
+      "expected": [[0.0]]
+    },
+    {
+      "formula": "=COHEN.KAPPA(A1:A36, B1:B36, \"none\")",
+      "rows": [
+        [0, 1],
+        [0, 1],
+        [0, 0],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [1, ""],
+        [0, 0],
+        [1, 1],
+        ["", 1],
+        [1, 1],
+        [0, 0],
+        [0, ""],
+        [0, 0],
+        [1, 0],
+        ["", 0],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+        [0, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        [0, 0],
+        [1, 1]
+      ],
+      "expected": [[0.48594377510040165]]
+    },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1)", "rows": [[-2, -2]], "expected": "#DIV/0!" },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"linear\")", "rows": [[-3, -3]], "expected": "#DIV/0!" },
+    { "formula": "=COHEN.KAPPA(A1:A1, B1:B1, \"linear\")", "rows": [[1, 0]], "expected": [[0.0]] },
+    {
+      "formula": "=LOG.LOSS(A1:A2, B1:B2)",
+      "rows": [
+        [0, 0.38],
+        [1, 0.44]
+      ],
+      "expected": [[0.649508176506415]]
+    },
+    { "formula": "=BRIER.SCORE(A1:A1, B1:B1)", "rows": [[0, 0.4]], "expected": [[0.16000000000000003]] },
+    {
+      "formula": "=BRIER.SCORE(A1:A2, B1:B2)",
+      "rows": [
+        [0, 0.57],
+        [1, 0.212419]
+      ],
+      "expected": [[0.47259191578049997]]
+    },
+    { "formula": "=LOG.LOSS(A1:A1, B1:B1)", "rows": [[0, 0.11238]], "expected": "#DIV/0!" },
+    {
+      "formula": "=BRIER.SCORE(A1:A3, B1:B3)",
+      "rows": [
+        [0, 0.3],
+        [0, 0.4],
+        [1, 0.47]
+      ],
+      "expected": [[0.17696666666666672]]
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A4, B1:B4)",
+      "rows": [
+        [0, 0.22],
+        [0, 0.59],
+        [1, 0],
+        [0, 0.352632]
+      ],
+      "expected": [[9.404638308723555]]
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0.16],
+        [0, 0.65]
+      ],
+      "expected": [[0.5640499999999999]]
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [0, 0.1],
+        [1, 0.35263],
+        [1, 0.743811]
+      ],
+      "expected": [[0.4812215849093602]]
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A36, B1:B36)",
+      "rows": [
+        [0, 0.6],
+        [0, 0.35],
+        [1, 0.6],
+        [1, 0.7],
+        [1, 0.8],
+        [0, 0.255371],
+        [1, 0.820865],
+        [0, 0.68],
+        [1, 0.182529],
+        [1, 0.08],
+        [0, 0.337242],
+        [1, 0.433344],
+        [0, 0.10015],
+        [0, 1],
+        [1, 0],
+        [0, 1.5],
+        [1, 0.6],
+        [1, 0.5],
+        [0, 0.7],
+        [0, 0.516555],
+        [0, 1],
+        [1, 0.49],
+        [1, 0.317255],
+        [1, 0.612724],
+        [1, 0.9],
+        [1, 0.567668],
+        [0, 0.49],
+        [1, 0.35],
+        [1, 0.2],
+        [0, 1],
+        [1, 0.644936],
+        [0, 1],
+        [0, 0.17817],
+        [0, 0.47],
+        [0, 0.2],
+        [1, 0.425957]
+      ],
+      "expected": "#NUM!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.2],
+        [1, 0.2],
+        [1, 0.793833]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [0, 0.2],
+        [1, ""],
+        [0, 0.482295]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A9, B1:B9)",
+      "rows": [
+        [0, 1],
+        [0, 0.16],
+        [0, 0.61],
+        [0, 0],
+        [0, 0.243219],
+        [0, 0.03],
+        [0, 0.3],
+        [0, 0.6],
+        [0, 0.392206]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0.7],
+        [0, 0.36]
+      ],
+      "expected": [[0.40148102328357593]]
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.332372],
+        [1, 0.6],
+        [1, 0.5]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A2, B1:B2)",
+      "rows": [
+        [0, 0.4],
+        [0, 0.061372]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A24, B1:B24)",
+      "rows": [
+        [0, 0.2],
+        [0, 0.12],
+        [1, 0.22873],
+        [0, 0.37],
+        [0, 0.320356],
+        [1, 0.741147],
+        [1, 0.53],
+        [1, 0.6],
+        [0, 0.276977],
+        [0, 0.029775],
+        [1, 0.4],
+        [1, 0.43],
+        [1, 0.176042],
+        [1, 0.9],
+        [1, 0.416621],
+        [0, 0.01],
+        [1, 0.2],
+        [1, 0.68274],
+        [1, 0.183548],
+        [1, 0.4],
+        [1, 0.23],
+        [1, 0.6],
+        [1, 0.26],
+        [0, 0.65]
+      ],
+      "expected": [[0.2757824451545]]
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0],
+        [0, 0.2]
+      ],
+      "expected": [[0.52]]
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A33, B1:B33)",
+      "rows": [
+        [1, 0.5],
+        [0, 0.28225],
+        [1, 0.6],
+        [1, 0.8],
+        [0, 0.3],
+        [1, -0.25],
+        [0, 0.6],
+        [1, 0.583679],
+        [0, 0.260542],
+        [0, 1],
+        [0, 0.7],
+        [1, 0.776226],
+        [0, 0.136837],
+        [0, 0],
+        [0, 0.3],
+        [0, 0],
+        [0, 0.311107],
+        [0, 0.642338],
+        [0, 0.2],
+        [0, 0.19],
+        [0, 0.32],
+        [0, 0.3],
+        [1, 0.666331],
+        [1, 0.605096],
+        [1, 0.1],
+        [0, 0.6],
+        [0, 0.54],
+        [1, 0.7],
+        [1, 0.65],
+        [0, 0.1],
+        [1, 0.27],
+        [0, 0.480048],
+        [0, 0.3]
+      ],
+      "expected": "#NUM!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.24],
+        [1, 0.132899],
+        [0, 1.5]
+      ],
+      "expected": "#NUM!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [0, 0.22],
+        [1, ""],
+        [1, 0.114059]
+      ],
+      "expected": [[1.2097503899530626]]
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A13, B1:B13)",
+      "rows": [
+        [0, 0.28],
+        [1, 0.8],
+        [0, 0.1],
+        [0, 0.7],
+        [1, 0.31],
+        [0, 0.560905],
+        ["", 0.01],
+        ["", 0.377789],
+        [1, 0.506562],
+        [1, 0.549659],
+        ["", 0.41],
+        [0, 1],
+        [0, 0.04]
+      ],
+      "expected": [[4.121824453895023]]
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A5, B1:B5)",
+      "rows": [
+        [1, 0.3],
+        [1, 0.569973],
+        [1, 0.388083],
+        [1, 0.18],
+        [1, 0.57]
+      ],
+      "expected": "#DIV/0!"
+    },
+    { "formula": "=LOG.LOSS(A1:A1, B1:B1)", "rows": [[0, 0.52]], "expected": "#DIV/0!" },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [1, ""],
+        [1, -0.25],
+        [0, 0.2]
+      ],
+      "expected": "#NUM!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A7, B1:B7)",
+      "rows": [
+        [1, 0.834958],
+        [1, 0],
+        [1, 0],
+        [1, 0.59],
+        [1, 0],
+        [1, 0.2],
+        [1, 0.1]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A33, B1:B33)",
+      "rows": [
+        [0, 0.64],
+        [1, 0.8],
+        [1, 0.5],
+        [0, 0.225831],
+        [0, 0.3],
+        [1, 0.472878],
+        [0, 0.62],
+        [0, 0.41921],
+        [1, 0.1],
+        [0, 1],
+        [0, 0.56],
+        [0, 0.190917],
+        [1, 0.38],
+        [1, 0.38],
+        [1, 1],
+        [1, 0.69],
+        [1, 0.580121],
+        [1, 0.86],
+        [0, 0.6],
+        [1, 0.77],
+        [0, 0.432335],
+        [1, 0.2],
+        [1, 1],
+        [1, 0.1],
+        [1, 0.48],
+        [1, 0.62],
+        [1, 0.577593],
+        [1, 0.84],
+        [0, 0.576833],
+        [0, 0.172909],
+        [1, 0.3],
+        [1, 0.62403],
+        [0, 0.6]
+      ],
+      "expected": [[0.2703657709702727]]
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A30, B1:B30)",
+      "rows": [
+        [1, 0.5],
+        [1, 0.427221],
+        [1, 0.185626],
+        [1, 0.7],
+        [1, 0.4],
+        [1, 0.7],
+        [0, 0.305052],
+        [1, 0.2],
+        [1, 0.27],
+        [1, 0],
+        [0, 0.6],
+        [1, 0.530145],
+        [0, 0.5],
+        [1, 0.4],
+        [1, 0.8],
+        [1, 0],
+        [1, 0.4],
+        [1, 0.51],
+        [1, 0.45],
+        [0, 0.505638],
+        [1, 0.218714],
+        [1, 0.73],
+        [1, 0.35],
+        [0, 0.12],
+        [0, 0.38],
+        [1, 0],
+        [1, 0.61],
+        [1, 0.160121],
+        [1, 0.7],
+        [1, 0.51]
+      ],
+      "expected": [[4.319785117052091]]
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A11, B1:B11)",
+      "rows": [
+        [1, 0.64624],
+        [1, 0.391183],
+        [1, 0.661249],
+        [0, 0.050487],
+        [1, 0],
+        [0, 0.6],
+        [1, 0.3],
+        [1, 0.66],
+        [0, 0.57],
+        [1, 0.4],
+        [0, 0.2]
+      ],
+      "expected": [[3.85485742847567]]
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A11, B1:B11)",
+      "rows": [
+        [1, 0.835173],
+        [1, 1.5],
+        [0, 0.01],
+        [1, 0.481438],
+        [0, 0.6],
+        [0, 0.44],
+        [1, 0.792999],
+        [1, 0.39],
+        [0, 0.510398],
+        [0, 0.15],
+        [0, 0.361298]
+      ],
+      "expected": "#NUM!"
+    },
+    { "formula": "=LOG.LOSS(A1:A1, B1:B1)", "rows": [[0, 0.133249]], "expected": "#DIV/0!" },
+    {
+      "formula": "=BRIER.SCORE(A1:A7, B1:B7)",
+      "rows": [
+        [1, 0.12],
+        [1, 0.89],
+        [0, 0.3],
+        [1, 0.453153],
+        [1, 0.82],
+        [0, 1],
+        [0, 0.6]
+      ],
+      "expected": [[0.3668488059155714]]
+    },
+    { "formula": "=BRIER.SCORE(A1:A1, B1:B1)", "rows": [[1, 0.470479]], "expected": [[0.28039248944100004]] },
+    {
+      "formula": "=BRIER.SCORE(A1:A5, B1:B5)",
+      "rows": [
+        [1, 0.258268],
+        [1, 0.6],
+        [1, 0.722366],
+        ["", 0.3],
+        [1, 1.5]
+      ],
+      "expected": "#NUM!"
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.5],
+        [1, 0.2],
+        [1, 0.63656]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0.48],
+        [1, 0.3]
+      ],
+      "expected": [[0.3802]]
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.7],
+        [0, 0.0],
+        [0, 0.07]
+      ],
+      "expected": [[0.03163333333333334]]
+    },
+    {
+      "formula": "=BRIER.SCORE(A1:A5, B1:B5)",
+      "rows": [
+        [1, 0.810703],
+        [0, 0.1],
+        [1, 0.8],
+        [0, 0.020254],
+        ["", 0.6]
+      ],
+      "expected": [[0.021560894681249998]]
+    },
+    {
+      "formula": "=LOG.LOSS(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.097921],
+        [0, 0.65],
+        [1, 0.8]
+      ],
+      "expected": [[1.1988533078882848]]
+    },
+    { "formula": "=BRIER.SCORE(A1:A1, B1:B1)", "rows": [[1, 0.9]], "expected": [[0.009999999999999995]] },
+    {
+      "formula": "=BRIER.SCORE(A1:A4, B1:B4)",
+      "rows": [
+        [1, 0.577368],
+        [1, 1],
+        [0, 0.7],
+        [0, 1.5]
+      ],
+      "expected": "#NUM!"
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A31, B1:B31)",
+      "rows": [
+        [0, 0.4],
+        [1, 0.16],
+        [0, 0.68],
+        [1, 1.06],
+        [1, 0.4],
+        [1, 0.59],
+        [0, 0.24],
+        [0, 0.76],
+        [1, 1.02],
+        [0, 0.91],
+        [1, 0.44],
+        [1, 0.91],
+        [1, 0.36],
+        [1, 1.13],
+        [1, 0.87],
+        [1, 0.87],
+        [0, 0.02],
+        [0, 0.36],
+        [0, 0.5],
+        [0, 0.74],
+        [1, 0.38],
+        [1, 0.68],
+        [0, 0.82],
+        [1, 0.24],
+        [1, 0.91],
+        [0, 0.41],
+        [0, 0.66],
+        [1, 1.18],
+        [0, 0.14],
+        [0, 0.25],
+        [1, 0.58]
+      ],
+      "expected": [[0.7644587421695157]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.3],
+        [0, 0.7],
+        ["", ""]
+      ],
+      "expected": [[0.5]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A24, B1:B24)",
+      "rows": [
+        [1, 1.026824],
+        [1, 0.497844],
+        [0, 0.306972],
+        [0, 0.125115],
+        [1, 0.877931],
+        [0, 0.717796],
+        [0, 0.191869],
+        [0, 0.50151],
+        [0, 0.267559],
+        [1, 1.296418],
+        [1, 1.302816],
+        [1, 0.672802],
+        [0, 0.374094],
+        [0, 0.606759],
+        [0, 0.274177],
+        [0, 0.188721],
+        [1, 0.297153],
+        [0, 0.538952],
+        [1, 0.845596],
+        [0, 0.223458],
+        [0, 0.039553],
+        [1, 0.76469],
+        [0, 0.023482],
+        [1, 0.774131]
+      ],
+      "expected": [[0.9206196581196582]]
+    },
+    { "formula": "=AVERAGE.PRECISION(A1:A1, B1:B1)", "rows": [[1, 0.9]], "expected": [[1.0]] },
+    { "formula": "=AVERAGE.PRECISION(A1:A1, B1:B1)", "rows": [[0, ""]], "expected": "#CALC!" },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A4, B1:B4)",
+      "rows": [
+        [1, 1.0],
+        [0, 0.4],
+        ["", 0.4],
+        [1, 0.4]
+      ],
+      "expected": [[0.8333333333333333]]
+    },
+    { "formula": "=AVERAGE.PRECISION(A1:A1, B1:B1)", "rows": [[0, 0.061207]], "expected": "#DIV/0!" },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [1, 1.0],
+        [1, 1.0]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [0, 0.5],
+        [1, 1.1]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0.85],
+        [1, 0.53]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A27, B1:B27)",
+      "rows": [
+        [1, 1.085827],
+        [1, 1.03387],
+        [0, 0.50444],
+        [0, 0.212602],
+        [0, 0.96734],
+        [1, 1.053165],
+        [1, 1.195865],
+        [0, 0.535461],
+        [0, 0.05765],
+        [0, 0.477677],
+        [0, 0.867251],
+        [0, 0.251105],
+        [1, 0.686617],
+        [1, 1.111583],
+        [0, 0.371978],
+        [1, 0.196678],
+        [0, 0.980027],
+        [1, 1.267224],
+        [0, 0.492016],
+        [0, 0.873862],
+        [1, 0.401539],
+        [0, 0.105675],
+        [0, 0.959937],
+        [0, 0.450767],
+        [0, 0.084033],
+        [0, 0.110897],
+        [1, 0.500238]
+      ],
+      "expected": [[0.8025133485888634]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A5, B1:B5)",
+      "rows": [
+        [0, 0.498256],
+        [1, 0.791964],
+        [0, 0.643508],
+        [0, 0.659661],
+        [1, 0.780881]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [0, 0.4],
+        [1, 0.7]
+      ],
+      "expected": [[1.0]]
+    },
+    { "formula": "=AVERAGE.PRECISION(A1:A1, B1:B1)", "rows": [[1, 0.8]], "expected": [[1.0]] },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A8, B1:B8)",
+      "rows": [
+        [1, 0.646339],
+        [0, 0.756058],
+        [1, 0.604886],
+        [0, 0.123149],
+        [0, 0.727251],
+        [0, 0.149771],
+        [1, 0.425737],
+        [1, 0.931005]
+      ],
+      "expected": [[0.6916666666666667]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A19, B1:B19)",
+      "rows": [
+        ["", 0.3],
+        [0, 0.2],
+        [0, ""],
+        [0, 0.9],
+        [0, 0.9],
+        [1, 1.0],
+        [1, 1.0],
+        ["", 0.7],
+        [1, 0.5],
+        ["", 1.1],
+        [1, 1.1],
+        ["", 0.4],
+        [0, 0.1],
+        [1, ""],
+        [0, 0.5],
+        [0, 0.1],
+        [0, 0.8],
+        [0, 0.9],
+        [1, 0.6]
+      ],
+      "expected": [[0.8]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [0, 0.9],
+        [1, 1.0]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A3, B1:B3)",
+      "rows": [
+        [0, 0.208813],
+        [1, 0.300253],
+        [1, 1.151719]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.173038],
+        [0, 0.514234],
+        [1, 0.187041]
+      ],
+      "expected": [[0.5833333333333333]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A16, B1:B16)",
+      "rows": [
+        [1, 0.5],
+        [0, 0.3],
+        ["", 0.1],
+        [0, ""],
+        [0, 0.2],
+        [1, 0.4],
+        [0, 0.7],
+        ["", 0.5],
+        [0, 0.7],
+        [0, 0.0],
+        [0, 0.7],
+        [1, ""],
+        ["", 0.4],
+        ["", ""],
+        [0, 0.4],
+        [1, 1.0]
+      ],
+      "expected": [[0.6095238095238096]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A35, B1:B35)",
+      "rows": [
+        [1, 0.45],
+        ["", 0.32],
+        ["", 1.1],
+        [1, 1.25],
+        [0, 0.21],
+        [0, 0.04],
+        [0, 0.02],
+        [0, 0.02],
+        [1, ""],
+        [0, 0.74],
+        [1, ""],
+        ["", 0.63],
+        [0, 0.43],
+        ["", 1.07],
+        [1, 0.79],
+        [0, 0.55],
+        ["", 1.27],
+        [0, 0.66],
+        [1, ""],
+        [0, 0.8],
+        [1, 0.7],
+        [0, 0.52],
+        [0, 0.73],
+        [0, 0.5],
+        [1, 0.87],
+        [1, 0.52],
+        [0, 0.47],
+        [0, 0.95],
+        [1, 1.13],
+        [1, 0.61],
+        [0, 0.72],
+        ["", 1.02],
+        [1, 0.25],
+        [1, 1.24],
+        [1, 0.25]
+      ],
+      "expected": [[0.6883532735207376]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A25, B1:B25)",
+      "rows": [
+        [1, 0.2],
+        [1, 1.3],
+        [0, 0.1],
+        [1, 0.7],
+        [0, 0.7],
+        [0, 0.8],
+        [0, 0.6],
+        [1, 0.1],
+        [1, 1.0],
+        [1, 1.0],
+        [1, 0.8],
+        [1, 0.5],
+        [0, 0.9],
+        [0, 0.3],
+        [0, 0.6],
+        [1, 0.5],
+        [0, 0.6],
+        [0, 0.7],
+        [0, 0.6],
+        [1, 1.1],
+        [1, 0.6],
+        [0, 0.5],
+        [0, 0.3],
+        [0, 0.4],
+        [1, 0.5]
+      ],
+      "expected": [[0.6931800515782209]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A20, B1:B20)",
+      "rows": [
+        [0, 0.797172],
+        [0, 0.262195],
+        [1, 0.236971],
+        [1, 0.397469],
+        [0, 0.308289],
+        [0, 0.413774],
+        [0, 0.179584],
+        [1, 0.884425],
+        [0, 0.773375],
+        [0, 0.233001],
+        [0, 0.688103],
+        [1, 1.344809],
+        [0, 0.82819],
+        [0, 0.216708],
+        [0, 0.475984],
+        [1, 1.229717],
+        [1, 0.814111],
+        [1, 0.287171],
+        [0, 0.816076],
+        [0, 0.299679]
+      ],
+      "expected": [[0.6992997198879551]]
+    },
+    { "formula": "=AVERAGE.PRECISION(A1:A1, B1:B1)", "rows": [[0, 0.29]], "expected": "#DIV/0!" },
+    { "formula": "=AVERAGE.PRECISION(A1:A1, B1:B1)", "rows": [[1, 0.854371]], "expected": [[1.0]] },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [0, 0.18],
+        [0, 0.43]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A24, B1:B24)",
+      "rows": [
+        [1, 1.0],
+        [1, 0.4],
+        [0, ""],
+        [0, 0.0],
+        [1, 0.9],
+        [0, ""],
+        [1, 0.3],
+        [0, 0.9],
+        [1, 0.3],
+        [1, 1.0],
+        ["", 1.0],
+        ["", 0.1],
+        [0, 0.8],
+        ["", 1.0],
+        [0, 0.7],
+        [1, 0.3],
+        [1, 0.5],
+        [0, 0.9],
+        [1, 0.9],
+        [0, 0.6],
+        [1, 0.6],
+        [0, 0.1],
+        [0, 0.7],
+        [1, 0.7]
+      ],
+      "expected": [[0.6713090830737889]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0.773719],
+        [0, 0.490325]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0.946681],
+        [0, 0.643778]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.931455],
+        [0, 0.490589],
+        [0, 0.752778]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        ["", 1.142048],
+        [0, 0.839349]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.6],
+        [0, 0.3],
+        [1, 0.6]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A5, B1:B5)",
+      "rows": [
+        [0, 0.8],
+        [1, 0.3],
+        [1, 1.0],
+        [0, 0.6],
+        [1, 0.7]
+      ],
+      "expected": [[0.7555555555555555]]
+    },
+    { "formula": "=AVERAGE.PRECISION(A1:A1, B1:B1)", "rows": [[1, 0.79]], "expected": [[1.0]] },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A28, B1:B28)",
+      "rows": [
+        [0, 0.781743],
+        [0, 0.805437],
+        [0, 0.453586],
+        [1, 0.463484],
+        [1, 0.962354],
+        [0, 0.905394],
+        [1, 0.896886],
+        [0, 0.971983],
+        [1, 0.408251],
+        [0, 0.113282],
+        [0, 0.319825],
+        [0, 0.915567],
+        [1, 0.820729],
+        [0, 0.023169],
+        [1, 0.635848],
+        [0, 0.579877],
+        [1, 0.325945],
+        [1, 0.865594],
+        [0, 0.288073],
+        [1, 0.560277],
+        [0, 0.004031],
+        [1, 0.620845],
+        [0, 0.608336],
+        [0, 0.806792],
+        [1, 0.355118],
+        [0, 0.886215],
+        [0, 0.220544],
+        [0, 0.065866]
+      ],
+      "expected": [[0.4647598660369558]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A15, B1:B15)",
+      "rows": [
+        [0, 0.71],
+        [0, 0.97],
+        [0, 0.13],
+        [0, ""],
+        [1, 0.78],
+        [0, 0.78],
+        [0, 0.47],
+        [1, 0.78],
+        [1, 0.65],
+        [1, 0.81],
+        [0, 0.33],
+        [1, ""],
+        [0, 0.51],
+        [0, 0.91],
+        [0, 0.8]
+      ],
+      "expected": [[0.40873015873015867]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A3, B1:B3)",
+      "rows": [
+        [1, 1.0],
+        [1, 0.8],
+        [0, 1.0]
+      ],
+      "expected": [[0.5833333333333333]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A2, B1:B2)",
+      "rows": [
+        [1, 0.59592],
+        [1, 0.901634]
+      ],
+      "expected": [[1.0]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.798272],
+        [1, 0.366793],
+        [0, 0.90874]
+      ],
+      "expected": [[0.5833333333333333]]
+    },
+    {
+      "formula": "=AVERAGE.PRECISION(A1:A3, B1:B3)",
+      "rows": [
+        [0, 0.03],
+        [0, 0.5],
+        [0, 0.68]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A2, B1:B2, \"roc\")",
+      "rows": [
+        [0, 0.06],
+        [0, ""]
+      ],
+      "expected": "#DIV/0!"
+    },
+    { "formula": "=CLASSIFICATION.CURVE(A1:A1, B1:B1, \"pr\")", "rows": [[0, 0.105129]], "expected": "#DIV/0!" },
+    { "formula": "=CLASSIFICATION.CURVE(A1:A1, B1:B1, \"roc\")", "rows": [[0, 0.43]], "expected": "#DIV/0!" },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A38, B1:B38)",
+      "rows": [
+        [0, 0.16],
+        [0, 0.48],
+        [0, 0.04],
+        [0, 0.98],
+        [0, 0.21],
+        [0, 0.6],
+        [0, 0.86],
+        [0, 0.56],
+        [0, 0.57],
+        [0, 0.75],
+        [1, 0.38],
+        [1, 0.97],
+        [1, 1.22],
+        [1, 0.96],
+        [0, 0.97],
+        [1, 1.07],
+        [0, 0.94],
+        [0, 0.87],
+        [0, 0.3],
+        [1, 0.89],
+        [0, 0.2],
+        [0, 0.03],
+        [1, 0.89],
+        [0, 0.87],
+        [0, 0.26],
+        [0, 0.17],
+        [1, 0.79],
+        [0, 0.2],
+        [1, 0.4],
+        [0, 0.5],
+        [0, 0.96],
+        [1, 0.48],
+        [0, 0.39],
+        [0, 0.3],
+        [0, 0.73],
+        [1, 1.08],
+        [1, 0.54],
+        [0, 0.47]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.08333333333333333, 1.22],
+        [0.0, 0.25, 1.07],
+        [0.038461538461538464, 0.25, 0.98],
+        [0.11538461538461539, 0.4166666666666667, 0.96],
+        [0.15384615384615385, 0.4166666666666667, 0.94],
+        [0.15384615384615385, 0.5833333333333334, 0.89],
+        [0.23076923076923078, 0.5833333333333334, 0.87],
+        [0.2692307692307692, 0.5833333333333334, 0.86],
+        [0.2692307692307692, 0.6666666666666666, 0.79],
+        [0.46153846153846156, 0.6666666666666666, 0.56],
+        [0.46153846153846156, 0.75, 0.54],
+        [0.5, 0.75, 0.5],
+        [0.5384615384615384, 0.8333333333333334, 0.48],
+        [0.5769230769230769, 0.8333333333333334, 0.47],
+        [0.5769230769230769, 0.9166666666666666, 0.4],
+        [0.6153846153846154, 0.9166666666666666, 0.39],
+        [0.6153846153846154, 1.0, 0.38],
+        [0.6923076923076923, 1.0, 0.3],
+        [0.7692307692307693, 1.0, 0.21],
+        [0.8461538461538461, 1.0, 0.2],
+        [1.0, 1.0, 0.03]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A3, B1:B3, \"pr\")",
+      "rows": [
+        [0, 0.2],
+        [1, 0.25],
+        [0, 0.05]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.3333333333333333, 1.0, 0.05],
+        [0.5, 1.0, 0.2],
+        [1.0, 1.0, 0.25],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A7, B1:B7)",
+      "rows": [
+        [0, 0.34],
+        [1, 0.14],
+        [1, 0.77],
+        [1, 0.66],
+        [0, 0.75],
+        [1, 0.94],
+        [0, 0.53]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.25, 0.94],
+        [0.0, 0.5, 0.77],
+        [0.3333333333333333, 0.5, 0.75],
+        [0.3333333333333333, 0.75, 0.66],
+        [1.0, 0.75, 0.34],
+        [1.0, 1.0, 0.14]
+      ]
+    },
+    { "formula": "=CLASSIFICATION.CURVE(A1:A1, B1:B1)", "rows": [[0, 0.1]], "expected": "#DIV/0!" },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A28, B1:B28, \"pr\")",
+      "rows": [
+        [1, 1.2],
+        [1, 0.7],
+        [0, 0.2],
+        [0, 0.0],
+        [0, 0.2],
+        [0, 0.3],
+        [1, 0.8],
+        [0, 0.6],
+        [0, 0.1],
+        [1, 0.4],
+        [0, 0.4],
+        [0, 0.5],
+        [0, 0.1],
+        [0, 0.5],
+        [1, 0.9],
+        [1, 0.7],
+        [1, 0.4],
+        [0, 0.9],
+        [1, 0.8],
+        [1, 0.4],
+        [0, 0.8],
+        [0, 0.0],
+        [1, 1.0],
+        [0, 0.0],
+        [1, 1.1],
+        [0, 0.8],
+        [0, 0.9],
+        [0, 0.8]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.39285714285714285, 1.0, 0.0],
+        [0.44, 1.0, 0.1],
+        [0.4782608695652174, 1.0, 0.2],
+        [0.5238095238095238, 1.0, 0.3],
+        [0.55, 1.0, 0.4],
+        [0.5, 0.7272727272727273, 0.5],
+        [0.5714285714285714, 0.7272727272727273, 0.6],
+        [0.6153846153846154, 0.7272727272727273, 0.7],
+        [0.5454545454545454, 0.5454545454545454, 0.8],
+        [0.6666666666666666, 0.36363636363636365, 0.9],
+        [1.0, 0.2727272727272727, 1.0],
+        [1.0, 0.18181818181818182, 1.1],
+        [1.0, 0.09090909090909091, 1.2],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A2, B1:B2, \"roc\")",
+      "rows": [
+        [0, 0.03975],
+        [0, 0.988761]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A4, B1:B4, \"roc\")",
+      "rows": [
+        [0, 0.99],
+        [1, 0.4],
+        [0, 0.81],
+        [0, 0.62]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.3333333333333333, 0.0, 0.99],
+        [1.0, 0.0, 0.62],
+        [1.0, 1.0, 0.4]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A31, B1:B31, \"roc\")",
+      "rows": [
+        ["", 0.44],
+        [1, 0.72],
+        [0, 0.29],
+        [1, 1.07],
+        [0, ""],
+        [0, 0.2],
+        [0, 0.47],
+        ["", ""],
+        [0, 0.54],
+        [0, 0.6],
+        [1, 0.89],
+        [1, 0.7],
+        [0, 0.17],
+        [1, 1.19],
+        ["", 0.47],
+        [1, ""],
+        [1, 1.19],
+        [1, 0.73],
+        [0, 0.69],
+        [0, 0.34],
+        [1, 0.81],
+        [1, 0.65],
+        [0, 0.18],
+        [1, 0.35],
+        [1, 0.38],
+        [1, 0.91],
+        [1, 0.57],
+        ["", 0.98],
+        [1, 0.51],
+        [0, 0.8],
+        [1, 0.49]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.13333333333333333, 1.19],
+        [0.0, 0.4, 0.81],
+        [0.1, 0.4, 0.8],
+        [0.1, 0.6, 0.7],
+        [0.2, 0.6, 0.69],
+        [0.2, 0.6666666666666666, 0.65],
+        [0.3, 0.6666666666666666, 0.6],
+        [0.3, 0.7333333333333333, 0.57],
+        [0.4, 0.7333333333333333, 0.54],
+        [0.4, 0.8666666666666667, 0.49],
+        [0.5, 0.8666666666666667, 0.47],
+        [0.5, 1.0, 0.35],
+        [1.0, 1.0, 0.17]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A3, B1:B3, \"roc\")",
+      "rows": [
+        [1, 0.9],
+        [0, 0.9],
+        [1, 1.1]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.5, 1.1],
+        [1.0, 1.0, 0.9]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A2, B1:B2)",
+      "rows": [
+        [1, 1.0],
+        [1, 0.1]
+      ],
+      "expected": "#DIV/0!"
+    },
+    { "formula": "=CLASSIFICATION.CURVE(A1:A1, B1:B1, \"pr\")", "rows": [[0, 1.0]], "expected": "#DIV/0!" },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A17, B1:B17, \"pr\")",
+      "rows": [
+        [1, 0.6],
+        [0, 0.4],
+        [0, 0.8],
+        [0, 1.0],
+        [0, 0.9],
+        [1, 0.9],
+        [1, 0.4],
+        [0, 0.1],
+        [1, 0.9],
+        [1, 0.3],
+        [1, 0.6],
+        [1, 0.2],
+        [0, 0.1],
+        [0, 0.9],
+        [1, 0.8],
+        [0, 0.5],
+        [1, 1.1]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.5294117647058824, 1.0, 0.1],
+        [0.6, 1.0, 0.2],
+        [0.5714285714285714, 0.8888888888888888, 0.3],
+        [0.5384615384615384, 0.7777777777777778, 0.4],
+        [0.5454545454545454, 0.6666666666666666, 0.5],
+        [0.6, 0.6666666666666666, 0.6],
+        [0.5, 0.4444444444444444, 0.8],
+        [0.5, 0.3333333333333333, 0.9],
+        [0.5, 0.1111111111111111, 1.0],
+        [1.0, 0.1111111111111111, 1.1],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A11, B1:B11, \"pr\")",
+      "rows": [
+        [1, 0.38],
+        [1, 0.66],
+        [1, 0.65],
+        [1, 0.96],
+        [0, ""],
+        [0, ""],
+        [0, 0.79],
+        [0, 0.4],
+        [0, ""],
+        [1, 1.1],
+        [0, 0.71]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.625, 1.0, 0.38],
+        [0.5714285714285714, 0.8, 0.4],
+        [0.6666666666666666, 0.8, 0.65],
+        [0.6, 0.6, 0.66],
+        [0.5, 0.4, 0.71],
+        [0.6666666666666666, 0.4, 0.79],
+        [1.0, 0.4, 0.96],
+        [1.0, 0.2, 1.1],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A19, B1:B19, \"pr\")",
+      "rows": [
+        [1, 1.03],
+        [0, 0.39],
+        [0, 0.91],
+        [0, 0.37],
+        [1, 0.37],
+        [1, 1.15],
+        [1, 0.69],
+        [1, 1.26],
+        [0, 0.05],
+        [0, 1.0],
+        [0, 0.63],
+        [0, 0.74],
+        [1, 0.83],
+        [1, 0.53],
+        [1, 0.8],
+        [1, 0.44],
+        [1, 0.34],
+        [0, 0.88],
+        [1, 1.02]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.5789473684210527, 1.0, 0.05],
+        [0.6111111111111112, 1.0, 0.34],
+        [0.5882352941176471, 0.9090909090909091, 0.37],
+        [0.6, 0.8181818181818182, 0.39],
+        [0.6428571428571429, 0.8181818181818182, 0.44],
+        [0.6153846153846154, 0.7272727272727273, 0.53],
+        [0.5833333333333334, 0.6363636363636364, 0.63],
+        [0.6363636363636364, 0.6363636363636364, 0.69],
+        [0.6, 0.5454545454545454, 0.74],
+        [0.6666666666666666, 0.5454545454545454, 0.8],
+        [0.625, 0.45454545454545453, 0.83],
+        [0.5714285714285714, 0.36363636363636365, 0.88],
+        [0.6666666666666666, 0.36363636363636365, 0.91],
+        [0.8, 0.36363636363636365, 1.0],
+        [1.0, 0.36363636363636365, 1.02],
+        [1.0, 0.2727272727272727, 1.03],
+        [1.0, 0.18181818181818182, 1.15],
+        [1.0, 0.09090909090909091, 1.26],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A12, B1:B12)",
+      "rows": [
+        [1, 0.673626],
+        [1, 1.368415],
+        [0, 0.314111],
+        [0, 0.977448],
+        [1, 0.751318],
+        [1, 1.07766],
+        [0, 0.13727],
+        [0, 0.694547],
+        [0, 0.668949],
+        [0, 0.824587],
+        [0, 0.26912],
+        [0, 0.657936]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.25, 1.368415],
+        [0.0, 0.5, 1.07766],
+        [0.25, 0.5, 0.824587],
+        [0.25, 0.75, 0.751318],
+        [0.375, 0.75, 0.694547],
+        [0.375, 1.0, 0.673626],
+        [1.0, 1.0, 0.13727]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A32, B1:B32, \"roc\")",
+      "rows": [
+        [1, 0.1],
+        [0, ""],
+        [0, 0.9],
+        [1, 1.3],
+        [0, 0.9],
+        [1, 1.0],
+        [1, 0.2],
+        [0, 0.6],
+        ["", 1.2],
+        [0, 0.5],
+        [0, 0.3],
+        [0, 0.5],
+        [1, 0.4],
+        [1, 1.2],
+        [0, 0.7],
+        [1, 0.4],
+        [1, 0.3],
+        [0, ""],
+        [0, 0.5],
+        [1, ""],
+        [0, 0.6],
+        [1, 0.3],
+        [0, 0.4],
+        [1, 0.9],
+        [1, ""],
+        [1, 0.3],
+        ["", 0.9],
+        [0, 0.5],
+        ["", 0.8],
+        [0, 1.0],
+        [0, 0.7],
+        [1, 0.8]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.08333333333333333, 1.3],
+        [0.0, 0.16666666666666666, 1.2],
+        [0.07692307692307693, 0.25, 1.0],
+        [0.23076923076923078, 0.3333333333333333, 0.9],
+        [0.23076923076923078, 0.4166666666666667, 0.8],
+        [0.5384615384615384, 0.4166666666666667, 0.6],
+        [0.8461538461538461, 0.4166666666666667, 0.5],
+        [0.9230769230769231, 0.5833333333333334, 0.4],
+        [1.0, 0.8333333333333334, 0.3],
+        [1.0, 1.0, 0.1]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A4, B1:B4, \"pr\")",
+      "rows": [
+        [0, 0.7],
+        ["", 0.6],
+        [1, 0.7],
+        [0, 0.7]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.3333333333333333, 1.0, 0.7],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A4, B1:B4)",
+      "rows": [
+        [0, 0.4],
+        [1, 1.1],
+        [1, 1.1],
+        [0, 0.3]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 1.0, 1.1],
+        [1.0, 1.0, 0.3]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A8, B1:B8)",
+      "rows": [
+        [1, 0.61],
+        [1, 0.4],
+        [1, 0.93],
+        [1, 0.71],
+        [1, 0.58],
+        [0, 0.03],
+        [1, 1.03],
+        [0, 0.37]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.16666666666666666, 1.03],
+        [0.0, 1.0, 0.4],
+        [1.0, 1.0, 0.03]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A26, B1:B26, \"pr\")",
+      "rows": [
+        [0, 0.33],
+        [1, 0.49],
+        [1, 0.96],
+        [0, 0.47],
+        [1, 0.81],
+        [1, 0.79],
+        ["", 0.29],
+        [0, 0.02],
+        [1, 0.38],
+        [0, 0.93],
+        [1, 0.28],
+        [0, 0.88],
+        [1, 1.01],
+        [0, 0.08],
+        [0, 0.03],
+        [1, 0.21],
+        [1, 1.04],
+        [1, 0.92],
+        [1, 0.07],
+        [1, 0.3],
+        [1, 0.55],
+        [0, 0.62],
+        [1, 1.13],
+        [0, ""],
+        ["", ""],
+        [1, 1.11]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.6521739130434783, 1.0, 0.02],
+        [0.6818181818181818, 1.0, 0.03],
+        [0.7142857142857143, 1.0, 0.07],
+        [0.7, 0.9333333333333333, 0.08],
+        [0.7368421052631579, 0.9333333333333333, 0.21],
+        [0.7222222222222222, 0.8666666666666667, 0.28],
+        [0.7058823529411765, 0.8, 0.3],
+        [0.6875, 0.7333333333333333, 0.33],
+        [0.7333333333333333, 0.7333333333333333, 0.38],
+        [0.7142857142857143, 0.6666666666666666, 0.47],
+        [0.7692307692307693, 0.6666666666666666, 0.49],
+        [0.75, 0.6, 0.55],
+        [0.7272727272727273, 0.5333333333333333, 0.62],
+        [0.8, 0.5333333333333333, 0.79],
+        [0.7777777777777778, 0.4666666666666667, 0.81],
+        [0.75, 0.4, 0.88],
+        [0.8571428571428571, 0.4, 0.92],
+        [0.8333333333333334, 0.3333333333333333, 0.93],
+        [1.0, 0.3333333333333333, 0.96],
+        [1.0, 0.26666666666666666, 1.01],
+        [1.0, 0.2, 1.04],
+        [1.0, 0.13333333333333333, 1.11],
+        [1.0, 0.06666666666666667, 1.13],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A4, B1:B4)",
+      "rows": [
+        [1, 1.2],
+        [0, 0.6],
+        [0, 0.4],
+        [1, 1.2]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 1.0, 1.2],
+        [1.0, 1.0, 0.4]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A3, B1:B3)",
+      "rows": [
+        [0, 0.127974],
+        [0, 0.706759],
+        [0, 0.729616]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A5, B1:B5, \"pr\")",
+      "rows": [
+        [1, 0.38],
+        [1, 0.91],
+        [1, 1.21],
+        [0, 0.69],
+        [0, 0.83]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.6, 1.0, 0.38],
+        [0.5, 0.6666666666666666, 0.69],
+        [0.6666666666666666, 0.6666666666666666, 0.83],
+        [1.0, 0.6666666666666666, 0.91],
+        [1.0, 0.3333333333333333, 1.21],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A21, B1:B21, \"roc\")",
+      "rows": [
+        [1, 0.532814],
+        [0, 0.850555],
+        [0, 0.579733],
+        [1, 1.18577],
+        [1, 0.465112],
+        [0, 0.589032],
+        [1, 1.141433],
+        [0, 0.126992],
+        [0, 0.979987],
+        [1, 0.627597],
+        [0, 0.463216],
+        [0, 0.726668],
+        [1, 0.424374],
+        [0, 0.042127],
+        [0, 0.443453],
+        [1, 0.516286],
+        [0, 0.045344],
+        [0, 0.294453],
+        [0, 0.685635],
+        [0, 0.955481],
+        [0, 0.214674]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.14285714285714285, 1.18577],
+        [0.0, 0.2857142857142857, 1.141433],
+        [0.35714285714285715, 0.2857142857142857, 0.685635],
+        [0.35714285714285715, 0.42857142857142855, 0.627597],
+        [0.5, 0.42857142857142855, 0.579733],
+        [0.5, 0.8571428571428571, 0.465112],
+        [0.6428571428571429, 0.8571428571428571, 0.443453],
+        [0.6428571428571429, 1.0, 0.424374],
+        [1.0, 1.0, 0.042127]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A18, B1:B18, \"roc\")",
+      "rows": [
+        [0, 0.7],
+        [1, 0.7],
+        [0, 0.1],
+        [1, 0.5],
+        [1, 0.9],
+        [1, 1.0],
+        [0, 0.9],
+        [1, 0.8],
+        [1, 0.8],
+        [1, 0.9],
+        [0, 0.7],
+        [1, 1.0],
+        [0, 0.8],
+        [0, 0.4],
+        [1, 0.2],
+        [0, 0.7],
+        [1, 0.4],
+        [0, 0.7]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.2, 1.0],
+        [0.25, 0.6, 0.8],
+        [0.75, 0.7, 0.7],
+        [0.75, 0.8, 0.5],
+        [0.875, 0.9, 0.4],
+        [0.875, 1.0, 0.2],
+        [1.0, 1.0, 0.1]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A33, B1:B33, \"pr\")",
+      "rows": [
+        [1, 0.472846],
+        [1, 0.810798],
+        [1, 0.785584],
+        [0, 0.807974],
+        [1, 1.037236],
+        [0, 0.871781],
+        [0, 0.22494],
+        [1, 0.890471],
+        [1, 0.344206],
+        [1, 1.06513],
+        [1, 1.047482],
+        [1, 0.528503],
+        [0, 0.124938],
+        [0, 0.896078],
+        [1, 0.564597],
+        [1, 0.584857],
+        [1, 0.357113],
+        [1, 1.312544],
+        [1, 0.387062],
+        [0, 0.845186],
+        [0, 0.241496],
+        [1, 0.380594],
+        [1, 1.144148],
+        [0, 0.266849],
+        [0, 0.957131],
+        [1, 0.918972],
+        [0, 0.591221],
+        [1, 0.458263],
+        [1, 0.990712],
+        [0, 0.606743],
+        [1, 0.627532],
+        [0, 0.061071],
+        [1, 0.836009]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.6363636363636364, 1.0, 0.061071],
+        [0.65625, 1.0, 0.124938],
+        [0.6774193548387096, 1.0, 0.22494],
+        [0.7, 1.0, 0.241496],
+        [0.7241379310344828, 1.0, 0.266849],
+        [0.75, 1.0, 0.344206],
+        [0.7407407407407407, 0.9523809523809523, 0.357113],
+        [0.7307692307692307, 0.9047619047619048, 0.380594],
+        [0.72, 0.8571428571428571, 0.387062],
+        [0.7083333333333334, 0.8095238095238095, 0.458263],
+        [0.6956521739130435, 0.7619047619047619, 0.472846],
+        [0.6818181818181818, 0.7142857142857143, 0.528503],
+        [0.6666666666666666, 0.6666666666666666, 0.564597],
+        [0.65, 0.6190476190476191, 0.584857],
+        [0.631578947368421, 0.5714285714285714, 0.591221],
+        [0.6666666666666666, 0.5714285714285714, 0.606743],
+        [0.7058823529411765, 0.5714285714285714, 0.627532],
+        [0.6875, 0.5238095238095238, 0.785584],
+        [0.6666666666666666, 0.47619047619047616, 0.807974],
+        [0.7142857142857143, 0.47619047619047616, 0.810798],
+        [0.6923076923076923, 0.42857142857142855, 0.836009],
+        [0.6666666666666666, 0.38095238095238093, 0.845186],
+        [0.7272727272727273, 0.38095238095238093, 0.871781],
+        [0.8, 0.38095238095238093, 0.890471],
+        [0.7777777777777778, 0.3333333333333333, 0.896078],
+        [0.875, 0.3333333333333333, 0.918972],
+        [0.8571428571428571, 0.2857142857142857, 0.957131],
+        [1.0, 0.2857142857142857, 0.990712],
+        [1.0, 0.23809523809523808, 1.037236],
+        [1.0, 0.19047619047619047, 1.047482],
+        [1.0, 0.14285714285714285, 1.06513],
+        [1.0, 0.09523809523809523, 1.144148],
+        [1.0, 0.047619047619047616, 1.312544],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A23, B1:B23, \"roc\")",
+      "rows": [
+        [1, 1.02],
+        [1, 0.61],
+        [1, 0.33],
+        [1, 0.92],
+        [1, 0.78],
+        [1, 0.57],
+        [1, 0.75],
+        [1, 1.33],
+        [0, 0.3],
+        [1, 0.66],
+        [0, 0.49],
+        [1, 1.04],
+        [1, 0.81],
+        [0, 0.76],
+        [1, 0.43],
+        [0, 0.89],
+        [1, 0.34],
+        [0, 0.98],
+        [1, 0.78],
+        [1, 1.0],
+        [0, 0.37],
+        [0, 0.15],
+        [1, 0.16]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [0.0, 0.0625, 1.33],
+        [0.0, 0.25, 1.0],
+        [0.14285714285714285, 0.25, 0.98],
+        [0.14285714285714285, 0.3125, 0.92],
+        [0.2857142857142857, 0.3125, 0.89],
+        [0.2857142857142857, 0.375, 0.81],
+        [0.2857142857142857, 0.5, 0.78],
+        [0.42857142857142855, 0.5, 0.76],
+        [0.42857142857142855, 0.75, 0.57],
+        [0.5714285714285714, 0.75, 0.49],
+        [0.5714285714285714, 0.8125, 0.43],
+        [0.7142857142857143, 0.8125, 0.37],
+        [0.7142857142857143, 0.9375, 0.33],
+        [0.8571428571428571, 0.9375, 0.3],
+        [0.8571428571428571, 1.0, 0.16],
+        [1.0, 1.0, 0.15]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A3, B1:B3)",
+      "rows": [
+        [1, 0.92],
+        [1, 1.04],
+        [1, 0.51]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A2, B1:B2, \"pr\")",
+      "rows": [
+        [1, 1.3],
+        [1, 0.5]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [1.0, 1.0, 0.5],
+        [1.0, 0.5, 1.3],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A1, B1:B1, \"pr\")",
+      "rows": [[1, 0.6]],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [1.0, 1.0, 0.6],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A3, B1:B3)",
+      "rows": [
+        [0, 0.727872],
+        [1, 0.317218],
+        [1, 0.683853]
+      ],
+      "expected": [
+        ["fpr", "tpr", "threshold"],
+        [0.0, 0.0, ""],
+        [1.0, 0.0, 0.727872],
+        [1.0, 1.0, 0.317218]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A2, B1:B2)",
+      "rows": [
+        [0, 0.944114],
+        [0, 0.35552]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A4, B1:B4, \"pr\")",
+      "rows": [
+        [1, 0.48],
+        [0, 0.39],
+        [1, 0.4],
+        [0, 0.92]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.5, 1.0, 0.39],
+        [0.6666666666666666, 1.0, 0.4],
+        [0.5, 0.5, 0.48],
+        [0.0, 0.0, 0.92],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A2, B1:B2, \"roc\")",
+      "rows": [
+        ["", 0.4],
+        [1, 1.1]
+      ],
+      "expected": "#DIV/0!"
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A32, B1:B32, \"pr\")",
+      "rows": [
+        [1, 0.75],
+        [0, 0.1],
+        [0, 0.14],
+        [0, 0.76],
+        [0, 0.78],
+        [0, 0.65],
+        [1, 0.64],
+        [0, 0.27],
+        [0, 0.81],
+        [0, 0.96],
+        [0, 0.09],
+        [0, 0.14],
+        [0, 0.98],
+        [1, 0.99],
+        [1, 0.62],
+        [1, 0.27],
+        [0, 0.88],
+        [0, 0.82],
+        [0, 0.82],
+        [1, 0.52],
+        [1, 0.51],
+        [1, 0.43],
+        [0, 0.99],
+        [0, 0.61],
+        [1, 0.53],
+        [0, 0.58],
+        [1, 0.69],
+        [1, 0.78],
+        [0, 0.2],
+        [0, 0.67],
+        [1, 1.21],
+        [0, 0.57]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.375, 1.0, 0.09],
+        [0.3870967741935484, 1.0, 0.1],
+        [0.4, 1.0, 0.14],
+        [0.42857142857142855, 1.0, 0.2],
+        [0.4444444444444444, 1.0, 0.27],
+        [0.44, 0.9166666666666666, 0.43],
+        [0.4166666666666667, 0.8333333333333334, 0.51],
+        [0.391304347826087, 0.75, 0.52],
+        [0.36363636363636365, 0.6666666666666666, 0.53],
+        [0.3333333333333333, 0.5833333333333334, 0.57],
+        [0.35, 0.5833333333333334, 0.58],
+        [0.3684210526315789, 0.5833333333333334, 0.61],
+        [0.3888888888888889, 0.5833333333333334, 0.62],
+        [0.35294117647058826, 0.5, 0.64],
+        [0.3125, 0.4166666666666667, 0.65],
+        [0.3333333333333333, 0.4166666666666667, 0.67],
+        [0.35714285714285715, 0.4166666666666667, 0.69],
+        [0.3076923076923077, 0.3333333333333333, 0.75],
+        [0.25, 0.25, 0.76],
+        [0.2727272727272727, 0.25, 0.78],
+        [0.2222222222222222, 0.16666666666666666, 0.81],
+        [0.25, 0.16666666666666666, 0.82],
+        [0.3333333333333333, 0.16666666666666666, 0.88],
+        [0.4, 0.16666666666666666, 0.96],
+        [0.5, 0.16666666666666666, 0.98],
+        [0.6666666666666666, 0.16666666666666666, 0.99],
+        [1.0, 0.08333333333333333, 1.21],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A31, B1:B31, \"pr\")",
+      "rows": [
+        [1, 0.8],
+        [1, 1.0],
+        [0, 0.3],
+        [1, 0.9],
+        [1, 0.7],
+        [1, 0.8],
+        [1, 0.8],
+        [1, 0.3],
+        [1, 0.7],
+        [1, 0.6],
+        [0, 0.9],
+        [0, 0.1],
+        [1, 0.8],
+        [1, 1.0],
+        [1, 1.1],
+        [0, 0.0],
+        [0, 0.7],
+        [1, 1.2],
+        [1, 1.0],
+        [0, 0.0],
+        [1, 0.3],
+        [1, 0.8],
+        [0, 0.5],
+        [1, 0.4],
+        [1, 0.1],
+        [0, 0.7],
+        [1, 0.9],
+        [1, 0.8],
+        [0, 0.5],
+        [0, 0.4],
+        [0, 0.3]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.6451612903225806, 1.0, 0.0],
+        [0.6896551724137931, 1.0, 0.1],
+        [0.7037037037037037, 0.95, 0.3],
+        [0.7391304347826086, 0.85, 0.4],
+        [0.7619047619047619, 0.8, 0.5],
+        [0.8421052631578947, 0.8, 0.6],
+        [0.8333333333333334, 0.75, 0.7],
+        [0.9285714285714286, 0.65, 0.8],
+        [0.875, 0.35, 0.9],
+        [1.0, 0.25, 1.0],
+        [1.0, 0.1, 1.1],
+        [1.0, 0.05, 1.2],
+        [1.0, 0.0, ""]
+      ]
+    },
+    {
+      "formula": "=CLASSIFICATION.CURVE(A1:A5, B1:B5, \"pr\")",
+      "rows": [
+        [0, 0.945958],
+        [1, 0.714984],
+        [1, 0.603783],
+        [1, 0.67727],
+        [1, 0.776103]
+      ],
+      "expected": [
+        ["precision", "recall", "threshold"],
+        [0.8, 1.0, 0.603783],
+        [0.75, 0.75, 0.67727],
+        [0.6666666666666666, 0.5, 0.714984],
+        [0.5, 0.25, 0.776103],
+        [0.0, 0.0, 0.945958],
+        [1.0, 0.0, ""]
+      ]
+    }
+  ]
+}
