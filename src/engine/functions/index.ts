@@ -17,6 +17,7 @@ import "./dummies";
 import "./logit";
 import "./poisson-wls";
 import "./curvefit";
+import "./autoreg";
 import "./model-metrics";
 import "./power-analysis";
 import "./time-series";
