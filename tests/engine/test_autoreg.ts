@@ -11,7 +11,8 @@ import { isObject } from "./referenceTableCase.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { AUTOREG_TRENDS, autoregTable, fitAutoregression, forecasts, type AutoregTrend } from "../../src/engine/functions/autoreg-math.ts";
 import { MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
-import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { minimumNormSolution } from "../../src/engine/functions/pseudo-inverse-math.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // Both sides solve the same least squares by different factorisations.
@@ -106,7 +107,7 @@ describe("AUTOREG's arguments", () => {
     assert.deepEqual(spilledBeside("=AUTOREG(A1:J1,1,3)", [ISSUE]), issue("=AUTOREG(A1:A10,1,3)"));
   });
 
-  it("is #NUM! for a negative count, too few values for the terms, no term at all, or collinear terms", () => {
+  it("is #NUM! for a negative count or too few values for the terms", () => {
     [
       "=AUTOREG(A1:A10,-1)",
       "=AUTOREG(A1:A10,1,-1)",
@@ -114,10 +115,16 @@ describe("AUTOREG's arguments", () => {
       "=AUTOREG(A1:A10,1,-0.5)",
       "=AUTOREG(A1:A10,5)",
       "=AUTOREG(A1:A10,100000000)",
-      '=AUTOREG(A1:A10,0,1,"n")',
       "=AUTOREG(A1:A10,1,2000000)",
     ].forEach((formula) => assert.deepEqual(issue(formula), [["#NUM!"]], formula));
-    assert.deepEqual(spilledBeside("=AUTOREG(A1:A6,1)", column([4, 4, 4, 4, 4, 4])), [["#NUM!"]]);
+  });
+
+  it("answers no term at all with forecasts of 0, as statsmodels does, and #CALC! with no forecast either", () => {
+    assert.deepEqual(issue('=AUTOREG(A1:A10,0,2,"n")'), [
+      ["forecast 1", 0],
+      ["forecast 2", 0],
+    ]);
+    assert.deepEqual(issue('=AUTOREG(A1:A10,0,0,"n")'), [["#CALC!"]]);
   });
 
   it("counts the trend's rows when checking that the table fits a sheet", () => {
@@ -160,6 +167,56 @@ describe("the AutoReg rules", () => {
 
   it("is #NUM! for an empty series", () => {
     assert.equal(fitAutoregression([], 1, "c"), NUM_ERROR);
+    assert.equal(fitAutoregression([], 0, "n"), NUM_ERROR);
+  });
+});
+
+describe("the minimum-norm solution", () => {
+  const nearAll = (actual: number[] | SpreadsheetError, expected: number[]): boolean =>
+    Array.isArray(actual) && expected.every((value, index) => near(actual[index], value));
+
+  it("is the exact solution of a full-rank system", () => {
+    assert.ok(
+      nearAll(
+        minimumNormSolution(
+          [
+            [2, 0],
+            [0, 4],
+            [0, 0],
+          ],
+          [2, 8, 0],
+        ),
+        [1, 2],
+      ),
+    );
+  });
+
+  it("shares a duplicated column's weight equally, and is 0 for a design of zeros", () => {
+    assert.ok(
+      nearAll(
+        minimumNormSolution(
+          [
+            [1, 1],
+            [2, 2],
+            [3, 3],
+          ],
+          [2, 4, 6],
+        ),
+        [1, 1],
+      ),
+    );
+    assert.ok(
+      nearAll(
+        minimumNormSolution(
+          [
+            [0, 0],
+            [0, 0],
+          ],
+          [1, 2],
+        ),
+        [0, 0],
+      ),
+    );
   });
 });
 

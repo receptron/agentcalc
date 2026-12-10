@@ -5,9 +5,10 @@
  * the fitted recursion past the last value, each feeding the next.
  */
 
-import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { fitRegression } from "./linest-math";
+import { minimumNormSolution } from "./pseudo-inverse-math";
 
 export const AUTOREG_TRENDS = ["c", "n", "ct", "t"] as const;
 
@@ -29,21 +30,31 @@ const lagNames = (lags: number): string[] => Array.from({ length: lags }, (_, of
 /** The values `offset` steps back from each one regressed, those from the lags-th on. */
 const laggedColumn = (values: readonly number[], lags: number, offset: number): number[] => values.slice(lags - offset, values.length - offset);
 
-/** The fit of `values` on `lags` lags and the trend; #NUM! when the rows left are fewer than the terms, there is
- *  no term at all, or a column the others already explain (a constant series with a constant and a lag), where
- *  statsmodels answers a pseudo-inverse's minimum-norm fit. */
+/** The regressors besides the constant, one column each: the time index, then each lag. */
+function designColumns(values: readonly number[], lags: number, trend: AutoregTrend): number[][] {
+  const rows = values.length - lags;
+  const times = hasTimeTrend(trend) ? [Array.from({ length: rows }, (_, row) => lags + row + 1)] : [];
+  return [...times, ...Array.from({ length: lags }, (_, offset) => laggedColumn(values, lags, offset + 1))];
+}
+
+/** The coefficients, constant first, by LINEST's least squares; when a column adds nothing to the others,
+ *  the minimum-norm solution statsmodels' pseudo-inverse answers. */
+function coefficientsOf(ys: number[], columns: number[][], withConstant: boolean): number[] | SpreadsheetError {
+  const fit = fitRegression({ ys, columns, byRows: false }, withConstant);
+  if (fit.kept.every(Boolean)) return [...(withConstant ? [fit.intercept] : []), ...fit.coefficients];
+  const rows = ys.map((_, row) => [...(withConstant ? [1] : []), ...columns.map((column) => column[row] ?? 0)]);
+  return minimumNormSolution(rows, ys);
+}
+
+/** The fit of `values` on `lags` lags and the trend; #NUM! when the rows left are fewer than the terms. With
+ *  no term at all every forecast is 0, as statsmodels answers. */
 export function fitAutoregression(values: readonly number[], lags: number, trend: AutoregTrend): AutoregFit | SpreadsheetError {
-  const terms = trendNames(trend).length + lags;
-  // Checked before any column is built, so a lag count far past the series costs nothing.
-  if (terms === 0 || values.length - lags < terms) return NUM_ERROR;
+  // Checked before any name or column is built, so a lag count far past the series costs nothing.
+  if (values.length === 0 || values.length - lags < trendNames(trend).length + lags) return NUM_ERROR;
   const names = [...trendNames(trend), ...lagNames(lags)];
-  const ys = values.slice(lags);
-  const times = hasTimeTrend(trend) ? [ys.map((_, row) => lags + row + 1)] : [];
-  const columns = [...times, ...Array.from({ length: lags }, (_, offset) => laggedColumn(values, lags, offset + 1))];
-  const fit = fitRegression({ ys, columns, byRows: false }, hasConstant(trend));
-  if (!fit.kept.every(Boolean)) return NUM_ERROR;
-  const coefficients = [...(hasConstant(trend) ? [fit.intercept] : []), ...fit.coefficients];
-  return { names, coefficients, lags, trend };
+  if (names.length === 0) return { names, coefficients: [], lags, trend };
+  const coefficients = coefficientsOf(values.slice(lags), designColumns(values, lags, trend), hasConstant(trend));
+  return isSpreadsheetErrorValue(coefficients) ? coefficients : { names, coefficients, lags, trend };
 }
 
 /** The fitted mean of the value at `time` (counted from 1) given the series so far. */

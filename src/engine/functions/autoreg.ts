@@ -6,7 +6,7 @@
 
 import { fitsInSheet } from "../cellArray";
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
+import { CALC_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { AUTOREG_TRENDS, autoregTable, fitAutoregression, forecasts } from "./autoreg-math";
 import { numberArg, optionalNumberArg, type Read } from "./table-args";
 import { seriesArg } from "./time-series";
@@ -39,8 +39,10 @@ const autoregHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trend)) return trend;
   const fit = fitAutoregression(series.values, read.lags, trend);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  if (!fitsInSheet(fit.names.length + read.horizon, LABEL_AND_VALUE)) return NUM_ERROR;
-  return autoregTable(fit, forecasts(fit, series.values, read.horizon));
+  const rows = fit.names.length + read.horizon;
+  if (!fitsInSheet(rows, LABEL_AND_VALUE)) return NUM_ERROR;
+  // Nothing to answer (no term and no forecast) is #CALC!, as Excel's FILTER answers an empty result.
+  return rows === 0 ? CALC_ERROR : autoregTable(fit, forecasts(fit, series.values, read.horizon));
 };
 
 functionRegistry.register({

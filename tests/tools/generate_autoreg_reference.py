@@ -68,6 +68,14 @@ add_case(cases, [1, 3, 2, 5, 4, 6, 5, 8, 7, 9], 1, 1, "c", written_trend=False, 
 # A series that never varies is still identified with a constant alone, or with one lag and no constant.
 add_case(cases, [4, 4, 4, 4, 4, 4], 0, 2, "c")
 add_case(cases, [4, 4, 4, 4, 4, 4], 1, 2, "n")
+# Rank-deficient designs, which statsmodels solves by the pseudo-inverse's minimum-norm fit.
+add_case(cases, [4, 4, 4, 4, 4, 4], 1, 2, "c")
+add_case(cases, [2, 2, 2, 2, 2, 2, 2], 2, 3, "t")
+add_case(cases, [1, 2, 3, 4], 1, 3, "ct")
+add_case(cases, [1, 2, 3, 4, 5, 6, 7, 8], 2, 3, "ct")
+add_case(cases, [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5], 3, 4, "c")
+# No term at all: every forecast is 0.
+add_case(cases, [1, 2, 3, 4], 0, 2, "n")
 for index in range(40):
     trend = TRENDS[index % len(TRENDS)]
     lags = rng.randint(0 if trend != "n" else 1, 6)
