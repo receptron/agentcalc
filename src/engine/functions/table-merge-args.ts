@@ -13,7 +13,7 @@ import { PANDAS_SUFFIXES, type MergeSide, type Suffixes } from "./table-merge-ma
 import { validationNamed, type MergeValidation } from "./table-merge-validate";
 
 /** A key: a 1-based column number within the header, or a header's text that one column has (pandas refuses a key label that is not unique). */
-function keyColumn(key: CellValue, header: readonly CellValue[]): Read<number> {
+export function keyColumn(key: CellValue, header: readonly CellValue[]): Read<number> {
   if (isSpreadsheetErrorValue(key)) return key;
   if (typeof key === "number") return Number.isInteger(key) && key >= 1 && key <= header.length ? key - 1 : VALUE_ERROR;
   const column = typeof key === "string" ? header.indexOf(key) : -1;
