@@ -2,7 +2,8 @@
  * GETPIVOTDATA's rules once its arguments are read: which value field `data_field` names, which source
  * rows the field/item pairs select among those the report filters keep (a filter field may be a pair
  * only when it keeps that one item, as Excel takes a page field), and when what they describe is no cell
- * the pivot draws (#REF!, as Excel answers). Names and items compare as GROUPBY's keys do, text without case. Pure.
+ * the pivot draws (#REF!, as Excel answers). Names and items compare as GROUPBY's keys do, text without case;
+ * a date field's item is its group's label. A value field shown as a share is given the rows of its total. Pure.
  */
 
 import { isSpreadsheetErrorValue, REF_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -10,6 +11,8 @@ import type { CellArray, CellValue } from "../types";
 import type { PivotFunction, PivotTable } from "../pivotTables";
 import { cellIdentity } from "./array-functions-math";
 import { filterKeeps, type PivotFilter } from "../pivotFilters";
+import { dateGroupKey } from "../pivotDateKey";
+import type { DateGroup, ShowValuesAs } from "../pivotOptions";
 
 /** Excel's caption for a value field's function, as in `Sum of Sales`. */
 const CAPTIONS: Readonly<Record<PivotFunction, string>> = {
@@ -33,11 +36,14 @@ export interface PivotPair {
   item: CellValue;
 }
 
-/** The source rows a GETPIVOTDATA call aggregates, the column of the value field, and the field's function. */
+/** The source rows a GETPIVOTDATA call aggregates, the column of the value field, and the field's function; for a
+ *  field shown as a share, how, and the rows of the total it is a share of. */
 export interface PivotSelection {
   rows: number[];
   valueColumn: number;
   aggregation: PivotFunction;
+  showAs: ShowValuesAs | null;
+  wholeRows: number[];
 }
 
 const sameText = (a: CellValue, b: string): boolean => cellIdentity(typeof a === "number" ? String(a) : a) === cellIdentity(b);
@@ -75,14 +81,21 @@ function describesDrawnCell(pivot: PivotTable, pairs: readonly PivotPair[]): boo
   return rows.length + columns.length === pairs.length && isLeadingRun(rows) && isLeadingRun(columns);
 }
 
-/** The pivot's own name for the field a pair gives, or undefined for none of its row or column fields. */
-const pivotFieldOf = (pivot: PivotTable, pair: PivotPair): string | undefined => [...pivot.rows, ...pivot.columns].find((field) => sameText(pair.field, field));
+/** The pivot's own name for the field a pair gives and its date group, or undefined for none of its row or column fields. */
+function pivotFieldOf(pivot: PivotTable, pair: PivotPair): { field: string; group: DateGroup | null } | undefined {
+  const row = pivot.rows.findIndex((field) => sameText(pair.field, field));
+  if (row >= 0) return { field: pivot.rows[row] ?? "", group: pivot.rowGroups?.[row] ?? null };
+  const column = pivot.columns.findIndex((field) => sameText(pair.field, field));
+  return column >= 0 ? { field: pivot.columns[column] ?? "", group: pivot.columnGroups?.[column] ?? null } : undefined;
+}
 
 /** The rows of `body` (the source below its header) whose cells hold every pair's item; #REF! for a field the header lacks. */
 function rowsHolding(pivot: PivotTable, header: readonly CellValue[], body: CellArray, pairs: readonly PivotPair[]): number[] | SpreadsheetError {
-  const columns = pairs.map((pair) => headerColumn(header, pivotFieldOf(pivot, pair) ?? ""));
+  const fields = pairs.map((pair) => pivotFieldOf(pivot, pair));
+  const columns = fields.map((found) => headerColumn(header, found?.field ?? ""));
   if (columns.some((col) => col < 0)) return REF_ERROR;
-  const holds = (row: readonly CellValue[]): boolean => pairs.every((pair, index) => cellIdentity(row[columns[index] ?? -1] ?? "") === cellIdentity(pair.item));
+  const keyAt = (row: readonly CellValue[], index: number): CellValue => dateGroupKey(row[columns[index] ?? -1] ?? "", fields[index]?.group ?? null);
+  const holds = (row: readonly CellValue[]): boolean => pairs.every((pair, index) => cellIdentity(keyAt(row, index)) === cellIdentity(pair.item));
   return body.flatMap((row, index) => (holds(row) ? [index] : []));
 }
 
@@ -107,14 +120,29 @@ function rowsFiltersKeep(pivot: PivotTable, header: readonly CellValue[], body: 
   return new Set(body.flatMap((row, index) => (keeps(row) ? [index] : [])));
 }
 
-/** The rows the axis pairs select among those the filters keep, or #REF!. */
-function selectedRows(pivot: PivotTable, header: readonly CellValue[], body: CellArray, pairs: readonly PivotPair[]): number[] | SpreadsheetError {
+const isRowPair = (pivot: PivotTable, pair: PivotPair): boolean => pivot.rows.some((field) => sameText(pair.field, field));
+
+/** The pairs a share's total holds to: none for the grand total, the row fields' for a row's, the column fields' for a column's. */
+function totalPairs(pivot: PivotTable, axisPairs: readonly PivotPair[], showAs: ShowValuesAs | null): PivotPair[] {
+  if (showAs === "percentOfRowTotal") return axisPairs.filter((pair) => isRowPair(pivot, pair));
+  if (showAs === "percentOfColumnTotal") return axisPairs.filter((pair) => !isRowPair(pivot, pair));
+  return [];
+}
+
+/** The rows the axis pairs select among those the filters keep, and the rows of the total a share is of; or #REF!. */
+function selectedRows(
+  pivot: PivotTable,
+  grid: { header: readonly CellValue[]; body: CellArray },
+  pairs: readonly PivotPair[],
+  showAs: ShowValuesAs | null,
+): Pick<PivotSelection, "rows" | "wholeRows"> | SpreadsheetError {
   const axisPairs = pairs.filter((pair) => filterNamed(pivot, pair) === undefined);
   if (!filterPairsShown(pivot, pairs) || !describesDrawnCell(pivot, axisPairs)) return REF_ERROR;
-  const rows = rowsHolding(pivot, header, body, axisPairs);
-  const kept = rowsFiltersKeep(pivot, header, body);
-  if (isSpreadsheetErrorValue(rows) || isSpreadsheetErrorValue(kept)) return REF_ERROR;
-  return rows.filter((row) => kept.has(row));
+  const rows = rowsHolding(pivot, grid.header, grid.body, axisPairs);
+  const whole = rowsHolding(pivot, grid.header, grid.body, totalPairs(pivot, axisPairs, showAs));
+  const kept = rowsFiltersKeep(pivot, grid.header, grid.body);
+  if (isSpreadsheetErrorValue(rows) || isSpreadsheetErrorValue(whole) || isSpreadsheetErrorValue(kept)) return REF_ERROR;
+  return { rows: rows.filter((row) => kept.has(row)), wholeRows: whole.filter((row) => kept.has(row)) };
 }
 
 /** What `dataField` and `pairs` select from the pivot's source `grid` (its header row first), or #REF!. */
@@ -124,7 +152,8 @@ export function pivotSelection(pivot: PivotTable, grid: CellArray, dataField: Ce
   const valueColumn = place < 0 ? -1 : headerColumn(header, pivot.values[place] ?? "");
   const aggregation = pivot.functions[place];
   if (valueColumn < 0 || aggregation === undefined) return REF_ERROR;
-  const rows = selectedRows(pivot, header, body, pairs);
-  if (isSpreadsheetErrorValue(rows)) return rows;
-  return rows.length === 0 ? REF_ERROR : { rows, valueColumn, aggregation };
+  const showAs = pivot.showAs?.[place] ?? null;
+  const selected = selectedRows(pivot, { header, body }, pairs, showAs);
+  if (isSpreadsheetErrorValue(selected)) return selected;
+  return selected.rows.length === 0 ? REF_ERROR : { ...selected, valueColumn, aggregation, showAs };
 }

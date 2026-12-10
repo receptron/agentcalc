@@ -19,13 +19,13 @@ import { booleanArg } from "./table-args";
 import { isWeighting, weightedFit } from "./wls-math";
 
 /** The summary flag at `at`, TRUE when left out, an error read as #VALUE! as OLS reads its flags. */
-const summaryArg = (args: string[], context: FunctionContext, at: number): boolean | SpreadsheetError =>
+export const summaryArg = (args: string[], context: FunctionContext, at: number): boolean | SpreadsheetError =>
   asRegressionFailure(booleanArg(args, context, at, true));
 
 /** The header row and the coefficient rows alone (`rows` of them) when summary is FALSE. */
-const shown = (table: CellValue[][], summary: boolean, rows: number): CellValue[][] => (summary ? table : table.slice(0, rows + 1));
+export const shown = (table: CellValue[][], summary: boolean, rows: number): CellValue[][] => (summary ? table : table.slice(0, rows + 1));
 
-const coefficientCount = ({ names, withConstant }: OlsData): number => names.length + (withConstant ? 1 : 0);
+export const coefficientCount = ({ names, withConstant }: OlsData): number => names.length + (withConstant ? 1 : 0);
 
 // POISSON.REG(known_y, [known_x], [const], [has_header], [summary])
 const poissonHandler: FunctionHandler = (args, context) => {
@@ -43,8 +43,8 @@ const poissonHandler: FunctionHandler = (args, context) => {
 
 /** The weights, laid out as known_y and without its header when it has one: #REF! for another shape,
  *  #VALUE! for a cell that is not a number. */
-function weightsArg(args: string[], context: FunctionContext, read: OlsData, hasHeader: boolean): number[] | SpreadsheetError {
-  const [yGrid, wGrid] = [gridArg(requiredArg(context, args, 0), context), gridArg(requiredArg(context, args, 2), context)];
+export function weightsArg(args: string[], context: FunctionContext, read: OlsData, hasHeader: boolean, at = 2): number[] | SpreadsheetError {
+  const [yGrid, wGrid] = [gridArg(requiredArg(context, args, 0), context), gridArg(requiredArg(context, args, at), context)];
   const sameShape = wGrid.length === yGrid.length && wGrid.every((row, index) => row.length === (yGrid[index]?.length ?? 0));
   if (!sameShape) return REF_ERROR;
   const cells = (hasHeader ? withoutHeader(wGrid, null).yGrid : wGrid).flat();

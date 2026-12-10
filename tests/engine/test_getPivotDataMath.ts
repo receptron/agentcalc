@@ -37,7 +37,13 @@ describe("pivotSelection", () => {
     assert.deepEqual(rowsOf(pivot, "Sales", pairs("Quarter", "Q2", "Region", "West")), [2]);
     assert.deepEqual(rowsOf(pivot, "Sales", pairs("Region", "West", "Product", "")), [4]);
     assert.deepEqual(rowsOf(pivot, "Sales", pairs("Quarter", 2024)), [4]);
-    assert.deepEqual(pivotSelection(pivot, GRID, "Sales", []), { rows: [0, 1, 2, 3, 4], valueColumn: 3, aggregation: "SUM" });
+    assert.deepEqual(pivotSelection(pivot, GRID, "Sales", []), {
+      rows: [0, 1, 2, 3, 4],
+      wholeRows: [0, 1, 2, 3, 4],
+      valueColumn: 3,
+      aggregation: "SUM",
+      showAs: null,
+    });
   });
 
   it("reads data_field as the value field's name or Excel's caption for it", () => {

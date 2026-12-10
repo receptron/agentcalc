@@ -58,18 +58,21 @@ export function deviance(x: number, np: number): number {
 /** ln(stayⁿ), every one of n draws landing on the side with probability `stay` (`leave` the other). */
 const edgeLog = (n: number, stay: number, leave: number): number => (leave < SMALL_LEAVE ? -deviance(n, n * stay) - n * leave : n * Math.log(stay));
 
-/** C(n, x) pˣ qⁿ⁻ˣ for 0 ≤ x ≤ n, with q = 1 − p given by the caller. */
-export function binomialTerm(x: number, n: number, p: number, q: number): number {
-  if (p === 0) return x === 0 ? 1 : 0;
-  if (q === 0) return x === n ? 1 : 0;
-  if (x < 0 || x > n) return 0;
-  if (x === 0) return n === 0 ? 1 : Math.exp(edgeLog(n, q, p));
-  if (x === n) return Math.exp(edgeLog(n, p, q));
+/** ln(C(n, x) pˣ qⁿ⁻ˣ) for 0 ≤ x ≤ n, with q = 1 − p given by the caller; −Infinity for a term of 0. */
+export function binomialLogTerm(x: number, n: number, p: number, q: number): number {
+  if (p === 0) return x === 0 ? 0 : -Infinity;
+  if (q === 0) return x === n ? 0 : -Infinity;
+  if (x < 0 || x > n) return -Infinity;
+  if (x === 0) return n === 0 ? 0 : edgeLog(n, q, p);
+  if (x === n) return edgeLog(n, p, q);
   const remainders = stirlingRemainder(n) - stirlingRemainder(x) - stirlingRemainder(n - x);
   const logTerm = remainders - deviance(x, n * p) - deviance(n - x, n * q);
   const logSpread = LN_2PI + Math.log(x) + Math.log1p(-x / n);
-  return Math.exp(logTerm - 0.5 * logSpread);
+  return logTerm - 0.5 * logSpread;
 }
+
+/** C(n, x) pˣ qⁿ⁻ˣ for 0 ≤ x ≤ n, with q = 1 − p given by the caller. */
+export const binomialTerm = (x: number, n: number, p: number, q: number): number => Math.exp(binomialLogTerm(x, n, p, q));
 
 /** The same term for x successes and `rest` failures whose total n = x + rest is past the largest
  *  double, or does not hold both counts exactly. The deviance is linear in both its arguments, so it is taken at half the counts, where

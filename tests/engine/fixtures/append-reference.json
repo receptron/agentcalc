@@ -1,0 +1,3657 @@
+{
+  "pandas": "3.0.5",
+  "seed": 20261211,
+  "cases": [
+    {
+      "tables": [
+        [
+          ["b", "a", "c"],
+          [1, 2, 3]
+        ],
+        [
+          ["c", "d", "b"],
+          [4, 5, 6]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["b", "a", "c", "d"],
+        [1, 2, 3, null],
+        [6, null, 4, 5]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["b", "a", "c"],
+          [1, 2, 3]
+        ],
+        [
+          ["c", "d", "b"],
+          [4, 5, 6]
+        ],
+        [
+          ["a", "b"],
+          [7, 8]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["b"], [1], [6], [8]]
+    },
+    {
+      "tables": [
+        [
+          ["a", "a"],
+          [1, 2]
+        ],
+        [
+          ["a", "a"],
+          [3, 4]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["a", "a"],
+        [1, 2],
+        [3, 4]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["a", "a"],
+          [1, 2]
+        ],
+        [
+          ["a", "b"],
+          [3, 4]
+        ]
+      ],
+      "join": "outer",
+      "expected": "error"
+    },
+    {
+      "tables": [
+        [["x"], [1]],
+        [["y"], [2]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [[1], [1]],
+        [["1"], [2]]
+      ],
+      "join": "outer",
+      "expected": [
+        [1, "1"],
+        [1, null],
+        [null, 2]
+      ]
+    },
+    {
+      "tables": [
+        [["id", "qty"]],
+        [
+          ["qty", "id"],
+          [3, "k"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "qty"],
+        ["k", 3]
+      ]
+    },
+    { "tables": [[["name", "id", "price"]], [["id"], ["a"], ["x y"], ["a"], [47.0]]], "join": "inner", "expected": [["id"], ["a"], ["x y"], ["a"], [47.0]] },
+    {
+      "tables": [
+        [
+          ["qty", "id", "date", "region"],
+          [null, null, 13.0, "a"]
+        ],
+        [
+          ["region", "1", "note"],
+          ["Z", "a", 58.0],
+          ["a", null, 36.0]
+        ],
+        [
+          ["name", "id", 1, "1"],
+          [9.0, -30.0, "b", 35.0],
+          [-22.0, 63.0, "x y", -18.0]
+        ],
+        [
+          ["1", "qty"],
+          ["x y", -37.0],
+          [68.0, null],
+          ["b", "b"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [["price"], [-3.0], ["a"], [46.0], ["Z"]],
+        [["price"], [-3.0], ["a"], [46.0], ["Z"]],
+        [["price"], [-3.0], ["a"], [46.0], ["Z"]],
+        [["price"], [-3.0], ["a"], [46.0], ["Z"]]
+      ],
+      "join": "inner",
+      "expected": [["price"], [-3.0], ["a"], [46.0], ["Z"], [-3.0], ["a"], [46.0], ["Z"], [-3.0], ["a"], [46.0], ["Z"], [-3.0], ["a"], [46.0], ["Z"]]
+    },
+    {
+      "tables": [
+        [["id"], ["x y"], ["a"], [-31.0], [null]],
+        [["id"], ["x y"], ["a"], [-31.0], [null]],
+        [["id"], ["x y"], ["a"], [-31.0], [null]],
+        [["id"], ["x y"], ["a"], [-31.0], [null]]
+      ],
+      "join": "outer",
+      "expected": [["id"], ["x y"], ["a"], [-31.0], [null], ["x y"], ["a"], [-31.0], [null], ["x y"], ["a"], [-31.0], [null], ["x y"], ["a"], [-31.0], [null]]
+    },
+    {
+      "tables": [
+        [
+          ["date", "id"],
+          ["Z", -20.0],
+          ["b", -17.0]
+        ],
+        [
+          ["date", "id"],
+          ["Z", -20.0],
+          ["b", -17.0]
+        ],
+        [
+          ["date", "id"],
+          ["Z", -20.0],
+          ["b", -17.0]
+        ],
+        [
+          ["date", "id"],
+          ["Z", -20.0],
+          ["b", -17.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "id"],
+        ["Z", -20.0],
+        ["b", -17.0],
+        ["Z", -20.0],
+        ["b", -17.0],
+        ["Z", -20.0],
+        ["b", -17.0],
+        ["Z", -20.0],
+        ["b", -17.0]
+      ]
+    },
+    {
+      "tables": [
+        [["id", "price", "name"]],
+        [
+          ["date", "price"],
+          [77.0, -10.0],
+          ["x y", "a"],
+          ["b", -18.0]
+        ],
+        [
+          ["qty", "name", "date"],
+          [null, "x y", "b"],
+          [-49.0, "b", "b"],
+          [null, "b", -43.0],
+          [null, -49.0, null]
+        ],
+        [
+          ["Name", "date", "id", "qty"],
+          [-46.0, "x y", "x y", -34.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["Name", "qty"],
+          ["b", "b"],
+          ["Z", 3.0],
+          ["Z", -39.0],
+          [-17.0, -12.0]
+        ],
+        [
+          ["1", "id", "Name"],
+          ["b", -31.0, 28.0],
+          ["Z", -4.0, null],
+          [79.0, -2.0, "x y"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["Name", "qty", "1", "id"],
+        ["b", "b", null, null],
+        ["Z", 3.0, null, null],
+        ["Z", -39.0, null, null],
+        [-17.0, -12.0, null, null],
+        [28.0, null, "b", -31.0],
+        [null, null, "Z", -4.0],
+        ["x y", null, 79.0, -2.0]
+      ]
+    },
+    {
+      "tables": [
+        [["1", "qty", "price", "note"]],
+        [
+          ["id", "price", "date"],
+          [94.0, -9.0, 8.0],
+          [null, "x y", null],
+          [null, -45.0, -5.0],
+          ["b", "Z", 94.0]
+        ],
+        [["name"], ["a"], [-26.0], ["b"]],
+        [
+          ["name", "region", "price"],
+          [null, "x y", 62.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["1", "qty", "price", "note", "id", "date", "name", "region"],
+        [null, null, -9.0, null, 94.0, 8.0, null, null],
+        [null, null, "x y", null, null, null, null, null],
+        [null, null, -45.0, null, null, -5.0, null, null],
+        [null, null, "Z", null, "b", 94.0, null, null],
+        [null, null, null, null, null, null, "a", null],
+        [null, null, null, null, null, null, -26.0, null],
+        [null, null, null, null, null, null, "b", null],
+        [null, null, 62.0, null, null, null, null, "x y"]
+      ]
+    },
+    { "tables": [[["1"]], [["1"]], [["1"]]], "join": "outer", "expected": [["1"]] },
+    {
+      "tables": [
+        [
+          ["price", "name", "id", "qty"],
+          [null, 67.0, -13.0, 98.0],
+          [71.0, "a", null, -39.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "name", "id", "qty"],
+        [null, 67.0, -13.0, 98.0],
+        [71.0, "a", null, -39.0]
+      ]
+    },
+    { "tables": [[["qty"], ["b"]]], "join": "outer", "expected": [["qty"], ["b"]] },
+    {
+      "tables": [
+        [
+          ["Name", "qty", "price"],
+          [-4.0, "a", 78.0],
+          ["b", "b", 24.0],
+          ["b", null, 86.0],
+          [null, "Z", 32.0]
+        ],
+        [
+          ["price", "qty"],
+          [85.0, "b"],
+          [73.0, -15.0],
+          ["a", "Z"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["qty", "price"],
+        ["a", 78.0],
+        ["b", 24.0],
+        [null, 86.0],
+        ["Z", 32.0],
+        ["b", 85.0],
+        [-15.0, 73.0],
+        ["Z", "a"]
+      ]
+    },
+    {
+      "tables": [
+        [["price", "id"]],
+        [
+          ["id", "name", "price"],
+          [-42.0, -46.0, "Z"],
+          [75.0, "a", null]
+        ],
+        [
+          ["id", "price", "name"],
+          [-3.0, "x y", 4.0],
+          [null, null, null],
+          ["b", "Z", 20.0]
+        ],
+        [
+          ["name", "id", "id", "id"],
+          ["Z", -42.0, "a", 78.0],
+          [14.0, "x y", "b", "b"]
+        ]
+      ],
+      "join": "inner",
+      "expected": "error"
+    },
+    {
+      "tables": [
+        [["price", "name", "id"]],
+        [
+          ["id", "name", "price"],
+          [31.0, "a", -12.0],
+          ["x y", 78.0, "x y"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "name", "id"],
+        [-12.0, "a", 31.0],
+        ["x y", 78.0, "x y"]
+      ]
+    },
+    { "tables": [[["Name", 1]]], "join": "inner", "expected": [["Name", 1]] },
+    {
+      "tables": [
+        [
+          ["id", "name"],
+          [97.0, null],
+          ["a", 6.0],
+          ["a", -4.0]
+        ],
+        [["id"]],
+        [
+          ["id", "name"],
+          [null, "Z"],
+          ["Z", "Z"],
+          [71.0, "x y"],
+          ["x y", 97.0]
+        ],
+        [["id"], [44.0], [73.0], [73.0], ["x y"]]
+      ],
+      "join": "inner",
+      "expected": [["id"], [97.0], ["a"], ["a"], [null], ["Z"], [71.0], ["x y"], [44.0], [73.0], [73.0], ["x y"]]
+    },
+    {
+      "tables": [
+        [
+          ["date", "qty"],
+          [null, 79.0],
+          [-22.0, -6.0],
+          ["Z", null]
+        ],
+        [
+          ["price", "qty", "Name", "1"],
+          [-17.0, null, "x y", 54.0]
+        ],
+        [["name"], [-33.0], [-4.0], [40.0]],
+        [[1], [null], ["a"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["price", "name", "id", "qty"],
+          [12.0, 61.0, "b", "b"]
+        ],
+        [["qty"], [68.0], [16.0]],
+        [["qty", "name"]],
+        [
+          ["qty", "name", "id"],
+          [null, 42.0, "Z"],
+          [56.0, "a", -11.0],
+          ["x y", 95.0, -13.0],
+          [null, null, 30.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["qty"], ["b"], [68.0], [16.0], [null], [56.0], ["x y"], [null]]
+    },
+    {
+      "tables": [
+        [
+          ["date", "price", "qty"],
+          [null, 39.0, "a"]
+        ],
+        [
+          ["id", "price", "qty", "name"],
+          ["b", -4.0, "x y", -20.0],
+          [null, 20.0, 90.0, 98.0],
+          [-37.0, "a", null, 73.0],
+          [12.0, "Z", "Z", "b"]
+        ],
+        [["id"], ["x y"], [29.0], ["b"], ["b"]],
+        [["name"], [-5.0]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [["id"], [20.0]],
+        [["name"]],
+        [
+          ["id", "name"],
+          [-18.0, null],
+          [null, 44.0],
+          ["a", "x y"]
+        ],
+        [["name"], [45.0], [-48.0], ["x y"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "id", 1],
+          [90.0, "a", null],
+          [null, "a", 11.0]
+        ],
+        [
+          ["name", "qty"],
+          [20.0, 51.0]
+        ],
+        [
+          [1, "Name"],
+          [56.0, "Z"],
+          ["x y", -41.0],
+          ["Z", "b"]
+        ],
+        [
+          ["Name", "name"],
+          [null, "x y"],
+          [42.0, 64.0],
+          ["x y", 59.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "id", 1, "name", "Name"],
+        [90.0, "a", null, null, null],
+        [null, "a", 11.0, null, null],
+        [51.0, null, null, 20.0, null],
+        [null, null, 56.0, null, "Z"],
+        [null, null, "x y", null, -41.0],
+        [null, null, "Z", null, "b"],
+        [null, null, null, "x y", null],
+        [null, null, null, 64.0, 42.0],
+        [null, null, null, 59.0, "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "price", "Name", "region"],
+          ["x y", "b", -22.0, 24.0],
+          [40.0, "x y", "b", 21.0]
+        ],
+        [
+          ["id", "region", "1"],
+          [-25.0, 35.0, 33.0],
+          [95.0, "Z", "a"],
+          [-20.0, "a", "b"]
+        ],
+        [["Name", "name", "date"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "price", "Name", "region", "id", "1", "date"],
+        ["x y", "b", -22.0, 24.0, null, null, null],
+        [40.0, "x y", "b", 21.0, null, null, null],
+        [null, null, null, 35.0, -25.0, 33.0, null],
+        [null, null, null, "Z", 95.0, "a", null],
+        [null, null, null, "a", -20.0, "b", null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "name"],
+          ["a", null]
+        ],
+        [
+          ["price", "id"],
+          [null, "a"],
+          [null, 82.0],
+          [28.0, 16.0]
+        ],
+        [
+          ["price", "name", "id"],
+          [null, -10.0, 9.0],
+          [-22.0, "x y", 8.0],
+          [2.0, 32.0, null]
+        ],
+        [
+          ["id", "name", "price"],
+          ["x y", "Z", "x y"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "name", "price"],
+        ["a", null, null],
+        ["a", null, null],
+        [82.0, null, null],
+        [16.0, null, 28.0],
+        [9.0, -10.0, null],
+        [8.0, "x y", -22.0],
+        [null, 32.0, 2.0],
+        ["x y", "Z", "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "price", "id"],
+          [-43.0, "x y", null],
+          ["b", "b", "x y"],
+          ["Z", "x y", "Z"],
+          [29.0, -17.0, 54.0]
+        ],
+        [
+          ["id", "price", "name"],
+          [null, null, null],
+          [86.0, "b", "a"],
+          [null, "x y", 71.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["name", "price", "id"],
+        [-43.0, "x y", null],
+        ["b", "b", "x y"],
+        ["Z", "x y", "Z"],
+        [29.0, -17.0, 54.0],
+        [null, null, null],
+        ["a", "b", 86.0],
+        [71.0, "x y", null]
+      ]
+    },
+    {
+      "tables": [
+        [["id"], [7.0], ["a"]],
+        [
+          ["Name", "name"],
+          ["b", -48.0],
+          [-23.0, "a"],
+          [null, "x y"]
+        ],
+        [
+          ["name", "qty"],
+          ["x y", "Z"],
+          ["a", "x y"],
+          [null, null],
+          ["Z", "x y"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "Name", "name", "qty"],
+        [7.0, null, null, null],
+        ["a", null, null, null],
+        [null, "b", -48.0, null],
+        [null, -23.0, "a", null],
+        [null, null, "x y", null],
+        [null, null, "x y", "Z"],
+        [null, null, "a", "x y"],
+        [null, null, null, null],
+        [null, null, "Z", "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [["id"], [71.0], [-38.0], [-34.0], [93.0]],
+        [
+          ["id", "price", "Name", "date"],
+          [-13.0, -50.0, 95.0, "b"]
+        ],
+        [
+          ["price", "name", "date", "Name"],
+          [null, -43.0, 61.0, -4.0],
+          ["Z", null, "b", 88.0],
+          ["a", null, -12.0, "b"]
+        ],
+        [
+          ["id", "name", "price"],
+          [-24.0, -10.0, "x y"],
+          ["a", -8.0, "x y"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "price", "Name", "date", "name"],
+        [71.0, null, null, null, null],
+        [-38.0, null, null, null, null],
+        [-34.0, null, null, null, null],
+        [93.0, null, null, null, null],
+        [-13.0, -50.0, 95.0, "b", null],
+        [null, null, -4.0, 61.0, -43.0],
+        [null, "Z", 88.0, "b", null],
+        [null, "a", "b", -12.0, null],
+        [-24.0, "x y", null, null, -10.0],
+        ["a", "x y", null, null, -8.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "qty", "Name", "region"],
+          [50.0, "b", null, -44.0],
+          ["a", null, "a", "x y"],
+          ["b", 62.0, "Z", null],
+          [36.0, 98.0, "a", 60.0]
+        ],
+        [
+          ["name", "id"],
+          [null, -28.0],
+          ["Z", null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "qty", "Name", "region", "name"],
+        [50.0, "b", null, -44.0, null],
+        ["a", null, "a", "x y", null],
+        ["b", 62.0, "Z", null, null],
+        [36.0, 98.0, "a", 60.0, null],
+        [-28.0, null, null, null, null],
+        [null, null, null, null, "Z"]
+      ]
+    },
+    { "tables": [[["price", "qty"]], [["price", "qty"]]], "join": "inner", "expected": [["price", "qty"]] },
+    {
+      "tables": [
+        [["region"], [67.0], [98.0], ["Z"]],
+        [
+          ["qty", "price", "name", "Name"],
+          [null, "a", "x y", "x y"],
+          ["Z", "Z", "Z", "x y"]
+        ],
+        [
+          ["qty", "1", "date"],
+          ["a", 17.0, "x y"],
+          ["Z", "b", 27.0],
+          [null, "Z", 45.0],
+          [null, 61.0, 62.0]
+        ],
+        [["qty", "Name", "price"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    { "tables": [[["Name"], ["Z"]]], "join": "outer", "expected": [["Name"], ["Z"]] },
+    {
+      "tables": [
+        [
+          ["qty", "date"],
+          [14.0, 41.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["qty", "date"],
+        [14.0, 41.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "id", "name"],
+          [-43.0, null, null]
+        ],
+        [
+          ["name", "id", "price"],
+          [5.0, 82.0, -38.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "id", "name"],
+        [-43.0, null, null],
+        [-38.0, 82.0, 5.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "id"],
+          [40.0, null],
+          ["a", "x y"]
+        ],
+        [
+          ["name", "price"],
+          [5.0, 23.0]
+        ],
+        [["name"], [28.0]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "id", "name"],
+        [40.0, null, null],
+        ["a", "x y", null],
+        [23.0, null, 5.0],
+        [null, null, 28.0]
+      ]
+    },
+    {
+      "tables": [
+        [["id"], ["a"], [-31.0]],
+        [["id"], [-26.0], [null]]
+      ],
+      "join": "outer",
+      "expected": [["id"], ["a"], [-31.0], [-26.0], [null]]
+    },
+    {
+      "tables": [
+        [["qty", "id"]],
+        [
+          ["qty", "name", "price", "date"],
+          ["x y", "a", -2.0, 74.0],
+          [null, "Z", "b", null]
+        ],
+        [
+          ["price", "name", "date", "qty"],
+          ["b", 65.0, "a", -20.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["qty"], ["x y"], [null], [-20.0]]
+    },
+    { "tables": [[["name", "1", "price"]]], "join": "inner", "expected": [["name", "1", "price"]] },
+    { "tables": [[["id"]], [["id"]], [["id"]], [["id"]]], "join": "inner", "expected": [["id"]] },
+    {
+      "tables": [
+        [["name"], ["x y"], [90.0], ["x y"]],
+        [["name"], ["Z"], ["x y"]],
+        [
+          ["name", "id"],
+          ["x y", 92.0],
+          [null, "Z"],
+          [33.0, 92.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["name"], ["x y"], [90.0], ["x y"], ["Z"], ["x y"], ["x y"], [null], [33.0]]
+    },
+    {
+      "tables": [
+        [
+          ["name", "id"],
+          [63.0, "b"],
+          ["b", "Z"],
+          ["b", "a"]
+        ],
+        [
+          ["id", "name", "id", "name"],
+          ["x y", null, 80.0, "b"],
+          ["Z", -27.0, -35.0, -25.0]
+        ],
+        [
+          ["name", "name"],
+          [71.0, 74.0],
+          [37.0, null],
+          [15.0, 64.0],
+          ["x y", -19.0]
+        ],
+        [
+          ["id", "name"],
+          [98.0, "x y"]
+        ]
+      ],
+      "join": "inner",
+      "expected": "error"
+    },
+    {
+      "tables": [[["name", "price", "id", "qty"]], [["price"], ["a"], [74.0], [null], ["a"]]],
+      "join": "outer",
+      "expected": [
+        ["name", "price", "id", "qty"],
+        [null, "a", null, null],
+        [null, 74.0, null, null],
+        [null, null, null, null],
+        [null, "a", null, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["region", 1, "price", "id"],
+          [19.0, "a", null, null],
+          ["x y", 69.0, 30.0, "x y"],
+          [null, "Z", 35.0, -19.0]
+        ],
+        [
+          ["price", 1, "Name"],
+          ["b", "x y", 19.0],
+          ["Z", "x y", 35.0],
+          [36.0, "a", 92.0]
+        ],
+        [
+          ["name", "region", "1"],
+          [56.0, "x y", -6.0],
+          [-42.0, 5.0, "x y"],
+          ["Z", -27.0, "b"]
+        ],
+        [
+          ["price", "date", "Name", "region"],
+          ["Z", -46.0, "a", 44.0],
+          [82.0, "Z", "b", "x y"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [["1"], [null], ["a"], ["Z"], [null]],
+        [["1"], [null], ["a"], ["Z"], [null]],
+        [["1"], [null], ["a"], ["Z"], [null]],
+        [["1"], [null], ["a"], ["Z"], [null]]
+      ],
+      "join": "inner",
+      "expected": [["1"], [null], ["a"], ["Z"], [null], [null], ["a"], ["Z"], [null], [null], ["a"], ["Z"], [null], [null], ["a"], ["Z"], [null]]
+    },
+    { "tables": [[["Name", "1", 1, "name"]]], "join": "inner", "expected": [["Name", "1", 1, "name"]] },
+    {
+      "tables": [
+        [
+          ["price", "id"],
+          ["a", "Z"],
+          [-2.0, "x y"],
+          [-23.0, "Z"],
+          [null, -33.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "id"],
+        ["a", "Z"],
+        [-2.0, "x y"],
+        [-23.0, "Z"],
+        [null, -33.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["date", "id", "price", "name"],
+          ["Z", null, null, "a"],
+          [34.0, "b", 94.0, 70.0],
+          ["Z", 46.0, 72.0, "x y"]
+        ],
+        [["date", "qty"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "id", "price", "name", "qty"],
+        ["Z", null, null, "a", null],
+        [34.0, "b", 94.0, 70.0, null],
+        ["Z", 46.0, 72.0, "x y", null]
+      ]
+    },
+    { "tables": [[["name"], ["a"], [-45.0], [-3.0], ["x y"]]], "join": "inner", "expected": [["name"], ["a"], [-45.0], [-3.0], ["x y"]] },
+    {
+      "tables": [
+        [["name"], [null], [null], [-22.0]],
+        [["id"]],
+        [
+          ["id", "name"],
+          [null, null]
+        ],
+        [
+          ["name", "id"],
+          ["x y", null],
+          ["Z", "Z"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "id"],
+        [null, null],
+        [null, null],
+        [-22.0, null],
+        [null, null],
+        ["x y", null],
+        ["Z", "Z"]
+      ]
+    },
+    {
+      "tables": [
+        [["qty"], [-12.0], ["a"], [-26.0], [null]],
+        [
+          ["id", "qty", "name", "price"],
+          ["b", null, "a", "a"],
+          [61.0, null, -40.0, "b"],
+          [39.0, 10.0, 23.0, -3.0]
+        ],
+        [
+          ["id", "qty"],
+          [-22.0, -50.0]
+        ],
+        [
+          ["price", "qty", "Name"],
+          ["Z", -7.0, 87.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["qty"], [-12.0], ["a"], [-26.0], [null], [null], [null], [10.0], [-50.0], [-7.0]]
+    },
+    {
+      "tables": [
+        [["id"]],
+        [
+          ["name", "date", "qty", "price"],
+          [21.0, "b", 52.0, -42.0],
+          ["Z", -41.0, "b", "a"],
+          [30.0, null, 89.0, "Z"]
+        ],
+        [["date"]],
+        [["qty"], [null], [-1.0], [94.0]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [["Name"]],
+        [
+          ["date", "name", "id", "1"],
+          ["b", "Z", 0.0, 41.0],
+          [89.0, "Z", 65.0, null],
+          ["x y", null, 97.0, 28.0]
+        ],
+        [["date"], [null], ["x y"]],
+        [["price"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          [1, "id", "qty", "name"],
+          ["a", "b", "Z", "Z"],
+          ["b", "x y", -21.0, "Z"],
+          ["x y", 99.0, null, null]
+        ],
+        [
+          ["name", "region", "date", "price"],
+          [51.0, "x y", 1.0, 14.0],
+          [95.0, "b", "Z", "a"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        [1, "id", "qty", "name", "region", "date", "price"],
+        ["a", "b", "Z", "Z", null, null, null],
+        ["b", "x y", -21.0, "Z", null, null, null],
+        ["x y", 99.0, null, null, null, null, null],
+        [null, null, null, 51.0, "x y", 1.0, 14.0],
+        [null, null, null, 95.0, "b", "Z", "a"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          [1, "qty", "region"],
+          ["x y", 33.0, 68.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        [1, "qty", "region"],
+        ["x y", 33.0, 68.0]
+      ]
+    },
+    {
+      "tables": [
+        [["id"], [73.0], ["x y"], [63.0]],
+        [["id"], [73.0], ["x y"], [63.0]]
+      ],
+      "join": "outer",
+      "expected": [["id"], [73.0], ["x y"], [63.0], [73.0], ["x y"], [63.0]]
+    },
+    {
+      "tables": [
+        [[1], [null], [64.0], [63.0]],
+        [["date"], ["x y"], [null]],
+        [
+          [1, "1", "date", "Name"],
+          [null, "Z", -41.0, 19.0],
+          [35.0, null, -16.0, "a"],
+          [null, "Z", null, "x y"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        [1, "date", "1", "Name"],
+        [null, null, null, null],
+        [64.0, null, null, null],
+        [63.0, null, null, null],
+        [null, "x y", null, null],
+        [null, null, null, null],
+        [null, -41.0, "Z", 19.0],
+        [35.0, -16.0, null, "a"],
+        [null, null, "Z", "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "date", "price", "qty"],
+          ["b", -35.0, null, 83.0]
+        ],
+        [
+          ["date", "price", "1", 1],
+          [25.0, null, "a", 33.0]
+        ],
+        [["price", "1", 1, "qty"]],
+        [["qty"], [47.0]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "date", "price", "qty", "1", 1],
+        ["b", -35.0, null, 83.0, null, null],
+        [null, 25.0, null, null, "a", 33.0],
+        [null, null, null, 47.0, null, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["Name", 1, "price"],
+          ["a", "a", "b"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["Name", 1, "price"],
+        ["a", "a", "b"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "id", "name", "price"],
+          [73.0, null, -32.0, -33.0],
+          [-26.0, -35.0, "Z", null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "id", "name", "price"],
+        [73.0, null, -32.0, -33.0],
+        [-26.0, -35.0, "Z", null]
+      ]
+    },
+    {
+      "tables": [
+        [["qty"]],
+        [["name"], ["x y"], ["Z"]],
+        [["date"], [44.0]],
+        [
+          ["id", "qty", "1", "name"],
+          ["x y", null, null, "b"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "name", "date", "id", "1"],
+        [null, "x y", null, null, null],
+        [null, "Z", null, null, null],
+        [null, null, 44.0, null, null],
+        [null, "b", null, "x y", null]
+      ]
+    },
+    { "tables": [[["Name"], [98.0], [61.0]]], "join": "outer", "expected": [["Name"], [98.0], [61.0]] },
+    { "tables": [[["id"]]], "join": "outer", "expected": [["id"]] },
+    {
+      "tables": [
+        [
+          ["qty", "id"],
+          ["a", 93.0],
+          [-14.0, "x y"],
+          [null, "x y"],
+          [-49.0, "x y"]
+        ],
+        [
+          ["id", "name", "price"],
+          ["Z", 3.0, 40.0]
+        ],
+        [["qty"], [63.0], [86.0], [25.0], [null]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "id", "name", "price"],
+        ["a", 93.0, null, null],
+        [-14.0, "x y", null, null],
+        [null, "x y", null, null],
+        [-49.0, "x y", null, null],
+        [null, "Z", 3.0, 40.0],
+        [63.0, null, null, null],
+        [86.0, null, null, null],
+        [25.0, null, null, null],
+        [null, null, null, null]
+      ]
+    },
+    { "tables": [[[1], ["x y"], [null], ["Z"], ["a"]]], "join": "outer", "expected": [[1], ["x y"], [null], ["Z"], ["a"]] },
+    {
+      "tables": [
+        [
+          ["date", "name"],
+          [-19.0, "b"]
+        ],
+        [
+          ["id", "price", "qty"],
+          [51.0, -50.0, null],
+          [36.0, -42.0, 35.0],
+          [null, "Z", 13.0]
+        ],
+        [
+          ["qty", "id", "price"],
+          ["x y", "x y", 13.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "name", "id", "price", "qty"],
+        [-19.0, "b", null, null, null],
+        [null, null, 51.0, -50.0, null],
+        [null, null, 36.0, -42.0, 35.0],
+        [null, null, null, "Z", 13.0],
+        [null, null, "x y", 13.0, "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "qty"],
+          [54.0, "a"],
+          ["x y", "a"]
+        ],
+        [["id"], [null], ["a"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "qty"],
+        [54.0, "a"],
+        ["x y", "a"],
+        [null, null],
+        ["a", null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "id", "date", "1"],
+          ["x y", 85.0, -40.0, 85.0]
+        ],
+        [["Name", "name", "1"]],
+        [["note", "price", "id"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "id", "date", "1", "Name", "name", "note", "price"],
+        ["x y", 85.0, -40.0, 85.0, null, null, null, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "price", "qty", "id"],
+          [-45.0, 53.0, null, "a"],
+          [84.0, -35.0, null, "a"]
+        ],
+        [
+          ["name", "qty", "price"],
+          [38.0, "Z", 4.0],
+          [21.0, "Z", 65.0],
+          [2.0, "a", "x y"],
+          [-29.0, "a", -1.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "price", "qty", "id"],
+        [-45.0, 53.0, null, "a"],
+        [84.0, -35.0, null, "a"],
+        [38.0, 4.0, "Z", null],
+        [21.0, 65.0, "Z", null],
+        [2.0, "x y", "a", null],
+        [-29.0, -1.0, "a", null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "name"],
+          ["b", -28.0],
+          [null, null],
+          ["Z", "b"]
+        ],
+        [["name"], [12.0], [-48.0]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "name"],
+        ["b", -28.0],
+        [null, null],
+        ["Z", "b"],
+        [null, 12.0],
+        [null, -48.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["Name", "id", "price", "note"],
+          ["b", -40.0, "a", 15.0],
+          ["b", "b", "a", "a"],
+          [20.0, "a", "Z", -12.0]
+        ],
+        [
+          ["region", 1],
+          ["a", "Z"],
+          [37.0, 41.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["Name", "id", "price", "note", "region", 1],
+        ["b", -40.0, "a", 15.0, null, null],
+        ["b", "b", "a", "a", null, null],
+        [20.0, "a", "Z", -12.0, null, null],
+        [null, null, null, null, "a", "Z"],
+        [null, null, null, null, 37.0, 41.0]
+      ]
+    },
+    { "tables": [[["name"], ["x y"], ["a"], ["x y"]], [["name"], ["b"], ["a"]], [["id", "qty", "1"]]], "join": "inner", "expected": [[]] },
+    {
+      "tables": [
+        [
+          ["name", "price", "id"],
+          [null, 7.0, null],
+          [null, "a", 12.0]
+        ],
+        [["name", "price", "id"]],
+        [
+          ["name", "price", "id"],
+          ["b", 72.0, "a"],
+          ["b", -30.0, 83.0],
+          [74.0, null, -41.0]
+        ],
+        [
+          ["price", "name"],
+          [48.0, "Z"],
+          [45.0, 24.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["name", "price"],
+        [null, 7.0],
+        [null, "a"],
+        ["b", 72.0],
+        ["b", -30.0],
+        [74.0, null],
+        ["Z", 48.0],
+        [24.0, 45.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["date", "price", "name", "id"],
+          ["x y", 4.0, 90.0, 97.0],
+          ["x y", "b", -17.0, "a"],
+          [51.0, -39.0, "a", 64.0],
+          [-18.0, -45.0, 38.0, "a"]
+        ],
+        [["date"], ["a"]],
+        [
+          ["price", "date"],
+          [null, 44.0],
+          ["x y", 30.0],
+          [81.0, 93.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "price", "name", "id"],
+        ["x y", 4.0, 90.0, 97.0],
+        ["x y", "b", -17.0, "a"],
+        [51.0, -39.0, "a", 64.0],
+        [-18.0, -45.0, 38.0, "a"],
+        ["a", null, null, null],
+        [44.0, null, null, null],
+        [30.0, "x y", null, null],
+        [93.0, 81.0, null, null]
+      ]
+    },
+    {
+      "tables": [
+        [["date"], [null]],
+        [
+          ["name", "qty", "date", "id"],
+          [99.0, 82.0, 89.0, "a"],
+          [null, "x y", "Z", "a"],
+          [-48.0, -20.0, -33.0, "b"]
+        ],
+        [["name"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["id", "date", "price", "qty"],
+          ["a", -28.0, "b", "a"],
+          [29.0, "Z", 98.0, -43.0],
+          ["x y", 97.0, "x y", "Z"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["id", "date", "price", "qty"],
+        ["a", -28.0, "b", "a"],
+        [29.0, "Z", 98.0, -43.0],
+        ["x y", 97.0, "x y", "Z"]
+      ]
+    },
+    {
+      "tables": [
+        [["name", "price", "id"]],
+        [
+          ["id", "price", "name"],
+          ["b", null, null],
+          ["Z", 76.0, null],
+          [58.0, 0.0, 33.0]
+        ],
+        [["id", "name", "price"]],
+        [
+          ["price", "name"],
+          ["b", "a"],
+          ["b", -6.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "price", "id"],
+        [null, null, "b"],
+        [null, 76.0, "Z"],
+        [33.0, 0.0, 58.0],
+        ["a", "b", null],
+        [-6.0, "b", null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "name", "price"],
+          ["Z", "a", "x y"],
+          [69.0, "Z", 76.0],
+          [21.0, 69.0, 96.0],
+          [41.0, 40.0, 32.0]
+        ],
+        [["price", "name"]],
+        [["price"], [33.0], ["a"]],
+        [
+          ["name", "price", "id"],
+          [-7.0, 57.0, -47.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["price"], ["x y"], [76.0], [96.0], [32.0], [33.0], ["a"], [57.0]]
+    },
+    {
+      "tables": [
+        [
+          ["id", "price", "name", "date"],
+          [null, 47.0, 43.0, -6.0],
+          [null, -47.0, "Z", null]
+        ],
+        [["id"], [60.0], [-45.0]],
+        [
+          ["date", "qty", "id", "price"],
+          [18.0, 16.0, 2.0, -20.0],
+          ["Z", "Z", 2.0, "a"]
+        ],
+        [["price", "name", "name", "qty"]]
+      ],
+      "join": "outer",
+      "expected": "error"
+    },
+    {
+      "tables": [
+        [
+          ["date", "note", 1, "name"],
+          ["x y", "Z", -15.0, null],
+          ["Z", -4.0, "b", "Z"],
+          [null, 89.0, "b", "x y"],
+          ["a", "Z", "a", 95.0]
+        ],
+        [
+          ["qty", "1"],
+          [29.0, null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "note", 1, "name", "qty", "1"],
+        ["x y", "Z", -15.0, null, null, null],
+        ["Z", -4.0, "b", "Z", null, null],
+        [null, 89.0, "b", "x y", null, null],
+        ["a", "Z", "a", 95.0, null, null],
+        [null, null, null, null, 29.0, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "id"],
+          ["a", -32.0],
+          [59.0, "b"]
+        ],
+        [["qty"], [-2.0], ["x y"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "id", "qty"],
+        ["a", -32.0, null],
+        [59.0, "b", null],
+        [null, null, -2.0],
+        [null, null, "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["Name", "qty", "id"],
+          ["x y", 90.0, 27.0],
+          [0.0, "x y", 46.0],
+          ["x y", -6.0, null]
+        ],
+        [
+          ["Name", "qty", "id"],
+          ["x y", 90.0, 27.0],
+          [0.0, "x y", 46.0],
+          ["x y", -6.0, null]
+        ],
+        [
+          ["Name", "qty", "id"],
+          ["x y", 90.0, 27.0],
+          [0.0, "x y", 46.0],
+          ["x y", -6.0, null]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["Name", "qty", "id"],
+        ["x y", 90.0, 27.0],
+        [0.0, "x y", 46.0],
+        ["x y", -6.0, null],
+        ["x y", 90.0, 27.0],
+        [0.0, "x y", 46.0],
+        ["x y", -6.0, null],
+        ["x y", 90.0, 27.0],
+        [0.0, "x y", 46.0],
+        ["x y", -6.0, null]
+      ]
+    },
+    {
+      "tables": [
+        [["date"], ["Z"], ["a"]],
+        [["date"]],
+        [
+          [1, "1", "Name"],
+          ["Z", null, null],
+          [62.0, "x y", "Z"],
+          ["Z", "Z", 48.0]
+        ],
+        [["name"], [-44.0], [null], [25.0]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [[["Name", "region", "1"]], [["qty"], [null], [67.0]], [["id", "1", "qty"]]],
+      "join": "outer",
+      "expected": [
+        ["Name", "region", "1", "qty", "id"],
+        [null, null, null, null, null],
+        [null, null, null, 67.0, null]
+      ]
+    },
+    { "tables": [[["date", "qty"]], [["date", "qty"]], [["date", "qty"]]], "join": "outer", "expected": [["date", "qty"]] },
+    {
+      "tables": [
+        [
+          ["Name", "date", "id"],
+          ["a", 38.0, -6.0],
+          [-7.0, "b", 86.0],
+          [-16.0, "x y", "Z"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["Name", "date", "id"],
+        ["a", 38.0, -6.0],
+        [-7.0, "b", 86.0],
+        [-16.0, "x y", "Z"]
+      ]
+    },
+    {
+      "tables": [
+        [["id"], [2.0], [63.0], [null]],
+        [["name"], [93.0], ["Z"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["price", "name", "date"],
+          [null, 64.0, null]
+        ],
+        [
+          ["price", "name", "date"],
+          [null, 64.0, null]
+        ],
+        [
+          ["price", "name", "date"],
+          [null, 64.0, null]
+        ],
+        [
+          ["price", "name", "date"],
+          [null, 64.0, null]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["price", "name", "date"],
+        [null, 64.0, null],
+        [null, 64.0, null],
+        [null, 64.0, null],
+        [null, 64.0, null]
+      ]
+    },
+    { "tables": [[["qty"]]], "join": "outer", "expected": [["qty"]] },
+    {
+      "tables": [
+        [
+          ["id", "name", "Name"],
+          [75.0, null, 62.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["id", "name", "Name"],
+        [75.0, null, 62.0]
+      ]
+    },
+    { "tables": [[["id", "price", "Name", "1"]]], "join": "outer", "expected": [["id", "price", "Name", "1"]] },
+    {
+      "tables": [
+        [["id"], [18.0], [69.0], ["x y"], ["Z"]],
+        [
+          ["id", "name"],
+          [null, "x y"]
+        ],
+        [["id", "name"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "name"],
+        [18.0, null],
+        [69.0, null],
+        ["x y", null],
+        ["Z", null],
+        [null, "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "name", "id"],
+          [-48.0, 21.0, 68.0],
+          [18.0, "Z", null]
+        ],
+        [
+          ["price", "name"],
+          [14.0, 76.0],
+          [-47.0, -8.0]
+        ],
+        [
+          ["name", "id"],
+          [-5.0, 21.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "name", "id"],
+        [-48.0, 21.0, 68.0],
+        [18.0, "Z", null],
+        [14.0, 76.0, null],
+        [-47.0, -8.0, null],
+        [null, -5.0, 21.0]
+      ]
+    },
+    {
+      "tables": [
+        [["id", "price", "qty", "name"]],
+        [
+          ["date", "name", "qty", "Name"],
+          ["Z", null, -24.0, 33.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["qty", "name"],
+        [-24.0, null]
+      ]
+    },
+    { "tables": [[["id"], [-20.0]]], "join": "inner", "expected": [["id"], [-20.0]] },
+    {
+      "tables": [
+        [
+          ["price", "id", "1", "Name"],
+          ["a", "b", "x y", "x y"],
+          ["x y", -22.0, "x y", "Z"],
+          [null, null, 32.0, "b"]
+        ],
+        [["1"], [86.0], ["Z"], ["a"], [-27.0]],
+        [
+          ["1", "id", "qty", "price"],
+          [57.0, "Z", -45.0, 17.0],
+          ["b", -38.0, "Z", 33.0],
+          [45.0, "Z", "b", null]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["1"], ["x y"], ["x y"], [32.0], [86.0], ["Z"], ["a"], [-27.0], [57.0], ["b"], [45.0]]
+    },
+    {
+      "tables": [
+        [["id"], [-38.0], [null], [-9.0], [null]],
+        [["price"], ["b"], ["b"]],
+        [
+          ["price", "name"],
+          [null, "b"],
+          ["Z", -44.0],
+          [14.0, "b"]
+        ],
+        [["id"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "price", "name"],
+        [-38.0, null, null],
+        [null, null, null],
+        [-9.0, null, null],
+        [null, null, null],
+        [null, "b", null],
+        [null, "b", null],
+        [null, null, "b"],
+        [null, "Z", -44.0],
+        [null, 14.0, "b"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "price", "name", "id"],
+          ["x y", "x y", "x y", 17.0],
+          ["x y", 57.0, "Z", "b"],
+          [57.0, "x y", "b", "Z"],
+          [68.0, -36.0, null, 6.0]
+        ],
+        [["id"], [null]],
+        [
+          ["price", "id", "name", "qty"],
+          [96.0, 78.0, 62.0, "b"]
+        ]
+      ],
+      "join": "outer",
+      "expected": "error"
+    },
+    {
+      "tables": [
+        [
+          ["date", "Name"],
+          [46.0, 33.0],
+          [-24.0, "a"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["date", "Name"],
+        [46.0, 33.0],
+        [-24.0, "a"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "id"],
+          ["x y", "b"],
+          [69.0, 14.0],
+          [90.0, null]
+        ],
+        [
+          ["name", "price", "id"],
+          ["Z", "b", 11.0],
+          [22.0, "b", 14.0]
+        ],
+        [["name"], [null]],
+        [
+          ["name", "price"],
+          [null, "x y"],
+          ["b", -48.0],
+          [94.0, "a"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "id", "price"],
+        ["x y", "b", null],
+        [69.0, 14.0, null],
+        [90.0, null, null],
+        ["Z", 11.0, "b"],
+        [22.0, 14.0, "b"],
+        [null, null, null],
+        [null, null, "x y"],
+        ["b", null, -48.0],
+        [94.0, null, "a"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "price"],
+          ["a", "a"],
+          ["Z", "Z"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "price"],
+        ["a", "a"],
+        ["Z", "Z"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["Name", "id"],
+          [null, -27.0]
+        ],
+        [
+          ["qty", "1", "date", "id"],
+          [11.0, "x y", "Z", "a"],
+          [-9.0, "x y", -3.0, "Z"]
+        ],
+        [
+          ["id", "1", "date"],
+          [96.0, -43.0, null],
+          [80.0, 43.0, "x y"]
+        ],
+        [["Name"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["region", "date"],
+          ["Z", "b"],
+          ["x y", 33.0]
+        ],
+        [
+          ["region", "date"],
+          ["Z", "b"],
+          ["x y", 33.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["region", "date"],
+        ["Z", "b"],
+        ["x y", 33.0],
+        ["Z", "b"],
+        ["x y", 33.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["date", "price", "name"],
+          ["a", 22.0, "b"]
+        ],
+        [
+          ["price", "name", "region"],
+          [10.0, 52.0, 79.0],
+          [-46.0, "x y", 10.0]
+        ],
+        [["1"], [null], ["b"]],
+        [
+          ["price", "Name", "name", "qty"],
+          [98.0, "Z", 87.0, "Z"],
+          [null, "x y", "b", -11.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["note", "qty"],
+          [29.0, 23.0]
+        ],
+        [
+          ["price", "note"],
+          ["a", "a"],
+          ["Z", null],
+          [78.0, -18.0]
+        ],
+        [
+          [1, "Name", "region", "name"],
+          ["a", "a", 49.0, "b"],
+          [57.0, 53.0, -22.0, null],
+          ["x y", "x y", "b", null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["note", "qty", "price", 1, "Name", "region", "name"],
+        [29.0, 23.0, null, null, null, null, null],
+        ["a", null, "a", null, null, null, null],
+        [null, null, "Z", null, null, null, null],
+        [-18.0, null, 78.0, null, null, null, null],
+        [null, null, null, "a", "a", 49.0, "b"],
+        [null, null, null, 57.0, 53.0, -22.0, null],
+        [null, null, null, "x y", "x y", "b", null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "id"],
+          [-23.0, 39.0],
+          [null, "x y"]
+        ],
+        [
+          ["id", "price", "name", "date"],
+          ["b", "a", 57.0, 62.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "id", "price", "name", "date"],
+        [-23.0, 39.0, null, null, null],
+        [null, "x y", null, null, null],
+        [null, "b", "a", 57.0, 62.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["date", "price", "qty", "name"],
+          [null, 56.0, -29.0, "b"],
+          [97.0, 34.0, -4.0, 21.0],
+          [-2.0, 62.0, 64.0, 62.0],
+          ["x y", "Z", 61.0, "Z"]
+        ],
+        [["name"]],
+        [
+          ["price", "qty", "name"],
+          [null, "b", 79.0],
+          [-23.0, 91.0, -16.0],
+          [null, "a", null],
+          [53.0, 24.0, -15.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "price", "qty", "name"],
+        [null, 56.0, -29.0, "b"],
+        [97.0, 34.0, -4.0, 21.0],
+        [-2.0, 62.0, 64.0, 62.0],
+        ["x y", "Z", 61.0, "Z"],
+        [null, null, "b", 79.0],
+        [null, -23.0, 91.0, -16.0],
+        [null, null, "a", null],
+        [null, 53.0, 24.0, -15.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          [1, "1"],
+          ["b", 50.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        [1, "1"],
+        ["b", 50.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          [1, "Name", "date"],
+          ["Z", -7.0, -23.0],
+          [69.0, "a", 39.0]
+        ],
+        [
+          ["Name", "region", "date"],
+          [11.0, 35.0, "x y"],
+          ["a", "x y", 28.0]
+        ],
+        [
+          ["price", "Name"],
+          [42.0, -16.0],
+          [null, -44.0],
+          ["a", "x y"],
+          [63.0, "Z"]
+        ],
+        [
+          ["qty", "date", "id"],
+          ["a", null, 60.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    { "tables": [[["id", "qty", "price"]]], "join": "inner", "expected": [["id", "qty", "price"]] },
+    {
+      "tables": [
+        [
+          ["id", "qty"],
+          ["b", 23.0],
+          ["a", 90.0],
+          [null, "x y"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["id", "qty"],
+        ["b", 23.0],
+        ["a", 90.0],
+        [null, "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "id"],
+          [-1.0, null],
+          [null, null],
+          [74.0, "Z"],
+          [-16.0, "b"]
+        ],
+        [
+          ["name", "name", "name"],
+          [66.0, 4.0, 9.0],
+          [null, "x y", 97.0]
+        ],
+        [["name", "id"]]
+      ],
+      "join": "outer",
+      "expected": "error"
+    },
+    {
+      "tables": [
+        [
+          ["price", "region"],
+          ["a", null]
+        ],
+        [
+          ["1", "region", 1],
+          ["Z", "x y", "x y"],
+          [54.0, -12.0, 87.0]
+        ],
+        [
+          ["qty", "price"],
+          ["a", null],
+          ["Z", 99.0],
+          [19.0, 30.0],
+          ["b", "x y"]
+        ],
+        [
+          [1, "qty", "region"],
+          [null, "a", "a"],
+          [null, 21.0, 78.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [["qty"], ["Z"], ["a"]],
+        [
+          ["price", "qty", "id"],
+          [-26.0, "Z", 97.0],
+          [null, "x y", -49.0],
+          ["b", -40.0, "Z"],
+          [null, "Z", "b"]
+        ],
+        [
+          ["name", "id", "price"],
+          ["a", "a", "Z"],
+          [56.0, 57.0, null]
+        ],
+        [
+          ["id", "qty", "name", "price"],
+          [30.0, null, null, "x y"],
+          [97.0, -49.0, -32.0, null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "price", "id", "name"],
+        ["Z", null, null, null],
+        ["a", null, null, null],
+        ["Z", -26.0, 97.0, null],
+        ["x y", null, -49.0, null],
+        [-40.0, "b", "Z", null],
+        ["Z", null, "b", null],
+        [null, "Z", "a", "a"],
+        [null, null, 57.0, 56.0],
+        [null, "x y", 30.0, null],
+        [-49.0, null, 97.0, -32.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "Name"],
+          [15.0, -45.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "Name"],
+        [15.0, -45.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "id", "price"],
+          [48.0, "Z", null],
+          ["a", "Z", 81.0]
+        ],
+        [
+          ["id", "name", "price", "qty"],
+          ["Z", "x y", null, null],
+          ["a", -10.0, -14.0, 97.0],
+          [14.0, 45.0, null, 0.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "id", "price", "name"],
+        [48.0, "Z", null, null],
+        ["a", "Z", 81.0, null],
+        [null, "Z", null, "x y"],
+        [97.0, "a", -14.0, -10.0],
+        [0.0, 14.0, null, 45.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "id", "qty"],
+          ["b", "x y", 8.0]
+        ],
+        [["name"], ["Z"], [54.0], [58.0]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "id", "qty", "name"],
+        ["b", "x y", 8.0, null],
+        [null, null, null, "Z"],
+        [null, null, null, 54.0],
+        [null, null, null, 58.0]
+      ]
+    },
+    { "tables": [[["qty", "Name"]]], "join": "outer", "expected": [["qty", "Name"]] },
+    { "tables": [[["date"], ["b"], [null], [59.0], ["Z"]]], "join": "inner", "expected": [["date"], ["b"], [null], [59.0], ["Z"]] },
+    {
+      "tables": [
+        [
+          ["region", 1],
+          ["x y", "b"],
+          [-35.0, -22.0],
+          [32.0, "Z"],
+          ["x y", 97.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["region", 1],
+        ["x y", "b"],
+        [-35.0, -22.0],
+        [32.0, "Z"],
+        ["x y", 97.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "Name", "id", "qty"],
+          ["b", 47.0, 24.0, -39.0],
+          ["b", "Z", "x y", "x y"],
+          ["x y", -48.0, 96.0, "x y"],
+          [0.0, "b", "Z", "Z"]
+        ],
+        [
+          ["1", "price", "name"],
+          ["x y", null, "a"],
+          [-32.0, null, 89.0],
+          [93.0, 17.0, "x y"]
+        ],
+        [["price"]],
+        [
+          ["1", "qty", "name"],
+          ["a", 24.0, null]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["name", "id"],
+          ["b", 25.0],
+          [-21.0, "Z"]
+        ],
+        [["id"], ["a"], [13.0], ["x y"], [-24.0]],
+        [["id"], [null], [null]],
+        [
+          ["name", "id"],
+          [null, 64.0],
+          [-5.0, "Z"],
+          ["Z", 97.0],
+          ["b", "b"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "id"],
+        ["b", 25.0],
+        [-21.0, "Z"],
+        [null, "a"],
+        [null, 13.0],
+        [null, "x y"],
+        [null, -24.0],
+        [null, null],
+        [null, null],
+        [null, 64.0],
+        [-5.0, "Z"],
+        ["Z", 97.0],
+        ["b", "b"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "date", "Name", "id"],
+          ["a", "x y", 89.0, 61.0],
+          [null, "Z", "Z", "x y"]
+        ],
+        [
+          ["date", "Name", "price", "qty"],
+          [null, null, "Z", null],
+          [-22.0, 40.0, "b", "x y"]
+        ],
+        [
+          ["Name", 1, "id", "name"],
+          ["a", 72.0, 13.0, 51.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "date", "Name", "id", "price", 1, "name"],
+        ["a", "x y", 89.0, 61.0, null, null, null],
+        [null, "Z", "Z", "x y", null, null, null],
+        [null, null, null, null, "Z", null, null],
+        ["x y", -22.0, 40.0, null, "b", null, null],
+        [null, null, "a", 13.0, null, 72.0, 51.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "price", "id"],
+          [64.0, 20.0, 17.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "price", "id"],
+        [64.0, 20.0, 17.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "id", "name"],
+          [43.0, 16.0, -12.0],
+          [14.0, "Z", null]
+        ],
+        [["id"]]
+      ],
+      "join": "inner",
+      "expected": [["id"], [16.0], ["Z"]]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "price", "id", "Name"],
+          ["Z", "x y", 47.0, null]
+        ],
+        [
+          ["name", "qty", "id", "date"],
+          ["x y", 24.0, "b", null],
+          [null, -35.0, -23.0, null]
+        ],
+        [
+          ["id", "name", "Name", "date"],
+          [82.0, "x y", 80.0, "x y"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["id"], [47.0], ["b"], [-23.0], [82.0]]
+    },
+    {
+      "tables": [
+        [[1]],
+        [["date", "id"]],
+        [
+          [1, "name"],
+          ["b", "Z"],
+          ["Z", -28.0],
+          ["Z", null],
+          [null, 48.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        [1, "date", "id", "name"],
+        ["b", null, null, "Z"],
+        ["Z", null, null, -28.0],
+        ["Z", null, null, null],
+        [null, null, null, 48.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "Name", "qty"],
+          [null, "b", 87.0],
+          [55.0, 63.0, "a"],
+          [-33.0, -46.0, 23.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "Name", "qty"],
+        [null, "b", 87.0],
+        [55.0, 63.0, "a"],
+        [-33.0, -46.0, 23.0]
+      ]
+    },
+    {
+      "tables": [
+        [["qty"], [null]],
+        [
+          ["date", 1],
+          ["x y", 5.0],
+          ["a", 47.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["1", 1],
+          [-45.0, 1.0],
+          ["a", null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["1", 1],
+        [-45.0, 1.0],
+        ["a", null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["Name", "name", "qty"],
+          ["a", 33.0, 83.0],
+          [null, "b", 67.0],
+          [62.0, 97.0, null]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["Name", "name", "qty"],
+        ["a", 33.0, 83.0],
+        [null, "b", 67.0],
+        [62.0, 97.0, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "id"],
+          ["b", 13.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["name", "id"],
+        ["b", 13.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "name"],
+          [62.0, null],
+          ["Z", "a"]
+        ],
+        [["name", "id", "price"]]
+      ],
+      "join": "inner",
+      "expected": [
+        ["id", "name"],
+        [62.0, null],
+        ["Z", "a"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "name", "price", "Name"],
+          [-15.0, null, 46.0, -3.0]
+        ],
+        [
+          ["id", "name", "price", "Name"],
+          [-15.0, null, 46.0, -3.0]
+        ],
+        [
+          ["id", "name", "price", "Name"],
+          [-15.0, null, 46.0, -3.0]
+        ],
+        [
+          ["id", "name", "price", "Name"],
+          [-15.0, null, 46.0, -3.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["id", "name", "price", "Name"],
+        [-15.0, null, 46.0, -3.0],
+        [-15.0, null, 46.0, -3.0],
+        [-15.0, null, 46.0, -3.0],
+        [-15.0, null, 46.0, -3.0]
+      ]
+    },
+    {
+      "tables": [
+        [["name"], ["x y"], ["x y"], [84.0], [null]],
+        [
+          ["region", "id"],
+          [14.0, -39.0],
+          ["Z", 23.0]
+        ],
+        [
+          ["1", "date"],
+          [-30.0, "Z"],
+          ["x y", 67.0]
+        ],
+        [["date"], ["Z"], [-24.0], [null], ["Z"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "region", "id", "1", "date"],
+        ["x y", null, null, null, null],
+        ["x y", null, null, null, null],
+        [84.0, null, null, null, null],
+        [null, null, null, null, null],
+        [null, 14.0, -39.0, null, null],
+        [null, "Z", 23.0, null, null],
+        [null, null, null, -30.0, "Z"],
+        [null, null, null, "x y", 67.0],
+        [null, null, null, null, "Z"],
+        [null, null, null, null, -24.0],
+        [null, null, null, null, null],
+        [null, null, null, null, "Z"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["Name", "date"],
+          [null, "Z"],
+          [14.0, null]
+        ],
+        [
+          ["date", "qty"],
+          [33.0, "Z"],
+          [null, 2.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["date"], ["Z"], [null], [33.0], [null]]
+    },
+    {
+      "tables": [
+        [["name"], [-17.0], ["a"]],
+        [
+          [1, "id"],
+          [22.0, null],
+          ["a", -8.0],
+          [-23.0, "Z"],
+          ["Z", "a"]
+        ],
+        [
+          [1, "date", "price", "id"],
+          ["Z", "a", "Z", "a"],
+          ["x y", "b", "a", "a"],
+          [86.0, 39.0, 68.0, null]
+        ],
+        [
+          ["date", "price"],
+          ["a", 88.0],
+          ["b", 89.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", 1, "id", "date", "price"],
+        [-17.0, null, null, null, null],
+        ["a", null, null, null, null],
+        [null, 22.0, null, null, null],
+        [null, "a", -8.0, null, null],
+        [null, -23.0, "Z", null, null],
+        [null, "Z", "a", null, null],
+        [null, "Z", "a", "a", "Z"],
+        [null, "x y", "a", "b", "a"],
+        [null, 86.0, null, 39.0, 68.0],
+        [null, null, null, "a", 88.0],
+        [null, null, null, "b", 89.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "id"],
+          ["b", 30.0],
+          ["b", 1.0]
+        ],
+        [["name"], ["x y"], [-50.0]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "id"],
+        ["b", 30.0],
+        ["b", 1.0],
+        ["x y", null],
+        [-50.0, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "id", "price"],
+          [19.0, 25.0, 77.0]
+        ],
+        [
+          ["name", "id", "price"],
+          [19.0, 25.0, 77.0]
+        ],
+        [
+          ["name", "id", "price"],
+          [19.0, 25.0, 77.0]
+        ],
+        [
+          ["name", "id", "price"],
+          [19.0, 25.0, 77.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["name", "id", "price"],
+        [19.0, 25.0, 77.0],
+        [19.0, 25.0, 77.0],
+        [19.0, 25.0, 77.0],
+        [19.0, 25.0, 77.0]
+      ]
+    },
+    { "tables": [[["name"], [-19.0], [null], ["x y"]], [["id"], [1.0], [null], ["Z"]], [["id"]]], "join": "inner", "expected": [[]] },
+    { "tables": [[["date", "name", "region", "Name"]]], "join": "outer", "expected": [["date", "name", "region", "Name"]] },
+    {
+      "tables": [
+        [
+          ["name", "id"],
+          [-33.0, 77.0],
+          [23.0, 73.0],
+          [87.0, "a"]
+        ],
+        [
+          ["name", "price"],
+          [66.0, null]
+        ],
+        [["price"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "id", "price"],
+        [-33.0, 77.0, null],
+        [23.0, 73.0, null],
+        [87.0, "a", null],
+        [66.0, null, null]
+      ]
+    },
+    { "tables": [[["name"], [null]]], "join": "inner", "expected": [["name"], [null]] },
+    {
+      "tables": [
+        [["price"], [null]],
+        [
+          ["name", "id"],
+          [9.0, 9.0],
+          ["x y", "b"],
+          ["b", "x y"],
+          [-21.0, 86.0]
+        ],
+        [
+          ["qty", "name"],
+          [null, 72.0],
+          [null, null],
+          ["a", 40.0]
+        ],
+        [["name"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "name", "id", "qty"],
+        [null, null, null, null],
+        [null, 9.0, 9.0, null],
+        [null, "x y", "b", null],
+        [null, "b", "x y", null],
+        [null, -21.0, 86.0, null],
+        [null, 72.0, null, null],
+        [null, null, null, null],
+        [null, 40.0, null, "a"]
+      ]
+    },
+    {
+      "tables": [
+        [["id"], ["x y"], [45.0], [66.0], [12.0]],
+        [
+          ["qty", "name"],
+          ["a", -47.0],
+          [51.0, 65.0],
+          [-46.0, "a"]
+        ],
+        [["price", "name", "id"]],
+        [["qty"], [9.0]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "qty", "name", "price"],
+        ["x y", null, null, null],
+        [45.0, null, null, null],
+        [66.0, null, null, null],
+        [12.0, null, null, null],
+        [null, "a", -47.0, null],
+        [null, 51.0, 65.0, null],
+        [null, -46.0, "a", null],
+        [null, 9.0, null, null]
+      ]
+    },
+    { "tables": [[["name"]], [["name", "id"]]], "join": "outer", "expected": [["name", "id"]] },
+    {
+      "tables": [
+        [["id", "name"]],
+        [["id", "name"]],
+        [
+          [1, "id", "Name"],
+          ["x y", "Z", 1.0],
+          ["b", "b", 17.0],
+          ["x y", null, -29.0]
+        ],
+        [
+          ["1", "id", "qty", "name"],
+          [85.0, "a", "Z", "a"],
+          [96.0, null, null, "b"],
+          [24.0, "x y", "x y", -29.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["id"], ["Z"], ["b"], [null], ["a"], [null], ["x y"]]
+    },
+    {
+      "tables": [
+        [["name", "id", "qty"]],
+        [
+          ["name", "1", "qty", "id"],
+          ["b", null, -41.0, null]
+        ],
+        [[1, "Name", "name"]],
+        [["Name", "date"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "id", "qty", "1", 1, "Name", "date"],
+        ["b", null, -41.0, null, null, null, null]
+      ]
+    },
+    {
+      "tables": [
+        [["name"], [35.0], [-39.0]],
+        [
+          ["id", "qty"],
+          ["a", "a"],
+          ["Z", "a"]
+        ],
+        [
+          ["id", "qty", "name", "price"],
+          [null, "b", "a", "Z"],
+          [-1.0, null, 50.0, 88.0],
+          [-37.0, null, "a", "b"],
+          ["Z", 49.0, "a", 15.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["name", "qty", "Name", "date"],
+          ["x y", 86.0, 21.0, "Z"],
+          ["x y", 27.0, 30.0, -1.0],
+          [null, "a", "Z", "a"]
+        ],
+        [
+          ["id", "price", 1],
+          [null, "b", "b"],
+          ["x y", "Z", 50.0],
+          [66.0, null, "x y"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "qty", "Name", "date", "id", "price", 1],
+        ["x y", 86.0, 21.0, "Z", null, null, null],
+        ["x y", 27.0, 30.0, -1.0, null, null, null],
+        [null, "a", "Z", "a", null, null, null],
+        [null, null, null, null, null, "b", "b"],
+        [null, null, null, null, "x y", "Z", 50.0],
+        [null, null, null, null, 66.0, null, "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [["id"], [86.0], [-19.0], [null]],
+        [["id"], [null], [99.0], [null]]
+      ],
+      "join": "outer",
+      "expected": [["id"], [86.0], [-19.0], [null], [null], [99.0], [null]]
+    },
+    {
+      "tables": [
+        [["qty"], [36.0], ["b"], [82.0], ["a"]],
+        [["qty"], [36.0], ["b"], [82.0], ["a"]]
+      ],
+      "join": "inner",
+      "expected": [["qty"], [36.0], ["b"], [82.0], ["a"], [36.0], ["b"], [82.0], ["a"]]
+    },
+    {
+      "tables": [[["id", "price", "qty"]], [["qty"], [64.0]]],
+      "join": "outer",
+      "expected": [
+        ["id", "price", "qty"],
+        [null, null, 64.0]
+      ]
+    },
+    { "tables": [[["id"]]], "join": "outer", "expected": [["id"]] },
+    {
+      "tables": [
+        [
+          ["Name", "name", "price", "date"],
+          [20.0, "Z", null, 2.0],
+          ["x y", "x y", null, 6.0],
+          [12.0, "Z", 57.0, 47.0]
+        ],
+        [["name"]],
+        [["Name", "date", "price", "id"]],
+        [
+          ["date", "1", "qty"],
+          [18.0, "b", 64.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["price", "qty", "date"],
+          [32.0, 11.0, "x y"],
+          [null, -13.0, 51.0],
+          [50.0, "x y", 74.0],
+          [32.0, "b", "b"]
+        ],
+        [
+          ["price", "qty", "date"],
+          [32.0, 11.0, "x y"],
+          [null, -13.0, 51.0],
+          [50.0, "x y", 74.0],
+          [32.0, "b", "b"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["price", "qty", "date"],
+        [32.0, 11.0, "x y"],
+        [null, -13.0, 51.0],
+        [50.0, "x y", 74.0],
+        [32.0, "b", "b"],
+        [32.0, 11.0, "x y"],
+        [null, -13.0, 51.0],
+        [50.0, "x y", 74.0],
+        [32.0, "b", "b"]
+      ]
+    },
+    {
+      "tables": [
+        [["price", "date"]],
+        [
+          ["Name", "name"],
+          [-2.0, null],
+          ["Z", "x y"],
+          [63.0, 43.0],
+          [4.0, "Z"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    { "tables": [[["qty"]], [["price"], [81.0], [78.0], ["a"]]], "join": "inner", "expected": [[]] },
+    {
+      "tables": [
+        [
+          ["date", "id", 1],
+          ["a", -7.0, 99.0]
+        ],
+        [
+          ["date", "id", 1],
+          ["a", -7.0, 99.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["date", "id", 1],
+        ["a", -7.0, 99.0],
+        ["a", -7.0, 99.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "name", "id", "qty"],
+          [0.0, -34.0, 98.0, -18.0],
+          [-14.0, 82.0, null, "b"],
+          [null, "a", null, 32.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "name", "id", "qty"],
+        [0.0, -34.0, 98.0, -18.0],
+        [-14.0, 82.0, null, "b"],
+        [null, "a", null, 32.0]
+      ]
+    },
+    {
+      "tables": [[["id"], [90.0], ["x y"]], [["id"]], [["name"], [null], ["b"], ["x y"]]],
+      "join": "outer",
+      "expected": [
+        ["id", "name"],
+        [90.0, null],
+        ["x y", null],
+        [null, null],
+        [null, "b"],
+        [null, "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "price"],
+          ["Z", "a"]
+        ],
+        [["name"]],
+        [["date", "id", "qty", "name"]]
+      ],
+      "join": "inner",
+      "expected": [["name"], ["Z"]]
+    },
+    {
+      "tables": [
+        [
+          ["qty", 1, "1", "name"],
+          ["x y", 18.0, 89.0, "a"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["qty", 1, "1", "name"],
+        ["x y", 18.0, 89.0, "a"]
+      ]
+    },
+    {
+      "tables": [[["id", "name"]], [["id", "name"]], [["id"]], [["id"], ["a"], ["Z"], [61.0], [50.0]]],
+      "join": "inner",
+      "expected": [["id"], ["a"], ["Z"], [61.0], [50.0]]
+    },
+    {
+      "tables": [
+        [
+          ["id", "name"],
+          [23.0, "a"],
+          [-16.0, null],
+          ["Z", null],
+          [65.0, -24.0]
+        ],
+        [["id"], [4.0], [-47.0]],
+        [["id"], [10.0], [35.0], [-10.0]],
+        [["name"], [-25.0]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "price", 1, "Name"],
+          [-49.0, -19.0, null, 62.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "price", 1, "Name"],
+        [-49.0, -19.0, null, 62.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "name", "date", "Name"],
+          ["Z", "x y", "Z", "x y"]
+        ],
+        [
+          ["id", "date"],
+          [-21.0, 0.0],
+          ["a", -41.0],
+          [14.0, "a"],
+          [-27.0, null]
+        ],
+        [["name"], [62.0], [66.0], ["b"], ["a"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["date", "region", "1", "price"],
+          [98.0, "x y", 7.0, 91.0],
+          ["x y", 68.0, -40.0, "a"],
+          ["b", 95.0, "a", null],
+          [75.0, -27.0, "Z", null]
+        ],
+        [
+          ["date", "region", "1", "price"],
+          [98.0, "x y", 7.0, 91.0],
+          ["x y", 68.0, -40.0, "a"],
+          ["b", 95.0, "a", null],
+          [75.0, -27.0, "Z", null]
+        ],
+        [
+          ["date", "region", "1", "price"],
+          [98.0, "x y", 7.0, 91.0],
+          ["x y", 68.0, -40.0, "a"],
+          ["b", 95.0, "a", null],
+          [75.0, -27.0, "Z", null]
+        ],
+        [
+          ["date", "region", "1", "price"],
+          [98.0, "x y", 7.0, 91.0],
+          ["x y", 68.0, -40.0, "a"],
+          ["b", 95.0, "a", null],
+          [75.0, -27.0, "Z", null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "region", "1", "price"],
+        [98.0, "x y", 7.0, 91.0],
+        ["x y", 68.0, -40.0, "a"],
+        ["b", 95.0, "a", null],
+        [75.0, -27.0, "Z", null],
+        [98.0, "x y", 7.0, 91.0],
+        ["x y", 68.0, -40.0, "a"],
+        ["b", 95.0, "a", null],
+        [75.0, -27.0, "Z", null],
+        [98.0, "x y", 7.0, 91.0],
+        ["x y", 68.0, -40.0, "a"],
+        ["b", 95.0, "a", null],
+        [75.0, -27.0, "Z", null],
+        [98.0, "x y", 7.0, 91.0],
+        ["x y", 68.0, -40.0, "a"],
+        ["b", 95.0, "a", null],
+        [75.0, -27.0, "Z", null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["date", "note", "name"],
+          ["x y", "Z", 36.0],
+          ["Z", "x y", 33.0],
+          ["x y", "b", -27.0],
+          [-7.0, "Z", "a"]
+        ],
+        [
+          [1, "note", "id", "region"],
+          [null, "Z", "a", 67.0],
+          ["a", "b", 60.0, 17.0],
+          [null, 32.0, 25.0, null]
+        ],
+        [
+          ["price", "name", "note", "id"],
+          [-24.0, null, "b", "x y"],
+          [-44.0, 54.0, "b", -29.0],
+          ["x y", null, null, "a"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "note", "name", 1, "id", "region", "price"],
+        ["x y", "Z", 36.0, null, null, null, null],
+        ["Z", "x y", 33.0, null, null, null, null],
+        ["x y", "b", -27.0, null, null, null, null],
+        [-7.0, "Z", "a", null, null, null, null],
+        [null, "Z", null, null, "a", 67.0, null],
+        [null, "b", null, "a", 60.0, 17.0, null],
+        [null, 32.0, null, null, 25.0, null, null],
+        [null, "b", null, null, "x y", null, -24.0],
+        [null, "b", 54.0, null, -29.0, null, -44.0],
+        [null, null, null, null, "a", null, "x y"]
+      ]
+    },
+    { "tables": [[["price", "qty", "name", "id"]]], "join": "outer", "expected": [["price", "qty", "name", "id"]] },
+    {
+      "tables": [
+        [
+          ["name", "price", "date"],
+          [20.0, "x y", 42.0],
+          ["x y", null, 9.0]
+        ],
+        [["name"]],
+        [["price", "Name", "name"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "price", "date", "Name"],
+        [20.0, "x y", 42.0, null],
+        ["x y", null, 9.0, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "price", "date"],
+          [-22.0, 74.0, "b"],
+          [null, "x y", 58.0],
+          [62.0, "b", null],
+          [-19.0, "Z", "a"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["qty", "price", "date"],
+        [-22.0, 74.0, "b"],
+        [null, "x y", 58.0],
+        [62.0, "b", null],
+        [-19.0, "Z", "a"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "price", "date", "name"],
+          [null, 62.0, 45.0, 26.0],
+          [68.0, "x y", "Z", "a"]
+        ],
+        [
+          ["price", "date", "qty"],
+          [34.0, null, 43.0],
+          [-46.0, null, "a"],
+          [13.0, "x y", -14.0],
+          [-6.0, 67.0, -47.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["price", "date"],
+        [62.0, 45.0],
+        ["x y", "Z"],
+        [34.0, null],
+        [-46.0, null],
+        [13.0, "x y"],
+        [-6.0, 67.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "date", "qty", "id"],
+          [2.0, "Z", "x y", 66.0],
+          ["Z", 10.0, -28.0, "b"]
+        ],
+        [
+          ["name", "qty", "price", "date"],
+          [39.0, 41.0, 75.0, -19.0],
+          [23.0, "a", 46.0, "Z"],
+          [76.0, 16.0, null, 42.0],
+          [-41.0, "x y", -9.0, 15.0]
+        ],
+        [["qty"], [null]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "date", "qty", "id", "name"],
+        [2.0, "Z", "x y", 66.0, null],
+        ["Z", 10.0, -28.0, "b", null],
+        [75.0, -19.0, 41.0, null, 39.0],
+        [46.0, "Z", "a", null, 23.0],
+        [null, 42.0, 16.0, null, 76.0],
+        [-9.0, 15.0, "x y", null, -41.0],
+        [null, null, null, null, null]
+      ]
+    },
+    {
+      "tables": [
+        [["name"], [20.0], [46.0], ["a"]],
+        [
+          ["id", "date"],
+          [-43.0, -37.0],
+          ["a", 60.0],
+          ["a", "b"],
+          ["b", 98.0]
+        ],
+        [["price"], [-21.0], [-18.0]],
+        [
+          ["date", "name", "id", "price"],
+          [null, "Z", 48.0, "x y"],
+          ["x y", "x y", "b", -36.0],
+          [-12.0, 40.0, 66.0, -35.0],
+          ["a", "b", 32.0, -38.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "id", "date", "price"],
+        [20.0, null, null, null],
+        [46.0, null, null, null],
+        ["a", null, null, null],
+        [null, -43.0, -37.0, null],
+        [null, "a", 60.0, null],
+        [null, "a", "b", null],
+        [null, "b", 98.0, null],
+        [null, null, null, -21.0],
+        [null, null, null, -18.0],
+        ["Z", 48.0, null, "x y"],
+        ["x y", "b", "x y", -36.0],
+        [40.0, 66.0, -12.0, -35.0],
+        ["b", 32.0, "a", -38.0]
+      ]
+    },
+    {
+      "tables": [
+        [["date"], ["a"], [57.0], [47.0]],
+        [
+          ["name", "Name"],
+          ["a", 43.0]
+        ],
+        [["name", "Name", "price"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "name", "Name", "price"],
+        ["a", null, null, null],
+        [57.0, null, null, null],
+        [47.0, null, null, null],
+        [null, "a", 43.0, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "name"],
+          ["a", "b"],
+          ["b", "a"]
+        ],
+        [["name"]]
+      ],
+      "join": "inner",
+      "expected": [["name"], ["b"], ["a"]]
+    },
+    {
+      "tables": [[["date"], [85.0], [-37.0], ["Z"], ["Z"]], [["date", "price"]], [["id", "price", "name"]]],
+      "join": "outer",
+      "expected": [
+        ["date", "price", "id", "name"],
+        [85.0, null, null, null],
+        [-37.0, null, null, null],
+        ["Z", null, null, null],
+        ["Z", null, null, null]
+      ]
+    },
+    {
+      "tables": [
+        [["name"], ["x y"]],
+        [
+          ["price", "name"],
+          [-12.0, null],
+          [-41.0, "b"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["name"], ["x y"], [null], ["b"]]
+    },
+    {
+      "tables": [
+        [
+          ["id", "price"],
+          [41.0, 98.0],
+          [53.0, "b"],
+          [18.0, 35.0]
+        ],
+        [["name", "id", "price"]],
+        [["name"], [null], [19.0]],
+        [
+          ["name", "id", "price"],
+          [null, "Z", 72.0],
+          ["x y", 11.0, "Z"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["id", "price", "name"],
+        [41.0, 98.0, null],
+        [53.0, "b", null],
+        [18.0, 35.0, null],
+        [null, null, null],
+        [null, null, 19.0],
+        ["Z", 72.0, null],
+        [11.0, "Z", "x y"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["region", "Name", "1", "date"],
+          [-33.0, 61.0, 30.0, "a"],
+          [null, "x y", 6.0, 54.0],
+          ["Z", "Z", "x y", "x y"]
+        ],
+        [
+          ["qty", "date", 1],
+          ["x y", "x y", -26.0],
+          ["Z", "x y", "Z"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["region", "Name", "1", "date", "qty", 1],
+        [-33.0, 61.0, 30.0, "a", null, null],
+        [null, "x y", 6.0, 54.0, null, null],
+        ["Z", "Z", "x y", "x y", null, null],
+        [null, null, null, "x y", "x y", -26.0],
+        [null, null, null, "x y", "Z", "Z"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "1", "region"],
+          ["a", 28.0, "a"],
+          [null, "b", -12.0]
+        ],
+        [["1", "price"]],
+        [
+          ["region", "date", 1],
+          ["a", null, "b"]
+        ],
+        [
+          ["price", "Name", "name", 1],
+          [-28.0, null, 28.0, null],
+          ["a", -34.0, "a", "b"],
+          ["a", 89.0, -49.0, "a"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["price", "1", "note"],
+          ["a", 84.0, null],
+          ["Z", 96.0, "b"]
+        ],
+        [
+          [1, "1", "qty"],
+          [93.0, "x y", -31.0],
+          [-9.0, "b", null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["price", "1", "note", 1, "qty"],
+        ["a", 84.0, null, null, null],
+        ["Z", 96.0, "b", null, null],
+        [null, "x y", null, 93.0, -31.0],
+        [null, "b", null, -9.0, null]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["id", "qty", "name", 1],
+          ["x y", 80.0, "Z", 19.0],
+          ["x y", "b", null, "Z"],
+          [39.0, null, 68.0, null]
+        ],
+        [
+          ["1", 1],
+          [-11.0, 54.0],
+          [-47.0, "x y"]
+        ],
+        [["price", "Name"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    { "tables": [[["name"]]], "join": "inner", "expected": [["name"]] },
+    {
+      "tables": [
+        [["1"], [null], [33.0], ["x y"]],
+        [["date"], [98.0], ["Z"], [44.0]],
+        [
+          ["date", "price", "id"],
+          [14.0, -24.0, 47.0],
+          ["x y", null, "Z"],
+          ["a", null, "a"],
+          [-34.0, -3.0, -9.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [["id"], [-24.0], [-21.0]],
+        [["id"], ["a"], [20.0], [80.0], [2.0]]
+      ],
+      "join": "inner",
+      "expected": [["id"], [-24.0], [-21.0], ["a"], [20.0], [80.0], [2.0]]
+    },
+    {
+      "tables": [
+        [
+          ["name", "1", "Name"],
+          ["Z", -48.0, 76.0]
+        ],
+        [["Name", "date", "id"]]
+      ],
+      "join": "inner",
+      "expected": [["Name"], [76.0]]
+    },
+    {
+      "tables": [
+        [
+          ["price", "name"],
+          ["a", -39.0],
+          [1.0, null]
+        ],
+        [["id"]],
+        [["name"], [null], [50.0]],
+        [
+          ["name", "id"],
+          ["Z", -36.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [["id"], ["a"], ["x y"], [43.0], [null]],
+        [["id"], [98.0]],
+        [
+          ["name", "id"],
+          [null, null],
+          [3.0, 39.0]
+        ],
+        [
+          ["name", "id"],
+          ["x y", "a"],
+          [92.0, -50.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["id"], ["a"], ["x y"], [43.0], [null], [98.0], [null], [39.0], ["a"], [-50.0]]
+    },
+    {
+      "tables": [
+        [["qty"]],
+        [["name", "price", "qty"]],
+        [
+          ["price", "name"],
+          [63.0, 67.0],
+          [-35.0, 42.0],
+          ["Z", "Z"]
+        ],
+        [
+          ["price", "id", "qty", "name"],
+          [-25.0, 11.0, 11.0, null]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [["region", 1, "qty"]],
+        [
+          ["region", "price", "date", "id"],
+          ["x y", "a", null, -36.0]
+        ],
+        [[1], ["a"], ["a"], ["a"]]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["price", "id", "name"],
+          [-4.0, null, "x y"],
+          [22.0, 76.0, "Z"],
+          ["a", 34.0, "b"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["price", "id", "name"],
+        [-4.0, null, "x y"],
+        [22.0, 76.0, "Z"],
+        ["a", 34.0, "b"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["name", "date", "Name"],
+          [6.0, -37.0, null],
+          [35.0, "a", "a"],
+          [-35.0, 44.0, -17.0]
+        ],
+        [
+          ["name", "date", "Name"],
+          [6.0, -37.0, null],
+          [35.0, "a", "a"],
+          [-35.0, 44.0, -17.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["name", "date", "Name"],
+        [6.0, -37.0, null],
+        [35.0, "a", "a"],
+        [-35.0, 44.0, -17.0],
+        [6.0, -37.0, null],
+        [35.0, "a", "a"],
+        [-35.0, 44.0, -17.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["qty", "price", "id", "date"],
+          [98.0, 12.0, "Z", "Z"],
+          [null, "x y", 56.0, "b"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["qty", "price", "id", "date"],
+        [98.0, 12.0, "Z", "Z"],
+        [null, "x y", 56.0, "b"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["region", "price", "1", "Name"],
+          [91.0, null, "x y", 35.0],
+          [null, "a", "x y", null],
+          [null, "a", -13.0, -49.0]
+        ],
+        [
+          ["price", "1", "region"],
+          [-1.0, null, "x y"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [
+        ["region", "price", "1"],
+        [91.0, null, "x y"],
+        [null, "a", "x y"],
+        [null, "a", -13.0],
+        ["x y", -1.0, null]
+      ]
+    },
+    {
+      "tables": [[["1", "Name", 1, "date"]], [["price", "1"]], [["name", "price", "id"]]],
+      "join": "outer",
+      "expected": [["1", "Name", 1, "date", "price", "name", "id"]]
+    },
+    {
+      "tables": [
+        [
+          ["id", "name", "date", "price"],
+          [26.0, -22.0, 79.0, null],
+          ["a", "Z", "x y", null],
+          [-23.0, "b", -48.0, null]
+        ],
+        [
+          ["id", "qty", "date"],
+          [74.0, "Z", 43.0],
+          ["b", "b", 16.0],
+          [12.0, 68.0, -7.0],
+          ["a", null, "x y"]
+        ],
+        [
+          ["id", "qty"],
+          [24.0, "Z"],
+          [54.0, "Z"],
+          [null, 59.0]
+        ],
+        [
+          ["qty", "date", "id"],
+          [-15.0, -23.0, 4.0],
+          ["Z", 26.0, "b"],
+          [46.0, "b", 70.0]
+        ]
+      ],
+      "join": "inner",
+      "expected": [["id"], [26.0], ["a"], [-23.0], [74.0], ["b"], [12.0], ["a"], [24.0], [54.0], [null], [4.0], ["b"], [70.0]]
+    },
+    {
+      "tables": [
+        [
+          [1, "1", "name", "note"],
+          [66.0, -35.0, "b", "Z"],
+          [-5.0, "b", 12.0, "x y"]
+        ],
+        [
+          ["region", "name", "date"],
+          ["b", "x y", null],
+          [-29.0, null, "b"],
+          [null, "b", "Z"],
+          [13.0, 8.0, null]
+        ],
+        [
+          ["qty", "note", "name", "Name"],
+          [24.0, "Z", -24.0, "a"],
+          ["b", 24.0, 96.0, "Z"],
+          ["a", "x y", 79.0, 66.0]
+        ],
+        [
+          ["note", "price", "1", "name"],
+          [95.0, null, "a", 76.0],
+          [95.0, "b", null, null],
+          [-14.0, "Z", 7.0, "a"]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        [1, "1", "name", "note", "region", "date", "qty", "Name", "price"],
+        [66.0, -35.0, "b", "Z", null, null, null, null, null],
+        [-5.0, "b", 12.0, "x y", null, null, null, null, null],
+        [null, null, "x y", null, "b", null, null, null, null],
+        [null, null, null, null, -29.0, "b", null, null, null],
+        [null, null, "b", null, null, "Z", null, null, null],
+        [null, null, 8.0, null, 13.0, null, null, null, null],
+        [null, null, -24.0, "Z", null, null, 24.0, "a", null],
+        [null, null, 96.0, 24.0, null, null, "b", "Z", null],
+        [null, null, 79.0, "x y", null, null, "a", 66.0, null],
+        [null, "a", 76.0, 95.0, null, null, null, null, null],
+        [null, null, null, 95.0, null, null, null, null, "b"],
+        [null, 7.0, "a", -14.0, null, null, null, null, "Z"]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["price", "date"],
+          [33.0, "x y"]
+        ],
+        [
+          ["date", "name"],
+          [90.0, 45.0]
+        ],
+        [
+          ["Name", "price"],
+          [71.0, -49.0],
+          ["b", "a"],
+          ["x y", "x y"]
+        ]
+      ],
+      "join": "inner",
+      "expected": [[]]
+    },
+    {
+      "tables": [
+        [
+          ["region", "id"],
+          ["x y", -18.0],
+          [13.0, -2.0]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["region", "id"],
+        ["x y", -18.0],
+        [13.0, -2.0]
+      ]
+    },
+    {
+      "tables": [
+        [
+          ["date", "qty", "name", "id"],
+          ["b", null, 86.0, "b"],
+          ["Z", -14.0, null, 49.0],
+          ["b", "x y", "Z", -7.0]
+        ],
+        [
+          ["name", "Name"],
+          [75.0, 88.0],
+          [84.0, null]
+        ]
+      ],
+      "join": "outer",
+      "expected": [
+        ["date", "qty", "name", "id", "Name"],
+        ["b", null, 86.0, "b", null],
+        ["Z", -14.0, null, 49.0, null],
+        ["b", "x y", "Z", -7.0, null],
+        [null, null, 75.0, null, 88.0],
+        [null, null, 84.0, null, null]
+      ]
+    },
+    {
+      "tables": [
+        [["1"], [null], [61.0], [68.0], ["x y"]],
+        [
+          ["Name", "name", "price"],
+          ["b", null, 88.0],
+          ["a", 58.0, "x y"],
+          [-2.0, null, -46.0]
+        ],
+        [["price"], ["Z"], ["b"], [-34.0], ["a"]]
+      ],
+      "join": "outer",
+      "expected": [
+        ["1", "Name", "name", "price"],
+        [null, null, null, null],
+        [61.0, null, null, null],
+        [68.0, null, null, null],
+        ["x y", null, null, null],
+        [null, "b", null, 88.0],
+        [null, "a", 58.0, "x y"],
+        [null, -2.0, null, -46.0],
+        [null, null, null, "Z"],
+        [null, null, null, "b"],
+        [null, null, null, -34.0],
+        [null, null, null, "a"]
+      ]
+    }
+  ]
+}
