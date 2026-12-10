@@ -8,7 +8,7 @@
 import { logGamma } from "./special-functions";
 
 /** log 2⁻¹⁰⁷⁵, below the smallest subnormal double: past it the upper tail underflows (xsf's cephes MINLOG). */
-const MIN_LOG = -7.451332191019412076235245305675398106812e2;
+const MIN_LOG = -745.1332191019412;
 /** Above this many values scipy answers from an approximation rather than the series. */
 const MAX_SERIES_N = 1_000_000;
 /** scipy stops adding terms once what is left cannot move the sum by this share of an ulp. */
