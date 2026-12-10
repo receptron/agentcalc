@@ -104,17 +104,23 @@ describe("a pivot with report filters", () => {
     const answered = calculatedSheet([...sheets, { name: "G", data: [reads.map((v) => ({ v }))] }], "G")[0] ?? [];
     assert.deepEqual(answered.map(String), ["30337", "21923", "21923", "#REF!", "#REF!", "#REF!"]);
   });
-  it("draws #VALUE! alone when its filters keep no row", () => {
+  it("draws the empty pivot's shell under its filter rows when they keep no row, and GETPIVOTDATA answers #REF!", () => {
     const none = pivotSheets({ pivots: [{ ...pivots[0], filters: [{ field: "Month", items: ["May"] }] }] });
     assert.deepEqual(
       blockOf(calculatedSheet(none, "P"), AT.row)
-        .slice(0, 2)
-        .map((row) => row.slice(0, 2).map((cell) => errorCodeOf(cell) ?? cell)),
+        .slice(0, 5)
+        .map((row) => row.slice(0, 3).map((cell) => errorCodeOf(cell) ?? cell)),
       [
-        ["#VALUE!", null],
-        [null, null],
+        ["Month", "May", null],
+        ["", "", null],
+        ["Region", "Sales", null],
+        ["合計", "", null],
+        [null, null, null],
       ],
     );
+    const totals = ['=GETPIVOTDATA("Sales",P!B2)', '=GETPIVOTDATA("Sales",P!B2,"Region","North")'];
+    const answered = calculatedSheet([...none, { name: "G", data: [totals.map((v) => ({ v }))] }], "G")[0] ?? [];
+    assert.deepEqual(answered.map(String), ["#REF!", "#REF!"]);
   });
 });
 
@@ -183,7 +189,6 @@ describe(`pivots with generated report filters (PIVOT_FILTERS_SEED=${SEED})`, ()
     const random = seededRandom(SEED);
     Array.from({ length: RUNS }, () => generated(random)).forEach((testCase, run) => {
       const kept = keptBody(testCase);
-      if (kept.length === 0) return;
       const label = `run ${run}: ${JSON.stringify(testCase)}`;
       const filtered = pivotSheets({ pivots: [entry(testCase, true)] });
       const plain = pivotSheets({ data: [HEADER, ...kept], pivots: [entry(testCase, false)] });

@@ -10,6 +10,7 @@
 import { quotedSheetName } from "./sheetNameQuoting";
 import type { PivotTable } from "./pivotTables";
 import { filterArray, filterRows } from "./pivotFilters";
+import { emptyPivotShell, shellFormula, textConstant } from "./pivotEmptyShell";
 
 // PIVOTBY's and GROUPBY's field_headers: the source has headers, and they are shown.
 const HEADERS_SHOWN = 3;
@@ -17,9 +18,6 @@ const HEADERS_SHOWN = 3;
 /** The pivot's source with its sheet named: as written, or on `sheetName` when it names none. */
 export const qualifiedSource = (pivot: PivotTable, sheetName: string): string =>
   pivot.source.includes("!") ? pivot.source : `${quotedSheetName(sheetName)}!${pivot.source}`;
-
-/** Text as a formula's string constant. */
-const textConstant = (text: string): string => `"${text.replaceAll('"', '""')}"`;
 
 /** The source's columns named by `fields`, in that order. */
 const columnsNamed = (fields: readonly string[]): string => `CHOOSECOLS(pivot_source,XMATCH({${fields.map(textConstant).join(",")}},pivot_header,0))`;
@@ -69,6 +67,31 @@ const tableTail = (pivot: PivotTable): LetTail => {
   return shared === null ? diagonalPick(pivot) : { bindings: "", result: pivotCall(pivot, shared) };
 };
 
+/** How many source rows the pivot keeps: its data rows, or those every report filter keeps. */
+function keptRows(pivot: PivotTable): string {
+  const kept = filterArray(pivot.filters, "DROP(pivot_source,1)", "pivot_header");
+  return kept === "" ? "ROWS(pivot_source)-1" : `IF(ROWS(pivot_source)=1,0,SUM((${kept})*1))`;
+}
+
+/** Whether the source's header names every field the formula reads. */
+function fieldsNamed(pivot: PivotTable): string {
+  const filtered = pivot.filters.filter((filter) => filter.items.length > 0).map((filter) => filter.field);
+  const fields = [...pivot.rows, ...pivot.columns, ...pivot.values, ...filtered];
+  return `ISNUMBER(XMATCH({${fields.map(textConstant).join(",")}},pivot_header,0))`;
+}
+
+/** A field's name as the source's header spells it. */
+const headerSpelling = (field: string): string => `INDEX(pivot_header,1,XMATCH(${textConstant(field)},pivot_header,0))`;
+
+/** The tail drawing `table`, or the empty pivot's shell when the source names every field and keeps no row; a source that is an error draws `table`. */
+function withEmptyShell(pivot: PivotTable, table: LetTail): LetTail {
+  const empty = `IFERROR(AND(pivot_kept=0,${fieldsNamed(pivot)}),FALSE)`;
+  return {
+    bindings: `${table.bindings}pivot_kept,${keptRows(pivot)},`,
+    result: `IF(${empty},${shellFormula(emptyPivotShell(pivot), headerSpelling)},${table.result})`,
+  };
+}
+
 /** The tail drawing the filter rows, a blank row and the table below them, each row as wide as the table. A table that
  *  is one error (its top-left cell, a label otherwise, is one) stays that error alone: IF would spread it over the rows. */
 function withFilterRows(pivot: PivotTable, table: LetTail): LetTail {
@@ -84,7 +107,7 @@ function withFilterRows(pivot: PivotTable, table: LetTail): LetTail {
 
 /** The formula drawing `pivot`, which sits on the sheet named `sheetName`. */
 export function pivotFormula(pivot: PivotTable, sheetName: string): string {
-  const tail = withFilterRows(pivot, tableTail(pivot));
+  const tail = withFilterRows(pivot, withEmptyShell(pivot, tableTail(pivot)));
   return `=LET(pivot_source,${trimmedSource(pivot, sheetName)},pivot_header,TAKE(pivot_source,1),${tail.bindings}${tail.result})`;
 }
 
