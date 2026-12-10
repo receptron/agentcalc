@@ -93,6 +93,10 @@ describe("the second round's arguments", () => {
     assert.equal(one(`=COHEN.KAPPA(${ANIMALS_ACTUAL}, ${ANIMALS_PREDICTED}, "cubic")`), "#VALUE!");
     assert.equal(one(`=CLASSIFICATION.CURVE(${BINARY}, ${PROBABILITIES}, "det")`), "#VALUE!");
     assert.equal(one(`=CLASSIFICATION.SCORE({1;0}, {1;0}, "f1", "macro", 1)`), "#ERROR!");
+    ["accuracy", "balanced_accuracy", "mcc"].forEach((metric) => {
+      assert.equal(one(`=CLASSIFICATION.SCORE({0;1}, {0;1}, "${metric}", "samples")`), "#VALUE!", metric);
+      assert.equal(one(`=CLASSIFICATION.SCORE({0;1}, {0;1}, "${metric}", "micro")`), 1, metric);
+    });
   });
 
   it("reads the average case-blind and keeps the binary scores as before", () => {

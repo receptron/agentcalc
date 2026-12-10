@@ -107,7 +107,7 @@ const PAIRING =
     handler: classificationHandler,
     minArgs: 2,
     maxArgs: 4,
-    description: `scikit-learn's classification scores: "accuracy" (the default), "balanced_accuracy" (the mean recall of the actual classes), "mcc" (matthews_corrcoef, 0 where a side has one class), or "precision", "recall" or "f1"; for these an average: "binary" (the default: 0/1 labels only, 1 or TRUE positive, a zero denominator #DIV/0!), or over every class "macro", "weighted" (by actual count) or "micro", a class with a zero denominator scoring 0; ${PAIRING} (not an Excel function)`,
+    description: `scikit-learn's classification scores: "accuracy" (the default), "balanced_accuracy" (the mean recall of the actual classes), "mcc" (matthews_corrcoef, 0 where a side has one class), or "precision", "recall" or "f1"; for these an average: "binary" (the default: 0/1 labels only, 1 or TRUE positive, a zero denominator #DIV/0!), or over every class "macro", "weighted" (by actual count) or "micro", a class with a zero denominator scoring 0; another average is #VALUE! for every metric; ${PAIRING} (not an Excel function)`,
     examples: [
       "CLASSIFICATION.SCORE(B2:B100, C2:C100)",
       'CLASSIFICATION.SCORE(B2:B100, C2:C100, "f1")',
