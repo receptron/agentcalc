@@ -3,6 +3,8 @@
  * fields), each field's column found by its header without case, field headers shown, and a subtotal for
  * every row and column field but the last beside the grand totals, as Excel's pivot tables show them.
  * Value fields with different functions are drawn by one call given every function, its diagonal kept.
+ * With several value fields under column fields, the grand-total columns PIVOTBY leaves blank are drawn
+ * as an Excel PivotTable draws them (pivotGrandTotals.ts).
  * Report filters are its filter_array, and are shown above the table, a blank row between (pivotFilters.ts).
  * The source is trimmed of blank edges (TRIMRANGE), so the formula reads only the data. Pure.
  */
@@ -11,6 +13,7 @@ import { quotedSheetName } from "./sheetNameQuoting";
 import type { PivotTable } from "./pivotTables";
 import { filterArray, filterRows } from "./pivotFilters";
 import { emptyPivotShell, shellFormula, textConstant } from "./pivotEmptyShell";
+import { grandTotalsFilled, leavesGrandTotalsBlank, type LetTail } from "./pivotGrandTotals";
 
 // PIVOTBY's and GROUPBY's field_headers: the source has headers, and they are shown.
 const HEADERS_SHOWN = 3;
@@ -41,12 +44,6 @@ const sharedFunction = (pivot: PivotTable): string | null => (new Set(pivot.func
 const withoutFunctionNames = (pivot: PivotTable, name: string): string =>
   `FILTER(${name},SEQUENCE(ROWS(${name}))<>IFERROR(XMATCH(${textConstant(pivot.rows[0] ?? "")},TAKE(${name},,1),0)-1,0))`;
 
-/** LET bindings, each `name,value,` in order, and the expression after them. */
-interface LetTail {
-  bindings: string;
-  result: string;
-}
-
 /** The tail that keeps, under each column key, function i over value field i: the call aggregates every function
  *  over every field, function-major, so field i of key k is column rows + k·n² + i·(n+1) + 1. */
 function diagonalPick(pivot: PivotTable): LetTail {
@@ -61,11 +58,23 @@ function diagonalPick(pivot: PivotTable): LetTail {
   };
 }
 
-/** The tail drawing the pivot's table. */
-const tableTail = (pivot: PivotTable): LetTail => {
+/** The tail drawing the pivot's table as PIVOTBY lays it out. */
+const pivotByTail = (pivot: PivotTable): LetTail => {
   const shared = sharedFunction(pivot);
   return shared === null ? diagonalPick(pivot) : { bindings: "", result: pivotCall(pivot, shared) };
 };
+
+/** Each value field's GROUPBY over the pivot's rows: the row totals of its grand-total column. */
+const rowTotalCalls = (pivot: PivotTable): string[] =>
+  pivot.values.map((field, index) => pivotCall({ ...pivot, columns: [], values: [field] }, pivot.functions[index] ?? "SUM"));
+
+/** The tail drawing the pivot's table, a grand-total column per value field drawn where PIVOTBY leaves it blank. */
+function tableTail(pivot: PivotTable): LetTail {
+  const table = pivotByTail(pivot);
+  if (!leavesGrandTotalsBlank(pivot)) return table;
+  const filled = grandTotalsFilled(table.result, rowTotalCalls(pivot));
+  return { bindings: `${table.bindings}${filled.bindings}`, result: filled.result };
+}
 
 /** How many source rows the pivot keeps: its data rows, or those every report filter keeps. */
 function keptRows(pivot: PivotTable): string {

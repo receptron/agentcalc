@@ -129,7 +129,7 @@ describe(`pivot value fields with their own functions (PIVOT_FUNCTIONS_SEED=${SE
 });
 
 describe("pivot value fields with their own functions — a worked case", () => {
-  it("draws Sum of Sales beside Average of Qty under each quarter, totals as PIVOTBY lays them", () => {
+  it("draws Sum of Sales beside Average of Qty under each quarter and in the grand-total columns", () => {
     const data = [HEADER, ["East", "A", "Q1", 10, 2], ["East", "B", "Q2", 20, 4], ["West", "A", "Q1", 30, 6], ["East", "A", "Q1", 5, 8]];
     const pivot: MixedPivot = { data, rows: ["Region"], columns: ["Quarter"], values: ["Sales", "Qty"], functions: ["SUM", "AVERAGE"] };
     const block = drawn(pivot, pivot.functions)
@@ -139,9 +139,9 @@ describe("pivot value fields with their own functions — a worked case", () => 
       ["", "Quarter", "", "", "", "", ""],
       ["", "Q1", "Q1", "Q2", "Q2", "合計", "合計"],
       ["Region", "Sales", "Qty", "Sales", "Qty", "Sales", "Qty"],
-      ["East", 15, 5, 20, 4, "", ""],
-      ["West", 30, 6, "", "", "", ""],
-      ["合計", 45, 16 / 3, 20, 4, "", ""],
+      ["East", 15, 5, 20, 4, 35, 14 / 3],
+      ["West", 30, 6, "", "", 30, 6],
+      ["合計", 45, 16 / 3, 20, 4, 65, 5],
     ]);
   });
 });

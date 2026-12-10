@@ -100,9 +100,9 @@ describe("pivotSelection", () => {
     assert.equal(pivotSelection(pivot, GRID, "Sales", [{ field: "Region", item: NA_ERROR }]), REF_ERROR);
   });
 
-  it("is #REF! for the column grand total of several value fields under column fields, which PIVOTBY leaves blank", () => {
+  it("reads the column grand total of several value fields under column fields, which the pivot draws as Excel's PivotTable does", () => {
     const pivot = pivotOf({ values: ["Sales", "Qty"] });
-    assert.equal(pivotSelection(pivot, GRID, "Qty", pairs("Region", "East")), REF_ERROR);
+    assert.deepEqual(rowsOf(pivot, "Qty", pairs("Region", "East")), [0, 1, 3]);
     assert.deepEqual(rowsOf(pivot, "Qty", pairs("Region", "East", "Quarter", "Q1")), [0, 1]);
     assert.deepEqual(rowsOf(pivotOf({ values: ["Sales", "Qty"], columns: [] }), "Qty", pairs("Region", "East")), [0, 1, 3]);
   });
