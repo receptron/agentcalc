@@ -138,7 +138,7 @@ const DIAGNOSTIC_FUNCTIONS = [
     minArgs: 3,
     maxArgs: 3,
     description:
-      "Returns whether past x helps predict y beyond y's own past, a row per lag from 1 to maxlag under a header: the F test (F, P-value, df den, df num) and the chi-square test (statistic, P-value), as statsmodels' grangercausalitytests ssr_ftest and ssr_chi2test with the columns [y, x]; y and x of different lengths are #N/A, maxlag must be a whole number from 1 with more than 3·maxlag + 1 points (#NUM!), and a lagged column that never varies or a perfect fit is #DIV/0!; spills (not an Excel function)",
+      "Returns whether past x helps predict y beyond y's own past, a row per lag from 1 to maxlag under a header: the F test (F, P-value, df den, df num) and the chi-square test (statistic, P-value), as statsmodels' grangercausalitytests ssr_ftest and ssr_chi2test with the columns [y, x]; y and x of different lengths are #N/A, maxlag must be a whole number from 1 with more than 3·maxlag + 1 points (#NUM!), a lagged column that never varies or a perfect fit is #DIV/0!, and lagged columns that cannot be told apart #NUM!; spills (not an Excel function)",
     examples: ["GRANGER.TEST(C2:C100, B2:B100, 4)"],
   },
 ];

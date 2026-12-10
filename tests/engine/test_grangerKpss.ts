@@ -66,6 +66,13 @@ describe("the arguments of GRANGER.TEST and KPSS.TEST", () => {
     assert.equal(one(`=GRANGER.TEST(${Y}, ${X})`), "#ERROR!");
   });
 
+  it("refuses lagged columns that cannot be told apart, as ADFULLER does", () => {
+    assert.equal(one(`=GRANGER.TEST(${Y}, ${Y}, 1)`), "#NUM!");
+    const rising = Array.from({ length: 20 }, (_, i) => i * i + 0.3 * i);
+    const nudged = rising.map((value, i) => value + (-1) ** i * 1e-9);
+    assert.equal(one(`=GRANGER.TEST({${rising.join(";")}}, {${nudged.join(";")}}, 1)`), "#NUM!");
+  });
+
   it("pairs the series and reads them as ADFULLER does", () => {
     assert.equal(one("=GRANGER.TEST({1;2;3;4;5;6;7}, {1;2;3;4;5;6}, 1)"), "#N/A");
     assert.equal(one('=GRANGER.TEST({1;2;"a";4;5;6}, {1;2;3;4;5;6}, 1)'), "#VALUE!");
