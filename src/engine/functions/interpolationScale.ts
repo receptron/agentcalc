@@ -8,9 +8,9 @@
  * does too, a shift never loses what the data as written holds: where no step on the data as written
  * leaves the normal numbers, every step is the same step shifted and the answer the same, bit for bit, and
  * where one does, the shifted steps keep the digits it lost. Known y spanning past the range of a number
- * (a subnormal beside values far above 1) are shifted all the same: the digits lost lie below the largest
- * |y| times the smallest number, far below the rounding of any step at that size, and a known x answers its
- * known y as written. Pure.
+ * (a subnormal beside values far above 1) are shifted down only as far as the spline's cubic terms need to
+ * stay inside the range (lossyShiftExponent), which loses digits only below the largest |y| times the
+ * smallest number, and a known x then answers its known y as written. Pure.
  */
 
 import { scaleExponent } from "./equilibration";
@@ -40,14 +40,33 @@ export function exactShiftExponent(values: readonly number[], kept: readonly num
   return keepsEvery(kept, exponent) ? exponent : null;
 }
 
-/** The known points and the x asked, each axis shifted so its largest known magnitude is near 1, below 2;
- *  left as written where x's shift would lose a value, since y shifted alone over x far from 1 can make the
- *  spline's terms underflow. */
+// The spline's cubic term divides y by the cube of a width; past the largest exponent less the headroom a
+// step is near passing the largest number.
+const CUBE = 3;
+const LARGEST_EXPONENT = 1023;
+const HEADROOM_BITS = 16;
+
+const narrowestWidth = (xs: readonly number[]): number =>
+  xs.slice(1).reduce((narrowest, x, i) => Math.min(narrowest, x - (xs[i] ?? 0)), Number.POSITIVE_INFINITY);
+
+/** For known y that cannot be shifted exactly (a subnormal beside values far above 1): the smallest shift
+ *  down, at most the full one, keeping y over the cube of the narrowest shifted width inside the range. Any
+ *  shift down loses digits of the tiny y, so it is taken only where the terms would pass the largest number. */
+export function lossyShiftExponent(ys: readonly number[], shiftedXs: readonly number[]): number {
+  const full = scaleExponent(ys);
+  const narrowness = Math.max(0, -Math.floor(Math.log2(narrowestWidth(shiftedXs))));
+  return Math.max(0, Math.min(full, full + CUBE * narrowness + HEADROOM_BITS - LARGEST_EXPONENT));
+}
+
+/** The known points and the x asked, each axis shifted so its largest known magnitude is near 1, below 2,
+ *  y only as far as lossyShiftExponent allows where its full shift would lose digits; left as written where
+ *  x's shift would lose a value, since y shifted alone over x far from 1 can make the spline's terms underflow. */
 export function shiftedNearOne(points: KnownPoints, x: number): ShiftedPoints {
   const xExponent = exactShiftExponent(points.xs, [...points.xs, x]);
   if (xExponent === null) return { points, x, xExponent: 0, yExponent: 0 };
-  const yExponent = scaleExponent(points.ys);
-  return { points: { xs: dividedBy(points.xs, xExponent), ys: dividedBy(points.ys, yExponent) }, x: timesPowerOfTwo(x, -xExponent), xExponent, yExponent };
+  const xs = dividedBy(points.xs, xExponent);
+  const yExponent = exactShiftExponent(points.ys) ?? lossyShiftExponent(points.ys, xs);
+  return { points: { xs, ys: dividedBy(points.ys, yExponent) }, x: timesPowerOfTwo(x, -xExponent), xExponent, yExponent };
 }
 
 /** An answer found on shifted points, at the points' own scale. */

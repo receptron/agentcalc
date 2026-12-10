@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answeredShifted, shiftedBack, shiftedNearOne, type ShiftedPoints } from "../../src/engine/functions/interpolationScale.ts";
+import { answeredShifted, lossyShiftExponent, shiftedBack, shiftedNearOne, type ShiftedPoints } from "../../src/engine/functions/interpolationScale.ts";
 import { interpolatedAt, splineAt, type KnownPoints, type SplineBoundary } from "../../src/engine/functions/interpolation-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
@@ -23,6 +23,10 @@ const BOUNDARIES: readonly SplineBoundary[] = ["not-a-knot", "natural"];
 const SPANNING_TOP = 900;
 // The natural-ends system rounds a few units in the last place here.
 const NATURAL_ROUNDING = 1e-14;
+// 1E308 is 2^1023 and some; over widths of 0.5 the headroom asks it down by 3 + 16 bits.
+const SPANNING_SHIFT = 19;
+// 1E10 is 2^33 and some; a width of 2^-333 asks 33 + 3·333 + 16 − 1023 bits.
+const NARROW_SHIFT = 25;
 
 const asWritten = (points: KnownPoints, x: number): void => assert.deepEqual(shiftedNearOne(points, x), { points, x, xExponent: 0, yExponent: 0 });
 
@@ -62,16 +66,32 @@ describe("shiftedNearOne", () => {
     assert.equal(splineAt({ xs: [1e-300, 2e-300, 3e-300], ys: [7, 7, 7] }, 1e300, "natural"), 7);
   });
 
-  it("shifts known y spanning past the range of a number too, losing only digits below the largest |y| times the smallest number", () => {
-    assert.deepEqual(shiftedNearOne({ xs: [1, 2], ys: [5e-324, 1e308] }, 1.5), {
-      points: { xs: [0.5, 1], ys: [0, timesPowerOfTwo(1e308, -LARGEST_EXPONENT)] },
+  it("shifts x where known y span past the range of a number, and y only as far as the cubic terms need", () => {
+    assert.deepEqual(shiftedNearOne({ xs: [1, 2], ys: [5e-324, 1e300] }, 1.5), {
+      points: { xs: [0.5, 1], ys: [5e-324, 1e300] },
       x: 0.75,
       xExponent: 1,
-      yExponent: LARGEST_EXPONENT,
+      yExponent: 0,
     });
-    const huge = shiftedNearOne({ xs: [-(2 ** 1023), -(2 ** 1022)], ys: [0, 1e300, 5e-324] }, 2 ** 1023);
-    assert.deepEqual([huge.points.xs, huge.x, huge.xExponent], [[-1, -0.5], 1, LARGEST_EXPONENT]);
-    assert.deepEqual(huge.points.ys.slice(-1), [0]);
+    const nearLargest = shiftedNearOne({ xs: [1, 2], ys: [5e-324, 1e308] }, 1.5);
+    assert.deepEqual([nearLargest.points.ys, nearLargest.yExponent], [[0, timesPowerOfTwo(1e308, -SPANNING_SHIFT)], SPANNING_SHIFT]);
+  });
+});
+
+describe("lossyShiftExponent", () => {
+  it("is 0 while y over the cube of the narrowest width keeps the headroom below the largest number", () => {
+    assert.equal(lossyShiftExponent([5e-324, 1e300], [0.5, 1]), 0);
+  });
+
+  it("shifts down by what passes it, never more than the full shift", () => {
+    assert.equal(lossyShiftExponent([5e-324, 1e308], [0.5, 1]), SPANNING_SHIFT);
+    assert.equal(lossyShiftExponent([5e-324, 1e10], [0, 2 ** -333]), NARROW_SHIFT);
+    assert.equal(lossyShiftExponent([5e-324, 1e300], [0, 2 ** -400, 1]), 996);
+  });
+
+  it("does not shift y with no width (one known point) or no nonzero y", () => {
+    assert.equal(lossyShiftExponent([1e300], [1]), 0);
+    assert.equal(lossyShiftExponent([0, 0], [0, 1]), 0);
   });
 });
 
@@ -97,7 +117,7 @@ function recording(answer: number): { calls: ShiftedPoints[]; answerOn: (shifted
 }
 
 describe("answeredShifted", () => {
-  const spanning = { xs: [1, 2, 4], ys: [5e-324, 1e300, 7] };
+  const spanning = { xs: [1, 2, 4], ys: [5e-324, 1.7e308, 7] };
 
   it("answers on the points shifted near 1, shifted back by y's power of two", () => {
     const { calls, answerOn } = recording(0.75);
@@ -226,6 +246,16 @@ describe("three points under not-a-knot, two close together, asked far past them
 });
 
 describe("known y spanning past the range of a number, x far from 1", () => {
+  it("keep a tiny answer near the tiny known y where no step needs y shifted", () => {
+    const points = { xs: [0, 1], ys: [5e-324, 1e300] };
+    assert.equal(interpolatedAt(points, 5e-324), 4.940656458412466e-24);
+    assert.equal(splineAt(points, 5e-324, "natural"), 4.940656458412466e-24);
+  });
+
+  it("answer a line in a segment of tiny x beside a huge x elsewhere", () => {
+    assert.equal(interpolatedAt({ xs: [1e-300, 2e-300, 1e300], ys: [0, 1e300, 2] }, 1.5e-300), 5.000000000000002e299);
+  });
+
   it("answer as the same points near 1 do, near the exact spline (-2E301 and 2.5E301, worked in rationals)", () => {
     const nearOne = { xs: [-1, -0.5, -0.25], ys: [0, 1e300, 5e-324] };
     const points = { xs: nearOne.xs.map((x) => x * 2 ** LARGEST_EXPONENT), ys: nearOne.ys };
