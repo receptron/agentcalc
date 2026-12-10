@@ -131,10 +131,10 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 const weightedAverage = ({ ys, weights }: GlmData): number => sum(ys.map((y, row) => y * (weights[row] ?? 1))) / sum(weights);
 
 /** Pearson's χ²: Σ w (y − μ)² / V(μ). */
-export const pearsonChiSquare = ({ family }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>
+const pearsonChiSquare = ({ family }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>
   sum(ys.map((y, row) => ((weights[row] ?? 1) * (y - (means[row] ?? 0)) ** 2) / family.variance(means[row] ?? 1)));
 
-export const totalDeviance = ({ family }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>
+const totalDeviance = ({ family }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>
   sum(ys.map((y, row) => family.deviance(y, means[row] ?? 1, weights[row] ?? 1)));
 
 /** The scale the standard errors take: Pearson's χ² over the residual degrees of freedom, or 1;
@@ -145,7 +145,7 @@ function scaleOf(model: GlmModel, data: GlmData, means: readonly number[], df: n
 }
 
 /** Σ of each observation's log-likelihood at the means, at the scale statsmodels' llf takes. */
-export function logLikelihood(model: GlmModel, data: GlmData, means: readonly number[], scale: number): number {
+function logLikelihood(model: GlmModel, data: GlmData, means: readonly number[], scale: number): number {
   const llfScale = model.mleScale ? totalDeviance(model, data, means) / data.ys.length : scale;
   return sum(data.ys.map((y, row) => model.family.logLikelihood(y, means[row] ?? 1, data.weights[row] ?? 1, llfScale)));
 }
