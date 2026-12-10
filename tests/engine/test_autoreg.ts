@@ -110,6 +110,8 @@ describe("AUTOREG's arguments", () => {
     [
       "=AUTOREG(A1:A10,-1)",
       "=AUTOREG(A1:A10,1,-1)",
+      "=AUTOREG(A1:A10,-0.5)",
+      "=AUTOREG(A1:A10,1,-0.5)",
       "=AUTOREG(A1:A10,5)",
       "=AUTOREG(A1:A10,100000000)",
       '=AUTOREG(A1:A10,0,1,"n")',

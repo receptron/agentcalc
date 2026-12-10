@@ -15,11 +15,10 @@ import { wordArg } from "./wordArg";
 const DEFAULT_HORIZON = 1;
 const LABEL_AND_VALUE = 2;
 
-/** A count, truncated; one below 0 is #NUM!. */
+/** A count, truncated; one below 0, even by a fraction, is #NUM!. */
 function countArg(read: Read<number>): Read<number> {
   if (isSpreadsheetErrorValue(read)) return read;
-  const count = Math.trunc(read);
-  return count >= 0 ? count : NUM_ERROR;
+  return read >= 0 ? Math.trunc(read) : NUM_ERROR;
 }
 
 /** lags and horizon, the horizon 1 when left out. */
