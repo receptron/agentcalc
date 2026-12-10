@@ -27,6 +27,7 @@ import "./histogram";
 import "./kde";
 import "./robust-slopes";
 import "./power-transforms";
+import "./findpeaks";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";
