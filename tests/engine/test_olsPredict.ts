@@ -115,13 +115,18 @@ function generated(random: Random, n: number, width: number): number[][] {
 
 const letter = (index: number): string => String.fromCodePoint(("A".codePointAt(0) ?? 0) + index);
 
+/** One to three x variables over a few more rows than coefficients, with the ranges that read them. */
+function generatedCase(random: Random): { rows: number[][]; width: number; range: string } {
+  const width = 1 + Math.floor(random() * 3);
+  const rows = generated(random, width + 4 + Math.floor(random() * 10), width);
+  return { rows, width, range: `A1:A${rows.length},B1:${letter(width)}${rows.length}` };
+}
+
 describe(`generated data (seed ${baseSeed}; rerun with OLS_PREDICT_SEED=${baseSeed})`, () => {
   it("has TREND's mean, and an observation interval that holds the mean's", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: TRIALS }).forEach(() => {
-      const width = 1 + Math.floor(random() * 3);
-      const rows = generated(random, width + 4 + Math.floor(random() * 10), width);
-      const range = `A1:A${rows.length},B1:${letter(width)}${rows.length}`;
+      const { rows, range } = generatedCase(random);
       const predicted = spilledBeside(`=OLS.PREDICT(${range})`, rows).slice(1).map(numbers);
       const trend = spilledBeside(`=TREND(${range})`, rows).map((row) => row[0]);
       predicted.forEach(([mean = 0, , meanLow = 0, meanHigh = 0, obsLow = 0, obsHigh = 0], index) => {
@@ -134,9 +139,7 @@ describe(`generated data (seed ${baseSeed}; rerun with OLS_PREDICT_SEED=${baseSe
   it("sums the squared mean_se at known_x to s² times the coefficients fitted", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: TRIALS }).forEach(() => {
-      const width = 1 + Math.floor(random() * 3);
-      const rows = generated(random, width + 4 + Math.floor(random() * 10), width);
-      const range = `A1:A${rows.length},B1:${letter(width)}${rows.length}`;
+      const { rows, width, range } = generatedCase(random);
       const errors = spilledBeside(`=OLS.PREDICT(${range})`, rows)
         .slice(1)
         .map((row) => numbers(row)[1] ?? 0);
