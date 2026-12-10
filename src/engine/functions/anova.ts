@@ -2,7 +2,8 @@
  * ANOVA.TEST, ANOVA.TABLE and ANOVA2: not Excel functions; the one-way p value, and the tables
  * Excel's Analysis ToolPak writes for "Anova: Single Factor" and the two-factor tools, as
  * statsmodels' anova_lm answers them. A last "welch" asks for Welch's test, as
- * scipy.stats.f_oneway(equal_var=False). The rules live in anova-math.ts.
+ * scipy.stats.f_oneway(equal_var=False), and ANOVA.TEST's last TRUE spills F beside the p value. The
+ * rules live in anova-math.ts.
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -10,10 +11,12 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-
 import type { FormulaValue } from "../types";
 import { isNumberRow } from "./countTables";
 import { oneWayTable, twoFactorTable, welchAnova, welchTable } from "./anova-math";
-import { oneWayAnova } from "./hypothesis-tests-math";
+import { oneWayAnovaTest } from "./hypothesis-tests-math";
 import { cellGrid, optionalNumberArg, type Read } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
-import { overGroupsWithWord } from "./trailingWord";
+import { overGroupsWithWord, withDetailFlag } from "./trailingWord";
+import { DETAIL_SPILLS } from "./testArgs";
+import { testAnswer, type TestOutcome } from "./testResult";
 
 const MAX_GROUPS = 255;
 
@@ -26,10 +29,15 @@ type GroupsRule = (groups: number[][]) => FormulaValue;
 const byMethod = (rules: Record<AnovaMethod, GroupsRule>): FunctionHandler =>
   overGroupsWithWord(ANOVA_METHODS, "classic", (groups, method) => rules[method](groups));
 
-const welchP: GroupsRule = (groups) => {
+const welchTest = (groups: number[][]): TestOutcome => {
   const result = welchAnova(groups);
-  return isSpreadsheetErrorValue(result) ? result : result.p;
+  return isSpreadsheetErrorValue(result) ? result : { statistic: result.f, pvalue: result.p };
 };
+
+/** ANOVA.TEST(range1, range2, …, [method], [detail]). */
+const anovaTestHandler = withDetailFlag((detail) =>
+  byMethod({ classic: (groups) => testAnswer(oneWayAnovaTest(groups), detail), welch: (groups) => testAnswer(welchTest(groups), detail) }),
+);
 
 /** ANOVA2's table: its first error cell, or #VALUE! for a cell that is not a number (a blank too). */
 function numberTable(args: string[], context: FunctionContext): Read<number[][]> {
@@ -59,12 +67,13 @@ const twoFactorHandler: FunctionHandler = (args, context) => {
 const ANOVA_FUNCTIONS = [
   {
     name: "ANOVA.TEST",
-    handler: byMethod({ classic: oneWayAnova, welch: welchP }),
+    ...DETAIL_SPILLS,
+    handler: anovaTestHandler,
     minArgs: 2,
-    maxArgs: MAX_GROUPS + 1,
+    maxArgs: MAX_GROUPS + 2,
     description:
-      'Returns the p-value of a one-way analysis of variance across two or more groups; a last "welch" uses Welch\'s test for unequal variances, as scipy.stats.f_oneway(equal_var=False)',
-    examples: ["ANOVA.TEST(A2:A20, B2:B20, C2:C20)", 'ANOVA.TEST(A2:A20, B2:B20, C2:C20, "welch")'],
+      'Returns the p-value of a one-way analysis of variance across two or more groups; a last "welch" uses Welch\'s test for unequal variances, as scipy.stats.f_oneway(equal_var=False), and a TRUE after it spills the statistic F and the p-value',
+    examples: ["ANOVA.TEST(A2:A20, B2:B20, C2:C20)", 'ANOVA.TEST(A2:A20, B2:B20, C2:C20, "welch")', "ANOVA.TEST(A2:A20, B2:B20, C2:C20, TRUE)"],
   },
   {
     name: "ANOVA.TABLE",

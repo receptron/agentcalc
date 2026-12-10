@@ -16,6 +16,7 @@ import {
   type AndersonDistribution,
 } from "../../src/engine/functions/normality-tests-math.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
@@ -43,6 +44,12 @@ function answer(formula: (ranges: string[]) => string, columns: StoredCellValue[
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
   return sheet?.data[0]?.[columns.length] ?? "";
 }
+
+/** FRIEDMAN.TEST's p value, or its error. */
+const friedmanP = (blocks: number[][]): CellValue => {
+  const outcome = friedman(blocks);
+  return isSpreadsheetErrorValue(outcome) ? outcome : outcome.pvalue;
+};
 
 const close = (actual: CellValue, expected: number, label: string, tolerance = RELATIVE_TOLERANCE): void => {
   const error = Math.abs(Number(actual) - expected) / Math.max(Math.abs(expected), 1);
@@ -169,7 +176,7 @@ describe("the argument rules", () => {
 
   it("gives FRIEDMAN.TEST 1 where every treatment's rank sum is the same", () => {
     assert.equal(
-      friedman([
+      friedmanP([
         [1, 2, 3],
         [3, 2, 1],
         [2, 3, 1],
@@ -180,7 +187,7 @@ describe("the argument rules", () => {
       1,
     );
     assert.equal(
-      friedman([
+      friedmanP([
         [0.1, 0.2, 0.3],
         [0.3, 0.2, 0.1],
       ]),
@@ -191,7 +198,7 @@ describe("the argument rules", () => {
   it("answers #DIV/0! for fewer than three treatments, as scipy refuses them", () => {
     assert.equal(
       String(
-        friedman([
+        friedmanP([
           [1, 2],
           [2, 1],
         ]),
@@ -255,7 +262,7 @@ describe(`generated samples (seed ${seed})`, () => {
     Array.from({ length: GENERATED }).forEach(() => {
       const [n, k] = [1 + Math.floor(random() * 12), 3 + Math.floor(random() * 4)];
       const blocks = Array.from({ length: n }, () => generatedSample(random, k));
-      const engine = friedman(blocks);
+      const engine = friedmanP(blocks);
       const tied = blocks.every((row) => row.every((value) => value === row[0]));
       if (tied) assert.equal(String(engine), "#DIV/0!", `seed ${seed}`);
       else close(engine, textbookFriedman(blocks), `seed ${seed} ${JSON.stringify(blocks)}`, PROPERTY_TOLERANCE);
