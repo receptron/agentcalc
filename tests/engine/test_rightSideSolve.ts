@@ -1,12 +1,14 @@
 // solvedColumn, the power of two each column of MSOLVE's B is solved at: an ordinary column is solved as
 // plain substitution solves it, a solution past the largest number steps the column down, and a column
-// times a power of two gives the same values with the exponent moved (a column of zeros has none to move). Generated cases print their seed;
+// times a power of two gives the same answer moved by that power, compared exactly as integer · 2^power
+// (an entry subnormal in either frame may be off by that frame's smallest number). Generated cases print their seed;
 // rerun one with RIGHT_SIDE_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { solvedColumn } from "../../src/engine/functions/rightSideSolve.ts";
+import { atMost, distance, dyadicOf, type Dyadic } from "./exactDyadic.ts";
+import { solvedColumn, type ScaledSolution } from "../../src/engine/functions/rightSideSolve.ts";
 import { equilibrated } from "../../src/engine/functions/equilibration.ts";
 import { decompose, solve, type Decomposition, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
@@ -14,6 +16,7 @@ import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 const GENERATED_CASES = 300;
 const MAX_SIDE = 6;
 const SMALLEST_NORMAL = 2 ** -1022;
+const SMALLEST_POWER = -1074;
 // Entries span 2^±ENTRY_SPREAD; columns are shifted by up to 2^±COLUMN_SHIFT.
 const ENTRY_SPREAD = 300;
 const COLUMN_SHIFT = 600;
@@ -67,8 +70,32 @@ const randomMatrix = (random: Random, rows: number, columns: number): Matrix =>
 
 const baseSeed = Number(process.env["RIGHT_SIDE_SEED"] ?? Date.now() % 1_000_000);
 
+const isSubnormal = (value: number): boolean => value !== 0 && Math.abs(value) < SMALLEST_NORMAL;
+
+/** Entry `row` of `solution` as the number it stands for, value · 2^exponent, exactly. */
+function answered({ values, exponent }: ScaledSolution, row: number): Dyadic {
+  const { integer, power } = dyadicOf(values[row] ?? 0);
+  return { integer, power: power + exponent };
+}
+
+/** How far apart the two frames may put entry `row`: nothing, or the smallest number of a frame it is subnormal in. */
+function allowance(left: ScaledSolution, right: ScaledSolution, row: number): Dyadic {
+  const subnormalIn = [left, right].filter(({ values }) => isSubnormal(values[row] ?? 0)).map(({ exponent }) => exponent);
+  return subnormalIn.length === 0 ? { integer: 0n, power: 0 } : { integer: 1n, power: SMALLEST_POWER + Math.max(...subnormalIn) };
+}
+
+/** `moved` answers what `answer` does, times 2^shift, entry by entry. */
+function assertSameAnswer(answer: ScaledSolution, moved: ScaledSolution, shift: number, label: string): void {
+  if (!answer.values.every(Number.isFinite)) return assert.deepEqual(moved, { ...answer, exponent: answer.exponent + shift }, label);
+  const expected: ScaledSolution = { ...answer, exponent: answer.exponent + shift };
+  assert.ok(moved.values.every(Number.isFinite), label);
+  answer.values.forEach((_, row) => {
+    assert.ok(atMost(distance(answered(moved, row), answered(expected, row)), allowance(moved, expected, row)), `${label} entry ${row}`);
+  });
+}
+
 describe(`solvedColumn moves with its column (seed ${baseSeed})`, () => {
-  it("answers the column times 2^m with the same values and the exponent moved by m", () => {
+  it("answers the column times 2^m with the same answer times 2^m", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CASES }).forEach(() => {
       const size = 1 + Math.floor(random() * MAX_SIDE);
@@ -81,7 +108,7 @@ describe(`solvedColumn moves with its column (seed ${baseSeed})`, () => {
       const label = `seed ${baseSeed}: ${JSON.stringify({ a: balanced.matrix, column, m })}`;
       const answer = solvedColumn(decomposition, column, balanced.rowExponents);
       const moved = column.every((value) => value === 0) ? 0 : m;
-      assert.deepEqual(solvedColumn(decomposition, shifted, balanced.rowExponents), { ...answer, exponent: answer.exponent + moved }, label);
+      assertSameAnswer(answer, solvedColumn(decomposition, shifted, balanced.rowExponents), moved, label);
     });
   });
 });

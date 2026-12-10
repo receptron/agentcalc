@@ -114,6 +114,20 @@ describe("MSOLVE against the exact solution", () => {
     assert.deepEqual(solveSystem(a, b), b);
   });
 
+  it("keeps a subnormal entry within one smallest number when B's column overflows at the solution's own size", () => {
+    const a = [
+      [0, 0, 1.278741661431958e60, 0],
+      [1.3934830702362848e-134, 0, 0, 0],
+      [0, -1.4445426243133786e112, 0, 0],
+      [0, 0, 0, 2.715232279337608e-124],
+    ];
+    const b = [[-2.1521500225911177e235], [-2.39069643671902e174], [-7.358460727609339e-212], [-1.0680202888499945e33]];
+    const exact = exactSolution(a, b);
+    const answer = solveSystem(a, b);
+    if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail("expected a finite answer");
+    assertEntriesClose(answer, exact, "pinned");
+  });
+
   it("answers a solution that the first substitution overflows, not #NUM!", () => {
     const a = [
       [0, 4.356341239165301e-103],
