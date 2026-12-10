@@ -3,7 +3,9 @@
 // held to the filter in rational arithmetic ("exact"), which scipy agrees with to fewer digits when a
 // long window and a high order cost its unscaled least squares some.
 
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { savgolCoefficients } from "../../src/engine/functions/savgol-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { closeToPandas, describeReference, isNumberList, pandasReference } from "./pandasReference.ts";
@@ -78,5 +80,39 @@ describeReference("SAVGOL and CONVOLVE against scipy and numpy", pandasReference
   (each.function === "SAVGOL" ? each.exact : each.expected).forEach((expected, index) => {
     const actual = answer[index];
     assert.ok(typeof actual === "number" && closeToPandas(actual, expected), `point ${index}: ${String(actual)} vs ${expected}`);
+  });
+});
+
+interface WeightsCase {
+  window: number;
+  order: number;
+  deriv: number;
+  pos: number;
+  weights: number[];
+}
+
+const isWeightsCase = (value: unknown): value is WeightsCase =>
+  typeof value === "object" &&
+  value !== null &&
+  "window" in value &&
+  "order" in value &&
+  "deriv" in value &&
+  "pos" in value &&
+  "weights" in value &&
+  isNumberList(value.weights);
+
+// Near window − 1 the weights at a window's ends cancel huge terms (Runge), so fewer digits survive there.
+const FAR_FROM_INTERPOLATION = 7;
+const NEAR_INTERPOLATION_SHARE = 1e-5;
+const FAR_SHARE = 1e-9;
+
+describe("SAVGOL's weights at high orders against exact arithmetic", () => {
+  pandasReference("savgol-weights.json", isWeightsCase).cases.forEach((each) => {
+    it(`window ${each.window}, order ${each.order}, deriv ${each.deriv}, pos ${each.pos}`, () => {
+      const weights = savgolCoefficients(each.window, each.order, each.deriv, 1, each.pos);
+      const largest = Math.max(...each.weights.map(Math.abs));
+      const share = each.window - each.order >= FAR_FROM_INTERPOLATION ? FAR_SHARE : NEAR_INTERPOLATION_SHARE;
+      weights.forEach((weight, j) => assert.ok(Math.abs(weight - (each.weights[j] ?? 0)) <= share * largest, `weight ${j}: ${weight}`));
+    });
   });
 });

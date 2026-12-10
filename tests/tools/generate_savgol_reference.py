@@ -29,6 +29,7 @@ MODES = ["interp", "mirror", "nearest", "constant", "wrap"]
 LARGEST_ORDER = 6
 SCIPY_AGREEMENT = 1e-6
 PAD_MODES = {"mirror": "reflect", "nearest": "edge", "constant": "constant", "wrap": "wrap"}
+WEIGHTS_OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "savgol-weights.json"
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "savgol-reference.json"
 
 
@@ -135,10 +136,28 @@ FIXED = [
 ]
 
 
+# High orders over long windows, where powers of the positions lose every digit (scipy's own weights among
+# them): (window, order, deriv, pos), the weights only, exact.
+HARD_WEIGHTS = [
+    *[(40, order, 0, pos) for order in (39, 38, 36, 33, 30, 25) for pos in (0, 7, 19.5, 39)],
+    *[(40, 39, deriv, 3) for deriv in (1, 2, 5)],
+    (31, 30, 0, 15),
+    (51, 50, 1, 25),
+    (60, 45, 2, 0),
+    (25, 24, 3, 24),
+]
+
+
+def weights_case(window, order, deriv, pos):
+    weights = exact_weights(window, order, deriv, 1.0, Fraction(pos))
+    return {"window": window, "order": order, "deriv": deriv, "pos": pos, "weights": [float(w) for w in weights]}
+
+
 def main():
     rng = np.random.default_rng(SEED)
     cases = [*FIXED, *[drawn_savgol(rng) for _ in range(CASES)], *[drawn_convolve(rng) for _ in range(CASES // 2)]]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "numpy": "2.5.2", "seed": SEED, "cases": cases}) + "\n")
+    WEIGHTS_OUT.write_text(json.dumps({"seed": SEED, "cases": [weights_case(*case) for case in HARD_WEIGHTS]}) + "\n")
 
 
 if __name__ == "__main__":
