@@ -36,7 +36,7 @@ export const plus = (left: Rational, right: Rational): Rational =>
 
 export const times = (left: Rational, right: Rational): Rational => reduced(left.numerator * right.numerator, left.denominator * right.denominator);
 
-const dividedBy = (left: Rational, right: Rational): Rational => reduced(left.numerator * right.denominator, left.denominator * right.numerator);
+export const dividedBy = (left: Rational, right: Rational): Rational => reduced(left.numerator * right.denominator, left.denominator * right.numerator);
 
 export const absolute = (value: Rational): Rational => ({ numerator: magnitude(value.numerator), denominator: value.denominator });
 
