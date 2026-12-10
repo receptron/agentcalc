@@ -7,6 +7,8 @@
 
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { exactShiftExponent } from "./interpolationScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { finiteCell } from "./series-transforms-math";
 
 const NONE = -1;
@@ -58,21 +60,28 @@ export const filledWith = (cells: readonly CellValue[], value: CellValue): CellV
   isNotAvailable(value) ? [...cells] : cells.map((cell) => (isMissing(cell) ? value : cell));
 
 /** A missing point between known numbers at `before` and `after`: on the line through them; past the last, the last. */
-function between(numbers: readonly number[], index: number, before: number, after: number): CellValue {
+function between(numbers: readonly number[], index: number, before: number, after: number): number | SpreadsheetError {
   const [low, high] = [numbers[before] ?? 0, numbers[after] ?? 0];
   if (before === NONE) return NA_ERROR;
   if (after === NONE) return low;
   return low + ((high - low) * (index - before)) / (after - before);
 }
 
+/** A value found on known numbers shifted by 2^-shift, at their own scale. */
+const shiftedBack = (value: number | SpreadsheetError, shift: number): CellValue => (typeof value === "number" ? timesPowerOfTwo(value, shift) : value);
+
 /** INTERPOLATE: linear by position between known points; #N/A before the first, the last value after
- *  the last, as pandas' default. A known point that is not a number is #VALUE!; an error other than #N/A is the answer. */
+ *  the last, as pandas' default. Worked on the known numbers shifted near 1 by a power of two when every
+ *  one comes back exactly (interpolationScale.ts), so values far apart near the largest number do not overflow. A known point that is not a number is #VALUE!; an error other than #N/A is the answer. */
 export function interpolated(cells: readonly CellValue[]): CellValue[] | SpreadsheetError {
   const known = cells.filter((cell) => !isMissing(cell));
   const failed = known.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
   if (failed) return failed;
   if (!known.every((cell) => typeof cell === "number")) return VALUE_ERROR;
   const numbers = cells.map((cell) => (typeof cell === "number" ? cell : 0));
+  const shift = exactShiftExponent(numbers) ?? 0;
+  const shifted = numbers.map((value) => timesPowerOfTwo(value, -shift));
   const [before, after] = [knownAtOrBefore(cells), knownAtOrAfter(cells)];
-  return cells.map((cell, index) => (isMissing(cell) ? finiteCell(between(numbers, index, before[index] ?? NONE, after[index] ?? NONE)) : cell));
+  const filled = (index: number): CellValue => shiftedBack(between(shifted, index, before[index] ?? NONE, after[index] ?? NONE), shift);
+  return cells.map((cell, index) => (isMissing(cell) ? finiteCell(filled(index)) : cell));
 }
