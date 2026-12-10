@@ -1,0 +1,1260 @@
+{
+  "seed": 20261210,
+  "pandas": "3.0.5",
+  "cases": [
+    {
+      "texts": ["aB ", "New York ", "la", " Straße  ", "\tNew York\t", "\tNew York ", "  x", "  ab ", "\tny"],
+      "numbers": [5.2, 14.3, 7.0, 12.0, 10.0, 12.0, 12.0, 12.6],
+      "expected": { "folded": ["ab", "new york"], "outliers": [] }
+    },
+    {
+      "texts": ["New York", "New York ", "ny ", "Straße", " NY  ", "LA", "  New York\t", " NY "],
+      "numbers": [10.5, 14.59, 5.0, 9398.789383410927, 11.2, 4074.5679210956328, 9.08, 13.0, 16.33, 12.1, 11.0, 9.3, 9.0],
+      "expected": { "folded": ["new york", "ny"], "outliers": [3, 5] }
+    },
+    { "texts": ["ab", "\tSTRASSE"], "numbers": [11.0, 12.85, 8.95, 11.67, 10.0], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["  New York", "aB  "],
+      "numbers": [10.6, 10.27, 10.93, 11.0, -525.0101528963016, 4.0, 7.0, 10.0],
+      "expected": { "folded": [], "outliers": [4] }
+    },
+    {
+      "texts": [" la", "aB ", "\tab\t", "la ", "\tNY", "New York", " ny", "x "],
+      "numbers": [6.0, 9.2, 262.50198932675573, -6553.316201455946, 7.0, 4.24, 8.0, 8.1],
+      "expected": { "folded": ["ab", "la", "ny"], "outliers": [2, 3] }
+    },
+    { "texts": ["\tx  ", "New York"], "numbers": [7.43, 12.0, 7.0, 6.3, 10.49], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["  LA", "  LA ", "NY ", " LA", "NY\t", "LA ", "NY ", "ny", " STRASSE ", "Straße"],
+      "numbers": [12.0, 6.0, -8394.283825804585, 16.0, 13.06, 11.0, 11.2, 6.5, 5.92, 9.0, 7.0, 13.0, -9511.603351415193, 11.0, 9.9],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [2, 12] }
+    },
+    {
+      "texts": ["x", "LA", "\tx ", " ab\t", "x  ", "\tLA", "\tNew York", "  x", "  la ", " STRASSE", "ny"],
+      "numbers": [14.25, 7.1, 8.5, 10.0, 8.5, 12.04, 8.2, 6.0, -3274.324830045641, 11.0, 5.35, 9.0, 6.0, 7.0],
+      "expected": { "folded": ["la", "x"], "outliers": [8] }
+    },
+    { "texts": ["\taB", "ab "], "numbers": [13.0], "expected": { "folded": ["ab"], "outliers": [] } },
+    {
+      "texts": ["la  ", "la ", "ny ", "  NY", " New York  ", "STRASSE ", " x", "\tStraße\t", "aB", "  LA", "ab", "LA"],
+      "numbers": [12.0, 11.3, 12.5, 8.6, -6151.981090133165, 1.5, 8.0, 11.1, 10.0, 15.0, 10.0, 3071.2577472165913, 6.0, 7.4, 8053.654698871081],
+      "expected": { "folded": ["ab", "la", "ny", "strasse"], "outliers": [4, 11, 14] }
+    },
+    {
+      "texts": ["  la ", "LA  ", "Straße  ", " Straße", "  Straße ", " la", " New York\t", "\tny", "aB", " LA  "],
+      "numbers": [12.0, 9281.126988189251, 11.38, 11.93, 13.9, 12.0, -8402.69444598948, 7295.894850739507, 5.49],
+      "expected": { "folded": ["la", "strasse"], "outliers": [1, 6, 7, 8] }
+    },
+    {
+      "texts": ["la", " ny ", "\tLA\t", " LA ", " Straße", "  NY", "\tx", "LA\t", " Straße"],
+      "numbers": [16.0, 7.41, 11.0, 10.6, 13.7, 12.3, 12.0, 5.47, 10.4, 9.3],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [7] }
+    },
+    {
+      "texts": ["\tSTRASSE  ", "aB ", "\tStraße", "ab"],
+      "numbers": [5.0, 6.0, 11.0, 11.0, 10.1, 11.7, 14.0, 10.62, 10.49, 13.5],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [0, 1, 6] }
+    },
+    {
+      "texts": [" NY ", " STRASSE", " LA", "\tny", "x"],
+      "numbers": [-3692.096595314241, 11.54, 10.7, 6.7, 6.48, 10.0, 7.6, 13.07, 6.0],
+      "expected": { "folded": ["ny"], "outliers": [0] }
+    },
+    {
+      "texts": ["  New York", " NY", "x ", "ny "],
+      "numbers": [11.0, 6.67, 10.5, 12.1, 12.0, 9.12, 10.13, 13.1, 10.0, 13.0, 10.0, 12.8, 11.7, 13.33, -731.1909781742849],
+      "expected": { "folded": ["ny"], "outliers": [14] }
+    },
+    {
+      "texts": ["  LA", "ny ", " LA", "la ", "\tLA ", "  LA\t", "ab ", " Straße  ", "LA ", " LA ", " New York  "],
+      "numbers": [5.7, 5.5, 12.0, 13.0],
+      "expected": { "folded": ["la"], "outliers": [] }
+    },
+    {
+      "texts": [" x\t", " la", "la ", "  aB  ", "ab\t", " la\t", " NY ", "\taB"],
+      "numbers": [2363.9829041506155, 11.3, 13.21, 8.9, 10.41],
+      "expected": { "folded": ["ab", "la"], "outliers": [0] }
+    },
+    { "texts": ["New York", "aB\t", " ny", "\tla ", "\tNY\t"], "numbers": [8.0, 7.0], "expected": { "folded": ["ny"], "outliers": [] } },
+    {
+      "texts": [" Straße ", "aB\t", "NY", " NY\t", "STRASSE "],
+      "numbers": [12.2, 13.6, 7.0, 2.1, 8.1, 11.87],
+      "expected": { "folded": ["ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["Straße", "aB", "aB\t", "  LA", "\taB  ", "ab"],
+      "numbers": [11.0, 919.6464756202538, 14.0, 12.0],
+      "expected": { "folded": ["ab"], "outliers": [1] }
+    },
+    {
+      "texts": ["\taB ", "LA", "\taB  ", " Straße  ", " Straße ", "ab", " LA", " NY", "ny ", "Straße\t", "aB  ", "LA"],
+      "numbers": [11.4, 11.0, 10.0, 15.74, -5787.7580652560355, -6418.765148146513, 9.0, 7.4, 10.0, 19.0],
+      "expected": { "folded": ["ab", "la", "ny", "strasse"], "outliers": [4, 5, 9] }
+    },
+    {
+      "texts": ["  Straße  ", " la ", "\tSTRASSE ", "Straße\t", "  LA ", "\tx ", "\tNew York", "Straße", "LA "],
+      "numbers": [17.0, 9.08, 11.51, 3.96, 9.14, 7.3, 8.3],
+      "expected": { "folded": ["la", "strasse"], "outliers": [0, 3] }
+    },
+    {
+      "texts": ["  STRASSE", "\tx ", " la\t", " la "],
+      "numbers": [12.0, 11.57, -5156.833399767773, 5433.853883518077, 12.0, -3666.8785557882425, 10.63, 7.55, 14.08, 8.0, -4844.308728403723, 10.0, 10.0, 8.0],
+      "expected": { "folded": ["la"], "outliers": [2, 3, 5, 10] }
+    },
+    {
+      "texts": ["\tab ", "  NY", "  Straße ", "New York ", "New York ", "\tNY ", " NY", "NY\t", "\taB", "ab", "ab "],
+      "numbers": [
+        -4359.117521111128, 5.0, 11.4, 11.6, 13.46, 6638.155366665924, 15.27, -5246.278101068332, 6.31, 11.57, 12.4, 6.3, 10.0, 9071.380234332784, 7.61
+      ],
+      "expected": { "folded": ["ab", "new york", "ny"], "outliers": [0, 5, 7, 13] }
+    },
+    {
+      "texts": [" la", "LA  ", " la\t", "New York\t", "  aB  ", "\tNY", "STRASSE ", " NY", " STRASSE", "\tNY", "ab"],
+      "numbers": [4578.528949607413, -1298.1108768454221, 12.24, 12.0, 7.79, 14.0, 7.0, 6.2, 11.0, 13.6, 6.5, 10.0, 11.35],
+      "expected": { "folded": ["ab", "la", "ny", "strasse"], "outliers": [0, 1] }
+    },
+    {
+      "texts": ["\tny\t", "STRASSE  ", "aB\t", "aB ", "la ", "\tab ", " ny  ", "  aB", " New York", "Straße "],
+      "numbers": [10.0, 11.2, 13.4, 10.0, 11.2, 10.0, 8.24, 9.0],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [2] }
+    },
+    {
+      "texts": ["LA", "\tab ", "\tStraße ", "ab", " aB\t", " New York", "Straße"],
+      "numbers": [12.0, 7.4, 15.0, 13.0, 16.5, 9.3],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["STRASSE"],
+      "numbers": [12.67, 5567.164783562977, 11.0, -607.4558772919172, 9.4, 7.76, 14.5, -8729.263430689532, 10.8, 11.77, 9.0, 8.0, 9.4],
+      "expected": { "folded": [], "outliers": [1, 3, 7] }
+    },
+    {
+      "texts": ["New York", "  STRASSE ", " STRASSE ", " NY ", "LA", "Straße", " LA ", " Straße", "STRASSE "],
+      "numbers": [13.0, 11.8, -3999.9420600110284],
+      "expected": { "folded": ["la", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["\tx ", "\tab", "la\t", "  New York ", "  ab", "ab\t", "ny", " STRASSE", "NY ", "Straße\t"],
+      "numbers": [10.0, 11.76],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["  Straße ", "  NY ", "Straße ", "aB ", "la"],
+      "numbers": [8.38, 10.0, 4.6, 6.4, 13.16, 12.0, 5.18, 10.8, 13.94],
+      "expected": { "folded": ["strasse"], "outliers": [] }
+    },
+    { "texts": ["x  ", " la", "LA", "LA  ", "  NY", "STRASSE"], "numbers": [17.99], "expected": { "folded": ["la"], "outliers": [] } },
+    {
+      "texts": ["  New York\t", " NY\t", "STRASSE", " Straße ", "ab"],
+      "numbers": [9.7, 12.0, 9.8, 8.1, 7138.045422190009, 11.8, 8502.014261530101],
+      "expected": { "folded": ["strasse"], "outliers": [] }
+    },
+    { "texts": ["\tny ", "LA", "STRASSE"], "numbers": [13.96, 10.0, 9.32, 13.2, 10.65, 6.81], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": [" NY", " Straße"],
+      "numbers": [9.6, -1226.1153421390313, 11.03, 9.89, 10.82, 11.47, -2375.095145435187, 9565.198897770475, 11.7],
+      "expected": { "folded": [], "outliers": [1, 6, 7] }
+    },
+    {
+      "texts": ["\taB ", "New York", " x\t", " aB ", " LA  ", "aB", " NY  ", "  x "],
+      "numbers": [11.91, 9.28, 11.94, 11.0, 12.21],
+      "expected": { "folded": ["ab", "x"], "outliers": [1] }
+    },
+    {
+      "texts": [" la", "la\t", "x", "\taB", " STRASSE", "aB  "],
+      "numbers": [3493.843135023218, 9566.344558239976, 11.36, 10.1, 7.0, -4764.056815924869, 11.73, 10.9, 16.3, 8.94, 10.7, 6.0, 6.33, 4.5, 15.0],
+      "expected": { "folded": ["ab", "la"], "outliers": [0, 1, 5] }
+    },
+    {
+      "texts": [" New York", "Straße ", "  x  ", "x ", "\tSTRASSE"],
+      "numbers": [11.6, 10.3, 11.68, 8.2, 11.0, 16.0, 8.0, 10.0],
+      "expected": { "folded": ["strasse", "x"], "outliers": [5] }
+    },
+    {
+      "texts": [" Straße", "ny\t", " STRASSE\t", "  New York\t"],
+      "numbers": [6.0, 14.0, 13.4, 9.37, 10.0, 9.0, -2584.3519875639195, 13.3],
+      "expected": { "folded": ["strasse"], "outliers": [6] }
+    },
+    {
+      "texts": ["Straße ", "  aB  "],
+      "numbers": [10.0, 12.41, 17.0, 17.0, 9.2, 9.7, 11.82, -1031.0754869585285, 6.0, 15.3, 10.5, 12.0, 4.0, 13.0, -7512.321520448938],
+      "expected": { "folded": [], "outliers": [7, 14] }
+    },
+    { "texts": [" LA  ", "ab", "x\t", "ny\t", "  STRASSE "], "numbers": [9.0, 10.0, 6.2], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["Straße\t", "ny ", "New York ", "STRASSE\t", " aB", "LA", "la", "LA "],
+      "numbers": [6.0, 12.0, 12.5, 10.1, 11.0, 6670.514698183877, 9.8, 6.6, 8.19, 4.0, 8.94],
+      "expected": { "folded": ["la", "strasse"], "outliers": [5] }
+    },
+    {
+      "texts": ["LA ", " la ", "New York ", "ab\t", " x ", "la ", " LA  ", "LA", "aB", "\tNew York", "aB\t", "ab  "],
+      "numbers": [8.62, 9495.65970028075, 9.44, 8.45, 9.55, 13.17, 13.7, 12.0],
+      "expected": { "folded": ["ab", "la", "new york"], "outliers": [1] }
+    },
+    {
+      "texts": ["  STRASSE ", "la ", "New York ", " x\t", "ab  ", "\tny", "  Straße ", "  NY  ", "x", "\taB\t", " LA\t", "\tNY"],
+      "numbers": [7.0, -6981.821145595786, 9.4, 7.0, 8.0, 13.5, 5.89, 8.6, 6321.459771904046, 8.5, 9.35, 8.12, 8.0, 8.91, 7617.082674619618],
+      "expected": { "folded": ["ab", "la", "ny", "strasse", "x"], "outliers": [1, 5, 8, 14] }
+    },
+    {
+      "texts": ["\tStraße ", "  la ", " New York  ", "\tNew York"],
+      "numbers": [7.67, 9.0, 7.87, 7.8, 9.0],
+      "expected": { "folded": ["new york"], "outliers": [] }
+    },
+    {
+      "texts": ["  New York", " New York\t", " ab  ", "la", "\taB\t", "\taB"],
+      "numbers": [8.8, 12.0, 15.0, 9.81, 8.0, 10.9],
+      "expected": { "folded": ["ab", "new york"], "outliers": [] }
+    },
+    { "texts": [" NY", "  NY"], "numbers": [9.0, 10.99, 14.0, 9.36, 7.0], "expected": { "folded": ["ny"], "outliers": [2] } },
+    {
+      "texts": ["LA", "ab  ", " Straße  ", "aB\t", "STRASSE ", "\tab ", "ny\t", " STRASSE", "\tla\t", "LA\t"],
+      "numbers": [10.51, 9.0],
+      "expected": { "folded": ["ab", "la", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": [" STRASSE", "aB ", " LA ", " New York", " ny", "\tNew York ", "ny", "  Straße", "  x\t", "\tla\t", " STRASSE  "],
+      "numbers": [7.4, 8.5, 8.16, 8.0, 6.1, 11.0],
+      "expected": { "folded": ["la", "new york", "ny", "strasse"], "outliers": [4, 5] }
+    },
+    {
+      "texts": ["x\t", " ab  ", " LA", "aB\t", "NY\t", " aB"],
+      "numbers": [10.8, 10.22, 11.0, 13.5, 4.26, 8.44, 10.36, 13.54, 4.89, 10.1, 5.94, 8.09, 11.11],
+      "expected": { "folded": ["ab"], "outliers": [] }
+    },
+    {
+      "texts": ["\tNew York", " ab", " Straße ", "aB", " LA  "],
+      "numbers": [12.1, 7.9, 4.0, 12.84, 11.0, 12.98, 8.0, 14.8, 6.56, 13.0, 7591.629054140826],
+      "expected": { "folded": ["ab"], "outliers": [10] }
+    },
+    { "texts": ["  la ", "\tny\t", "  x ", "\tNew York", "NY\t", "ab"], "numbers": [7.9, 10.96], "expected": { "folded": ["ny"], "outliers": [] } },
+    {
+      "texts": [" NY", "ab ", "LA", "NY ", "LA ", "ny ", " ab", " ny\t", " x", "NY"],
+      "numbers": [7.0, 11.11, 12.6, 2105.0527160000593, 6.23, 10.0, 8.9, 11.0],
+      "expected": { "folded": ["ab", "la", "ny"], "outliers": [3] }
+    },
+    {
+      "texts": ["  NY ", "STRASSE", " la", "\tla ", "LA", " NY", "NY", "New York ", " ab", "Straße", "\tla "],
+      "numbers": [-9991.708699830262, 5.0, 14.0, 15.3, 7.83, 15.6, 11.0, 11.0, 9.09, 5.28, 10.69],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [0] }
+    },
+    {
+      "texts": [" STRASSE ", "  Straße", "New York "],
+      "numbers": [5.02, 4397.99210660483, 13.2, -1468.3529435289888, 8.7, 8.73, 17.0, -6623.262735218385, 10.1, 10.0],
+      "expected": { "folded": ["strasse"], "outliers": [1, 3, 7] }
+    },
+    {
+      "texts": ["LA\t", "\tNew York ", "la  ", "STRASSE  ", "  STRASSE", "\tSTRASSE\t", "  Straße  ", " ab", " aB", " x\t"],
+      "numbers": [3.4, 9.4, 9.7, 4.8, 0.1, 9.0, -6784.285699622715, 7.0, 8.0, 5.0, -8986.363932685288, 8.0],
+      "expected": { "folded": ["ab", "la", "strasse"], "outliers": [6, 10] }
+    },
+    { "texts": ["STRASSE", " New York"], "numbers": [9.6, 5.23, 11.0], "expected": { "folded": [], "outliers": [] } },
+    { "texts": ["New York  "], "numbers": [8.51, 17.0, 10.52, 7.0, 8.5, 12.0, 15.88, 7.2, -3329.583230220107], "expected": { "folded": [], "outliers": [8] } },
+    {
+      "texts": ["  New York ", "la ", "  NY ", " NY", "Straße ", "  New York "],
+      "numbers": [9.1, 10.0, 10.35, 7.1, 8.77, 11.3, 6333.928337551804],
+      "expected": { "folded": ["new york", "ny"], "outliers": [6] }
+    },
+    {
+      "texts": ["STRASSE\t", "ab ", "NY\t", "LA "],
+      "numbers": [13.8, 6.0, 14.4, 10.3, 8.4, 13.0, 9773.31359283258, 5.7],
+      "expected": { "folded": [], "outliers": [6] }
+    },
+    {
+      "texts": ["New York", " New York  ", "Straße", " NY ", "ny ", "\tx"],
+      "numbers": [9.45, 5.79, 11.1, 12.0, 5.6, 7.79, 11.0, 9.01, 9.86, 9.0, -8817.240126625842],
+      "expected": { "folded": ["new york", "ny"], "outliers": [10] }
+    },
+    {
+      "texts": ["  ab\t"],
+      "numbers": [10.0, 14.0, 14.0, 9.0, 7.0, -2269.2443160751063, 402.74545368592345, 14.7, 10.85, 8.7, -2486.0637556220095, 3.0, 7.0],
+      "expected": { "folded": [], "outliers": [5, 6, 10] }
+    },
+    {
+      "texts": ["NY ", " Straße "],
+      "numbers": [11.82, 11.0, 10.2, 6.63, 9124.102270960982, 9.8, 9.83, 10.0, 817.8680689614528, 18.0, 14.0, 9.0, 9.0],
+      "expected": { "folded": [], "outliers": [4, 8] }
+    },
+    {
+      "texts": ["\tLA\t", "ny", "x", "x\t", "\tla", "Straße", "la", "LA", "New York ", "STRASSE", " la  ", " ab\t"],
+      "numbers": [11.0, 10.3, 4271.583927507196, 9.61, 6.0, 6.8, 8.24, 12.9, 13.7, 9943.121859056799, 9.1, 12.0, 10.4, 10.0],
+      "expected": { "folded": ["la", "strasse", "x"], "outliers": [2, 9] }
+    },
+    {
+      "texts": ["  ab ", "  Straße", "la", " x", "NY ", "ny\t", "NY  ", "\tLA", "  ny"],
+      "numbers": [8.29, 6.8, 10.0, 13.0, -3528.560783898058, 10.8, 9.0, 8.7, 5.9],
+      "expected": { "folded": ["la", "ny"], "outliers": [4] }
+    },
+    {
+      "texts": ["aB", "New York\t", "\tab", "x ", "New York"],
+      "numbers": [10.2, 7.36, 14.0, 9.0, 7.48, 13.0, 7.74, 9.08],
+      "expected": { "folded": ["ab", "new york"], "outliers": [] }
+    },
+    {
+      "texts": ["ab", "  Straße ", " NY", "STRASSE  ", "NY\t", "  x  ", "Straße", " NY", "\tNY\t"],
+      "numbers": [13.9, 7.0, 9.0, 11.7, 10.57, 9.8, 11.7, 10.15, 10.0],
+      "expected": { "folded": ["ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": [" NY", "  STRASSE"],
+      "numbers": [4.1, 7.18, 11.0, 14.14, 5.8, 5.66, 8.4, 7.0, 4.1, 8.0, 9.8, 16.92, 11.0, -8820.70109783897],
+      "expected": { "folded": [], "outliers": [13] }
+    },
+    { "texts": [" LA  "], "numbers": [14.35, 9.9, 17.0], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": [" aB ", "  NY\t", "NY", " New York ", "Straße"],
+      "numbers": [6.0, 14.82, 2.3, 11.0, 12.7, 8.01, 8.81, 8.0, -7331.1101069140905, 12.0],
+      "expected": { "folded": ["ny"], "outliers": [8] }
+    },
+    { "texts": ["ab", "New York", "STRASSE"], "numbers": [18.2, 10.0, 10.98, 9.74, 7413.12248644849], "expected": { "folded": [], "outliers": [4] } },
+    { "texts": ["ny", "NY ", " la "], "numbers": [7024.047615978547], "expected": { "folded": ["ny"], "outliers": [] } },
+    { "texts": ["ab  "], "numbers": [7.0, 11.3, 13.0, 12.0], "expected": { "folded": [], "outliers": [0] } },
+    {
+      "texts": ["LA", "NY", " ny ", " LA", "New York\t"],
+      "numbers": [7.69, 3.3, 9.0, 11.4, 8.69, 9.0, 8.0, 11.13, 5.94, 7.8, 13.83, 9.0, 3325.222990411941, 11.96, 5.0],
+      "expected": { "folded": ["la", "ny"], "outliers": [12] }
+    },
+    {
+      "texts": ["  LA ", "la", " aB", "\tab\t", "New York", " x ", "ny\t"],
+      "numbers": [10.0, 11.08, 7033.1606404234135, 7.8, 8.8, 10.0, 7.3, 12.1, 11.3, 13.5, 8.7, 10.86, 12.3, -984.8281592760602],
+      "expected": { "folded": ["ab", "la"], "outliers": [2, 13] }
+    },
+    {
+      "texts": [" New York", "New York\t"],
+      "numbers": [11.0, -5351.396810762107, 10.0, 9.0, 6189.0771106282355, 8.0, 7.3],
+      "expected": { "folded": ["new york"], "outliers": [1, 4] }
+    },
+    {
+      "texts": ["Straße ", "\tla\t", "\tla", "  Straße "],
+      "numbers": [-9862.896727818477, 11.2, 6.4, 7.0, 10.0, 14.0, 4.11],
+      "expected": { "folded": ["la", "strasse"], "outliers": [0] }
+    },
+    { "texts": ["STRASSE\t", "  NY ", "ny", "\tNew York ", "NY", " x"], "numbers": [15.0, 15.0, 11.54], "expected": { "folded": ["ny"], "outliers": [] } },
+    { "texts": ["STRASSE ", "aB", " la", " la "], "numbers": [12.5, 7.1, 7.9, 12.0, 9.0, 11.0, 14.1, 3.6], "expected": { "folded": ["la"], "outliers": [] } },
+    {
+      "texts": ["NY\t", "la ", "NY\t", "\tab", "  x\t", "  ab  "],
+      "numbers": [7.8, 7.83, 14.87, 5.0, 9.92, 11.0],
+      "expected": { "folded": ["ab"], "outliers": [] }
+    },
+    { "texts": [" STRASSE ", "  ny  ", "\tab", "LA", "\taB"], "numbers": [13.8, 12.35], "expected": { "folded": ["ab"], "outliers": [] } },
+    {
+      "texts": ["x", "aB  ", " aB", "STRASSE\t", " aB ", "\tNY\t", "aB", " la", "aB "],
+      "numbers": [15.0, 9.0, 8.0, 14.08, 11.76, 9.65, 9.7, 12.34, 10.0, 3.0, 9.7, 10.84, 8.0],
+      "expected": { "folded": ["ab"], "outliers": [9] }
+    },
+    {
+      "texts": ["STRASSE", "ny", " STRASSE ", "\tSTRASSE "],
+      "numbers": [7.63, 11.3, 11.0, 11.0, 7.3, -5438.861208453661, 5.55, 9.0, 8.0],
+      "expected": { "folded": ["strasse"], "outliers": [5] }
+    },
+    {
+      "texts": ["aB", "la", "\taB ", "  ab", "\tab", " x"],
+      "numbers": [6.1, 14.58, 12.4, 11.5, 4.52, 12.7, 11.1, 6784.324286421017, 13.21, 10.23, 6613.990919384025, 9.0],
+      "expected": { "folded": ["ab"], "outliers": [7, 10] }
+    },
+    { "texts": ["NY\t"], "numbers": [6.0], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["  x\t", "STRASSE ", " x ", " ny", "Straße ", " ny "],
+      "numbers": [10.27, 8.2],
+      "expected": { "folded": ["ny", "strasse", "x"], "outliers": [] }
+    },
+    {
+      "texts": [" aB  ", "x", "\tny", "  x  "],
+      "numbers": [6.53, 10.3, 8.0, 6.8, 11.0, 4345.073703587317, -8992.009338671665, 6.0, 12.0, 7.0],
+      "expected": { "folded": ["x"], "outliers": [5, 6] }
+    },
+    {
+      "texts": [" NY", "ab  ", "la  ", "LA", "\tny\t", "  STRASSE ", "  LA\t", " NY ", " NY", " ny  ", "ny", "ny "],
+      "numbers": [9.8, 5.0, 11.33],
+      "expected": { "folded": ["la", "ny"], "outliers": [] }
+    },
+    {
+      "texts": ["\tStraße ", "aB", "NY "],
+      "numbers": [12.1, 9.0, 8.7, 5.2, 14.5, 9.0, 9.2, 12.01, 3486.468646707411, 12.24, 11.0, 7.22, 14.8, 9.0, 7.23],
+      "expected": { "folded": [], "outliers": [8] }
+    },
+    { "texts": ["STRASSE", "\tx ", "x\t", "ny", " LA "], "numbers": [7.0, 1281.2531685103131, 10.6], "expected": { "folded": ["x"], "outliers": [] } },
+    { "texts": [" ny  ", "ny", "  ab ", "  STRASSE  "], "numbers": [8.87, -3197.996856404958, 11.4], "expected": { "folded": ["ny"], "outliers": [] } },
+    {
+      "texts": ["  New York  ", " Straße"],
+      "numbers": [11.0, 14.0, 3.33, 7.8, 5.3, 8.2, 13.9, 10.5, 10.0, 6.3, 11.0, 12.0, 8.0],
+      "expected": { "folded": [], "outliers": [] }
+    },
+    {
+      "texts": ["Straße  ", "  ny", " ab "],
+      "numbers": [12.4, 7.0, 4320.751067957958, 9.65, 8.0, 10.1, 11.5, 10.57, 7.0, 9.0, 5.0],
+      "expected": { "folded": [], "outliers": [2] }
+    },
+    {
+      "texts": [" aB", "  STRASSE ", "  ab", " Straße", "  New York ", " ny", " ny", "ab  ", "LA", "ab ", "ab"],
+      "numbers": [10.68, 9.0, 5.0, 11.0, -6729.134236027947, 9.0],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [4] }
+    },
+    {
+      "texts": ["LA ", " ny", "ny", "Straße", "la ", "\tla\t", " New York\t", "LA\t", "Straße\t"],
+      "numbers": [8.0, 14.47],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": [" x", "  STRASSE", "NY", "aB ", " LA  ", "  New York  ", "  la\t", "New York\t", "  ny", "  LA ", "\tStraße", "  LA  "],
+      "numbers": [13.8, 5.36, -1030.4687401518536, 11.0],
+      "expected": { "folded": ["la", "new york", "ny", "strasse"], "outliers": [2] }
+    },
+    {
+      "texts": [" New York", "aB\t", "LA\t", "aB", "ny ", "  x\t", "\tSTRASSE  ", " LA", "aB ", "New York  ", "New York"],
+      "numbers": [11.0, -8109.255179608454, 10.9, 11.0, -6320.691472732349, 18.18, 16.7, 9.0, 7.84, 12.68, 6.3, 6.16, 8.54, 15.0, 10.25],
+      "expected": { "folded": ["ab", "la", "new york"], "outliers": [1, 4] }
+    },
+    {
+      "texts": [" ny ", "  NY ", "aB", "\tStraße", "\tla", "  ab", "  STRASSE ", "New York\t", "  NY  ", "  aB ", "aB", "aB"],
+      "numbers": [6.96, 12.1, 1.06, 11.3, 10.65, 13.6, 9.54, 11.29, 8.1, 12.37],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [2] }
+    },
+    { "texts": ["ab\t", "NY ", "\tny "], "numbers": [6.8, 6.0, 9.99, 6.19], "expected": { "folded": ["ny"], "outliers": [2] } },
+    {
+      "texts": ["  x", "\tab", "New York\t", "aB", "  NY ", "  Straße", "New York", " STRASSE "],
+      "numbers": [5.4, 15.0, 4605.437046981482, 14.0, 5.49, 7.0],
+      "expected": { "folded": ["ab", "new york", "strasse"], "outliers": [2] }
+    },
+    {
+      "texts": [" la  "],
+      "numbers": [8.0, 14.7, 9.0, 4455.441771624504, 10.3, 14.0, 9.0, 8.2, 14.0, 7.0, 17.4, 11.0],
+      "expected": { "folded": [], "outliers": [3] }
+    },
+    {
+      "texts": ["Straße", "NY", " la", "  New York", "  NY", "  STRASSE", " la"],
+      "numbers": [5.0, 11.82, 11.0, 9.56, 9.0, 9.5, 10.4, 9.6, 10.29, 9.04, 10.0, -8107.484482060427, 6.6, 750.7246833066409],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [0, 11, 12, 13] }
+    },
+    {
+      "texts": [" LA  ", "la", " NY  ", "  x ", "\tab ", " New York\t", "la  ", " NY ", " NY  "],
+      "numbers": [7.25, 14.5, 13.2, 8.6, 18.0, 10.38, 7.77],
+      "expected": { "folded": ["la", "ny"], "outliers": [] }
+    },
+    {
+      "texts": ["LA", "New York\t", " STRASSE ", "NY\t", "STRASSE"],
+      "numbers": [11.5, 6.0, 7.0, -3074.2546787316023, -4816.385343486486, -2895.5518688702277, 8.0],
+      "expected": { "folded": ["strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["la "],
+      "numbers": [-9867.844819131462, 10.78, 7.4, 9.1, 9.9, 11.1, 10.19, 9.1, 12.0, -5800.517899469056, 14.5],
+      "expected": { "folded": [], "outliers": [0, 9] }
+    },
+    {
+      "texts": ["LA", "Straße ", " STRASSE\t", "la ", "\tab", "ab", "  LA ", "  ny ", "NY  "],
+      "numbers": [8.83],
+      "expected": { "folded": ["ab", "la", "ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["\tNY", " Straße ", "  STRASSE", "  aB", " LA", "  ab ", "ny\t", "ab", "New York ", "STRASSE "],
+      "numbers": [5.9, 5.68, -5174.216285734939, 12.0],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [2] }
+    },
+    {
+      "texts": ["STRASSE ", " ab ", " NY ", "  ab  ", " la  ", "x ", "\tNew York", "Straße "],
+      "numbers": [10.2, 1802.5032676776598, 4590.521697338024, 9.9, 12.0, 7.4, 9.0, 6.3, 3.9, 13.5],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [1, 2] }
+    },
+    {
+      "texts": ["aB"],
+      "numbers": [15.0, 4.0, 5.74, 10.38, 9.0, 12.5, -9064.540914237887, 9.51, 15.0, 7.9, 7.0, -1077.2993475984624, 15.5, 9.12, 13.1],
+      "expected": { "folded": [], "outliers": [6, 11] }
+    },
+    { "texts": [" la\t", "aB"], "numbers": [6.0], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["ab ", " New York", "  aB ", " LA  ", " la", "aB", "aB"],
+      "numbers": [6.44, 8.0, 9.24, 12.3, 11.0, 10.0, 9.6, 9.5, 8.4, 9.34],
+      "expected": { "folded": ["ab", "la"], "outliers": [0, 3] }
+    },
+    {
+      "texts": ["ab\t", "ab", " ny"],
+      "numbers": [6.5, 8.16, 8.03, 7093.347544432661, 13.8, 9.43, 11.0, 9.2, 14.0, 8.0, 9.0, 16.0],
+      "expected": { "folded": ["ab"], "outliers": [3] }
+    },
+    {
+      "texts": [" ab "],
+      "numbers": [6.0, 7.0, 7.73, 9.4, 13.4, 6.6, -9058.95395117468, 7.56, 14.68, 6.0, -0.0],
+      "expected": { "folded": [], "outliers": [4, 6, 8, 10] }
+    },
+    {
+      "texts": ["NY", "Straße ", "\tNew York\t", " ny\t"],
+      "numbers": [11.47, 4.87, 8.0, -6323.928595610614, 8.5, 12.0, 8.0],
+      "expected": { "folded": ["ny"], "outliers": [3] }
+    },
+    { "texts": ["ab  ", "la", "LA"], "numbers": [12.51], "expected": { "folded": ["la"], "outliers": [] } },
+    { "texts": ["NY", " ab "], "numbers": [448.88214771449833, 7.46, 14.9, 3.3, 12.3, 10.44, 4.66, 12.0], "expected": { "folded": [], "outliers": [0] } },
+    {
+      "texts": ["STRASSE\t", "  NY\t", "NY"],
+      "numbers": [12.0, 7.36, -3278.277909226229, 13.31, 6.0, 7.4, 6.0, 11.2, 9.6, 5093.714630748943, 7.2],
+      "expected": { "folded": ["ny"], "outliers": [2, 9] }
+    },
+    {
+      "texts": ["STRASSE  ", " x ", " Straße", " LA", " aB"],
+      "numbers": [10.84, 14.7, 9.0, 9.46, 12.0, 9.6],
+      "expected": { "folded": ["strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["LA  ", " New York", "\tab", " ab  ", "x ", "\tStraße  ", "Straße"],
+      "numbers": [5.8, 8.01, 11.0, 14.2, 12.1, 9.1, 14.0, 10.06],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": [" NY", "NY ", "\tab", " New York  ", "  New York ", "aB\t", "\tab", "x\t"],
+      "numbers": [10.0, 1.0, 6.0, 7.67],
+      "expected": { "folded": ["ab", "new york", "ny"], "outliers": [] }
+    },
+    { "texts": ["ab ", " Straße", "la  "], "numbers": [7.69], "expected": { "folded": [], "outliers": [] } },
+    { "texts": ["  x", "  Straße  ", "  aB", "  ny"], "numbers": [13.0, 12.49, 6.1, 12.0, 14.4, 9.12, 8.9], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["\tLA", "\tNY", "\tab  ", " New York ", "x\t", " New York ", "Straße", "  ab"],
+      "numbers": [12.3, 16.0, 13.0, 10.71, 11.0],
+      "expected": { "folded": ["ab", "new york"], "outliers": [] }
+    },
+    { "texts": ["ab ", "ab  ", "New York\t"], "numbers": [14.0, 13.4, 12.82, 6.38, 10.15, 10.0], "expected": { "folded": ["ab"], "outliers": [] } },
+    {
+      "texts": ["\tx\t", "NY\t", " LA", " New York", " x  ", "NY\t", "ny", "x  ", "la  ", " LA"],
+      "numbers": [11.0, 8.5, 2311.9369969051077, -5422.27554951146, 5.0, 13.0, 11.0, 9.9],
+      "expected": { "folded": ["la", "ny", "x"], "outliers": [2, 3] }
+    },
+    {
+      "texts": ["LA ", "\tla", "x  ", " Straße", "ab", " LA  ", "  ny"],
+      "numbers": [8.0, 14.0, 5.0, 17.6, 5.5, 14.28, 8.0, 15.7, 12.5, 7.2, 11.9, 7.6],
+      "expected": { "folded": ["la"], "outliers": [] }
+    },
+    {
+      "texts": ["  aB", "ny\t", "\tSTRASSE", "Straße  ", " New York  ", "la", "\taB"],
+      "numbers": [9.0, 11.66, 5.91, 15.0, 13.5, 12.0, 10.5, 2285.8239986674234, 7.7, 11.3, 13.0, 3.0],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [7] }
+    },
+    { "texts": [" x", "  la\t", "la\t", " LA", "NY", "x ", "\tx", " STRASSE"], "numbers": [5.9, 13.9], "expected": { "folded": ["la", "x"], "outliers": [] } },
+    {
+      "texts": ["\tSTRASSE", " ny", "la", "  STRASSE  ", "\tNew York ", "aB", "ny ", "aB"],
+      "numbers": [12.4, 10.0, 12.0, 10.0, 4069.3629773119164, -1667.909360058051],
+      "expected": { "folded": ["ny", "strasse"], "outliers": [4, 5] }
+    },
+    {
+      "texts": [" NY", "New York "],
+      "numbers": [14.5, 10.65, 10.0, 7.13, 9.0, 9.9, 5.0, 7.0, 13.29, 11.0, 11.0],
+      "expected": { "folded": [], "outliers": [] }
+    },
+    {
+      "texts": ["  ny ", " x", "LA\t", " ab  ", "Straße\t", "LA ", "STRASSE", "Straße ", " Straße", " x  ", "STRASSE", "x "],
+      "numbers": [14.01, 11.83, 7.56, 8.4, 8.08],
+      "expected": { "folded": ["la", "strasse", "x"], "outliers": [] }
+    },
+    {
+      "texts": ["\taB", "aB", "ab", " aB", " New York\t"],
+      "numbers": [7957.898272651306, 11.5, 3.98, 10.7, 12.03, 7.16, 5.24],
+      "expected": { "folded": ["ab"], "outliers": [0] }
+    },
+    { "texts": ["x"], "numbers": [6.8, 12.4, 12.5, 9.2, 7.6, 8.63, -5830.88820251012], "expected": { "folded": [], "outliers": [6] } },
+    {
+      "texts": ["\tLA", "ab", "  aB\t", "ab ", "Straße", " aB", "aB ", "  New York", "STRASSE ", "LA\t"],
+      "numbers": [7.1, 12.0, 8.0, 11.0, 10.0, 8.0, 5.0, 6.6],
+      "expected": { "folded": ["ab", "la", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["  aB", "ab  ", " la\t", " ny ", " STRASSE  ", "\tSTRASSE", "Straße ", " NY ", "x ", "NY"],
+      "numbers": [6.0, 8.5, 9.68, 115.3944902914163, -9334.720203758514, 14.0, 12.1, 8.0, 9.1, -1353.3491167731272, 7.5, 8.8, 9.92],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [3, 4, 5, 9] }
+    },
+    { "texts": ["New York ", " aB", "LA", "  NY\t", " STRASSE "], "numbers": [4.7, 12.3, 3.3, 14.0], "expected": { "folded": [], "outliers": [] } },
+    { "texts": ["LA "], "numbers": [12.2, -9700.152244711291, 8.0], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["  x  ", "  x", "  ab ", " New York  ", "New York ", " ab\t", "STRASSE\t", " STRASSE ", " x", " Straße\t", "STRASSE\t"],
+      "numbers": [10.8, 9.0, 7.15],
+      "expected": { "folded": ["ab", "new york", "strasse", "x"], "outliers": [] }
+    },
+    {
+      "texts": ["Straße  ", "aB", "\tLA ", "la  ", " LA ", "\tLA", "aB", "\tSTRASSE\t", "  la "],
+      "numbers": [-1218.3521985031628, 7.6, 10.24, 8.7, 5.0, 11.0, 2020.6111144105034, 8.0, 14.9, 11.0, 11.34, 9.0, 9.0, 12.0, 7.0],
+      "expected": { "folded": ["la", "strasse"], "outliers": [0, 6] }
+    },
+    {
+      "texts": ["\taB", " ab ", "LA", "  STRASSE", "  x", "x", "NY  ", "x", "LA", " New York\t", "NY"],
+      "numbers": [7848.0507766830515, 8.92, 10.04, 10.94, 7.0, -618.9273293100124, 8.0, 11.0, 10.59, -910.2386099135447, 5.47, 12.98, -9970.113196986269, 12.0],
+      "expected": { "folded": ["ab", "ny", "x"], "outliers": [0, 5, 9, 12] }
+    },
+    {
+      "texts": ["\tStraße", "\tny ", "\taB ", "\tNew York  ", " LA ", " la", " ny  ", "\tla", "\tNew York", "  LA ", "ny", "Straße "],
+      "numbers": [6.2, 9.0, 12.6, 10.27, 9.75, 7.24, -520.0031282923289],
+      "expected": { "folded": ["la", "new york", "ny", "strasse"], "outliers": [6] }
+    },
+    {
+      "texts": ["LA", "STRASSE", "\tla  ", "\tStraße", " x\t", "aB\t", "  la", "  ab", " x", "x\t", "LA"],
+      "numbers": [12.01, 4.2, 11.32, 14.0, 12.0, 9.29, 10.0, 7.16, 9.0, 11.2, 8372.189665575537, 10.81, 13.0, 13.0, 12.0],
+      "expected": { "folded": ["ab", "la", "strasse", "x"], "outliers": [1, 10] }
+    },
+    {
+      "texts": ["  ab", "  New York", "LA", "ny", "la ", "aB"],
+      "numbers": [7.0, 9.0, 10.57, 9.69, 11.0, 13.7, 12.27, 8.17, 8.0, 14.3, -1199.5184341354395],
+      "expected": { "folded": ["ab", "la"], "outliers": [10] }
+    },
+    { "texts": [" la"], "numbers": [10.9, 13.0, 11.7], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": [" x\t", "ny", "\tx"],
+      "numbers": [10.74, -9201.346919947078, 10.5, 4.09, 9.0, 13.0, 8003.895823560708, 7.0, 5.29, 9.4],
+      "expected": { "folded": ["x"], "outliers": [1, 6] }
+    },
+    {
+      "texts": ["la\t", "STRASSE", "ny\t", " NY "],
+      "numbers": [9.71, 2.3, 14.4, 8.9, 9.0, 13.99, 10.62, 9.15, 9.5, 14.0],
+      "expected": { "folded": ["ny"], "outliers": [1] }
+    },
+    {
+      "texts": ["la ", "ab", " STRASSE  ", "\tNew York", " ab", "  Straße ", " New York", "STRASSE ", "Straße", "Straße "],
+      "numbers": [10.0, 14.33, 10.0, 9.12, 6.0, 11.0, 10.0, 8.93, 7.0, 8.0, -5299.252619100767],
+      "expected": { "folded": ["ab", "new york", "strasse"], "outliers": [1, 10] }
+    },
+    { "texts": [" aB", "\tSTRASSE ", "New York  ", "Straße", " x "], "numbers": [8.0, 11.79], "expected": { "folded": ["strasse"], "outliers": [] } },
+    {
+      "texts": ["ny ", "  ny", "ny", "ny\t", "  ny ", "Straße", " STRASSE  ", " Straße"],
+      "numbers": [8.34, 8.0, 12.0, 11.51, 18.28, 7.0, 15.7],
+      "expected": { "folded": ["ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["la  ", "NY\t", " NY  ", "x ", "\tStraße  "],
+      "numbers": [10.9, 11.0, 10.6, 10.0, -9214.975001992922, 11.0, -4141.04229600753, 8.0],
+      "expected": { "folded": ["ny"], "outliers": [4, 6] }
+    },
+    {
+      "texts": [" aB ", "aB\t", "\tNew York\t", "  LA", "ny"],
+      "numbers": [8.96, -8304.351732946952, 8.5, 6.03],
+      "expected": { "folded": ["ab"], "outliers": [1] }
+    },
+    {
+      "texts": [" LA", "\tx ", " la  ", "x ", "x", " ab", "la"],
+      "numbers": [11.6, 8.1, 9.0, 11.5, 13.4, 10.5, 7.12, 8.0, 12.3],
+      "expected": { "folded": ["la", "x"], "outliers": [] }
+    },
+    {
+      "texts": ["STRASSE ", "\tNY ", "ny", "aB", "STRASSE  ", "\tSTRASSE", " LA\t", "x "],
+      "numbers": [5.2, -1933.2792170716798, 15.29, 1336.4759653149852, 10.0, 7.36, 14.18, 8.71, 10.35],
+      "expected": { "folded": ["ny", "strasse"], "outliers": [1, 3] }
+    },
+    {
+      "texts": ["\tNY ", " LA", "\tny", " New York", "STRASSE", "New York  ", "ny  ", "  ab\t", " NY"],
+      "numbers": [6.0, 10.0, 9.2, 10.0, 9.7, 9.0],
+      "expected": { "folded": ["new york", "ny"], "outliers": [0] }
+    },
+    { "texts": [" NY ", " New York", "ny", " Straße", "ny\t", "\tNY ", "\tny"], "numbers": [10.6, 11.0], "expected": { "folded": ["ny"], "outliers": [] } },
+    {
+      "texts": [" ny", "  Straße", " Straße ", "\tla\t", " New York\t", " x ", "ab ", "x"],
+      "numbers": [10.0, 10.0, 7339.950002776955, 5.0, 11.2, 10.0, 14.0, 11.62, 10.0, 10.6, 14.73, 1204.580814398309, 12.0, 9.78, 12.0],
+      "expected": { "folded": ["strasse", "x"], "outliers": [2, 3, 11] }
+    },
+    { "texts": ["Straße", "LA ", "aB\t", "\tx  ", "  ny "], "numbers": [15.0, 10.3], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["LA  ", "  Straße ", "\tStraße  ", "  la", "  aB", "  New York"],
+      "numbers": [14.96, 12.0, 10.3, 15.1, 3.0],
+      "expected": { "folded": ["la", "strasse"], "outliers": [4] }
+    },
+    {
+      "texts": [" aB", " NY ", "STRASSE", "\tx  ", "\tny\t", "  x", " ny", "NY\t", "aB "],
+      "numbers": [10.0, 11.7, 11.0, 13.46],
+      "expected": { "folded": ["ab", "ny", "x"], "outliers": [] }
+    },
+    {
+      "texts": ["  STRASSE ", "NY", "la", " aB", " x", "la"],
+      "numbers": [4.0, 14.0, 13.0, 8.93, 11.0, 9.86, 12.0, 6.6, 9.72, 9.0, 9.0, 9.0, 9.5],
+      "expected": { "folded": [], "outliers": [0] }
+    },
+    { "texts": ["NY\t"], "numbers": [8.0, 9.9, 12.66, 9.0, 8.91, 9.0, 11.0], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["  x  ", "ny", "NY  ", " New York ", "aB ", " la\t", "NY ", "  STRASSE ", " New York"],
+      "numbers": [15.17, 10.0, 11.74, 8.6, 11.0, 7.07, 7.9, 12.9, 8.47, 13.97, 14.01, 9.08, 8.15, 8.6],
+      "expected": { "folded": ["new york", "ny"], "outliers": [] }
+    },
+    {
+      "texts": ["  x  ", "  ab", " Straße", "  x\t", "Straße", "\tStraße ", "x ", "  x\t", "NY", "  NY", "\tny  "],
+      "numbers": [9.97, 13.5, 10.0, 7927.062891288037, 13.0, 7.7, 8.0, 6.2, -8739.47245551297, 10.0, 6.35, 6.68, 4.0],
+      "expected": { "folded": ["ny", "strasse", "x"], "outliers": [3, 8] }
+    },
+    { "texts": [" STRASSE", " la", "New York "], "numbers": [10.75, 9637.771811699278, 7.0, 12.0, 12.0, 4.16], "expected": { "folded": [], "outliers": [1] } },
+    {
+      "texts": ["Straße  ", " STRASSE ", " la", "Straße  ", "\tLA ", " aB ", "LA", "  LA", "Straße", "Straße"],
+      "numbers": [11.26, 15.0, 999.7592262872697, 9108.874004427897, 10.0, 15.0, 7542.8583376162205, 11.0, 12.76],
+      "expected": { "folded": ["la", "strasse"], "outliers": [3, 6] }
+    },
+    {
+      "texts": [" STRASSE", "STRASSE ", "la", "aB", "New York ", "Straße\t", "aB  ", "\tla  ", "\tLA\t", "ny "],
+      "numbers": [17.03, 7.1, 8785.157563635335, 1.28, 9.0, 7.0, 12.0, 9.08, 9.3, 8.0, 12.0],
+      "expected": { "folded": ["ab", "la", "strasse"], "outliers": [2] }
+    },
+    {
+      "texts": ["  la", "  ny", "la", "NY", "  x ", "  NY", "\tLA "],
+      "numbers": [14.0, 6.03, 9.5, 3.0, 12.7],
+      "expected": { "folded": ["la", "ny"], "outliers": [] }
+    },
+    { "texts": [" LA ", "New York", "STRASSE\t", "  Straße ", "STRASSE\t"], "numbers": [14.82], "expected": { "folded": ["strasse"], "outliers": [] } },
+    {
+      "texts": [" x", "\tla\t", "New York", "\tab ", " ny  ", " x ", "ab", "\tny\t", "\taB", "aB  "],
+      "numbers": [18.0, 11.9, 6.63, 2.0, 13.06, 6.54, 12.2, 8.0, 11.8, 11.1, 10.73, 13.5, 8720.004761241871],
+      "expected": { "folded": ["ab", "ny", "x"], "outliers": [12] }
+    },
+    {
+      "texts": [" ny"],
+      "numbers": [11.0, 7.12, 7.0, 5.03, 6.3, -4179.510029615816, 6.72, 10.2, 7.36, 10.9, 8.5, 11.54, 10.0, 13.9, 9.6],
+      "expected": { "folded": [], "outliers": [5] }
+    },
+    {
+      "texts": [" ny\t", "LA", "Straße  ", "ab", "New York  ", "la", " x ", "aB", "\tny ", "x", "NY"],
+      "numbers": [9118.692833228593, 9.9, 11.2, 13.23, 9.0, 11.17, 13.0, -7030.8339614885235, 6.8, 11.65],
+      "expected": { "folded": ["ab", "la", "ny", "x"], "outliers": [0, 7] }
+    },
+    { "texts": ["la", "LA"], "numbers": [10.24, 16.0, 8.0, 12.08, 7.0, 9.0], "expected": { "folded": ["la"], "outliers": [] } },
+    {
+      "texts": ["  New York", "STRASSE", "Straße ", "aB", "  la", "Straße  ", "STRASSE", "aB "],
+      "numbers": [7.56, 9.0],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": [" x\t", "x", " STRASSE  ", "STRASSE  ", "  NY ", " New York  ", "STRASSE"],
+      "numbers": [12.2, 6.8, -7058.4842672003615, 11.0, 9.5, 11.0, 12.1, 12.62, 10.5, 10.2, 15.79, 13.6],
+      "expected": { "folded": ["strasse", "x"], "outliers": [2, 10] }
+    },
+    {
+      "texts": ["New York ", "x  ", " NY", "New York ", "\tny", "\tab "],
+      "numbers": [6.0, 8.97, 10.0, -4277.4383870285055, 11.03, 13.5, 9.44, 4.35, 10.99, 11.6, 6.68, 9.6],
+      "expected": { "folded": ["new york", "ny"], "outliers": [3] }
+    },
+    {
+      "texts": ["New York\t", " NY\t"],
+      "numbers": [9.5, 12.3, 6.59, 11.0, 8.5, 11.5, 18.0, 13.1, 11.38, 12.2, 9.35, 10.0, 15.0],
+      "expected": { "folded": [], "outliers": [6] }
+    },
+    { "texts": ["Straße", "aB ", "  ny "], "numbers": [7.0, 12.0, 11.7, 14.0, 9.9, 8.0, 7.59, 8.7, 1.0, 8.9], "expected": { "folded": [], "outliers": [8] } },
+    {
+      "texts": [" Straße", "aB", "\tStraße ", "x  ", "ab  ", "New York ", " aB ", "aB", "STRASSE  ", "NY ", " Straße  ", "  ab\t"],
+      "numbers": [8.0, 14.8, 11.0, 10.1, 4.6, 8.0],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [] }
+    },
+    { "texts": ["ny", "New York ", "Straße ", "x", "\tx\t", "New York"], "numbers": [7.34, 6.51], "expected": { "folded": ["new york", "x"], "outliers": [] } },
+    { "texts": [" x", "la  ", "  ab\t", "x\t"], "numbers": [9.0, 11.19, 6657.105184933601, 9.32, 11.0], "expected": { "folded": ["x"], "outliers": [2] } },
+    {
+      "texts": [" la ", "Straße", " LA ", " LA\t", "Straße "],
+      "numbers": [11.08, 14.0, 8.0, 7.25, 6.96, 13.0, 6.0, 10.4, 7830.932017157853, 9.34],
+      "expected": { "folded": ["la", "strasse"], "outliers": [8] }
+    },
+    {
+      "texts": ["NY ", "  Straße", "  New York", "Straße ", "\tStraße\t", "  LA", "New York\t", "  New York", "ny "],
+      "numbers": [10.0, 9.18, 14.58, 8.2, 12.3, 9.7, 9.33, 10.0, 8.29, 10.0, 9.38, 11.0, 8.22, 8963.281835853026],
+      "expected": { "folded": ["new york", "ny", "strasse"], "outliers": [2, 13] }
+    },
+    {
+      "texts": ["ab\t", " aB ", "LA ", " New York\t", " New York", "NY  ", "NY", "ab  ", " x "],
+      "numbers": [10.29, 8.0, 5.0, 12.9],
+      "expected": { "folded": ["ab", "new york", "ny"], "outliers": [] }
+    },
+    {
+      "texts": [" ab ", "LA ", " Straße ", "LA\t", "\tStraße  ", "aB  "],
+      "numbers": [10.53, 10.6, 13.0],
+      "expected": { "folded": ["ab", "la", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": [" la\t", "la ", "\tab ", " ab  ", "ab ", "x", "LA ", "  ab"],
+      "numbers": [10.1, 8.0, 7.44, 7.58, 2912.054127805383, 12.18, 13.0, 9.31, 10.88],
+      "expected": { "folded": ["ab", "la"], "outliers": [4] }
+    },
+    {
+      "texts": ["  NY", " la", "x ", "  ny"],
+      "numbers": [10.01, 10.0, 5.0, 16.0, 11.0, 12.0, 6.55, 14.4, 11.3, 10.31, 8.0, 10.27, 12.0, 12.02],
+      "expected": { "folded": ["ny"], "outliers": [2, 3, 6] }
+    },
+    {
+      "texts": ["la ", "\taB ", " NY ", "  la\t", "\tny  ", "  ny "],
+      "numbers": [11.0, 7.0, 4902.514746652435],
+      "expected": { "folded": ["la", "ny"], "outliers": [] }
+    },
+    {
+      "texts": ["  New York\t", "STRASSE\t", "New York  ", "\tab ", " New York  ", "aB  ", "\tNY ", "Straße", "  ny"],
+      "numbers": [13.5, 12.0, 12.0, -9571.327509488628, 10.7, 6.0],
+      "expected": { "folded": ["ab", "new york", "ny", "strasse"], "outliers": [3] }
+    },
+    {
+      "texts": ["\tla ", "Straße", "  STRASSE", " ny ", "STRASSE", " New York\t"],
+      "numbers": [8.15, 13.64, 9.0],
+      "expected": { "folded": ["strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["\tx ", " Straße", "  NY\t", " Straße", "  LA", "STRASSE  ", " aB", " Straße", " ab ", "Straße\t", "NY", "\tla"],
+      "numbers": [-8877.876788547781, 4.0, 10.0, 10.0, 9.0, 13.4, 8.0, 10.4, 11.0, 9.0, 10.1, 10.83, 13.5, 7.86, 6607.2096831182425],
+      "expected": { "folded": ["ab", "la", "ny", "strasse"], "outliers": [0, 1, 14] }
+    },
+    {
+      "texts": ["STRASSE", "New York", "  New York ", "\tNY\t", " NY  ", " ab\t", "  aB ", "x", "STRASSE"],
+      "numbers": [14.12, 4.9, 1.8, 3.0, 13.15, 11.1, 11.12, 13.29, 5.49, 1827.5219474088462, 14.0, 9.0, 14.9, 7.0, 10.6],
+      "expected": { "folded": ["ab", "new york", "ny"], "outliers": [9] }
+    },
+    { "texts": ["  x"], "numbers": [9.8, 2951.763410115644, 15.6, 7.8, 11.0], "expected": { "folded": [], "outliers": [1] } },
+    {
+      "texts": ["\tny ", "LA", "\tSTRASSE  ", " NY ", " aB\t", "x  ", " NY"],
+      "numbers": [9.28, 8.7, -5722.114630896619, 7.0, 3.5, 9.45, 9.7, 9.0, 10.0, 9.3, 8.1, 6.0, 11.57, 11.61, 9.5],
+      "expected": { "folded": ["ny"], "outliers": [2, 4] }
+    },
+    { "texts": [" NY ", "  ab ", "  ab", "STRASSE ", " x", "ny\t", "\taB"], "numbers": [5.0], "expected": { "folded": ["ab", "ny"], "outliers": [] } },
+    {
+      "texts": ["ny ", " STRASSE ", "  STRASSE ", " Straße", "  x "],
+      "numbers": [10.1, 9.7, 5.6, 8542.59921897453, 9.09, 3.2, 11.4, 5.31, 14.2, 10.9, 6.89, 11.28],
+      "expected": { "folded": ["strasse"], "outliers": [3] }
+    },
+    {
+      "texts": ["  ny ", "ab  ", " ab ", "NY ", "NY", "NY ", "ny ", " ny", "aB ", " LA  "],
+      "numbers": [8.23, 12.93, 12.3, 182.15485620111514, 13.35, 10.0, 9.0, 8.86, 15.8, -8920.104671129084, 4.0, 14.26, 8.5, 5.9, 10.3],
+      "expected": { "folded": ["ab", "ny"], "outliers": [3, 9] }
+    },
+    {
+      "texts": ["la", " New York", " aB", "\tNew York\t", "x", "STRASSE"],
+      "numbers": [11.31, 12.0, 0.9, 12.3, 7.55, 9.7, 11.2, 10.7, 9.6, 10.3, 11.72, 6.0, 12.02, -424.9691578841882],
+      "expected": { "folded": ["new york"], "outliers": [2, 13] }
+    },
+    { "texts": ["NY\t", "LA ", "  la  "], "numbers": [11.6, 7.0, 15.39, 11.0], "expected": { "folded": ["la"], "outliers": [] } },
+    {
+      "texts": ["  STRASSE ", " ab ", "NY ", "aB ", "\tSTRASSE ", "\tLA"],
+      "numbers": [12.66, 12.0, 11.1, 11.0, 10.3, 13.0, 10.6, 13.7, 14.77, 11.0, 8.2, 8.6, 9.0],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["STRASSE", "ny\t", "\taB", "aB  ", "\tny ", "\tNew York", " STRASSE\t", " ny", "New York ", "  ab", " la"],
+      "numbers": [10.0, 12.02, 7.0, 10.0, 10.0],
+      "expected": { "folded": ["ab", "new york", "ny", "strasse"], "outliers": [1, 2] }
+    },
+    {
+      "texts": ["\tny  ", " la", "aB  ", " LA\t", "STRASSE ", "\tx", "Straße\t", " New York", "\tny", "  Straße"],
+      "numbers": [11.71, 7.1, 5.8, 14.9, -3235.661538869511, 3874.408665529717, 10.5, 13.9, 14.0, 3.0, 9.46, 10.1, 12.0],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [4, 5] }
+    },
+    {
+      "texts": [" aB ", " STRASSE ", " New York\t", " aB", " NY", "  ny", "LA ", " Straße ", "la\t"],
+      "numbers": [11.7, 10.16, 9.0, 13.5, 7.0, 13.0, 6.3, 11.0, 11.0, 10.0, 6.0, 10.5, 12.46, 12.1, 11.34],
+      "expected": { "folded": ["ab", "la", "ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["Straße\t", " aB", "  New York", "  la", " aB\t", " aB ", " aB ", " LA ", " LA ", " la "],
+      "numbers": [16.7, 11.0, 7.4, 10.0, 14.0],
+      "expected": { "folded": ["ab", "la"], "outliers": [] }
+    },
+    {
+      "texts": ["NY ", "ny ", " NY"],
+      "numbers": [11.6, 16.25, 14.1, 9.1, 9.65, 9.6, 8.0, 11.12, 9.02, 9.0, 13.6, 12.47, 13.1, 14.84],
+      "expected": { "folded": ["ny"], "outliers": [] }
+    },
+    {
+      "texts": ["ab ", "\taB", "  New York", "x  ", "LA", "  ny"],
+      "numbers": [11.0, 14.0, 13.0, 8.4, 9.92, 11.0, 10.91, 8.0, 12.0, 11.9],
+      "expected": { "folded": ["ab"], "outliers": [] }
+    },
+    {
+      "texts": [" Straße", "  New York", "la\t", " ab"],
+      "numbers": [7852.271428800737, 8.55, 8871.0914886823, 9.0, 9.7, 11.9, 11.1, 13.55],
+      "expected": { "folded": [], "outliers": [0, 2] }
+    },
+    {
+      "texts": ["\tStraße ", " la "],
+      "numbers": [13.0, 11.3, 12.0, 7.0, 11.22, 10.32, 11.5, 6.0, 14.53, 9.78, 7.4, 10.2, 10.0, 1.6],
+      "expected": { "folded": [], "outliers": [13] }
+    },
+    {
+      "texts": ["  la\t", "aB", "  NY ", " LA", " NY ", "NY  ", "LA", " ny "],
+      "numbers": [8.37, 9.3, 7.0, 13.7],
+      "expected": { "folded": ["la", "ny"], "outliers": [] }
+    },
+    {
+      "texts": [" LA\t", " la", "aB\t", " ab ", "New York ", "STRASSE"],
+      "numbers": [11.34, 8.4, 14.7, 7.4, 8.9, 10.0, 9.3, 8.01, 14.0],
+      "expected": { "folded": ["ab", "la"], "outliers": [] }
+    },
+    {
+      "texts": [" LA", " NY", " Straße ", " la  ", "STRASSE ", "\tny ", "ny", "aB", "\tny", " LA", "\tSTRASSE "],
+      "numbers": [10.08, 8.0, 11.0, 3.73],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["ab", "la  ", "  x", " ny ", "  ny ", "aB", "  la"],
+      "numbers": [7.0, 6.4, 7.52, -4036.762963617434, -8895.43255480424, 7.3, 12.0, 4.69, 8.68, 18.0, 13.0, 14.0, 11.0, 7.3],
+      "expected": { "folded": ["ab", "la", "ny"], "outliers": [3, 4] }
+    },
+    {
+      "texts": ["\tSTRASSE\t", " aB", "STRASSE\t", "aB ", " aB", "\taB ", " LA ", "\tx", "New York", "\tNew York ", " Straße ", "ab "],
+      "numbers": [12.3, -1486.5641668253938, 13.39],
+      "expected": { "folded": ["ab", "new york", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["Straße ", " Straße", "STRASSE  ", "  la\t", " ab "],
+      "numbers": [11.0, 12.4, -2527.810818163566, 9.0, -4454.238408764477, 6.22, 11.4, 13.19, 13.1],
+      "expected": { "folded": ["strasse"], "outliers": [2, 4] }
+    },
+    { "texts": ["aB "], "numbers": [12.0, 2.0, -8017.264851202082, 10.6, 4.7], "expected": { "folded": [], "outliers": [2] } },
+    {
+      "texts": ["  New York"],
+      "numbers": [9.9, 12.55, 3.1, 10.0, 5.5, 9.8, 7.0, -5223.416001960459, -7804.052304886493],
+      "expected": { "folded": [], "outliers": [7, 8] }
+    },
+    {
+      "texts": ["New York", "ab", "la  ", " la", "la ", "  la\t", "  Straße ", " LA", "NY\t", "\tLA", " STRASSE\t"],
+      "numbers": [14.0, 4.25, 10.0, 11.4],
+      "expected": { "folded": ["la", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": [" ab  "],
+      "numbers": [6.4, 9.13, 11.74, 5.4, 3720.1361393268103, 12.0, 10.0, 8.0, 5.0, 15.6, 2839.2442203535634, -2383.296733506475],
+      "expected": { "folded": [], "outliers": [4, 10, 11] }
+    },
+    {
+      "texts": ["la", "\tNew York  ", " LA  ", "ny ", "STRASSE", " ab", " LA ", "\tNY", "STRASSE\t", "\tny", "  New York\t"],
+      "numbers": [8.8, 10.2, -5940.945767387403, 11.46, 8.78, 14.4, 9.35, 11.67, -1760.5092286261086, 5.91, 8.9, 11.15],
+      "expected": { "folded": ["la", "new york", "ny", "strasse"], "outliers": [2, 8] }
+    },
+    {
+      "texts": [" la", " x ", "New York", "Straße  "],
+      "numbers": [12.2, 14.0, 15.0, 9.0, 8496.718648488153, 8.0, 1208.812159472185, 9.6, 11.87, 7.79, 14.0, 13.0],
+      "expected": { "folded": [], "outliers": [4, 6] }
+    },
+    {
+      "texts": ["la", "LA ", " aB ", "\tNew York  ", "New York ", " la", " New York", "\tLA  ", "ny"],
+      "numbers": [3.3, 10.8, 4.0, 9.8, 5.7, 7.9, 10.88, 12.0, 8.37, 8.0, 8.42, 9.9, 9.21, 10.46, 9.6],
+      "expected": { "folded": ["la", "new york"], "outliers": [0, 2] }
+    },
+    {
+      "texts": ["  la ", "\tx ", " ny  ", "STRASSE ", "  NY", "  ny\t", "NY", " LA ", "  STRASSE", " ny", "la"],
+      "numbers": [14.39, 4.51, 10.4],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": [" aB", "la\t", "\tStraße", " la ", "x\t", "  Straße", " ab", "LA ", "x", "LA  "],
+      "numbers": [6.5],
+      "expected": { "folded": ["ab", "la", "strasse", "x"], "outliers": [] }
+    },
+    {
+      "texts": [" la "],
+      "numbers": [6.78, 12.5, 8.0, 4.64, 4634.65416969943, 10.9, 7.56, 13.55, 6.36, 11.7, 7.09],
+      "expected": { "folded": [], "outliers": [4] }
+    },
+    {
+      "texts": [" ny", " Straße", "STRASSE", " LA", "LA\t", "\tx", "  NY ", " NY ", "la\t", "\tab\t", "New York ", "aB "],
+      "numbers": [4.9, 7.7, 8.95, 10.1, -9003.470064516854, 10.0, 8.4, 11.0, 10.6, -3921.709785224634, 10.0, 10.0, 9.14, 6.37, 8.7],
+      "expected": { "folded": ["ab", "la", "ny", "strasse"], "outliers": [4, 9] }
+    },
+    {
+      "texts": [" ab\t", "Straße\t", "\tny ", " ny  ", "  la", "x", "NY", "STRASSE"],
+      "numbers": [9.0, 7107.708196011685, 11.14, 9.93, 12.0, 8.02, 5.3],
+      "expected": { "folded": ["ny", "strasse"], "outliers": [1] }
+    },
+    {
+      "texts": [" ab\t"],
+      "numbers": [9.46, 10.0, 10.0, 14.0, 7.39, 7.0, -8395.150656143473, 13.28, 10.96, 12.8, 7.58],
+      "expected": { "folded": [], "outliers": [6] }
+    },
+    {
+      "texts": ["New York ", " New York", "  la", "\tStraße ", "  ab  "],
+      "numbers": [-3014.124255499504, -8091.04508335912, 648.5987807116659, 5.0, -8621.69969067278, 12.1, 5.78, -3747.25064889631, 10.3, 9.12],
+      "expected": { "folded": ["new york"], "outliers": [] }
+    },
+    {
+      "texts": [" x", "LA", "  New York  ", "la ", "ab", " STRASSE\t", " x ", "Straße", "ny "],
+      "numbers": [14.0, 8.0, 8.7, 12.98, 13.8, 6.0, 11.77, 10.4, 7.1, -6872.752145549315, 9.08, 11.73, 3860.1245206120925, 7.0, 6.0],
+      "expected": { "folded": ["la", "strasse", "x"], "outliers": [9, 12] }
+    },
+    {
+      "texts": [" Straße", "  x ", "\tx  ", " x  ", " ab\t", "ab "],
+      "numbers": [1.0, 10.32, 8.1, 8.0, 12.85, 7.2, 9.97, 7.0],
+      "expected": { "folded": ["ab", "x"], "outliers": [0] }
+    },
+    {
+      "texts": ["\taB\t", " aB ", " la", " New York  ", "\tNew York  ", "New York\t", " NY", "  x ", " aB ", " Straße", "x  "],
+      "numbers": [10.2, 15.0, 11.45, 4.5, 12.0, 9.1, 15.0, 9.8, 5.0, 2.59, 9.4, 8.87],
+      "expected": { "folded": ["ab", "new york", "x"], "outliers": [] }
+    },
+    {
+      "texts": ["NY", "\taB", "ny "],
+      "numbers": [9.7, 15.58, 4.65, 9080.872777365346, 8.4, 11.2, 11.17, 8.92],
+      "expected": { "folded": ["ny"], "outliers": [3] }
+    },
+    {
+      "texts": ["la", "\tStraße\t", " x", "la ", "  ny", " Straße", "  aB\t"],
+      "numbers": [5.7, 10.47, 14.1, 5.26, 8.2, 12.5, 12.0, 7.0],
+      "expected": { "folded": ["la", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["\tab", "\tny  ", "STRASSE ", "\taB", " STRASSE", "aB", "ny"],
+      "numbers": [10.78, 8.76],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [] }
+    },
+    { "texts": ["NY "], "numbers": [6.75, 8873.87319018522, 11.0, 13.36], "expected": { "folded": [], "outliers": [1] } },
+    {
+      "texts": [" STRASSE", " New York"],
+      "numbers": [10.8, -4467.413424143888, 16.0, 11.1, 13.1, 9.42, 12.0, 4.0, 9.0],
+      "expected": { "folded": [], "outliers": [1, 7] }
+    },
+    { "texts": [" Straße"], "numbers": [6.5], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": [" la ", "NY", " x\t", "ny", "  aB", "Straße  ", "NY\t", "\tSTRASSE\t", "  ab ", "la", "\tSTRASSE ", "\tLA"],
+      "numbers": [9.74, 9.5, -2482.118455464617, 1469.9132168076371, -6115.209154005289, 2.96, 14.0, 8.0, 12.64, 12.0, 13.54],
+      "expected": { "folded": ["ab", "la", "ny", "strasse"], "outliers": [2, 3, 4] }
+    },
+    {
+      "texts": [" STRASSE", " LA ", "aB", " Straße\t", " Straße", "\taB", "x", " x  ", " ny"],
+      "numbers": [11.0, 8.0, 12.0, 14.06, 9.0, 9.0, 12.0],
+      "expected": { "folded": ["ab", "strasse", "x"], "outliers": [] }
+    },
+    { "texts": [" ny", "NY ", "New York  ", "ab", " la", "la"], "numbers": [18.0, 10.1, 13.2, 13.0], "expected": { "folded": ["la", "ny"], "outliers": [0] } },
+    {
+      "texts": ["\taB", "LA ", "la ", " Straße"],
+      "numbers": [12.0, 11.9, 13.6, 7653.137270428741, 12.5, 8.89, 6.06, 9.9, 8.0, 9.0, 11.82, 6.3, 17.06, 6.0],
+      "expected": { "folded": ["la"], "outliers": [3] }
+    },
+    { "texts": ["ab\t"], "numbers": [3956.4517652194127, 7.69, 7.04, 18.0, 8.81], "expected": { "folded": [], "outliers": [0] } },
+    { "texts": [" STRASSE "], "numbers": [8.95, 13.7, 10.5], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["  LA ", " New York", "LA ", " LA\t", " x\t", "  LA ", "\tStraße ", "aB", " LA", " x "],
+      "numbers": [8.81, 15.4, 7.13, 6.0, 11.0, 11.0, 7.0, 7.3, 6.3, 2.75, 9.7, 8.0],
+      "expected": { "folded": ["la", "x"], "outliers": [1] }
+    },
+    {
+      "texts": [" x ", "  ab", "  Straße", "NY\t", " x\t", "STRASSE  ", "Straße  ", "\tNew York\t", "STRASSE", "New York  "],
+      "numbers": [7.72, 12.0, 6.2, 8.9, 10.6, 13.3, 11.0, 12.0],
+      "expected": { "folded": ["new york", "strasse", "x"], "outliers": [] }
+    },
+    {
+      "texts": ["ny  ", "\tab", "  Straße", "Straße", " aB ", "x  ", "NY "],
+      "numbers": [15.9, 11.18, 8.3, -2210.1329869011684, 11.2, 13.18, 15.0],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [3] }
+    },
+    { "texts": ["STRASSE ", "Straße", "\tab"], "numbers": [5.2, 12.93, 12.0, 10.77], "expected": { "folded": ["strasse"], "outliers": [] } },
+    {
+      "texts": ["New York  ", "\tla", "la", "NY\t", " LA ", " ny  ", "\tx ", "New York", "  Straße\t", "  STRASSE ", " la"],
+      "numbers": [7.0, 12.64, 10.7, 9.13, 8.0, 7.0, 9.72, 7.89],
+      "expected": { "folded": ["la", "new york", "ny", "strasse"], "outliers": [] }
+    },
+    { "texts": ["\taB ", "Straße\t", "ab  "], "numbers": [12.0, -4949.186073679762], "expected": { "folded": ["ab"], "outliers": [] } },
+    {
+      "texts": ["\tla ", "  ny\t", "ab ", "New York"],
+      "numbers": [-864.0465316328706, 3.7, 9.2, 12.0, 9.7, 14.0],
+      "expected": { "folded": [], "outliers": [0] }
+    },
+    {
+      "texts": ["\tny  ", "  LA", " ab ", "  ab", "Straße", "NY", "ny", "  STRASSE\t"],
+      "numbers": [14.6, 11.5, 11.0, 7.58, 13.0, 13.96, 13.99, 8.2, 8.0, 12.0, 8094.88486305521, 12.7],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [10] }
+    },
+    {
+      "texts": ["\taB", "la ", " x ", "\tSTRASSE  ", "LA ", " x  ", "STRASSE", "  ab ", "  LA\t", "aB ", " NY", "aB\t"],
+      "numbers": [9.4, 14.0, 9.0, 13.3, 3.0, 13.6, -7798.872611797635, 11.3],
+      "expected": { "folded": ["ab", "la", "strasse", "x"], "outliers": [6] }
+    },
+    {
+      "texts": ["  ab", "ab", "NY  ", "  x", "x", "  x", " ny ", "ny", " ab\t", "NY "],
+      "numbers": [8.0, 6.0, 11.1, 12.6, 2.46, 12.1, -5327.857928852716, 15.0, 3365.0376845324536, 11.0, 6.0],
+      "expected": { "folded": ["ab", "ny", "x"], "outliers": [6, 8] }
+    },
+    {
+      "texts": ["  la  ", " ny"],
+      "numbers": [13.0, 12.0, 9.9, -8689.95821088644, 11.0, 5.0, 14.37, 15.2, 9.21, -3933.7552981272893, 12.0],
+      "expected": { "folded": [], "outliers": [3, 9] }
+    },
+    {
+      "texts": ["LA"],
+      "numbers": [8.0, 13.0, -4474.628043693843, 11.8, 11.2, 7.92, 12.1, 11.0, -3128.780660149648],
+      "expected": { "folded": [], "outliers": [2, 8] }
+    },
+    { "texts": ["  LA ", "la", " Straße", "LA", "la ", "  la "], "numbers": [13.2], "expected": { "folded": ["la"], "outliers": [] } },
+    {
+      "texts": ["\tNew York\t", "STRASSE ", " Straße ", "la", "  x", "aB ", "LA ", "STRASSE ", "  x ", "aB ", " ab", " la\t"],
+      "numbers": [2666.6481291496198, 5.0, 6.0, 11.0, 10.8, 14.0, 8.26, 12.0, 18.0],
+      "expected": { "folded": ["ab", "la", "strasse", "x"], "outliers": [0] }
+    },
+    {
+      "texts": ["\tla"],
+      "numbers": [8.0, 9.0, 7.0, 13.2, 8.4, 9.3, 11.6, -713.7587538458503, 11.0, 12.6, 13.25, 7.1, 7.0],
+      "expected": { "folded": [], "outliers": [7] }
+    },
+    { "texts": ["\tStraße ", "\tStraße ", "  ny"], "numbers": [8.68, 14.15], "expected": { "folded": [], "outliers": [] } },
+    { "texts": ["  la", " la ", "LA\t", " la\t", "aB  "], "numbers": [12.0, 7.0], "expected": { "folded": ["la"], "outliers": [] } },
+    {
+      "texts": ["\tSTRASSE  ", "la"],
+      "numbers": [9.0, 8.0, 14.8, -5170.675819153511, 7.8, 6350.2197718873995, -1761.114195897576],
+      "expected": { "folded": [], "outliers": [3, 5] }
+    },
+    { "texts": [" NY", "  STRASSE  ", "LA  ", " NY  ", " la "], "numbers": [9.1, 9.7], "expected": { "folded": ["la", "ny"], "outliers": [] } },
+    {
+      "texts": ["  Straße", " aB", "\tNY", "x  ", "  NY ", "\tab ", "ab", " Straße "],
+      "numbers": [7.5, 11.06, 7.0, 14.0, 12.38, 7.9, -8633.439149333799, 14.0, 11.6, 14.3, 11.6],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [6] }
+    },
+    {
+      "texts": [" NY\t", "  ab ", "\tx\t", "x  ", "  New York", " aB  ", " x ", "New York ", " LA", "aB", " LA  "],
+      "numbers": [8.0, 6.0, 11.0, 15.14, 11.0, 12.15, 7.0, -302.43030717970566, 9.0, 11.78, 14.0, 9.0],
+      "expected": { "folded": ["ab", "la", "new york", "x"], "outliers": [7] }
+    },
+    {
+      "texts": [" x ", "  ab ", " STRASSE", "New York  ", "  Straße ", "ab", "Straße "],
+      "numbers": [9.7, 11.8, -2570.6787122152605, 8.0, 8.0, 9.46, 11.34, 2559.2693616645506, 9.52, 16.12],
+      "expected": { "folded": ["ab", "strasse"], "outliers": [2, 7] }
+    },
+    {
+      "texts": ["\tx", "NY", "ny\t", "\tla  ", "\tla", "la", "\tx", " New York", " la "],
+      "numbers": [13.0, 9.57, 11.2, 11.3, 8.3, 11.0, 13.7, 6.4, 11.0, 9.0, 15.2],
+      "expected": { "folded": ["la", "ny"], "outliers": [] }
+    },
+    {
+      "texts": ["  ab ", "NY ", "LA ", " STRASSE  ", "  LA\t", "x", "NY", "  Straße", "NY ", "ny", "\tla"],
+      "numbers": [13.1, 9.0, 8.4, 7.0, 8.5, 7.7, 9.8, 6.0],
+      "expected": { "folded": ["la", "ny", "strasse"], "outliers": [0] }
+    },
+    {
+      "texts": ["  NY ", " aB\t", "\tLA ", " aB", "\tSTRASSE  ", " aB  "],
+      "numbers": [13.0, 6848.720443881196],
+      "expected": { "folded": ["ab"], "outliers": [] }
+    },
+    {
+      "texts": ["ab  ", "  la", "ny ", " NY ", "STRASSE", "aB", "STRASSE "],
+      "numbers": [12.9, 12.0, 9.0],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["  ab", "  STRASSE", "  la "],
+      "numbers": [1893.6089587671302, 3770.4952146720934, 11.0, 5.8, 2.3, 19.0, 9.5, 13.0, 12.0],
+      "expected": { "folded": [], "outliers": [0, 1] }
+    },
+    {
+      "texts": ["aB ", "ny ", "\tNew York ", " NY", "  ab ", "  x", "LA", "\taB\t", " STRASSE", " Straße ", "  Straße  "],
+      "numbers": [7.5, 12.0, 8.44, 6.0, 9.5, 14.3],
+      "expected": { "folded": ["ab", "ny", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["NY\t", "New York ", "New York  ", " x"],
+      "numbers": [10.0, 11.0, 8.43, 6123.907611873078, 9.0, 10.1],
+      "expected": { "folded": ["new york"], "outliers": [3] }
+    },
+    {
+      "texts": [" STRASSE", "aB", " la ", " New York", " NY\t", " New York", "  x", " ab\t", "New York  ", "\tab"],
+      "numbers": [10.0, 2.0, 6.45],
+      "expected": { "folded": ["ab", "new york"], "outliers": [] }
+    },
+    {
+      "texts": ["\tNY", " x", "New York", "New York", "New York\t", " aB", "ab", "aB", "  ny"],
+      "numbers": [13.0],
+      "expected": { "folded": ["ab", "new york", "ny"], "outliers": [] }
+    },
+    {
+      "texts": ["\tab", "New York  ", " ab "],
+      "numbers": [-2737.2556751765787, 12.5, -6296.088210609281, 12.7],
+      "expected": { "folded": ["ab"], "outliers": [] }
+    },
+    {
+      "texts": ["la  ", "la ", "Straße", "\tSTRASSE", "  aB  ", " LA "],
+      "numbers": [14.45, 9.3, 9.7, 8.6],
+      "expected": { "folded": ["la", "strasse"], "outliers": [0] }
+    },
+    {
+      "texts": ["STRASSE", "  STRASSE", "STRASSE ", "NY", "aB  ", " x", "NY", "x  "],
+      "numbers": [9.1, 15.1, 14.0, 12.7],
+      "expected": { "folded": ["strasse", "x"], "outliers": [] }
+    },
+    {
+      "texts": ["  la ", "ab ", "NY\t", "\tNY\t", "  la", " ab", "NY ", " x  ", " aB"],
+      "numbers": [11.58, 6.4, 9.0, -9724.425507678963, 9.93, 15.57],
+      "expected": { "folded": ["ab", "la", "ny"], "outliers": [3] }
+    },
+    {
+      "texts": [" New York ", "New York", "x\t", " New York ", " LA", "ab", "aB ", "  Straße\t", " New York  ", " ab "],
+      "numbers": [10.11, 7.0],
+      "expected": { "folded": ["ab", "new york"], "outliers": [] }
+    },
+    {
+      "texts": ["\tla ", "  LA", "\tab\t", " x\t", "\taB", "\tLA", "NY", "\tNY", "STRASSE", "  la "],
+      "numbers": [8688.711197506664, 13.0, 15.28, 9.8, 5.0, 7.0, 9.5, 11.0],
+      "expected": { "folded": ["ab", "la", "ny"], "outliers": [0] }
+    },
+    {
+      "texts": ["New York "],
+      "numbers": [-2669.047271323502, 11.03, 12.07, 19.0, 7.1, 6.7, 8.0, 2.0, 8.46, 8.22, 12.0, 9.16, 4.06, 9.0, -5089.956088992955],
+      "expected": { "folded": [], "outliers": [0, 3, 14] }
+    },
+    { "texts": ["la\t", "\tStraße", "\tStraße", " ny"], "numbers": [9.0, -7049.825461647334, 15.56], "expected": { "folded": [], "outliers": [] } },
+    { "texts": [" Straße "], "numbers": [10.24, 12.1, 10.88, 9.19, 11.0, 11.7, 9.0, 12.0, 10.32], "expected": { "folded": [], "outliers": [] } },
+    { "texts": ["STRASSE ", "  LA\t", " x  ", " ny ", "NY ", "x"], "numbers": [10.7, 6.8], "expected": { "folded": ["ny", "x"], "outliers": [] } },
+    {
+      "texts": ["Straße ", "LA ", "New York", "Straße ", "  la  ", " ab", "\tSTRASSE", " New York\t", " la "],
+      "numbers": [11.11, 11.0, 9.43, 2.27, 10.07, 11.9, 10.0, 8.0, 11.0, 3443.325409463106, 8.3],
+      "expected": { "folded": ["la", "new york", "strasse"], "outliers": [3, 9] }
+    },
+    {
+      "texts": ["x\t", "  ny  ", "\tLA", " STRASSE ", "\tSTRASSE\t", "  STRASSE ", "  LA", "  la  ", " ny ", "\tx", " la ", " LA"],
+      "numbers": [11.0, 8.0, 10.0, 6.0, 12.49],
+      "expected": { "folded": ["la", "ny", "strasse", "x"], "outliers": [] }
+    },
+    {
+      "texts": ["  ny ", "New York\t", " LA ", "aB ", "la  "],
+      "numbers": [12.49, -2725.18771927757, 9.54, 10.0, 6.3, -8404.964990949189, 13.0, 4.79, 8361.523098952464, 8.3, 10.0, 10.0, 12.3, 14.6, 11.03],
+      "expected": { "folded": ["la"], "outliers": [1, 5, 8] }
+    },
+    {
+      "texts": ["  STRASSE ", " Straße ", "\tSTRASSE ", "  x", "STRASSE  ", "  New York\t", "\tStraße  ", "x ", "  la"],
+      "numbers": [10.1, 508.4218634547517, 10.0, 10.05, 8.5, 7.3, 10.0, 11.0, 16.3, 12.0, 6.56],
+      "expected": { "folded": ["strasse", "x"], "outliers": [1, 8] }
+    },
+    {
+      "texts": [" Straße", "LA\t", "ny", " ab\t", "  STRASSE", "  STRASSE", "LA", " x  ", "\tNew York"],
+      "numbers": [10.0, 10.73, 9.0, 7.3, 13.0, 7.33, 13.0, 15.48, -560.2738826223854, 4.5],
+      "expected": { "folded": ["la", "strasse"], "outliers": [8] }
+    },
+    {
+      "texts": ["  ab\t", "\tx ", "\tLA", "ab", " New York ", "\taB  ", " ab "],
+      "numbers": [12.0, 13.0, 9.7, 7.87, 5.53, 4.55],
+      "expected": { "folded": ["ab"], "outliers": [] }
+    },
+    {
+      "texts": ["STRASSE ", "\tx\t"],
+      "numbers": [7.0, 13.12, 12.0, 4.0, 14.83, 2290.3698270811697, 9.9, 4.87, 13.39, 10.0, 8067.176778483014, 7.4, -7650.657025692028, 6.58, 9.5],
+      "expected": { "folded": [], "outliers": [5, 10, 12] }
+    },
+    {
+      "texts": [" ab", " LA ", "\tx", "\tNY  ", "LA  ", " New York", " x", "  Straße", "  aB", "x", "STRASSE ", "  NY "],
+      "numbers": [13.4, 11.84, 5.0, 11.8, 13.61],
+      "expected": { "folded": ["ab", "la", "ny", "strasse", "x"], "outliers": [2] }
+    },
+    { "texts": ["Straße", "aB"], "numbers": [9.1, 12.1, 8.0], "expected": { "folded": [], "outliers": [] } },
+    {
+      "texts": ["\tLA ", "\tNY", " aB\t", "ab", "la", "New York  ", "ny", " LA", " aB", "ny ", "  STRASSE", "\tny"],
+      "numbers": [7.7, 4.1, 11.0, 12.3, 13.0, 15.85, 17.3, 9.0, 10.0, 5.0],
+      "expected": { "folded": ["ab", "la", "ny"], "outliers": [] }
+    },
+    {
+      "texts": ["x  ", " ab", "\tny\t", "New York\t", " Straße\t", "NY ", "ny", "Straße", " New York", "  New York ", " STRASSE"],
+      "numbers": [10.5, -292.71248920982976, 10.2, 9.0, 5.89, 6.6, 10.6, 16.44, -7719.280319339229, -6444.428913772366],
+      "expected": { "folded": ["new york", "ny", "strasse"], "outliers": [8, 9] }
+    },
+    {
+      "texts": ["aB\t", " LA ", "ab  ", " NY  ", "ab ", " LA  ", " aB ", "\tStraße", " la", "Straße"],
+      "numbers": [10.1, 12.5],
+      "expected": { "folded": ["ab", "la", "strasse"], "outliers": [] }
+    },
+    {
+      "texts": ["Straße ", " la ", "ab\t", "x", "STRASSE", "x ", "\taB ", "  NY\t", "STRASSE  ", "\tab  "],
+      "numbers": [9.4, 7.39, 3.0, 16.8, 5.0, 1469.5605504312057, -3665.58008116948, 10.33, -5595.354535317346, 13.5, 10.9, 9.0, 8.1, 11.0, 7.6],
+      "expected": { "folded": ["ab", "strasse", "x"], "outliers": [5, 6, 8] }
+    },
+    {
+      "texts": [" ny\t", "STRASSE", " Straße ", "x\t", " x", "x\t", "x", "Straße", "ny  ", "New York"],
+      "numbers": [9.2, 12.0, 8.0, 13.12, 12.4, 13.7, 12.0, 10.02, 12.55, 6.14, 14.25, 9.7, 11.06],
+      "expected": { "folded": ["ny", "strasse", "x"], "outliers": [] }
+    },
+    {
+      "texts": [" ny ", " la  ", " ab", "  LA", " New York", " Straße\t", "\tSTRASSE", " STRASSE "],
+      "numbers": [12.74, 5.02, -8338.503891632774, 8.8, 10.0, 9.0, 4629.981792049517, 10.0, 11.0],
+      "expected": { "folded": ["la", "strasse"], "outliers": [1, 2, 6] }
+    },
+    {
+      "texts": ["  New York", "ny", " New York", "New York", " STRASSE  ", "\tLA  ", "Straße ", "  ny  ", "New York  ", "STRASSE", "ab ", "\tStraße"],
+      "numbers": [-3818.619204543348, 10.1, 11.6, 6.47, 7.68, 8.0, -5019.630968201522],
+      "expected": { "folded": ["new york", "ny", "strasse"], "outliers": [6] }
+    },
+    {
+      "texts": ["la ", "Straße", "LA  "],
+      "numbers": [4.3, 9006.429974302608, 6.0, 4.0, 11.7, 12.5, 11.1, 6.9, 8.6, -1273.2956605361412, 4.5],
+      "expected": { "folded": ["la"], "outliers": [1, 9] }
+    }
+  ]
+}
