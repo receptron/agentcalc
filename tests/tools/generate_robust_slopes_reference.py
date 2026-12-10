@@ -6,8 +6,8 @@
 intercept, low_slope, high_slope) and scipy.stats.siegelslopes(y, x, method=...) for both methods, over
 points drawn from a fixed seed: lines with noise and outliers, whole-number x with ties, a constant y,
 small and large magnitudes, two points, x too close together to divide by (an infinite slope, which
-scipy's ranks leave out of their count), and every x equal (scipy's NaN: "#DIV/0!" when there is no
-slope, "#N/A" for a confidence limit Sen's variance cannot give; an infinite limit "#NUM!").
+scipy's ranks leave out of their count), differences that overflow (a NaN slope, which scipy's medians
+leave out), and every x equal; scipy's NaN and infinities are mapped to errors as `answered` says.
 
 Writes tests/engine/fixtures/robust-slopes-reference.json, which
 tests/engine/test_robustSlopesReference.ts compares the engine against.
@@ -44,24 +44,26 @@ def drawn_points(rng):
     return shape, [x * scale for x in xs], [y * scale for y in ys]
 
 
-def cell(value):
+def cell(value, nan):
     if math.isnan(value):
-        return "#N/A"
+        return nan
     return float(value) if math.isfinite(value) else "#NUM!"
 
 
-def answered(values):
-    if math.isnan(values[0]):
+def answered(values, xs):
+    """scipy's NaN is "#DIV/0!" with no two different x, else "#NUM!" for a slope or intercept and
+    "#N/A" for a confidence limit; an infinity is "#NUM!"."""
+    if len(set(xs)) < 2:
         return "#DIV/0!"
-    return [cell(value) for value in values]
+    return [cell(value, "#NUM!" if at < 2 else "#N/A") for at, value in enumerate(values)]
 
 
 def case(rng, fixed=None):
     shape, xs, ys = fixed or drawn_points(rng)
     alpha = rng.choice([0.95, 0.95, 0.9, 0.99, 0.05, round(rng.uniform(0.01, 0.99), 3)])
     theil = stats.theilslopes(ys, xs, alpha=alpha)
-    siegel = {method: answered(list(stats.siegelslopes(ys, xs, method=method))) for method in ("hierarchical", "separate")}
-    return {"shape": shape, "xs": xs, "ys": ys, "alpha": alpha, "theil": answered(list(theil)), "siegel": siegel}
+    siegel = {method: answered(list(stats.siegelslopes(ys, xs, method=method)), xs) for method in ("hierarchical", "separate")}
+    return {"shape": shape, "xs": xs, "ys": ys, "alpha": alpha, "theil": answered(list(theil), xs), "siegel": siegel}
 
 
 FIXED = [
@@ -71,6 +73,10 @@ FIXED = [
     ("constant_tied", [1.0, 1.0, 2.0], [4.0, 4.0, 4.0]),
     ("infinite_slope", [0.0, 5e-324, 1.0, 2.0, 3.0], [1.0, 2.0, 3.0, 4.0, 9.0]),
     ("infinite_slope", [0.0, 5e-324, 1.0, 2.0, 3.0], [3.0, 2.0, 1.0, 0.0, 9.0]),
+    ("infinite_slope", [0.0, 5e-324, 1.0], [1.0, 2.0, 3.0]),
+    ("infinite_slope", [0.0, 1e-320, 1.0, 2.0], [1.0, 2.0, 3.0, 4.0]),
+    ("overflowing", [0.0, 1.0, 1e308, -1e308], [0.0, 1.0, 1e308, -1e308]),
+    ("overflowing", [0.0, 1.0, 2.0, 1e308, -1e308], [0.0, 1.0, 2.0, 1e308, -1e308]),
 ]
 
 

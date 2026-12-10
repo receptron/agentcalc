@@ -27,8 +27,12 @@ const HALF = 0.5;
 const SEN_DIVISOR = 18;
 const SEN_SCALE = 5;
 
-/** scipy's median of some numbers (at least one): `(1 − g)·y[j] + g·y[j + 1]` of the sorted values, as its quantile at 0.5. */
+/**
+ * scipy's median: `(1 − g)·y[j] + g·y[j + 1]` of the sorted values, as its quantile at 0.5; NaN for no
+ * values or when one is NaN, as scipy's quantile propagates it.
+ */
 export function scipyMedian(values: readonly number[]): number {
+  if (values.length === 0 || values.some(Number.isNaN)) return Number.NaN;
   const sorted = values.toSorted((a, b) => a - b);
   const position = HALF * sorted.length + HALF;
   const index = Math.floor(position) - 1;
@@ -36,11 +40,18 @@ export function scipyMedian(values: readonly number[]): number {
   return (1 - share) * (sorted[index] ?? 0) + share * (sorted[Math.min(index + 1, sorted.length - 1)] ?? 0);
 }
 
-/** The slope from point j to point i, or undefined where their x are equal. */
+/** The values that are not NaN, as scipy's nan_policy "omit" keeps them. */
+const withoutNaN = (values: readonly number[]): number[] => values.filter((value) => !Number.isNaN(value));
+
+/** The slope from point j to point i, or undefined where scipy's is NaN: equal x, or differences that overflow to ∞/∞. */
 function pairSlope(ys: readonly number[], xs: readonly number[], i: number, j: number): number | undefined {
   const run = (xs[i] ?? 0) - (xs[j] ?? 0);
-  return run === 0 ? undefined : ((ys[i] ?? 0) - (ys[j] ?? 0)) / run;
+  const slope = ((ys[i] ?? 0) - (ys[j] ?? 0)) / run;
+  return run === 0 || Number.isNaN(slope) ? undefined : slope;
 }
+
+/** Whether no two points have different x, where there is no slope at all. */
+const noSlope = (xs: readonly number[]): boolean => xs.every((x) => x === xs[0]);
 
 /** The slopes of every pair i < j with different x, as scipy takes the upper triangle. */
 export function pairSlopes(ys: readonly number[], xs: readonly number[]): number[] {
@@ -80,8 +91,8 @@ function confidenceLimits(sortedSlopes: readonly number[], ys: readonly number[]
 
 /** Theil-Sen's line with scipy's "separate" intercept (median y less the slope times median x); #DIV/0! when every x is equal. */
 export function theilSen(ys: readonly number[], xs: readonly number[], alpha: number): TheilSen | SpreadsheetError {
+  if (noSlope(xs)) return DIV_ZERO_ERROR;
   const slopes = pairSlopes(ys, xs).toSorted((a, b) => a - b);
-  if (slopes.length === 0) return DIV_ZERO_ERROR;
   const slope = scipyMedian(slopes);
   const [lowSlope, highSlope] = confidenceLimits(slopes, ys, xs, alpha);
   return { slope, intercept: scipyMedian(ys) - slope * scipyMedian(xs), lowSlope, highSlope };
@@ -93,14 +104,14 @@ const slopesFrom = (ys: readonly number[], xs: readonly number[], i: number): nu
 
 /** Siegel's repeated medians: the median over points of each point's median slope; #DIV/0! when every x is equal. */
 export function siegel(ys: readonly number[], xs: readonly number[], method: SiegelMethod): Line | SpreadsheetError {
+  if (noSlope(xs)) return DIV_ZERO_ERROR;
   const rows = xs.map((_, i) => slopesFrom(ys, xs, i));
-  if (rows.some((row) => row.length === 0)) return DIV_ZERO_ERROR;
   const slope = scipyMedian(rows.map(scipyMedian));
   if (method === "hierarchical") return { slope, intercept: scipyMedian(ys.map((y, i) => y - slope * (xs[i] ?? 0))) };
   const intercepts = rows.map((_, i) => scipyMedian(siegelIntercepts(ys, xs, i)));
   return { slope, intercept: scipyMedian(intercepts) };
 }
 
-/** Point i's intercepts through each other point with a different x: y_i − slope_ij·x_i. */
+/** Point i's intercepts through each other point with a different x, y_i − slope_ij·x_i, NaN ones left out as scipy's nanmedian leaves them. */
 const siegelIntercepts = (ys: readonly number[], xs: readonly number[], i: number): number[] =>
-  slopesFrom(ys, xs, i).map((slope) => (ys[i] ?? 0) - slope * (xs[i] ?? 0));
+  withoutNaN(slopesFrom(ys, xs, i).map((slope) => (ys[i] ?? 0) - slope * (xs[i] ?? 0)));
