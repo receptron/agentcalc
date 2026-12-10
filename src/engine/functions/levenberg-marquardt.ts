@@ -106,6 +106,12 @@ const promisedFall = (normal: number[][], gradient: number[], step: number[]): n
     normal.map((row) => dot(row, step)),
   );
 
+/** Whether even the least damping promises no real fall: a step held short by damping in a narrow valley is no minimum. */
+function isFlatAt(sum: number, normal: number[][], gradient: number[], scale: readonly number[]): boolean {
+  const freest = dampedStep(normal, gradient, scale, MIN_DAMPING);
+  return freest === null || promisedFall(normal, gradient, freest) <= SUM_TOLERANCE * sum;
+}
+
 /** Nielsen's damping after a step taken with the fall it gave over the fall promised: less damping the better the model held. */
 const easedDamping = (damping: number, ratio: number): number => Math.max(damping * Math.max(1 / 3, 1 - (2 * ratio - 1) ** 3), MIN_DAMPING);
 
@@ -136,7 +142,7 @@ function dampedMove(search: Search, walk: Walk, normal: number[][], gradient: nu
     if (next === null || !(next.sum < point.sum)) return small ? { kind: "settled" } : refused(damping, growth);
     const ratio = (point.sum - next.sum) / promisedFall(normal, gradient, step);
     // A small step is still taken when it lowers the sum: on exact data it is the last one to the rounding floor.
-    const settled = small || point.sum - next.sum <= SUM_TOLERANCE * point.sum;
+    const settled = (small || point.sum - next.sum <= SUM_TOLERANCE * point.sum) && isFlatAt(point.sum, normal, gradient, scale);
     return { kind: "moved", walk: { point: next, damping: easedDamping(damping, ratio), growth: DAMPING_FACTOR, scale }, settled };
   };
   return attempt(walk.damping, walk.growth);

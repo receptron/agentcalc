@@ -16,7 +16,7 @@ const BINS_AT = 1;
 const LABELS_AT = 2;
 const RIGHT_AT = 3;
 
-const isListArgument = (arg: string): boolean => answersTable(arg) || isSoleRangeReference(arg);
+export const isListArgument = (arg: string): boolean => answersTable(arg) || isSoleRangeReference(arg);
 
 /** A list argument's cells: one row or one column, else #VALUE!. */
 function lineCells(args: string[], context: FunctionContext, index: number): Read<CellValue[]> {
@@ -25,7 +25,7 @@ function lineCells(args: string[], context: FunctionContext, index: number): Rea
 }
 
 /** A row or column of numbers given as edges or fractions; anything else in it is #VALUE!. */
-function numberList(args: string[], context: FunctionContext, index: number): Read<number[]> {
+export function numberList(args: string[], context: FunctionContext, index: number): Read<number[]> {
   const cells = lineCells(args, context, index);
   if (isSpreadsheetErrorValue(cells)) return cells;
   const failed = cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
