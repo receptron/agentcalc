@@ -2,20 +2,25 @@
  * The tests that answer a p value: F.TEST, Z.TEST and CHISQ.TEST as Excel has them, and
  * MANNWHITNEY.TEST, WILCOXON.TEST, KS.TEST and SHAPIRO.TEST, which Excel, LibreOffice
  * and Google Sheets do not have. Each range is read once, blank-aware, and the first error cell
- * in argument order is the answer; the rules live in hypothesis-tests-math.ts.
+ * in argument order is the answer; the rules live in hypothesis-tests-math.ts. The rank tests take
+ * scipy's alternative, and those but F.TEST, Z.TEST and CHISQ.TEST a last flag that spills the
+ * statistic beside the p value (testResult.ts).
  */
 
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
+import type { FisherAlternative } from "./fisher-exact-math";
 import { referenceBounds } from "./reference-math";
 import { numberArg } from "./distribution-args";
 import { rangeNumbers } from "./statistical";
 import { numericPairs } from "./analysis-math";
-import { allRead } from "./table-args";
+import { allRead, booleanArg, type Read } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
-import { namedFamily, oneSampleTest } from "./distribution-fit-args";
-import { chiSquareTest, fTest, kolmogorovSmirnov, mannWhitney, shapiroWilk, wilcoxonSignedRank, zTest, type TableShape } from "./hypothesis-tests-math";
+import { namedFamily, oneSampleTest, PARAMETERS_AT } from "./distribution-fit-args";
+import { chiSquareTest, fTest, kolmogorovSmirnovTest, mannWhitneyTest, shapiroWilkTest, wilcoxonTest, zTest, type TableShape } from "./hypothesis-tests-math";
+import { DETAIL_SPILLS, isSingleValueMatching, testOptions } from "./testArgs";
+import { testAnswer, type TestOutcome } from "./testResult";
 
 /** The cells of the first `count` arguments, each range read once, or the first error among them. */
 export function readRanges(args: string[], context: FunctionContext, count: number): CellValue[][] | SpreadsheetError {
@@ -38,12 +43,25 @@ const twoSamples = (rule: (first: number[], second: number[]) => CellValue): Fun
     ([first = [], second = []]) => rule(first, second),
   );
 
-/** KS.TEST(sample, sample) as before; KS.TEST(sample, "dist", [params]) the one-sample test's p value
- *  when the second argument is text naming one of DIST.FIT's distributions. A third argument beside two
- *  samples is #VALUE!. */
+/** (sample1, sample2, [alternative], [detail]): the two samples read first, then the options. */
+const twoSampleTest =
+  (rule: (first: number[], second: number[], alternative: FisherAlternative) => TestOutcome): FunctionHandler =>
+  (args, context) => {
+    const ranges = readRanges(args, context, 2);
+    if (!Array.isArray(ranges)) return ranges;
+    const options = testOptions(args, context, 2);
+    if (isSpreadsheetErrorValue(options)) return options;
+    const [first = [], second = []] = ranges.map(rangeNumbers);
+    return testAnswer(rule(first, second, options.alternative), options.detail);
+  };
+
+/** KS.TEST(sample, sample, [alternative], [detail]); KS.TEST(sample, "dist", [params]) the one-sample
+ *  test's p value when the second argument is text naming one of DIST.FIT's distributions, with nothing
+ *  after the parameters (#VALUE!). */
 const ksTestHandler: FunctionHandler = (args, context) => {
   const family = namedFamily(args, context);
-  if (family === null) return args.length > 2 ? VALUE_ERROR : twoSamples(kolmogorovSmirnov)(args, context);
+  if (family === null) return twoSampleTest(kolmogorovSmirnovTest)(args, context);
+  if (args.length > PARAMETERS_AT + 1) return VALUE_ERROR;
   const result = oneSampleTest(args, context, family);
   return isSpreadsheetErrorValue(result) ? result : result.pvalue;
 };
@@ -81,15 +99,36 @@ const chiSquareTestHandler: FunctionHandler = (args, context) => {
   return "ys" in pairs ? chiSquareTest(pairs.ys, pairs.xs, observedShape) : pairs;
 };
 
-/** WILCOXON.TEST(range) tests the values against 0; WILCOXON.TEST(range1, range2) the differences
- *  of the rows where both hold a number, as T.TEST's paired type pairs them. */
-const wilcoxonHandler: FunctionHandler = (args, context) => {
-  const ranges = readRanges(args, context, args.length);
-  if (!Array.isArray(ranges)) return ranges;
-  const [first = [], second] = ranges;
-  if (second === undefined) return wilcoxonSignedRank(rangeNumbers(first));
+/** The values of one range, or the differences of the rows of two where both hold a number, as
+ *  T.TEST's paired type pairs them. */
+function differencesOf([first = [], second]: CellValue[][]): Read<number[]> {
+  if (second === undefined) return rangeNumbers(first);
   const pairs = numericPairs(first, second);
-  return "ys" in pairs ? wilcoxonSignedRank(pairs.ys.map((y, index) => y - (pairs.xs[index] ?? 0))) : pairs;
+  return "ys" in pairs ? pairs.ys.map((y, index) => y - (pairs.xs[index] ?? 0)) : pairs;
+}
+
+/** A second argument that is a single text or logical value starts WILCOXON.TEST's options. */
+const startsOptions = (args: string[], context: FunctionContext): boolean =>
+  isSingleValueMatching(args, context, 1, (value) => typeof value === "string" || typeof value === "boolean");
+
+/** WILCOXON.TEST(range, [range2], [alternative], [detail]) tests the values against 0, or the
+ *  differences of the two ranges. */
+const wilcoxonHandler: FunctionHandler = (args, context) => {
+  const sampleCount = args.length > 1 && !startsOptions(args, context) ? 2 : 1;
+  const ranges = readRanges(args, context, sampleCount);
+  if (!Array.isArray(ranges)) return ranges;
+  const options = testOptions(args, context, sampleCount);
+  if (isSpreadsheetErrorValue(options)) return options;
+  const differences = differencesOf(ranges);
+  return isSpreadsheetErrorValue(differences) ? differences : testAnswer(wilcoxonTest(differences, options.alternative), options.detail);
+};
+
+/** SHAPIRO.TEST(range, [detail]). */
+const shapiroHandler: FunctionHandler = (args, context) => {
+  const ranges = readRanges(args, context, 1);
+  if (!Array.isArray(ranges)) return ranges;
+  const detail = booleanArg(args, context, 1);
+  return isSpreadsheetErrorValue(detail) ? detail : testAnswer(shapiroWilkTest(rangeNumbers(ranges[0] ?? [])), detail);
 };
 
 interface TestFunction {
@@ -99,6 +138,8 @@ interface TestFunction {
   maxArgs: number;
   description: string;
   examples: string[];
+  spills?: boolean;
+  answersTableFor?: (call: string) => boolean;
 }
 
 const TEST_FUNCTIONS: TestFunction[] = [
@@ -128,39 +169,43 @@ const TEST_FUNCTIONS: TestFunction[] = [
   },
   {
     name: "MANNWHITNEY.TEST",
-    handler: twoSamples(mannWhitney),
+    ...DETAIL_SPILLS,
+    handler: twoSampleTest(mannWhitneyTest),
     minArgs: 2,
-    maxArgs: 2,
-    description: "Returns the two-sided p-value of the Mann-Whitney U test of two independent samples",
-    examples: ["MANNWHITNEY.TEST(A2:A20, B2:B20)"],
+    maxArgs: 4,
+    description:
+      'Returns the p-value of the Mann-Whitney U test of two independent samples, "two-sided" (the default), "less" or "greater"; detail TRUE spills the statistic U1 and the p-value, as scipy.stats.mannwhitneyu',
+    examples: ["MANNWHITNEY.TEST(A2:A20, B2:B20)", 'MANNWHITNEY.TEST(A2:A20, B2:B20, "less", TRUE)'],
   },
   {
     name: "WILCOXON.TEST",
+    ...DETAIL_SPILLS,
     handler: wilcoxonHandler,
     minArgs: 1,
-    maxArgs: 2,
-    description: "Returns the two-sided p-value of the Wilcoxon signed-rank test, of one sample against 0 or of paired differences",
-    examples: ["WILCOXON.TEST(A2:A20)", "WILCOXON.TEST(A2:A20, B2:B20)"],
+    maxArgs: 4,
+    description:
+      'Returns the p-value of the Wilcoxon signed-rank test, of one sample against 0 or of paired differences, "two-sided" (the default), "less" or "greater"; detail TRUE spills the statistic and the p-value, as scipy.stats.wilcoxon',
+    examples: ["WILCOXON.TEST(A2:A20)", "WILCOXON.TEST(A2:A20, B2:B20)", 'WILCOXON.TEST(A2:A20, B2:B20, "greater", TRUE)'],
   },
   {
     name: "KS.TEST",
+    ...DETAIL_SPILLS,
     handler: ksTestHandler,
     minArgs: 2,
-    maxArgs: 3,
+    maxArgs: 4,
     description:
-      'Returns the two-sided p-value of the two-sample Kolmogorov-Smirnov test; with a distribution named instead of the second sample ("norm", "lognorm", "expon", "gamma" or "weibull_min") and optionally its parameters, the one-sample test\'s p-value as KS.1SAMP gives it',
-    examples: ["KS.TEST(A2:A20, B2:B20)", 'KS.TEST(A2:A20, "norm", {0, 1})'],
+      'Returns the p-value of the two-sample Kolmogorov-Smirnov test, "two-sided" (the default), "less" or "greater", detail TRUE spilling the statistic D and the p-value as scipy.stats.ks_2samp; with a distribution named instead of the second sample ("norm", "lognorm", "expon", "gamma" or "weibull_min") and optionally its parameters, the one-sample test\'s p-value as KS.1SAMP gives it',
+    examples: ["KS.TEST(A2:A20, B2:B20)", 'KS.TEST(A2:A20, B2:B20, "less", TRUE)', 'KS.TEST(A2:A20, "norm", {0, 1})'],
   },
   {
     name: "SHAPIRO.TEST",
-    handler: overSamples(
-      () => 1,
-      ([values = []]) => shapiroWilk(values),
-    ),
+    ...DETAIL_SPILLS,
+    handler: shapiroHandler,
     minArgs: 1,
-    maxArgs: 1,
-    description: "Returns the p-value of the Shapiro-Wilk test that a sample comes from a normal distribution",
-    examples: ["SHAPIRO.TEST(A2:A50)"],
+    maxArgs: 2,
+    description:
+      "Returns the p-value of the Shapiro-Wilk test that a sample comes from a normal distribution; detail TRUE spills the statistic W and the p-value, as scipy.stats.shapiro",
+    examples: ["SHAPIRO.TEST(A2:A50)", "SHAPIRO.TEST(A2:A50, TRUE)"],
   },
 ];
 

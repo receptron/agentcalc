@@ -5,13 +5,17 @@
  * #NUM! — and registers the names.
  */
 
-import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { booleanArg, degreesOfFreedom, numberArg, numberArgs, numericHandler } from "./distribution-args";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { rangeNumbers } from "./statistical";
 import { tDistDomain, tInvTwoTailedDomain } from "./distribution-domains";
 import { numericPairs } from "./analysis-math";
+import { isLeftOut } from "./table-args";
+import { DETAIL_SPILLS, tailsArg } from "./testArgs";
+import { testAnswer } from "./testResult";
+import { tailOf, tTailProbability, type TTail } from "./tTails";
 import {
   normalCdf,
   normalDensity,
@@ -25,7 +29,6 @@ import {
   studentUpperQuantile,
   studentUpperTail,
   summarize,
-  tTestProbability,
   welchT,
   type TStatistic,
 } from "./distribution-math";
@@ -96,19 +99,30 @@ function twoSampleStatistic([first, second]: Samples, type: number): TStatistic 
 const finiteStatistic = (statistic: TStatistic | SpreadsheetError): TStatistic | SpreadsheetError =>
   "t" in statistic && !(Number.isFinite(statistic.t) && Number.isFinite(statistic.df)) ? DIV_ZERO_ERROR : statistic;
 
+/** tails (1, 2 or one of scipy's alternatives, tTails.ts) and type (1 to 3), each truncated: the first
+ *  error between them is the answer, then either out of range #NUM!. */
+function tailAndType(args: string[], context: FunctionContext): { tail: TTail; type: number } | SpreadsheetError {
+  const [tails, rawType] = [tailsArg(args, context, 2), numberArg(args, context, 3)];
+  if (isSpreadsheetErrorValue(tails)) return tails;
+  if (isSpreadsheetErrorValue(rawType)) return rawType;
+  const [tail, type] = [tailOf(tails), Math.trunc(rawType)];
+  return tail === null || type < PAIRED || type > UNEQUAL_VARIANCE ? NUM_ERROR : { tail, type };
+}
+
+/** T.TEST(range1, range2, tails, type, [detail]): Excel's four arguments, then a flag that spills t,
+ *  the p-value and df. */
 const tTest: FunctionHandler = (args, context) => {
   const readRaw = blankAwareRangeReader(context);
   const samples: Samples = [readRaw(requiredArg(context, args, 0)), readRaw(requiredArg(context, args, 1))];
   // The first error cell in the two ranges, in argument order, is Excel's answer.
   const rangeError = samples.flat().find(isSpreadsheetErrorValue);
   if (rangeError) return rangeError;
-  const tailsAndType = [numberArg(args, context, 2), numberArg(args, context, 3)];
-  const firstError = tailsAndType.find((value): value is SpreadsheetError => typeof value !== "number");
-  if (firstError) return firstError;
-  const [tails, type] = tailsAndType.map((value) => Math.trunc(Number(value)));
-  if ((tails !== 1 && tails !== 2) || type === undefined || type < PAIRED || type > UNEQUAL_VARIANCE) return NUM_ERROR;
-  const statistic = finiteStatistic(type === PAIRED ? pairedStatistic(samples) : twoSampleStatistic(samples, type));
-  return "t" in statistic ? tTestProbability(statistic, tails === 1 ? 1 : 2) : statistic;
+  const options = tailAndType(args, context);
+  const detail = isLeftOut(args, 4) ? false : booleanArg(args, context, 4);
+  if (isSpreadsheetErrorValue(options) || isSpreadsheetErrorValue(detail)) return isSpreadsheetErrorValue(options) ? options : detail;
+  const statistic = finiteStatistic(options.type === PAIRED ? pairedStatistic(samples) : twoSampleStatistic(samples, options.type));
+  if (!("t" in statistic)) return statistic;
+  return testAnswer({ statistic: statistic.t, pvalue: tTailProbability(statistic, options.tail), df: statistic.df }, detail);
 };
 
 // ---------------------------------------------------------------- normal distribution
@@ -163,16 +177,20 @@ interface DistributionFunction {
   maxArgs: number;
   description: string;
   examples: string[];
+  spills?: boolean;
+  answersTableFor?: (call: string) => boolean;
 }
 
 const DISTRIBUTION_FUNCTIONS: DistributionFunction[] = [
   {
     name: "T.TEST",
+    ...DETAIL_SPILLS,
     handler: tTest,
     minArgs: 4,
-    maxArgs: 4,
-    description: "Returns the p-value of a t-test: tails 1 or 2; type 1 paired, 2 equal variance, 3 unequal variance (Welch)",
-    examples: ["T.TEST(A2:A20, B2:B20, 2, 3)"],
+    maxArgs: 5,
+    description:
+      'Returns the p-value of a t-test: tails 1 or 2, or scipy\'s "less" or "greater"; type 1 paired, 2 equal variance, 3 unequal variance (Welch); detail TRUE spills t, the p-value and df, as scipy.stats\' ttest_rel and ttest_ind',
+    examples: ["T.TEST(A2:A20, B2:B20, 2, 3)", 'T.TEST(A2:A20, B2:B20, "greater", 3, TRUE)'],
   },
   {
     name: "T.DIST",

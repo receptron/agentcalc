@@ -1,5 +1,5 @@
 /**
- * The p values of the Friedman test of related samples and of two normality checks beside
+ * The statistic and p value of the Friedman test of related samples, the p values and of two normality checks beside
  * SHAPIRO.TEST, as scipy.stats answers them: `friedmanchisquare`, `jarque_bera`, and `anderson` with
  * `method="interpolate"` (the p value read off Stephens' table of critical values). Skewness,
  * kurtosis and the Anderson-Darling statistic do not change when the data is multiplied by a
@@ -13,6 +13,7 @@ import { normalCdf, normalUpperTail } from "./distribution-math";
 import { midRanks, tieTerm } from "./hypothesis-tests-math";
 import { scaleExponent, scaledBy } from "./pairScale";
 import { sampleMean } from "./sampleMean";
+import type { TestOutcome } from "./testResult";
 
 type Result = number | SpreadsheetError;
 
@@ -32,7 +33,7 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 /** FRIEDMAN.TEST over blocks, each one value per treatment: the values ranked within each block (ties
  *  sharing their mean rank), Friedman's chi-square with the tie correction on k − 1 degrees of
  *  freedom. Fewer than three treatments, no block, or every block tied throughout: #DIV/0!. */
-export function friedman(blocks: readonly number[][]): Result {
+export function friedman(blocks: readonly number[][]): TestOutcome {
   const [n, k] = [blocks.length, blocks[0]?.length ?? 0];
   if (n === 0 || k < MIN_TREATMENTS) return DIV_ZERO_ERROR;
   const ranked = blocks.map(midRanks);
@@ -41,7 +42,7 @@ export function friedman(blocks: readonly number[][]): Result {
   const rankSums = Array.from({ length: k }, (_, treatment) => sum(ranked.map(({ ranks }) => ranks[treatment] ?? 0)));
   const squares = sum(rankSums.map((rankSum) => rankSum * rankSum));
   const statistic = ((FRIEDMAN_SCALE / (k * n * (k + 1))) * squares - 3 * n * (k + 1)) / correction;
-  return chiSquareUpper(statistic, k - 1);
+  return { statistic, pvalue: chiSquareUpper(statistic, k - 1) };
 }
 
 // ---------------------------------------------------------------- Jarque-Bera
