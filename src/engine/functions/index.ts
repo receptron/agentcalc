@@ -15,6 +15,7 @@ import "./regression-diagnostics";
 import "./padjust";
 import "./dummies";
 import "./logit";
+import "./poisson-wls";
 import "./model-metrics";
 import "./time-series";
 import "./time-series-diagnostics";
