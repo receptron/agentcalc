@@ -59,6 +59,7 @@ import "./count-tests";
 import "./robust-statistics";
 import "./proportion-inference";
 import "./effect-sizes";
+import "./permutation-test";
 import "./shape";
 import "./descriptive";
 import "./mathematical";
