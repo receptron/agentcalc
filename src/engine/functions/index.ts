@@ -20,6 +20,7 @@ import "./model-metrics";
 import "./power-analysis";
 import "./time-series";
 import "./ewm";
+import "./quantile";
 import "./time-series-diagnostics";
 import "./series-transforms";
 import "./resample";

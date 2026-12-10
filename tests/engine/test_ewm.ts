@@ -9,7 +9,7 @@ import { exponentialAverage } from "../../src/engine/functions/time-series-math.
 import { NA_ERROR, NUM_ERROR, VALUE_ERROR, DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { seededRandom, type Random } from "./seededRandom.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
 
 const ISSUE_SERIES = [2, 4.5, 5, 9, 11, 12.5];
 const TOLERANCE = 1e-6;
@@ -157,12 +157,6 @@ const drawnSeries = (random: Random): number[] =>
 
 const withBlanks = (random: Random, values: readonly number[]): (number | null)[] => values.map((value) => (random() < 0.3 ? null : value));
 
-/** `check` over generated trials, each told the seed's random source. */
-const forTrials = (seed: number, check: (random: Random) => void): void => {
-  const random = seededRandom(seed);
-  Array.from({ length: TRIALS }).forEach(() => check(random));
-};
-
 /** A mean by a drawn alpha, adjust and min_periods. */
 const settingsAt = (random: Random): EwmSettings => ({
   decay: 0.05 + 0.95 * random(),
@@ -174,7 +168,7 @@ const settingsAt = (random: Random): EwmSettings => ({
 
 describe(`for any series (seed ${baseSeed})`, () => {
   it("without gaps or adjust, the mean is EMA's", () => {
-    forTrials(baseSeed, (random) => {
+    forTrials(baseSeed, TRIALS, (random) => {
       const values = drawnSeries(random);
       const alpha = 0.05 + 0.95 * random();
       const ewm = exponentiallyWeighted(values, { decay: alpha, kind: "alpha", statistic: "mean", adjust: false, minPeriods: 0 });
@@ -184,7 +178,7 @@ describe(`for any series (seed ${baseSeed})`, () => {
     });
   });
   it("std is the square root of var, and the mean lies within the points seen so far", () => {
-    forTrials(baseSeed + 1, (random) => {
+    forTrials(baseSeed + 1, TRIALS, (random) => {
       const points = withBlanks(random, drawnSeries(random));
       const settings = settingsAt(random);
       const [means, stds, variances] = (["mean", "std", "var"] as const).map((statistic) => exponentiallyWeighted(points, { ...settings, statistic }));
@@ -198,7 +192,7 @@ describe(`for any series (seed ${baseSeed})`, () => {
     });
   });
   it("a constant series has that constant for its mean and no variance once two points are seen", () => {
-    forTrials(baseSeed + 2, (random) => {
+    forTrials(baseSeed + 2, TRIALS, (random) => {
       const constant = Math.round((random() - 0.5) * SPREAD);
       const points = withBlanks(random, drawnSeries(random)).map((point) => (point === null ? null : constant));
       const settings = settingsAt(random);
@@ -211,7 +205,7 @@ describe(`for any series (seed ${baseSeed})`, () => {
     });
   });
   it("a point's answer depends only on the points up to it", () => {
-    forTrials(baseSeed + 3, (random) => {
+    forTrials(baseSeed + 3, TRIALS, (random) => {
       const points = withBlanks(random, drawnSeries(random));
       const settings = { ...settingsAt(random), statistic: random() < 0.5 ? ("mean" as const) : ("var" as const) };
       const whole = exponentiallyWeighted(points, settings);
