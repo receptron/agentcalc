@@ -113,6 +113,9 @@ describe("the rules", () => {
     assert.equal(boxcoxLambda([1]), DIV_ZERO_ERROR);
     assert.equal(boxcoxLambda([1, Number.POSITIVE_INFINITY]), NUM_ERROR);
     assert.equal(yeojohnsonLambda([2]), DIV_ZERO_ERROR);
+    // scipy: "The lower bound exceeds the upper bound."
+    assert.equal(yeojohnsonLambda([-1e200, 1e200]), NUM_ERROR);
+    assert.equal(yeojohnsonLambda([-1e150, 2, 5e149]), NUM_ERROR);
   });
 });
 

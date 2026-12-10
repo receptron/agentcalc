@@ -160,10 +160,13 @@ function yeojohnsonBounds(values: readonly number[]): [number, number] {
   return values.some((value) => value < 0) ? [Math.max(2 - high, low), Math.min(2 - low, high)] : [low, high];
 }
 
-/** Yeo-Johnson's maximum-likelihood lambda: 1 when every value is 0, as scipy; #DIV/0! for fewer than two values or other constant data. */
+/** Yeo-Johnson's maximum-likelihood lambda: 1 when every value is 0, as scipy; #DIV/0! for fewer than two values or other constant data; #NUM! where scipy's bounds cross. */
 export function yeojohnsonLambda(values: readonly number[]): number | SpreadsheetError {
   if (values.every((value) => value === 0)) return 1;
   if (values.length < 2 || values.every((value) => value === values[0])) return DIV_ZERO_ERROR;
-  const peak = goldenMaximum((lambda) => yeojohnsonLogLikelihood(values, lambda), yeojohnsonBounds(values));
+  const bounds = yeojohnsonBounds(values);
+  // Values of both signs this large leave no lambda whose transform stays finite: scipy raises.
+  if (bounds[0] > bounds[1]) return NUM_ERROR;
+  const peak = goldenMaximum((lambda) => yeojohnsonLogLikelihood(values, lambda), bounds);
   return refinePeak(yeojohnsonSlope(values), peak);
 }

@@ -69,7 +69,7 @@ def number(value):
 def fitted(transform, values):
     try:
         transformed, lmbda = transform(np.array(values))
-    except ValueError as error:
+    except ValueError as error:  # constant data, a value not above 0, or Yeo-Johnson's bounds crossing
         return "#DIV/0!" if "constant" in str(error) else "#NUM!"
     if not np.isfinite(lmbda):
         return "#NUM!"
@@ -188,6 +188,7 @@ FIXED = [
     ("zeros", [0.0, 0.0, 0.0]),
     ("with_zero", [0.0, 1.0, 2.0, 5.0]),
     ("negative", [-4.0, -1.5, -0.25, -3.0]),
+    ("huge_both_signs", [-1e150, 2.0, 5e149]),
 ]
 
 

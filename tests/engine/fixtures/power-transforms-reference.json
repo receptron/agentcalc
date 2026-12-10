@@ -375,6 +375,45 @@
       }
     },
     {
+      "shape": "huge_both_signs",
+      "values": [-1e150, 2.0, 5e149],
+      "winsorize": [
+        { "lower": 0.1, "upper": 0.1, "values": [-1e150, 2.0, 5e149] },
+        { "lower": 0.0, "upper": 0.2, "values": [-1e150, 2.0, 5e149] },
+        { "lower": 0.05, "upper": 0.25, "values": [-1e150, 2.0, 5e149] },
+        { "lower": 0.5, "upper": 0.4, "values": [2.0, 2.0, 2.0] },
+        { "lower": 0.0, "upper": 1.0, "values": [5e149, 5e149, 5e149] }
+      ],
+      "fixed": [
+        {
+          "lambda": -1.5,
+          "yeojohnson": ["#NUM!", 0.5383666068467499, 0.6666666666666666],
+          "yeojohnson_llf": "#NUM!",
+          "yeojohnson_exact_llf": -3621.570779235242
+        },
+        {
+          "lambda": 0.0,
+          "yeojohnson": [-4.999999999999881e299, 1.0986122886681098, 344.6946167685469],
+          "yeojohnson_llf": "#NUM!",
+          "yeojohnson_exact_llf": -2068.396491165905
+        },
+        {
+          "lambda": 0.5,
+          "yeojohnson": [-6.6666666666667374e224, 1.4641016151377548, 1.4142135623730854e75],
+          "yeojohnson_llf": "#NUM!",
+          "yeojohnson_exact_llf": -1550.975158905546
+        },
+        {
+          "lambda": 2.0,
+          "yeojohnson": [-345.38776394910684, 4.000000000000001, 1.2499999999999657e299],
+          "yeojohnson_llf": "#NUM!",
+          "yeojohnson_exact_llf": -2063.426677866329
+        }
+      ],
+      "boxcox": "#NUM!",
+      "yeojohnson": "#NUM!"
+    },
+    {
       "shape": "signed",
       "values": [
         -4.663785020237866, -3.0561571407006087, 7.1939112781977474, -6.805448446371475, 12.168309639635037, 1.5840434874365017, -2.7360379071858576,
