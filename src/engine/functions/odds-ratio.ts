@@ -10,6 +10,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { countTable, isTwoByTwo } from "./countTables";
 import { numberArgs } from "./distribution-args";
+import { HYPERGEOMETRIC_COUNT_LIMIT } from "./distribution-domains";
 import { FISHER_ALTERNATIVES } from "./fisher-exact-math";
 import { ODDS_RATIO_KINDS, oddsRatio, relativeRisk, type Estimate, type OddsRatioKind } from "./odds-ratio-math";
 import { optionalNumberArg, type Read } from "./table-args";
@@ -35,13 +36,18 @@ function confidenceArg(args: string[], context: FunctionContext, at: number): Re
   return level > 0 && level < 1 ? level : NUM_ERROR;
 }
 
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
 /** The number of counts the top-left cell could hold with the table's margins. */
 function supportSize([a = 0, b = 0, c = 0, d = 0]: readonly number[]): number {
   const [rowTotal, columnTotal] = [a + b, a + c];
   return Math.min(rowTotal, columnTotal) - Math.max(0, columnTotal - (c + d)) + 1;
 }
 
-const tooLarge = (counts: readonly number[], kind: OddsRatioKind): boolean => kind === "conditional" && supportSize(counts) > MAX_CONDITIONAL_SUPPORT;
+/** A conditional estimate over a total HYPGEOM.DIST refuses (FISHER.TEST's bound, which keeps the margins
+ *  exact integers) or over too many possible counts. */
+const tooLarge = (counts: readonly number[], kind: OddsRatioKind): boolean =>
+  kind === "conditional" && (sum(counts) >= HYPERGEOMETRIC_COUNT_LIMIT || supportSize(counts) > MAX_CONDITIONAL_SUPPORT);
 
 // ODDSRATIO(table, [kind], [confidence_level], [alternative])
 const oddsRatioHandler: FunctionHandler = (args, context) => {
