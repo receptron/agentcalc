@@ -198,6 +198,13 @@ describe("argument rules", () => {
     assert.deepEqual(flat[1]?.slice(4, 6), ["#DIV/0!", "#DIV/0!"]);
   });
 
+  it("one value in every group leaves no error degrees of freedom: #DIV/0! where the error divides", () => {
+    const table = spilled("=ANOVA.TABLE(A1:A1,B1:B1)", [[1, 2]]);
+    assert.deepEqual(table[1], ["Between Groups", 0.5, 1, 0.5, "#DIV/0!", "#DIV/0!", "#DIV/0!", 1]);
+    assert.deepEqual(table[2], ["Within Groups", 0, 0, "#DIV/0!", "", "", "", ""]);
+    assert.equal(answer("=ANOVA.TEST(A1:A1,B1:B1)", [[1], [2]]), "#DIV/0!");
+  });
+
   it("ANOVA2 refuses unbalanced, non-numeric and too small tables", () => {
     assert.equal(firstSpilled(REPLICATED, "=ANOVA2(A1:C6,4)"), "#N/A");
     assert.equal(firstSpilled(REPLICATED, "=ANOVA2(A1:C6,0)"), "#NUM!");

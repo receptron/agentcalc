@@ -25,8 +25,9 @@ interface Source {
 }
 
 /** An F against the error's mean square, its right tail and the critical F at ALPHA; #DIV/0! with
- *  no error variance, as ANOVA.TEST answers it. */
+ *  no error variance or no error degrees of freedom (one value per group), as ANOVA.TEST answers it. */
 function tested(source: Source, error: Source): CellValue[] {
+  if (error.degrees === 0) return [DIV_ZERO_ERROR, DIV_ZERO_ERROR, DIV_ZERO_ERROR];
   const errorMean = error.squares / error.degrees;
   const critical = finiteOrNum(fUpperQuantile(ALPHA, source.degrees, error.degrees));
   if (errorMean === 0) return [DIV_ZERO_ERROR, DIV_ZERO_ERROR, critical];
@@ -44,7 +45,8 @@ function sourceRows(tests: readonly Source[], error: Source): CellValue[][] {
     squares: 0,
     degrees: 0,
   });
-  const row = (source: Source): CellValue[] => [source.label, finiteOrNum(source.squares), source.degrees, finiteOrNum(source.squares / source.degrees)];
+  const meanSquare = ({ squares, degrees }: Source): CellValue => (degrees === 0 ? DIV_ZERO_ERROR : finiteOrNum(squares / degrees));
+  const row = (source: Source): CellValue[] => [source.label, finiteOrNum(source.squares), source.degrees, meanSquare(source)];
   return [
     ...tests.map((source) => [...row(source), ...tested(source, error)]),
     [...row(error), ...blanks(3)],
