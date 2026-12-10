@@ -35,10 +35,12 @@ const keysOf = (side: MergeSide, row: number): CellValue[] => side.keys.map((key
 export const keysIdentity = (side: MergeSide, row: number): string => JSON.stringify(keysOf(side, row).map(exactIdentity));
 
 /** The rows of `side` whose keys match each identity, in order. */
-function rowsByKey(side: MergeSide): Map<string, number[]> {
+export function rowsByKey(side: MergeSide): Map<string, number[]> {
   return side.body.reduce((rows, _row, index) => {
     const id = keysIdentity(side, index);
-    rows.set(id, [...(rows.get(id) ?? []), index]);
+    const found = rows.get(id);
+    if (found) found.push(index);
+    else rows.set(id, [index]);
     return rows;
   }, new Map<string, number[]>());
 }
@@ -86,7 +88,7 @@ const byKeys = (a: readonly CellValue[], b: readonly CellValue[]): number => a.r
 const sortedByKeys = (pairs: Pair[], keysAt: (pair: Pair) => CellValue[]): Pair[] => pairs.toSorted((a, b) => byKeys(keysAt(a), keysAt(b)));
 
 /** The pairs pandas' `how` produces, in pandas' order. */
-function joinedPairs(left: MergeSide, right: MergeSide, how: JoinHow): Pair[] {
+export function joinedPairs(left: MergeSide, right: MergeSide, how: JoinHow): Pair[] {
   if (how === "right") return drivenPairs(right, left, true, false);
   const leftPairs = drivenPairs(left, right, how !== "inner", true);
   if (how !== "outer") return leftPairs;
