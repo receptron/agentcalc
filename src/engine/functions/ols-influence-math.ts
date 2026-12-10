@@ -43,7 +43,7 @@ export function influenceRow({ residual, leverage, squaredResiduals, df, coeffic
 }
 
 /** The observations of a fit over the data: each one's residual and leverage, in data order. */
-export function observations(data: RegressionData, withConstant: boolean): Observation[] {
+function observations(data: RegressionData, withConstant: boolean): Observation[] {
   const scaled = scaledRegression(data).data;
   const { residuals } = fitRegression(scaled, withConstant);
   const design = withConstant ? [scaled.ys.map(() => 1), ...scaled.columns] : scaled.columns;
