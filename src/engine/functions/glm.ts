@@ -9,7 +9,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
-import { LINK_NAMES, LINKS, type LinkName } from "./glm-links";
+import { LINK_NAMES, LINKS } from "./glm-links";
 import { fitGlm, glmRows, type GlmModel } from "./glm-math";
 import { gridArg } from "./linest";
 import { logitDesign, zSummary } from "./logit-math";
