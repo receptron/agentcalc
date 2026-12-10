@@ -1,6 +1,6 @@
 // The power-of-two shifts INTERP and SPLINE work on (interpolationScale.ts), both ways, the issue's formulas,
 // and, over generated known points, that SPLINE(2^a·x, 2^b·y, 2^a·t) = 2^b·SPLINE(x, y, t) and the same for
-// INTERP, bit for bit, known y spanning past the range of a number included (x is then shifted alone).
+// INTERP, bit for bit, and SPLINE(2^a·x, y, 2^a·t) = SPLINE(x, y, t) for known y spanning past the range.
 // Generated cases print their seed; rerun one with INTERPOLATION_SCALE_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -19,7 +19,7 @@ const MOST_POINTS = 10;
 // Shifted inputs and answers stay within 2^±KEEP_WITHIN, so every one of them is a normal number.
 const KEEP_WITHIN = 1000;
 const BOUNDARIES: readonly SplineBoundary[] = ["not-a-knot", "natural"];
-// Spanning y reach up to 2^SPANNING_TOP, low enough that no step on x shifted near 1 passes the largest number.
+// Spanning y reach up to 2^SPANNING_TOP.
 const SPANNING_TOP = 900;
 // The natural-ends system rounds a few units in the last place here.
 const NATURAL_ROUNDING = 1e-14;
@@ -62,15 +62,16 @@ describe("shiftedNearOne", () => {
     assert.equal(splineAt({ xs: [1e-300, 2e-300, 3e-300], ys: [7, 7, 7] }, 1e300, "natural"), 7);
   });
 
-  it("shifts x alone where y's shift would lose a value far below the largest y", () => {
+  it("shifts known y spanning past the range of a number too, losing only digits below the largest |y| times the smallest number", () => {
     assert.deepEqual(shiftedNearOne({ xs: [1, 2], ys: [5e-324, 1e308] }, 1.5), {
-      points: { xs: [0.5, 1], ys: [5e-324, 1e308] },
+      points: { xs: [0.5, 1], ys: [0, timesPowerOfTwo(1e308, -LARGEST_EXPONENT)] },
       x: 0.75,
       xExponent: 1,
-      yExponent: 0,
+      yExponent: LARGEST_EXPONENT,
     });
     const huge = shiftedNearOne({ xs: [-(2 ** 1023), -(2 ** 1022)], ys: [0, 1e300, 5e-324] }, 2 ** 1023);
-    assert.deepEqual([huge.points.xs, huge.x, huge.xExponent, huge.yExponent], [[-1, -0.5], 1, LARGEST_EXPONENT, 0]);
+    assert.deepEqual([huge.points.xs, huge.x, huge.xExponent], [[-1, -0.5], 1, LARGEST_EXPONENT]);
+    assert.deepEqual(huge.points.ys.slice(-1), [0]);
   });
 });
 
@@ -89,36 +90,34 @@ describe("shiftedBack", () => {
   });
 });
 
-/** An answerOn that records the points it was given and answers `answer` on shifted ones, 1 on others. */
+/** An answerOn that records the points it was given and answers `answer`. */
 function recording(answer: number): { calls: ShiftedPoints[]; answerOn: (shifted: ShiftedPoints) => number } {
   const calls: ShiftedPoints[] = [];
-  return { calls, answerOn: (shifted) => (calls.push(shifted), shifted.xExponent === 0 ? 1 : answer) };
+  return { calls, answerOn: (shifted) => (calls.push(shifted), answer) };
 }
 
 describe("answeredShifted", () => {
   const spanning = { xs: [1, 2, 4], ys: [5e-324, 1e300, 7] };
 
-  it("answers once on the shifted points when that answer is finite", () => {
-    const { calls, answerOn } = recording(3);
-    assert.equal(answeredShifted(spanning, 3, answerOn), 3);
-    assert.equal(calls.length, 1);
+  it("answers on the points shifted near 1, shifted back by y's power of two", () => {
+    const { calls, answerOn } = recording(0.75);
+    assert.equal(answeredShifted({ xs: [1, 2], ys: [3, 6] }, 1.5, answerOn), 3);
+    assert.deepEqual(calls, [{ points: { xs: [0.5, 1], ys: [0.75, 1.5] }, x: 0.75, xExponent: 1, yExponent: 2 }]);
   });
 
-  it("answers on the points as written where x alone was shifted and the answer there is not finite", () => {
-    [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN].forEach((notFinite) => {
-      const { calls, answerOn } = recording(notFinite);
-      assert.equal(answeredShifted(spanning, 3, answerOn), 1);
-      assert.deepEqual(calls.at(-1), { points: spanning, x: 3, xExponent: 0, yExponent: 0 });
-    });
+  it("answers a known x's y as written where the shift lost digits of a known y", () => {
+    const { calls, answerOn } = recording(Number.NaN);
+    assert.equal(answeredShifted(spanning, 1, answerOn), 5e-324);
+    assert.equal(answeredShifted(spanning, 4, answerOn), 7);
+    assert.equal(calls.length, 0);
   });
 
-  it("keeps a non-finite answer where both axes were shifted, or neither", () => {
-    const both = recording(Number.POSITIVE_INFINITY);
-    assert.equal(answeredShifted({ xs: [1, 2, 4], ys: [1, 2, 3] }, 3, both.answerOn), Number.POSITIVE_INFINITY);
-    assert.equal(both.calls.length, 1);
-    const neither = recording(Number.NaN);
-    assert.equal(answeredShifted({ xs: [5e-324, 1e308], ys: [0, 1] }, 1, neither.answerOn), 1);
-    assert.equal(neither.calls.length, 1);
+  it("works a known x out as any other where the shift kept every y, or where nothing was shifted", () => {
+    const kept = recording(2);
+    assert.equal(answeredShifted({ xs: [1, 2], ys: [3, 6] }, 2, kept.answerOn), 8);
+    const unshifted = recording(1);
+    assert.equal(answeredShifted({ xs: [5e-324, 1e308], ys: [0, 1] }, 5e-324, unshifted.answerOn), 1);
+    assert.deepEqual([kept.calls.length, unshifted.calls.length], [1, 1]);
   });
 });
 

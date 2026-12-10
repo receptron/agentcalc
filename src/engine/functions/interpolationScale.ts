@@ -3,13 +3,14 @@
  * systems multiply widths together, so x or y far from 1 overflow or underflow on the way though the curve
  * is representable. Known x and the x asked are shifted by the power of two that brings the largest known
  * |x| near 1 (into [1, 2), or just below 1 where log2 rounds a value just below a power of two up), known
- * y by the one for y, and the answer is shifted back by y's. An axis is shifted only when every value on it
- * comes back exactly (none passes the largest number or loses digits below the smallest normal one), so a
- * shift never loses what the data as written holds; where no step on the data as written leaves the normal
- * numbers, every step is the same step shifted and the answer the same, bit for bit, and where one does,
- * the shifted steps keep the digits it lost. Known y spanning past the range of a number cannot be shifted
- * so; x is then shifted alone, since x far from 1 would push the spline's widths, and its cubic terms, out
- * of range. Pure.
+ * y by the one for y, and the answer is shifted back by y's. The points are shifted when every x comes back
+ * exactly (none passes the largest number or loses digits below the smallest normal one); where every y
+ * does too, a shift never loses what the data as written holds: where no step on the data as written
+ * leaves the normal numbers, every step is the same step shifted and the answer the same, bit for bit, and
+ * where one does, the shifted steps keep the digits it lost. Known y spanning past the range of a number
+ * (a subnormal beside values far above 1) are shifted all the same: the digits lost lie below the largest
+ * |y| times the smallest number, far below the rounding of any step at that size, and a known x answers its
+ * known y as written. Pure.
  */
 
 import { scaleExponent } from "./equilibration";
@@ -39,27 +40,24 @@ export function exactShiftExponent(values: readonly number[], kept: readonly num
   return keepsEvery(kept, exponent) ? exponent : null;
 }
 
-const asWritten = (points: KnownPoints, x: number): ShiftedPoints => ({ points, x, xExponent: 0, yExponent: 0 });
-
-/** The known points and the x asked, each axis shifted so its largest known magnitude is near 1, below 2: x
- *  alone where y's shift would lose a value, and neither where x's would, since y shifted alone over x far
- *  from 1 can push the spline's terms out of range. */
+/** The known points and the x asked, each axis shifted so its largest known magnitude is near 1, below 2;
+ *  left as written where x's shift would lose a value, since y shifted alone over x far from 1 can make the
+ *  spline's terms underflow. */
 export function shiftedNearOne(points: KnownPoints, x: number): ShiftedPoints {
   const xExponent = exactShiftExponent(points.xs, [...points.xs, x]);
-  if (xExponent === null) return asWritten(points, x);
-  const yExponent = exactShiftExponent(points.ys) ?? 0;
+  if (xExponent === null) return { points, x, xExponent: 0, yExponent: 0 };
+  const yExponent = scaleExponent(points.ys);
   return { points: { xs: dividedBy(points.xs, xExponent), ys: dividedBy(points.ys, yExponent) }, x: timesPowerOfTwo(x, -xExponent), xExponent, yExponent };
 }
 
 /** An answer found on shifted points, at the points' own scale. */
 export const shiftedBack = (value: number, { yExponent }: ShiftedPoints): number => timesPowerOfTwo(value, yExponent);
 
-/** What `answerOn` answers on the points shifted near 1, shifted back. Where x alone was shifted and that
- *  answer is not finite, the answer on the points as written: y far above 1 over x widths near 1 can pass
- *  the largest number where the widths as written keep it in range. */
+/** What `answerOn` answers on the points shifted near 1, shifted back; at a known x whose shift lost digits
+ *  of a known y, that y as written. */
 export function answeredShifted(points: KnownPoints, x: number, answerOn: (shifted: ShiftedPoints) => number): number {
   const shifted = shiftedNearOne(points, x);
-  const answer = shiftedBack(answerOn(shifted), shifted);
-  const xAlone = shifted.xExponent !== 0 && exactShiftExponent(points.ys) === null;
-  return Number.isFinite(answer) || !xAlone ? answer : answerOn(asWritten(points, x));
+  const knot = points.xs.indexOf(x);
+  if (knot >= 0 && !keepsEvery(points.ys, shifted.yExponent)) return points.ys[knot] ?? 0;
+  return shiftedBack(answerOn(shifted), shifted);
 }
