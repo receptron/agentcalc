@@ -5,7 +5,8 @@
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { fourierTransform } from "./fft-math";
-import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
+import { scaleExponent, scaledBy } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 export const SCALINGS = ["density", "spectrum"] as const;
 export type Scaling = (typeof SCALINGS)[number];

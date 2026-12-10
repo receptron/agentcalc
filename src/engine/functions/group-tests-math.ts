@@ -11,7 +11,8 @@ import { summarize, tTestProbability } from "./distribution-math";
 import { midRanks, oneWayAnova, tieTerm } from "./hypothesis-tests-math";
 import { sampleMean } from "./sampleMean";
 import { computeMedian } from "./statistical-math";
-import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
+import { scaleExponent, scaledBy } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 type Result = number | SpreadsheetError;
 
