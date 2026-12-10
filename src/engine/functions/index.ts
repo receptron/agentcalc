@@ -11,6 +11,7 @@ import "./statistical-analysis";
 import "./regression";
 import "./linest";
 import "./ols";
+import "./ols-prediction";
 import "./regression-diagnostics";
 import "./padjust";
 import "./dummies";
