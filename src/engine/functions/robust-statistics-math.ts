@@ -72,6 +72,14 @@ function weightsError(weights: readonly number[]): SpreadsheetError | undefined 
   return total(weights) > 0 ? undefined : DIV_ZERO_ERROR;
 }
 
+/** The weights over their total, divided by the largest first so the total cannot overflow. */
+function normalised(weights: readonly number[]): number[] {
+  const largest = weights.reduce((most, weight) => Math.max(most, weight), 0);
+  const scaled = weights.map((weight) => weight / largest);
+  const scaledTotal = total(scaled);
+  return scaled.map((weight) => weight / scaledTotal);
+}
+
 /** Shannon's entropy −Σ p ln p of p normalised, or with q the Kullback-Leibler divergence Σ p ln(p/q)
  *  of both normalised, over ln(base). A q of 0 where p is not (an infinite divergence), or a base
  *  that is not positive or is 1, is #NUM!. */
@@ -79,8 +87,8 @@ export function entropy(p: readonly number[], q: readonly number[] | undefined, 
   const error = weightsError(p) ?? (q ? weightsError(q) : undefined);
   if (error) return error;
   if (!(base > 0) || base === 1 || !Number.isFinite(base)) return NUM_ERROR;
-  const [pTotal, qTotal] = [total(p), q ? total(q) : 1];
-  const terms = p.map((weight, index) => relativeTerm(weight / pTotal, q ? (q[index] ?? 0) / qTotal : 1));
+  const shares = q ? normalised(q) : undefined;
+  const terms = normalised(p).map((share, index) => relativeTerm(share, shares ? (shares[index] ?? 0) : 1));
   const nats = q ? total(terms) : -total(terms);
-  return Number.isFinite(nats) ? nats / Math.log(base) : NUM_ERROR;
+  return Number.isFinite(nats) ? (nats + 0) / Math.log(base) : NUM_ERROR;
 }

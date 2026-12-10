@@ -154,6 +154,12 @@ describe("the rules on their own", () => {
     assert.equal(entropy([], undefined, 2), DIV_ZERO_ERROR);
   });
 
+  it("normalises weights whose total overflows, and the entropy of one weight is 0, not −0", () => {
+    assert.ok(isClose(entropy([1e308, 1e308], undefined, Math.E), Math.LN2));
+    assert.ok(isClose(entropy([5e307, 1.5e308], [1e308, 1e308], Math.E), Number(entropy([1, 3], [1, 1], Math.E))));
+    assert.ok(Object.is(entropy([5], undefined, 2), 0));
+  });
+
   it("keeps the answer where the arithmetic overflows, and refuses one too large for a number", () => {
     // scipy's sem answers infinity here; the values are 2e172 and 3e172, so the true SEM is 5e171.
     assert.ok(isClose(standardError([2e172, 3e172]), 5e171));
