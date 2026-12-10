@@ -306,6 +306,20 @@ describe("the rules alone (anova-math.ts)", () => {
       ]),
       "#NUM!",
     );
+    assert.equal(
+      welchAnova([
+        [1e200, 2e200],
+        [3e200, 4e200],
+      ]),
+      NUM_ERROR,
+    );
+    assert.equal(
+      welchAnova([
+        [1e-200, 2e-200],
+        [3e-200, 5e-200],
+      ]),
+      NUM_ERROR,
+    );
   });
 });
 

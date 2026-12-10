@@ -96,22 +96,26 @@ export interface WelchResult {
   p: number;
 }
 
-/** Each group's weight n / s², or null when a group does not vary. */
-function welchWeights(groups: readonly number[][]): number[] | null {
-  const weights = groups.map((group) => {
+/** Each group's weight n / s²: #DIV/0! for a group that does not vary (scipy's NaN), #NUM! where
+ *  the variance overflowed or underflowed to 0 though the values differ. */
+function welchWeights(groups: readonly number[][]): number[] | SpreadsheetError {
+  const variances = groups.map((group) => {
     const mean = sampleMean(group);
-    const variance = group.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (group.length - 1);
-    return group.length / variance;
+    return group.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (group.length - 1);
   });
-  return weights.every((weight) => Number.isFinite(weight) && weight > 0) ? weights : null;
+  const flat = groups.some((group) => group.every((value) => value === group[0]));
+  if (flat) return DIV_ZERO_ERROR;
+  const weights = variances.map((variance, index) => (groups[index]?.length ?? 0) / variance);
+  return weights.every((weight) => Number.isFinite(weight) && weight > 0) ? weights : NUM_ERROR;
 }
 
 /** Welch's F of groups with weights w = n / s²: the weighted spread of the means over 1 + 2(k − 2)
  *  / (k² − 1) · Σ (1 − w / W)² / (n − 1), with k − 1 and (k² − 1) / (3 Σ …) degrees of freedom.
- *  Fewer than two groups, a group of fewer than two values, or one that does not vary: #DIV/0!. */
+ *  Fewer than two groups, a group of fewer than two values, or one that does not vary: #DIV/0!;
+ *  sums that overflow: #NUM!. */
 export function welchAnova(groups: number[][]): WelchResult | SpreadsheetError {
-  const weights = tooFewGroups(groups, MIN_GROUPS) ? null : welchWeights(groups);
-  if (!weights) return DIV_ZERO_ERROR;
+  const weights = tooFewGroups(groups, MIN_GROUPS) ? DIV_ZERO_ERROR : welchWeights(groups);
+  if (isSpreadsheetErrorValue(weights)) return weights;
   const k = groups.length;
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   const means = groups.map(sampleMean);
