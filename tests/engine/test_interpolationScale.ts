@@ -26,7 +26,7 @@ const PARABOLA_TOLERANCE = 1e-12;
 const asWritten = (points: KnownPoints, x: number): void => assert.deepEqual(shiftedNearOne(points, x), { points, x, xExponent: 0, yExponent: 0 });
 
 describe("shiftedNearOne", () => {
-  it("brings the largest known |x| and |y| into [1, 2), and shifts the x asked with x", () => {
+  it("brings the largest known |x| and |y| near 1, and shifts the x asked with x", () => {
     const shifted = shiftedNearOne({ xs: [-12, 3, 5], ys: [0.001, -0.0035, 0] }, 7);
     assert.deepEqual([shifted.xExponent, shifted.yExponent], [3, -9]);
     assert.deepEqual(shifted.points, { xs: [-1.5, 0.375, 0.625], ys: [0.512, -1.792, 0] });

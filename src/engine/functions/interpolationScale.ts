@@ -2,11 +2,12 @@
  * INTERP and SPLINE on known points shifted near 1 by powers of two. Their slopes divide y by x and their
  * systems multiply widths together, so x or y far from 1 overflow or underflow on the way though the curve
  * is representable. Known x and the x asked are shifted by the power of two that brings the largest known
- * |x| into [1, 2), known y by the one for y, and the answer is shifted back by y's. The points are shifted
- * only when every value comes back exactly (none passes the largest number or loses digits below the
- * smallest normal one), so a shift never loses what the data as written holds; where no step on the data
- * as written leaves the normal numbers, every step is the same step shifted and the answer the same, bit
- * for bit, and where one does, the shifted steps keep the digits it lost. Pure.
+ * |x| near 1 (into [1, 2), or just below 1 where log2 rounds a value just below a power of two up), known
+ * y by the one for y, and the answer is shifted back by y's. The points are shifted only when every value
+ * comes back exactly (none passes the largest number or loses digits below the smallest normal one), so a
+ * shift never loses what the data as written holds; where no step on the data as written leaves the normal
+ * numbers, every step is the same step shifted and the answer the same, bit for bit, and where one does,
+ * the shifted steps keep the digits it lost. Pure.
  */
 
 import { scaleExponent } from "./equilibration";
@@ -29,7 +30,7 @@ const dividedBy = (values: readonly number[], exponent: number): number[] => val
 const keepsEvery = (values: readonly number[], exponent: number): boolean =>
   values.every((value) => timesPowerOfTwo(timesPowerOfTwo(value, -exponent), exponent) === value);
 
-/** The known points and the x asked, each axis shifted so its largest known magnitude is in [1, 2); left
+/** The known points and the x asked, each axis shifted so its largest known magnitude is near 1, below 2; left
  *  as written when either shift would lose a value, since one axis shifted alone can push slopes out of range. */
 export function shiftedNearOne(points: KnownPoints, x: number): ShiftedPoints {
   const [xExponent, yExponent] = [scaleExponent(points.xs), scaleExponent(points.ys)];
