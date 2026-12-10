@@ -89,6 +89,26 @@ describe("GLM's arguments", () => {
     assert.equal(firstCell('=GLM(A1:A6,B1:B6,"negativebinomial","identity")', line), "#NUM!");
   });
 
+  it("leaves an estimated scale undefined with no residual degrees of freedom, and a fixed one answering", () => {
+    const pair = [
+      [1, 2],
+      [3, 4],
+    ];
+    const errorCells = (table: CellValue[][]): CellValue[] => [
+      ...coefficientsOf(table).flatMap((row) => row.slice(2)),
+      table.find((row) => row[0] === "Scale")?.[1],
+    ];
+    ["gaussian", "gamma"].forEach((family) => {
+      const table = spilledBeside(`=GLM(A1:A2,B1:B2,"${family}")`, pair);
+      assert.ok(
+        errorCells(table).every((cell) => cell === "#NUM!"),
+        family,
+      );
+    });
+    const poisson = spilledBeside('=GLM(A1:A2,B1:B2,"poisson")', pair);
+    assert.ok(coefficientsOf(poisson).every((row) => typeof row[2] === "number"));
+  });
+
   it("keeps only the header and coefficient rows when summary is FALSE", () => {
     const full = spilledBeside('=GLM(A1:A8,B1:B8,"poisson")', SAMPLE);
     assert.deepEqual(spilledBeside('=GLM(A1:A8,B1:B8,"poisson",,,,FALSE)', SAMPLE), full.slice(0, 3));

@@ -142,9 +142,12 @@ export const pearsonChiSquare = ({ family }: GlmModel, { ys, weights }: GlmData,
 export const totalDeviance = ({ family }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>
   sum(ys.map((y, row) => family.deviance(y, means[row] ?? 1, weights[row] ?? 1)));
 
-/** The scale the standard errors take: Pearson's χ² over the residual degrees of freedom, or 1. */
-const scaleOf = (model: GlmModel, data: GlmData, means: readonly number[], df: number): number =>
-  model.family.estimatesScale ? pearsonChiSquare(model, data, means) / df : 1;
+/** The scale the standard errors take: Pearson's χ² over the residual degrees of freedom, or 1;
+ *  none left leaves it undefined (NaN), never χ²/0's Infinity, which would make every z 0. */
+function scaleOf(model: GlmModel, data: GlmData, means: readonly number[], df: number): number {
+  if (!model.family.estimatesScale) return 1;
+  return df > 0 ? pearsonChiSquare(model, data, means) / df : Number.NaN;
+}
 
 /** Σ of each observation's log-likelihood at the means, at the scale statsmodels' llf takes. */
 export function logLikelihood(model: GlmModel, data: GlmData, means: readonly number[], scale: number): number {
