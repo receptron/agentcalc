@@ -122,9 +122,10 @@ export function unitUpperInverse(r: number[][]): number[][] {
   return inverse;
 }
 
-/** The least-squares fit of y on the columns, with a constant or through the origin. */
-export function fitRegression({ ys, columns }: RegressionData, withConstant: boolean): Regression {
-  const design = withConstant ? [ys.map(() => 1), ...columns] : columns;
+/** The least-squares fit of y on the columns, with a constant or through the origin. The constant's
+ *  column is 1s unless another is given (√w for weighted least squares). */
+export function fitRegression({ ys, columns }: RegressionData, withConstant: boolean, constant?: readonly number[]): Regression {
+  const design = withConstant ? [constant ? [...constant] : ys.map(() => 1), ...columns] : columns;
   const { basis, squaredLengths, r, kept } = orthogonalise(design, withConstant);
   const { shares, residual } = projectedOut(basis, squaredLengths, ys);
   const inverse = unitUpperInverse(r);

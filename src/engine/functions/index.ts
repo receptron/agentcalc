@@ -15,6 +15,7 @@ import "./regression-diagnostics";
 import "./padjust";
 import "./dummies";
 import "./logit";
+import "./poisson-wls";
 import "./curvefit";
 import "./model-metrics";
 import "./power-analysis";
