@@ -86,9 +86,10 @@ describe("EWM's series", () => {
     assertAlong(along("=EWM(RANGE, 0.4, , , FALSE)", [2, "=NA()", 4]), [2, 2, 58 / 19], TIGHT);
     assertAlong(along("=EWM(RANGE, 0.4)", ["", 2, "", 4]), ["#N/A", 2, 2, 4.72 / 1.36], TIGHT);
   });
-  it("gives the new point pandas' weight at alpha 0.5 without adjust: 1 less the aged old weight", () => {
+  it("gives the new point pandas' weight at alpha 0.5 without adjust: 1 less the aged old weight, in the mean only", () => {
     assertAlong(along("=EWM(RANGE, 0.5, , , FALSE)", [2, "", 4]), [2, 2, 3.5], TIGHT);
     assertAlong(along('=EWM(RANGE, 0.5, , "var", FALSE)', [2, "", 4]), ["#N/A", "#N/A", 2], TIGHT);
+    assertAlong(along('=EWM(RANGE, 0.5, , "var", FALSE)', [2, "", "", 4, 8]), ["#N/A", "#N/A", "#N/A", 2, 8.896551724137932], TIGHT);
   });
   it("answers #N/A everywhere for a series of blanks", () => {
     assert.deepEqual(along('=EWM(RANGE, 0.5, , "std")', ["", ""]), [NA_ERROR.code, NA_ERROR.code]);
