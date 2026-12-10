@@ -61,14 +61,17 @@ function rankInRun(method: RankMethod, first: number, size: number, offset: numb
   return first + (size - 1) / 2;
 }
 
-/** pandas `rank(method, ascending, na_option="keep")` over a series: a missing point (blank or #N/A)
- *  ranks #N/A and takes no position. */
-export function ranked(cells: readonly CellValue[], method: RankMethod, ascending: boolean): CellValue[] | SpreadsheetError {
+/** pandas `rank(method, ascending, na_option="keep", pct)` over a series: a missing point (blank or #N/A)
+ *  ranks #N/A and takes no position. As a fraction (pct), each rank is divided by the number of ranked
+ *  points, or for "dense" by the number of distinct values. */
+export function ranked(cells: readonly CellValue[], method: RankMethod, ascending: boolean, pct = false): CellValue[] | SpreadsheetError {
   const points = presentPoints(cells);
   if (isSpreadsheetErrorValue(points)) return points;
   const ranks: CellValue[] = cells.map(() => NA_ERROR);
-  tiedRuns(inRankOrder(points, ascending)).reduce((first, run, runIndex) => {
-    run.forEach((point, offset) => (ranks[point.index] = rankInRun(method, first, run.length, offset, runIndex + 1)));
+  const runs = tiedRuns(inRankOrder(points, ascending));
+  const divisor = !pct ? 1 : method === "dense" ? runs.length : points.length;
+  runs.reduce((first, run, runIndex) => {
+    run.forEach((point, offset) => (ranks[point.index] = rankInRun(method, first, run.length, offset, runIndex + 1) / divisor));
     return first + run.length;
   }, 1);
   return ranks;

@@ -3,6 +3,8 @@
 
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject, isRows, type ReferenceCell } from "./referenceTableCase.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
@@ -23,3 +25,16 @@ export function expectTable(formula: string, rows: StoredCellValue[][], expected
     row.forEach((cell, c) => assert.ok(sameCell(answer[r]?.[c], cell), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${String(cell)}`)),
   );
 }
+
+/** A fixture case: a formula over rows, and the table statsmodels answers. */
+export interface SummaryCase {
+  formula: string;
+  rows: ReferenceCell[][];
+  expected: ReferenceCell[][];
+}
+
+const isSummaryCase = (value: unknown): value is SummaryCase =>
+  isObject(value) && typeof Reflect.get(value, "formula") === "string" && isRows(Reflect.get(value, "rows")) && isRows(Reflect.get(value, "expected"));
+
+/** The cases of `fixtures/<fileName>`, each a summary case. */
+export const summaryCases = (fileName: string): SummaryCase[] => referenceCases(fileName, isSummaryCase);

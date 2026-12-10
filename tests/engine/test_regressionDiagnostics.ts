@@ -6,28 +6,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { referenceCases } from "./referenceFixture.ts";
-import { isObject, isRows, type ReferenceCell } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { expectTable, isClose } from "./summaryTable.ts";
+import { expectTable, isClose, summaryCases, type SummaryCase } from "./summaryTable.ts";
 import { ljungBox } from "../../src/engine/functions/ljung-box-math.ts";
 import { inverse } from "../../src/engine/functions/matrix-math.ts";
 import { robustCovariance, waldF } from "../../src/engine/functions/robust-covariance-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
-interface ReferenceCase {
-  formula: string;
-  rows: ReferenceCell[][];
-  expected: ReferenceCell[][];
-}
+const cases = summaryCases("regression-diagnostics-reference.json");
 
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  isObject(value) && typeof Reflect.get(value, "formula") === "string" && isRows(Reflect.get(value, "rows")) && isRows(Reflect.get(value, "expected"));
-
-const cases = referenceCases("regression-diagnostics-reference.json", isReferenceCase);
-
-const casesOf = (name: string): ReferenceCase[] => cases.filter(({ formula }) => formula.startsWith(`=${name}(`));
+const casesOf = (name: string): SummaryCase[] => cases.filter(({ formula }) => formula.startsWith(`=${name}(`));
 
 describe("against statsmodels", () => {
   it("answers OLS's robust summary, BREUSCHPAGAN.TEST and LJUNGBOX.TEST for every case of the fixture", () => {

@@ -36,7 +36,7 @@ function methodArg(args: string[], context: FunctionContext): Read<RankMethod> {
   return isRankMethod(name) ? name : VALUE_ERROR;
 }
 
-// RANKS(values, [method], [ascending], [by])
+// RANKS(values, [method], [ascending], [by], [pct])
 const ranksHandler: FunctionHandler = (args, context) => {
   const line = cellLineArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
@@ -46,7 +46,9 @@ const ranksHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(ascending)) return ascending;
   const groups = groupsArg(args, context, 3, line.cells.length, line.isRow);
   if (isSpreadsheetErrorValue(groups)) return groups;
-  const ranks = bySeriesGroups(line.cells, groups, (cells) => ranked(cells, method, ascending));
+  const pct = booleanArg(args, context, 4, false);
+  if (isSpreadsheetErrorValue(pct)) return pct;
+  const ranks = bySeriesGroups(line.cells, groups, (cells) => ranked(cells, method, ascending, pct));
   return isSpreadsheetErrorValue(ranks) ? ranks : alongSeries(asSeries(line), ranks);
 };
 
@@ -64,9 +66,9 @@ const ranksHandler: FunctionHandler = (args, context) => {
     name: "RANKS",
     handler: ranksHandler,
     minArgs: 1,
-    maxArgs: 4,
+    maxArgs: 5,
     description:
-      'The rank of every number in a row or column, as pandas\' rank: ties by method "average" (default), "min", "max", "first" or "dense", ascending unless ascending is FALSE; with by (group keys, one per point), within its group; a blank or #N/A ranks #N/A; spills (not an Excel function)',
-    examples: ["RANKS(B2:B100)", 'RANKS(B2:B100, "dense", FALSE)', 'RANKS(C2:C100, "min", FALSE, A2:A100)'],
+      'The rank of every number in a row or column, as pandas\' rank: ties by method "average" (default), "min", "max", "first" or "dense", ascending unless ascending is FALSE; with by (group keys, one per point), within its group; with pct TRUE, as a fraction of the points ranked (of the distinct values for "dense"), as pandas\' pct; a blank or #N/A ranks #N/A; spills (not an Excel function)',
+    examples: ["RANKS(B2:B100)", 'RANKS(B2:B100, "dense", FALSE)', 'RANKS(C2:C100, "min", FALSE, A2:A100)', "RANKS(B2:B100, , , , TRUE)"],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));

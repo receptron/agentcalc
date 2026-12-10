@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { shiftedBack, shiftedNearOne, shiftedUnit } from "../../src/engine/functions/interpolationScale.ts";
+import { shiftedBack, shiftedNearOne } from "../../src/engine/functions/interpolationScale.ts";
 import { interpolatedAt, splineAt, type KnownPoints, type SplineBoundary } from "../../src/engine/functions/interpolation-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
@@ -18,10 +18,6 @@ const MOST_POINTS = 10;
 // Shifted inputs and answers stay within 2^±KEEP_WITHIN, so every one of them is a normal number.
 const KEEP_WITHIN = 1000;
 const BOUNDARIES: readonly SplineBoundary[] = ["not-a-knot", "natural"];
-// scipy's three-point not-a-knot system compares a width with 1, which is not scale-free: the engine keeps
-// the pivot the data as written picks, so a shift may pick the other, and the answers differ in rounding,
-// within this much of the larger of the answer and the largest |y|.
-const PARABOLA_TOLERANCE = 1e-12;
 
 const asWritten = (points: KnownPoints, x: number): void => assert.deepEqual(shiftedNearOne(points, x), { points, x, xExponent: 0, yExponent: 0 });
 
@@ -78,22 +74,6 @@ describe("shiftedBack", () => {
   });
 });
 
-const unitFor = (xExponent: number): number => shiftedUnit({ points: { xs: [], ys: [] }, x: 0, xExponent, yExponent: 0 });
-
-describe("shiftedUnit", () => {
-  it("is what 1 is on the shifted x", () => {
-    assert.equal(unitFor(0), 1);
-    assert.equal(unitFor(5), 2 ** -5);
-    assert.equal(unitFor(-3), 8);
-    assert.equal(unitFor(LARGEST_EXPONENT), 2 ** -LARGEST_EXPONENT);
-  });
-
-  it("is capped at 8, past every width pivoting compares it with, so it stays finite for subnormal x", () => {
-    assert.equal(unitFor(-4), 8);
-    assert.equal(unitFor(-1074), 8);
-  });
-});
-
 describe("the issue's formulas", () => {
   it("answer the spline of the points shifted near 1, shifted back", () => {
     assert.equal(formulaValue("=SPLINE(2.5E300,{1E300,2E300,3E300,4E300,5E300},{1,4,9,16,25})"), 6.25);
@@ -124,21 +104,6 @@ describe("the issue's formulas", () => {
   it("answer #NUM! where the value itself is past the largest number", () => {
     assert.equal(formulaValue("=SPLINE(10,{1,2,3},{1E308,1.5E308,1.7E308})"), "#NUM!");
     assert.equal(formulaValue("=INTERP(1.5,{1,2},{1E308,1.7E308})"), 1.35e308);
-  });
-});
-
-describe("scipy's three-point not-a-knot system on shifted points", () => {
-  // What the engine answered before it shifted points (main at a234b3b8): its partial pivoting compares a
-  // width with 1 there, so these pin that shifting keeps that choice. scipy's dense solve rounds differently.
-  it("answers as the points as written did, bit for bit", () => {
-    assert.equal(splineAt({ xs: [9, 11, 17], ys: [-8.2, -1, -33.07] }, 13, "not-a-knot"), -2.7450000000000014);
-    const small = { xs: [-0.0032032332522794606, -0.00032863065522164116, 0.0023369656732631847], ys: [-2, -3, -7] };
-    assert.equal(splineAt(small, 0.006686554035617347, "not-a-knot"), -19.87576074808578);
-    const tiny = {
-      xs: [-18.02102285437286, -17.633191154401285, -11.383081475637853],
-      ys: [-6.744612290067026e-10, -0.000005838750537944204, -1.903051471982938e-8],
-    };
-    assert.equal(splineAt(tiny, -14.892244574163573, "not-a-knot"), -0.00002644785995245125);
   });
 });
 
@@ -192,17 +157,26 @@ function generated(random: Random): Shifted {
 
 const shownOf = (value: number | SpreadsheetError): number | string => (isSpreadsheetErrorValue(value) ? value.code : value);
 
-const largestOf = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
-
-/** The answer on the shifted points against the answer on the points shifted by 2^b: the same bit for bit,
- *  or, for `nearBy` (the largest shifted |y|), within PARABOLA_TOLERANCE of it. */
-function assertShifts(name: string, base: number | SpreadsheetError, scaled: number | SpreadsheetError, b: number, nearBy: number | null): void {
+/** The answer on the shifted points against the answer on the points shifted by 2^b: the same bit for bit. */
+function assertShifts(name: string, base: number | SpreadsheetError, scaled: number | SpreadsheetError, b: number): void {
   const expected = typeof base === "number" ? timesPowerOfTwo(base, b) : base;
   if (!isNormalOrZero(expected)) return;
-  if (nearBy === null || typeof expected !== "number" || typeof scaled !== "number")
-    return assert.ok(Object.is(shownOf(scaled), shownOf(expected)), `${name}: ${String(shownOf(scaled))} vs ${String(shownOf(expected))}`);
-  assert.ok(Math.abs(scaled - expected) <= PARABOLA_TOLERANCE * Math.max(Math.abs(expected), nearBy), `${name}: ${scaled} vs ${expected}`);
+  assert.ok(Object.is(shownOf(scaled), shownOf(expected)), `${name}: ${String(shownOf(scaled))} vs ${String(shownOf(expected))}`);
 }
+
+describe("three points under not-a-knot, two close together, asked far past them", () => {
+  it("answer the same shifted, bit for bit (seeds 851115 and 481333 drew these)", () => {
+    const first = { xs: [-2355365098153707, 1436131285468581.5, 1455064803522545.25], ys: [143500685.2261722, 539743156.1723351, 546396544.2031622] };
+    const second = { xs: [-683240872696507776, -292235674577299584, -290885127022164032], ys: [-61238.53614553809, -18393.12710799277, 86019.76232603192] };
+    [
+      { points: first, t: 3777864950073272, a: -582, b: -830 },
+      { points: second, t: 4301879572051456, a: -587, b: -276 },
+    ].forEach(({ points, t, a, b }) => {
+      const scaled = { xs: shiftedBy(points.xs, a), ys: shiftedBy(points.ys, b) };
+      assertShifts("SPLINE not-a-knot", splineAt(points, t, "not-a-knot"), splineAt(scaled, timesPowerOfTwo(t, a), "not-a-knot"), b);
+    });
+  });
+});
 
 const baseSeed = Number(process.env["INTERPOLATION_SCALE_SEED"] ?? Date.now() % 1_000_000);
 
@@ -212,11 +186,10 @@ describe(`answers shift with the points, bit for bit (seed ${baseSeed})`, () => 
     Array.from({ length: GENERATED_CASES }).forEach(() => {
       const { points, scaled, t, a, b } = generated(random);
       const label = `seed ${baseSeed}: ${JSON.stringify({ points, t, a, b })}`;
-      assertShifts(`INTERP ${label}`, interpolatedAt(points, t), interpolatedAt(scaled, timesPowerOfTwo(t, a)), b, null);
-      BOUNDARIES.forEach((boundary) => {
-        const nearBy = boundary === "not-a-knot" && points.xs.length === 3 ? largestOf(scaled.ys) : null;
-        assertShifts(`SPLINE ${boundary} ${label}`, splineAt(points, t, boundary), splineAt(scaled, timesPowerOfTwo(t, a), boundary), b, nearBy);
-      });
+      assertShifts(`INTERP ${label}`, interpolatedAt(points, t), interpolatedAt(scaled, timesPowerOfTwo(t, a)), b);
+      BOUNDARIES.forEach((boundary) =>
+        assertShifts(`SPLINE ${boundary} ${label}`, splineAt(points, t, boundary), splineAt(scaled, timesPowerOfTwo(t, a), boundary), b),
+      );
     });
   });
 });

@@ -47,12 +47,3 @@ export function shiftedNearOne(points: KnownPoints, x: number): ShiftedPoints {
 
 /** An answer found on shifted points, at the points' own scale. */
 export const shiftedBack = (value: number, { yExponent }: ShiftedPoints): number => timesPowerOfTwo(value, yExponent);
-
-// Shifted known x lie in (−2, 2), so two widths side by side span less than 4, and what pivoting compares
-// with 1 in scipy's three-point system (a width, or 2·width + width) is below 8: any size of 1 from 8 up
-// compares as 1 itself does, and capping it there keeps it, and the rows it multiplies, inside the range.
-const WIDEST_EXPONENT = 3;
-
-/** What 1 in the data's x is on shifted points, capped at 8: where 1 stands beside widths in a system,
- *  partial pivoting then compares the widths with it as it compares the unshifted widths with 1. */
-export const shiftedUnit = ({ xExponent }: ShiftedPoints): number => 2 ** Math.min(-xExponent, WIDEST_EXPONENT);

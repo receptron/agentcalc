@@ -49,7 +49,7 @@ const softplus = (eta: number): number => (eta > 0 ? eta + Math.log1p(Math.exp(-
 /** 1 / (1 + e^−η), without overflow either way. */
 const logistic = (eta: number): number => (eta >= 0 ? 1 / (1 + Math.exp(-eta)) : Math.exp(eta) / (1 + Math.exp(eta)));
 
-const linear = (design: readonly number[][], beta: readonly number[], row: number): number =>
+export const linear = (design: readonly number[][], beta: readonly number[], row: number): number =>
   design.reduce((sum, column, j) => sum + (column[row] ?? 0) * (beta[j] ?? 0), 0);
 
 /** Σ y·η − ln(1 + e^η) over the observations. */
@@ -68,10 +68,10 @@ function derivatives({ ys, design }: LogitData, beta: readonly number[]): { grad
   return { gradient, information };
 }
 
-const settled = (step: readonly number[], beta: readonly number[]): boolean =>
+export const settled = (step: readonly number[], beta: readonly number[]): boolean =>
   step.every((change, j) => Math.abs(change) <= STEP_TOLERANCE * Math.max(1, Math.abs(beta[j] ?? 0)));
 
-const identified = (information: Matrix, covariance: Matrix): boolean =>
+export const identified = (information: Matrix, covariance: Matrix): boolean =>
   covariance.every((row, j) => {
     const inflation = (row[j] ?? Number.NaN) * (information[j]?.[j] ?? Number.NaN);
     return inflation > 0 && inflation < MAX_INFLATION;
@@ -135,19 +135,25 @@ function coefficientRow(name: CellValue, coefficient: number, error: number): Ce
   return [name, coefficient, error, z, 2 * normalUpperTail(Math.abs(z)), coefficient - reach, coefficient + reach];
 }
 
-/** What LOGIT summarises: the fit at the data's scale, the outcomes, and the names. */
-export interface LogitSummary {
-  fit: LogitFit;
+/** What a summary's coefficient rows come from: a fit over the design logitDesign made, with the
+ *  exponent each column was divided by, and the names of the x variables. */
+export interface CoefficientSource {
+  fit: Pick<LogitFit, "coefficients" | "covariance">;
   exponents: number[];
-  ys: number[];
   withConstant: boolean;
-  yName: CellValue;
   names: CellValue[];
+}
+
+/** What LOGIT summarises: the fit at the data's scale, the outcomes, and the names. */
+export interface LogitSummary extends CoefficientSource {
+  fit: LogitFit;
+  ys: number[];
+  yName: CellValue;
 }
 
 /** The coefficient rows, the constant first, each coefficient and error multiplied back to the
  *  scale of its x. */
-function coefficientRows({ fit, exponents, withConstant, names }: LogitSummary): CellValue[][] {
+function coefficientRows({ fit, exponents, withConstant, names }: CoefficientSource): CellValue[][] {
   const labels = [...(withConstant ? ["const"] : []), ...names];
   return labels.map((label, j) => {
     const back = (value: number): number => timesPowerOfTwo(value, -(exponents[j] ?? 0));
@@ -161,7 +167,6 @@ function summaryRows({ fit, ys }: LogitSummary): CellValue[][] {
   // statsmodels' discrete models take one degree for a constant whether or not the design has one.
   const modelDegrees = fit.coefficients.length - 1;
   const ratio = 2 * (fit.logLikelihood - nullLikelihood);
-  const blank = HEADER.slice(1).map(() => "");
   return [
     ["Pseudo R-squ.", 1 - fit.logLikelihood / nullLikelihood],
     ["Log-Likelihood", fit.logLikelihood],
@@ -170,11 +175,17 @@ function summaryRows({ fit, ys }: LogitSummary): CellValue[][] {
     ["No. Observations", ys.length],
     ["Df Residuals", ys.length - fit.coefficients.length],
     ["Df Model", modelDegrees],
-  ].map((row) => row.concat(blank));
+  ];
+}
+
+/** The coefficient table under a header row, then labelled rows padded to its width. */
+export function zSummary(source: CoefficientSource, yName: CellValue, rows: CellValue[][]): CellValue[][] {
+  const blank = HEADER.slice(1).map(() => "");
+  return [[yName, ...HEADER], ...coefficientRows(source), ...rows.map((row) => row.concat(blank))];
 }
 
 /** LOGIT: the coefficient table under a header row, then the summary rows. */
-export const logitSummary = (summary: LogitSummary): CellValue[][] => [[summary.yName, ...HEADER], ...coefficientRows(summary), ...summaryRows(summary)];
+export const logitSummary = (summary: LogitSummary): CellValue[][] => zSummary(summary, summary.yName, summaryRows(summary));
 
 /** The fitted probability at one set of x values, in the fit's own scale. */
 export function probabilityAt(fit: LogitFit, exponents: readonly number[], withConstant: boolean, xs: readonly number[]): number {

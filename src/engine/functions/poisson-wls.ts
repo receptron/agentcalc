@@ -1,0 +1,87 @@
+/**
+ * POISSON.REG and WLS: not Excel or Google Sheets functions; statsmodels' Poisson GLM summary and its
+ * weighted least squares summary, laid out as LOGIT and OLS lay theirs out. The arguments are read as
+ * OLS reads them, weights as known_y; summary FALSE keeps only the header and coefficient rows. The
+ * rules live in poisson-math.ts and wls-math.ts.
+ */
+
+import { isRangeNumber } from "../numericCoercion";
+import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { gridArg } from "./linest";
+import { logitDesign, zSummary } from "./logit-math";
+import { olsData, type OlsData } from "./ols";
+import { olsSummary, withoutHeader } from "./ols-math";
+import { fitPoisson, isCountOutcome, poissonRows } from "./poisson-math";
+import { asRegressionFailure } from "./regressionFailure";
+import { booleanArg } from "./table-args";
+import { isWeighting, weightedFit } from "./wls-math";
+
+/** The summary flag at `at`, TRUE when left out, an error read as #VALUE! as OLS reads its flags. */
+const summaryArg = (args: string[], context: FunctionContext, at: number): boolean | SpreadsheetError =>
+  asRegressionFailure(booleanArg(args, context, at, true));
+
+/** The header row and the coefficient rows alone (`rows` of them) when summary is FALSE. */
+const shown = (table: CellValue[][], summary: boolean, rows: number): CellValue[][] => (summary ? table : table.slice(0, rows + 1));
+
+const coefficientCount = ({ names, withConstant }: OlsData): number => names.length + (withConstant ? 1 : 0);
+
+// POISSON.REG(known_y, [known_x], [const], [has_header], [summary])
+const poissonHandler: FunctionHandler = (args, context) => {
+  const read = olsData(args, context, 3);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const summary = summaryArg(args, context, 4);
+  if (isSpreadsheetErrorValue(summary)) return summary;
+  if (!isCountOutcome(read.data.ys)) return NUM_ERROR;
+  const { data, exponents } = logitDesign(read.data.ys, read.data.columns, read.withConstant);
+  const fit = fitPoisson(data);
+  if (isSpreadsheetErrorValue(fit)) return fit;
+  const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, poissonRows(data, fit));
+  return shown(table, summary, coefficientCount(read));
+};
+
+/** The weights, laid out as known_y and without its header when it has one: #REF! for another shape,
+ *  #VALUE! for a cell that is not a number. */
+function weightsArg(args: string[], context: FunctionContext, read: OlsData, hasHeader: boolean): number[] | SpreadsheetError {
+  const [yGrid, wGrid] = [gridArg(requiredArg(context, args, 0), context), gridArg(requiredArg(context, args, 2), context)];
+  const sameShape = wGrid.length === yGrid.length && wGrid.every((row, index) => row.length === (yGrid[index]?.length ?? 0));
+  if (!sameShape) return REF_ERROR;
+  const cells = (hasHeader ? withoutHeader(wGrid, null).yGrid : wGrid).flat();
+  return cells.length === read.data.ys.length && cells.every(isRangeNumber) ? cells.map(toNumber) : VALUE_ERROR;
+}
+
+// WLS(known_y, [known_x], weights, [const], [has_header], [summary])
+const wlsHandler: FunctionHandler = (args, context) => {
+  const read = olsData(args, context, 4, 3);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const hasHeader = booleanArg(args, context, 4, false) === true;
+  const weights = weightsArg(args, context, read, hasHeader);
+  if (isSpreadsheetErrorValue(weights)) return weights;
+  const summary = summaryArg(args, context, 5);
+  if (isSpreadsheetErrorValue(summary)) return summary;
+  if (!isWeighting(weights)) return NUM_ERROR;
+  const table = olsSummary({ ...weightedFit(read.data, weights, read.withConstant), yName: read.yName, names: read.names });
+  return shown(table, summary, coefficientCount(read));
+};
+
+[
+  {
+    name: "POISSON.REG",
+    handler: poissonHandler,
+    minArgs: 1,
+    maxArgs: 5,
+    description:
+      "The Poisson regression (log link) summary statsmodels' GLM gives for counts: each coefficient (the constant first) with its standard error, z, p and 95% interval, then the log-likelihood, deviance, Pearson chi², pseudo r², observations and degrees of freedom; counts all 0, or data where a coefficient runs off to infinity, are #NUM!; summary FALSE keeps only the coefficients; spills (not an Excel function)",
+    examples: ["POISSON.REG(B2:B100, C2:E100)", "POISSON.REG(B1:B100, C1:E100, TRUE, TRUE)"],
+  },
+  {
+    name: "WLS",
+    handler: wlsHandler,
+    minArgs: 3,
+    maxArgs: 6,
+    description:
+      "The weighted least squares summary statsmodels gives, laid out as OLS: each coefficient with its standard error, t, p and 95% interval, then r², adjusted r², F and its p, Durbin-Watson, the observations and residual degrees of freedom; weights laid out as known_y, at least 0; summary FALSE keeps only the coefficients; spills (not an Excel function)",
+    examples: ["WLS(B2:B100, C2:E100, F2:F100)", "WLS(B1:B100, C1:E100, F1:F100, TRUE, TRUE)"],
+  },
+].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
