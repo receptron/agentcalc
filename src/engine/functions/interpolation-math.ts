@@ -5,7 +5,7 @@
  */
 
 import { NA_ERROR, NUM_ERROR, finiteOrNum, type SpreadsheetError } from "../spreadsheet-errors";
-import { shiftedBack, shiftedNearOne, type ShiftedPoints } from "./interpolationScale";
+import { answeredShifted, type ShiftedPoints } from "./interpolationScale";
 import { parabolaAt } from "./parabolaThrough";
 import { solveTridiagonal, type TridiagonalSystem } from "./tridiagonal";
 
@@ -50,13 +50,22 @@ function linearAt({ xs, ys }: KnownPoints, x: number): number {
   return slope * (x - at(xs, i)) + at(ys, i);
 }
 
-/** INTERP: y at x on the line through the known points, clamped to the end values outside them; worked on
- *  the points shifted near 1 (interpolationScale.ts). */
+/** The two known points either side of x, whose line INTERP draws there. */
+function segmentAt({ xs, ys }: KnownPoints, x: number): KnownPoints {
+  const i = pieceAt(xs, x);
+  return { xs: [at(xs, i), at(xs, i + 1)], ys: [at(ys, i), at(ys, i + 1)] };
+}
+
+/** INTERP: y at x on the line through the known points, clamped to the end values outside them; the line
+ *  between x's two neighbours worked on those two shifted near 1 (interpolationScale.ts), since a shift
+ *  taken from a y far away would push a segment of small values below the smallest number. */
 export function interpolatedAt(points: KnownPoints, x: number): number | SpreadsheetError {
   const error = knownPointsError(points, FEWEST_FOR_LINE);
   if (error) return error;
-  const shifted = shiftedNearOne(points, x);
-  return finiteOrNum(shiftedBack(linearAt(shifted.points, shifted.x), shifted));
+  const { xs, ys } = points;
+  if (x <= at(xs, 0)) return at(ys, 0);
+  if (x >= at(xs, xs.length - 1)) return at(ys, ys.length - 1);
+  return finiteOrNum(answeredShifted(segmentAt(points, x), x, (shifted) => linearAt(shifted.points, shifted.x)));
 }
 
 /** Each piece's width and slope. */
@@ -128,6 +137,5 @@ function shiftedSplineAt(shifted: ShiftedPoints, boundary: SplineBoundary): numb
 export function splineAt(points: KnownPoints, x: number, boundary: SplineBoundary): number | SpreadsheetError {
   const error = knownPointsError(points, FEWEST_FOR_SPLINE);
   if (error) return error;
-  const shifted = shiftedNearOne(points, x);
-  return finiteOrNum(shiftedBack(shiftedSplineAt(shifted, boundary), shifted));
+  return finiteOrNum(answeredShifted(points, x, (shifted) => shiftedSplineAt(shifted, boundary)));
 }
