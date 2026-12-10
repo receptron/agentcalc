@@ -94,7 +94,7 @@ describe("GLM's arguments", () => {
       [1, 2],
       [3, 4],
     ];
-    const errorCells = (table: CellValue[][]): CellValue[] => [
+    const errorCells = (table: CellValue[][]): (CellValue | undefined)[] => [
       ...coefficientsOf(table).flatMap((row) => row.slice(2)),
       table.find((row) => row[0] === "Scale")?.[1],
     ];
