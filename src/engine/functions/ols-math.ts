@@ -32,7 +32,7 @@ export interface OlsFit {
 const TESTED_CELLS = HEADER.length - 2;
 
 /** A LINEST cell as a number, its error, or #NUM! for anything else. */
-function numberOr(cell: CellValue | undefined): Read<number> {
+export function numberOr(cell: CellValue | undefined): Read<number> {
   if (typeof cell === "number") return cell;
   return isSpreadsheetErrorValue(cell) ? cell : NUM_ERROR;
 }

@@ -74,7 +74,7 @@ export function regressionData(yGrid: CellValue[][], xGrid: CellValue[][] | null
   return { ys, columns: xGrid.map((row) => row.map(toNumber)), byRows: true };
 }
 
-interface Orthogonalised {
+export interface Orthogonalised {
   /** An orthogonal basis of the kept columns, not normalised, with each one's squared length, and R,
    *  unit upper triangular, with design = basis·R. Leaving the basis unnormalised keeps the
    *  arithmetic to ratios, so exact data (y = 2x) fits exactly, with no square root's rounding. */
@@ -92,7 +92,7 @@ function spreadOf(column: number[], place: number, withConstant: boolean, result
 }
 
 /** Modified Gram–Schmidt over the design's columns, leaving out each column collinear with those kept before it. */
-function orthogonalise(design: number[][], withConstant: boolean): Orthogonalised {
+export function orthogonalise(design: number[][], withConstant: boolean): Orthogonalised {
   const result: Orthogonalised = { basis: [], squaredLengths: [], r: [], kept: [] };
   design.forEach((column, place) => {
     const { shares, residual } = projectedOut(result.basis, result.squaredLengths, column);
@@ -109,7 +109,7 @@ function orthogonalise(design: number[][], withConstant: boolean): Orthogonalise
 }
 
 /** The inverse of a unit upper-triangular matrix, by back substitution. */
-function unitUpperInverse(r: number[][]): number[][] {
+export function unitUpperInverse(r: number[][]): number[][] {
   const size = r.length;
   const inverse = r.map((_, row) => Array.from({ length: size }, (_cell, col): number => (row === col ? 1 : 0)));
   Array.from({ length: size }, (_, offset) => size - 1 - offset).forEach((row) => {
