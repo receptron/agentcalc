@@ -9,8 +9,9 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type S
 import { fitsInSheet } from "../cellArray";
 import { cellIdentity } from "./array-functions-math";
 import type { Label } from "./metric-pairs-math";
+import { averagedScore, balancedAccuracy, matthews, type AveragedMetric, type Average } from "./multiclass-metrics-math";
 
-export const CLASSIFICATION_METRICS = ["accuracy", "precision", "recall", "f1"] as const;
+export const CLASSIFICATION_METRICS = ["accuracy", "precision", "recall", "f1", "balanced_accuracy", "mcc"] as const;
 export type ClassificationMetric = (typeof CLASSIFICATION_METRICS)[number];
 export const DEFAULT_CLASSIFICATION_METRIC: ClassificationMetric = "accuracy";
 
@@ -52,7 +53,7 @@ function binaryCounts(actual: readonly Label[], predicted: readonly Label[]): Bi
 
 const ratio = (numerator: number, denominator: number): number | SpreadsheetError => (denominator === 0 ? DIV_ZERO_ERROR : numerator / denominator);
 
-const BINARY_SCORES: Readonly<Record<Exclude<ClassificationMetric, "accuracy">, (counts: BinaryCounts) => number | SpreadsheetError>> = {
+const BINARY_SCORES: Readonly<Record<AveragedMetric, (counts: BinaryCounts) => number | SpreadsheetError>> = {
   precision: ({ truePositives, falsePositives }) => ratio(truePositives, truePositives + falsePositives),
   recall: ({ truePositives, falseNegatives }) => ratio(truePositives, truePositives + falseNegatives),
   f1: ({ truePositives, falsePositives, falseNegatives }) => ratio(2 * truePositives, 2 * truePositives + falsePositives + falseNegatives),
@@ -62,11 +63,32 @@ const BINARY_SCORES: Readonly<Record<Exclude<ClassificationMetric, "accuracy">, 
 const accuracy = (actual: readonly Label[], predicted: readonly Label[]): number =>
   actual.filter((label, index) => cellIdentity(label) === cellIdentity(predicted[index] ?? "")).length / actual.length;
 
-/** CLASSIFICATION.SCORE: the metric over paired labels; #DIV/0! where its denominator is 0. */
-export function classificationScore(actual: readonly Label[], predicted: readonly Label[], metric: ClassificationMetric): number | SpreadsheetError {
+const isAveraged = (metric: ClassificationMetric): metric is AveragedMetric => metric === "precision" || metric === "recall" || metric === "f1";
+
+/** Precision, recall or F1: of the 0/1 labels with 1 positive ("binary"), or averaged over every class. */
+function averagedClassScore(actual: readonly Label[], predicted: readonly Label[], metric: AveragedMetric, average: Average): number | SpreadsheetError {
+  if (average === "binary") {
+    const counts = binaryCounts(actual, predicted);
+    return isSpreadsheetErrorValue(counts) ? counts : BINARY_SCORES[metric](counts);
+  }
+  const counts = confusionMatrix(actual, predicted);
+  return isSpreadsheetErrorValue(counts) ? counts : averagedScore(counts, metric, average);
+}
+
+/** The scores over the whole confusion matrix, any labels. */
+const MATRIX_SCORES = { balanced_accuracy: balancedAccuracy, mcc: matthews } as const;
+
+/** CLASSIFICATION.SCORE: the metric over paired labels; #DIV/0! where a binary score's denominator is 0. */
+export function classificationScore(
+  actual: readonly Label[],
+  predicted: readonly Label[],
+  metric: ClassificationMetric,
+  average: Average = "binary",
+): number | SpreadsheetError {
   if (metric === "accuracy") return accuracy(actual, predicted);
-  const counts = binaryCounts(actual, predicted);
-  return isSpreadsheetErrorValue(counts) ? counts : BINARY_SCORES[metric](counts);
+  if (isAveraged(metric)) return averagedClassScore(actual, predicted, metric, average);
+  const counts = confusionMatrix(actual, predicted);
+  return isSpreadsheetErrorValue(counts) ? counts : MATRIX_SCORES[metric](counts);
 }
 
 interface ScoredLabel {
