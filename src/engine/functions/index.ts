@@ -53,6 +53,7 @@ import "./rounding";
 import "./numerals";
 import "./more-mathematical";
 import "./random";
+import "./sample";
 import "./logical";
 import "./operator-functions";
 import "./choose";

@@ -26,7 +26,7 @@ function callsBefore(cell: CellCoordinates | undefined): number {
 }
 
 /** The stream for the next random call of the formula being calculated. */
-function nextStream(context: FunctionContext): () => number {
+export function nextStream(context: FunctionContext): () => number {
   const ordinal = callsBefore(context.currentCell);
   const { row, col } = context.currentCell ?? { row: -1, col: -1 };
   return uniformStream(hashKey(`${context.currentSheet ?? ""}\u0000${row}\u0000${col}\u0000${ordinal}`));
