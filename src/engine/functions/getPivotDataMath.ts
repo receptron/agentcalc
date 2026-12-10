@@ -68,13 +68,11 @@ const placesIn = (fields: readonly string[], pairs: readonly PivotPair[]): numbe
 const isLeadingRun = (places: readonly number[]): boolean => places.toSorted((a, b) => a - b).every((place, index) => place === index);
 
 /** Whether the pairs describe a cell the pivot draws: each field one of its row or column fields, given
- *  once, the row and the column fields each a leading run; with several value fields under column fields,
- *  the column grand total is blank in PIVOTBY's layout. */
+ *  once, the row and the column fields each a leading run. */
 function describesDrawnCell(pivot: PivotTable, pairs: readonly PivotPair[]): boolean {
   const rows = placesIn(pivot.rows, pairs);
   const columns = placesIn(pivot.columns, pairs);
-  if (rows.length + columns.length !== pairs.length || !isLeadingRun(rows) || !isLeadingRun(columns)) return false;
-  return !(columns.length === 0 && pivot.columns.length > 0 && pivot.values.length > 1);
+  return rows.length + columns.length === pairs.length && isLeadingRun(rows) && isLeadingRun(columns);
 }
 
 /** The pivot's own name for the field a pair gives, or undefined for none of its row or column fields. */
