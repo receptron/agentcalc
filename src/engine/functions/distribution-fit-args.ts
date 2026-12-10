@@ -31,6 +31,14 @@ export const sampleArg = (args: string[], context: FunctionContext): Read<number
 export const familyArg = (args: string[], context: FunctionContext): Read<FitFamily> =>
   isLeftOut(args, FAMILY_AT) ? VALUE_ERROR : wordArg(args, context, FAMILY_AT, FIT_FAMILIES, "norm");
 
+/** The sample, then the distribution: the first error in that order is the answer. */
+export function sampleAndFamily(args: string[], context: FunctionContext): Read<{ values: number[]; family: FitFamily }> {
+  const values = sampleArg(args, context);
+  if (isSpreadsheetErrorValue(values)) return values;
+  const family = familyArg(args, context);
+  return isSpreadsheetErrorValue(family) ? family : { values, family };
+}
+
 /** The numbers at `at`, or null when the argument is left out. */
 export const optionalNumbers = (args: string[], context: FunctionContext, at: number): Read<number[] | null> =>
   isLeftOut(args, at) ? null : numbersAt(args, context, at);

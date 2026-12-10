@@ -11,7 +11,15 @@ const SCALE_DOWN = 2 ** -SCALE_EXPONENT;
 
 type Matrix = number[][];
 
-const identity = (size: number): Matrix => Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, column) => (row === column ? 1 : 0)));
+const identity = (size: number): Matrix =>
+  Array.from({ length: size }, (_row, row) => Array.from({ length: size }, (_column, column) => (row === column ? 1 : 0)));
+
+/** t₀ = 1, tₘ = next(tₘ₋₁, m), for m below `count`. */
+function recurrence(count: number, next: (previous: number, m: number) => number): number[] {
+  const terms = [1];
+  Array.from({ length: Math.max(count - 1, 0) }, (_term, at) => at + 1).forEach((m) => terms.push(next(terms[m - 1] ?? 1, m)));
+  return terms.slice(0, count);
+}
 
 function product(left: Matrix, right: Matrix): Matrix {
   const size = left.length;
@@ -21,11 +29,11 @@ function product(left: Matrix, right: Matrix): Matrix {
 /** Durbin's m × m matrix H for k = ⌈nd⌉, h = k − nd, m = 2k − 1. */
 function durbinMatrix(k: number, h: number): Matrix {
   const m = 2 * k - 1;
-  const factorials = Array.from({ length: m + 1 }, (_, j) => j).reduce<number[]>((list, j) => [...list, j === 0 ? 1 : (list[j - 1] ?? 1) / j], []);
+  const factorials = recurrence(m + 1, (previous, j) => previous / j);
   const firstColumn = Array.from({ length: m }, (_, j) => (1 - h ** (j + 1)) * (factorials[j + 1] ?? 0));
   firstColumn[m - 1] = (1 + Math.max(2 * h - 1, 0) ** m - 2 * h ** m) * (factorials[m] ?? 0);
-  return Array.from({ length: m }, (_, row) =>
-    Array.from({ length: m }, (_, column) => {
+  return Array.from({ length: m }, (_row, row) =>
+    Array.from({ length: m }, (_column, column) => {
       if (row === m - 1) return firstColumn[m - 1 - column] ?? 0;
       if (column === 0) return firstColumn[row] ?? 0;
       return row - column + 1 >= 0 ? (factorials[row - column + 1] ?? 0) : 0;
@@ -92,8 +100,7 @@ function rowSpan(i: number, { n, whole, ceilFraction, roundFraction }: PomeranzS
 }
 
 /** (step/n)^m / m! for m below `count`. */
-const scaledPowers = (step: number, count: number): number[] =>
-  Array.from({ length: count }, (_, m) => m).reduce<number[]>((list, m) => [...list, m === 0 ? 1 : ((list[m - 1] ?? 1) * step) / m], []);
+const scaledPowers = (step: number, count: number): number[] => recurrence(count, (previous, m) => (previous * step) / m);
 
 /** The next row: the convolution of the kept part of `previous` with `powers`, the columns the row keeps. */
 function nextRow(previous: number[], previousStart: number, from: number, span: [number, number], powers: number[]): number[] {

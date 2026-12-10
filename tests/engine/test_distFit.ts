@@ -80,6 +80,11 @@ const ISSUE: Record<FitFamily, { rows: [string, number][]; pvalue: number }> = {
   },
 };
 
+/** The issue's sample's AIC under `family`. */
+const aic = (family: FitFamily): CellValue | undefined => spilledBeside(`=DIST.FIT(A1:A12, "${family}")`, COLUMN).at(-1)?.[1];
+/** The top-left cell `formula` answers beside `rows`. */
+const answer = (formula: string, rows: StoredCellValue[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
+
 describe("DIST.FIT and KS.1SAMP in a sheet", () => {
   FIT_FAMILIES.filter((family) => family !== "weibull_min").forEach((family) => {
     it(`fit ${family} and test against it as the issue's scipy does`, () => {
@@ -102,15 +107,14 @@ describe("DIST.FIT and KS.1SAMP in a sheet", () => {
 
   it("fit Weibull at the root of its score: near scipy's optimizer and never below its likelihood", () => {
     const table = spilledBeside('=DIST.FIT(A1:A12, "weibull_min")', COLUMN);
-    const [shape, , scale, loglik, aic] = table.map((row) => row[1]);
+    const [shape, , scale, loglik, weibullAic] = table.map((row) => row[1]);
     const issue = ISSUE.weibull_min.rows.map(([, value]) => value);
     assert.ok(close(shape, issue[0] ?? 0, SCIPY_OPTIMIZER) && close(scale, issue[2] ?? 0, SCIPY_OPTIMIZER));
     assert.ok(typeof loglik === "number" && loglik >= (issue[3] ?? 0));
-    assert.ok(typeof aic === "number" && typeof loglik === "number" && aic === 4 - 2 * loglik);
+    assert.ok(typeof weibullAic === "number" && typeof loglik === "number" && weibullAic === 4 - 2 * loglik);
   });
 
   it("name gamma the best of the five by AIC, as the issue says", () => {
-    const aic = (family: FitFamily): CellValue | undefined => spilledBeside(`=DIST.FIT(A1:A12, "${family}")`, COLUMN).at(-1)?.[1];
     const best = FIT_FAMILIES.reduce((most, family) => (Number(aic(family)) < Number(aic(most)) ? family : most));
     assert.equal(best, "gamma");
   });
@@ -134,7 +138,6 @@ describe("DIST.FIT and KS.1SAMP in a sheet", () => {
   });
 
   it("refuse what scipy refuses or cannot fit", () => {
-    const answer = (formula: string, rows: StoredCellValue[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
     assert.equal(answer('=DIST.FIT(A1:A1, "norm")', [[1]]), "#DIV/0!");
     ["norm", "lognorm", "gamma", "weibull_min"].forEach((family) => assert.equal(answer(`=DIST.FIT(A1:A3, "${family}")`, [[2], [2], [2]]), "#NUM!", family));
     ["lognorm", "gamma", "weibull_min"].forEach((family) => assert.equal(answer(`=DIST.FIT(A1:A3, "${family}")`, [[0], [1], [2]]), "#NUM!", family));
@@ -275,7 +278,7 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: ROUNDS }).forEach(() => {
       const n = pick(random, [1, 2, 5, 30, 140, 141, 900]);
-      const ds = Array.from({ length: 8 }, () => random()).sort((a, b) => a - b);
+      const ds = Array.from({ length: 8 }, () => random()).toSorted((a, b) => a - b);
       const tails = ds.map((d) => kolmogorovTail(n, d));
       tails.forEach((tail, at) => {
         assert.ok(tail >= 0 && tail <= 1, `seed ${baseSeed} n ${n}`);

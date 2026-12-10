@@ -121,6 +121,6 @@ export interface KsResult {
 
 /** kstest(values, cdf): the statistic of the values against `cdf` and kstwo.sf of it. */
 export function kolmogorovOneSample(values: number[], cdf: (x: number) => number): KsResult {
-  const statistic = kolmogorovStatistic([...values].sort((a, b) => a - b).map(cdf));
+  const statistic = kolmogorovStatistic(values.toSorted((a, b) => a - b).map(cdf));
   return { statistic, pvalue: kolmogorovTail(values.length, statistic) };
 }

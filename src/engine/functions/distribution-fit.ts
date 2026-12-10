@@ -6,7 +6,7 @@
 
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { familyArg, optionalNumbers, PARAMETERS_AT, sampleArg } from "./distribution-fit-args";
+import { optionalNumbers, PARAMETERS_AT, sampleAndFamily } from "./distribution-fit-args";
 import { fitDistribution, fitRows, ksRows, testAgainst } from "./distribution-fit-math";
 import { isLeftOut, numberArg } from "./table-args";
 
@@ -15,24 +15,20 @@ const FAMILIES_TEXT = '"norm", "lognorm", "expon", "gamma" or "weibull_min"';
 
 // DIST.FIT(data, dist, [loc])
 const distFitHandler: FunctionHandler = (args, context) => {
-  const values = sampleArg(args, context);
-  if (isSpreadsheetErrorValue(values)) return values;
-  const family = familyArg(args, context);
-  if (isSpreadsheetErrorValue(family)) return family;
+  const sample = sampleAndFamily(args, context);
+  if (isSpreadsheetErrorValue(sample)) return sample;
   const loc = isLeftOut(args, LOC_AT) ? null : numberArg(args, context, LOC_AT);
   if (isSpreadsheetErrorValue(loc)) return loc;
-  const fit = fitDistribution(values, family, loc);
+  const fit = fitDistribution(sample.values, sample.family, loc);
   return isSpreadsheetErrorValue(fit) ? fit : fitRows(fit);
 };
 
 // KS.1SAMP(data, dist, [params])
 const ksOneSampleHandler: FunctionHandler = (args, context) => {
-  const values = sampleArg(args, context);
-  if (isSpreadsheetErrorValue(values)) return values;
-  const family = familyArg(args, context);
-  if (isSpreadsheetErrorValue(family)) return family;
+  const sample = sampleAndFamily(args, context);
+  if (isSpreadsheetErrorValue(sample)) return sample;
   const tuple = optionalNumbers(args, context, PARAMETERS_AT);
-  const result = isSpreadsheetErrorValue(tuple) ? tuple : testAgainst(values, family, tuple);
+  const result = isSpreadsheetErrorValue(tuple) ? tuple : testAgainst(sample.values, sample.family, tuple);
   return isSpreadsheetErrorValue(result) ? result : ksRows(result);
 };
 
