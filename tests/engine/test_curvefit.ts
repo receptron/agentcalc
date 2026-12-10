@@ -228,6 +228,18 @@ const drifting: ResidualsAt = ([a = 0]) => [1 / (1 + Math.abs(a))];
 const fitOf = (residuals: number[], jacobian: number[][]): LeastSquaresFit => ({ parameters: jacobian.map(() => 1), residuals, jacobian, evaluations: 1 });
 
 describe("the least-squares rules", () => {
+  it("does not settle where only the damping holds its steps short, in a narrow valley far from the least squares", () => {
+    // Exact logistic data with every point below the turn, so L and x0 trade off along a narrow valley.
+    const truth = [37.39142598910257, 2.887060495093465, 6.832286117598414];
+    const xs = [5.8014871925115585, 6.390782450325787, 0.5779382726177573, 0.43551130220294, 1.4041799097321928, 1.0424808110110462];
+    const ys = curveAt(CURVE_MODELS.logistic, xs, truth);
+    const fit = leastSquares(
+      (parameters) => curveAt(CURVE_MODELS.logistic, xs, parameters).map((value, row) => value - (ys[row] ?? 0)),
+      defaultStart("logistic", xs, ys),
+    );
+    assert.ok(isSpreadsheetErrorValue(fit) || truth.every((expected, j) => near(fit.parameters[j], expected, ESTIMATE_TOLERANCE, ESTIMATE_TOLERANCE)));
+  });
+
   it("counts its work in model evaluations and stops within the budget when it never settles", () => {
     const counted = { steps: 0 };
     assert.equal(
@@ -372,6 +384,6 @@ describe(`generated data (seed ${baseSeed}; rerun with CURVEFIT_SEED=${baseSeed}
         assert.ok(fit.evaluations <= evaluationBudget(generated.truth.length));
       }),
     );
-    assert.deepEqual([...wellConditioned].sort(), [...MODEL_NAMES].sort());
+    assert.deepEqual(MODEL_NAMES.filter((name) => !wellConditioned.has(name)), []);
   });
 });
