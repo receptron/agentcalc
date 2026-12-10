@@ -30,11 +30,18 @@ const dividedBy = (values: readonly number[], exponent: number): number[] => val
 const keepsEvery = (values: readonly number[], exponent: number): boolean =>
   values.every((value) => timesPowerOfTwo(timesPowerOfTwo(value, -exponent), exponent) === value);
 
+/** The exponent whose shift brings the largest of `values` near 1, or null when that shift would lose one
+ *  of `kept` (`values` unless given): past the largest number, or digits below the smallest normal one. */
+export function exactShiftExponent(values: readonly number[], kept: readonly number[] = values): number | null {
+  const exponent = scaleExponent(values);
+  return keepsEvery(kept, exponent) ? exponent : null;
+}
+
 /** The known points and the x asked, each axis shifted so its largest known magnitude is near 1, below 2; left
  *  as written when either shift would lose a value, since one axis shifted alone can push slopes out of range. */
 export function shiftedNearOne(points: KnownPoints, x: number): ShiftedPoints {
-  const [xExponent, yExponent] = [scaleExponent(points.xs), scaleExponent(points.ys)];
-  if (!keepsEvery([...points.xs, x], xExponent) || !keepsEvery(points.ys, yExponent)) return { points, x, xExponent: 0, yExponent: 0 };
+  const [xExponent, yExponent] = [exactShiftExponent(points.xs, [...points.xs, x]), exactShiftExponent(points.ys)];
+  if (xExponent === null || yExponent === null) return { points, x, xExponent: 0, yExponent: 0 };
   return { points: { xs: dividedBy(points.xs, xExponent), ys: dividedBy(points.ys, yExponent) }, x: timesPowerOfTwo(x, -xExponent), xExponent, yExponent };
 }
 

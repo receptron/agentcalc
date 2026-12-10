@@ -7,6 +7,8 @@
 
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { exactShiftExponent } from "./interpolationScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { finiteCell } from "./series-transforms-math";
 
 const NONE = -1;
@@ -57,12 +59,20 @@ export function filledFrom(cells: readonly CellValue[], method: FillMethod): Cel
 export const filledWith = (cells: readonly CellValue[], value: CellValue): CellValue[] =>
   isNotAvailable(value) ? [...cells] : cells.map((cell) => (isMissing(cell) ? value : cell));
 
+/** The point `step` of `steps` along the line from `low` to `high`, worked on the two shifted near 1 by a
+ *  power of two when both come back exactly, so values far apart near the largest number do not overflow. */
+function alongLine(low: number, high: number, step: number, steps: number): number {
+  const shift = exactShiftExponent([low, high]) ?? 0;
+  const [start, end] = [timesPowerOfTwo(low, -shift), timesPowerOfTwo(high, -shift)];
+  return timesPowerOfTwo(start + ((end - start) * step) / steps, shift);
+}
+
 /** A missing point between known numbers at `before` and `after`: on the line through them; past the last, the last. */
 function between(numbers: readonly number[], index: number, before: number, after: number): CellValue {
   const [low, high] = [numbers[before] ?? 0, numbers[after] ?? 0];
   if (before === NONE) return NA_ERROR;
   if (after === NONE) return low;
-  return low + ((high - low) * (index - before)) / (after - before);
+  return alongLine(low, high, index - before, after - before);
 }
 
 /** INTERPOLATE: linear by position between known points; #N/A before the first, the last value after
