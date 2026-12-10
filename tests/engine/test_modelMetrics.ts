@@ -11,7 +11,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import { asWritten, isTableCase, type ReferenceCell } from "./referenceTableCase.ts";
 import { classificationScore, confusionMatrix, rocAuc } from "../../src/engine/functions/classification-metrics-math.ts";
-import { regressionScore } from "../../src/engine/functions/regression-metrics-math.ts";
+import { regressionScore, type RegressionMetric } from "../../src/engine/functions/regression-metrics-math.ts";
 import { metricPairs } from "../../src/engine/functions/metric-pairs-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
@@ -139,8 +139,12 @@ describe("the model metrics' arguments", () => {
     assert.equal(one('=REGRESSION.SCORE({1E-20;1}, {0;1}, "mape")'), 0.5);
   });
 
-  it("is #NUM! for an overflowing error", () => {
-    assert.equal(one('=REGRESSION.SCORE({1E300;-1E300}, {-1E300;1E300}, "rmse")'), "#NUM!");
+  it("scores data near the ends of the number range without overflow, and is #NUM! for an answer past it", () => {
+    assert.equal(one('=REGRESSION.SCORE({1E300;-1E300}, {-1E300;1E300}, "rmse")'), 2e300);
+    assert.ok(near(one('=REGRESSION.SCORE({1E200;0}, {0;0}, "rmse")'), 1e200 / Math.SQRT2));
+    assert.ok(near(one('=REGRESSION.SCORE({1E-200;0}, {0;0}, "rmse")'), 1e-200 / Math.SQRT2));
+    assert.equal(one('=REGRESSION.SCORE({1E308;-1E308}, {-1E308;1E308}, "r2")'), -3);
+    assert.equal(one('=REGRESSION.SCORE({1E308;-1E308}, {-1E308;1E308}, "mae")'), "#NUM!");
   });
 
   it("is refused with too few or too many arguments", () => {
@@ -159,6 +163,9 @@ const binaryList = (random: Random, length: number): number[] => Array.from({ le
 const lengthOf = (random: Random): number => 1 + Math.floor(random() * LONGEST);
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 const valueOf = (read: number | { code: string }): number => (typeof read === "number" ? read : Number.NaN);
+const sameOrBothNaN = (left: number, right: number): boolean => left === right || (Number.isNaN(left) && Number.isNaN(right));
+// Powers of two far past the range pairScale leaves alone, and one inside it.
+const SCALES = [2 ** 900, 2 ** -900, 2 ** 10];
 
 describe(`the model metrics over generated inputs (seed ${SEED})`, () => {
   const random = seededRandom(SEED);
@@ -227,6 +234,26 @@ describe(`the model metrics over generated inputs (seed ${SEED})`, () => {
       const r2 = regressionScore(values, values, "r2");
       assert.ok(r2 === 1 || isSpreadsheetErrorValue(r2));
       assert.ok(valueOf(regressionScore(values, predicted, "rmse")) >= valueOf(regressionScore(values, predicted, "mae")) * (1 - RELATIVE_TOLERANCE));
+    });
+  });
+
+  it("gives the same r2 and mape for data scaled by a power of two, and mae and rmse scaled by it", () => {
+    cases.forEach(({ scores, actual }) => {
+      const values = scores.map((score, index) => score + 1 + (actual[index] ?? 0) / 2);
+      const predicted = values.map((value, index) => value + ((scores[index] ?? 0) - SCORE_STEPS / 2) / SCORE_STEPS);
+      SCALES.forEach((scale) => {
+        const scaled = (metric: RegressionMetric): number =>
+          valueOf(
+            regressionScore(
+              values.map((v) => v * scale),
+              predicted.map((v) => v * scale),
+              metric,
+            ),
+          );
+        const plain = (metric: RegressionMetric): number => valueOf(regressionScore(values, predicted, metric));
+        (["r2", "mape"] as const).forEach((metric) => assert.ok(sameOrBothNaN(scaled(metric), plain(metric)), `${metric} ×${scale} ${JSON.stringify(values)}`));
+        (["mae", "rmse"] as const).forEach((metric) => assert.ok(sameOrBothNaN(scaled(metric), plain(metric) * scale), `${metric} ×${scale}`));
+      });
     });
   });
 

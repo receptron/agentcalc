@@ -4,8 +4,9 @@
  * from RSQ by scoring the predictions given rather than the best line through them. Pure.
  */
 
-import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { mean, sumOfSquaredDeviations } from "./analysis-math";
+import { scaleExponent, scaledBy, timesPowerOfTwo } from "./pairScale";
 
 export const REGRESSION_METRICS = ["r2", "mae", "rmse", "mape"] as const;
 export type RegressionMetric = (typeof REGRESSION_METRICS)[number];
@@ -27,10 +28,22 @@ function meanAbsolutePercentageError(actual: readonly number[], predicted: reado
   return mean(errorsOf(actual, predicted).map((error, index) => Math.abs(error) / Math.abs(actual[index] ?? 1)));
 }
 
-const SCORES: Readonly<Record<RegressionMetric, (actual: number[], predicted: readonly number[]) => number | SpreadsheetError>> = {
-  r2: r2Score,
-  mae: (actual, predicted) => mean(errorsOf(actual, predicted).map(Math.abs)),
-  rmse: (actual, predicted) => Math.sqrt(mean(errorsOf(actual, predicted).map((error) => error * error))),
+type Score = (actual: number[], predicted: readonly number[]) => number | SpreadsheetError;
+
+/** `score` over both lists divided by one power of two near their largest magnitude, the answer
+ *  multiplied back `degree` times, so no square on the way overflows or underflows. */
+const scaledScore =
+  (score: Score, degree: number): Score =>
+  (actual, predicted) => {
+    const exponent = scaleExponent([...actual, ...predicted]);
+    const result = score(scaledBy(actual, exponent), scaledBy(predicted, exponent));
+    return isSpreadsheetErrorValue(result) ? result : timesPowerOfTwo(result, degree * exponent);
+  };
+
+const SCORES: Readonly<Record<RegressionMetric, Score>> = {
+  r2: scaledScore(r2Score, 0),
+  mae: scaledScore((actual, predicted) => mean(errorsOf(actual, predicted).map(Math.abs)), 1),
+  rmse: scaledScore((actual, predicted) => Math.sqrt(mean(errorsOf(actual, predicted).map((error) => error * error))), 1),
   mape: meanAbsolutePercentageError,
 };
 
