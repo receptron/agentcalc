@@ -14,6 +14,7 @@ import "./ols";
 import "./padjust";
 import "./dummies";
 import "./logit";
+import "./model-metrics";
 import "./time-series";
 import "./time-series-diagnostics";
 import "./series-transforms";
