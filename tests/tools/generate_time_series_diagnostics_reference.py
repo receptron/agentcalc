@@ -2,11 +2,15 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy==2.5.2", "scipy==1.18.1", "statsmodels==0.15.0"]
 # ///
-"""Reference values for PACF, CCF and ADFULLER, from statsmodels itself:
+"""Reference values for PACF, CCF, ADFULLER, KPSS.TEST and GRANGER.TEST, from statsmodels itself:
 statsmodels.tsa.stattools.pacf (methods "ywadjusted", "ywmle" and "ols"), ccf (adjusted and not,
 direct correlation) and adfuller (each regression "c", "ct", "ctt", "n"; autolag "AIC", "BIC",
 "t-stat" and None), with mackinnonp and mackinnoncrit at chosen points so the MacKinnon tables
-are checked on their own, both p branches and both clipped ends included.
+are checked on their own, both p branches and both clipped ends included; then kpss (regression "c"
+and "ct", nlags "auto", "legacy" and numbers, the p-value's clipping read from statsmodels' own
+warning) and grangercausalitytests over numpy.column_stack([y, x]) (ssr_ftest and ssr_chi2test). A
+case statsmodels refuses (too few observations, a constant lagged column, a series left with no
+residual, which it answers nan for or fails on) is written as the error the engine answers.
 
 Writes tests/engine/fixtures/time-series-diagnostics-reference.json, which
 tests/engine/test_timeSeriesDiagnostics.ts compares the engine against.
@@ -20,7 +24,10 @@ from pathlib import Path
 
 import numpy as np
 from statsmodels.tsa.adfvalues import mackinnoncrit, mackinnonp
-from statsmodels.tsa.stattools import adfuller, ccf, pacf
+import warnings
+
+from statsmodels.tools.sm_exceptions import InfeasibleTestError, InterpolationWarning
+from statsmodels.tsa.stattools import adfuller, ccf, grangercausalitytests, kpss, pacf
 
 PACF_METHODS = ["ywadjusted", "ywmle", "ols"]
 REGRESSIONS = ["c", "ct", "ctt", "n"]
@@ -118,9 +125,83 @@ def mackinnon_cases():
     return cases
 
 
+def white_noise(rng, length):
+    return [round(rng.gauss(0, 2), 3) for _ in range(length)]
+
+
+def kpss_series(rng, length):
+    return white_noise(rng, length) if rng.random() < 0.25 else any_series(rng, length)
+
+
+def kpss_case(values, regression, nlags):
+    """kpss's statistic, p, lags and critical values, and which side of the table it clipped p at."""
+    base = {"fn": "KPSS", "values": values, "regression": regression, "nlags": nlags, "expected": []}
+    if len(set(values)) == 1:
+        # Nothing is left about the mean or a line; statsmodels fails, or for "ct" divides rounding noise.
+        return {**base, "error": "#DIV/0!"}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            stat, p, lags, crit = kpss(np.array(values), regression=regression, nlags="auto" if nlags is None else nlags)
+        except (ValueError, OverflowError):
+            return {**base, "error": "#NUM!"}
+    if not math.isfinite(stat):
+        return {**base, "error": "#DIV/0!"}
+    clipped = [str(w.message) for w in caught if issubclass(w.category, InterpolationWarning)]
+    bound = None if not clipped else "smaller" if "smaller" in clipped[0] else "greater"
+    expected = [float(stat), float(p), int(lags), *(float(crit[level]) for level in ["10%", "5%", "2.5%", "1%"])]
+    return {**base, "expected": expected, "bound": bound}
+
+
+def kpss_cases(rng):
+    cases = []
+    for regression in ["c", "ct"]:
+        for nlags in [None, None, "legacy", "number"]:
+            for _ in range(6):
+                values = kpss_series(rng, rng.randint(6, 150))
+                lags = rng.randint(0, len(values) - 1) if nlags == "number" else nlags
+                cases.append(kpss_case(values, regression, lags))
+    cases.append(kpss_case([4.5] * 12, "c", None))
+    cases.append(kpss_case([4.5] * 12, "ct", 3))
+    cases.append(kpss_case(kpss_series(rng, 20), "c", 20))
+    return cases
+
+
+def granger_pair(rng, length):
+    """x and a y that past x drives (strongly, weakly or not at all)."""
+    x = kpss_series(rng, length)
+    weight, lag = rng.choice([0.0, 0.3, 1.0]), rng.randint(1, 3)
+    y = [round(weight * (x[t - lag] - x[0]) + rng.gauss(0, 2), 3) if t >= lag else round(rng.gauss(0, 2), 3) for t in range(length)]
+    return (y, x) if rng.random() < 0.8 else (x, y)
+
+
+def granger_case(y, x, maxlag):
+    base = {"fn": "GRANGER", "y": y, "x": x, "maxlag": maxlag, "expected": []}
+    try:
+        results = grangercausalitytests(np.column_stack([y, x]), maxlag)
+    except InfeasibleTestError:
+        return {**base, "error": "#DIV/0!"}
+    except ValueError:
+        return {**base, "error": "#NUM!"}
+    rows = [[lag, *results[lag][0]["ssr_ftest"], *results[lag][0]["ssr_chi2test"][:2]] for lag in range(1, maxlag + 1)]
+    return {**base, "expected": [float(value) for row in rows for value in row]}
+
+
+def granger_cases(rng):
+    cases = []
+    for _ in range(30):
+        length = rng.randint(6, 90)
+        y, x = granger_pair(rng, length)
+        cases.append(granger_case(y, x, rng.randint(1, max(1, min(6, (length - 1) // 3)))))
+    y, x = granger_pair(rng, 20)
+    cases.append(granger_case(y, x, 7))
+    cases.append(granger_case(y, [2.5] * 20, 2))
+    return cases
+
+
 def main():
     rng = random.Random(1235)
-    cases = pacf_cases(rng) + ccf_cases(rng) + adf_cases(rng) + mackinnon_cases()
+    cases = pacf_cases(rng) + ccf_cases(rng) + adf_cases(rng) + mackinnon_cases() + kpss_cases(rng) + granger_cases(rng)
     for case in cases:
         assert all(math.isfinite(v) for v in np.ravel(case["expected"])), case
     path = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "time-series-diagnostics-reference.json"
