@@ -57,11 +57,18 @@ const SHEETS_HABIT_FUNCTIONS = `SPLIT JOIN REGEXMATCH FLATTEN SORTN ARRAY_CONSTR
   ADD MINUS MULTIPLY DIVIDE EQ NE GT GTE LT LTE UMINUS UPLUS UNARY_PERCENT IMLOG IMTANH IMCOTH`.split(/\s+/);
 
 // pandas-style analysis functions an agent reaches for to look at or clean data in one formula.
-const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX COVMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD FILLNA INTERPOLATE DIFF PCTCHANGE
-  ROLLING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL DECOMPOSE CUT QCUT DROPNA DUPLICATED DROPDUPLICATES`.split(/\s+/);
+const ANALYSIS_FUNCTIONS = `DESCRIBE VALUECOUNTS CORRMATRIX COVMATRIX GROUPBY PIVOTBY CUMSUM CUMPROD CUMMAX CUMMIN FILLNA INTERPOLATE DIFF
+  PCTCHANGE ROLLING RESAMPLE ROLLING2 EXPANDING SHIFT RANKS EMA ZSCORE OUTLIERS AUTOCORREL PACF CCF ADFULLER DECOMPOSE CUMCOUNT
+  INTERP SPLINE CUT QCUT DUMMIES DROPNA DUPLICATED DROPDUPLICATES EXPLODE FUZZYSCORE FUZZYLOOKUP`.split(/\s+/);
+
+// Weighted statistics an agent reaches for over survey weights and pre-aggregated counts.
+const WEIGHTED_FUNCTIONS = ["AVERAGE.WEIGHTED", "MEDIAN.WEIGHTED", "PERCENTILE.WEIGHTED", "STDEV.WEIGHTED"];
 
 // Numerical functions an agent reaches for to integrate or differentiate sampled points, as numpy.
 const NUMERICAL_FUNCTIONS = ["TRAPEZOID", "GRADIENT"];
+
+// Linear algebra functions an agent reaches for to solve and decompose matrices, as numpy.linalg.
+const LINEAR_ALGEBRA_FUNCTIONS = ["MSOLVE", "MEIGEN", "MSVD", "MCHOLESKY", "MRANK", "MTRACE", "MNORM"];
 
 // Timestamp functions an agent reaches for to read log and API times in the user's zone.
 const TIMESTAMP_FUNCTIONS = ["ISO.TODATE", "TZ.CONVERT"];
@@ -84,6 +91,10 @@ const SIGNIFICANCE_FUNCTIONS = [
   "CRAMERS.V",
   "PROPORTIONS.ZTEST",
   "MCNEMAR.TEST",
+  "PADJUST",
+  "COHEN.D",
+  "HEDGES.G",
+  "BOOTSTRAP.CI",
 ];
 
 // A header row over three columns of numbers, as large as the examples' ranges.
@@ -172,8 +183,16 @@ describe("documented functions match the registry", () => {
     assertListedAndAnswering(SIGNIFICANCE_FUNCTIONS);
   });
 
+  it("the model guidance names the weighted functions, and each example answers a value over a table, not an error", () => {
+    assertListedAndAnswering(WEIGHTED_FUNCTIONS);
+  });
+
   it("the model guidance names the numerical functions, and each example answers a value over a table, not an error", () => {
     assertListedAndAnswering(NUMERICAL_FUNCTIONS);
+  });
+
+  it("the model guidance names the linear algebra functions, and each example answers a value over a table, not an error", () => {
+    assertListedAndAnswering(LINEAR_ALGEBRA_FUNCTIONS);
   });
 
   it("the model guidance names the timestamp functions, and each example answers a date-time, not an error", () => {
