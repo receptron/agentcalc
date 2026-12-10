@@ -158,6 +158,13 @@ export const betaQuantile = (p: number, alpha: number, beta: number): number => 
   return p > MEDIAN_PROBABILITY ? invertDecreasing((x) => betaUpper(x, alpha, beta), 1 - p, 0, 1) : invertIncreasing((x) => betaCdf(x, alpha, beta), p, 0, 1);
 };
 
+/** The x whose upper tail P(X > x) is q, as scipy's beta.isf: below ½ the tail itself is inverted, so a
+ *  small q keeps the digits 1 − q would lose. */
+export const betaUpperQuantile = (q: number, alpha: number, beta: number): number => {
+  if (q === 0) return 1;
+  return q < MEDIAN_PROBABILITY ? invertDecreasing((x) => betaUpper(x, alpha, beta), q, 0, 1) : betaQuantile(1 - q, alpha, beta);
+};
+
 // ---------------------------------------------------------------- lognormal
 
 export const lognormalCdf = (x: number, mean: number, sd: number): number => normalCdf((Math.log(x) - mean) / sd);
@@ -194,6 +201,14 @@ export function binomialQuantile(trials: number, p: number, alpha: number): numb
   }
   // `high` always meets alpha (it starts at the trial count, where the cumulative is 1); a stalled search ends on it.
   return range.high;
+}
+
+/** P(S > s) = I_p(s + 1, n − s), as scipy's binom.sf: 1 below 0 and 0 from the trials on. */
+export function binomialUpper(successes: number, trials: number, p: number): number {
+  if (successes < 0) return 1;
+  if (successes >= trials || p === 0) return 0;
+  if (p === 1) return 1;
+  return regularizedBetaFromLogs(Math.log(p), Math.log1p(-p), successes + 1, trials - successes);
 }
 
 // ---------------------------------------------------------------- Poisson
