@@ -6,7 +6,7 @@
  */
 
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { referenceBounds } from "./reference-math";
 import { numberArg } from "./distribution-args";
@@ -14,6 +14,7 @@ import { rangeNumbers } from "./statistical";
 import { numericPairs } from "./analysis-math";
 import { allRead } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
+import { namedFamily, oneSampleTest } from "./distribution-fit-args";
 import { chiSquareTest, fTest, kolmogorovSmirnov, mannWhitney, shapiroWilk, wilcoxonSignedRank, zTest, type TableShape } from "./hypothesis-tests-math";
 
 /** The cells of the first `count` arguments, each range read once, or the first error among them. */
@@ -36,6 +37,16 @@ const twoSamples = (rule: (first: number[], second: number[]) => CellValue): Fun
     () => 2,
     ([first = [], second = []]) => rule(first, second),
   );
+
+/** KS.TEST(sample, sample) as before; KS.TEST(sample, "dist", [params]) the one-sample test's p value
+ *  when the second argument is text naming one of DIST.FIT's distributions. A third argument beside two
+ *  samples is #VALUE!. */
+const ksTestHandler: FunctionHandler = (args, context) => {
+  const family = namedFamily(args, context);
+  if (family === null) return args.length > 2 ? VALUE_ERROR : twoSamples(kolmogorovSmirnov)(args, context);
+  const result = oneSampleTest(args, context, family);
+  return isSpreadsheetErrorValue(result) ? result : result.pvalue;
+};
 
 /** x, then sigma, both before the cells when they are a reference. */
 const zTestHandler: FunctionHandler = (args, context) => {
@@ -133,11 +144,12 @@ const TEST_FUNCTIONS: TestFunction[] = [
   },
   {
     name: "KS.TEST",
-    handler: twoSamples(kolmogorovSmirnov),
+    handler: ksTestHandler,
     minArgs: 2,
-    maxArgs: 2,
-    description: "Returns the two-sided p-value of the two-sample Kolmogorov-Smirnov test",
-    examples: ["KS.TEST(A2:A20, B2:B20)"],
+    maxArgs: 3,
+    description:
+      'Returns the two-sided p-value of the two-sample Kolmogorov-Smirnov test; with a distribution named instead of the second sample ("norm", "lognorm", "expon", "gamma" or "weibull_min") and optionally its parameters, the one-sample test\'s p-value as KS.1SAMP gives it',
+    examples: ["KS.TEST(A2:A20, B2:B20)", 'KS.TEST(A2:A20, "norm", {0, 1})'],
   },
   {
     name: "SHAPIRO.TEST",

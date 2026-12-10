@@ -1,0 +1,286 @@
+// DIST.FIT, KS.1SAMP and the one-sample KS.TEST: each rule both ways, the formulas end to end, and
+// properties over generated samples. Rerun a generated case with DIST_FIT_SEED=<seed>.
+//
+// The example is #1451's, from scipy 1.18.1:
+//   python3 -c "import scipy.stats as st; x=[2.1,3.4,1.2,5.6,2.8,4.1,0.9,3.3,2.2,6.8,1.7,2.9];
+//     p=st.gamma.fit(x, floc=0); print(p, st.kstest(x, st.gamma.cdf, args=p))"
+// tests/engine/test_distFitReference.ts compares generated cases with scipy itself.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { fitDistribution, logLikelihood, testAgainst } from "../../src/engine/functions/distribution-fit-math.ts";
+import { FIT_FAMILIES, parametersOf, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
+import { rootOfIncreasing } from "../../src/engine/functions/increasingRoot.ts";
+import { kolmogorovStatistic, kolmogorovTail } from "../../src/engine/functions/ks-one-sample-math.ts";
+import { smirnov } from "../../src/engine/functions/ks-smirnov-math.ts";
+import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+const SAMPLE = [2.1, 3.4, 1.2, 5.6, 2.8, 4.1, 0.9, 3.3, 2.2, 6.8, 1.7, 2.9];
+const COLUMN: StoredCellValue[][] = SAMPLE.map((value) => [value]);
+/** Within this share of the issue's value (an ulp or two: scipy's libm and brentq's stopping point differ). */
+const CLOSE = 1e-14;
+/** scipy fits Weibull with floc by a general optimizer, which stops this near the maximum. */
+const SCIPY_OPTIMIZER = 1e-4;
+
+const close = (actual: CellValue | undefined, expected: number, tolerance = CLOSE): boolean =>
+  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected);
+
+/** The issue's rows: scipy's parameters, loglik, AIC, then the KS p value against them. */
+const ISSUE: Record<FitFamily, { rows: [string, number][]; pvalue: number }> = {
+  norm: {
+    rows: [
+      ["loc", 3.0833333333333335],
+      ["scale", 1.668748699541732],
+      ["loglik", -23.17215116483948],
+      ["aic", 50.34430232967896],
+    ],
+    pvalue: 0.7983393517353182,
+  },
+  lognorm: {
+    rows: [
+      ["s", 0.5656416578033161],
+      ["loc", 0],
+      ["scale", 2.651319267557883],
+      ["loglik", -21.890416457230497],
+      ["aic", 47.780832914460994],
+    ],
+    pvalue: 0.984702566410786,
+  },
+  expon: {
+    rows: [
+      ["loc", 0],
+      ["scale", 3.0833333333333335],
+      ["loglik", -25.512135154274688],
+      ["aic", 53.024270308549376],
+    ],
+    pvalue: 0.3448790947782481,
+  },
+  gamma: {
+    rows: [
+      ["a", 3.470083312750854],
+      ["loc", 0],
+      ["scale", 0.8885473504349581],
+      ["loglik", -21.836148391143798],
+      ["aic", 47.672296782287596],
+    ],
+    pvalue: 0.9960873430995288,
+  },
+  weibull_min: {
+    rows: [
+      ["c", 1.9723967652431087],
+      ["loc", 0],
+      ["scale", 3.494716540519635],
+      ["loglik", -22.086593103265276],
+      ["aic", 48.17318620653055],
+    ],
+    pvalue: 0.9533192798594665,
+  },
+};
+
+describe("DIST.FIT and KS.1SAMP in a sheet", () => {
+  FIT_FAMILIES.filter((family) => family !== "weibull_min").forEach((family) => {
+    it(`fit ${family} and test against it as the issue's scipy does`, () => {
+      const table = spilledBeside(`=DIST.FIT(A1:A12, "${family}")`, COLUMN);
+      assert.deepEqual(
+        table.map(([name]) => name),
+        ISSUE[family].rows.map(([name]) => name),
+      );
+      ISSUE[family].rows.forEach(([name, value], at) =>
+        assert.ok(close(table[at]?.[1], value) || table[at]?.[1] === value, `${name}: ${String(table[at]?.[1])}`),
+      );
+      const ks = spilledBeside(`=KS.1SAMP(A1:A12, "${family}")`, COLUMN);
+      assert.deepEqual(
+        ks.map(([name]) => name),
+        ["statistic", "pvalue"],
+      );
+      assert.ok(close(ks[1]?.[1], ISSUE[family].pvalue, 1e-13), String(ks[1]?.[1]));
+    });
+  });
+
+  it("fit Weibull at the root of its score: near scipy's optimizer and never below its likelihood", () => {
+    const table = spilledBeside('=DIST.FIT(A1:A12, "weibull_min")', COLUMN);
+    const [shape, , scale, loglik, aic] = table.map((row) => row[1]);
+    const issue = ISSUE.weibull_min.rows.map(([, value]) => value);
+    assert.ok(close(shape, issue[0] ?? 0, SCIPY_OPTIMIZER) && close(scale, issue[2] ?? 0, SCIPY_OPTIMIZER));
+    assert.ok(typeof loglik === "number" && loglik >= (issue[3] ?? 0));
+    assert.ok(typeof aic === "number" && typeof loglik === "number" && aic === 4 - 2 * loglik);
+  });
+
+  it("name gamma the best of the five by AIC, as the issue says", () => {
+    const aic = (family: FitFamily): CellValue | undefined => spilledBeside(`=DIST.FIT(A1:A12, "${family}")`, COLUMN).at(-1)?.[1];
+    const best = FIT_FAMILIES.reduce((most, family) => (Number(aic(family)) < Number(aic(most)) ? family : most));
+    assert.equal(best, "gamma");
+  });
+
+  it("hold loc where it is given, counting one parameter fewer", () => {
+    const rows = [[1], [2], [4]];
+    const table = spilledBeside('=DIST.FIT(A1:A3, "norm", 1.5)', rows);
+    assert.deepEqual(table[0], ["loc", 1.5]);
+    assert.ok(close(table[1]?.[1], 1.5) && close(table[2]?.[1], -5.473210923938511));
+    assert.ok(close(table[3]?.[1], 2 - 2 * -5.473210923938511));
+    const shifted = spilledBeside('=DIST.FIT(A1:A3, "lognorm", -1)', [[0], [1], [2.5]]);
+    assert.ok(close(shifted[0]?.[1], 0.5124058611923118) && close(shifted[2]?.[1], 1.9129311827723892, 1e-13));
+  });
+
+  it("read the name in any case, skip text, logicals and blanks, and answer a cell's error", () => {
+    assert.deepEqual(spilledBeside('=DIST.FIT(A1:A5, "NoRm")', [[1], ["x"], [true], [""], [3]]).slice(0, 2), [
+      ["loc", 2],
+      ["scale", 1],
+    ]);
+    assert.deepEqual(spilledBeside('=DIST.FIT(A1:A3, "norm")', [[1], ["=1/0"], [3]]), [["#DIV/0!"]]);
+  });
+
+  it("refuse what scipy refuses or cannot fit", () => {
+    const answer = (formula: string, rows: StoredCellValue[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
+    assert.equal(answer('=DIST.FIT(A1:A1, "norm")', [[1]]), "#DIV/0!");
+    ["norm", "lognorm", "gamma", "weibull_min"].forEach((family) => assert.equal(answer(`=DIST.FIT(A1:A3, "${family}")`, [[2], [2], [2]]), "#NUM!", family));
+    ["lognorm", "gamma", "weibull_min"].forEach((family) => assert.equal(answer(`=DIST.FIT(A1:A3, "${family}")`, [[0], [1], [2]]), "#NUM!", family));
+    assert.equal(answer('=DIST.FIT(A1:A3, "expon")', [[-1], [1], [2]]), "#NUM!");
+    assert.equal(answer('=DIST.FIT(A1:A3, "gamma", 1)', [[1], [2], [3]]), "#NUM!");
+    assert.equal(answer('=DIST.FIT(A1:A3, "normal")', [[1], [2], [3]]), "#VALUE!");
+    assert.equal(answer("=DIST.FIT(A1:A3, )", [[1], [2], [3]]), "#VALUE!");
+  });
+
+  it("fit expon with values at loc and all equal, as scipy does", () => {
+    assert.deepEqual(spilledBeside('=DIST.FIT(A1:A3, "expon")', [[0], [1], [2]]).slice(0, 2), [
+      ["loc", 0],
+      ["scale", 1],
+    ]);
+    assert.deepEqual(spilledBeside('=DIST.FIT(A1:A3, "expon")', [[2], [2], [2]]).slice(0, 2), [
+      ["loc", 0],
+      ["scale", 2],
+    ]);
+  });
+
+  it("test against the parameters given, of the wrong count or refused as #NUM!", () => {
+    const ks = spilledBeside('=KS.1SAMP(A1:A3, "norm", {0, 1})', [[0.1], [-0.5], [1.2]]);
+    assert.ok(close(ks[0]?.[1], 0.3085375387259869) && close(ks[1]?.[1], 0.8629367731074884));
+    assert.equal(spilledBeside('=KS.1SAMP(A1:A3, "norm", {0})', [[1], [2], [3]])[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=KS.1SAMP(A1:A3, "norm", {0, -1})', [[1], [2], [3]])[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=KS.1SAMP(A1:A3, "gamma", {0, 0, 1})', [[1], [2], [3]])[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=KS.1SAMP(A1:A2, "norm", {0, 1})', [["x"], [""]])[0]?.[0], "#DIV/0!");
+  });
+});
+
+describe("KS.TEST with a distribution named", () => {
+  it("answers the one-sample p value for text naming a distribution, in a cell or written in", () => {
+    assert.equal(formulaValue('=KS.TEST({0.1,-0.5,1.2},"NORM",{0,1})'), 0.8629367731074884);
+    const rows: StoredCellValue[][] = [
+      [0.1, "norm"],
+      [-0.5, ""],
+      [1.2, ""],
+    ];
+    assert.equal(spilledBeside("=KS.TEST(A1:A3, B1, {0, 1})", rows)[0]?.[0], 0.8629367731074884);
+    assert.ok(close(spilledBeside('=KS.TEST(A1:A12, "gamma")', COLUMN)[0]?.[0], ISSUE.gamma.pvalue, 1e-13));
+  });
+
+  it("keeps two samples two samples: a range with a text header, other text, and a third argument", () => {
+    assert.equal(formulaValue("=KS.TEST({1,2,3,4},{2,3,4,5})"), 1);
+    const rows: StoredCellValue[][] = [
+      ["a", "norm"],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+    ];
+    assert.equal(spilledBeside("=KS.TEST(A1:A5, B1:B5)", rows)[0]?.[0], 1);
+    assert.equal(formulaValue('=KS.TEST({1,2},"normal")'), "#DIV/0!");
+    assert.equal(formulaValue("=KS.TEST({1,2,3},{4,5,6},1)"), "#VALUE!");
+  });
+});
+
+describe("the fitting rules", () => {
+  it("find an increasing function's root to the last bit, and none without a sign change", () => {
+    const root = rootOfIncreasing((x) => x * x - 2, 1);
+    assert.ok(root !== null && Math.abs(root - Math.SQRT2) <= Number.EPSILON * Math.SQRT2, String(root));
+    assert.equal(
+      rootOfIncreasing((x) => x - 1e300, 1),
+      1e300,
+    );
+    assert.equal(
+      rootOfIncreasing(() => -1, 1),
+      null,
+    );
+    assert.equal(
+      rootOfIncreasing(() => Number.NaN, 1),
+      null,
+    );
+  });
+
+  it("answer the rule's errors without a sheet", () => {
+    assert.equal(fitDistribution([1], "gamma", null), DIV_ZERO_ERROR);
+    assert.equal(fitDistribution([1, 1], "weibull_min", null), NUM_ERROR);
+    assert.equal(testAgainst([], "norm", [0, 1]), DIV_ZERO_ERROR);
+    assert.equal(testAgainst([1, 2], "expon", [0, 1, 2]), NUM_ERROR);
+    assert.equal(testAgainst([1, 2], "lognorm", [Number.NaN, 0, 1]), NUM_ERROR);
+    assert.equal(parametersOf("norm", [1]), null);
+  });
+});
+
+describe("the Kolmogorov-Smirnov rules", () => {
+  it("measure D as the larger gap above and below the empirical steps", () => {
+    assert.equal(kolmogorovStatistic([0.5]), 0.5);
+    assert.equal(kolmogorovStatistic([0.1, 0.2, 0.9]), 2 / 3 - 0.2);
+    assert.equal(kolmogorovStatistic([0.3, 0.95]), 0.95 - 1 / 2);
+  });
+
+  it("give scipy's closed forms at the ends", () => {
+    assert.equal(kolmogorovTail(5, 0), 1);
+    assert.equal(kolmogorovTail(5, 1), 0);
+    assert.equal(kolmogorovTail(5, 0.05), 1);
+    assert.equal(kolmogorovTail(1, 0.75), 0.5);
+    assert.equal(kolmogorovTail(3, 0.9), 2 * (1 - 0.9) ** 3);
+    assert.equal(smirnov(1, 0.3), 0.7);
+    assert.equal(smirnov(4, 0), 1);
+    assert.equal(smirnov(4, 1), 0);
+  });
+});
+
+const baseSeed = Number(process.env["DIST_FIT_SEED"] ?? Date.now() % 1_000_000);
+const ROUNDS = 60;
+const SIZES = [2, 3, 7, 20, 80];
+/** How far each free parameter is moved to check the fit is a maximum. */
+const NUDGE = 1e-4;
+
+/** A positive sample of `size`, sometimes rounded so that values tie. */
+const generatedSample = (random: Random, size: number): number[] =>
+  Array.from({ length: size }, () => -Math.log(1 - random()) * (0.5 + random()) * 10).map((x) => (random() < 0.3 ? Math.round(x * 10) / 10 + 0.1 : x));
+
+/** The fit's free parameters, each moved up and down by NUDGE of itself. */
+function nudged(family: FitFamily, { shape, loc, scale }: FamilyParameters): FamilyParameters[] {
+  const moves = [1 - NUDGE, 1 + NUDGE];
+  const scales = moves.map((move) => ({ shape, loc, scale: scale * move }));
+  const shapes = Number.isNaN(shape) ? [] : moves.map((move) => ({ shape: shape * move, loc, scale }));
+  const locs = family === "norm" ? moves.map((move) => ({ shape, loc: loc + scale * (move - 1), scale })) : [];
+  return [...scales, ...shapes, ...locs];
+}
+
+describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
+  it("land each fit on a maximum of the likelihood", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: ROUNDS }).forEach(() => {
+      const [family, sample] = [pick(random, FIT_FAMILIES), generatedSample(random, pick(random, SIZES))];
+      const fit = fitDistribution(sample, family, null);
+      if (!("parameters" in fit)) return;
+      nudged(family, fit.parameters).forEach((moved) =>
+        assert.ok(logLikelihood(family, moved, sample) <= fit.logLikelihood + 1e-12 * Math.abs(fit.logLikelihood), `seed ${baseSeed} ${family}`),
+      );
+    });
+  });
+
+  it("answer p values in [0, 1] that never rise as D grows", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: ROUNDS }).forEach(() => {
+      const n = pick(random, [1, 2, 5, 30, 140, 141, 900]);
+      const ds = Array.from({ length: 8 }, () => random()).sort((a, b) => a - b);
+      const tails = ds.map((d) => kolmogorovTail(n, d));
+      tails.forEach((tail, at) => {
+        assert.ok(tail >= 0 && tail <= 1, `seed ${baseSeed} n ${n}`);
+        assert.ok(tail <= (tails[at - 1] ?? 1) + 1e-12, `seed ${baseSeed} n ${n} d ${ds[at]}`);
+      });
+    });
+  });
+});
