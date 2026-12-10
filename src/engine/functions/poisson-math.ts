@@ -28,11 +28,11 @@ const START_SHARE = 0.5;
 export const isCountOutcome = (ys: readonly number[]): boolean => ys.every((y) => y >= 0 && Number.isFinite(y)) && ys.some((y) => y > 0);
 
 /** XᵀWv over the design's columns. */
-const weightedMoments = (design: readonly number[][], weights: readonly number[], values: readonly number[]): number[] =>
+export const weightedMoments = (design: readonly number[][], weights: readonly number[], values: readonly number[]): number[] =>
   design.map((column) => column.reduce((sum, x, row) => sum + x * (weights[row] ?? 0) * (values[row] ?? 0), 0));
 
-/** The information matrix XᵀWX, W the means. */
-const information = (design: readonly number[][], means: readonly number[]): Matrix => design.map((left) => weightedMoments(design, means, left));
+/** The information matrix XᵀWX, W the weights (the means, for Poisson). */
+export const information = (design: readonly number[][], weights: readonly number[]): Matrix => design.map((left) => weightedMoments(design, weights, left));
 
 /** The means e^η divided by the largest, so counts near the largest number neither overflow nor lose
  *  the smaller means; the IRLS step and the identification check do not depend on that common factor. */

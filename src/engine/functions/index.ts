@@ -16,6 +16,7 @@ import "./padjust";
 import "./dummies";
 import "./logit";
 import "./poisson-wls";
+import "./glm";
 import "./curvefit";
 import "./autoreg";
 import "./model-metrics";

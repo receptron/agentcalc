@@ -1,0 +1,93 @@
+/**
+ * GLM: not an Excel or Google Sheets function; statsmodels' `sm.GLM(y, X, family=…).fit()` summary for
+ * the Gaussian, binomial, Poisson, Gamma and negative binomial families, laid out as POISSON.REG lays
+ * out its own. The arguments are read as POISSON.REG reads them; the last is the binomial's trials
+ * (laid out as known_y, or one number for every row) or the negative binomial's alpha. The rules live
+ * in glm-math.ts, glm-families.ts and glm-links.ts.
+ */
+
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
+import { LINK_NAMES, LINKS, type LinkName } from "./glm-links";
+import { fitGlm, glmRows, type GlmModel } from "./glm-math";
+import { gridArg } from "./linest";
+import { logitDesign, zSummary } from "./logit-math";
+import { olsData, type OlsData } from "./ols";
+import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
+import { booleanArg, isLeftOut, optionalNumberArg } from "./table-args";
+import { wordArg } from "./wordArg";
+
+const PARAMETER_AT = 7;
+
+/** The family and link chosen, the link one the family takes (its default when left out), or #VALUE!. */
+function modelArg(args: string[], context: FunctionContext, name: FamilyName, alpha: number): GlmModel | SpreadsheetError {
+  const family = familyOf(name, alpha);
+  const linkName = wordArg(args, context, 3, LINK_NAMES, family.links[0] ?? "identity");
+  if (isSpreadsheetErrorValue(linkName)) return linkName;
+  if (!family.links.includes(linkName)) return VALUE_ERROR;
+  return { family, link: LINKS[linkName], mleScale: name === "gaussian" && linkName === "identity" };
+}
+
+/** The binomial's trials: one per y as weights are read, one number for every y, or 1s when left out. */
+function trialsArg(args: string[], context: FunctionContext, read: OlsData): number[] | SpreadsheetError {
+  const ones = read.data.ys.map(() => 1);
+  if (isLeftOut(args, PARAMETER_AT)) return ones;
+  const grid = gridArg(requiredArg(context, args, PARAMETER_AT), context);
+  if (grid.length !== 1 || grid[0]?.length !== 1) return weightsArg(args, context, read, booleanArg(args, context, 5, false) === true, PARAMETER_AT);
+  const trials = optionalNumberArg(args, context, PARAMETER_AT, 1);
+  return isSpreadsheetErrorValue(trials) ? trials : ones.map(() => trials);
+}
+
+/** The negative binomial's alpha, above 0; any other family takes no parameter. */
+function alphaArg(args: string[], context: FunctionContext, name: FamilyName): number | SpreadsheetError {
+  if (name !== "negativebinomial") return isLeftOut(args, PARAMETER_AT) || name === "binomial" ? DEFAULT_ALPHA : VALUE_ERROR;
+  const alpha = optionalNumberArg(args, context, PARAMETER_AT, DEFAULT_ALPHA);
+  return isSpreadsheetErrorValue(alpha) || alpha > 0 ? alpha : NUM_ERROR;
+}
+
+/** The outcomes as the family fits them, with their weights: a binomial's successes as shares of its trials. */
+function outcomes(family: Family, ys: number[], trials: number[]): { ys: number[]; weights: number[] } | SpreadsheetError {
+  const shares = ys.map((y, row) => y / (trials[row] ?? 1));
+  return family.validOutcomes(shares, trials) ? { ys: shares, weights: trials } : NUM_ERROR;
+}
+
+// GLM(known_y, [known_x], [family], [link], [const], [has_header], [summary], [trials_or_alpha])
+const glmHandler: FunctionHandler = (args, context) => {
+  const read = olsData(args, context, 5, 4);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const name = wordArg(args, context, 2, FAMILY_NAMES, "gaussian");
+  if (isSpreadsheetErrorValue(name)) return name;
+  const alpha = alphaArg(args, context, name);
+  if (isSpreadsheetErrorValue(alpha)) return alpha;
+  const model = modelArg(args, context, name, alpha);
+  if (isSpreadsheetErrorValue(model)) return model;
+  const summary = summaryArg(args, context, 6);
+  if (isSpreadsheetErrorValue(summary)) return summary;
+  const trials = name === "binomial" ? trialsArg(args, context, read) : read.data.ys.map(() => 1);
+  if (isSpreadsheetErrorValue(trials)) return trials;
+  const observed = outcomes(model.family, read.data.ys, trials);
+  if (isSpreadsheetErrorValue(observed)) return observed;
+  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant);
+  const glmData = { ...observed, design: data.design };
+  const fit = fitGlm(glmData, model);
+  if (isSpreadsheetErrorValue(fit)) return fit;
+  const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, glmRows(model, glmData, fit));
+  return shown(table, summary, coefficientCount(read));
+};
+
+functionRegistry.register({
+  name: "GLM",
+  handler: glmHandler,
+  minArgs: 1,
+  maxArgs: 8,
+  category: "Statistical",
+  spills: true,
+  description:
+    'The generalized linear model summary statsmodels\' GLM gives: family "gaussian" (the default), "binomial", "poisson", "gamma" or "negativebinomial", link "identity", "log", "inverse", "logit", "probit" or "cloglog" (the family\'s default when left out); each coefficient (the constant first) with its standard error, z, p and 95% interval, then the log-likelihood, deviance, Pearson chi², pseudo r², observations, degrees of freedom and scale; the last argument is the binomial\'s trials or the negative binomial\'s alpha; spills (not an Excel function)',
+  examples: [
+    'GLM(B2:B100, C2:E100, "gamma", "log")',
+    'GLM(B2:B100, C2:C100, "binomial", , , , , D2:D100)',
+    'GLM(B2:B100, C2:C100, "negativebinomial", , , , , 0.5)',
+  ],
+});
