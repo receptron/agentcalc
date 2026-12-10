@@ -69,8 +69,16 @@ describe("the model metrics' arguments", () => {
     assert.equal(one("=CLASSIFICATION.SCORE({1;0}, {1;1}, NA())"), "#N/A");
   });
 
-  it("pairs the lists by position, #N/A for different lengths, and reads a block row by row", () => {
+  it("pairs the lists by position, #N/A for different lengths (an error cell first, as RSQ), and reads a block row by row", () => {
     assert.equal(one("=CLASSIFICATION.SCORE({1;0;1}, {1;0})"), "#N/A");
+    assert.equal(
+      one("=CLASSIFICATION.SCORE(A1:A2, B1:B3)", [
+        ["=1/0", 1],
+        [1, 2],
+        ["", 3],
+      ]),
+      "#DIV/0!",
+    );
     assert.equal(one("=REGRESSION.SCORE({1,2;3,4}, {1;2;3;5})", [[""]]), one("=REGRESSION.SCORE({1;2;3;4}, {1;2;3;5})"));
     assert.equal(one("=CLASSIFICATION.SCORE(1, 1)"), 1);
   });

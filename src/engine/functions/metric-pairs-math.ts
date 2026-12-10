@@ -16,12 +16,13 @@ export type Label = number | string;
 
 const firstError = (cells: readonly CellValue[]): SpreadsheetError | undefined => cells.find((cell) => isSpreadsheetErrorValue(cell));
 
-/** The pairs two lists share by position, a pair with a blank cell left out: #N/A for lists of
- *  different lengths, the first error among the cells, and #CALC! when no pair is left. */
+/** The pairs two lists share by position, a pair with a blank cell left out: the first error among
+ *  the cells (before a length mismatch, as RSQ and CORREL answer), #N/A for lists of different
+ *  lengths, and #CALC! when no pair is left. */
 export function metricPairs(actual: readonly CellValue[], predicted: readonly CellValue[]): MetricPairs | SpreadsheetError {
-  if (actual.length !== predicted.length) return NA_ERROR;
   const failed = firstError(actual) ?? firstError(predicted);
   if (failed) return failed;
+  if (actual.length !== predicted.length) return NA_ERROR;
   const kept = actual.flatMap((cell, index) => (cell === "" || predicted[index] === "" ? [] : [index]));
   if (kept.length === 0) return CALC_ERROR;
   return { actual: kept.map((index) => actual[index] ?? ""), predicted: kept.map((index) => predicted[index] ?? "") };
