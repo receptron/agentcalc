@@ -106,6 +106,10 @@ describe("EWM's series", () => {
       [VALUE_ERROR.code],
     );
   });
+  it("converts a very large halflife as pandas does, through exp rather than expm1", () => {
+    assert.deepEqual(along('=EWM(RANGE, 1e16, "halflife")', [0, 1]), [0, 0.5]);
+    assert.deepEqual(along('=EWM(RANGE, 1e16, "halflife", , FALSE)', [0, 1]), [0, 1.1102230246251565e-16]);
+  });
   it("answers #NUM! for a mean past the largest number, as pandas' inf", () => {
     assert.deepEqual(along('=EWM(RANGE, 1, "com")', [1.5e308, 1.6e308]), [1.5e308, NUM_ERROR.code]);
   });
