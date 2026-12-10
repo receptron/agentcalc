@@ -10,7 +10,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import type { CellValue } from "../types";
 import { studentUpperQuantile } from "./distribution-math";
 import { fitRegression, orthogonalise, predict, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
-import { scaledRegression, unscaledFit } from "./linestScale";
+import { scaledRegression } from "./linestScale";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export const PREDICTION_HEADER: CellValue[] = ["mean", "mean_se", "mean_ci_lower", "mean_ci_upper", "obs_ci_lower", "obs_ci_upper"];
@@ -18,8 +18,7 @@ export const DEFAULT_ALPHA = 0.05;
 // The cells of a row after the mean.
 const SPREAD_CELLS = PREDICTION_HEADER.length - 1;
 
-/** What a prediction needs: the fit at the data's own scale, R⁻¹ and D over the kept design columns
- *  of the scaled data, which places of the design were kept, s² of the scaled data, the residual
+/** What a prediction needs: the fit over the scaled data, R⁻¹ and D over its kept design columns, which places of the design were kept, s² of the scaled data, the residual
  *  degrees of freedom and the exponents the scaling divided y and each x by. */
 export interface PredictionModel {
   fit: Regression;
@@ -46,7 +45,7 @@ export function predictionModel(data: RegressionData, withConstant: boolean): Pr
   const df = data.ys.length - keptPlaces.length;
   const variance = df > 0 ? fit.residuals.reduce((sum, residual) => sum + residual * residual, 0) / df : Number.NaN;
   return {
-    fit: unscaledFit(fit, scaled),
+    fit,
     inverse: unitUpperInverse(r),
     squaredLengths,
     keptPlaces,
@@ -65,10 +64,12 @@ function quadraticForm({ inverse, squaredLengths }: PredictionModel, point: read
   }, 0);
 }
 
+/** The point's x values at the scaled data's scale. */
+const scaledXs = (model: PredictionModel, xs: readonly number[]): number[] => xs.map((x, index) => timesPowerOfTwo(x, -(model.xExponents[index] ?? 0)));
+
 /** The point's row of the scaled design, kept columns only: the constant's 1 first when there is one. */
 function scaledPoint(model: PredictionModel, xs: readonly number[]): number[] {
-  const scaledXs = xs.map((x, index) => timesPowerOfTwo(x, -(model.xExponents[index] ?? 0)));
-  const design = model.fit.withConstant ? [1, ...scaledXs] : scaledXs;
+  const design = model.fit.withConstant ? [1, ...xs] : [...xs];
   return model.keptPlaces.map((place) => design[place] ?? 0);
 }
 
@@ -77,9 +78,12 @@ const finiteOr = (value: number): number | SpreadsheetError => (Number.isFinite(
 /** One row of the summary frame at xs (one value per variable): the mean, mean_se and the two
  *  intervals; no residual degrees of freedom leaves only the mean. */
 export function predictionRow(model: PredictionModel, xs: readonly number[], alpha: number): CellValue[] {
-  const mean = finiteOr(predict(model.fit, [...xs]));
+  const scaled = scaledXs(model, xs);
+  // Predicted at the scaled data's scale and multiplied back once: a coefficient multiplied back
+  // alone (y over its x) can overflow where the prediction does not.
+  const mean = finiteOr(timesPowerOfTwo(predict(model.fit, scaled), model.yExponent));
   if (isSpreadsheetErrorValue(mean) || model.df <= 0) return [mean, ...Array.from({ length: SPREAD_CELLS }, () => NUM_ERROR)];
-  const q = quadraticForm(model, scaledPoint(model, xs));
+  const q = quadraticForm(model, scaledPoint(model, scaled));
   const [meanSe, obsSe] = [q, 1 + q].map((share) => timesPowerOfTwo(Math.sqrt(model.variance * share), model.yExponent));
   const reach = studentUpperQuantile(alpha / 2, model.df);
   const intervals = [meanSe ?? 0, obsSe ?? 0].flatMap((se) => [mean - reach * se, mean + reach * se]);

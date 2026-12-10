@@ -93,6 +93,13 @@ describe("the rules", () => {
     );
   });
 
+  it("predicts where y over x would overflow as a coefficient of its own", () => {
+    const [yScale, xScale] = [2 ** 1000, 2 ** -1000];
+    const model = predictionModel({ ys: [1, 2, 3, 4].map((y) => y * yScale), columns: [[1, 2, 3, 4].map((x) => x * xScale)], byRows: false }, true);
+    const row = numbers(predictionRow(model, [5 * xScale], 0.05));
+    assert.deepEqual(row, [5 * yScale, 0, 5 * yScale, 5 * yScale, 5 * yScale, 5 * yScale]);
+  });
+
   it("keeps its digits for data far from 1, scaled as LINEST scales it", () => {
     const [yScale, xScale] = [2 ** 600, 2 ** -400];
     const small = predictionModel({ ys: [2, 5, 4, 9], columns: [[1, 3, 4, 6]], byRows: false }, true);
