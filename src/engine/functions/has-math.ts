@@ -5,19 +5,24 @@
  * answer. Pure.
  */
 
+import { isBlankElement } from "../blankElement";
+import type { BlankElement } from "../blankElementClass";
 import { lookupTextKey } from "../lookupTextKey";
 import { CALC_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { LookupCell } from "./lookup-math";
 
 type ElementKey = string | number | boolean;
 
+/** A blank cell (null) or a call's blank element. */
+const isBlank = (value: LookupCell): value is BlankElement | null => value === null || isBlankElement(value);
+
 /** The key a searchable value is found by: text by its collation key, numbers and logical values as they are. */
 const keyOf = (value: LookupCell): ElementKey | null => {
-  if (value === null || isSpreadsheetErrorValue(value)) return null;
+  if (isBlank(value) || isSpreadsheetErrorValue(value)) return null;
   return typeof value === "string" ? lookupTextKey(value, "collation") : value;
 };
 
-const elementsOf = (cells: readonly LookupCell[]): LookupCell[] => cells.filter((cell) => cell !== null);
+const elementsOf = (cells: readonly LookupCell[]): LookupCell[] => cells.filter((cell) => !isBlank(cell));
 
 /** The keys of an array's elements, or #CALC! for an array with none. */
 export function searchedKeys(cells: readonly LookupCell[]): ReadonlySet<ElementKey> | SpreadsheetError {

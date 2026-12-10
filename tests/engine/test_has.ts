@@ -74,9 +74,9 @@ describe("the pages' rules", () => {
     assert.deepEqual(spilledBeside("=HAS(A1:B1,{1;#N/A})", [[1, 2]]), [[true], ["#N/A"]]));
 
   it("answer #CALC! for an empty array", () => {
-    assert.equal(valueBelow([[null, null]], "=HAS(A1:B1,1)"), "#CALC!");
-    assert.equal(valueBelow([[null, null]], "=HASANY(A1:B1,{1,2})"), "#CALC!");
-    assert.equal(valueBelow([[null, null]], "=HASALL(A1:B1,{1,2})"), "#CALC!");
+    assert.equal(valueBelow([["", ""]], "=HAS(A1:B1,1)"), "#CALC!");
+    assert.equal(valueBelow([["", ""]], "=HASANY(A1:B1,{1,2})"), "#CALC!");
+    assert.equal(valueBelow([["", ""]], "=HASALL(A1:B1,{1,2})"), "#CALC!");
   });
 
   it("take exactly two arguments", () =>
@@ -88,8 +88,13 @@ describe("the pages' rules", () => {
 
 describe("where the pages say nothing", () => {
   it("a blank cell is no element: it matches neither 0 nor an empty text", () => {
-    assert.equal(valueBelow([[1, null, 3]], "=HAS(A1:C1,0)"), false);
-    assert.equal(valueBelow([[1, null, 3]], '=HAS(A1:C1,"")'), false);
+    assert.equal(valueBelow([[1, "", 3]], "=HAS(A1:C1,0)"), false);
+    assert.equal(valueBelow([[1, "", 3]], '=HAS(A1:C1,"")'), false);
+  });
+
+  it("a call's blank element is no element either", () => {
+    assert.equal(valueBelow([[1, ""]], "=HAS(SORT(A1:B1,,,TRUE),0)"), false);
+    assert.equal(valueBelow([["", ""]], "=HAS(TAKE(A1:B1,1),1)"), "#CALC!");
   });
 
   it("an empty text from a formula is a text", () => assert.equal(valueBelow([['=""', 1]], '=HAS(A1:B1,"")'), true));
@@ -98,8 +103,8 @@ describe("where the pages say nothing", () => {
     assert.equal(
       valueBelow(
         [
-          [1, null],
-          [null, null],
+          [1, ""],
+          ["", ""],
         ],
         "=HAS(A1:B1,A2)",
       ),
@@ -107,8 +112,8 @@ describe("where the pages say nothing", () => {
     );
     assert.deepEqual(
       spilledBeside("=HAS(A1:C1,A2:C2)", [
-        [1, null, 3],
-        [0, null, 3],
+        [1, "", 3],
+        [0, "", 3],
       ]),
       [[false, false, true]],
     );
@@ -119,7 +124,7 @@ describe("where the pages say nothing", () => {
       valueBelow(
         [
           [1, 2],
-          [2, null],
+          [2, ""],
         ],
         "=HASALL(A1:B1,A2:B2)",
       ),
@@ -129,7 +134,7 @@ describe("where the pages say nothing", () => {
       valueBelow(
         [
           [1, 2],
-          [null, null],
+          ["", ""],
         ],
         "=HASANY(A1:B1,A2:B2)",
       ),
