@@ -8,6 +8,7 @@
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { chiSquareUpper, fCdf, fUpper } from "./distribution-families-math";
 import { normalCdf, normalQuantile, summarize } from "./distribution-math";
+import { oneWaySums } from "./anova-math";
 import { sampleMean } from "./sampleMean";
 
 type Result = number | SpreadsheetError;
@@ -104,14 +105,10 @@ export interface AnovaStatistic {
  *  the groups (one value in each included): #DIV/0!. */
 export function oneWayAnovaStatistic(groups: number[][]): AnovaStatistic | SpreadsheetError {
   if (groups.length < 2 || groups.some((group) => group.length === 0)) return DIV_ZERO_ERROR;
-  const all = groups.flat();
-  const grandMean = sampleMean(all);
-  const means = groups.map(sampleMean);
-  const between = groups.reduce((sum, group, index) => sum + group.length * ((means[index] ?? 0) - grandMean) ** 2, 0);
-  const within = groups.reduce((sum, group, index) => sum + group.reduce((inner, value) => inner + (value - (means[index] ?? 0)) ** 2, 0), 0);
-  const [betweenDegrees, withinDegrees] = [groups.length - 1, all.length - groups.length];
+  const { between, within } = oneWaySums(groups);
+  const [betweenDegrees, withinDegrees] = [groups.length - 1, groups.flat().length - groups.length];
   if (within === 0) return DIV_ZERO_ERROR;
-  return { f: between / betweenDegrees / (within / withinDegrees), betweenDegrees, withinDegrees, means };
+  return { f: between / betweenDegrees / (within / withinDegrees), betweenDegrees, withinDegrees, means: groups.map(sampleMean) };
 }
 
 /** ANOVA.TEST: the one-way analysis of variance's p value, F's right tail. */

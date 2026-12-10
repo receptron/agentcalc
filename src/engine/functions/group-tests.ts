@@ -16,7 +16,8 @@ import { FISHER_ALTERNATIVES, fisherExact, type FisherAlternative } from "./fish
 import { bartlett, kruskalWallis, LEVENE_CENTERS, levene, oneSampleT } from "./group-tests-math";
 import { overSamples, readRanges } from "./hypothesis-tests";
 import { rangeNumbers } from "./statistical";
-import { allRead, isLeftOut, isOneValueArgument, type Read } from "./table-args";
+import { allRead, isLeftOut, type Read } from "./table-args";
+import { overGroupsWithWord } from "./trailingWord";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { tukeyHsd } from "./tukey-hsd-math";
 
@@ -24,26 +25,6 @@ const MAX_GROUPS = 255;
 // Each pair of groups costs a double integral, so TUKEY.HSD's pairs grow with the square of this.
 const MAX_TUKEY_GROUPS = 12;
 const TWO_TAILS = 2;
-const MIN_GROUPS = 2;
-
-/** A single value (not a reference or an array) giving text or an error names the centre; anything
- *  else there is a group, read as every group is. */
-function namesCentre(args: string[], context: FunctionContext, at: number): boolean {
-  if (isLeftOut(args, at)) return true;
-  if (!isOneValueArgument(args[at] ?? "")) return false;
-  const value = context.evaluateFormula(requiredArg(context, args, at));
-  return typeof value === "string" || isSpreadsheetErrorValue(value);
-}
-
-/** LEVENE.TEST(range1, range2, …, [center]): the centre is a last argument past the second. */
-const leveneHandler: FunctionHandler = (args, context) => {
-  const last = args.length - 1;
-  const named = last >= MIN_GROUPS && namesCentre(args, context, last);
-  const ranges = readRanges(args, context, named ? last : args.length);
-  if (!Array.isArray(ranges)) return ranges;
-  const center = named ? wordArg(args, context, last, LEVENE_CENTERS, "median") : "median";
-  return isSpreadsheetErrorValue(center) ? center : levene(ranges.map(rangeNumbers), center);
-};
 
 /** TTEST.1SAMP(range, mu, [tails]): mu and tails read before the cells when the range is a
  *  reference, as Z.TEST reads x; tails truncated, 1 or 2 (#NUM! otherwise), 2 when left out. */
@@ -87,7 +68,7 @@ const GROUP_TESTS = [
   },
   {
     name: "LEVENE.TEST",
-    handler: leveneHandler,
+    handler: overGroupsWithWord(LEVENE_CENTERS, "median", levene),
     minArgs: 2,
     maxArgs: MAX_GROUPS + 1,
     description:

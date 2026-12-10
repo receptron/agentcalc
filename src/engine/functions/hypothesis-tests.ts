@@ -1,6 +1,6 @@
 /**
  * The tests that answer a p value: F.TEST, Z.TEST and CHISQ.TEST as Excel has them, and
- * ANOVA.TEST, MANNWHITNEY.TEST, WILCOXON.TEST, KS.TEST and SHAPIRO.TEST, which Excel, LibreOffice
+ * MANNWHITNEY.TEST, WILCOXON.TEST, KS.TEST and SHAPIRO.TEST, which Excel, LibreOffice
  * and Google Sheets do not have. Each range is read once, blank-aware, and the first error cell
  * in argument order is the answer; the rules live in hypothesis-tests-math.ts.
  */
@@ -14,19 +14,7 @@ import { rangeNumbers } from "./statistical";
 import { numericPairs } from "./analysis-math";
 import { allRead } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
-import {
-  chiSquareTest,
-  fTest,
-  kolmogorovSmirnov,
-  mannWhitney,
-  oneWayAnova,
-  shapiroWilk,
-  wilcoxonSignedRank,
-  zTest,
-  type TableShape,
-} from "./hypothesis-tests-math";
-
-const MAX_GROUPS = 255;
+import { chiSquareTest, fTest, kolmogorovSmirnov, mannWhitney, shapiroWilk, wilcoxonSignedRank, zTest, type TableShape } from "./hypothesis-tests-math";
 
 /** The cells of the first `count` arguments, each range read once, or the first error among them. */
 export function readRanges(args: string[], context: FunctionContext, count: number): CellValue[][] | SpreadsheetError {
@@ -126,14 +114,6 @@ const TEST_FUNCTIONS: TestFunction[] = [
     maxArgs: 2,
     description: "Returns the p-value of a chi-square test of observed against expected counts",
     examples: ["CHISQ.TEST(B2:C4, E2:F4)"],
-  },
-  {
-    name: "ANOVA.TEST",
-    handler: overSamples((args) => args.length, oneWayAnova),
-    minArgs: 2,
-    maxArgs: MAX_GROUPS,
-    description: "Returns the p-value of a one-way analysis of variance across two or more groups",
-    examples: ["ANOVA.TEST(A2:A20, B2:B20, C2:C20)"],
   },
   {
     name: "MANNWHITNEY.TEST",
