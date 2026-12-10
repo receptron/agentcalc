@@ -28,7 +28,7 @@ const START_SHARE = 0.5;
 export const isCountOutcome = (ys: readonly number[]): boolean => ys.every((y) => y >= 0 && Number.isFinite(y)) && ys.some((y) => y > 0);
 
 /** XᵀWv over the design's columns. */
-export const weightedMoments = (design: readonly number[][], weights: readonly number[], values: readonly number[]): number[] =>
+const weightedMoments = (design: readonly number[][], weights: readonly number[], values: readonly number[]): number[] =>
   design.map((column) => column.reduce((sum, x, row) => sum + x * (weights[row] ?? 0) * (values[row] ?? 0), 0));
 
 /** The information matrix XᵀWX, W the weights (the means, for Poisson). */
@@ -47,10 +47,15 @@ const countOverMean = (y: number, eta: number): number => (y === 0 ? 0 : Math.ex
 /** One IRLS step from the linear predictor η = ln μ: the coefficients of the weighted regression of
  *  the working response η + (y − μ)/μ. */
 function irlsStep({ ys, design }: LogitData, etas: readonly number[]): Read<number[]> {
-  const weights = relativeMeans(etas);
+  const working = etas.map((eta, row) => eta + countOverMean(ys[row] ?? 0, eta) - 1);
+  return weightedRegression(design, relativeMeans(etas), working);
+}
+
+/** The coefficients of the weighted least-squares regression of the working response on the
+ *  design, or #NUM! when XᵀWX is singular or a coefficient is not finite. */
+export function weightedRegression(design: readonly number[][], weights: readonly number[], working: readonly number[]): Read<number[]> {
   const covariance = inverse(information(design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
-  const working = etas.map((eta, row) => eta + countOverMean(ys[row] ?? 0, eta) - 1);
   const moments = weightedMoments(design, weights, working);
   const beta = covariance.map((row) => dot(row, moments));
   return beta.every(Number.isFinite) ? beta : NUM_ERROR;

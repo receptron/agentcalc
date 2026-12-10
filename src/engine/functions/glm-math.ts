@@ -16,7 +16,7 @@ import type { Family } from "./glm-families";
 import type { Link } from "./glm-links";
 import { identified, linear, settled, type LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
-import { information, weightedMoments } from "./poisson-math";
+import { information, weightedRegression } from "./poisson-math";
 import { dot } from "./projection";
 
 type Read<T> = T | SpreadsheetError;
@@ -65,13 +65,8 @@ function meansOf({ family, link }: GlmModel, etas: readonly number[]): Read<numb
 function irlsStep(data: GlmData, model: GlmModel, etas: readonly number[]): Read<number[]> {
   const means = meansOf(model, etas);
   if (isSpreadsheetErrorValue(means)) return means;
-  const weights = irlsWeights(model, data.weights, means);
-  const covariance = inverse(information(data.design, weights));
-  if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   const working = etas.map((eta, row) => eta + ((data.ys[row] ?? 0) - (means[row] ?? 0)) * model.link.slope(means[row] ?? 0));
-  const moments = weightedMoments(data.design, weights, working);
-  const beta = covariance.map((row) => dot(row, moments));
-  return beta.every(Number.isFinite) ? beta : NUM_ERROR;
+  return weightedRegression(data.design, irlsWeights(model, data.weights, means), working);
 }
 
 /** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it:

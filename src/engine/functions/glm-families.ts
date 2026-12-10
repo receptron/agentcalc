@@ -93,7 +93,7 @@ const binomial: Family = {
 };
 
 /** The negative binomial family with variance μ + αμ², α fixed. */
-export function negativeBinomial(alpha: number): Family {
+function negativeBinomial(alpha: number): Family {
   const size = 1 / alpha;
   return {
     links: ["log", "identity"],
