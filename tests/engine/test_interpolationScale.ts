@@ -23,6 +23,8 @@ const BOUNDARIES: readonly SplineBoundary[] = ["not-a-knot", "natural"];
 // within this much of the larger of the answer and the largest |y|.
 const PARABOLA_TOLERANCE = 1e-12;
 
+const asWritten = (points: KnownPoints, x: number): void => assert.deepEqual(shiftedNearOne(points, x), { points, x, xExponent: 0, yExponent: 0 });
+
 describe("shiftedNearOne", () => {
   it("brings the largest known |x| and |y| into [1, 2), and shifts the x asked with x", () => {
     const shifted = shiftedNearOne({ xs: [-12, 3, 5], ys: [0.001, -0.0035, 0] }, 7);
@@ -52,14 +54,12 @@ describe("shiftedNearOne", () => {
     assert.deepEqual(shiftedNearOne({ xs: [], ys: [] }, 3), { points: { xs: [], ys: [] }, x: 3, xExponent: 0, yExponent: 0 });
   });
 
-  it("leaves the points as written when the x asked would pass the largest number", () => {
-    const points = { xs: [1e-300, 2e-300, 3e-300], ys: [7, 7, 7] };
-    assert.deepEqual(shiftedNearOne(points, 1e300), { points, x: 1e300, xExponent: 0, yExponent: 0 });
-    assert.equal(splineAt(points, 1e300, "natural"), 7);
-  });
-
-  it("rounds an x asked far below the known x to 0, where it no longer moves the answer", () => {
-    assert.equal(shiftedNearOne({ xs: [1e300, 2e300], ys: [1, 2] }, 1e-300).x, 0);
+  it("leaves the points as written when a shift would lose a value: an x asked past the range, or a value far below the largest", () => {
+    asWritten({ xs: [1e-300, 2e-300, 3e-300], ys: [7, 7, 7] }, 1e300);
+    asWritten({ xs: [1e300, 2e300], ys: [1, 2] }, 1e-300);
+    asWritten({ xs: [5e-324, 1e308], ys: [0, 1e308] }, 1);
+    asWritten({ xs: [1, 2], ys: [5e-324, 1e308] }, 1.5);
+    assert.equal(splineAt({ xs: [1e-300, 2e-300, 3e-300], ys: [7, 7, 7] }, 1e300, "natural"), 7);
   });
 });
 
@@ -109,15 +109,11 @@ describe("the issue's formulas", () => {
     );
   });
 
-  it("answer INTERP's end y as written at and outside the known points, though a shift would round it away", () => {
+  it("answer as the points as written do where they span more than the range of a number", () => {
+    assert.equal(formulaValue("=INTERP(1E-300,{5E-324,1E308},{0,1E308})"), 1e-300);
     assert.equal(formulaValue("=INTERP(1,{1,2},{5E-324,1E308})"), 5e-324);
-    assert.equal(formulaValue("=INTERP(0,{1,2},{5E-324,1E308})"), 5e-324);
-  });
-
-  it("answer the known y as written at a knot a piece starts at, though a shift would round it away", () => {
-    assert.equal(formulaValue('=SPLINE(1,{1,2},{5E-324,1E308},"natural")'), 5e-324);
-    assert.equal(formulaValue("=SPLINE(2,{1,2,3},{1E308,5E-324,1E308})"), 5e-324);
     assert.equal(formulaValue("=INTERP(2,{1,2,3},{1E308,5E-324,1E308})"), 5e-324);
+    assert.equal(formulaValue("=SPLINE(1E-300,{5E-324,1E308},{0,1E308})"), 1e-300);
   });
 
   it("answer INTERP where a slope or a difference of y passes the largest number", () => {

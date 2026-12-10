@@ -40,34 +40,20 @@ function lastAtOrBefore(xs: readonly number[], x: number, low: number, high: num
 /** The piece holding x: the first for x before the known points, the last for x at or after the last one. */
 const pieceAt = (xs: readonly number[], x: number): number => lastAtOrBefore(xs, x, 0, xs.length - 1);
 
-/** The end y for x at or outside the known points, as written; null for x inside them. */
-function endValue({ xs, ys }: KnownPoints, x: number): number | null {
-  if (x <= at(xs, 0)) return at(ys, 0);
-  return x >= at(xs, xs.length - 1) ? at(ys, ys.length - 1) : null;
-}
-
-/** The known y as written where x is the known x a piece starts at, which the piece passes through
- *  exactly (a shift near 1 could round a y far below the largest away); null elsewhere, and for a y of 0,
- *  whose sign the piece's own terms decide. */
-function knotValue({ xs, ys }: KnownPoints, x: number): number | null {
-  const i = pieceAt(xs, x);
-  return x === at(xs, i) && at(ys, i) !== 0 ? at(ys, i) : null;
-}
-
-/** numpy `interp` for x inside the known points: on the line between its neighbours. */
+/** numpy `interp`: on the line between the neighbouring known points, the end y outside them. */
 function linearAt({ xs, ys }: KnownPoints, x: number): number {
+  if (x <= at(xs, 0)) return at(ys, 0);
+  if (x >= at(xs, xs.length - 1)) return at(ys, ys.length - 1);
   const i = pieceAt(xs, x);
   const slope = (at(ys, i + 1) - at(ys, i)) / (at(xs, i + 1) - at(xs, i));
   return slope * (x - at(xs, i)) + at(ys, i);
 }
 
-/** INTERP: y at x on the line through the known points, clamped to the end values outside them; between
- *  knots worked on the points shifted near 1 (interpolationScale.ts). */
+/** INTERP: y at x on the line through the known points, clamped to the end values outside them; worked on
+ *  the points shifted near 1 (interpolationScale.ts). */
 export function interpolatedAt(points: KnownPoints, x: number): number | SpreadsheetError {
   const error = knownPointsError(points, FEWEST_FOR_LINE);
   if (error) return error;
-  const known = endValue(points, x) ?? knotValue(points, x);
-  if (known !== null) return known;
   const shifted = shiftedNearOne(points, x);
   return finiteOrNum(shiftedBack(linearAt(shifted.points, shifted.x), shifted));
 }
@@ -144,12 +130,10 @@ function hermiteAt({ xs, ys }: KnownPoints, knot: readonly number[], x: number):
 }
 
 /** SPLINE: the cubic spline through the known points at x, its end pieces extended outside them (scipy's
- *  extrapolate=True); worked on the points shifted near 1 (interpolationScale.ts) but at a knot a piece starts at. */
+ *  extrapolate=True); worked on the points shifted near 1 (interpolationScale.ts). */
 export function splineAt(points: KnownPoints, x: number, boundary: SplineBoundary): number | SpreadsheetError {
   const error = knownPointsError(points, FEWEST_FOR_SPLINE);
   if (error) return error;
-  const known = knotValue(points, x);
-  if (known !== null) return known;
   const shifted = shiftedNearOne(points, x);
   const knots = knotSlopes(shifted, boundary, shiftedUnit(shifted));
   return finiteOrNum(shiftedBack(hermiteAt(shifted.points, knots, shifted.x), shifted));

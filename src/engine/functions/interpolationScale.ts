@@ -2,9 +2,11 @@
  * INTERP and SPLINE on known points shifted near 1 by powers of two. Their slopes divide y by x and their
  * systems multiply widths together, so x or y far from 1 overflow or underflow on the way though the curve
  * is representable. Known x and the x asked are shifted by the power of two that brings the largest known
- * |x| into [1, 2), known y by the one for y, and the answer is shifted back by y's. A shift by a power of
- * two is exact, so where no step on the data as written leaves the normal numbers, every step is the same
- * step shifted and the answer the same, bit for bit; where one does, the shifted steps keep the digits it lost. Pure.
+ * |x| into [1, 2), known y by the one for y, and the answer is shifted back by y's. The points are shifted
+ * only when every value comes back exactly (none passes the largest number or loses digits below the
+ * smallest normal one), so a shift never loses what the data as written holds; where no step on the data
+ * as written leaves the normal numbers, every step is the same step shifted and the answer the same, bit
+ * for bit, and where one does, the shifted steps keep the digits it lost. Pure.
  */
 
 import { scaleExponent } from "./equilibration";
@@ -23,14 +25,16 @@ export interface ShiftedPoints {
 
 const dividedBy = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
 
-/** The known points and the x asked, each axis shifted so its largest known magnitude is in [1, 2); left as
- *  written when the x asked would pass the largest number, being more than the range of a number beyond
- *  the knots' size, where a shift cannot keep it and the end piece's own terms decide the answer. */
+/** Whether every value shifted by 2^-exponent comes back exactly when shifted by 2^exponent. */
+const keepsEvery = (values: readonly number[], exponent: number): boolean =>
+  values.every((value) => timesPowerOfTwo(timesPowerOfTwo(value, -exponent), exponent) === value);
+
+/** The known points and the x asked, each axis shifted so its largest known magnitude is in [1, 2); left
+ *  as written when either shift would lose a value, since one axis shifted alone can push slopes out of range. */
 export function shiftedNearOne(points: KnownPoints, x: number): ShiftedPoints {
   const [xExponent, yExponent] = [scaleExponent(points.xs), scaleExponent(points.ys)];
-  const shiftedX = timesPowerOfTwo(x, -xExponent);
-  if (!Number.isFinite(shiftedX)) return { points, x, xExponent: 0, yExponent: 0 };
-  return { points: { xs: dividedBy(points.xs, xExponent), ys: dividedBy(points.ys, yExponent) }, x: shiftedX, xExponent, yExponent };
+  if (!keepsEvery([...points.xs, x], xExponent) || !keepsEvery(points.ys, yExponent)) return { points, x, xExponent: 0, yExponent: 0 };
+  return { points: { xs: dividedBy(points.xs, xExponent), ys: dividedBy(points.ys, yExponent) }, x: timesPowerOfTwo(x, -xExponent), xExponent, yExponent };
 }
 
 /** An answer found on shifted points, at the points' own scale. */
