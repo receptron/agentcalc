@@ -384,6 +384,9 @@ describe(`generated data (seed ${baseSeed}; rerun with CURVEFIT_SEED=${baseSeed}
         assert.ok(fit.evaluations <= evaluationBudget(generated.truth.length));
       }),
     );
-    assert.deepEqual(MODEL_NAMES.filter((name) => !wellConditioned.has(name)), []);
+    assert.deepEqual(
+      MODEL_NAMES.filter((name) => !wellConditioned.has(name)),
+      [],
+    );
   });
 });
