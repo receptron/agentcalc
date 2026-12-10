@@ -1,0 +1,5825 @@
+{
+  "seed": 20261211,
+  "pandas": "3.0.5",
+  "cases": [
+    {
+      "left": [
+        ["id", "a", "k2"],
+        [39, "1", 52],
+        [14, "1", 59]
+      ],
+      "right": [
+        ["id", "a", "k2", "d"],
+        [39, "1", 52, 0.3],
+        [14, "1", 31, 7.5]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "d", null, null],
+        [14, 31, "added", null, null, null],
+        [14, 59, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "a", "id"],
+        [1, 7.5, 14],
+        [7.5, 7.5, 15],
+        [null, 3, "r"]
+      ],
+      "right": [
+        ["id", "d", "a"],
+        ["r", 0, 0.30000000000000004],
+        [1, "ann", "ann"],
+        [14, 7.5, -2],
+        [15, 0, 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        [14, "changed", "d", 1, 7.5],
+        [14, "changed", "a", 7.5, -2],
+        [15, "changed", "d", 7.5, 0],
+        ["r", "changed", "d", null, 0],
+        ["r", "changed", "a", 3, 0.30000000000000004]
+      ]
+    },
+    { "left": [["b", "id", "c", "d"]], "right": [["id", "d", "b", "c"]], "args": "\"id\"", "expected": [["id", "status", "column", "old", "new"]] },
+    {
+      "left": [["a", "id"]],
+      "right": [["id", "b", "a"]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [56], [53], [19], [2]],
+      "right": [
+        ["a", "id"],
+        [0.3, 53],
+        ["1", 58],
+        [1, 1],
+        [0.3, 56],
+        ["1", 2]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [1, "added", null, null, null],
+        [19, "removed", null, null, null],
+        [58, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "b", "id", "d", "k2"],
+        [7.5, "Ann", 6, null, 46],
+        [3, 0.30000000000000004, 59, 0.30000000000000004, 18],
+        [7.5, 0.3, 57, 3, 23],
+        ["1", 1, 2, 3, 56],
+        [null, 0.3, 38, 7.5, 36],
+        [0, 0, 10, "1", 40]
+      ],
+      "right": [
+        ["b", "d", "c", "k2", "id"],
+        ["ann", 7.5, "1", 56, 2],
+        [0.3, 3, 7.5, 23, 57],
+        [0, 0.30000000000000004, 0, 56, 53],
+        ["1", 0.30000000000000004, null, 3, 25],
+        [0, "1", 0, 40, 10],
+        [1, null, 7.5, 46, 6],
+        [0.30000000000000004, 0.30000000000000004, 3, 18, 59]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [2, 56, "changed", "b", 1, "ann"],
+        [2, 56, "changed", "d", 3, 7.5],
+        [6, 46, "changed", "b", "Ann", 1],
+        [25, 3, "added", null, null, null],
+        [38, 36, "removed", null, null, null],
+        [53, 56, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "a", "c", "id"],
+        [3, 1, null, "1"],
+        ["Ann", -2, "1", 3],
+        ["1", -2, 3, 2],
+        [0, "1", 1, 1],
+        [-2, 0, 0.30000000000000004, "x"],
+        [-2, 0, 0.30000000000000004, "x"]
+      ],
+      "right": [
+        ["b", "id", "c"],
+        [3, "1", "ann"],
+        [-2, "x", 0],
+        [-2, 2, 0.30000000000000004],
+        [0, null, "ann"],
+        ["Ann", 3, "1"]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["id"], [28], [33], [55], [35], [23], [43], [42], [23]],
+      "right": [
+        ["d", "id"],
+        ["1", 40],
+        [1, 23],
+        [0, 42],
+        ["ann", 33],
+        [-2, 55],
+        [-2, 43]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "c", "a"],
+        [1, "Ann", "Ann"],
+        [null, null, null],
+        [3, "1", 0]
+      ],
+      "right": [
+        ["c", "a", "id"],
+        [null, null, null],
+        ["1", "Ann", 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "changed", "c", "Ann", "1"],
+        [3, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "b"],
+        [1, "Ann", "ann"],
+        ["x", 0.30000000000000004, 3],
+        [2, 7.5, "Ann"],
+        [3, null, "Ann"],
+        ["1", 0, "1"],
+        [null, "ann", "Ann"]
+      ],
+      "right": [
+        ["id", "b"],
+        [null, 1],
+        ["x", 3],
+        [2, "Ann"],
+        [3, "Ann"],
+        [1, "ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "d", null, null],
+        ["1", "removed", null, null, null],
+        [null, "changed", "b", "Ann", 1]
+      ]
+    },
+    { "left": [["b", "id", "a"]], "right": [["a", "b", "id"]], "args": "\"id\",TRUE", "expected": [["id", "status", "column", "old", "new"]] },
+    {
+      "left": [
+        ["id", "a", "d", "k2", "c"],
+        [38, 0.30000000000000004, 0, 46, null],
+        [54, 3, 0.3, 22, 0],
+        [46, 0.30000000000000004, null, 38, 3],
+        [32, 0.3, "Ann", 13, "Ann"]
+      ],
+      "right": [
+        ["a", "k2", "id"],
+        [3, 22, 54],
+        [1, 13, 32],
+        [3, 46, 38],
+        [0, 59, 40],
+        [0.30000000000000004, 38, 46]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "d", null, null],
+        [null, null, "removed column", "c", null, null],
+        [32, 13, "changed", "a", 0.3, 1],
+        [38, 46, "changed", "a", 0.30000000000000004, 3],
+        [40, 59, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "b", "k2", "id"],
+        [1, -2, 1, null],
+        ["ann", null, 3, 2],
+        ["ann", 0.30000000000000004, null, null]
+      ],
+      "right": [
+        ["id", "b", "k2", "d"],
+        [2, null, 3, 0.3],
+        [null, "1", 1, 0],
+        [null, 0.30000000000000004, null, "ann"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [2, 3, "changed", "d", "ann", 0.3],
+        [null, 1, "changed", "d", 1, 0],
+        [null, 1, "changed", "b", -2, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "c", "id"],
+        [2, "1", 3],
+        [1, "ann", 2],
+        [null, 7.5, 1]
+      ],
+      "right": [
+        ["id", "k2", "c"],
+        [3, 2, "1"],
+        [null, null, 0],
+        [2, 1, "ann"]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, null, "removed", null, null, null],
+        [null, null, "added", null, null, null]
+      ]
+    },
+    { "left": [["d", "id"]], "right": [["d", "id"]], "args": "\"id\",TRUE", "expected": [["id", "status", "column", "old", "new"]] },
+    {
+      "left": [["id"], [7], [14], [34], [5], [19], [11], [49]],
+      "right": [
+        ["id", "c"],
+        [41, 0.3],
+        [5, "1"],
+        [7, 7.5],
+        [11, 0.30000000000000004],
+        [14, -2],
+        [19, "1"],
+        [34, 3],
+        [54, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [41, "added", null, null, null],
+        [49, "removed", null, null, null],
+        [54, "added", null, null, null]
+      ]
+    },
+    { "left": [["id", "d", "b", "c"]], "right": [["c", "id", "b", "d"]], "args": "\"id\",TRUE", "expected": [["id", "status", "column", "old", "new"]] },
+    {
+      "left": [["id"], [1], [2]],
+      "right": [["id"], [1]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id", "k2"],
+        ["1", "1", "1"]
+      ],
+      "right": [
+        ["a", "c", "k2", "id"],
+        [0.3, "1", "1", "1"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "a", null, null]
+      ]
+    },
+    {
+      "left": [["b", "k2", "id"]],
+      "right": [
+        ["b", "k2", "id"],
+        ["1", null, 1]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [23], [6], [38], [55]],
+      "right": [
+        ["a", "id"],
+        ["1", 57],
+        ["Ann", 11],
+        ["1", 38],
+        ["1", 6],
+        [7.5, 55],
+        [-2, 23]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [11, "added", null, null, null],
+        [57, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b", "a", "c"],
+        [3, 3, "ann", -2],
+        [1, -2, "1", 1],
+        [null, 7.5, 7.5, 7.5],
+        ["x", "ann", 3, 0],
+        ["1", 0.3, 0.3, 0]
+      ],
+      "right": [
+        ["id", "c"],
+        [2, "1"],
+        [3, "ann"],
+        [1, 1],
+        ["x", 0.30000000000000004],
+        [null, 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [null, "removed column", "a", null, null],
+        [2, "added", null, null, null],
+        [3, "changed", "c", -2, "ann"],
+        ["1", "removed", null, null, null],
+        ["x", "changed", "c", 0, 0.30000000000000004]
+      ]
+    },
+    {
+      "left": [["id"], [5], [28], ["p"], [7], [50], [22]],
+      "right": [["id"], [7], ["p"], [28], [45], [32]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [5, "removed", null, null, null],
+        [22, "removed", null, null, null],
+        [32, "added", null, null, null],
+        [45, "added", null, null, null],
+        [50, "removed", null, null, null]
+      ]
+    },
+    { "left": [["k2", "id"]], "right": [["id", "k2"]], "args": "{\"id\",\"k2\"},TRUE", "expected": [["id", "k2", "status", "column", "old", "new"]] },
+    {
+      "left": [
+        ["id", "d"],
+        [9, 0.30000000000000004],
+        [38, "Ann"],
+        [58, 0],
+        [26, 7.5],
+        [23, 1],
+        [16, "1"]
+      ],
+      "right": [
+        ["d", "id"],
+        [7.5, 26],
+        ["1", 16],
+        ["Ann", 38],
+        ["ann", 9],
+        [0, 35],
+        [1, 58],
+        [3, 37],
+        [1, 23],
+        [1, 36]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [9, "changed", "d", 0.30000000000000004, "ann"],
+        [35, "added", null, null, null],
+        [36, "added", null, null, null],
+        [37, "added", null, null, null],
+        [58, "changed", "d", 0, 1]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b", "d", "c"],
+        ["x", "Ann", 7.5, null],
+        [1, 0, 0, 1],
+        [1, 0, 0, 1]
+      ],
+      "right": [
+        ["d", "b", "id"],
+        [7.5, "Ann", "x"],
+        [0.30000000000000004, "Ann", 1]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        [null, 1],
+        [null, "1"],
+        ["1", null],
+        [null, null],
+        [2, null]
+      ],
+      "right": [
+        ["id", "k2"],
+        [null, 1],
+        ["x", "x"],
+        [2, null],
+        ["1", null],
+        [null, null],
+        ["x", null],
+        [null, "1"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        ["x", "x", "added", null, null, null],
+        ["x", null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id"],
+        ["1", "x"],
+        ["1", "1"],
+        ["ann", 3],
+        [1, 2],
+        [0, 1],
+        ["1", "1"]
+      ],
+      "right": [
+        ["a", "d", "id"],
+        [0.30000000000000004, 0, 1],
+        [7.5, "1", "x"],
+        [7.5, "ann", 3],
+        [null, "1", "1"],
+        [-2, 1, 2],
+        [1, "Ann", null]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["c", "d", "id"],
+        [0, -2, 30],
+        [3, null, 46],
+        [0.30000000000000004, "1", 22],
+        ["Ann", 0.3, 50],
+        [0.30000000000000004, 0, 21],
+        [7.5, "Ann", 19]
+      ],
+      "right": [
+        ["c", "id"],
+        [7.5, 19],
+        [1, 53],
+        [1, 50],
+        [0.30000000000000004, 21],
+        [0, 30],
+        [7.5, 46]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "d", null, null],
+        [22, "removed", null, null, null],
+        [46, "changed", "c", 3, 7.5],
+        [50, "changed", "c", "Ann", 1],
+        [53, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [2], ["x"], [null], [3], ["1"], [1]],
+      "right": [
+        ["id", "d"],
+        [2, 0.30000000000000004],
+        [1, 7.5],
+        ["1", 0.30000000000000004],
+        [3, "1"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        ["x", "removed", null, null, null],
+        [null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id", "d", "b"],
+        [null, "q", -2, -2]
+      ],
+      "right": [
+        ["d", "id", "c"],
+        [-2, "q", null],
+        [7.5, 39, "ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [39, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "c", "id"],
+        [1, 7.5, 3],
+        [null, 3, "x"],
+        [2, "ann", null]
+      ],
+      "right": [
+        ["id", "k2", "c"],
+        [3, 1, 7.5],
+        ["1", 1, 0.30000000000000004],
+        [2, 3, 7.5],
+        [1, "x", 0],
+        [null, "x", "Ann"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, "x", "added", null, null, null],
+        [2, 3, "added", null, null, null],
+        ["1", 1, "added", null, null, null],
+        ["x", null, "removed", null, null, null],
+        [null, 2, "removed", null, null, null],
+        [null, "x", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        [25, 57],
+        [41, "1"],
+        [48, 39]
+      ],
+      "right": [
+        ["k2", "c", "id"],
+        [39, "1", 48],
+        ["1", 1, 41]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [25, 57, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id", "a"],
+        [0, 40, -2],
+        [7.5, 39, 0],
+        [7.5, 22, "1"],
+        [null, 44, 7.5],
+        [null, 3, 0.3],
+        ["1", 15, "ann"],
+        [null, 8, "Ann"]
+      ],
+      "right": [
+        ["id", "a"],
+        [8, "Ann"],
+        [3, 0.3],
+        [40, -2],
+        [39, 7.5],
+        [24, 0.30000000000000004],
+        [44, 7.5],
+        [22, "1"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "d", null, null],
+        [15, "removed", null, null, null],
+        [24, "added", null, null, null],
+        [39, "changed", "a", 0, 7.5]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2", "b"],
+        [2, 20, "ann"],
+        [48, 43, 3],
+        [6, 51, "Ann"],
+        [45, 35, -2],
+        [21, 37, null],
+        [7, 35, 1],
+        [53, "1", null]
+      ],
+      "right": [
+        ["b", "id", "k2", "c"],
+        [3, 2, 20, 0],
+        [0.3, "r", 53, 0.30000000000000004],
+        [3, 48, 43, "Ann"],
+        [-2, 7, 35, 0],
+        [null, 53, "1", 0],
+        ["Ann", 6, 51, 1],
+        [-2, 45, 35, -2],
+        [7.5, 47, 5, null],
+        [null, 21, 37, -2]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [2, 20, "changed", "b", "ann", 3],
+        [7, 35, "changed", "b", 1, -2],
+        [47, 5, "added", null, null, null],
+        ["r", 53, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b"],
+        [2, -2],
+        ["x", -2],
+        [3, 0.3],
+        [null, "1"],
+        [1, -2]
+      ],
+      "right": [["id"], [null], [1], [2], ["1"], ["x"]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [3, "removed", null, null, null],
+        ["1", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        [null, null]
+      ],
+      "right": [
+        ["k2", "a", "id", "d"],
+        [null, 0.3, null, 3]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "a", null, null],
+        [null, null, "added column", "d", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "k2", "c", "id", "a"],
+        [3, 2, 0, 11, 1],
+        [0.30000000000000004, 41, 0.30000000000000004, 38, "1"],
+        [0.3, 6, 0.3, 39, 7.5]
+      ],
+      "right": [
+        ["c", "k2", "d", "id"],
+        [0, 2, 3, 11],
+        [0.30000000000000004, 41, "Ann", 38],
+        [0.3, 6, 0.3, 39]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "a", null, null],
+        [38, 41, "changed", "d", 0.30000000000000004, "Ann"]
+      ]
+    },
+    {
+      "left": [["id"], [39], [4], [32], [14], [1], ["q"]],
+      "right": [
+        ["id", "d"],
+        [15, null],
+        [14, "Ann"],
+        ["q", 0.30000000000000004],
+        [4, 0],
+        [39, "ann"],
+        [32, 0.30000000000000004]
+      ],
+      "args": "1,TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [1, "removed", null, null, null],
+        [15, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["a", "c", "d", "k2", "id"]],
+      "right": [["id", "d", "k2", "a"]],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "c", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [49], [54], [41], [48], [23], [3], ["q"], [15]],
+      "right": [
+        ["id", "a"],
+        [58, 0.30000000000000004],
+        ["q", 0.3],
+        [49, 7.5],
+        [41, 0.3],
+        [54, null]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [3, "removed", null, null, null],
+        [15, "removed", null, null, null],
+        [23, "removed", null, null, null],
+        [48, "removed", null, null, null],
+        [58, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], ["x"]],
+      "right": [
+        ["d", "id"],
+        [1, "x"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id"],
+        [3, null],
+        [3, "1"]
+      ],
+      "right": [
+        ["c", "id"],
+        [3, null]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        ["1", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id"],
+        [null, 5],
+        [0.3, 42],
+        [0.30000000000000004, 50],
+        [0.3, 36],
+        ["1", "1"]
+      ],
+      "right": [
+        ["id", "d", "a"],
+        [50, 1, 0.3],
+        [5, null, "Ann"],
+        [42, 0.3, 0.30000000000000004],
+        ["1", "1", "ann"]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [36, "removed", null, null, null],
+        [50, "changed", "d", 0.30000000000000004, 1]
+      ]
+    },
+    {
+      "left": [
+        ["c", "d", "id"],
+        [null, "ann", 2],
+        [0, 0.30000000000000004, "1"],
+        [0, "1", null]
+      ],
+      "right": [
+        ["id", "d"],
+        ["1", 0.30000000000000004],
+        [3, null],
+        [2, "Ann"],
+        [null, "1"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "c", null, null],
+        [2, "changed", "d", "ann", "Ann"],
+        [3, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id", "c"],
+        [null, 3, 7.5],
+        [0.30000000000000004, "1", 0],
+        ["ann", "x", "Ann"],
+        [0, 2, null]
+      ],
+      "right": [
+        ["id", "c", "d"],
+        ["1", 0.30000000000000004, 0.30000000000000004],
+        [2, null, 0],
+        [3, 7.5, 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [3, "changed", "d", null, 7.5],
+        ["1", "changed", "c", 0, 0.30000000000000004],
+        ["x", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id", "a"],
+        ["Ann", 35, 0.30000000000000004]
+      ],
+      "right": [
+        ["id", "a", "b", "c"],
+        [35, 0.30000000000000004, "Ann", "Ann"],
+        [52, "Ann", 7.5, 3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [52, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "k2"],
+        [0, 39, 31],
+        ["Ann", 50, 6],
+        [0.30000000000000004, 50, "r"],
+        [1, 7, 59],
+        ["Ann", 18, 17],
+        ["ann", 47, 39]
+      ],
+      "right": [
+        ["k2", "id", "b"],
+        [59, 7, 1],
+        [31, 39, "1"],
+        [17, 18, "Ann"],
+        ["r", 50, 0.30000000000000004],
+        [2, 16, 1],
+        [39, 47, "ann"],
+        [6, 50, 0]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [16, 2, "added", null, null, null],
+        [39, 31, "changed", "b", 0, "1"],
+        [50, 6, "changed", "b", "Ann", 0]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        ["1", null],
+        [null, "x"],
+        [null, 3],
+        [1, "1"],
+        ["1", 3]
+      ],
+      "right": [
+        ["b", "k2", "id"],
+        [3, "x", "x"],
+        [0.3, 2, 2],
+        [-2, null, 3],
+        [-2, "1", null],
+        ["1", "1", 3]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "b", null, null],
+        [2, 2, "added", null, null, null],
+        ["1", 1, "removed", null, null, null],
+        ["x", "x", "added", null, null, null],
+        ["x", null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b", "a", "k2"],
+        [58, 0, 1, 45],
+        [54, "Ann", "Ann", 24],
+        [45, 7.5, 0, 21],
+        ["r", 0.3, null, 46],
+        [1, 0, 0.30000000000000004, 21],
+        [52, 0, 7.5, 30],
+        [24, 3, "ann", 35],
+        [25, -2, 0.3, 35]
+      ],
+      "right": [
+        ["id", "a", "b", "k2"],
+        [31, -2, -2, 22],
+        [1, "ann", 0, 21],
+        [25, 0.3, -2, 35],
+        [58, 1, 0, 45],
+        [24, "ann", "Ann", 35],
+        [52, "1", 0, 30],
+        [45, 0, 7.5, 21],
+        ["r", null, 0.3, 46]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, 21, "changed", "a", 0.30000000000000004, "ann"],
+        [24, 35, "changed", "b", 3, "Ann"],
+        [31, 22, "added", null, null, null],
+        [52, 30, "changed", "a", 7.5, "1"],
+        [54, 24, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id", "a", "d"],
+        [null, 3, 1, 3],
+        [0.30000000000000004, null, "Ann", 3],
+        [0, 2, "ann", 7.5],
+        [null, "x", 0, 0]
+      ],
+      "right": [
+        ["a", "c", "d", "id"],
+        ["ann", 0, "1", 1],
+        [0.30000000000000004, "1", "ann", 3],
+        ["Ann", 0.30000000000000004, 3, null],
+        ["ann", 7.5, -2, "1"],
+        ["ann", 0, 7.5, 2],
+        [0.30000000000000004, 0, 0, "x"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        [3, "changed", "c", null, "1"],
+        [3, "changed", "a", 1, 0.30000000000000004],
+        [3, "changed", "d", 3, "ann"],
+        ["1", "added", null, null, null],
+        ["x", "changed", "c", null, 0],
+        ["x", "changed", "a", 0, 0.30000000000000004]
+      ]
+    },
+    { "left": [["k2", "id"]], "right": [["k2", "id"]], "args": "{\"id\",\"k2\"}", "expected": [["id", "k2", "status", "column", "old", "new"]] },
+    {
+      "left": [
+        ["id", "d"],
+        [51, 7.5]
+      ],
+      "right": [
+        ["a", "id", "d"],
+        ["ann", 51, 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "b", "k2", "a", "id"],
+        [0.30000000000000004, "Ann", "x", 7.5, null],
+        [1, 3, 3, 0.30000000000000004, null],
+        ["1", 3, 2, 0, 2],
+        [-2, 0.3, 1, "Ann", 2],
+        [-2, 0.3, 1, "Ann", 2]
+      ],
+      "right": [
+        ["k2", "c", "id", "d", "b"],
+        ["x", 0.30000000000000004, null, 0, 7.5],
+        [1, -2, 2, -2, 0.3],
+        [3, 1, null, 3, 3],
+        [2, 3, 2, 0.3, 7.5]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "k2", "a", "b"],
+        [1, 2, -2, "1"],
+        [1, 3, null, 1],
+        ["x", "1", "ann", 0.30000000000000004],
+        [null, null, null, "1"],
+        ["1", "x", null, "1"]
+      ],
+      "right": [
+        ["a", "b", "d", "k2", "id"],
+        [null, "1", 0.30000000000000004, null, null],
+        [null, "1", 0.30000000000000004, "x", "1"],
+        ["ann", 0.30000000000000004, null, "1", "x"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "d", null, null],
+        [1, 2, "removed", null, null, null],
+        [1, 3, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [43], [12], [49], ["1"], [41], [22], [8], ["1"]],
+      "right": [["id"], [12], [43], [49], [8], [22], ["1"]],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["d", "c", "id", "b"],
+        [0.30000000000000004, 1, "x", 3],
+        [-2, "ann", null, 3],
+        [1, "ann", 3, 0]
+      ],
+      "right": [
+        ["b", "c", "id"],
+        [0, "ann", null],
+        [3, 1, "x"],
+        [0, "ann", 3],
+        [0, "ann", 3]
+      ],
+      "args": "3",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["c", "id", "b", "a"],
+        [0, "1", 0, 0.3],
+        [1, null, 1, 0.3],
+        [3, 1, 0.30000000000000004, null]
+      ],
+      "right": [
+        ["id", "b", "c", "a"],
+        [null, 1, 0.30000000000000004, "1"],
+        [1, 0.30000000000000004, 3, 7.5],
+        ["1", 0, 0, 0.3],
+        [2, 7.5, 0.3, "Ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "changed", "a", null, 7.5],
+        [2, "added", null, null, null],
+        [null, "changed", "c", 1, 0.30000000000000004],
+        [null, "changed", "a", 0.3, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2", "b"],
+        [31, 29, 3],
+        [17, 25, "1"],
+        [11, 52, "ann"]
+      ],
+      "right": [
+        ["b", "k2", "c", "id"],
+        ["ann", 52, -2, 11],
+        ["1", 25, null, 17],
+        [0.3, 29, null, 31]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [31, 29, "changed", "b", 3, 0.3]
+      ]
+    },
+    {
+      "left": [["d", "id"]],
+      "right": [["c", "id", "d"]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [27], [55], [4], [48]],
+      "right": [["id"], [55], [4], [26], [27]],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [26, "added", null, null, null],
+        [48, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "c", "id"],
+        [null, 0, 13],
+        [0.3, "1", 45],
+        ["1", 0, 51],
+        ["Ann", "ann", 8],
+        [-2, "ann", 24]
+      ],
+      "right": [
+        ["a", "id"],
+        [0.3, 45],
+        [null, 13],
+        [-2, 29],
+        ["Ann", 8]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "c", null, null],
+        [24, "removed", null, null, null],
+        [29, "added", null, null, null],
+        [51, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [8, 45],
+        [34, 54],
+        [39, 19],
+        [3, 46],
+        [45, 14],
+        [48, 23],
+        [6, 56],
+        ["r", 53],
+        [6, 56]
+      ],
+      "right": [
+        ["id", "k2"],
+        [15, "p"],
+        [53, "r"],
+        [23, 48],
+        [19, 39],
+        [14, 45],
+        [45, 8],
+        [54, 34]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "a", "k2", "c", "d"],
+        ["x", 0, 1, "ann", 7.5],
+        [1, 0.3, "x", "ann", -2],
+        ["x", 3, "1", null, "ann"],
+        [null, "1", 2, 3, 3],
+        [2, 3, 3, 0.30000000000000004, "Ann"]
+      ],
+      "right": [
+        ["id", "k2", "d", "a", "c"],
+        [2, 3, 0.30000000000000004, 3, 0.30000000000000004],
+        [1, "x", "Ann", 0.3, "ann"],
+        ["x", 1, 7.5, 0, "ann"],
+        ["x", "1", "ann", 3, null]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, "x", "changed", "d", -2, "Ann"],
+        [2, 3, "changed", "d", "Ann", 0.30000000000000004],
+        [null, 2, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "k2", "id", "d", "c"],
+        [-2, 6, "r", null, 0],
+        ["Ann", 36, 2, "1", 3]
+      ],
+      "right": [
+        ["d", "k2", "a", "c", "id"],
+        ["1", 36, "Ann", 3, 2],
+        [-2, 56, 0.30000000000000004, 1, 57],
+        [null, 6, 3, 0, "r"],
+        [1, 14, 0.30000000000000004, -2, 49]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [49, 14, "added", null, null, null],
+        [57, 56, "added", null, null, null],
+        ["r", 6, "changed", "a", -2, 3]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id"],
+        [0.30000000000000004, null]
+      ],
+      "right": [
+        ["c", "id"],
+        [null, null]
+      ],
+      "args": "2,TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [null, "added column", "c", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id", "b", "c"],
+        [6, 43, "ann", 0.30000000000000004],
+        [40, 59, "1", 3],
+        [53, 46, null, 0]
+      ],
+      "right": [
+        ["c", "k2", "d", "id", "b"],
+        [0.30000000000000004, 6, 7.5, 43, "ann"],
+        [0, 53, -2, 46, null],
+        [1, 40, 0, 11, "1"],
+        [0, 3, "ann", 5, "ann"],
+        ["1", 40, -2, 59, "Ann"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "d", null, null],
+        [5, 3, "added", null, null, null],
+        [11, 40, "added", null, null, null],
+        [59, 40, "changed", "b", "1", "Ann"],
+        [59, 40, "changed", "c", 3, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["d", "c", "a", "id"],
+        [1, 7.5, null, 2]
+      ],
+      "right": [
+        ["c", "id", "a", "d"],
+        [7.5, 2, null, null]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "changed", "d", 1, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "a", "b"],
+        ["x", 7.5, -2, 1],
+        ["1", 0.30000000000000004, "1", -2],
+        [1, 7.5, 3, 0.30000000000000004],
+        [3, 7.5, 0, -2],
+        ["1", 0.30000000000000004, "1", -2]
+      ],
+      "right": [
+        ["b", "a", "d", "id"],
+        [-2, 0, 7.5, 3],
+        [-2, -2, 7.5, "x"],
+        ["Ann", 3, 7.5, 1],
+        [-2, "1", 0, "1"]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    { "left": [["id"], ["1"], ["1"]], "right": [["id"]], "args": "\"id\"", "expected": "#VALUE!" },
+    {
+      "left": [
+        ["k2", "id"],
+        [3, 3],
+        ["x", 1],
+        [3, 1],
+        ["1", 2],
+        [2, "1"]
+      ],
+      "right": [
+        ["id", "k2"],
+        ["1", "x"],
+        ["1", 2],
+        [3, 3],
+        [2, "1"],
+        [1, 3],
+        [1, "x"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        ["1", "x", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d"],
+        [2, 3],
+        ["1", -2],
+        [3, -2]
+      ],
+      "right": [
+        ["id", "d"],
+        ["1", null],
+        [3, -2],
+        [null, 0.3],
+        [2, 3],
+        [2, 3]
+      ],
+      "args": "1",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["c", "a", "k2", "id", "b"]],
+      "right": [["b", "id", "a", "k2", "c"]],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [["id", "k2", "status", "column", "old", "new"]]
+    },
+    {
+      "left": [
+        ["a", "d", "c", "id"],
+        ["1", -2, "ann", "x"],
+        [7.5, "ann", 0.3, "1"],
+        [1, "ann", 7.5, 3],
+        [0.30000000000000004, 7.5, -2, null]
+      ],
+      "right": [
+        ["c", "d", "id", "a"],
+        [1, 7.5, null, -2],
+        [7.5, "ann", 3, "ann"],
+        ["Ann", -2, 1, null],
+        ["ann", "ann", "1", 7.5],
+        [-2, 0.3, "x", "1"],
+        [7.5, null, 2, "ann"],
+        [7.5, "ann", 3, "ann"]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [2, 2],
+        [2, 1],
+        [2, "1"],
+        [null, 3]
+      ],
+      "right": [
+        ["k2", "id"],
+        [2, "1"],
+        [2, 1],
+        [1, "x"]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [2, 2, "removed", null, null, null],
+        [3, null, "removed", null, null, null],
+        ["x", 1, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["a", "id", "b", "d"]],
+      "right": [
+        ["c", "d", "b", "id", "a"],
+        [null, 0.30000000000000004, 0.30000000000000004, 2, 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [2, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "k2"],
+        [18, "Ann", 45],
+        [45, 7.5, 7],
+        [18, 0.30000000000000004, 37],
+        [9, 0.3, 43],
+        [21, "Ann", 15],
+        [28, 0.30000000000000004, 8],
+        [55, 0.3, "1"],
+        [15, 3, 9]
+      ],
+      "right": [
+        ["id", "d", "k2"],
+        [28, 7.5, 8],
+        [18, "Ann", 45],
+        [21, "Ann", 15],
+        [45, 1, 7],
+        [52, null, 50],
+        [15, 3, 9],
+        [9, 0.3, 43],
+        [55, 0.3, "1"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [18, 37, "removed", null, null, null],
+        [28, 8, "changed", "d", 0.30000000000000004, 7.5],
+        [45, 7, "changed", "d", 7.5, 1],
+        [52, 50, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "b", "id"],
+        [7.5, 0, 43],
+        ["ann", "ann", 2],
+        [1, 7.5, 44],
+        [null, -2, 11],
+        [0.30000000000000004, 7.5, "q"]
+      ],
+      "right": [
+        ["c", "id", "a"],
+        ["1", 2, "ann"],
+        [0.3, 44, 1],
+        ["1", 11, 0],
+        ["ann", 43, 7.5],
+        [1, 22, 3],
+        [0, "q", "ann"],
+        ["Ann", 48, "Ann"],
+        [1, 22, 3]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["a", "c", "k2", "id", "b"],
+        ["1", 1, "1", "x", -2],
+        [0.3, 7.5, "1", "1", 1],
+        [null, "1", 2, "1", "ann"],
+        [0.3, 0, "x", "x", 3],
+        [0.3, 3, null, "1", 3],
+        ["1", 1, null, 2, 1],
+        [3, 0, 3, null, -2]
+      ],
+      "right": [
+        ["a", "c", "b", "k2", "id"],
+        ["1", 1, 1, null, 2],
+        ["1", 1, -2, "1", "x"],
+        [3, "1", "ann", 3, null],
+        [0.3, 7.5, 1, "1", "1"],
+        [null, "1", "ann", 2, "1"]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        ["1", null, "removed", null, null, null],
+        ["x", "x", "removed", null, null, null],
+        [null, 3, "changed", "c", 0, "1"],
+        [null, 3, "changed", "b", -2, "ann"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c"],
+        [34, 3],
+        [16, "ann"],
+        [29, 3],
+        [30, 3]
+      ],
+      "right": [
+        ["a", "b", "id", "c"],
+        ["Ann", 7.5, 30, -2],
+        [null, 1, 34, "ann"],
+        [0.3, "Ann", 29, 3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [null, "added column", "b", null, null],
+        [16, "removed", null, null, null],
+        [30, "changed", "c", 3, -2],
+        [34, "changed", "c", 3, "ann"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c", "b"],
+        [52, "ann", 0.3],
+        [29, -2, "Ann"],
+        [51, 0.30000000000000004, 0]
+      ],
+      "right": [
+        ["c", "b", "a", "id"],
+        ["ann", 0.3, 1, 52],
+        [0.30000000000000004, 0, 0, 51],
+        [0.3, "Ann", 0.3, 38],
+        [0, 1, 0.30000000000000004, 22],
+        [-2, 0.30000000000000004, 0, 29]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [22, "added", null, null, null],
+        [29, "changed", "b", "Ann", 0.30000000000000004],
+        [38, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c", "b"],
+        [3, "Ann", 7.5],
+        ["x", 0.30000000000000004, "1"],
+        [1, 7.5, 0.3]
+      ],
+      "right": [
+        ["id", "b"],
+        [1, 0.3],
+        ["1", 0],
+        [3, 7.5],
+        ["x", "1"],
+        [2, 1],
+        [1, 0.3]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["b", "d", "id", "c"],
+        [7.5, "1", null, 0.30000000000000004]
+      ],
+      "right": [
+        ["d", "c", "b", "id"],
+        ["1", 0, 0, 3],
+        [3, 0.30000000000000004, 7.5, null],
+        [0.30000000000000004, 0, 3, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        [3, "added", null, null, null],
+        [null, "changed", "d", "1", 3]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "c"],
+        [7.5, 14, "1"],
+        ["ann", "p", 7.5],
+        [7.5, 26, 1]
+      ],
+      "right": [
+        ["id", "c"],
+        [55, 0],
+        [14, "1"],
+        ["p", "ann"],
+        [26, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [55, "added", null, null, null],
+        ["p", "changed", "c", 7.5, "ann"]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        ["1", 2],
+        [3, null],
+        [1, "1"]
+      ],
+      "right": [
+        ["d", "id", "k2"],
+        [1, 2, "1"],
+        [0.30000000000000004, null, 3]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "d", null, null],
+        ["1", 1, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [20, 14],
+        [44, 19],
+        [49, 50],
+        [59, 39],
+        [43, 16],
+        [32, 40]
+      ],
+      "right": [
+        ["k2", "id"],
+        [59, 39],
+        [48, 54],
+        [49, 50],
+        [20, 14],
+        [32, 40],
+        [44, 19]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [16, 43, "removed", null, null, null],
+        [54, 48, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "a", "c", "b"],
+        [10, 0.3, 0, null],
+        [19, 3, "1", null],
+        [36, null, 1, "1"],
+        [17, -2, 0.3, null]
+      ],
+      "right": [
+        ["b", "a", "id", "c"],
+        ["1", null, 36, 1],
+        [null, 3, 19, 0],
+        [0, "1", 17, 7.5],
+        ["Ann", 0.30000000000000004, 52, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [10, "removed", null, null, null],
+        [17, "changed", "a", -2, "1"],
+        [17, "changed", "c", 0.3, 7.5],
+        [17, "changed", "b", null, 0],
+        [19, "changed", "c", "1", 0],
+        [52, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "c"],
+        [null, 3, 3],
+        ["ann", "x", 1],
+        [0.30000000000000004, 2, 0.30000000000000004],
+        [0.3, null, 3],
+        [3, 1, 0]
+      ],
+      "right": [
+        ["c", "a", "id"],
+        [1, "ann", "x"],
+        [-2, "ann", 1],
+        [0.30000000000000004, 0.30000000000000004, 2],
+        [0.3, 3, "1"],
+        [3, 0.3, null],
+        [0.30000000000000004, null, 3]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "changed", "a", 3, "ann"],
+        [1, "changed", "c", 0, -2],
+        [3, "changed", "c", 3, 0.30000000000000004],
+        ["1", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        [57, 3]
+      ],
+      "right": [
+        ["id", "a", "k2"],
+        [15, null, "q"],
+        [57, 0.30000000000000004, 3],
+        [27, 0.3, 54],
+        [57, 0.30000000000000004, 3]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["a", "id", "c"],
+        [-2, "x", null],
+        [0.30000000000000004, 2, 1]
+      ],
+      "right": [
+        ["id", "b", "c", "a"],
+        [2, 0.3, -2, 0.30000000000000004],
+        ["x", "ann", null, "1"]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [2, "changed", "c", 1, -2],
+        ["x", "changed", "a", -2, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        [29, 7]
+      ],
+      "right": [
+        ["k2", "d", "id"],
+        [7, -2, 29]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "d", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c"],
+        [null, 1],
+        [3, 0.3],
+        [1, 3],
+        ["x", 0],
+        [2, 7.5]
+      ],
+      "right": [
+        ["c", "id"],
+        [1, 2],
+        [0.3, 3],
+        [1, "1"],
+        [1, null],
+        [3, 1],
+        [0, "x"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "changed", "c", 7.5, 1],
+        ["1", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "k2"],
+        [0, 17, 3],
+        [0, 8, 24],
+        [0.30000000000000004, 55, 55],
+        ["ann", 37, 58],
+        ["Ann", 41, "1"],
+        [0, 34, "1"],
+        [null, 58, 7]
+      ],
+      "right": [
+        ["id", "a", "k2"],
+        [37, 3, 58],
+        [8, 0, 24],
+        [41, "Ann", "1"],
+        [34, 0, "1"],
+        [55, 0.30000000000000004, 55],
+        [17, -2, 3],
+        [15, "ann", 2],
+        [59, 0.3, "p"]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [15, 2, "added", null, null, null],
+        [17, 3, "changed", "a", 0, -2],
+        [37, 58, "changed", "a", "ann", 3],
+        [58, 7, "removed", null, null, null],
+        [59, "p", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "a"],
+        ["ann", 36, "1"],
+        [3, 17, 7.5]
+      ],
+      "right": [
+        ["id", "b", "a"],
+        [17, "Ann", 7.5],
+        [36, "ann", 7.5],
+        [36, "ann", 7.5]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["id"], [52], [52]],
+      "right": [
+        ["id", "d"],
+        [52, 0]
+      ],
+      "args": "1",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "a", "d", "b"],
+        ["r", 3, "Ann", "1"],
+        [31, "Ann", "Ann", "1"],
+        [49, -2, null, 7.5],
+        [10, 0.3, 7.5, 1],
+        [46, "Ann", "ann", "ann"],
+        [42, 0.30000000000000004, "Ann", "Ann"],
+        [47, "Ann", "1", 0.3],
+        [33, 3, "Ann", "1"]
+      ],
+      "right": [
+        ["d", "b", "a", "id"],
+        [7.5, 1, 0.3, 10],
+        [0, 0.3, "Ann", 47],
+        ["1", 1, 0.3, 25],
+        [null, 7.5, -2, 49],
+        ["Ann", "1", -2, 31],
+        [null, "1", 3, 33],
+        ["ann", "ann", "Ann", 46],
+        ["Ann", "Ann", 0.30000000000000004, 42],
+        [-2, "1", 3, "r"]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [25, "added", null, null, null],
+        [31, "changed", "a", "Ann", -2],
+        [33, "changed", "d", "Ann", null],
+        [47, "changed", "d", "1", 0],
+        ["r", "changed", "d", "Ann", -2]
+      ]
+    },
+    { "left": [["id"], [10]], "right": [["id"], [10]], "args": "1,TRUE", "expected": [["id", "status", "column", "old", "new"]] },
+    {
+      "left": [
+        ["id", "d"],
+        [1, 1],
+        ["1", 1],
+        [3, 0.30000000000000004],
+        ["x", "1"],
+        [null, null]
+      ],
+      "right": [
+        ["id", "d"],
+        ["1", "Ann"],
+        [1, 1],
+        [2, "ann"],
+        [3, 0.30000000000000004]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "added", null, null, null],
+        ["1", "changed", "d", 1, "Ann"],
+        ["x", "removed", null, null, null],
+        [null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [23], [42], [26], [15], ["1"], [50], ["r"], [21]],
+      "right": [
+        ["b", "id"],
+        ["Ann", 15],
+        [null, 42],
+        [-2, 23],
+        [3, 50],
+        [0.30000000000000004, "r"],
+        [3, 21],
+        [0.3, 26]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        ["1", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [53], [50], [45], [48]],
+      "right": [
+        ["b", "id"],
+        [null, 48],
+        ["1", 31],
+        ["1", 5],
+        [null, 25],
+        [0, 50],
+        ["Ann", 4],
+        [0.3, 8]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [4, "added", null, null, null],
+        [5, "added", null, null, null],
+        [8, "added", null, null, null],
+        [25, "added", null, null, null],
+        [31, "added", null, null, null],
+        [45, "removed", null, null, null],
+        [53, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "a", "id"],
+        [3, 0, null],
+        ["x", 0.3, null],
+        [3, -2, "1"],
+        [null, null, 3]
+      ],
+      "right": [
+        ["k2", "id", "a"],
+        [null, 3, null],
+        [3, null, 0],
+        [null, "1", 0.30000000000000004],
+        ["1", 3, -2]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [3, "1", "added", null, null, null],
+        ["1", 3, "removed", null, null, null],
+        ["1", null, "added", null, null, null],
+        [null, "x", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [39], [6], [4], ["r"]],
+      "right": [["id"], [6], ["r"], [43], [4], [39]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [43, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b"],
+        ["x", 7.5],
+        [2, 7.5],
+        [3, "ann"],
+        [1, null],
+        [null, 7.5],
+        ["1", null]
+      ],
+      "right": [
+        ["id", "b", "a"],
+        [1, null, "Ann"],
+        [2, 7.5, 0],
+        ["x", 7.5, "Ann"],
+        ["1", null, -2],
+        [3, "ann", 1],
+        [null, 3, 0]
+      ],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [null, "changed", "b", 7.5, 3]
+      ]
+    },
+    {
+      "left": [["id"], [48], [33], [24]],
+      "right": [["id"], [24], [33]],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [48, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b"],
+        ["p", 0.3],
+        [5, 0.3],
+        ["1", 3],
+        [24, 0.3]
+      ],
+      "right": [
+        ["b", "id", "c"],
+        [0.3, 5, "ann"],
+        [3, "1", 7.5],
+        [0.3, "p", 0.30000000000000004],
+        [1, 24, "ann"],
+        ["1", 54, 0],
+        [7.5, 39, "Ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [24, "changed", "b", 0.3, 1],
+        [39, "added", null, null, null],
+        [54, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id"],
+        ["ann", 18],
+        ["Ann", 52],
+        [1, 23],
+        [7.5, 21]
+      ],
+      "right": [
+        ["a", "id"],
+        [null, 46],
+        ["ann", 18],
+        [1, 21]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [21, "changed", "a", 7.5, 1],
+        [23, "removed", null, null, null],
+        [46, "added", null, null, null],
+        [52, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"]],
+      "right": [["id", "c"]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "b"],
+        [56, 0.30000000000000004, 0.3],
+        [14, null, 0.30000000000000004],
+        [48, 0.30000000000000004, "ann"]
+      ],
+      "right": [
+        ["d", "id", "b"],
+        [0.30000000000000004, 56, 0.3],
+        [3, 48, 0.30000000000000004],
+        [0, 14, 0.30000000000000004]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [14, "changed", "d", null, 0],
+        [48, "changed", "d", 0.30000000000000004, 3],
+        [48, "changed", "b", "ann", 0.30000000000000004]
+      ]
+    },
+    {
+      "left": [["id"]],
+      "right": [["d", "id", "c"]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [null, "added column", "c", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [23], [58], [11]],
+      "right": [["id"], [49], [11], [58], [23]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [49, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [3], ["x"], [2], [null], [1]],
+      "right": [
+        ["a", "id"],
+        ["ann", "1"],
+        ["Ann", null],
+        [null, 3],
+        [1, "x"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [1, "removed", null, null, null],
+        [2, "removed", null, null, null],
+        ["1", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2", "d", "b"],
+        [10, 11, null, "ann"]
+      ],
+      "right": [
+        ["d", "b", "k2", "id"],
+        [null, 3, 11, 10]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [10, 11, "changed", "b", "ann", 3]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "c"],
+        [1, 16, 0],
+        [0.3, 41, 0],
+        [1, 49, 1],
+        [-2, 9, 3],
+        [3, 46, 0.30000000000000004],
+        ["ann", 23, 0],
+        ["ann", 35, 3],
+        [-2, 22, 7.5]
+      ],
+      "right": [
+        ["id", "a", "b"],
+        [35, "1", "ann"],
+        [16, -2, "Ann"],
+        [49, null, 1],
+        [9, 0.30000000000000004, "ann"],
+        [41, "ann", 0.3],
+        [22, 7.5, -2],
+        [46, 0, 3],
+        ["r", "1", 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "c", null, null],
+        [null, "added column", "a", null, null],
+        [9, "changed", "b", -2, "ann"],
+        [16, "changed", "b", 1, "Ann"],
+        [23, "removed", null, null, null],
+        ["r", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b", "c", "k2"],
+        ["x", "ann", "ann", 1]
+      ],
+      "right": [
+        ["c", "b", "k2", "id"],
+        [1, -2, 1, null],
+        ["ann", "ann", 1, "x"]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, 1, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        ["1", "1"],
+        [1, null],
+        ["1", null],
+        ["x", "x"],
+        [1, 3],
+        ["1", "x"],
+        ["x", 2],
+        ["x", 2]
+      ],
+      "right": [
+        ["b", "k2", "id", "c"],
+        ["ann", 1, null, -2],
+        [-2, 1, 3, "ann"],
+        [3, "1", "1", -2],
+        [3, null, "x", 0],
+        [3, "1", null, 7.5],
+        [0.3, "1", "x", "1"]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["c", "id"],
+        [null, 1],
+        [0.3, 3]
+      ],
+      "right": [
+        ["b", "c", "id"],
+        [1, null, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [3, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [3], [null], ["x"], [2]],
+      "right": [["id"], ["x"], [2], [null], [3], ["1"], [1]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        ["1", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2", "a", "c"],
+        [1, 3, "Ann", "1"],
+        [1, "1", 0.3, 0.3],
+        [1, "x", 7.5, "1"],
+        ["x", 2, 0.30000000000000004, "ann"]
+      ],
+      "right": [
+        ["k2", "id", "a", "c"],
+        ["x", 1, 7.5, "1"],
+        [3, 3, 0.30000000000000004, -2],
+        [3, 1, "Ann", "1"],
+        ["1", 1, 0.3, 0],
+        [2, "x", 0.30000000000000004, 7.5]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, "1", "changed", "c", 0.3, 0],
+        [3, 3, "added", null, null, null],
+        ["x", 2, "changed", "c", "ann", 7.5]
+      ]
+    },
+    {
+      "left": [
+        ["id", "a", "b", "c"],
+        [3, "1", -2, -2],
+        ["1", "ann", 0.3, -2],
+        [null, "ann", "Ann", "ann"],
+        [2, 7.5, -2, "ann"],
+        ["x", 0.30000000000000004, 7.5, 0.30000000000000004]
+      ],
+      "right": [
+        ["c", "id", "b", "a"],
+        [-2, 3, "1", "1"],
+        ["Ann", 1, -2, 7.5],
+        [0.30000000000000004, "x", 7.5, 0.30000000000000004],
+        ["ann", 2, -2, 0.30000000000000004]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        [2, "changed", "a", 7.5, 0.30000000000000004],
+        [3, "changed", "b", -2, "1"],
+        ["1", "removed", null, null, null],
+        [null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "a", "b", "id", "c"],
+        [34, 0.3, 0.3, 51, 7.5],
+        [19, 0.30000000000000004, "ann", 59, 0],
+        [37, 1, -2, 24, 0]
+      ],
+      "right": [
+        ["id", "k2", "c"],
+        [21, 43, 1],
+        [24, 37, 0],
+        [51, 34, 7.5],
+        [59, 19, null]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "a", null, null],
+        [null, null, "removed column", "b", null, null],
+        [21, 43, "added", null, null, null],
+        [59, 19, "changed", "c", 0, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c"],
+        [null, "Ann"],
+        [3, "ann"],
+        [1, "ann"]
+      ],
+      "right": [
+        ["b", "id", "c"],
+        ["Ann", 3, 3],
+        [1, "x", "1"],
+        [0.3, null, "Ann"],
+        [7.5, 1, "ann"]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [3, "changed", "c", "ann", 3],
+        ["x", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b", "d", "k2"],
+        ["1", 0.3, 1, "x"],
+        [2, "ann", 0, "x"],
+        [null, 0.3, 3, 2],
+        ["x", "1", 1, 2],
+        ["1", "Ann", -2, "1"],
+        ["1", 0, 0.3, 2]
+      ],
+      "right": [
+        ["a", "id", "k2", "b", "d"],
+        [7.5, "1", 2, 0.3, 0.3],
+        [7.5, "x", 2, "1", 1],
+        [null, "1", "x", 0.3, 1],
+        ["Ann", "1", "1", 0.3, -2],
+        [7.5, null, 2, "1", "1"],
+        ["1", 2, "x", "ann", 1]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "a", null, null],
+        [2, "x", "changed", "d", 0, 1],
+        ["1", 2, "changed", "b", 0, 0.3],
+        ["1", "1", "changed", "b", "Ann", 0.3],
+        [null, 2, "changed", "b", 0.3, "1"],
+        [null, 2, "changed", "d", 3, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["c", "a", "id", "b"],
+        [7.5, "ann", 3, "Ann"],
+        ["ann", "ann", null, -2]
+      ],
+      "right": [
+        ["id", "b", "a", "c"],
+        [3, "Ann", -2, null],
+        [null, -2, -2, "ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [3, "changed", "c", 7.5, null],
+        [3, "changed", "a", "ann", -2],
+        [null, "changed", "a", "ann", -2]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2", "b", "a", "d"],
+        [25, 45, 0, 0, "ann"],
+        ["1", 42, 0, -2, null],
+        [17, 25, -2, 0.30000000000000004, "ann"],
+        [17, 6, 0.3, -2, 0.30000000000000004],
+        [4, 47, 3, "Ann", "Ann"]
+      ],
+      "right": [
+        ["b", "a", "id", "d", "k2", "c"],
+        [3, 0, 34, 3, 25, 0.30000000000000004],
+        [0, 0, 25, "1", 45, null],
+        [0, null, "1", "1", 42, "ann"],
+        [3, -2, 17, 3, 6, 0.3],
+        [-2, 0.30000000000000004, 17, "Ann", 25, 0],
+        [1, "Ann", 56, 0.30000000000000004, 32, 0]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [4, 47, "removed", null, null, null],
+        [17, 6, "changed", "b", 0.3, 3],
+        [17, 6, "changed", "d", 0.30000000000000004, 3],
+        [17, 25, "changed", "d", "ann", "Ann"],
+        [25, 45, "changed", "d", "ann", "1"],
+        [34, 25, "added", null, null, null],
+        [56, 32, "added", null, null, null],
+        ["1", 42, "changed", "a", -2, null],
+        ["1", 42, "changed", "d", null, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [45, 28],
+        [36, 4],
+        [44, 15],
+        ["q", 27],
+        [44, 1]
+      ],
+      "right": [
+        ["c", "k2", "id"],
+        [-2, 44, 1],
+        [-2, 45, 28],
+        ["1", 44, 15],
+        ["1", 36, 4],
+        ["1", 44, 15]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["id"], [3]],
+      "right": [
+        ["id", "b"],
+        [47, 1],
+        [3, 0]
+      ],
+      "args": "1,TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [47, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b"],
+        [3, null],
+        [null, null]
+      ],
+      "right": [
+        ["id", "b"],
+        [3, 0],
+        [1, 1],
+        [null, null],
+        [1, 1]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["k2", "a", "b", "id"],
+        [1, 0.3, 7.5, "1"],
+        ["1", "Ann", "1", null],
+        [null, "1", "1", "x"]
+      ],
+      "right": [
+        ["id", "b", "a", "c", "k2"],
+        [2, null, null, "1", "x"],
+        ["x", "Ann", 3, 7.5, null],
+        ["1", 0.30000000000000004, 0.3, 1, 1]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [2, "x", "added", null, null, null],
+        ["1", 1, "changed", "b", 7.5, 0.30000000000000004],
+        ["x", null, "changed", "a", "1", 3],
+        ["x", null, "changed", "b", "1", "Ann"],
+        [null, "1", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b", "c", "a"],
+        [10, "Ann", 3, null],
+        [52, 7.5, 0.30000000000000004, -2],
+        [57, "ann", 3, null]
+      ],
+      "right": [
+        ["a", "b", "id", "c"],
+        ["1", "ann", 57, -2],
+        ["Ann", 0.3, 18, 0.30000000000000004],
+        [-2, 7.5, 52, 0.30000000000000004]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [10, "removed", null, null, null],
+        [18, "added", null, null, null],
+        [57, "changed", "c", 3, -2],
+        [57, "changed", "a", null, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id", "a"],
+        [7.5, 51, 0.3],
+        ["ann", 43, null],
+        ["Ann", 40, -2],
+        ["Ann", 13, 3],
+        ["ann", "r", "Ann"]
+      ],
+      "right": [
+        ["d", "id"],
+        ["1", 9],
+        [7.5, 51],
+        [-2, 47],
+        ["ann", "r"],
+        ["ann", 43],
+        ["Ann", 2],
+        [0.3, 5],
+        ["Ann", 40]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "a", null, null],
+        [2, "added", null, null, null],
+        [5, "added", null, null, null],
+        [9, "added", null, null, null],
+        [13, "removed", null, null, null],
+        [47, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [19], [51], [7]],
+      "right": [
+        ["c", "id"],
+        [0.30000000000000004, 51],
+        ["Ann", 24],
+        [0.30000000000000004, 59],
+        [0.30000000000000004, 33],
+        [3, 7]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [19, "removed", null, null, null],
+        [24, "added", null, null, null],
+        [33, "added", null, null, null],
+        [59, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c"],
+        [2, 0.3],
+        [null, 0.3],
+        ["1", -2],
+        ["x", -2],
+        [3, 1],
+        [1, 0],
+        [3, 1]
+      ],
+      "right": [
+        ["id", "c", "d"],
+        [null, 0.3, 3],
+        ["1", -2, "1"],
+        [3, null, "Ann"],
+        [2, null, null],
+        [1, 0, 3]
+      ],
+      "args": "1",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["a", "b", "id", "d"],
+        [-2, 1, 3, 3],
+        [7.5, null, 15, "Ann"],
+        ["Ann", null, 50, null],
+        [0.3, 0.30000000000000004, "1", "1"],
+        [0, 7.5, 17, null],
+        [null, 0.30000000000000004, 6, "Ann"],
+        ["ann", 0.3, 22, 1],
+        [-2, "Ann", 10, null],
+        [-2, null, 19, "Ann"],
+        [-2, 1, 3, 3]
+      ],
+      "right": [
+        ["a", "id", "b", "d"],
+        [-2, 10, 3, 0],
+        [-2, 19, null, "Ann"],
+        [0.3, "1", 0.30000000000000004, "1"],
+        [-2, 3, 1, 0],
+        [0, 17, "Ann", 0.3],
+        [1, 15, null, 3],
+        [null, 22, 0.3, 1]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["d", "k2", "a", "id"]],
+      "right": [["d", "id", "k2"]],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "a", null, null]
+      ]
+    },
+    {
+      "left": [["c", "id", "d"]],
+      "right": [["a", "id", "c"]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "d", null, null],
+        [null, "added column", "a", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "k2", "id", "c"],
+        [1, 27, 31, "ann"],
+        [3, 15, 9, "ann"],
+        ["ann", 34, 41, 1],
+        ["Ann", 1, 41, -2],
+        [0, 1, 17, 0.3],
+        [1, 14, 5, -2]
+      ],
+      "right": [
+        ["a", "k2", "id"],
+        [1, 27, 31],
+        [1, 14, 5],
+        [3, 34, 49],
+        ["Ann", 1, 41],
+        [0.30000000000000004, 46, 36],
+        [0, 1, 17],
+        ["ann", 34, 41],
+        [3, 15, 9]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "c", null, null],
+        [36, 46, "added", null, null, null],
+        [49, 34, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "a", "b"],
+        [42, "Ann", 0.3],
+        [31, "ann", 0],
+        [25, "Ann", 0]
+      ],
+      "right": [
+        ["id", "a", "b"],
+        [56, -2, 3],
+        [31, "ann", 0],
+        [42, "Ann", 0.3],
+        [23, 0.30000000000000004, 0.30000000000000004]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [23, "added", null, null, null],
+        [25, "removed", null, null, null],
+        [56, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id"],
+        [1, 19],
+        [0.30000000000000004, 9]
+      ],
+      "right": [
+        ["id", "b"],
+        [11, 0],
+        [9, 0.30000000000000004],
+        [19, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [11, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [2, 1],
+        ["1", 2]
+      ],
+      "right": [
+        ["k2", "c", "id"],
+        [2, 1, 1],
+        [1, 7.5, 2]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [2, 1, "added", null, null, null],
+        [2, "1", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id", "d"],
+        [-2, 36, "1"],
+        ["Ann", 45, 0.3],
+        [3, 57, "Ann"],
+        [null, 15, "ann"],
+        [7.5, "q", null]
+      ],
+      "right": [
+        ["d", "id", "c"],
+        ["1", 36, -2],
+        [-2, 15, null],
+        [null, "q", "Ann"]
+      ],
+      "args": "2",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [15, "changed", "d", "ann", -2],
+        [45, "removed", null, null, null],
+        [57, "removed", null, null, null],
+        ["q", "changed", "c", 7.5, "Ann"]
+      ]
+    },
+    {
+      "left": [
+        ["c", "k2", "id", "d"],
+        ["1", 3, "x", 1],
+        ["ann", 1, 3, -2],
+        [0.3, 1, "1", "Ann"],
+        ["ann", 1, 3, -2]
+      ],
+      "right": [
+        ["k2", "d", "id", "c"],
+        [2, 3, 1, -2],
+        [1, -2, 3, "Ann"],
+        [3, null, "1", -2],
+        [1, "Ann", "1", 0.3],
+        ["x", -2, "x", 3]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "a", "c", "k2", "b"],
+        [39, null, 0, 20, "1"],
+        [2, 0, 1, 7, "ann"],
+        [22, 1, 0.3, 21, 0.30000000000000004]
+      ],
+      "right": [
+        ["id", "b", "c", "k2", "a"],
+        [22, -2, 0.3, 21, 1],
+        [2, "1", 1, 7, 3],
+        [42, null, 1, 48, -2],
+        [39, "1", 0, 20, null]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [2, 7, "changed", "a", 0, 3],
+        [2, 7, "changed", "b", "ann", "1"],
+        [22, 21, "changed", "b", 0.30000000000000004, -2],
+        [42, 48, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "b"],
+        [0.3, "1", "Ann"],
+        [0.3, null, 1],
+        [-2, "x", 7.5],
+        ["1", 1, 1]
+      ],
+      "right": [
+        ["c", "a", "id", "d", "b"],
+        ["Ann", 0.3, 2, 3, 0.3],
+        [-2, -2, "x", "Ann", 7.5],
+        [0.30000000000000004, 0.3, null, 0.3, 1],
+        [3, 7.5, 3, 0.30000000000000004, 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [null, "added column", "d", null, null],
+        [1, "removed", null, null, null],
+        [2, "added", null, null, null],
+        [3, "added", null, null, null],
+        ["1", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "k2", "c", "id"],
+        ["Ann", null, "Ann", 3],
+        [3, "1", 0.30000000000000004, 1],
+        ["ann", 3, 0.30000000000000004, 1],
+        ["ann", 2, "1", 3],
+        [-2, 3, 0.30000000000000004, 2]
+      ],
+      "right": [
+        ["id", "a", "c", "k2"],
+        [1, 0.3, 0.30000000000000004, "1"],
+        ["x", "ann", null, null],
+        [2, -2, 0.30000000000000004, 3],
+        [3, 1, "1", 2],
+        [3, "Ann", "Ann", null]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, 3, "removed", null, null, null],
+        [1, "1", "changed", "a", 3, 0.3],
+        [3, 2, "changed", "a", "ann", 1],
+        ["x", null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], ["p"], [50]],
+      "right": [
+        ["id", "d"],
+        ["p", 0.30000000000000004],
+        [50, null]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "c", "d"],
+        [3, 14, 0, "1"],
+        [7.5, 19, "Ann", null],
+        ["1", "r", "ann", 0]
+      ],
+      "right": [
+        ["a", "c", "id", "d"],
+        ["1", "ann", "r", 0]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [14, "removed", null, null, null],
+        [19, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [8], [46], [54]],
+      "right": [
+        ["d", "a", "b", "id"],
+        [7.5, null, 1, 8],
+        [-2, 1, "Ann", 17],
+        [null, 3, 0.3, 50],
+        [0, null, "ann", 54],
+        [-2, 3, 3, 44],
+        [-2, "1", 0.30000000000000004, 3],
+        [3, "1", "1", 16]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [null, "added column", "a", null, null],
+        [null, "added column", "b", null, null],
+        [3, "added", null, null, null],
+        [16, "added", null, null, null],
+        [17, "added", null, null, null],
+        [44, "added", null, null, null],
+        [46, "removed", null, null, null],
+        [50, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "d", "id"],
+        [null, 1, "x"],
+        [0, 0.3, 1]
+      ],
+      "right": [
+        ["b", "id", "c", "d"],
+        [null, "x", null, 1],
+        [7.5, null, -2, 0.30000000000000004],
+        [3, 1, 0, -2],
+        ["1", 3, 0.30000000000000004, 3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [1, "changed", "d", 0.3, -2],
+        [3, "added", null, null, null],
+        [null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [3], ["x"], [1], [null], [2]],
+      "right": [
+        ["id", "d"],
+        ["x", 7.5],
+        ["1", 3]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [1, "removed", null, null, null],
+        [2, "removed", null, null, null],
+        [3, "removed", null, null, null],
+        ["1", "added", null, null, null],
+        [null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        [null, "x"],
+        [2, 3],
+        ["x", "x"],
+        [null, "1"],
+        [null, "1"]
+      ],
+      "right": [
+        ["k2", "b", "id"],
+        ["1", 7.5, null],
+        ["x", 0.3, "x"],
+        [3, "1", 2]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["c", "d", "id", "k2"],
+        ["ann", "ann", 1, "x"],
+        [0, "1", 1, 3],
+        ["Ann", "1", 1, 1],
+        [7.5, "Ann", 2, 1]
+      ],
+      "right": [
+        ["c", "id", "k2"],
+        [0, 1, 1],
+        [0, 1, 1]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["d", "id", "c", "k2"],
+        ["1", "x", 7.5, null],
+        ["ann", "x", 1, 1],
+        [7.5, 3, 0.30000000000000004, 1],
+        [-2, "1", "Ann", "1"],
+        [0.30000000000000004, 2, 7.5, null],
+        ["ann", 3, 1, 3]
+      ],
+      "right": [
+        ["k2", "d", "id", "c"],
+        [null, "ann", 1, 0.30000000000000004],
+        ["1", -2, "1", "Ann"],
+        [null, 0.30000000000000004, 2, 7.5],
+        [3, "ann", 3, 0.30000000000000004],
+        [null, "ann", "x", 7.5]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, null, "added", null, null, null],
+        [3, 1, "removed", null, null, null],
+        [3, 3, "changed", "c", 1, 0.30000000000000004],
+        ["x", 1, "removed", null, null, null],
+        ["x", null, "changed", "d", "1", "ann"]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id"],
+        [3, 51],
+        ["Ann", 20],
+        ["ann", 22],
+        [1, 7],
+        [-2, "p"],
+        [-2, 19],
+        [7.5, 18]
+      ],
+      "right": [
+        ["id", "c", "a"],
+        [7, 0, -2],
+        ["1", "Ann", -2],
+        [51, null, null],
+        [19, -2, 3],
+        [30, "ann", 7.5],
+        [18, 7.5, "Ann"],
+        [22, "ann", "ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [7, "changed", "c", 1, 0],
+        [20, "removed", null, null, null],
+        [30, "added", null, null, null],
+        [51, "changed", "c", 3, null],
+        ["1", "added", null, null, null],
+        ["p", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c", "k2", "d"],
+        [27, 0.30000000000000004, 10, -2],
+        [54, 7.5, 26, 0.3],
+        ["p", "ann", 36, -2],
+        ["p", 0.3, 58, "ann"],
+        [26, null, "p", 3]
+      ],
+      "right": [
+        ["d", "id", "c", "k2"],
+        [-2, "p", null, 36],
+        [-2, 27, 0.30000000000000004, 10],
+        [-2, 33, 1, 55],
+        [-2, 27, 0.30000000000000004, 10]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["id"], [null], [1], [2], ["1"], ["x"]],
+      "right": [["id"], [1], [null], [3], ["1"], ["x"], [2]],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [3, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id", "a", "b"],
+        ["ann", 1, 0.30000000000000004, -2]
+      ],
+      "right": [
+        ["b", "c", "id"],
+        [-2, 0.30000000000000004, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "a", null, null],
+        [1, "changed", "c", "ann", 0.30000000000000004]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        ["x", null],
+        ["x", "1"],
+        [1, 1]
+      ],
+      "right": [
+        ["id", "k2"],
+        [1, 1],
+        [null, null],
+        ["1", "x"],
+        [null, "x"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "c"],
+        [0.30000000000000004, 40, 1],
+        [7.5, 43, -2],
+        [3, 3, 0.30000000000000004]
+      ],
+      "right": [
+        ["c", "id"],
+        [0.3, 43],
+        [0.3, 55],
+        [null, 45],
+        [1, 40],
+        [0.30000000000000004, 3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "a", null, null],
+        [43, "changed", "c", -2, 0.3],
+        [45, "added", null, null, null],
+        [55, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id"],
+        ["ann", "1"],
+        [3, 3],
+        ["ann", null],
+        [0.30000000000000004, "x"]
+      ],
+      "right": [
+        ["d", "id"],
+        [0.3, 2],
+        [3, "x"],
+        [3, 3],
+        ["ann", null],
+        ["ann", 1],
+        ["ann", "1"]
+      ],
+      "args": "2",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        [2, "added", null, null, null],
+        ["x", "changed", "d", 0.30000000000000004, 3]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        [47, 18],
+        [41, 12]
+      ],
+      "right": [
+        ["k2", "a", "id"],
+        [12, 1, 41],
+        [14, 0, 28],
+        [18, 0.30000000000000004, 47],
+        [14, 0, 28]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["a", "k2", "id"],
+        ["ann", 29, 39],
+        [null, 40, 34],
+        [0.30000000000000004, 36, 38],
+        [0, 19, 16],
+        [0, 40, "p"],
+        ["1", 8, 34]
+      ],
+      "right": [
+        ["c", "a", "id", "k2"],
+        ["Ann", "1", 34, 8],
+        [-2, "Ann", 52, 55],
+        [-2, 0.30000000000000004, 38, 36],
+        [-2, 1, 4, 13],
+        [1, null, 34, 40],
+        [0, 3, "p", 40]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [4, 13, "added", null, null, null],
+        [16, 19, "removed", null, null, null],
+        [39, 29, "removed", null, null, null],
+        [52, 55, "added", null, null, null],
+        ["p", 40, "changed", "a", 0, 3]
+      ]
+    },
+    {
+      "left": [
+        ["d", "b", "id", "k2", "c"],
+        [-2, null, "p", 6, 3]
+      ],
+      "right": [["id", "k2", "c", "b", "d"]],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        ["p", 6, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2", "b"],
+        [null, "x", 0.30000000000000004],
+        [2, 1, "ann"],
+        ["x", 2, "1"],
+        [1, "x", 0.3]
+      ],
+      "right": [
+        ["k2", "b", "id", "c", "d"],
+        ["1", 3, null, 1, -2],
+        [2, "1", "x", null, 0.30000000000000004],
+        [1, "ann", 2, 7.5, null],
+        ["x", 0.3, 1, "1", -2],
+        ["x", 1, null, "Ann", 0.30000000000000004]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [null, null, "added column", "d", null, null],
+        [null, "1", "added", null, null, null],
+        [null, "x", "changed", "b", 0.30000000000000004, 1]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [58, 31],
+        [11, 19],
+        [22, 40],
+        [48, 14]
+      ],
+      "right": [
+        ["id", "c", "k2"],
+        [40, -2, 22],
+        [19, 7.5, 11],
+        [14, 0, 48]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null],
+        [31, 58, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id", "c"],
+        ["1", "x", 0.3],
+        [null, null, null],
+        ["1", 1, "1"],
+        ["x", "1", "Ann"]
+      ],
+      "right": [
+        ["k2", "d", "id", "c"],
+        ["1", 0.30000000000000004, 1, "1"],
+        ["x", -2, "1", "Ann"],
+        ["1", 7.5, "x", 0],
+        [2, 7.5, 3, 7.5],
+        [null, -2, null, null]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "d", null, null],
+        [3, 2, "added", null, null, null],
+        ["x", "1", "changed", "c", 0.3, 0]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "b"],
+        [1, "1", 3],
+        [0.3, 1, "Ann"],
+        ["Ann", 2, "Ann"],
+        [0.3, "x", "Ann"]
+      ],
+      "right": [
+        ["b", "a", "id", "d"],
+        [3, "Ann", "1", "1"],
+        [3, -2, null, 0],
+        [7.5, null, 2, "1"],
+        ["ann", 0.3, "x", 0]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [1, "removed", null, null, null],
+        [2, "changed", "a", "Ann", null],
+        [2, "changed", "b", "Ann", 7.5],
+        ["1", "changed", "a", 1, "Ann"],
+        ["x", "changed", "b", "Ann", "ann"],
+        [null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id"],
+        [3, 3],
+        ["Ann", "x"],
+        [0.3, 2]
+      ],
+      "right": [
+        ["d", "id"],
+        ["Ann", "x"],
+        ["ann", null],
+        [0.3, 2]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [3, "removed", null, null, null],
+        [null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        [2, 3],
+        ["1", null],
+        [1, 2],
+        [3, null],
+        ["x", "1"],
+        ["1", 2],
+        ["x", 1],
+        [1, 1],
+        [null, 2],
+        ["x", "1"]
+      ],
+      "right": [
+        ["id", "a", "d", "k2"],
+        [1, null, "1", 1],
+        [null, 1, 7.5, 2],
+        ["x", "ann", -2, "1"],
+        ["1", 0.3, "ann", 2],
+        [2, 0, 0.30000000000000004, 3],
+        [1, 3, 3, 2]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "k2", "d"],
+        [1, null, 1]
+      ],
+      "right": [
+        ["k2", "id", "d"],
+        [null, 1, 1]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [["id", "k2", "status", "column", "old", "new"]]
+    },
+    {
+      "left": [
+        ["b", "a", "id"],
+        [1, 0.3, 35],
+        ["1", 0.30000000000000004, 39]
+      ],
+      "right": [
+        ["c", "b", "a", "id"],
+        [7.5, 3, null, 55],
+        [0.3, 1, null, 35]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [35, "changed", "a", 0.3, null],
+        [39, "removed", null, null, null],
+        [55, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "b", "id"],
+        [0.3, 1, "r"]
+      ],
+      "right": [
+        ["a", "b", "id"],
+        [0.3, "Ann", 29],
+        [0.3, "ann", "r"],
+        [1, "Ann", 15],
+        [-2, "1", 45]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [15, "added", null, null, null],
+        [29, "added", null, null, null],
+        [45, "added", null, null, null],
+        ["r", "changed", "b", 1, "ann"]
+      ]
+    },
+    {
+      "left": [["id"], ["x"], ["1"], [2], [null], [1]],
+      "right": [["id"], [null], ["1"], [3], [2], ["x"]],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "removed", null, null, null],
+        [3, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "c", "b"],
+        [0, "q", 0, 0.3],
+        ["ann", 25, 7.5, 0.30000000000000004],
+        ["Ann", 7, "Ann", 3],
+        ["ann", 25, 7.5, 0.30000000000000004]
+      ],
+      "right": [
+        ["id", "d", "b", "c"],
+        [24, null, "ann", 0.30000000000000004],
+        [7, -2, 3, "Ann"],
+        [25, null, 0.30000000000000004, 7.5],
+        ["q", 7.5, 0.3, 0]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "b", "d", "k2"],
+        [1, 0, 3, 3],
+        [1, -2, "ann", "1"],
+        [1, 0.30000000000000004, "ann", null],
+        ["1", null, null, null],
+        ["x", 0.3, 0.3, 2],
+        [3, null, "1", 3]
+      ],
+      "right": [
+        ["id", "d", "a", "k2"],
+        [1, 3, 3, 3],
+        [2, "Ann", null, 3],
+        [1, "ann", 0, null],
+        ["1", null, null, null],
+        [1, "ann", 0.30000000000000004, "1"],
+        ["x", 0.3, null, 2],
+        [3, "1", "Ann", 3],
+        [2, 7.5, 0.30000000000000004, "x"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "b", null, null],
+        [null, null, "added column", "a", null, null],
+        [2, 3, "added", null, null, null],
+        [2, "x", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "k2", "b", "d"],
+        ["1", 3, 2, 7.5, "Ann"],
+        ["ann", 3, 3, 1, "1"],
+        ["1", 1, 2, 3, 0],
+        [0.3, null, null, 1, "Ann"],
+        [7.5, "1", 3, 0.30000000000000004, "ann"],
+        ["1", 3, 1, "1", "Ann"],
+        [0, null, "x", 0, 7.5],
+        [0, "1", "x", "ann", 1],
+        [3, "1", null, 3, null]
+      ],
+      "right": [
+        ["a", "k2", "d", "b", "id"],
+        ["ann", 3, "1", 1, 3],
+        [3, 2, 0, 3, 1],
+        [1, "x", null, 1, "1"],
+        ["1", 2, 3, 7.5, 3],
+        ["1", 1, "Ann", "1", 3],
+        [null, null, 7.5, 1, null],
+        [3, null, null, 3, "1"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, 2, "changed", "a", "1", 3],
+        [3, 2, "changed", "d", "Ann", 3],
+        ["1", 3, "removed", null, null, null],
+        ["1", "x", "changed", "a", 0, 1],
+        ["1", "x", "changed", "b", "ann", 1],
+        ["1", "x", "changed", "d", 1, null],
+        [null, "x", "removed", null, null, null],
+        [null, null, "changed", "a", 0.3, null],
+        [null, null, "changed", "d", "Ann", 7.5]
+      ]
+    },
+    {
+      "left": [["id", "d", "k2", "c", "a"]],
+      "right": [["k2", "d", "id", "a", "c"]],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [["id", "k2", "status", "column", "old", "new"]]
+    },
+    {
+      "left": [
+        ["b", "a", "d", "id"],
+        [-2, 0, "1", 3]
+      ],
+      "right": [
+        ["a", "id", "d"],
+        [null, 3, "1"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [3, "changed", "a", 0, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "d"],
+        [-2, "1", 0],
+        [0, 18, "ann"],
+        ["ann", 52, 3],
+        ["Ann", 10, "ann"],
+        ["Ann", "p", 0],
+        [0.30000000000000004, 43, "Ann"],
+        [1, 15, 0.30000000000000004],
+        [0.30000000000000004, 43, "Ann"]
+      ],
+      "right": [
+        ["id", "d", "b"],
+        [18, "ann", 0],
+        [10, "ann", "Ann"],
+        [22, 0.30000000000000004, "ann"],
+        [52, 3, "ann"],
+        ["1", 0, -2],
+        [15, 0.30000000000000004, 1]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["a", "id"],
+        [7.5, 1],
+        ["1", 2],
+        [7.5, 3]
+      ],
+      "right": [
+        ["a", "id"],
+        [0, null],
+        [0.30000000000000004, 1],
+        ["1", "x"],
+        [7.5, 3],
+        ["1", 2]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "changed", "a", 7.5, 0.30000000000000004],
+        ["x", "added", null, null, null],
+        [null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "a", "id"],
+        ["Ann", 0.30000000000000004, 31],
+        [3, null, 45],
+        [0.30000000000000004, -2, 18],
+        ["1", 7.5, 11]
+      ],
+      "right": [
+        ["c", "id"],
+        [0.30000000000000004, 18],
+        ["Ann", 31],
+        ["1", 11],
+        [3, 45],
+        ["ann", 15]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "a", null, null],
+        [15, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "a", "id"],
+        [null, null, 39]
+      ],
+      "right": [
+        ["d", "c", "id", "a"],
+        ["1", 1, 39, 0.3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [39, "changed", "c", null, 1],
+        [39, "changed", "a", null, 0.3]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "d", "id"],
+        [3, 0, 3]
+      ],
+      "right": [
+        ["a", "k2", "id"],
+        [0.30000000000000004, 3, 3]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "d", null, null],
+        [null, null, "added column", "a", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "k2", "a", "id"],
+        [-2, null, "ann", 3],
+        ["ann", "1", 0.30000000000000004, null],
+        ["Ann", 1, 1, 2],
+        [0, "x", "ann", null]
+      ],
+      "right": [
+        ["k2", "b", "id", "a"],
+        [null, "1", 3, 0],
+        ["1", "ann", null, 0.30000000000000004],
+        [3, 0.30000000000000004, 3, 7.5],
+        [1, "Ann", 2, 1],
+        [1, 7.5, "x", "ann"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [3, 3, "added", null, null, null],
+        [3, null, "changed", "b", -2, "1"],
+        [3, null, "changed", "a", "ann", 0],
+        ["x", 1, "added", null, null, null],
+        [null, "x", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id"],
+        [0.30000000000000004, 2],
+        [null, 3],
+        ["1", null]
+      ],
+      "right": [
+        ["a", "id", "d"],
+        [1, null, 1],
+        [null, 2, -2]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [2, "changed", "d", 0.30000000000000004, -2],
+        [3, "removed", null, null, null],
+        [null, "changed", "d", "1", 1]
+      ]
+    },
+    {
+      "left": [["d", "id", "c"]],
+      "right": [
+        ["c", "d", "id"],
+        ["1", null, 19]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [19, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2", "c", "a"],
+        [18, 42, 0, 7.5],
+        [35, 50, 3, 1]
+      ],
+      "right": [
+        ["c", "a", "id", "k2"],
+        [3, 0.30000000000000004, 35, 50],
+        [0, 7.5, 18, 42],
+        [0, 7.5, 18, 42]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["k2", "d", "b", "id", "c"]],
+      "right": [
+        ["k2", "b", "c", "id", "d"],
+        [48, 3, null, 37, 1]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [37, 48, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [55], [58], ["p"], [10], [36], [33], [8], [24]],
+      "right": [
+        ["id", "d"],
+        [55, 3],
+        [8, 0.30000000000000004],
+        [24, null],
+        [33, -2],
+        [10, "ann"],
+        [36, 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [58, "removed", null, null, null],
+        ["p", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], ["1"]],
+      "right": [["id"], [15]],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [15, "added", null, null, null],
+        ["1", "removed", null, null, null]
+      ],
+      "note": "pandas falls back to the left keys then the right ones; the documented sorted order is kept"
+    },
+    {
+      "left": [
+        ["b", "id", "d"],
+        ["Ann", 3, "Ann"],
+        [null, 15, -2],
+        ["1", 12, 7.5],
+        [1, 29, null],
+        [3, 10, 0.3]
+      ],
+      "right": [
+        ["id", "c", "b", "d"],
+        [12, "Ann", "1", "Ann"],
+        [10, "ann", 3, "ann"],
+        [29, 0.3, 3, "Ann"],
+        [37, "Ann", null, 7.5],
+        [15, 0.30000000000000004, null, "1"],
+        [3, 0.30000000000000004, "Ann", 0]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [3, "changed", "d", "Ann", 0],
+        [10, "changed", "d", 0.3, "ann"],
+        [12, "changed", "d", 7.5, "Ann"],
+        [15, "changed", "d", -2, "1"],
+        [29, "changed", "b", 1, 3],
+        [29, "changed", "d", null, "Ann"],
+        [37, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], ["1"], ["1"]],
+      "right": [
+        ["id", "d"],
+        ["1", 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "d"],
+        ["x", "1"]
+      ],
+      "right": [
+        ["d", "id"],
+        [0.3, "x"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        ["x", "changed", "d", "1", 0.3]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d"],
+        [11, "ann"]
+      ],
+      "right": [
+        ["id", "a"],
+        [11, 0]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "d", null, null],
+        [null, "added column", "a", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [1]],
+      "right": [
+        ["c", "id"],
+        [null, 1]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [1], ["1"]],
+      "right": [
+        ["id", "d"],
+        ["x", 7.5],
+        ["1", 0.30000000000000004],
+        [1, "ann"]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        ["x", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c"],
+        [42, 0],
+        [42, 0]
+      ],
+      "right": [
+        ["c", "id"],
+        [0, 42]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["d", "id"],
+        [0.30000000000000004, 1],
+        [0, "1"]
+      ],
+      "right": [
+        ["id", "d"],
+        ["1", 0],
+        [1, 0.30000000000000004],
+        [2, "1"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "a", "id"],
+        [7.5, -2, 7],
+        [7.5, "ann", 23]
+      ],
+      "right": [
+        ["d", "id", "b", "a"],
+        ["ann", 23, 7.5, "ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [7, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "k2", "id", "b", "d"],
+        ["Ann", "x", "1", "Ann", "1"],
+        [3, 3, 2, -2, "1"],
+        ["ann", null, 3, 0, 0.3],
+        [0.30000000000000004, "x", 2, -2, null],
+        ["Ann", "x", "1", "Ann", "1"]
+      ],
+      "right": [
+        ["d", "k2", "a", "id"],
+        ["1", 3, 3, 2],
+        ["1", "x", 0, "1"],
+        [0.3, null, "1", 3],
+        [null, "x", "1", 2]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["id"], ["q"], [8], [16], [20], [21]],
+      "right": [
+        ["a", "id"],
+        [null, 21],
+        [-2, 24],
+        [0.30000000000000004, 20],
+        [null, 4],
+        ["1", "q"],
+        [0.30000000000000004, 16],
+        [1, 8],
+        [0.3, 49]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [4, "added", null, null, null],
+        [24, "added", null, null, null],
+        [49, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b"],
+        [1, -2]
+      ],
+      "right": [["b", "id", "c"]],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [1, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "k2"],
+        [2, "1", 47],
+        [45, "Ann", 44]
+      ],
+      "right": [
+        ["id", "d", "k2"],
+        [45, "Ann", 44]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [2, 47, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id", "a", "c"],
+        [3, 41, null, 0.30000000000000004]
+      ],
+      "right": [
+        ["c", "d", "id", "a"],
+        [0.30000000000000004, 3, 41, "1"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [41, "changed", "a", null, "1"]
+      ]
+    },
+    {
+      "left": [["id"], [16]],
+      "right": [
+        ["c", "id"],
+        [0.3, 16]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "a", "k2", "id", "b"],
+        [null, 1, 32, 27, 0.3],
+        ["ann", 1, 49, 32, 3],
+        ["1", 1, 18, 29, 0.30000000000000004],
+        [7.5, null, 4, 5, null]
+      ],
+      "right": [
+        ["id", "c", "k2", "b", "a"],
+        [29, 1, 18, 0.30000000000000004, 0.30000000000000004],
+        [5, 7.5, 4, null, null],
+        [59, "1", 51, 1, 7.5]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [27, 32, "removed", null, null, null],
+        [29, 18, "changed", "c", "1", 1],
+        [29, 18, "changed", "a", 1, 0.30000000000000004],
+        [32, 49, "removed", null, null, null],
+        [59, 51, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], ["x"], ["1"], [3]],
+      "right": [
+        ["id", "d"],
+        [3, null],
+        ["1", 0.3],
+        [2, 1],
+        [1, 0.3],
+        [null, "Ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [1, "added", null, null, null],
+        [2, "added", null, null, null],
+        ["x", "removed", null, null, null],
+        [null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [2], ["1"], [1], [null]],
+      "right": [
+        ["id", "c", "d"],
+        [2, -2, null],
+        ["1", "ann", 1],
+        [null, 7.5, 0],
+        [1, 0, 1]
+      ],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [null, "added column", "d", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "c"],
+        [0.3, 3, "Ann"]
+      ],
+      "right": [
+        ["c", "id", "b"],
+        [0.30000000000000004, 2, 1]
+      ],
+      "args": "2,TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "added", null, null, null],
+        [3, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "k2"],
+        [1, null, 2]
+      ],
+      "right": [
+        ["k2", "id", "d"],
+        [3, "1", 0.3]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [1, 2, "removed", null, null, null],
+        ["1", 3, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "a", "id"],
+        [-2, 1, 3],
+        [0, "1", "1"],
+        ["Ann", 0.3, 1],
+        [null, -2, null]
+      ],
+      "right": [
+        ["id", "a", "b"],
+        ["1", "1", "1"],
+        [3, 1, -2],
+        [1, 0.3, 1],
+        [2, 1, "ann"],
+        ["x", 0, 0.3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "d", null, null],
+        [null, "added column", "b", null, null],
+        [2, "added", null, null, null],
+        ["x", "added", null, null, null],
+        [null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "a", "d"],
+        [null, 1, 0.30000000000000004],
+        [2, -2, 0.3],
+        ["x", 0.30000000000000004, "ann"]
+      ],
+      "right": [
+        ["a", "d", "id"],
+        ["1", -2, "1"],
+        [1, "1", null],
+        [0.3, -2, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        [2, "removed", null, null, null],
+        ["1", "added", null, null, null],
+        ["x", "removed", null, null, null],
+        [null, "changed", "d", 0.30000000000000004, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["a", "d", "id", "b"],
+        [-2, "Ann", null, 0.30000000000000004],
+        [null, 7.5, 1, "Ann"],
+        [null, 3, 2, 1]
+      ],
+      "right": [
+        ["a", "b", "d", "id"],
+        [0, 1, 3, 2],
+        [null, 1, 0.30000000000000004, "1"],
+        [0.3, "ann", "ann", "x"],
+        [0.3, "ann", "ann", "x"]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "a"],
+        [17, 0],
+        [9, -2],
+        ["1", 3]
+      ],
+      "right": [
+        ["a", "id"],
+        [null, 31],
+        [-2, 9],
+        [0, 2],
+        [0, 17],
+        ["ann", 4]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "added", null, null, null],
+        [4, "added", null, null, null],
+        [31, "added", null, null, null],
+        ["1", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"]],
+      "right": [["id", "b"]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [1]],
+      "right": [["id"], [null], [1]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id", "b"],
+        [1, 1, null],
+        [-2, null, -2]
+      ],
+      "right": [
+        ["d", "b", "id"],
+        [-2, null, null],
+        [1, null, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "changed", "b", -2, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id"],
+        [0.3, 3],
+        [-2, "x"],
+        [0.30000000000000004, "1"],
+        [0, null],
+        [0, 1]
+      ],
+      "right": [
+        ["d", "id"],
+        [0, 1],
+        [7.5, 2],
+        [-2, "x"],
+        [0.30000000000000004, "1"],
+        ["Ann", null]
+      ],
+      "args": "2,TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "added", null, null, null],
+        [3, "removed", null, null, null],
+        [null, "changed", "d", 0, "Ann"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "a", "c"],
+        [null, -2, "1", 0.3],
+        [1, 1, "ann", -2],
+        [3, -2, 0.3, null],
+        ["1", 0, "1", null],
+        ["x", 0.30000000000000004, 7.5, "1"]
+      ],
+      "right": [
+        ["id", "c", "a"],
+        [null, 0, "ann"],
+        [2, 0, -2],
+        [1, -2, 7.5],
+        ["1", null, "1"],
+        ["x", "1", "ann"]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "d", null, null],
+        [1, "changed", "a", "ann", 7.5],
+        [2, "added", null, null, null],
+        [3, "removed", null, null, null],
+        ["x", "changed", "a", 7.5, "ann"],
+        [null, "changed", "a", "1", "ann"],
+        [null, "changed", "c", 0.3, 0]
+      ]
+    },
+    {
+      "left": [
+        ["b", "d", "id"],
+        [-2, -2, null],
+        [0.3, null, 1],
+        ["1", 7.5, 2],
+        [null, 0, "1"],
+        [0.30000000000000004, "Ann", "x"],
+        [1, 0.3, 3]
+      ],
+      "right": [
+        ["c", "id", "b", "d"],
+        [0.30000000000000004, 1, 0.3, 0.30000000000000004],
+        [null, 3, 1, -2],
+        [3, 2, "1", 7.5],
+        [0.3, null, 0, -2],
+        [1, "1", null, 0.3]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [1, "changed", "d", null, 0.30000000000000004],
+        [3, "changed", "d", 0.3, -2],
+        ["1", "changed", "d", 0, 0.3],
+        ["x", "removed", null, null, null],
+        [null, "changed", "b", -2, 0]
+      ]
+    },
+    {
+      "left": [
+        ["a", "d", "b", "id"],
+        [0.30000000000000004, 3, "ann", "x"],
+        [3, "Ann", 0.3, "1"],
+        [-2, "ann", 3, 3],
+        ["ann", -2, 0, 1],
+        [0, "ann", "ann", null]
+      ],
+      "right": [
+        ["a", "d", "id"],
+        ["ann", "Ann", 1],
+        [0.3, "ann", null],
+        [-2, "ann", 3],
+        [0.30000000000000004, 0.30000000000000004, "1"],
+        [null, "Ann", 2],
+        [0.30000000000000004, 3, "x"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [1, "changed", "d", -2, "Ann"],
+        [2, "added", null, null, null],
+        ["1", "changed", "a", 3, 0.30000000000000004],
+        ["1", "changed", "d", "Ann", 0.30000000000000004],
+        [null, "changed", "a", 0, 0.3]
+      ]
+    },
+    {
+      "left": [["id"], ["1"], [3], ["x"], [2], [1]],
+      "right": [
+        ["id", "a"],
+        ["1", "ann"],
+        [2, 0.3],
+        [null, 0],
+        ["x", 0.30000000000000004],
+        [1, 1]
+      ],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null],
+        [3, "removed", null, null, null],
+        [null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "a", "b", "id", "k2"],
+        [-2, "ann", 1, 23, 5],
+        [1, 0.30000000000000004, null, 44, 20],
+        [-2, 1, 0.30000000000000004, 43, 3],
+        [null, -2, -2, 6, 14],
+        [0.30000000000000004, "ann", 3, 23, 29],
+        [1, "1", 0.3, 4, 50]
+      ],
+      "right": [
+        ["id", "a", "k2", "d", "b"],
+        [23, "ann", 5, 7.5, 1],
+        [6, 3, 14, null, -2],
+        [23, "ann", 29, 7.5, 0.30000000000000004],
+        [44, 0.30000000000000004, 20, 3, null],
+        [43, 1, 3, null, "1"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "c", null, null],
+        [null, null, "added column", "d", null, null],
+        [4, 50, "removed", null, null, null],
+        [6, 14, "changed", "a", -2, 3],
+        [23, 29, "changed", "b", 3, 0.30000000000000004],
+        [43, 3, "changed", "b", 0.30000000000000004, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["d", "c", "b", "id"],
+        [7.5, "ann", "1", "x"],
+        [3, 1, 0, null],
+        [3, 0.3, "Ann", 1],
+        ["ann", 0, 3, "1"],
+        ["1", 7.5, 0, 3],
+        [0.30000000000000004, -2, 1, 2]
+      ],
+      "right": [
+        ["c", "id", "d"],
+        [0.3, 1, 3],
+        [0, "1", "ann"],
+        ["ann", "x", 7.5],
+        [3, 3, "1"],
+        [1, null, "ann"],
+        [-2, 2, 0.30000000000000004]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [3, "changed", "c", 7.5, 3],
+        [null, "changed", "d", 3, "ann"]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id", "b"],
+        [1, 15, 7.5],
+        [3, 3, "1"],
+        ["ann", 2, "ann"]
+      ],
+      "right": [
+        ["d", "id", "c", "a", "b"],
+        [0.3, 2, 3, "ann", "ann"],
+        [1, 3, "1", 3, "1"],
+        ["1", 15, "ann", 1, 7.5],
+        [-2, 34, "ann", 3, -2]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [null, "added column", "c", null, null],
+        [34, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id", "b"],
+        ["Ann", 49, "Ann"],
+        [3, 5, 0.30000000000000004],
+        [0, 50, null]
+      ],
+      "right": [
+        ["b", "d", "id"],
+        [0.30000000000000004, 3, 5],
+        ["Ann", "Ann", 49],
+        [0.30000000000000004, 1, 21],
+        [0.30000000000000004, 7.5, 27]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [21, "added", null, null, null],
+        [27, "added", null, null, null],
+        [50, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "a", "d"],
+        [1, 57, "Ann", 1],
+        [0, 8, 0.3, "Ann"],
+        ["1", 28, "1", "ann"]
+      ],
+      "right": [
+        ["a", "id", "b", "d"],
+        [0, 37, 0.3, "Ann"],
+        ["Ann", 57, 1, 1]
+      ],
+      "args": "2",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [8, "removed", null, null, null],
+        [28, "removed", null, null, null],
+        [37, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [3], [27], ["p"]],
+      "right": [["id"], ["p"], [27], [51]],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [3, "removed", null, null, null],
+        [51, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "a", "d", "id"],
+        ["ann", "1", null, 32],
+        [7.5, 0.30000000000000004, 1, 50],
+        ["ann", -2, 0.30000000000000004, 19],
+        [1, -2, 0.3, 28],
+        [0.3, "Ann", "ann", 11],
+        [0.3, 0.3, "Ann", 36]
+      ],
+      "right": [
+        ["d", "a", "b", "id"],
+        [0.3, 7.5, 7.5, 28],
+        [3, 3, "1", 13],
+        [0.30000000000000004, 1, "ann", 19],
+        ["Ann", 0.30000000000000004, 7.5, 50],
+        ["ann", "Ann", 3, 11],
+        [-2, 7.5, 7.5, 9],
+        ["Ann", 0.30000000000000004, 0.3, 36]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [9, "added", null, null, null],
+        [11, "changed", "b", 0.3, 3],
+        [13, "added", null, null, null],
+        [19, "changed", "a", -2, 1],
+        [28, "changed", "b", 1, 7.5],
+        [28, "changed", "a", -2, 7.5],
+        [32, "removed", null, null, null],
+        [36, "changed", "a", 0.3, 0.30000000000000004],
+        [50, "changed", "d", 1, "Ann"]
+      ]
+    },
+    {
+      "left": [
+        ["a", "c", "b", "id"],
+        [-2, -2, "Ann", 56],
+        [7.5, "ann", 7.5, 31],
+        [0.30000000000000004, 0.30000000000000004, "Ann", "1"]
+      ],
+      "right": [
+        ["a", "b", "id", "d"],
+        [7.5, 7.5, 31, 0],
+        [0.30000000000000004, "Ann", "1", 0],
+        [null, "1", 57, "1"],
+        [-2, -2, 1, "ann"],
+        [-2, "Ann", 56, 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "c", null, null],
+        [null, "added column", "d", null, null],
+        [1, "added", null, null, null],
+        [57, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [50], [34]],
+      "right": [
+        ["a", "id"],
+        [0.3, 34],
+        [null, 50]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "a", "d"],
+        [3, 3, "1", -2],
+        [3, null, 0.30000000000000004, 0],
+        [0, "x", -2, 3],
+        [0.3, "1", 7.5, 1],
+        [3, 1, "Ann", 0.30000000000000004]
+      ],
+      "right": [
+        ["id", "a", "d", "b"],
+        [null, 0.30000000000000004, 0, 3],
+        [3, "1", -2, 3],
+        [2, "ann", 1, "ann"],
+        ["x", -2, 3, 0],
+        [1, "Ann", 0.30000000000000004, 1],
+        ["1", "Ann", 7.5, 0.3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "changed", "b", 3, 1],
+        [2, "added", null, null, null],
+        ["1", "changed", "a", 7.5, "Ann"],
+        ["1", "changed", "d", 1, 7.5]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b", "k2"],
+        [3, -2, "x"],
+        [2, 7.5, null],
+        [2, 0.3, 2],
+        [3, 0.3, 2],
+        [1, -2, 2]
+      ],
+      "right": [
+        ["k2", "a", "id"],
+        [null, null, 1],
+        ["x", 3, 3],
+        [2, 1, 1],
+        [2, "1", 3],
+        [null, 0.3, 2]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "b", null, null],
+        [null, null, "added column", "a", null, null],
+        [1, null, "added", null, null, null],
+        [2, 2, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"]],
+      "right": [["id", "d", "c"]],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        [null, "added column", "c", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "a", "id", "b"],
+        [3, 0.3, 26, 0.3],
+        ["ann", -2, 2, 0],
+        [0, "1", "p", 0],
+        [1, null, 56, null],
+        [-2, "Ann", 34, "1"],
+        [-2, -2, 21, 0],
+        [-2, 0.3, 32, "ann"],
+        [0, "1", 19, 1]
+      ],
+      "right": [
+        ["c", "a", "id", "b"],
+        [0, "1", "p", "ann"],
+        [-2, 0.3, 32, "ann"],
+        [0.30000000000000004, -2, 34, "1"],
+        [-2, -2, 21, 0],
+        ["Ann", -2, 43, 3],
+        [3, 0.3, 26, 0.3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "removed", null, null, null],
+        [19, "removed", null, null, null],
+        [34, "changed", "c", -2, 0.30000000000000004],
+        [34, "changed", "a", "Ann", -2],
+        [43, "added", null, null, null],
+        [56, "removed", null, null, null],
+        ["p", "changed", "b", 0, "ann"]
+      ]
+    },
+    {
+      "left": [["id"], [17], [25], [39]],
+      "right": [["id"], [25], [34], [39], [17]],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [34, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c", "b"],
+        [54, 0.30000000000000004, "ann"],
+        [27, "1", -2],
+        [34, null, 0.30000000000000004],
+        [20, "1", "1"],
+        [59, null, 7.5],
+        [39, -2, 7.5],
+        [50, 3, 0],
+        [15, 0.30000000000000004, 7.5]
+      ],
+      "right": [
+        ["b", "c", "id"],
+        [3, 7.5, "q"],
+        ["1", "1", 20],
+        [7.5, 3, 59],
+        [7.5, -2, 39],
+        [3, null, 34],
+        [0.3, 0.30000000000000004, 54],
+        [-2, "1", 27],
+        [7.5, 7.5, 15],
+        [0, 3, 50]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [15, "changed", "c", 0.30000000000000004, 7.5],
+        [34, "changed", "b", 0.30000000000000004, 3],
+        [54, "changed", "b", "ann", 0.3],
+        [59, "changed", "c", null, 3],
+        ["q", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], ["x"], [3], ["1"], [1], [2], [null]],
+      "right": [["id"], ["x"], ["1"], [null], [2], [1]],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [3, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        ["x", null],
+        [2, 1]
+      ],
+      "right": [
+        ["id", "k2", "d"],
+        ["x", null, 7.5],
+        ["1", null, 3],
+        ["1", 2, -2],
+        [2, 1, -2]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "d", null, null],
+        ["1", 2, "added", null, null, null],
+        ["1", null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [35, 23],
+        [11, 53],
+        [27, 9],
+        [49, 1]
+      ],
+      "right": [
+        ["k2", "a", "c", "id"],
+        [49, "Ann", "1", 1],
+        [53, 1, "Ann", 52],
+        [35, 0.30000000000000004, -2, 23],
+        [11, "Ann", 0, 53]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "a", null, null],
+        [null, null, "added column", "c", null, null],
+        [9, 27, "removed", null, null, null],
+        [52, 53, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "id"],
+        [7.5, "1"],
+        [null, 2],
+        [0.30000000000000004, 1],
+        [7.5, null],
+        [-2, 3]
+      ],
+      "right": [
+        ["a", "b", "id", "c"],
+        [7.5, 3, 1, -2],
+        [7.5, "1", "1", 0.30000000000000004],
+        [3, "ann", 3, 0.30000000000000004],
+        [null, 0.3, 2, 0.30000000000000004],
+        [null, "1", "x", 0.3],
+        [7.5, 0.30000000000000004, null, -2]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [null, "added column", "c", null, null],
+        [1, "changed", "a", 0.30000000000000004, 7.5],
+        [3, "changed", "a", -2, 3],
+        ["x", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [["k2", "id", "c"]],
+      "right": [
+        ["id", "k2"],
+        [44, 43]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "c", null, null],
+        [44, 43, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "b"],
+        [48, "Ann"],
+        [56, 0.30000000000000004],
+        [1, "1"],
+        [30, 0.30000000000000004],
+        [19, 0.3]
+      ],
+      "right": [
+        ["b", "id", "a", "c"],
+        [0.3, 30, 1, "1"],
+        [-2, 29, 3, 1],
+        [0.30000000000000004, 56, 0.3, 0.3],
+        [0.3, 19, null, 3],
+        ["1", 1, 3, 1],
+        ["Ann", 48, null, -2],
+        [0.3, 19, null, 3]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["id"], [17], [33], [28], [21], [15], [59], [4], [5]],
+      "right": [["id"], [17], [41], [28], [33], [5], [4]],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [15, "removed", null, null, null],
+        [21, "removed", null, null, null],
+        [41, "added", null, null, null],
+        [59, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id"],
+        [1, 2],
+        [0.3, 3],
+        [1, null],
+        [1, "1"],
+        [1, 1],
+        ["ann", "x"]
+      ],
+      "right": [
+        ["b", "id"],
+        [0.3, 3],
+        [1, 1],
+        [1, "1"],
+        [1, 2],
+        ["ann", "x"],
+        [3, null]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "changed", "b", 1, 3]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id"],
+        ["Ann", "p"],
+        [0, 41],
+        [7.5, 57]
+      ],
+      "right": [["id"], [57], ["p"]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "b", null, null],
+        [41, "removed", null, null, null]
+      ]
+    },
+    { "left": [["id"], [1], [1]], "right": [["id"], [3], [1]], "args": "\"id\",TRUE", "expected": "#VALUE!" },
+    {
+      "left": [
+        ["c", "b", "id"],
+        [0, "Ann", 1]
+      ],
+      "right": [
+        ["id", "c", "b"],
+        [3, 0, 0.30000000000000004],
+        [1, 0, 1],
+        [1, 0, 1]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["id"], ["1"], [1], ["x"], [2], [null]],
+      "right": [
+        ["id", "c"],
+        ["1", 1],
+        [1, 0.30000000000000004],
+        ["x", "Ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null],
+        [2, "removed", null, null, null],
+        [null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "a", "c"],
+        [2, 7.5, 1],
+        ["1", "Ann", 0],
+        ["x", 0.3, "1"],
+        [1, 7.5, 0.3],
+        [null, "Ann", 3],
+        [3, 0.30000000000000004, 3]
+      ],
+      "right": [
+        ["id", "c", "a"],
+        [3, 0.30000000000000004, 0.30000000000000004],
+        ["1", 0, "Ann"],
+        [null, 3, 1],
+        [1, 0.3, 0.30000000000000004],
+        [2, 3, null],
+        ["x", "1", 0.3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "changed", "a", 7.5, 0.30000000000000004],
+        [2, "changed", "a", 7.5, null],
+        [2, "changed", "c", 1, 3],
+        [3, "changed", "c", 3, 0.30000000000000004],
+        [null, "changed", "a", "Ann", 1]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "c"],
+        ["Ann", 24, 0.30000000000000004],
+        [-2, 20, 7.5],
+        [3, 40, "ann"],
+        ["1", 35, 0],
+        ["1", 3, 7.5],
+        [0.3, 33, "1"],
+        [3, 25, 1],
+        [0, 42, 0]
+      ],
+      "right": [
+        ["b", "c", "id"],
+        ["Ann", 0.30000000000000004, 24],
+        ["1", 7.5, 3],
+        [0, "ann", 42],
+        [0.3, "1", 33],
+        [null, 7.5, 20],
+        [3, -2, 25],
+        ["ann", 0, 35]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [20, "changed", "b", -2, null],
+        [25, "changed", "c", 1, -2],
+        [35, "changed", "b", "1", "ann"],
+        [40, "removed", null, null, null],
+        [42, "changed", "c", 0, "ann"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "k2"],
+        ["1", 3, "x"]
+      ],
+      "right": [["b", "d", "id", "k2"]],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "b", null, null],
+        ["1", "x", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [1], ["x"], ["1"], [null], [3], [2]],
+      "right": [
+        ["d", "id"],
+        [-2, "x"],
+        [0.3, null],
+        ["ann", 1],
+        ["Ann", 3],
+        [1, 2]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "d", null, null],
+        ["1", "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [["id"], [1], [null], [3], [2], ["1"], ["x"]],
+      "right": [["id"], [2], [1], [3], [null], ["1"], ["x"]],
+      "args": "\"id\"",
+      "expected": [["id", "status", "column", "old", "new"]]
+    },
+    {
+      "left": [["a", "c", "k2", "id"]],
+      "right": [["c", "a", "k2", "id"]],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [["id", "k2", "status", "column", "old", "new"]]
+    },
+    {
+      "left": [
+        ["d", "c", "id"],
+        ["1", "ann", null]
+      ],
+      "right": [["id", "d", "c"]],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed", null, null, null]
+      ]
+    },
+    { "left": [["id", "c", "d", "a"]], "right": [["id", "d", "c", "a"]], "args": "\"id\"", "expected": [["id", "status", "column", "old", "new"]] },
+    {
+      "left": [
+        ["id", "a"],
+        [46, 0.30000000000000004],
+        [14, 3],
+        [47, 1]
+      ],
+      "right": [
+        ["a", "id"],
+        ["1", 47],
+        [null, 12],
+        [3, 14],
+        [3, 33]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [12, "added", null, null, null],
+        [33, "added", null, null, null],
+        [46, "removed", null, null, null],
+        [47, "changed", "a", 1, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d", "k2"],
+        [3, 3, "1"],
+        ["1", 0.3, 1],
+        [1, 1, 3],
+        [2, 1, 3],
+        ["x", 0.30000000000000004, null]
+      ],
+      "right": [
+        ["k2", "d", "a", "id"],
+        [1, 0.3, 3, "1"],
+        ["1", 1, "1", 2],
+        [null, 0.30000000000000004, 0.30000000000000004, "x"],
+        ["1", 7.5, 3, 3],
+        [3, 1, 0, 2]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "a", null, null],
+        [1, 3, "removed", null, null, null],
+        [2, "1", "added", null, null, null],
+        [3, "1", "changed", "d", 3, 7.5]
+      ]
+    },
+    {
+      "left": [["id"], ["x"]],
+      "right": [
+        ["id", "a"],
+        ["x", 3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "a", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [3], [25], [18], [21], ["r"], [8]],
+      "right": [["id"], ["r"], [18], [21], [25], [8]],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [3, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "a", "id", "d"],
+        [null, 0.3, "1", 7.5]
+      ],
+      "right": [
+        ["a", "b", "id", "d"],
+        [0, "1", "x", 0]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        ["1", "removed", null, null, null],
+        ["x", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "id", "a", "c"],
+        ["1", 48, "1", "ann"],
+        ["ann", 33, null, 0.30000000000000004]
+      ],
+      "right": [
+        ["d", "id", "c", "a"],
+        ["1", 48, "ann", "1"],
+        [7.5, 33, 0.30000000000000004, null]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [33, "changed", "d", "ann", 7.5]
+      ]
+    },
+    {
+      "left": [
+        ["b", "id", "a", "d"],
+        [7.5, "x", 7.5, -2],
+        [0.30000000000000004, 3, 0.30000000000000004, "1"]
+      ],
+      "right": [
+        ["a", "d", "id", "b"],
+        [3, null, "x", null],
+        [0.3, "Ann", 2, -2],
+        [0.3, "1", 3, 0.30000000000000004],
+        [-2, null, 1, 3],
+        ["1", -2, "1", "1"]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        [2, "added", null, null, null],
+        [3, "changed", "a", 0.30000000000000004, 0.3],
+        ["1", "added", null, null, null],
+        ["x", "changed", "b", 7.5, null],
+        ["x", "changed", "a", 7.5, 3],
+        ["x", "changed", "d", -2, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "a", "b", "c"],
+        ["x", 3, "Ann", 0.30000000000000004],
+        [2, "1", 3, null],
+        [3, 0.30000000000000004, 0.30000000000000004, "Ann"],
+        [1, "1", "ann", 7.5]
+      ],
+      "right": [
+        ["b", "c", "id", "a", "d"],
+        ["ann", 7.5, 1, "1", 0.30000000000000004],
+        ["ann", 7.5, 1, "1", 0.30000000000000004]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "k2", "b", "a"],
+        [2, 3, "ann", 0.30000000000000004],
+        ["x", 1, "Ann", 0.3],
+        [3, 2, 1, 1],
+        [1, 2, 0.30000000000000004, "ann"],
+        [3, null, 1, 3],
+        [1, null, 7.5, 0.30000000000000004]
+      ],
+      "right": [
+        ["b", "k2", "c", "id"],
+        [null, 2, "1", 3],
+        [-2, 3, 0.30000000000000004, 2],
+        [1, null, 0, 3],
+        [null, 1, null, "x"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "a", null, null],
+        [null, null, "added column", "c", null, null],
+        [1, 2, "removed", null, null, null],
+        [1, null, "removed", null, null, null],
+        [2, 3, "changed", "b", "ann", -2],
+        [3, 2, "changed", "b", 1, null],
+        ["x", 1, "changed", "b", "Ann", null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "d", "c", "id"],
+        [0.30000000000000004, "1", 0.3, "x"],
+        [3, "1", -2, 3],
+        ["ann", 0.3, 0.3, 1]
+      ],
+      "right": [
+        ["id", "d", "b", "a", "c"],
+        ["x", "1", null, 0, 0.3],
+        ["1", "Ann", 0, 7.5, -2],
+        [null, 0.3, 3, -2, 0.30000000000000004],
+        [3, 0.30000000000000004, 7.5, 3, -2],
+        [1, "ann", 0.3, "ann", 1]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [1, "changed", "d", 0.3, "ann"],
+        [1, "changed", "c", 0.3, 1],
+        [3, "changed", "d", "1", 0.30000000000000004],
+        ["1", "added", null, null, null],
+        ["x", "changed", "a", 0.30000000000000004, 0],
+        [null, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "c", "a", "id"],
+        [-2, null, "ann", "1"],
+        ["ann", "1", "Ann", 2],
+        [0, 0.30000000000000004, "ann", 3],
+        [0.30000000000000004, 0.30000000000000004, null, null]
+      ],
+      "right": [
+        ["id", "c", "b", "a"],
+        [1, "ann", "Ann", -2],
+        ["x", 3, -2, 3],
+        [3, 0.30000000000000004, 0, "ann"],
+        ["1", 7.5, -2, "ann"],
+        [2, "Ann", "ann", "Ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "added", null, null, null],
+        [2, "changed", "c", "1", "Ann"],
+        ["1", "changed", "c", null, 7.5],
+        ["x", "added", null, null, null],
+        [null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c"],
+        [2, 1],
+        [3, 1],
+        ["x", 0],
+        [null, -2],
+        ["1", 3],
+        ["1", 3]
+      ],
+      "right": [
+        ["c", "id"],
+        [1, 3],
+        [0.30000000000000004, 1],
+        [1, 2],
+        [0, "x"],
+        [3, "1"],
+        [-2, null]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["b", "id", "c", "d"],
+        [3, 18, "ann", 7.5],
+        [1, 26, 3, 0],
+        [1, 35, 3, 1],
+        ["Ann", 1, "ann", 3],
+        ["ann", 44, 7.5, "Ann"]
+      ],
+      "right": [
+        ["id", "b", "d", "c"],
+        [35, 1, 1, 3],
+        [5, 1, null, 0.30000000000000004],
+        [40, "1", -2, 7.5],
+        [1, "Ann", 3, 3],
+        [26, 1, 0, 3],
+        [44, "ann", "Ann", null],
+        [10, 7.5, 0, "1"],
+        [18, 0.3, 7.5, "ann"]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "changed", "c", "ann", 3],
+        [5, "added", null, null, null],
+        [10, "added", null, null, null],
+        [18, "changed", "b", 3, 0.3],
+        [40, "added", null, null, null],
+        [44, "changed", "c", 7.5, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "k2", "d", "c", "id"],
+        ["ann", "1", 0, null, "p"]
+      ],
+      "right": [
+        ["k2", "d", "a", "id"],
+        ["1", 0, "ann", "p"]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "c", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["b", "k2", "id"],
+        [null, 29, 52],
+        ["Ann", 29, 12],
+        [3, 53, 37]
+      ],
+      "right": [
+        ["b", "id", "k2"],
+        ["Ann", 12, 29],
+        [null, 52, 29],
+        [3, 37, 53]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [["id", "k2", "status", "column", "old", "new"]]
+    },
+    {
+      "left": [
+        ["b", "k2", "d", "id"],
+        [0.3, 56, 0, "r"],
+        [1, 24, 3, 19],
+        [0.30000000000000004, 56, "1", 56],
+        [null, 30, 1, 7],
+        [null, 37, 0.3, 4]
+      ],
+      "right": [
+        ["b", "d", "k2", "id"],
+        [7.5, 0, 56, "r"],
+        [null, 1, 30, 7],
+        [0, "1", 56, 56],
+        [null, 0.30000000000000004, 37, 4],
+        [3, 0, 49, 33]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [4, 37, "changed", "d", 0.3, 0.30000000000000004],
+        [19, 24, "removed", null, null, null],
+        [33, 49, "added", null, null, null],
+        [56, 56, "changed", "b", 0.30000000000000004, 0],
+        ["r", 56, "changed", "b", 0.3, 7.5]
+      ]
+    },
+    {
+      "left": [
+        ["c", "k2", "d", "id", "b"],
+        [-2, 7, 0.3, 54, 0],
+        [1, 19, "Ann", 55, "Ann"],
+        [0.3, 47, 0.3, 43, 3],
+        [7.5, 52, "Ann", 57, 0.30000000000000004],
+        [-2, 10, "ann", 23, 0.3],
+        [3, 55, null, 9, 0.3],
+        [0, 47, "Ann", 52, 0],
+        [null, 56, 0.30000000000000004, 15, "ann"]
+      ],
+      "right": [
+        ["b", "k2", "d", "id", "c"],
+        [3, 47, 0.3, 43, 0.3],
+        ["1", 39, 7.5, "1", null],
+        [0.30000000000000004, 52, "Ann", 57, 7.5],
+        ["ann", 56, 0.30000000000000004, 15, null],
+        [0, 7, -2, 54, -2],
+        ["Ann", 19, "Ann", 55, 1],
+        [0, 47, "Ann", 52, 0],
+        [0.3, 55, "1", 9, 0.3],
+        [0.3, 10, 1, 23, -2]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [9, 55, "changed", "c", 3, 0.3],
+        [9, 55, "changed", "d", null, "1"],
+        [23, 10, "changed", "d", "ann", 1],
+        [54, 7, "changed", "d", 0.3, -2],
+        ["1", 39, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "d", "a", "id"],
+        [7.5, null, 0.3, null],
+        [0.30000000000000004, 0, 3, "1"],
+        [0, 1, -2, 2]
+      ],
+      "right": [
+        ["b", "id", "d", "c", "a"],
+        ["1", null, null, 7.5, 0.3],
+        [0, "1", 0, "1", 3],
+        [0.3, 2, "ann", null, -2]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null],
+        [2, "changed", "c", 0, null],
+        [2, "changed", "d", 1, "ann"],
+        ["1", "changed", "c", 0.30000000000000004, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "d"],
+        [null, "ann"],
+        [3, -2]
+      ],
+      "right": [
+        ["d", "id"],
+        [null, "x"],
+        ["ann", null],
+        [null, 3]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [3, "changed", "d", -2, null],
+        ["x", "added", null, null, null]
+      ]
+    },
+    { "left": [["id"]], "right": [["id"]], "args": "\"id\"", "expected": [["id", "status", "column", "old", "new"]] },
+    {
+      "left": [
+        ["id", "a", "c"],
+        [33, 1, 1],
+        ["1", "Ann", "ann"],
+        [5, "1", 7.5]
+      ],
+      "right": [
+        ["d", "a", "id"],
+        [7.5, "Ann", 15],
+        [1, 1, 33],
+        [3, "Ann", "1"],
+        [0, 3, 5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "c", null, null],
+        [null, "added column", "d", null, null],
+        [5, "changed", "a", "1", 3],
+        [15, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "c", "id", "b", "a"],
+        [15, "ann", 33, 7.5, -2]
+      ],
+      "right": [
+        ["a", "c", "id", "k2", "d"],
+        [null, "Ann", 20, 26, 0],
+        [0.3, 0.3, 25, 1, "Ann"]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "removed column", "b", null, null],
+        [null, null, "added column", "d", null, null],
+        [20, 26, "added", null, null, null],
+        [25, 1, "added", null, null, null],
+        [33, 15, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["c", "id"],
+        ["Ann", 58],
+        [-2, 39],
+        ["Ann", "p"],
+        [-2, 52],
+        [0.30000000000000004, 43],
+        [-2, 59]
+      ],
+      "right": [
+        ["id", "c"],
+        [58, "Ann"],
+        [39, -2],
+        [59, -2],
+        [43, "ann"],
+        [52, -2],
+        ["p", -2],
+        [58, "Ann"]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        ["p", 19],
+        [45, 40],
+        [48, 23]
+      ],
+      "right": [
+        ["id", "k2"],
+        [19, "p"],
+        [40, 45],
+        [23, 48]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [["id", "k2", "status", "column", "old", "new"]]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        ["x", null]
+      ],
+      "right": [
+        ["c", "id", "k2"],
+        [0.30000000000000004, "x", null]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "c", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "a", "d"],
+        [3, null, 0]
+      ],
+      "right": [
+        ["b", "id"],
+        ["ann", "x"],
+        [null, 3]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "a", null, null],
+        [null, "removed column", "d", null, null],
+        [null, "added column", "b", null, null],
+        ["x", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c", "d", "b"],
+        ["x", -2, 0, null]
+      ],
+      "right": [
+        ["d", "c", "id", "b"],
+        [0, "1", "x", null]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        ["x", "changed", "c", -2, "1"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "a"],
+        ["x", 0],
+        ["1", 0.30000000000000004],
+        [3, "Ann"],
+        [null, 7.5],
+        [1, 0]
+      ],
+      "right": [
+        ["a", "id"],
+        ["Ann", 3],
+        [0, 2],
+        [7.5, null],
+        [0, 1],
+        ["Ann", "x"]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [2, "added", null, null, null],
+        ["1", "removed", null, null, null],
+        ["x", "changed", "a", 0, "Ann"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2"],
+        ["p", 54],
+        [40, 35],
+        ["r", 37],
+        [16, 26],
+        [5, 21],
+        ["p", 27],
+        [52, 55],
+        [44, 54]
+      ],
+      "right": [
+        ["k2", "id"],
+        [37, "r"],
+        [35, 40],
+        [27, "p"],
+        ["p", 42],
+        [55, 52],
+        [54, 44],
+        [54, "p"],
+        [21, 5]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [16, 26, "removed", null, null, null],
+        [42, "p", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["a", "c", "d", "id"],
+        ["Ann", "1", 7.5, null],
+        [null, null, "Ann", "x"],
+        [0, 3, 1, "1"],
+        [3, 0.30000000000000004, 0.30000000000000004, 1],
+        [null, 0.30000000000000004, -2, 2]
+      ],
+      "right": [
+        ["c", "d", "id"],
+        ["1", "Ann", "x"],
+        [0.30000000000000004, 3, 3],
+        [0.30000000000000004, 3, 2]
+      ],
+      "args": "\"id\",TRUE",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "a", null, null],
+        [1, "removed", null, null, null],
+        [2, "changed", "d", -2, 3],
+        [3, "added", null, null, null],
+        ["1", "removed", null, null, null],
+        ["x", "changed", "c", null, "1"],
+        [null, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [40, 24],
+        [59, 32],
+        [59, 32]
+      ],
+      "right": [
+        ["k2", "id", "a"],
+        [59, 32, 0.3]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["c", "id"],
+        ["ann", "r"],
+        [0, 3],
+        [0, 3]
+      ],
+      "right": [["id"], [59], [3], ["r"]],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["b", "d", "c", "id"],
+        [-2, 7.5, 3, null],
+        [3, -2, 3, "x"],
+        ["1", "ann", 0, 1],
+        ["ann", "ann", "Ann", 2]
+      ],
+      "right": [
+        ["c", "id", "b", "d"],
+        [3, "x", 3, -2],
+        [0, 1, "1", -2],
+        ["Ann", 2, "ann", "ann"],
+        [0, 3, 7.5, 3],
+        [3, null, -2, 7.5],
+        ["1", "1", "Ann", 0]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [1, "changed", "d", "ann", -2],
+        [3, "added", null, null, null],
+        ["1", "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["k2", "id"],
+        [null, null],
+        [2, 2],
+        [null, 2],
+        ["1", 2],
+        [3, 2],
+        [null, "x"]
+      ],
+      "right": [
+        ["a", "id", "b", "c", "k2"],
+        [1, 1, 0.30000000000000004, 3, null],
+        [-2, 2, "ann", 1, "1"],
+        ["1", 1, 3, 1, 1],
+        [0, 2, null, null, null],
+        [-2, null, null, "1", null],
+        ["ann", 2, 3, 0.30000000000000004, 3],
+        ["ann", "x", "1", 0.30000000000000004, null]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "a", null, null],
+        [null, null, "added column", "b", null, null],
+        [null, null, "added column", "c", null, null],
+        [1, 1, "added", null, null, null],
+        [1, null, "added", null, null, null],
+        [2, 2, "removed", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "c"],
+        [2, "ann"],
+        [null, null]
+      ],
+      "right": [
+        ["b", "c", "id"],
+        ["ann", null, null],
+        ["ann", "ann", 2]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "b", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "k2", "c", "d"],
+        [null, "x", 0.3, 1],
+        ["1", "1", 7.5, 0]
+      ],
+      "right": [
+        ["d", "k2", "id"],
+        [0.3, 2, "x"],
+        ["ann", 3, null],
+        [1, "x", null],
+        [0.3, 2, "x"]
+      ],
+      "args": "{\"id\",\"k2\"}",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "a", "d"],
+        [31, 7.5, -2],
+        [30, 0.30000000000000004, -2],
+        [45, null, 0.30000000000000004],
+        [24, 3, "ann"],
+        [7, 7.5, 0.3],
+        [7, 7.5, 0.3]
+      ],
+      "right": [
+        ["d", "b", "a", "id"],
+        ["ann", "1", 3, 24],
+        [-2, 7.5, 7.5, 30],
+        ["1", "ann", null, 45],
+        [-2, 0.30000000000000004, 7.5, 31],
+        [1, 3, 7.5, 7]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["d", "k2", "id"],
+        [0.3, "x", 3]
+      ],
+      "right": [
+        ["d", "k2", "b", "id"],
+        [0.3, "x", 0.3, 3]
+      ],
+      "args": "{\"id\",\"k2\"},TRUE",
+      "expected": [
+        ["id", "k2", "status", "column", "old", "new"],
+        [null, null, "added column", "b", null, null]
+      ]
+    },
+    { "left": [["id"]], "right": [["id"]], "args": "\"id\"", "expected": [["id", "status", "column", "old", "new"]] },
+    {
+      "left": [["b", "c", "id"]],
+      "right": [
+        ["c", "id"],
+        [7.5, 1],
+        [7.5, 1]
+      ],
+      "args": "\"id\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["id"], [54], [18], [33], [34]],
+      "right": [["id"], [54], [33], [4], [18], [34], [28]],
+      "args": "1",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [4, "added", null, null, null],
+        [28, "added", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["d", "c", "id", "a"],
+        ["Ann", 0, 10, "Ann"],
+        ["Ann", 0, 25, 0.3],
+        [-2, "1", 24, 7.5],
+        ["1", 1, 43, 0.30000000000000004],
+        [0.30000000000000004, 0, 30, "1"],
+        [3, 0, 12, 0.3],
+        [null, "1", "1", 0],
+        [3, "ann", 23, 3],
+        ["1", -2, 17, null]
+      ],
+      "right": [
+        ["id", "d", "a", "c"],
+        [24, -2, 3, 1],
+        [10, "Ann", 7.5, 0.30000000000000004],
+        ["1", -2, 0, "1"],
+        [17, "1", "1", 0.3],
+        [23, 3, 3, "ann"],
+        [43, "1", 0.30000000000000004, "ann"],
+        [25, "Ann", 0.3, -2]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [10, "changed", "c", 0, 0.30000000000000004],
+        [10, "changed", "a", "Ann", 7.5],
+        [12, "removed", null, null, null],
+        [17, "changed", "c", -2, 0.3],
+        [17, "changed", "a", null, "1"],
+        [24, "changed", "c", "1", 1],
+        [24, "changed", "a", 7.5, 3],
+        [25, "changed", "c", 0, -2],
+        [30, "removed", null, null, null],
+        [43, "changed", "c", 1, "ann"],
+        ["1", "changed", "d", null, -2]
+      ]
+    },
+    {
+      "left": [
+        ["b", "a", "id"],
+        [null, "Ann", 39]
+      ],
+      "right": [
+        ["id", "b", "d"],
+        [39, null, 7.5]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "removed column", "a", null, null],
+        [null, "added column", "d", null, null]
+      ]
+    },
+    {
+      "left": [["id"], [25], [37]],
+      "right": [
+        ["c", "id"],
+        [0, 25],
+        [null, 37]
+      ],
+      "args": "\"id\"",
+      "expected": [
+        ["id", "status", "column", "old", "new"],
+        [null, "added column", "c", null, null]
+      ]
+    }
+  ]
+}
