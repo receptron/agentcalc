@@ -1,14 +1,21 @@
 // A pattern that can backtrack without end is #VALUE! (#396): JavaScript's RegExp cannot be stopped once
-// it runs, and `^(a+)+$` against many a's and a b froze the page. The generated check runs every pattern
-// the guard lets through against texts built to make it backtrack. Rerun with RUNAWAY_SEED=<seed>.
+// it runs, and `^(a+)+$` against many a's and a b froze the page. The generated check searches every
+// pattern the guard lets through against texts built to make it backtrack, counting the steps of a
+// backtracking search. Rerun with RUNAWAY_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { backtracksWithoutEnd } from "../../src/engine/functions/regexRunaway.ts";
+import { backtracksWithoutEnd, type Work } from "../../src/engine/functions/regexRunaway.ts";
+import { compiledPattern } from "../../src/engine/functions/regex-math.ts";
+import { backtrackingSteps, StepBudgetExceeded } from "./backtrackingSteps.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom, pick } from "./seededRandom.ts";
 
-const QUICK_MS = 1000;
+// The pieces that can slide outside a repeat (`.*a`, `a?` before an a) that the guard lets through, owned
+// here so moving the source's either way fails.
+const SLIDING_PIECES = 3;
+// The guard's work per character of a long pattern: it grows with the pattern's length and no faster.
+const STEPS_PER_PATTERN_CHARACTER = 20;
 const DEEP_NESTING = 5000;
 const LONG_PATTERN = 5000;
 const CJK_START = 0x4e00;
@@ -80,14 +87,25 @@ describe("backtracksWithoutEnd", () => {
     SETTLED.forEach((pattern) => assert.equal(backtracksWithoutEnd(pattern, "gu"), false, pattern));
   });
 
-  it("answers quickly for a long pattern", () => {
-    const started_ms = Date.now();
-    assert.equal(backtracksWithoutEnd(`^${"a?".repeat(LONG_PATTERN)}$`, "gu"), true);
-    assert.equal(
-      backtracksWithoutEnd(`(${Array.from({ length: LONG_PATTERN }, (_, index) => String.fromCodePoint(CJK_START + index)).join("|")})+`, "gu"),
-      false,
-    );
-    assert.ok(Date.now() - started_ms < QUICK_MS);
+  it(`lets through ${SLIDING_PIECES} pieces that can slide outside a repeat, and refuses one more`, () => {
+    const families = [(pieces: number) => `^${".*a".repeat(pieces)}$`, (pieces: number) => `^${"a?".repeat(pieces)}a$`];
+    families.forEach((family) => {
+      assert.equal(backtracksWithoutEnd(family(SLIDING_PIECES), "gu"), false, family(SLIDING_PIECES));
+      assert.equal(backtracksWithoutEnd(family(SLIDING_PIECES + 1), "gu"), true, family(SLIDING_PIECES + 1));
+    });
+  });
+
+  it("answers a long pattern in work that grows with its length", () => {
+    const alternatives = `(${Array.from({ length: LONG_PATTERN }, (_, index) => String.fromCodePoint(CJK_START + index)).join("|")})+`;
+    const cases: [string, boolean][] = [
+      [`^${"a?".repeat(LONG_PATTERN)}$`, true],
+      [alternatives, false],
+    ];
+    cases.forEach(([pattern, refused]) => {
+      const work: Work = { steps: 0 };
+      assert.equal(backtracksWithoutEnd(pattern, "gu", work), refused);
+      assert.ok(work.steps <= STEPS_PER_PATTERN_CHARACTER * pattern.length, `${work.steps} steps for ${pattern.length} characters`);
+    });
   });
 
   it("answers for a pattern nested too deeply to walk, by refusing it", () => {
@@ -101,12 +119,14 @@ describe("backtracksWithoutEnd", () => {
 });
 
 describe("the REGEX functions", () => {
-  it("answer #VALUE! for such a pattern, at once", () => {
-    const started_ms = Date.now();
-    assert.equal(formulaValue('=REGEXTEST(REPT("a",40)&"b","^(a+)+$")'), "#VALUE!");
+  // Each text is short enough that running the pattern answers at once, and not #VALUE! (FALSE, "x" and
+  // "a b"): the answer shows the pattern was refused before it ran.
+  it("answer #VALUE! for such a pattern, refusing it before it runs", () => {
+    ["^(a+)+$", "(a|a)+", "(\\w+\\s?)+"].forEach((pattern) => assert.equal(compiledPattern(pattern, false), null, pattern));
+    assert.equal(formulaValue('=REGEXTEST(REPT("a",12)&"b","^(a+)+$")'), "#VALUE!");
     assert.equal(formulaValue('=REGEXREPLACE("aaa","(a|a)+","x")'), "#VALUE!");
     assert.equal(formulaValue('=REGEXEXTRACT("a b","(\\w+\\s?)+")'), "#VALUE!");
-    assert.ok(Date.now() - started_ms < QUICK_MS);
+    assert.equal(formulaValue('=REGEXTEST(REPT("a",40)&"b","^(a+)+$")'), "#VALUE!");
   });
 
   it("still run a settled pattern", () => {
@@ -129,6 +149,10 @@ const TEXTS = UNITS.flatMap((unit) => {
   const run = unit.repeat(Math.ceil(TEXT_LENGTH / unit.length));
   return [`${run}!`, `!${run}`];
 });
+const LONGEST_TEXT = Math.max(...TEXTS.map((text) => [...text].length));
+// Each piece that can slide multiplies the ways to split a text by its length, so a search tries at most
+// (length + 1)^pieces splits from each start.
+const STEP_BUDGET = (LONGEST_TEXT + 1) ** (SLIDING_PIECES + 1);
 
 // Seeds that once let a backtracking pattern through, kept so they are checked on every run.
 const PINNED_SEEDS = [602076];
@@ -144,20 +168,30 @@ function checkGeneratedPatterns(seed: number): void {
   const sequence = (depth: number): string => Array.from({ length: 1 + Math.floor(random() * MAX_ITEMS) }, () => item(depth)).join("");
   Array.from({ length: PATTERNS }, () => `^${sequence(NESTING)}$`)
     .filter((pattern) => !backtracksWithoutEnd(pattern, "gu"))
-    .forEach((pattern) => TEXTS.forEach((text) => assertQuick(seed, pattern, text)));
+    .forEach((pattern) => TEXTS.forEach((text) => assertBounded(seed, pattern, text)));
 }
 
-function assertQuick(seed: number, pattern: string, text: string): void {
-  const compiled = new RegExp(pattern, "gu");
-  const started_ms = Date.now();
-  [...text.matchAll(compiled)].forEach(() => undefined);
-  const rerun = `RUNAWAY_SEED=${seed} yarn tsx --test tests/engine/test_regexRunaway.ts`;
-  assert.ok(Date.now() - started_ms < QUICK_MS, `seed ${seed}: ${pattern} on ${JSON.stringify(text)} (rerun: ${rerun})`);
+/** The search for `pattern` in `text` stays within the budget, and finds what RegExp finds (only run
+ *  once the search is known to end). */
+function assertBounded(seed: number, pattern: string, text: string): void {
+  const where = `seed ${seed}: ${pattern} on ${JSON.stringify(text)} (rerun: RUNAWAY_SEED=${seed} yarn tsx --test tests/engine/test_regexRunaway.ts)`;
+  const searched = stepsWithin(pattern, text);
+  assert.ok(searched !== null, `${where}: more than ${STEP_BUDGET} steps`);
+  assert.equal(searched.matches, [...text.matchAll(new RegExp(pattern, "gu"))].length, where);
+}
+
+function stepsWithin(pattern: string, text: string): { matches: number } | null {
+  try {
+    return backtrackingSteps(pattern, text, STEP_BUDGET);
+  } catch (error) {
+    if (error instanceof StepBudgetExceeded) return null;
+    throw error;
+  }
 }
 
 const baseSeed = Number(process.env["RUNAWAY_SEED"] ?? Date.now() % 1_000_000);
 
-describe(`a pattern let through finishes quickly (seed ${baseSeed})`, () => {
+describe(`a pattern let through is searched in a bounded number of steps (seed ${baseSeed})`, () => {
   it("for generated patterns against texts built to make them backtrack", () => checkGeneratedPatterns(baseSeed));
 
   it("for the patterns of seeds that once let a backtracking one through", () => PINNED_SEEDS.forEach(checkGeneratedPatterns));
