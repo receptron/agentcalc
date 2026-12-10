@@ -95,11 +95,18 @@ describe("backtracksWithoutEnd", () => {
     });
   });
 
+  // Distinct optional characters, distinct repeated groups, and distinct groups that may take nothing
+  // in a repeat: what may follow each grows by a character per node, so copying it would take work
+  // that grows with the length squared.
   it("answers a long pattern in work that grows with its length", () => {
-    const alternatives = `(${Array.from({ length: LONG_PATTERN }, (_, index) => String.fromCodePoint(CJK_START + index)).join("|")})+`;
+    const distinct = Array.from({ length: LONG_PATTERN }, (_, index) => String.fromCodePoint(CJK_START + index));
+    const pairs = distinct.filter((_, index) => index % 2 === 0).map((char, index) => `(?:${char}${distinct[2 * index + 1] ?? ""})*`);
     const cases: [string, boolean][] = [
       [`^${"a?".repeat(LONG_PATTERN)}$`, true],
-      [alternatives, false],
+      [`(${distinct.join("|")})+`, false],
+      [`^${distinct.map((char) => `${char}?`).join("")}$`, false],
+      [`^${pairs.join("")}$`, false],
+      [`^(?:${distinct.map((char) => `(?:${char}|)`).join("")}a)+$`, false],
     ];
     cases.forEach(([pattern, refused]) => {
       const work: Work = { steps: 0 };

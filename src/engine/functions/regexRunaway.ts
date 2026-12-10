@@ -38,6 +38,16 @@ function overlaps(a: CharacterSet, b: CharacterSet, work: Work): boolean {
   return [...a].some((char) => b.has(char));
 }
 
+/** What may follow a node: layers read together, so a follow set grows by adding to its top layer and
+ *  never copies the ones below. They grow in number with nesting, not with a sequence's length. */
+type Follow = readonly CharacterSet[];
+const NO_FOLLOW: Follow = [];
+
+function overlapsFollow(set: CharacterSet, follow: Follow, work: Work): boolean {
+  work.steps += set.size * follow.length;
+  return [...set].some((char) => follow.some((layer) => layer.has(char)));
+}
+
 interface Reading {
   flags: string;
   probe: string[];
@@ -202,46 +212,65 @@ function alike(sets: CharacterSet[], work: Work): boolean {
   });
 }
 
-/** No character: what an alternative that can match nothing starts with, so two such start alike. */
-const NOTHING: CharacterSet = new Set([""]);
-
-/** What each alternative starts with. One that can match nothing also starts with what follows the
- *  group (`(?:a|)a` splits as `(?:a|aa)` does) and with NOTHING; not in a group that may match nothing
- *  (`?`, `*`), where a repeat that took nothing is dropped and only what an alternative takes counts. */
-function startsOfAlternatives(alternatives: PatternNode[][], min: number, follow: CharacterSet, work: Work): CharacterSet[] {
-  return alternatives.map((sequence) => {
-    const first = firstOfSequence(sequence, work);
-    return min > 0 && sequence.every((node) => nullable(node, work)) ? union([first, follow, NOTHING], work) : first;
-  });
+/** Whether two alternatives start alike. In a group that must match, one that can match nothing also
+ *  starts with what follows the group (`(?:a|)a` splits as `(?:a|aa)` does), so it starts alike with
+ *  another that can take that, and two such start alike (each with no character). Not in a group that
+ *  may match nothing (`?`, `*`), where a repeat that took nothing is dropped. */
+function alternativesStartAlike(alternatives: PatternNode[][], min: number, follow: Follow, work: Work): boolean {
+  const firsts = alternatives.map((sequence) => firstOfSequence(sequence, work));
+  if (alike(firsts, work)) return true;
+  if (min === 0) return false;
+  const empty = alternatives.map((sequence) => sequence.every((node) => nullable(node, work)));
+  const emptyCount = empty.filter(Boolean).length;
+  return emptyCount > 1 || (emptyCount === 1 && firsts.some((first, index) => !empty[index] && overlapsFollow(first, follow, work)));
 }
 
 /** Whether a node can end in more than one place: its length varies (`a+`, `a?`, `a{1,3}`) and it can
  *  take what follows it (inside a repeat, the next repeat's start included). */
-const slides = (node: PatternNode, follow: CharacterSet, work: Work): boolean =>
-  consumes(node) && node.min !== node.max && overlaps(charactersOf(node, work), follow, work);
+const slides = (node: PatternNode, follow: Follow, work: Work): boolean =>
+  consumes(node) && node.min !== node.max && overlapsFollow(charactersOf(node, work), follow, work);
 
 /** How many ways `nodes`, with `followAfter` after them, can split a match: the count of pieces that
  *  can slide, each one multiplying the ways to split by the text's length, or UNBOUNDED once a piece
  *  slides inside a repeat, where the ways grow with the text without limit. */
-function slidingIn(nodes: PatternNode[], followAfter: CharacterSet, repeated: boolean, work: Work): number {
-  const follows: CharacterSet[] = [];
-  nodes.reduceRight((after, node, index) => {
-    follows[index] = after;
-    return nullable(node, work) ? union([firstOf(node, work), after], work) : firstOf(node, work);
-  }, followAfter);
-  return nodes.reduce((count, node, index) => (count === UNBOUNDED ? count : count + slidingAt(node, follows[index] ?? EMPTY, repeated, work)), 0);
+function slidingIn(nodes: PatternNode[], followAfter: Follow, repeated: boolean, work: Work): number {
+  return nodes.reduceRight((run, node) => (run.count === UNBOUNDED ? run : runBefore(node, run, repeated, work)), runOver(followAfter, 0)).count;
+}
+
+/** Nodes from the right that can all match nothing: the starts they gather (the top layer of what
+ *  follows the node before them, on what follows the run), and the count of the nodes after. */
+interface Run {
+  count: number;
+  gathered: Set<string>;
+  follow: Follow;
+}
+
+function runOver(below: Follow, count: number): Run {
+  const gathered = new Set<string>();
+  return { count, gathered, follow: [gathered, ...below] };
+}
+
+/** The run once `node` is scored against what follows it: its start joins the run, or, when it must
+ *  take a character, begins a new one. */
+function runBefore(node: PatternNode, run: Run, repeated: boolean, work: Work): Run {
+  const count = run.count + slidingAt(node, run.follow, repeated, work);
+  const first = firstOf(node, work);
+  if (!nullable(node, work)) return runOver([first], count);
+  work.steps += first.size;
+  first.forEach((char) => run.gathered.add(char));
+  return { ...run, count };
 }
 
 /** The same for one node: a sliding piece (UNBOUNDED inside a repeat), alternatives starting alike
  *  inside a repeat, and what is inside a group, where a group matched more than once is followed by
  *  its own start too. */
-function slidingAt(node: PatternNode, follow: CharacterSet, repeated: boolean, work: Work): number {
+function slidingAt(node: PatternNode, follow: Follow, repeated: boolean, work: Work): number {
   work.steps += 1;
   const own = slides(node, follow, work) ? (repeated ? UNBOUNDED : 1) : 0;
   if (node.kind !== "group" || own === UNBOUNDED) return own;
   const again = node.max > 1;
-  const inside = again ? union([follow, firstOf(node, work)], work) : follow;
-  if ((repeated || again) && alike(startsOfAlternatives(node.alternatives, node.min, inside, work), work)) return UNBOUNDED;
+  const inside = again ? [firstOf(node, work), ...follow] : follow;
+  if ((repeated || again) && alternativesStartAlike(node.alternatives, node.min, inside, work)) return UNBOUNDED;
   return node.alternatives.reduce((count, sequence) => count + slidingIn(sequence, inside, repeated || again, work), own);
 }
 
@@ -255,7 +284,7 @@ const MAX_SLIDING_PIECES = 3;
 export function backtracksWithoutEnd(source: string, flags: string, work: Work = { steps: 0 }): boolean {
   try {
     const reading = readingOf(source, flags.includes("i") ? "ui" : "u", work);
-    const pieces = alternativesFrom(source, 0, reading).alternatives.map((sequence) => slidingIn(sequence, EMPTY, false, work));
+    const pieces = alternativesFrom(source, 0, reading).alternatives.map((sequence) => slidingIn(sequence, NO_FOLLOW, false, work));
     return pieces.some((count) => count > MAX_SLIDING_PIECES);
   } catch {
     return true;
