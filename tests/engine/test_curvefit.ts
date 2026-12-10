@@ -10,11 +10,12 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { curveAt, CURVE_MODELS, MODEL_NAMES, type ModelName } from "../../src/engine/functions/curvefit-models.ts";
+import { curveAt, CURVE_MODELS, MODEL_NAMES, type CurveModel, type ModelName } from "../../src/engine/functions/curvefit-models.ts";
 import { curveFitTable, standardErrors } from "../../src/engine/functions/curvefit-math.ts";
 import { defaultStart } from "../../src/engine/functions/curvefit-starts.ts";
+import { singularValueDecomposition } from "../../src/engine/functions/svd-math.ts";
 import { evaluationBudget, leastSquares, type LeastSquaresFit, type ResidualsAt } from "../../src/engine/functions/levenberg-marquardt.ts";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // The engine settles tighter than scipy's defaults, so its estimates sit at the converged optimum; scipy's
@@ -227,6 +228,18 @@ const drifting: ResidualsAt = ([a = 0]) => [1 / (1 + Math.abs(a))];
 const fitOf = (residuals: number[], jacobian: number[][]): LeastSquaresFit => ({ parameters: jacobian.map(() => 1), residuals, jacobian, evaluations: 1 });
 
 describe("the least-squares rules", () => {
+  it("does not settle where only the damping holds its steps short, in a narrow valley far from the least squares", () => {
+    // Exact logistic data with every point below the turn, so L and x0 trade off along a narrow valley.
+    const truth = [37.39142598910257, 2.887060495093465, 6.832286117598414];
+    const xs = [5.8014871925115585, 6.390782450325787, 0.5779382726177573, 0.43551130220294, 1.4041799097321928, 1.0424808110110462];
+    const ys = curveAt(CURVE_MODELS.logistic, xs, truth);
+    const fit = leastSquares(
+      (parameters) => curveAt(CURVE_MODELS.logistic, xs, parameters).map((value, row) => value - (ys[row] ?? 0)),
+      defaultStart("logistic", xs, ys),
+    );
+    assert.ok(isSpreadsheetErrorValue(fit) || truth.every((expected, j) => near(fit.parameters[j], expected, ESTIMATE_TOLERANCE, ESTIMATE_TOLERANCE)));
+  });
+
   it("counts its work in model evaluations and stops within the budget when it never settles", () => {
     const counted = { steps: 0 };
     assert.equal(
@@ -305,24 +318,75 @@ function signed(random: Random, low: number, high: number): number {
   return (random() < 0.5 ? -1 : 1) * uniform(random, low, high);
 }
 
+// How loosely exact data may pin the parameters and still be required to give them back: the condition number of
+// the Jacobian at the true parameters, each column scaled by 1 + |p|, the units the estimates are checked in. Past
+// it, scipy's curve_fit from the same start runs out of its default budget as often as CURVEFIT does; this sits a
+// decade under the least condition either was seen to fail at (plans/fix-1442-curvefit-generated-data.md).
+const WELL_CONDITIONED = 1e2;
+
+/** The Jacobian's column for the jth parameter at `truth`, by central differences, scaled by 1 + |p|. */
+function scaledColumn(model: CurveModel, xs: number[], truth: number[], j: number): number[] {
+  const scale = 1 + Math.abs(truth[j] ?? 0);
+  const step = Math.cbrt(Number.EPSILON) * scale;
+  const [ahead, behind] = [step, -step].map((change) =>
+    curveAt(
+      model,
+      xs,
+      truth.map((value, index) => (index === j ? value + change : value)),
+    ),
+  );
+  return (ahead ?? []).map((value, row) => ((value - (behind?.[row] ?? 0)) / (2 * step)) * scale);
+}
+
+/** The scaled Jacobian's largest singular value over its least; infinite when the least is 0. */
+function conditionAt(model: CurveModel, xs: number[], truth: number[]): number {
+  const columns = truth.map((_, j) => scaledColumn(model, xs, truth, j));
+  const svd = singularValueDecomposition(xs.map((_, row) => columns.map((column) => column[row] ?? 0)));
+  if (isSpreadsheetErrorValue(svd)) return Number.POSITIVE_INFINITY;
+  return (svd.values[0] ?? 0) / (svd.values.at(-1) ?? 0);
+}
+
+interface GeneratedCase {
+  name: ModelName;
+  truth: number[];
+  xs: number[];
+}
+
+function generatedCase(random: Random, name: ModelName): GeneratedCase {
+  const truth = TRUTHS[name](random);
+  const xs = Array.from({ length: 6 + Math.floor(random() * 20) }, () => uniform(random, name === "power" ? POWER_LEAST_X : 0, X_SPAN));
+  return { name, truth, xs };
+}
+
+/** Fits the case's exact data from the model's default start; whether the data pin the parameters well. */
+function fitExact({ name, truth, xs }: GeneratedCase): { fit: LeastSquaresFit | SpreadsheetError; wellConditioned: boolean } {
+  const model = CURVE_MODELS[name];
+  const ys = curveAt(model, xs, truth);
+  const fit = leastSquares((parameters) => curveAt(model, xs, parameters).map((value, row) => value - (ys[row] ?? 0)), defaultStart(name, xs, ys));
+  return { fit, wellConditioned: conditionAt(model, xs, truth) <= WELL_CONDITIONED };
+}
+
 const baseSeed = Number(process.env["CURVEFIT_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated data (seed ${baseSeed}; rerun with CURVEFIT_SEED=${baseSeed})`, () => {
-  it("recovers each named model's parameters from exact data, starting from its own default start", () => {
+  it("gives back each named model's parameters from exact data and its own default start, or #NUM!, never others; always where the data pin them well", () => {
     const random = seededRandom(baseSeed);
+    const wellConditioned = new Set<ModelName>();
     Array.from({ length: PROPERTY_ROUNDS }).forEach(() =>
       MODEL_NAMES.forEach((name) => {
-        const truth = TRUTHS[name](random);
-        const xs = Array.from({ length: 6 + Math.floor(random() * 20) }, () => uniform(random, name === "power" ? POWER_LEAST_X : 0, X_SPAN));
-        const ys = curveAt(CURVE_MODELS[name], xs, truth);
-        const fit = leastSquares(
-          (parameters) => curveAt(CURVE_MODELS[name], xs, parameters).map((value, row) => value - (ys[row] ?? 0)),
-          defaultStart(name, xs, ys),
-        );
-        assert.ok(!isSpreadsheetErrorValue(fit), `${name} ${truth.join(",")}`);
-        truth.forEach((expected, j) => assert.ok(near(fit.parameters[j], expected, ESTIMATE_TOLERANCE, ESTIMATE_TOLERANCE), `${name} ${truth.join(",")}`));
-        assert.ok(fit.evaluations <= evaluationBudget(truth.length));
+        const generated = generatedCase(random, name);
+        const { fit, wellConditioned: pinned } = fitExact(generated);
+        const label = `${name} ${generated.truth.join(",")} at ${generated.xs.join(",")}`;
+        if (pinned) wellConditioned.add(name);
+        assert.ok(!pinned || !isSpreadsheetErrorValue(fit), label);
+        if (isSpreadsheetErrorValue(fit)) return;
+        generated.truth.forEach((expected, j) => assert.ok(near(fit.parameters[j], expected, ESTIMATE_TOLERANCE, ESTIMATE_TOLERANCE), label));
+        assert.ok(fit.evaluations <= evaluationBudget(generated.truth.length));
       }),
+    );
+    assert.deepEqual(
+      MODEL_NAMES.filter((name) => !wellConditioned.has(name)),
+      [],
     );
   });
 });
