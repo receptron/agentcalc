@@ -66,6 +66,15 @@ describe("HISTOGRAM's arguments", () => {
     assert.deepEqual(spilled('=HISTOGRAM(RANGE, "stone")'), [["#VALUE!"]]);
     assert.deepEqual(spilled("=HISTOGRAM(RANGE, TRUE)"), [["#VALUE!"]]);
   });
+  it("reads one cell as a count or a rule, not as a list of one edge", () => {
+    const rows = [
+      [1, 2],
+      [2, "sturges"],
+      [5, ""],
+    ];
+    assert.deepEqual(column(spilledBeside("=HISTOGRAM(A1:A3, B1)", rows), 2), [2, 1]);
+    assert.deepEqual(spilledBeside("=HISTOGRAM(A1:A3, B2)", rows), spilledBeside('=HISTOGRAM(A1:A3, "sturges")', rows));
+  });
   it("takes a whole number of bins from 1, else #NUM!", () => {
     assert.deepEqual(counts("=HISTOGRAM(RANGE, 1)"), [20]);
     assert.deepEqual(spilled("=HISTOGRAM(RANGE, 0)"), [["#NUM!"]]);
