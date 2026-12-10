@@ -37,6 +37,6 @@ functionRegistry.register({
   category: "Lookup & Reference",
   spills: true,
   description:
-    'Stacks tables with header rows by header name, as pandas\' concat and Power Query\'s Append: join "outer" (the default) keeps every header in the order first seen, blank where a table lacks it; "inner" only the headers every table has, in the first table\'s order; spills one header row then every table\'s rows (not an Excel function)',
-  examples: ['APPEND(Jan!A1:D50, Feb!A1:E60)', 'APPEND(Jan!A1:D50, Feb!A1:E60, Mar!A1:D40, "inner")'],
+    "Stacks tables with header rows by header name, as pandas' concat and Power Query's Append: join \"outer\" (the default) keeps every header in the order first seen, blank where a table lacks it; \"inner\" only the headers every table has, in the first table's order; spills one header row then every table's rows (not an Excel function)",
+  examples: ["APPEND(Jan!A1:D50, Feb!A1:E60)", 'APPEND(Jan!A1:D50, Feb!A1:E60, Mar!A1:D40, "inner")'],
 });

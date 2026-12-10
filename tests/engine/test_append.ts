@@ -38,7 +38,13 @@ describe("worked examples (pandas 3.0.5)", () => {
   });
 
   it("keeps only the headers every table has, in the first table's order (inner)", () => {
-    assert.deepEqual(cut(appendOver([JAN, FEB, MAR], ', "inner"'), 5, 2), [["b", ""], [1, ""], [6, ""], [8, ""], ["", ""]]);
+    assert.deepEqual(cut(appendOver([JAN, FEB, MAR], ', "inner"'), 5, 2), [
+      ["b", ""],
+      [1, ""],
+      [6, ""],
+      [8, ""],
+      ["", ""],
+    ]);
     assert.deepEqual(cut(appendOver([FEB, JAN], ', "inner"'), 3, 2), [
       ["c", "b"],
       [4, 6],
@@ -51,22 +57,23 @@ describe("worked examples (pandas 3.0.5)", () => {
       ["a", "a"],
       [1, 2],
     ];
-    assert.deepEqual(cut(appendOver([twice, twice]), 3, 2), [["a", "a"], [1, 2], [1, 2]]);
+    assert.deepEqual(cut(appendOver([twice, twice]), 3, 2), [
+      ["a", "a"],
+      [1, 2],
+      [1, 2],
+    ]);
     assert.deepEqual(appendOver([twice, MAR]), [["#VALUE!"]]);
   });
 });
 
 describe("the arguments", () => {
   it("reads arrays and one table, and a reference last as a table", () => {
-    assert.deepEqual(
-      cut(appendOver([JAN, MAR], ',{"d";9}'), 4, 4),
-      [
-        ["b", "a", "c", "d"],
-        [1, 2, 3, ""],
-        [8, 7, "", ""],
-        ["", "", "", 9],
-      ],
-    );
+    assert.deepEqual(cut(appendOver([JAN, MAR], ',{"d";9}'), 4, 4), [
+      ["b", "a", "c", "d"],
+      [1, 2, 3, ""],
+      [8, 7, "", ""],
+      ["", "", "", 9],
+    ]);
     assert.deepEqual(cut(appendOver([JAN]), 2, 3), JAN);
     assert.equal(formulaValue('=APPEND({"x";1}, "outer")'), "x");
   });
@@ -78,7 +85,11 @@ describe("the arguments", () => {
       ["a", "b"],
       ["=1/0", ""],
     ];
-    assert.deepEqual(cut(appendOver([withError, MAR]), 3, 2), [["a", "b"], ["#DIV/0!", ""], [7, 8]]);
+    assert.deepEqual(cut(appendOver([withError, MAR]), 3, 2), [
+      ["a", "b"],
+      ["#DIV/0!", ""],
+      [7, 8],
+    ]);
   });
 });
 
@@ -102,7 +113,11 @@ describe("generated tables", () => {
       const answer = appended(tables, "outer");
       assert.ok(Array.isArray(answer), `seed ${baseSeed}`);
       const [header = [], ...rows] = answer;
-      assert.equal(rows.length, tables.reduce((sum, table) => sum + table.length - 1, 0), `seed ${baseSeed}`);
+      assert.equal(
+        rows.length,
+        tables.reduce((sum, table) => sum + table.length - 1, 0),
+        `seed ${baseSeed}`,
+      );
       assert.deepEqual(new Set(header), new Set(tables.flatMap((table) => table[0] ?? [])), `seed ${baseSeed}`);
       const sources = tables.flatMap((table) => table.slice(1).map((row) => ({ names: table[0] ?? [], row })));
       sources.forEach(({ names, row }, at) =>
@@ -126,8 +141,17 @@ describe("generated tables", () => {
       }
       const [innerHeader = []] = inner;
       const [outerHeader = []] = outer;
-      innerHeader.forEach((name) => assert.ok(tables.every((table) => (table[0] ?? []).includes(name)), `seed ${baseSeed}`));
-      inner.slice(1).forEach((row, at) => row.forEach((cell, column) => assert.equal(cell, outer[at + 1]?.[outerHeader.indexOf(innerHeader[column] ?? "")], `seed ${baseSeed}`)));
+      innerHeader.forEach((name) =>
+        assert.ok(
+          tables.every((table) => (table[0] ?? []).includes(name)),
+          `seed ${baseSeed}`,
+        ),
+      );
+      inner
+        .slice(1)
+        .forEach((row, at) =>
+          row.forEach((cell, column) => assert.equal(cell, outer[at + 1]?.[outerHeader.indexOf(innerHeader[column] ?? "")], `seed ${baseSeed}`)),
+        );
     });
   });
 });

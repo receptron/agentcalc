@@ -49,6 +49,16 @@ describeReference(
     const expected = expectedGrid(each);
     const width = Math.max(...expected.map((row) => row.length));
     const padded = cut(expected, expected.length, width);
-    assert.deepEqual(cut(appendOver(each.tables.map((table) => table.map((row) => row.map(written))), `,"${each.join}"`), expected.length, width), padded);
+    assert.deepEqual(
+      cut(
+        appendOver(
+          each.tables.map((table) => table.map((row) => row.map(written))),
+          `,"${each.join}"`,
+        ),
+        expected.length,
+        width,
+      ),
+      padded,
+    );
   },
 );
