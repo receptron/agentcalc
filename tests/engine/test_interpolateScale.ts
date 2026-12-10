@@ -1,4 +1,5 @@
-// INTERPOLATE on known values far from 1 (the exact-shift rule of interpolationScale.ts), both ways, and over
+// INTERPOLATE on known values far from 1 (each point worked on its two known values shifted near 1, the
+// exact-shift rule of interpolationScale.ts), both ways, and over
 // generated columns that INTERPOLATE of 2^b·y is 2^b·INTERPOLATE(y), bit for bit. Rerun a generated case with
 // INTERPOLATE_SCALE_SEED=<seed>.
 //
@@ -64,6 +65,10 @@ describe("INTERPOLATE between known values far apart (#1375)", () => {
   it("answers as before between values near the largest number on one side, and for subnormal values", () => {
     assert.deepEqual(filledColumn([1.7e308, "", "", "", 1.6e308]), [1.7e308, 1.6749999999999999e308, 1.6499999999999999e308, 1.625e308, 1.6e308]);
     assert.deepEqual(filledColumn([5e-324, "", "", 2e-323]), [5e-324, 1e-323, 1.5e-323, 2e-323]);
+  });
+  it("works each point on its own two known values, so a huge value elsewhere in the column changes nothing", () => {
+    const column = [1.5841791646148353e262, "", -1.0475723515599391e-46, "", "", "", "", -5.073941568518804e-50];
+    assert.deepEqual(filledColumn(column).slice(3, 7), [-8.381593600793217e-47, -6.287463685987043e-47, -4.1933337711808674e-47, -2.0992038563746931e-47]);
   });
   it("keeps #N/A before the first known value and the last after it", () => {
     assert.deepEqual(interpolated(["", -1e308, "", 1e308, ""]), [NA_ERROR, -1e308, 0, 1e308, 1e308]);
