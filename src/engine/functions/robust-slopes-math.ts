@@ -1,0 +1,102 @@
+/**
+ * The rules of THEILSLOPES and SIEGELSLOPES, as scipy's `theilslopes(y, x, alpha)` and
+ * `siegelslopes(y, x, method)` compute them: the slopes between pairs of points (pairs with equal x
+ * left out), Theil-Sen's median of them with Sen's confidence limits, Siegel's median of each point's
+ * median slope, and the intercepts each names. Medians are scipy's `stats.quantile(…, 0.5)`.
+ */
+
+import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { normalQuantile } from "./distribution-math";
+
+export type SiegelMethod = "hierarchical" | "separate";
+export const SIEGEL_METHODS: readonly SiegelMethod[] = ["hierarchical", "separate"];
+
+export interface TheilSen {
+  slope: number;
+  intercept: number;
+  lowSlope: number;
+  highSlope: number;
+}
+
+export interface Line {
+  slope: number;
+  intercept: number;
+}
+
+const HALF = 0.5;
+const SEN_DIVISOR = 18;
+const SEN_SCALE = 5;
+
+/** scipy's median of some numbers (at least one): `(1 − g)·y[j] + g·y[j + 1]` of the sorted values, as its quantile at 0.5. */
+export function scipyMedian(values: readonly number[]): number {
+  const sorted = values.toSorted((a, b) => a - b);
+  const position = HALF * sorted.length + HALF;
+  const index = Math.floor(position) - 1;
+  const share = position % 1;
+  return (1 - share) * (sorted[index] ?? 0) + share * (sorted[Math.min(index + 1, sorted.length - 1)] ?? 0);
+}
+
+/** The slope from point j to point i, or undefined where their x are equal. */
+function pairSlope(ys: readonly number[], xs: readonly number[], i: number, j: number): number | undefined {
+  const run = (xs[i] ?? 0) - (xs[j] ?? 0);
+  return run === 0 ? undefined : ((ys[i] ?? 0) - (ys[j] ?? 0)) / run;
+}
+
+/** The slopes of every pair i < j with different x, as scipy takes the upper triangle. */
+export function pairSlopes(ys: readonly number[], xs: readonly number[]): number[] {
+  return xs.flatMap((_, i) => xs.slice(i + 1).flatMap((__, offset) => pairSlope(ys, xs, i, i + 1 + offset) ?? []));
+}
+
+/** How many times each value repeats, for the values that do. */
+function tieCounts(values: readonly number[]): number[] {
+  const counts = values.reduce((seen, value) => seen.set(value, (seen.get(value) ?? 0) + 1), new Map<number, number>());
+  return [...counts.values()].filter((count) => count > 1);
+}
+
+const tieTerm = (count: number): number => count * (count - 1) * (2 * count + SEN_SCALE);
+
+/** numpy's rounding of a half to the even neighbour. */
+function roundHalfEven(value: number): number {
+  const rounded = Math.round(value);
+  return Math.abs(value % 1) === HALF && rounded % 2 !== 0 ? rounded - 1 : rounded;
+}
+
+/** Sen's confidence limits of the median slope: the sorted slopes at the ranks scipy picks, NaN when Sen's variance is negative. */
+function confidenceLimits(sortedSlopes: readonly number[], ys: readonly number[], xs: readonly number[], alpha: number): [number, number] {
+  const tail = alpha > HALF ? 1 - alpha : alpha;
+  const z = normalQuantile(tail / 2);
+  const [count, n] = [sortedSlopes.length, ys.length];
+  const variance = (n * (n - 1) * (2 * n + SEN_SCALE) - [...tieCounts(xs), ...tieCounts(ys)].reduce((sum, ties) => sum + tieTerm(ties), 0)) / SEN_DIVISOR;
+  if (variance < 0) return [Number.NaN, Number.NaN];
+  const sigma = Math.sqrt(variance);
+  const upper = Math.min(roundHalfEven((count - z * sigma) / 2), count - 1);
+  const lower = Math.max(roundHalfEven((count + z * sigma) / 2) - 1, 0);
+  return [sortedSlopes[lower] ?? Number.NaN, sortedSlopes[upper] ?? Number.NaN];
+}
+
+/** Theil-Sen's line with scipy's "separate" intercept (median y less the slope times median x); #DIV/0! when every x is equal. */
+export function theilSen(ys: readonly number[], xs: readonly number[], alpha: number): TheilSen | SpreadsheetError {
+  const slopes = pairSlopes(ys, xs).toSorted((a, b) => a - b);
+  if (slopes.length === 0) return DIV_ZERO_ERROR;
+  const slope = scipyMedian(slopes);
+  const [lowSlope, highSlope] = confidenceLimits(slopes, ys, xs, alpha);
+  return { slope, intercept: scipyMedian(ys) - slope * scipyMedian(xs), lowSlope, highSlope };
+}
+
+/** Each point's slopes to every other point with a different x, as one row of scipy's slope matrix. */
+const slopesFrom = (ys: readonly number[], xs: readonly number[], i: number): number[] =>
+  xs.flatMap((_, j) => (j === i ? [] : (pairSlope(ys, xs, i, j) ?? [])));
+
+/** Siegel's repeated medians: the median over points of each point's median slope; #DIV/0! when every x is equal. */
+export function siegel(ys: readonly number[], xs: readonly number[], method: SiegelMethod): Line | SpreadsheetError {
+  const rows = xs.map((_, i) => slopesFrom(ys, xs, i));
+  if (rows.some((row) => row.length === 0)) return DIV_ZERO_ERROR;
+  const slope = scipyMedian(rows.map(scipyMedian));
+  if (method === "hierarchical") return { slope, intercept: scipyMedian(ys.map((y, i) => y - slope * (xs[i] ?? 0))) };
+  const intercepts = rows.map((_, i) => scipyMedian(siegelIntercepts(ys, xs, i)));
+  return { slope, intercept: scipyMedian(intercepts) };
+}
+
+/** Point i's intercepts through each other point with a different x: y_i − slope_ij·x_i. */
+const siegelIntercepts = (ys: readonly number[], xs: readonly number[], i: number): number[] =>
+  slopesFrom(ys, xs, i).map((slope) => (ys[i] ?? 0) - slope * (xs[i] ?? 0));
