@@ -18,7 +18,7 @@ export interface CountTableRule {
 
 export const isTwoByTwo = (grid: CellArray): boolean => grid.length === TABLE_SIDE && grid.every((row) => row.length === TABLE_SIDE);
 
-const isNumberRow = (row: CellArray[number]): row is number[] => row.every((cell) => typeof cell === "number");
+export const isNumberRow = (row: CellArray[number]): row is number[] => row.every((cell) => typeof cell === "number");
 
 /** The counts of the table argument at `index`, row by row. */
 export function countTable(args: string[], context: FunctionContext, index: number, { whole, fits }: CountTableRule): Read<number[][]> {

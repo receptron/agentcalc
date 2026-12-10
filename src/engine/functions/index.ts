@@ -44,6 +44,7 @@ import "./hypothesis-tests";
 import "./normality-tests";
 import "./correlation-tests";
 import "./group-tests";
+import "./anova";
 import "./count-tests";
 import "./robust-statistics";
 import "./proportion-inference";
