@@ -95,6 +95,12 @@ describe("the arguments of GRANGER.TEST and KPSS.TEST", () => {
     ["-1", "2.5", "20"].forEach((lags) => assert.equal(one(`=KPSS.TEST(${SERIES}, "c", ${lags})`), "#NUM!", lags));
     assert.deepEqual(answer(`=KPSS.TEST(${SERIES}, "C", "AUTO")`), answer(`=KPSS.TEST(${SERIES})`));
     assert.equal(answer(`=KPSS.TEST(${SERIES}, "c", "legacy")`)[2]?.[1], 9);
+    const line = answer(`=KPSS.TEST({${Array.from({ length: 30 }, (_, i) => i + 1).join(";")}}, "c", "auto")`);
+    assert.deepEqual(line.slice(0, 3), [
+      ["KPSS statistic", 0.8577681058127098],
+      ["p-value (actual is smaller)", 0.01],
+      ["Lags used", 3],
+    ]);
     assert.equal(answer(`=KPSS.TEST(${SERIES}, , 19)`)[2]?.[1], 19);
   });
 
