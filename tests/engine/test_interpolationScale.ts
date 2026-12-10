@@ -1,10 +1,11 @@
 // The power-of-two shifts INTERP and SPLINE work on (interpolationScale.ts), both ways, the issue's formulas,
 // and, over generated known points, that SPLINE(2^a·x, 2^b·y, 2^a·t) = 2^b·SPLINE(x, y, t) and the same for
-// INTERP, bit for bit. Generated cases print their seed; rerun one with INTERPOLATION_SCALE_SEED=<seed>.
+// INTERP, bit for bit, known y spanning past the range of a number included (x is then shifted alone).
+// Generated cases print their seed; rerun one with INTERPOLATION_SCALE_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { shiftedBack, shiftedNearOne } from "../../src/engine/functions/interpolationScale.ts";
+import { answeredShifted, shiftedBack, shiftedNearOne, type ShiftedPoints } from "../../src/engine/functions/interpolationScale.ts";
 import { interpolatedAt, splineAt, type KnownPoints, type SplineBoundary } from "../../src/engine/functions/interpolation-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
@@ -18,6 +19,10 @@ const MOST_POINTS = 10;
 // Shifted inputs and answers stay within 2^±KEEP_WITHIN, so every one of them is a normal number.
 const KEEP_WITHIN = 1000;
 const BOUNDARIES: readonly SplineBoundary[] = ["not-a-knot", "natural"];
+// Spanning y reach up to 2^SPANNING_TOP, low enough that no step on x shifted near 1 passes the largest number.
+const SPANNING_TOP = 900;
+// The natural-ends system rounds a few units in the last place here.
+const NATURAL_ROUNDING = 1e-14;
 
 const asWritten = (points: KnownPoints, x: number): void => assert.deepEqual(shiftedNearOne(points, x), { points, x, xExponent: 0, yExponent: 0 });
 
@@ -50,12 +55,22 @@ describe("shiftedNearOne", () => {
     assert.deepEqual(shiftedNearOne({ xs: [], ys: [] }, 3), { points: { xs: [], ys: [] }, x: 3, xExponent: 0, yExponent: 0 });
   });
 
-  it("leaves the points as written when a shift would lose a value: an x asked past the range, or a value far below the largest", () => {
+  it("leaves the points as written when x's shift would lose a value: an x asked past the range, or an x far below the largest", () => {
     asWritten({ xs: [1e-300, 2e-300, 3e-300], ys: [7, 7, 7] }, 1e300);
     asWritten({ xs: [1e300, 2e300], ys: [1, 2] }, 1e-300);
     asWritten({ xs: [5e-324, 1e308], ys: [0, 1e308] }, 1);
-    asWritten({ xs: [1, 2], ys: [5e-324, 1e308] }, 1.5);
     assert.equal(splineAt({ xs: [1e-300, 2e-300, 3e-300], ys: [7, 7, 7] }, 1e300, "natural"), 7);
+  });
+
+  it("shifts x alone where y's shift would lose a value far below the largest y", () => {
+    assert.deepEqual(shiftedNearOne({ xs: [1, 2], ys: [5e-324, 1e308] }, 1.5), {
+      points: { xs: [0.5, 1], ys: [5e-324, 1e308] },
+      x: 0.75,
+      xExponent: 1,
+      yExponent: 0,
+    });
+    const huge = shiftedNearOne({ xs: [-(2 ** 1023), -(2 ** 1022)], ys: [0, 1e300, 5e-324] }, 2 ** 1023);
+    assert.deepEqual([huge.points.xs, huge.x, huge.xExponent, huge.yExponent], [[-1, -0.5], 1, LARGEST_EXPONENT, 0]);
   });
 });
 
@@ -71,6 +86,39 @@ describe("shiftedBack", () => {
     const down = shiftedNearOne({ xs: [1, 2], ys: [5e-324, 1e-323] }, 1.5);
     assert.equal(shiftedBack(1.25, down), 1e-323);
     assert.ok(Object.is(shiftedBack(-0.25, down), -0));
+  });
+});
+
+/** An answerOn that records the points it was given and answers `answer` on shifted ones, 1 on others. */
+function recording(answer: number): { calls: ShiftedPoints[]; answerOn: (shifted: ShiftedPoints) => number } {
+  const calls: ShiftedPoints[] = [];
+  return { calls, answerOn: (shifted) => (calls.push(shifted), shifted.xExponent === 0 ? 1 : answer) };
+}
+
+describe("answeredShifted", () => {
+  const spanning = { xs: [1, 2, 4], ys: [5e-324, 1e300, 7] };
+
+  it("answers once on the shifted points when that answer is finite", () => {
+    const { calls, answerOn } = recording(3);
+    assert.equal(answeredShifted(spanning, 3, answerOn), 3);
+    assert.equal(calls.length, 1);
+  });
+
+  it("answers on the points as written where x alone was shifted and the answer there is not finite", () => {
+    [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN].forEach((notFinite) => {
+      const { calls, answerOn } = recording(notFinite);
+      assert.equal(answeredShifted(spanning, 3, answerOn), 1);
+      assert.deepEqual(calls.at(-1), { points: spanning, x: 3, xExponent: 0, yExponent: 0 });
+    });
+  });
+
+  it("keeps a non-finite answer where both axes were shifted, or neither", () => {
+    const both = recording(Number.POSITIVE_INFINITY);
+    assert.equal(answeredShifted({ xs: [1, 2, 4], ys: [1, 2, 3] }, 3, both.answerOn), Number.POSITIVE_INFINITY);
+    assert.equal(both.calls.length, 1);
+    const neither = recording(Number.NaN);
+    assert.equal(answeredShifted({ xs: [5e-324, 1e308], ys: [0, 1] }, 1, neither.answerOn), 1);
+    assert.equal(neither.calls.length, 1);
   });
 });
 
@@ -178,6 +226,24 @@ describe("three points under not-a-knot, two close together, asked far past them
   });
 });
 
+describe("known y spanning past the range of a number, x far from 1", () => {
+  it("answer as the same points near 1 do, near the exact spline (-2E301 and 2.5E301, worked in rationals)", () => {
+    const nearOne = { xs: [-1, -0.5, -0.25], ys: [0, 1e300, 5e-324] };
+    const points = { xs: nearOne.xs.map((x) => x * 2 ** LARGEST_EXPONENT), ys: nearOne.ys };
+    assert.equal(splineAt(points, 2 ** LARGEST_EXPONENT, "not-a-knot"), -2e301);
+    const natural = splineAt(points, 2 ** LARGEST_EXPONENT, "natural");
+    assert.equal(natural, splineAt(nearOne, 1, "natural"));
+    assert.ok(typeof natural === "number" && Math.abs(natural - 2.5e301) <= NATURAL_ROUNDING * 2.5e301);
+  });
+});
+
+/** Known y with a subnormal beside values up to 2^SPANNING_TOP, so y cannot be shifted exactly. */
+function spanningYs(random: Random, count: number): number[] {
+  const ys = Array.from({ length: count }, () => between(random, -10, 10) * 2 ** Math.round(between(random, 1, SPANNING_TOP)));
+  ys[Math.floor(random() * count)] = between(random, 1, 2) * 2 ** Math.round(between(random, -1074, -1023));
+  return ys;
+}
+
 const baseSeed = Number(process.env["INTERPOLATION_SCALE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`answers shift with the points, bit for bit (seed ${baseSeed})`, () => {
@@ -189,6 +255,24 @@ describe(`answers shift with the points, bit for bit (seed ${baseSeed})`, () => 
       assertShifts(`INTERP ${label}`, interpolatedAt(points, t), interpolatedAt(scaled, timesPowerOfTwo(t, a)), b);
       BOUNDARIES.forEach((boundary) =>
         assertShifts(`SPLINE ${boundary} ${label}`, splineAt(points, t, boundary), splineAt(scaled, timesPowerOfTwo(t, a), boundary), b),
+      );
+    });
+  });
+});
+
+describe(`answers shift with x where y spans past the range, bit for bit (seed ${baseSeed})`, () => {
+  it("SPLINE(2^a·x, y, 2^a·t) = SPLINE(x, y, t), and INTERP the same", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: GENERATED_CASES }).forEach(() => {
+      const count = 2 + Math.floor(random() * (MOST_POINTS - 1));
+      const points = { xs: risingXs(random, count), ys: spanningYs(random, count) };
+      const t = pick(random, points.xs) + between(random, -1, 1) * ((points.xs.at(-1) ?? 0) - (points.xs[0] ?? 0));
+      const a = shiftFor(random, [...points.xs, t]);
+      const scaled = { xs: shiftedBy(points.xs, a), ys: points.ys };
+      const label = `seed ${baseSeed}: ${JSON.stringify({ points, t, a })}`;
+      assertShifts(`INTERP ${label}`, interpolatedAt(points, t), interpolatedAt(scaled, timesPowerOfTwo(t, a)), 0);
+      BOUNDARIES.forEach((boundary) =>
+        assertShifts(`SPLINE ${boundary} ${label}`, splineAt(points, t, boundary), splineAt(scaled, timesPowerOfTwo(t, a), boundary), 0),
       );
     });
   });

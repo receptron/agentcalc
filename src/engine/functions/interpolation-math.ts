@@ -5,7 +5,7 @@
  */
 
 import { NA_ERROR, NUM_ERROR, finiteOrNum, type SpreadsheetError } from "../spreadsheet-errors";
-import { shiftedBack, shiftedNearOne, type ShiftedPoints } from "./interpolationScale";
+import { answeredShifted, type ShiftedPoints } from "./interpolationScale";
 import { parabolaAt } from "./parabolaThrough";
 import { solveTridiagonal, type TridiagonalSystem } from "./tridiagonal";
 
@@ -55,8 +55,7 @@ function linearAt({ xs, ys }: KnownPoints, x: number): number {
 export function interpolatedAt(points: KnownPoints, x: number): number | SpreadsheetError {
   const error = knownPointsError(points, FEWEST_FOR_LINE);
   if (error) return error;
-  const shifted = shiftedNearOne(points, x);
-  return finiteOrNum(shiftedBack(linearAt(shifted.points, shifted.x), shifted));
+  return finiteOrNum(answeredShifted(points, x, (shifted) => linearAt(shifted.points, shifted.x)));
 }
 
 /** Each piece's width and slope. */
@@ -128,6 +127,5 @@ function shiftedSplineAt(shifted: ShiftedPoints, boundary: SplineBoundary): numb
 export function splineAt(points: KnownPoints, x: number, boundary: SplineBoundary): number | SpreadsheetError {
   const error = knownPointsError(points, FEWEST_FOR_SPLINE);
   if (error) return error;
-  const shifted = shiftedNearOne(points, x);
-  return finiteOrNum(shiftedBack(shiftedSplineAt(shifted, boundary), shifted));
+  return finiteOrNum(answeredShifted(points, x, (shifted) => shiftedSplineAt(shifted, boundary)));
 }

@@ -27,6 +27,7 @@ Regenerate with:  uv run tests/tools/generate_spline_scale_reference.py && yarn 
 import json
 import math
 import random
+import sys
 import warnings
 from fractions import Fraction
 from pathlib import Path
@@ -60,6 +61,19 @@ ISSUE = [
     ([1, 2, 3, 4, 5], [1e307, 4e307, 9e307, 16e307, 2.5e307], [2.5]),
     ([1e-300, 2e-300, 3e-300, 4e-300, 5e-300], [1, 4, 9, 16, 25], [2.5e-300]),
     ([1, 2, 3, 4, 5], [1, 4, 9, 16, 25], [2.5]),
+]
+
+# Known y spanning past the range of a number (a subnormal beside values far above 1), so y cannot be
+# shifted exactly, beside x at these exponents: x is shifted on its own.
+SPANNING_Y_KINDS = {
+    "y past the range, x huge": (990, 1010),
+    "y past the range, x tiny": (-1010, -990),
+    "y past the range, x ordinary": (0, 0),
+}
+SPANNING_Y_ISSUE = [
+    ([-1.0, -0.5, -0.25], [0.0, 1e300, 5e-324], 1.0, 1023),
+    ([-1.0, -0.9, -0.8], [1.0, 2.0, 5e-324], -0.85, 1024),
+    ([-1.0, -0.9, -0.8], [1.0, 2.0, 5e-324], 0.0, 1024),
 ]
 
 rng = random.Random(SEED)
@@ -210,6 +224,24 @@ def opposite_signs_case():
     add_case("y both signs near the largest", name, boundary, xs, ys, rng.choice(asked(xs)))
 
 
+def spanning_y_case(label, x_range):
+    """Ordinary points shifted in x, one y a subnormal and the others far above 1."""
+    xs, ys = ordinary_points()
+    a, b = rng.randint(*x_range), rng.randint(20, 1000)
+    big = [math.ldexp(v, b) for v in ys]
+    big[rng.randrange(len(big))] = math.ldexp(rng.uniform(1, 2), rng.randint(-1074, -1023))
+    name, boundary = rng.choice(FUNCTIONS)
+    add_case(label, name, boundary, [math.ldexp(v, a) for v in xs], big, math.ldexp(rng.choice(asked(xs)), a))
+
+
+def spanning_y_issue_cases():
+    """The issue's points: x scaled near the largest number (by 2^exponent, MAX_VALUE·u for 1024), y spanning past the range."""
+    for xs, ys, x, exponent in SPANNING_Y_ISSUE:
+        scale = (lambda v: v * sys.float_info.max) if exponent == 1024 else (lambda v: math.ldexp(v, exponent))
+        for boundary in ["not-a-knot", "natural"]:
+            add_case("y past the range, issue", "SPLINE", boundary, [scale(v) for v in xs], ys, scale(x))
+
+
 cases = []
 
 
@@ -222,6 +254,10 @@ def main():
             generated_case(label, x_range, y_range)
     for _ in range(CASES_PER_KIND):
         opposite_signs_case()
+    spanning_y_issue_cases()
+    for label, x_range in SPANNING_Y_KINDS.items():
+        for _ in range(CASES_PER_KIND):
+            spanning_y_case(label, x_range)
     versions = {"numpy": np.__version__, "scipy": scipy.__version__}
     OUT.write_text(json.dumps({"seed": SEED, **versions, "cases": cases}) + "\n")
 
