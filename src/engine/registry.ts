@@ -264,6 +264,7 @@ const PARTLY_ELEMENTWISE: Readonly<Record<string, readonly number[]>> = {
   HLOOKUP: [0, 2, 3],
   MATCH: [0, 2],
   XMATCH: [0, 2, 3],
+  HAS: [1],
   XLOOKUP: [0],
   "FORECAST.ETS": [0],
   "FORECAST.ETS.CONFINT": [0],
