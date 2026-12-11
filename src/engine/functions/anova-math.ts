@@ -208,5 +208,5 @@ export function twoFactorTable(table: number[][], perSample: number, effectSizes
 function withPartialEta(tests: readonly Source[], error: Source): CellValue[][] {
   const eta = ({ squares }: Source): CellValue => (squares + error.squares === 0 ? DIV_ZERO_ERROR : finiteOrNum(squares / (squares + error.squares)));
   const effects = tests.map(eta);
-  return [[...SOURCE_HEADER, "partial eta squared"], ...sourceRows(tests, error).map((row, index) => [...row, effects[index] ?? ""])];
+  return [[...SOURCE_HEADER, "partial eta squared"], ...sourceRows(tests, error).map((row, index) => row.concat([effects[index] ?? ""]))];
 }
