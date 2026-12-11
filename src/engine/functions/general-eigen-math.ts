@@ -15,7 +15,7 @@ import type { Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // EISPACK's bound on the QR steps spent on one eigenvalue (or pair) before it gives up.
-export const MAX_QR_STEPS = 30;
+const MAX_QR_STEPS = 30;
 // After this many steps without a split, EISPACK takes an exceptional shift to break a cycle.
 const EXCEPTIONAL_STEPS = new Set([10, 20]);
 const EXCEPTIONAL_SHIFT = 0.75;
@@ -196,7 +196,7 @@ function hessenbergEigenvalues(a: Matrix, maxSteps: number): Complex[] | null {
 }
 
 /** numpy's order for complex values: by real part, then imaginary part. */
-export const byRealThenImaginary = (left: Complex, right: Complex): number => left.re - right.re || left.im - right.im;
+const byRealThenImaginary = (left: Complex, right: Complex): number => left.re - right.re || left.im - right.im;
 
 /** The eigenvalues of a square matrix, in numpy's sorted order (byRealThenImaginary); #NUM! when one passes
  *  the largest number or the iteration does not settle within `maxSteps` per eigenvalue. */
