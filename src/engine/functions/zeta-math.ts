@@ -1,0 +1,140 @@
+/**
+ * ZETA, DIGAMMA and POLYGAMMA's numerics, as scipy.special 1.18 computes them: the Hurwitz zeta by
+ * Cephes' Euler-Maclaurin sum, Riemann's below 0 by the reflection formula, and ψ by its recurrence and
+ * asymptotic series with Taylor series about its two roots nearest 0. NaN or ±∞ where scipy has no
+ * finite answer. Pure numerics.
+ */
+
+import { digamma as digammaOfPositive } from "./tinyShapeBeta";
+import { cosPi, gammaAccurate, isNonPositiveInteger, logAbsGamma, sinPi } from "./gamma-real-math";
+
+// Cephes' divisors (2k)!/B₂ₖ of the Euler-Maclaurin terms.
+const EULER_MACLAURIN = [
+  12.0, -720.0, 30240.0, -1209600.0, 47900160.0, -1892437580.3183792, 7.47242496e10, -2950130727918.164, 116467828143500.67,
+  -4597978722407473, 181521054019435460, -7166165256175667000,
+];
+// Cephes' MACHEP, 2⁻⁵³.
+const MACHINE_EPSILON = 1.1102230246251565e-16;
+// From here q is large enough for the first terms of the asymptotic expansion alone.
+const LARGE_Q = 1e8;
+// The terms summed before the Euler-Maclaurin tail: at least this many, up to past this q.
+const SUMMED_TERMS = 9;
+const HALF = 0.5;
+const TWO_PI = 2 * Math.PI;
+
+interface Summation {
+  sum: number;
+  a: number;
+  b: number;
+}
+
+/** Cephes' first loop: (q + k)^−s summed until q + k passes 9 and nine terms are in, or the terms stop counting. */
+function leadingTerms(s: number, q: number): Summation & { done: boolean } {
+  const state = { sum: Math.pow(q, -s), a: q, b: 0, terms: 0 };
+  while (state.terms < SUMMED_TERMS || state.a <= SUMMED_TERMS) {
+    state.terms += 1;
+    state.a += 1;
+    state.b = Math.pow(state.a, -s);
+    state.sum += state.b;
+    if (Math.abs(state.b / state.sum) < MACHINE_EPSILON) return { ...state, done: true };
+  }
+  return { ...state, done: false };
+}
+
+/** Cephes' Euler-Maclaurin tail after the leading terms, its terms added while they still count. */
+function eulerMaclaurinTail(s: number, leading: Summation): number {
+  const w = leading.a;
+  const state = { sum: leading.sum + (leading.b * w) / (s - 1) - HALF * leading.b, rising: 1, b: leading.b, k: 0 };
+  for (const divisor of EULER_MACLAURIN) {
+    state.rising *= s + state.k;
+    state.b /= w;
+    const term = (state.rising * state.b) / divisor;
+    state.sum += term;
+    if (Math.abs(term / state.sum) < MACHINE_EPSILON) break;
+    state.k += 1;
+    state.rising *= s + state.k;
+    state.b /= w;
+    state.k += 1;
+  }
+  return state.sum;
+}
+
+/** ζ(s, q) = Σ (q + k)^−s by Cephes' summation, for any s ≠ 1 the sum continues to. */
+function eulerMaclaurin(s: number, q: number): number {
+  if (q > LARGE_Q) return (1 / (s - 1) + 1 / (2 * q)) * Math.pow(q, 1 - s);
+  const leading = leadingTerms(s, q);
+  return leading.done ? leading.sum : eulerMaclaurinTail(s, leading);
+}
+
+/** The Hurwitz zeta ζ(s, q), as scipy.special.zeta(s, q): s > 1; q at 0 or a negative integer is +∞, and
+ *  a negative q is taken only with a whole s (its power is otherwise not real). */
+export function hurwitzZeta(s: number, q: number): number {
+  if (s === 1) return Number.POSITIVE_INFINITY;
+  if (!(s > 1)) return Number.NaN;
+  if (isNonPositiveInteger(q)) return Number.POSITIVE_INFINITY;
+  if (q < 0 && !Number.isInteger(s)) return Number.NaN;
+  return eulerMaclaurin(s, q);
+}
+
+/** ζ(s) for s < 0 by the reflection ζ(s) = 2·(2π)^(s−1)·sin(πs/2)·Γ(1 − s)·ζ(1 − s), its size in logs
+ *  so Γ(1 − s) past a double's range still gives the finite answer. */
+function reflectedZeta(s: number): number {
+  const sine = sinPi(s / 2);
+  if (sine === 0) return 0;
+  const gamma = gammaAccurate(1 - s);
+  const zetaOfReflection = eulerMaclaurin(1 - s, 1);
+  if (Number.isFinite(gamma)) return 2 * Math.pow(TWO_PI, s - 1) * sine * gamma * zetaOfReflection;
+  return Math.sign(sine) * 2 * zetaOfReflection * Math.exp((s - 1) * Math.log(TWO_PI) + logAbsGamma(1 - s));
+}
+
+/** Riemann's ζ(s), as scipy.special.zeta(s): +∞ at its pole s = 1. */
+export function riemannZeta(s: number): number {
+  if (s === 1) return Number.POSITIVE_INFINITY;
+  return s < 0 ? reflectedZeta(s) : eulerMaclaurin(s, 1);
+}
+
+// ψ's roots nearest 0 and ψ there in doubles, as scipy's digamma takes them.
+const POSITIVE_ROOT = 1.4616321449683622;
+const POSITIVE_ROOT_VALUE = -9.241265521729427e-17;
+const NEGATIVE_ROOT = -0.5040830082644554;
+const NEGATIVE_ROOT_VALUE = 7.289763902976895e-17;
+const POSITIVE_ROOT_REACH = 0.5;
+const NEGATIVE_ROOT_REACH = 0.3;
+const ROOT_SERIES_TERMS = 100;
+const DOUBLE_EPSILON = Number.EPSILON;
+
+/** ψ(x) about a root r: ψ(r) + Σ (−1)ⁿ⁺¹ ζ(n + 1, r)(x − r)ⁿ, so ψ near its root keeps its digits. */
+function digammaAboutRoot(x: number, root: number, rootValue: number): number {
+  const state = { sum: rootValue, coefficient: -1 };
+  const offset = x - root;
+  for (let n = 1; n < ROOT_SERIES_TERMS; n += 1) {
+    state.coefficient *= -offset;
+    const term = state.coefficient * hurwitzZeta(n + 1, root);
+    state.sum += term;
+    if (Math.abs(term) < DOUBLE_EPSILON * Math.abs(state.sum)) break;
+  }
+  return state.sum;
+}
+
+/** ψ(x) away from its roots: the recurrence and series above 0, ψ(1 − x) − π·cot(πx) below. */
+function digammaAwayFromRoots(x: number): number {
+  if (x > 0) return digammaOfPositive(x);
+  return digammaOfPositive(1 - x) - (Math.PI * cosPi(x)) / sinPi(x);
+}
+
+/** The digamma ψ(x) = Γ′(x)/Γ(x), as scipy.special.digamma: NaN at 0 and the negative integers, its poles. */
+export function digammaReal(x: number): number {
+  if (isNonPositiveInteger(x)) return Number.NaN;
+  if (Math.abs(x - NEGATIVE_ROOT) < NEGATIVE_ROOT_REACH) return digammaAboutRoot(x, NEGATIVE_ROOT, NEGATIVE_ROOT_VALUE);
+  if (Math.abs(x - POSITIVE_ROOT) < POSITIVE_ROOT_REACH) return digammaAboutRoot(x, POSITIVE_ROOT, POSITIVE_ROOT_VALUE);
+  return digammaAwayFromRoots(x);
+}
+
+/** ψ⁽ⁿ⁾(x), as scipy.special.polygamma: ψ for n = 0, else (−1)ⁿ⁺¹ n! ζ(n + 1, x); NaN for a negative or
+ *  fractional n and at the poles. */
+export function polygamma(n: number, x: number): number {
+  if (!Number.isInteger(n) || n < 0 || isNonPositiveInteger(x)) return Number.NaN;
+  if (n === 0) return digammaReal(x);
+  const factorial = gammaAccurate(n + 1);
+  return (n % 2 === 0 ? -1 : 1) * factorial * hurwitzZeta(n + 1, x);
+}

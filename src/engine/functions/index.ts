@@ -128,6 +128,7 @@ import "./gamma-range";
 import "./engineering";
 import "./unit-convert";
 import "./bessel";
+import "./special-math";
 import "./complex";
 import "./fourier";
 import "./database";
