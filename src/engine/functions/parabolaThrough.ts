@@ -5,7 +5,7 @@
  * step compares a width with 1, so points shifted by powers of two answer the same, shifted. Pure.
  */
 
-import type { KnownPoints } from "./interpolation-math";
+import type { KnownPoints } from "./knownPoints";
 
 const at = (values: readonly number[], index: number): number => values[index] ?? 0;
 

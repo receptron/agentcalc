@@ -14,7 +14,7 @@
  */
 
 import { scaleExponent } from "./equilibration";
-import type { KnownPoints } from "./interpolation-math";
+import type { KnownPoints } from "./knownPoints";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface ShiftedPoints {

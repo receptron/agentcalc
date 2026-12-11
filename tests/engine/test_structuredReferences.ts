@@ -4,7 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { withStructuredReferences, type FormulaCell } from "../../src/engine/structuredReferences.ts";
-import { tableSetOf, type TableSpec } from "../../src/engine/tables.ts";
+import { tableSetOf } from "../../src/engine/tables.ts";
+import type { TableSpec } from "../../src/engine/types.ts";
 
 /** The tables `specs` define on "Sheet One", whose first row holds `headers` from column A. */
 function tablesOf(headers: string[], specs: TableSpec[]) {

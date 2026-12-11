@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { PIVOT_FUNCTIONS, readPivotTables } from "../../src/engine/pivotTables.ts";
+import { readPivotTables } from "../../src/engine/pivotTables.ts";
+import { PIVOT_FUNCTIONS } from "../../src/engine/pivotSpec.ts";
 
 const VALID = { source: "Data!A1:E50", at: "h2", rows: ["Region"], columns: ["Quarter"], values: [{ field: "Sales", function: "sum" }] };
 

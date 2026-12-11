@@ -3,19 +3,13 @@
  * pass, each starting from the values the last one left, until no loop cell changes by more than the
  * maximum change or the maximum number of passes is reached. Pure: the pass is given.
  */
-import type { CellValue, CircularCell } from "./types";
+import type { CellValue, CircularCell, IterationOutcome } from "./types";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { IterationSettings } from "./iterationSettings";
 import { readingOrder } from "./readTrace";
 
 /** Each loop cell's value after a pass, by its workbook key. */
 export type LoopValues = ReadonlyMap<string, CellValue>;
-
-/** Whether the loops settled within the maximum change, and how many passes were run. */
-export interface IterationOutcome {
-  converged: boolean;
-  iterations: number;
-}
 
 /** What one pass answers, and the loop cells' values it left. */
 export interface PassResult<T> {
