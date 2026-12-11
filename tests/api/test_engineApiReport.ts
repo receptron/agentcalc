@@ -91,6 +91,16 @@ describe("publicApiReport", () => {
     assert.doesNotMatch(reportOf({ "entry.ts": 'export { Token } from "./token";', "token.ts": token }), /type only/);
   });
 
+  it("walks the types a class extends, implements and constrains its parameters with", () => {
+    const shapes = (member: string): string =>
+      `class Base { ${member}(): string { return ""; } }\ninterface Shape { ${member}: number }\ninterface Bound { ${member}: boolean }\nexport class Child<T extends Bound> extends Base implements Shape { ${member} = 1 as number; constructor(readonly bound: T) { super(); } }`;
+    const before = reportOf({ "entry.ts": 'export { Child } from "./shapes";', "shapes.ts": shapes("old") });
+    assert.match(before, /class Base/);
+    assert.match(before, /interface Shape/);
+    assert.match(before, /interface Bound/);
+    assert.notEqual(reportOf({ "entry.ts": 'export { Child } from "./shapes";', "shapes.ts": shapes("renamed") }), before);
+  });
+
   it("prints an overloaded function by its overloads, whatever its implementation writes", () => {
     const overloads = "export function f(x: string): string;\nexport function f(x: number): number;\nexport function f(x: string | number) { return x; }";
     const report = reportOf({ "entry.ts": overloads });

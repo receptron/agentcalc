@@ -136,7 +136,11 @@ function printedClass(declaration: ts.ClassDeclaration, checker: ts.TypeChecker)
   );
   return {
     text: printNode(declared, declaration.getSourceFile()),
-    referenceRoots: declaration.members.filter((member) => !ts.isPropertyDeclaration(member) || member.type),
+    referenceRoots: [
+      ...(declaration.typeParameters ?? []),
+      ...(declaration.heritageClauses ?? []),
+      ...declaration.members.filter((member) => !ts.isPropertyDeclaration(member) || member.type),
+    ],
   };
 }
 
