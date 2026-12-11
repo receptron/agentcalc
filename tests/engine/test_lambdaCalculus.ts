@@ -146,6 +146,9 @@ describe("INTEGRATE's limits, tolerance and part", () => {
       '=INTEGRATE(LAMBDA(x, x), "-inf", "inf")',
       '=INTEGRATE(LAMBDA(x, x/(1+x^2)), "-inf", "inf")',
       '=INTEGRATE(LAMBDA(x, SIN(x)), "-inf", "inf")',
+      // Every sample is finite, but the integral overflows.
+      "=INTEGRATE(LAMBDA(x, 1E+307), 0, 20)",
+      '=INTEGRATE(LAMBDA(x, 1E+308*EXP(-ABS(x))), "-inf", "inf")',
       "=INTEGRATE(LAMBDA(x, x), 0, 1, 0)",
       "=INTEGRATE(LAMBDA(x, x), 0, 1, -1)",
     ].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));

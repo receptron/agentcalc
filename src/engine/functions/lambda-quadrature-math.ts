@@ -105,6 +105,8 @@ const worstIndex = (pieces: readonly Piece[]): number => pieces.reduce((worst, p
 /** The sum over the pieces once its error is within max(tolerance, tolerance·|I|) (or rounding), halving the worst piece until then. */
 function refined(pieces: Piece[], f: Sample, tolerance: number, meter: WorkMeter): Read<Quadrature> {
   const [value, error] = [total(pieces, "value"), total(pieces, "error")];
+  // A sum that overflows is no integral, though Infinity ≤ Infinity would pass the test below.
+  if (!Number.isFinite(value) || !Number.isFinite(error)) return NUM_ERROR;
   if (error <= Math.max(tolerance, tolerance * Math.abs(value), ROUNDOFF * total(pieces, "absolute"))) return { value, error };
   if (pieces.length >= MAX_INTERVALS) return NUM_ERROR;
   const worst = worstIndex(pieces);
@@ -130,7 +132,9 @@ function wholeLine(f: Sample, tolerance: number, meter: WorkMeter): Read<Quadrat
   const left = integrateFunction(f, -Infinity, 0, tolerance / 2, meter);
   if (isSpreadsheetErrorValue(left)) return left;
   const right = integrateFunction(f, 0, Infinity, tolerance / 2, meter);
-  return isSpreadsheetErrorValue(right) ? right : { value: left.value + right.value, error: left.error + right.error };
+  if (isSpreadsheetErrorValue(right)) return right;
+  const [value, error] = [left.value + right.value, left.error + right.error];
+  return Number.isFinite(value) && Number.isFinite(error) ? { value, error } : NUM_ERROR;
 }
 
 /** ∫ f from lower to upper (either may be infinite) to within max(tolerance, tolerance·|I|), with the error
