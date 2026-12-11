@@ -3,7 +3,7 @@
  * factor turned so that its loading of largest magnitude is positive, and the part asked.
  */
 
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import type { CompleteRows } from "./completeRows";
 import { principalAxisFactoring, type FactorFit } from "./factor-analysis-math";
@@ -39,6 +39,7 @@ function rotatedLoadings(loadings: Matrix, rotation: Rotation): Matrix | Spreads
 
 /** The principal-axis fit of the request's rows. */
 function fitOf({ data, count }: FactorRequest): FactorFit | SpreadsheetError {
+  if (data.rows.length >= 2 && count > data.width) return NUM_ERROR;
   const correlation = correlationOfRows(data.rows);
   return isSpreadsheetErrorValue(correlation) ? correlation : principalAxisFactoring(correlation, count);
 }

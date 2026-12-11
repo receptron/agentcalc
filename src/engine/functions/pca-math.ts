@@ -102,12 +102,14 @@ interface Fitted {
   count: number;
 }
 
-/** The centred data, its components and how many to keep; #NUM! for a count below 1 or past min(rows, columns). */
+/** The centred data, its components and how many to keep: #DIV/0! for fewer than two rows, then #NUM! for a
+ *  count below 1 or past min(rows, columns), before the data's own errors. */
 function fitted({ data, count, standardize }: PcaRequest): Fitted | SpreadsheetError {
-  const centred = centredData(data.rows, standardize);
-  if (isSpreadsheetErrorValue(centred)) return centred;
+  if (data.rows.length < 2) return DIV_ZERO_ERROR;
   const kept = count ?? Math.min(data.rows.length, data.width);
   if (kept < 1 || kept > Math.min(data.rows.length, data.width)) return NUM_ERROR;
+  const centred = centredData(data.rows, standardize);
+  if (isSpreadsheetErrorValue(centred)) return centred;
   const dispersion = dispersionMatrix(centred);
   const found = isSpreadsheetErrorValue(dispersion) ? dispersion : components(dispersion);
   return isSpreadsheetErrorValue(found) ? found : { centred, components: found, count: kept };

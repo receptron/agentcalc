@@ -270,6 +270,9 @@ describe("PCA's arguments and rows", () => {
     assert.equal(first("=PCA({1,2,7;2,3,7}, 0)"), "#NUM!");
     assert.equal(first("=FACTOR.ANALYSIS({1,2,7;2,3,7}, 0.5)"), "#NUM!");
     assert.equal(first("=FACTOR.ANALYSIS({1,2,7;2,3,7}, )"), "#NUM!");
+    assert.equal(first("=PCA({1,2,7;2,3,7}, 3)"), "#NUM!");
+    assert.equal(first("=FACTOR.ANALYSIS({1,2,7;2,3,7}, 4)"), "#NUM!");
+    assert.equal(first("=PCA({1,2,7}, 3)"), "#DIV/0!");
   });
 
   it("leaves out a row holding a blank, text or a logical, and answers it blank among the scores", () => {
