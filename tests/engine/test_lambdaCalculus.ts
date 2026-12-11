@@ -210,6 +210,8 @@ const sample =
     return Number.isFinite(value) ? value : NUM_ERROR;
   };
 
+const alwaysFailing: Sample = () => NUM_ERROR;
+
 describe("every evaluation is told to the work meter, within a budget", () => {
   it("quadrature that does not settle stops at its interval budget", () => {
     const { meter, count } = counter();
@@ -253,8 +255,7 @@ describe("every evaluation is told to the work meter, within a budget", () => {
 
   it("a derivative that never settles spends a bounded number of evaluations", () => {
     const { meter, count } = counter();
-    const failing: Sample = () => NUM_ERROR;
-    assert.deepEqual(derivativeAt(failing, 1, 2, meter), NUM_ERROR);
+    assert.deepEqual(derivativeAt(alwaysFailing, 1, 2, meter), NUM_ERROR);
     const noisy = counter();
     derivativeAt(
       sample((x) => Math.sin(1e6 * x)),

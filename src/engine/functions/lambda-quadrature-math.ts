@@ -119,10 +119,14 @@ function sumOf(left: Read<number>, right: Read<number>): Read<number> {
   return isSpreadsheetErrorValue(right) ? right : left + right;
 }
 
+/** A sample at x = a ± (1 − t)/t scaled by dx/dt = 1/t². */
+const scaled = (value: Read<number>, t: number): Read<number> => (isSpreadsheetErrorValue(value) ? value : value / (t * t));
+
+/** How far from the finite limit t in (0, 1] maps: (1 − t)/t. */
+const away = (t: number): number => (1 - t) / t;
+
 /** QAGI's map of an infinite range onto t in (0, 1]: x = a ± (1 − t)/t with dx = dt/t², both tails for the whole line. */
 function onUnitRange(f: Sample, lower: number, upper: number): Sample {
-  const scaled = (value: Read<number>, t: number): Read<number> => (isSpreadsheetErrorValue(value) ? value : value / (t * t));
-  const away = (t: number): number => (1 - t) / t;
   if (lower === -Infinity && upper === Infinity) return (t) => scaled(sumOf(f(away(t)), f(-away(t))), t);
   return upper === Infinity ? (t) => scaled(f(lower + away(t)), t) : (t) => scaled(f(upper - away(t)), t);
 }
