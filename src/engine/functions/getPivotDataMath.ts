@@ -8,11 +8,10 @@
 
 import { isSpreadsheetErrorValue, REF_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import type { PivotFunction, PivotTable } from "../pivotTables";
+import type { PivotFunction, PivotTable, PivotFilter, DateGroup, ShowValuesAs } from "../pivotSpec";
 import { cellIdentity } from "./array-functions-math";
-import { filterKeeps, type PivotFilter } from "../pivotFilters";
+import { filterKeeps } from "../pivotFilters";
 import { dateGroupKey } from "../pivotDateKey";
-import type { DateGroup, ShowValuesAs } from "../pivotOptions";
 
 /** Excel's caption for a value field's function, as in `Sum of Sales`. */
 const CAPTIONS: Readonly<Record<PivotFunction, string>> = {

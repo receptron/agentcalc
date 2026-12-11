@@ -4,8 +4,9 @@
  * function, its label in a column after the keys. One function without labels is laid out as before.
  */
 
-import type { CellValue } from "../types";
-import type { Aggregate } from "./group-by-math";
+import type { CellArray, CellValue } from "../types";
+
+export type Aggregate = (values: CellArray, whole: CellArray) => CellValue;
 
 /** The functions: one, or several laid out across the answer or down it, labelled when `labels` is given. */
 export interface GroupFunctions {

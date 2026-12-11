@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readPivotTables, type PivotTable } from "../../src/engine/pivotTables.ts";
+import { readPivotTables } from "../../src/engine/pivotTables.ts";
+import type { PivotTable } from "../../src/engine/pivotSpec.ts";
 import { pivotFormula, qualifiedSource, trimmedSource } from "../../src/engine/pivotFormula.ts";
 
 const pivotOf = (raw: Record<string, unknown>): PivotTable => {

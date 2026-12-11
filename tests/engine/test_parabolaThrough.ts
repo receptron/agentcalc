@@ -4,7 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { parabolaAt } from "../../src/engine/functions/parabolaThrough.ts";
-import { splineAt, type KnownPoints } from "../../src/engine/functions/interpolation-math.ts";
+import { splineAt } from "../../src/engine/functions/interpolation-math.ts";
+import type { KnownPoints } from "../../src/engine/functions/knownPoints.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { absolute, atMostRational, dividedBy, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";

@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { calculatedSheet, pivotSheets } from "./pivotWorkbook.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { assertRelativelyClose } from "./closeness.ts";
-import { PIVOT_FUNCTIONS } from "../../src/engine/pivotTables.ts";
+import { PIVOT_FUNCTIONS } from "../../src/engine/pivotSpec.ts";
 import { emptyPivotShell } from "../../src/engine/pivotEmptyShell.ts";
 import { leavesGrandTotalsBlank } from "../../src/engine/pivotGrandTotals.ts";
 import { indexToColumn } from "../../src/engine/parser.ts";

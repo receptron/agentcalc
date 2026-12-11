@@ -6,7 +6,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answeredShifted, lossyShiftExponent, shiftedBack, shiftedNearOne, type ShiftedPoints } from "../../src/engine/functions/interpolationScale.ts";
-import { interpolatedAt, splineAt, type KnownPoints, type SplineBoundary } from "../../src/engine/functions/interpolation-math.ts";
+import { interpolatedAt, splineAt, type SplineBoundary } from "../../src/engine/functions/interpolation-math.ts";
+import type { KnownPoints } from "../../src/engine/functions/knownPoints.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { formulaValue } from "./formulaAnswers.ts";
