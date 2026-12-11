@@ -14,15 +14,15 @@ const ABSOLUTE_FLOOR = 1e-12;
 export const isClose = (actual: unknown, expected: number, tolerance = RELATIVE_TOLERANCE, floor = ABSOLUTE_FLOOR): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + floor;
 
-const sameCell = (actual: CellValue | undefined, expected: unknown): boolean =>
-  typeof expected === "number" ? isClose(actual, expected) : actual === expected;
+const sameCell = (actual: CellValue | undefined, expected: unknown, tolerance: number): boolean =>
+  typeof expected === "number" ? isClose(actual, expected, tolerance) : actual === expected;
 
 /** What `formula` spills beside `rows` matches `expected` row for row, cell for cell. */
-export function expectTable(formula: string, rows: StoredCellValue[][], expected: unknown[][]): void {
+export function expectTable(formula: string, rows: StoredCellValue[][], expected: unknown[][], tolerance = RELATIVE_TOLERANCE): void {
   const answer = spilledBeside(formula, rows);
   assert.equal(answer.length, expected.length, `${formula}: ${answer.length} rows`);
   expected.forEach((row, r) =>
-    row.forEach((cell, c) => assert.ok(sameCell(answer[r]?.[c], cell), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${String(cell)}`)),
+    row.forEach((cell, c) => assert.ok(sameCell(answer[r]?.[c], cell, tolerance), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${String(cell)}`)),
   );
 }
 

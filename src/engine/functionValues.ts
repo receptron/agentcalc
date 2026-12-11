@@ -149,6 +149,7 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "CURVEFIT",
   "EXPANDING",
   "ROLLING2",
+  "PERMUTATION.TEST",
 ]);
 const KEEPS_FIRST_ARGUMENT = new Set([
   "INDEX",
