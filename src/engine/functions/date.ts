@@ -15,15 +15,16 @@ import { dateSerialOf, timeFractionOf } from "../dateTimeParts";
 import { numericHandler } from "./distribution-args";
 import { snappedToWhole } from "../digitCount";
 
-const nowHandler: FunctionHandler = () => {
-  // Return current date and time as serial number
-  // We need to adjust for timezone offset because Excel dates are "local" usually
-  // But for simplicity we'll use local time converted to serial
+/** The serial of the local date and time now, as NOW answers it. */
+export const nowSerial = (): number => {
+  // Excel's serials are local time, so the local clock is written as if it were UTC.
   const now = new Date();
   // Create a UTC date that matches the local time components
   const localAsUtc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()));
   return dateToSerial(localAsUtc);
 };
+
+const nowHandler: FunctionHandler = () => nowSerial();
 
 const todayHandler: FunctionHandler = () => {
   const now = new Date();
