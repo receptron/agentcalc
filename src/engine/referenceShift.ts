@@ -181,28 +181,28 @@ function copiedOnto(reference: FormulaReference, offset: CellOffset, sheetPrefix
 export const withReferencesOffsetOnto = (formula: string, offset: CellOffset, sheetPrefix: string): string =>
   withReferencesRewritten(formula, (reference) => copiedOnto(reference, offset, sheetPrefix), closingBracket);
 
-/** The cells a reference reads, 1-based; null for a whole row or column, which no moved block holds. */
-function referenceArea(reference: FormulaReference): MoveArea | null {
+/** The span a reference reads along one axis, 1-based: its two ends, or the whole axis when it names none (`A:C`, `2:5`). */
+function spanOf(first: AxisPart | undefined, second: AxisPart | undefined, last: number): [number, number] {
+  if (first === undefined || second === undefined) return [1, last];
+  return [Math.min(first.index, second.index), Math.max(first.index, second.index)];
+}
+
+/** The cells a reference reads, 1-based; a whole column reaches every row and a whole row every column. */
+function referenceArea(reference: FormulaReference): MoveArea {
   const [start, end] = [reference.start.atom, (reference.end ?? reference.start).atom];
-  if (start.row === undefined || start.column === undefined || end.row === undefined || end.column === undefined) return null;
-  const [rows, cols] = [
-    [start.row.index, end.row.index],
-    [start.column.index, end.column.index],
-  ];
-  return { top: Math.min(...rows), bottom: Math.max(...rows), left: Math.min(...cols), right: Math.max(...cols) };
+  const [top, bottom] = spanOf(start.row, end.row, EXCEL_ROWS);
+  const [left, right] = spanOf(start.column, end.column, EXCEL_COLUMNS);
+  return { top, bottom, left, right };
 }
 
 /** An end put on row `row` and column `column`, its `$` kept, after `prefix`. */
 /** An end moved `move.rows` down and `move.cols` right, its `$` kept, after `prefix`; each end moves on its own, so a
  *  range written backwards (`B2:A1`) stays written so. */
-const endMoved = (end: ReferenceEnd, prefix: string, move: CellMove): ReferenceEnd => ({
-  ...end,
-  prefix,
-  atom: {
-    row: { index: (end.atom.row?.index ?? 0) + move.rows, absolute: end.atom.row?.absolute ?? false },
-    column: { index: (end.atom.column?.index ?? 0) + move.cols, absolute: end.atom.column?.absolute ?? false },
-  },
-});
+const endMoved = (end: ReferenceEnd, prefix: string, move: CellMove): ReferenceEnd => {
+  const moved = (part: AxisPart | undefined, by: number): AxisPart | undefined => (part === undefined ? undefined : { ...part, index: part.index + by });
+  const [row, column] = [moved(end.atom.row, move.rows), moved(end.atom.column, move.cols)];
+  return { ...end, prefix, atom: { ...(row === undefined ? {} : { row }), ...(column === undefined ? {} : { column }) } };
+};
 
 const isPrefixed = (reference: FormulaReference): boolean => reference.start.prefix !== "" || (reference.end?.prefix ?? "") !== "";
 
@@ -226,7 +226,7 @@ function referenceFollowing(reference: FormulaReference, writtenOn: string, move
 function movedReferenceText(reference: FormulaReference, home: FormulaHome, move: CellMove, writtenOn: string): string | null {
   const sheet = sheetRead(reference, home);
   const area = referenceArea(reference);
-  const moved = sheet === null || area === null ? null : movedReference(sheet, area, move);
+  const moved = sheet === null ? null : movedReference(sheet, area, move);
   if (moved === null) return sheet === null || sheet === writtenOn || isPrefixed(reference) ? null : referenceOn(reference, sheet);
   return moved.kind === "gone" ? referenceText(reference, "row", null) : referenceFollowing(reference, writtenOn, move);
 }
