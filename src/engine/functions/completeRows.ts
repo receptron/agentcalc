@@ -1,0 +1,41 @@
+/**
+ * Listwise reading of a table of observations for the multivariate functions: a row is kept only when
+ * every one of its cells is a number, and per-row answers are laid back onto the table's rows, a row left
+ * out answering blank.
+ */
+
+import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellArray, CellValue } from "../types";
+
+export interface CompleteRows {
+  /** The kept rows' numbers, each as wide as the table. */
+  rows: number[][];
+  /** The index in the table of each kept row. */
+  kept: number[];
+  /** The table's row count, kept or not. */
+  height: number;
+  /** The table's widest row. */
+  width: number;
+}
+
+const isNumberRow = (row: readonly CellValue[], width: number): boolean => row.length === width && row.every((cell) => typeof cell === "number");
+
+/** The rows whose every cell is a number (a blank, text or logical leaves its row out); the first error
+ *  cell is the answer. */
+export function completeRows(grid: CellArray): CompleteRows | SpreadsheetError {
+  const failed = grid.flat().find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
+  if (failed) return failed;
+  const width = grid.reduce((widest, row) => Math.max(widest, row.length), 0);
+  const kept = grid.flatMap((row, index) => (isNumberRow(row, width) ? [index] : []));
+  const rows = kept.map((index) => (grid[index] ?? []).filter((cell): cell is number => typeof cell === "number"));
+  return { rows, kept, height: grid.length, width };
+}
+
+/** One answer row per table row: the kept rows' answers in place, a blank row of `width` for each other. */
+export function alignedRows(answers: readonly (readonly CellValue[])[], { kept, height }: CompleteRows, width: number): CellArray {
+  const byRow = new Map(kept.map((row, index) => [row, answers[index] ?? []]));
+  return Array.from({ length: height }, (_, row) => {
+    const answer = byRow.get(row);
+    return answer ? [...answer] : Array.from({ length: width }, (): CellValue => "");
+  });
+}
