@@ -7,18 +7,12 @@
 
 import type { ComparisonOperator, Condition, Operand, QueryValue, TextTest } from "./queryParse";
 import { failQuery } from "./queryTokens";
-import type { ColumnType } from "./queryTable";
+import { evaluated, expressionType, type ColumnTypes } from "./queryExpressions";
 
-/** The type of a column, by id; fails for an id the data has no column for. */
-export type ColumnTypes = (id: string) => ColumnType;
 /** A row's value in a column, by id. */
 export type RowValues = (id: string) => QueryValue;
 
-function operandType(operand: Operand, typeOf: ColumnTypes): ColumnType {
-  if (operand.kind === "column") return typeOf(operand.id);
-  if (typeof operand.value === "number") return "number";
-  return typeof operand.value === "string" ? "string" : "boolean";
-}
+const operandType = expressionType;
 
 /** Fails when a comparison is between types. A text test takes any types: Google turns a number or a
  *  logical into text before testing it. */
@@ -71,7 +65,9 @@ const TEXT_TESTS: Readonly<Record<TextTest, (text: string, other: string) => boo
   like: (text, other) => patternOf("like", other).test(text),
 };
 
-const valueOf = (operand: Operand, row: RowValues): QueryValue => (operand.kind === "column" ? row(operand.id) : operand.value);
+/** An operand's value on a row; `now` is now()'s serial. */
+export const valueOf = (operand: Operand, row: RowValues, now = 0): QueryValue =>
+  evaluated(operand, (part) => (part.kind === "column" ? row(part.id) : undefined), now);
 
 /** SQL's three values: true, false, and null for unknown (a comparison with a null side). */
 type Truth = boolean | null;
@@ -79,20 +75,20 @@ type Truth = boolean | null;
 const both = (left: Truth, right: Truth): Truth => (left === false || right === false ? false : left === null || right === null ? null : true);
 const either = (left: Truth, right: Truth): Truth => (left === true || right === true ? true : left === null || right === null ? null : false);
 
-/** Whether `condition` is true, false or unknown for a row. */
-function truthOf(condition: Condition, row: RowValues): Truth {
-  if (condition.kind === "and") return both(truthOf(condition.left, row), truthOf(condition.right, row));
-  if (condition.kind === "or") return either(truthOf(condition.left, row), truthOf(condition.right, row));
+/** Whether `condition` is true, false or unknown for a row; `now` is now()'s serial. */
+function truthOf(condition: Condition, row: RowValues, now: number): Truth {
+  if (condition.kind === "and") return both(truthOf(condition.left, row, now), truthOf(condition.right, row, now));
+  if (condition.kind === "or") return either(truthOf(condition.left, row, now), truthOf(condition.right, row, now));
   if (condition.kind === "not") {
-    const inner = truthOf(condition.inner, row);
+    const inner = truthOf(condition.inner, row, now);
     return inner === null ? null : !inner;
   }
-  if (condition.kind === "null") return (valueOf(condition.operand, row) === null) !== condition.negated;
-  const [left, right] = [valueOf(condition.left, row), valueOf(condition.right, row)];
+  if (condition.kind === "null") return (valueOf(condition.operand, row, now) === null) !== condition.negated;
+  const [left, right] = [valueOf(condition.left, row, now), valueOf(condition.right, row, now)];
   if (left === null || right === null) return null;
   if (condition.kind === "text") return TEXT_TESTS[condition.test](String(left), String(right));
   return OUTCOME[condition.operator](compareValues(left, right));
 }
 
 /** Whether a row is kept: `condition` is true for it, not false or unknown. */
-export const holds = (condition: Condition, row: RowValues): boolean => truthOf(condition, row) === true;
+export const holds = (condition: Condition, row: RowValues, now = 0): boolean => truthOf(condition, row, now) === true;
