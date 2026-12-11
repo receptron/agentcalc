@@ -193,10 +193,15 @@ function referenceArea(reference: FormulaReference): MoveArea | null {
 }
 
 /** An end put on row `row` and column `column`, its `$` kept, after `prefix`. */
-const endAt = (end: ReferenceEnd, prefix: string, row: number, column: number): ReferenceEnd => ({
+/** An end moved `move.rows` down and `move.cols` right, its `$` kept, after `prefix`; each end moves on its own, so a
+ *  range written backwards (`B2:A1`) stays written so. */
+const endMoved = (end: ReferenceEnd, prefix: string, move: CellMove): ReferenceEnd => ({
   ...end,
   prefix,
-  atom: { row: { index: row, absolute: end.atom.row?.absolute ?? false }, column: { index: column, absolute: end.atom.column?.absolute ?? false } },
+  atom: {
+    row: { index: (end.atom.row?.index ?? 0) + move.rows, absolute: end.atom.row?.absolute ?? false },
+    column: { index: (end.atom.column?.index ?? 0) + move.cols, absolute: end.atom.column?.absolute ?? false },
+  },
 });
 
 const isPrefixed = (reference: FormulaReference): boolean => reference.start.prefix !== "" || (reference.end?.prefix ?? "") !== "";
@@ -209,11 +214,12 @@ function referenceOn(reference: FormulaReference, sheet: string): string {
   return reference.end === null ? start : `${start}${reference.separator}${endText(reference.end)}`;
 }
 
-/** A reference over `area` of `sheet`, in a formula on `writtenOn`: named by its sheet when it was, or when that is another. */
-function referenceOver(reference: FormulaReference, writtenOn: string, sheet: string, area: MoveArea): string {
-  const prefix = isPrefixed(reference) || sheet !== writtenOn ? sheetPrefix(sheet) : "";
-  const start = endText(endAt(reference.start, prefix, area.top, area.left));
-  return reference.end === null ? start : `${start}${reference.separator}${endText(endAt(reference.end, "", area.bottom, area.right))}`;
+/** The reference moved with the block onto `move.toSheet`, in a formula on `writtenOn`: named by its sheet when it was,
+ *  or when that is another. */
+function referenceFollowing(reference: FormulaReference, writtenOn: string, move: CellMove): string {
+  const prefix = isPrefixed(reference) || move.toSheet !== writtenOn ? sheetPrefix(move.toSheet) : "";
+  const start = endText(endMoved(reference.start, prefix, move));
+  return reference.end === null ? start : `${start}${reference.separator}${endText(endMoved(reference.end, "", move))}`;
 }
 
 /** The reference's text after `move`, in a formula read on `home.sheet` and written on `writtenOn`; null when it is unchanged. */
@@ -222,7 +228,7 @@ function movedReferenceText(reference: FormulaReference, home: FormulaHome, move
   const area = referenceArea(reference);
   const moved = sheet === null || area === null ? null : movedReference(sheet, area, move);
   if (moved === null) return sheet === null || sheet === writtenOn || isPrefixed(reference) ? null : referenceOn(reference, sheet);
-  return moved.kind === "gone" ? referenceText(reference, "row", null) : referenceOver(reference, writtenOn, moved.sheet, moved.area);
+  return moved.kind === "gone" ? referenceText(reference, "row", null) : referenceFollowing(reference, writtenOn, move);
 }
 
 /** `formula` after a block is cut and pasted (cellMove.ts): references to the block follow it, references to the cells the
