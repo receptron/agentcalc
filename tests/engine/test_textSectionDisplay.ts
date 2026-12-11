@@ -39,6 +39,8 @@ describe("textThroughFormat and shownText", () => {
     assert.equal(shownText("abc", "＠\\x"), "abcx");
     assert.equal(shownText("abc", '[Red]@" x"'), "abc x");
     assert.equal(shownText("abc", "0;0;0;@;@"), "abc");
+    assert.equal(shownText("abc", "0@"), "abc");
+    assert.equal(shownText("abc", "@*あ"), "abc");
   });
 });
 
