@@ -150,6 +150,8 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "EXPANDING",
   "ROLLING2",
   "PERMUTATION.TEST",
+  "DERIV.TEXT",
+  "TAYLOR",
 ]);
 const KEEPS_FIRST_ARGUMENT = new Set([
   "INDEX",

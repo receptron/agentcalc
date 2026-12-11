@@ -1,0 +1,132 @@
+/**
+ * DERIV.TEXT and TAYLOR: not Excel or Google Sheets functions. DERIV.TEXT writes the derivative of a LAMBDA's
+ * body as formula text; TAYLOR spills the Taylor coefficients f⁽ᵏ⁾(x0)/k! by Taylor-mode automatic
+ * differentiation over the same expression. A body using anything outside the supported functions is
+ * #VALUE!, so neither answer is ever silently wrong.
+ */
+
+import { parseLambda } from "../nameBinding";
+import { stripOuterParens } from "../outerParens";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { isCellArray } from "../cellArray";
+import { shapedValueOf } from "./let-lambda";
+import { derivative } from "./symbolic-derivative";
+import { ExprStore, treeSize, type Expr } from "./symbolic-expression";
+import { parseBody } from "./symbolic-parse";
+import { expressionText } from "./symbolic-print";
+import { Algebra } from "./symbolic-simplify";
+import { isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
+import { taylorCoefficients } from "./taylor-mode";
+
+// Excel's longest cell text; a derivative written longer is #NUM!, as is one past the node budget on the way.
+const MAX_TEXT_LENGTH = 32_767;
+const MAX_NODES = 20_000;
+const MAX_TEXT_ORDER = 10;
+const MAX_TAYLOR_ORDER = 50;
+
+interface Parsed {
+  parameters: string[];
+  body: Expr;
+  store: ExprStore;
+}
+
+/** The LAMBDA argument's body as an expression, or #VALUE! for anything that is no LAMBDA of supported parts. */
+function parsedLambda(args: string[], context: FunctionContext): Read<Parsed> {
+  const lambda = parseLambda(stripOuterParens(requiredArg(context, args, 0)));
+  if (lambda === null || lambda.params.length === 0) return VALUE_ERROR;
+  const parameters = lambda.params.map(({ name }) => name);
+  const store = new ExprStore();
+  const body = parseBody(lambda.body, parameters, store);
+  return body === null ? VALUE_ERROR : { parameters, body, store };
+}
+
+/** A whole order from 1 to `most`, Excel-truncated; outside that #NUM!. */
+function orderArg(args: string[], context: FunctionContext, index: number, most: number, fallback?: number): Read<number> {
+  const order = fallback === undefined ? numberArg(args, context, index) : optionalNumberArg(args, context, index, fallback);
+  if (isSpreadsheetErrorValue(order)) return order;
+  const whole = Math.trunc(order);
+  return whole >= 1 && whole <= most ? whole : NUM_ERROR;
+}
+
+/** The parameter to differentiate by, named as text (case aside); the first when left out. */
+function parameterArg(args: string[], context: FunctionContext, parameters: string[]): Read<string> {
+  if (isLeftOut(args, 1)) return parameters[0] ?? VALUE_ERROR;
+  const written = context.evaluateFormula(requiredArg(context, args, 1));
+  if (isSpreadsheetErrorValue(written)) return written;
+  const named = typeof written === "string" ? parameters.find((name) => name.toUpperCase() === written.trim().toUpperCase()) : undefined;
+  return named ?? VALUE_ERROR;
+}
+
+/** The `order`th derivative, or #NUM! once it outgrows the node budget. */
+function repeatedDerivative(parsed: Parsed, parameter: string, order: number): Read<Expr> {
+  const algebra = new Algebra(parsed.store);
+  return Array.from({ length: order }).reduce<Read<Expr>>((current) => {
+    if (isSpreadsheetErrorValue(current)) return current;
+    const next = derivative(algebra, current, parameter);
+    return treeSize(next, MAX_NODES) > MAX_NODES ? NUM_ERROR : next;
+  }, parsed.body);
+}
+
+// DERIV.TEXT(lambda, [parameter], [order]): the derivative as formula text over the LAMBDA's parameters.
+const derivTextHandler: FunctionHandler = (args, context) => {
+  const parsed = parsedLambda(args, context);
+  if (isSpreadsheetErrorValue(parsed)) return parsed;
+  const parameter = parameterArg(args, context, parsed.parameters);
+  if (isSpreadsheetErrorValue(parameter)) return parameter;
+  const order = orderArg(args, context, 2, MAX_TEXT_ORDER, 1);
+  if (isSpreadsheetErrorValue(order)) return order;
+  const result = repeatedDerivative(parsed, parameter, order);
+  if (isSpreadsheetErrorValue(result)) return result;
+  const text = expressionText(result);
+  return text.length > MAX_TEXT_LENGTH ? NUM_ERROR : text;
+};
+
+/** A constant leaf's number: a reference's or a name's value, TRUE and FALSE as 1 and 0, a blank as 0. */
+function constantReader(context: FunctionContext): (text: string) => number | null {
+  return (text) => {
+    const value = shapedValueOf(text, context);
+    if (isCellArray(value)) return null;
+    if (typeof value === "number") return value;
+    if (typeof value === "boolean") return value ? 1 : 0;
+    return value === null || value === "" ? 0 : null;
+  };
+}
+
+// TAYLOR(lambda, x0, order): a column of f⁽ᵏ⁾(x0)/k! for k = 0 … order.
+const taylorHandler: FunctionHandler = (args, context) => {
+  const parsed = parsedLambda(args, context);
+  if (isSpreadsheetErrorValue(parsed)) return parsed;
+  const [variable] = parsed.parameters;
+  if (variable === undefined || parsed.parameters.length !== 1) return VALUE_ERROR;
+  const x0 = numberArg(args, context, 1);
+  if (isSpreadsheetErrorValue(x0)) return x0;
+  const order = orderArg(args, context, 2, MAX_TAYLOR_ORDER);
+  if (isSpreadsheetErrorValue(order)) return order;
+  const coefficients = taylorCoefficients(parsed.body, { variable, x0, order, constantValue: constantReader(context) });
+  // Adding 0 turns a -0 (from a negated zero coefficient) into the 0 a cell shows.
+  return isSpreadsheetErrorValue(coefficients) ? coefficients : coefficients.map((coefficient) => [coefficient + 0]);
+};
+
+functionRegistry.register({
+  name: "DERIV.TEXT",
+  handler: derivTextHandler,
+  minArgs: 1,
+  maxArgs: 3,
+  category: "Mathematical",
+  description:
+    "Writes the derivative of a LAMBDA's body as formula text over its parameters, by parameter (the first when left out) to order 1-10: operators, POWER, EXP, LN, LOG, SQRT, the trigonometric and hyperbolic functions and their inverses, ABS, SIGN and IF; correct but not fully simplified; references and names are constants; #VALUE! for anything else (not an Excel function)",
+  examples: ["DERIV.TEXT(LAMBDA(x, x^2))", 'DERIV.TEXT(LAMBDA(x, y, x*SIN(y)), "y", 2)'],
+});
+
+functionRegistry.register({
+  name: "TAYLOR",
+  handler: taylorHandler,
+  minArgs: 3,
+  maxArgs: 3,
+  category: "Mathematical",
+  spills: true,
+  description:
+    "Spills the Taylor coefficients f(k)(x0)/k! for k = 0 to order (1-50) of a one-parameter LAMBDA at x0, by Taylor-mode automatic differentiation over the functions DERIV.TEXT supports, exact to rounding; #NUM! where the function is not analytic at x0 (not an Excel function)",
+  examples: ["TAYLOR(LAMBDA(x, EXP(x)), 0, 5)", "TAYLOR(LAMBDA(x, SIN(x)/(1+x)), 0.5, 4)"],
+});

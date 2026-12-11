@@ -1,0 +1,252 @@
+// DERIV.TEXT and TAYLOR, which Excel and Google Sheets do not have. Checked against sympy 1.14.0
+// (fixtures/symbolic-reference.json, from tests/tools/generate_symbolic_reference.py): DERIV.TEXT's text,
+// re-entered as a LAMBDA, is evaluated at each point against sympy's diff, and TAYLOR's coefficients against
+// series(...).removeO(). Then the argument rules both ways, the text's shape, and generated expressions on
+// which the two independent methods must agree; they print their seed (rerun with SYMBOLIC_SEED=<seed>).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { ExprStore, treeSize } from "../../src/engine/functions/symbolic-expression.ts";
+import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
+import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
+import { divideSeries, lnSeries, powerSeries, variableSeries } from "../../src/engine/functions/taylor-series-math.ts";
+
+// Both sides are exact to rounding; what is left is the rounding of a few dozen operations.
+const AGREEMENT = 1e-9;
+
+interface SymbolicCase {
+  body: string;
+  points: number[];
+  derivatives: Record<string, (number | null)[]>;
+  x0: number | null;
+  taylor: (number | null)[] | null;
+}
+
+const isNumberOrNull = (value: unknown): boolean => value === null || typeof value === "number";
+const isList = (value: unknown): value is (number | null)[] => Array.isArray(value) && value.every(isNumberOrNull);
+
+const isSymbolicCase = (value: unknown): value is SymbolicCase =>
+  isObject(value) &&
+  typeof Reflect.get(value, "body") === "string" &&
+  isList(Reflect.get(value, "points")) &&
+  isObject(Reflect.get(value, "derivatives")) &&
+  isNumberOrNull(Reflect.get(value, "x0")) &&
+  (Reflect.get(value, "taylor") === null || isList(Reflect.get(value, "taylor")));
+
+const cases = referenceCases("symbolic-reference.json", isSymbolicCase);
+const TAYLOR_ORDER = 6;
+
+const close = (actual: unknown, expected: number): boolean =>
+  typeof actual === "number" && Math.abs(actual - expected) <= AGREEMENT * Math.max(1, Math.abs(expected));
+
+/** DERIV.TEXT's text for a body in x. */
+function derivativeText(body: string, order: number): string {
+  const text = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${body}), , ${order})`);
+  assert.equal(typeof text, "string", `${body} order ${order}: ${String(text)}`);
+  return String(text);
+}
+
+/** The text's value at `point`, re-entered as a LAMBDA. Where the engine's own evaluator answers #NAME? on a long
+ *  text with ^ (issue 1615, "Unknown name: __pow"), the value is read through TAYLOR's walk instead, which
+ *  shares the parser but not the derivative rules. */
+function valueOfText(text: string, point: number): unknown {
+  const value = formulaValue(`=LAMBDA(x, ${text})(${point})`);
+  return value === "#NAME?" ? spilledBeside(`=TAYLOR(LAMBDA(x, ${text}), ${point}, 1)`, [[""]])[0]?.[0] : value;
+}
+
+describe("DERIV.TEXT agrees with sympy's diff at every point", () => {
+  cases.forEach(({ body, points, derivatives }) => {
+    it(body, () => {
+      Object.entries(derivatives).forEach(([order, values]) => {
+        const text = derivativeText(body, Number(order));
+        assert.ok(!text.startsWith("#"), `${body} order ${order}: ${text}`);
+        points.forEach((point, i) => {
+          const expected = values[i];
+          if (expected === null || expected === undefined || point === null) return;
+          const actual = valueOfText(text, point);
+          assert.ok(close(actual, expected), `${body} order ${order} at ${point}: ${text} = ${String(actual)} vs ${expected}`);
+        });
+      });
+    });
+  });
+});
+
+describe("TAYLOR agrees with sympy's series", () => {
+  cases.forEach(({ body, x0, taylor }) => {
+    if (x0 === null || taylor === null) return;
+    it(`${body} at ${x0}`, () => {
+      const column = spilledBeside(`=TAYLOR(LAMBDA(x, ${body}), ${x0}, ${TAYLOR_ORDER})`, [[""]]);
+      assert.equal(column.length, TAYLOR_ORDER + 1);
+      taylor.forEach((expected, k) => {
+        if (expected !== null) assert.ok(close(column[k]?.[0], expected), `${body} k=${k}: ${String(column[k]?.[0])} vs ${expected}`);
+      });
+    });
+  });
+});
+
+describe("DERIV.TEXT's text", () => {
+  it("is folded, sign-pulled and like-power collected, over the LAMBDA's own parameter names", () => {
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, x^2))"), "2*x");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, ABS(x)))"), "SIGN(x)");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, IF(x>0, x^2, -x)))"), "IF(x>0, 2*x, -1)");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(Rate, 5*Rate^3))"), "15*Rate^2");
+    assert.equal(formulaValue('=DERIV.TEXT(LAMBDA(x, y, x*SIN(y)), "Y", 2)'), "-(x*SIN(y))");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, 7))"), "0");
+    // The engine writes x% as x/100 before any function reads its arguments.
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, x%))"), "1/100");
+  });
+
+  it("keeps a reference or a name as a constant, and differentiates the other parameters' terms to 0", () => {
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, A1*x^2))"), "2*A1*x");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, y, x*y + y^2))"), "y");
+  });
+
+  it("writes a negated power -(x^2), as Excel's unary minus binds before ^", () => {
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, -(x^3)))"), "-(3*x^2)");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, -x^2))"), "2*x");
+    assert.equal(formulaValue("=LAMBDA(x, -(3*x^2))(2)"), -12);
+  });
+});
+
+describe("TAYLOR's coefficients", () => {
+  it("reads a reference as a constant and answers exact polynomials exactly", () => {
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, A1*x^2 + 1), 1, 3)", [[4]]), [[5], [8], [4], [0]]);
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, (x - 1)^3), 0, 4)", [[""]]), [[-1], [3], [-3], [1], [0]]);
+  });
+
+  it("is #NUM! where the function is not analytic at x0", () => {
+    ["ABS(x)", "SIGN(x)", "LN(x)", "SQRT(x)", "1/x", "x^0.5", "IF(x<0, -x, x)", "(x>0)*x", "ASIN(x + 1)", "ATANH(x - 1)", "COT(x)"].forEach((body) =>
+      assert.deepEqual(spilledBeside(`=TAYLOR(LAMBDA(x, ${body}), 0, 3)`, [[""]]), [["#NUM!"]], body),
+    );
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, ABS(x - 2)), 1, 2)", [[""]]), [[1], [-1], [0]]);
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, IF(x<0, -x, x)), 2, 1)", [[""]]), [[2], [1]]);
+  });
+});
+
+describe("the arguments", () => {
+  it("answer #VALUE! for anything outside the supported set, a bad parameter name or a LAMBDA of the wrong shape", () => {
+    [
+      "=DERIV.TEXT(LAMBDA(x, SUM(x)))",
+      '=DERIV.TEXT(LAMBDA(x, x & "a"))',
+      '=DERIV.TEXT(LAMBDA(x, "a"))',
+      "=DERIV.TEXT(LAMBDA(x, SUM(A1:A3)*x))",
+      "=DERIV.TEXT(LAMBDA(x, LET(y, x, y)))",
+      '=DERIV.TEXT(LAMBDA(x, x^2), "z")',
+      "=DERIV.TEXT(LAMBDA(x, x^2), 1)",
+      "=DERIV.TEXT(LAMBDA(1))",
+      "=DERIV.TEXT(5)",
+      "=DERIV.TEXT(LAMBDA(x, SIN(x, 2)))",
+      "=TAYLOR(LAMBDA(x, y, x*y), 0, 2)",
+      "=TAYLOR(LAMBDA(x, SUM(x)), 0, 2)",
+    ].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
+    assert.deepEqual(
+      spilledBeside("=TAYLOR(LAMBDA(x, x*A1), 0, 2)", [["t"]]),
+      [["t", "", "#VALUE!"]].map((row) => row.slice(2)),
+    );
+  });
+
+  it("answer #NUM! for an order below 1 or past the cap", () => {
+    ["=DERIV.TEXT(LAMBDA(x, x^2), , 0)", "=DERIV.TEXT(LAMBDA(x, x^2), , 11)", "=TAYLOR(LAMBDA(x, x), 0, 0)", "=TAYLOR(LAMBDA(x, x), 0, 51)"].forEach(
+      (formula) => assert.equal(formulaValue(formula), "#NUM!", formula),
+    );
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, x^2), , 2.9)"), "2");
+  });
+});
+
+/** A body read over x and y and written back, or null where it is refused. */
+const reread = (body: string): string | null => {
+  const parsed = parseBody(body, ["x", "y"], new ExprStore());
+  return parsed === null ? null : expressionText(parsed);
+};
+
+describe("the expression reader and writer", () => {
+  it("reads Excel's precedence and writes back only the brackets it needs", () => {
+    [
+      ["-x^2", "(-x)^2"],
+      ["-(x^2)", "-(x^2)"],
+      ["2^3^2", "(2^3)^2"],
+      ["2^(3^2)", "2^(3^2)"],
+      ["x-(y-1)", "x - (y - 1)"],
+      ["(x-y)-1", "x - y - 1"],
+      ["x/(y*2)", "x/(y*2)"],
+      ["x*y/2", "x*y/2"],
+      ["((x))", "x"],
+      ["IF(x<=y, -x, +y)", "IF(x<=y, -x, y)"],
+      ["$A$1*X + Sheet1!B2", "$A$1*x + Sheet1!B2"],
+      ["LOG(x, 2) + PI()", "LOG(x, 2) + PI()"],
+      ["x <> 1", "x<>1"],
+    ].forEach(([body, written]) => assert.equal(reread(body ?? ""), written, body));
+  });
+
+  it("refuses ranges, text, unknown functions, wrong arities, stray tokens and nesting past its depth", () => {
+    ["A1:A3", "SUM(x)", '"a"', "x & y", "SIN(x, y)", "PI(1)", "x +", "(x", "x)", "", "#N/A", `${"(".repeat(300)}x${")".repeat(300)}`, "{1,2}"].forEach((body) =>
+      assert.equal(reread(body), null, body),
+    );
+  });
+
+  it("interns equal expressions and counts a shared tree once per use, up to the cap", () => {
+    const store = new ExprStore();
+    const [first, second] = [parseBody("SIN(x)*SIN(x)", ["x"], store), parseBody("SIN(x)", ["x"], store)];
+    assert.ok(first?.kind === "arithmetic" && first.left === second && first.right === second);
+    assert.equal(first === null ? 0 : treeSize(first, 100), 5);
+    assert.equal(first === null ? 0 : treeSize(first, 3), 4);
+  });
+});
+
+describe("Taylor series arithmetic", () => {
+  it("answers null where the function is not analytic, and exact coefficients elsewhere", () => {
+    const atZero = variableSeries(0, 4);
+    assert.equal(divideSeries([1, 0, 0, 0], atZero), null);
+    assert.equal(lnSeries(atZero), null);
+    assert.equal(powerSeries(atZero, 0.5), null);
+    assert.equal(powerSeries([-1, 1, 0, 0], 0.5), null);
+    assert.deepEqual(powerSeries(atZero, 3), [0, 0, 0, 1]);
+    assert.deepEqual(powerSeries([0, 0, 0, 0], 0.5), [0, 0, 0, 0]);
+    assert.deepEqual(powerSeries(variableSeries(1, 4), -1), [1, -1, 1, -1]);
+    assert.deepEqual(divideSeries([1, 0, 0, 0], [1, -1, 0, 0]), [1, 1, 1, 1]);
+  });
+});
+
+/** A random expression in x over the supported functions, analytic near the points used. */
+function randomBody(random: Random, depth: number): string {
+  if (depth === 0) return pick(random, ["x", "2", "0.5*x", "(x + 1.5)", String(1 + Math.floor(random() * 5))]);
+  const [a, b] = [randomBody(random, depth - 1), randomBody(random, depth - 1)];
+  const unary = pick(random, ["SIN", "COS", "EXP", "ATAN", "TANH", "SINH"]);
+  return pick(random, [
+    `${a} + ${b}`,
+    `(${a})*(${b})`,
+    `${a} - (${b})`,
+    `(${a})/(2 + (${b})^2)`,
+    `${unary}(${a})`,
+    `(${a})^2`,
+    `SQRT(4 + (${a})^2)`,
+    `LN(3 + (${b})^2)`,
+  ]);
+}
+
+const baseSeed = Number(process.env["SYMBOLIC_SEED"] ?? Date.now() % 1_000_000);
+
+describe(`generated expressions (seed ${baseSeed}; rerun with SYMBOLIC_SEED=${baseSeed})`, () => {
+  it("DERIV.TEXT re-evaluated at x0 matches TAYLOR's k!·coefficient for orders 1 to 3", () => {
+    forTrials(baseSeed, 25, (random) => {
+      const body = randomBody(random, 3);
+      const x0 = Math.round((random() * 2 - 1) * 100) / 100;
+      const column = spilledBeside(`=TAYLOR(LAMBDA(x, ${body}), ${x0}, 3)`, [[""]]).map(([value]) => value);
+      assert.ok(close(formulaValue(`=LAMBDA(x, ${body})(${x0})`), Number(column[0])), `${body} at ${x0}`);
+      [1, 2, 3].forEach((order) => {
+        const text = derivativeText(body, order);
+        const factorial = [1, 1, 2, 6][order] ?? 1;
+        const value = valueOfText(text, x0);
+        const expected = Number(column[order]) * factorial;
+        assert.ok(
+          typeof value === "number" && Math.abs(value - expected) <= 1e-8 * Math.max(1, Math.abs(expected)),
+          `${body} order ${order} at ${x0}: ${String(value)} vs ${expected}`,
+        );
+      });
+    });
+  });
+});
