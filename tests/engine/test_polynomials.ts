@@ -131,10 +131,8 @@ describe("the arguments", () => {
     assert.equal(formulaValue("=POLYFIT({1,2,3},{1,2,3},1,{1,1})"), NA_ERROR);
   });
 
-  it("refuses a degree or m that is negative or not whole, a degree at or past the distinct x, and extra constants", () => {
-    ["=POLYFIT({1,2,3},{1,2,3},-1)", "=POLYFIT({1,2,3},{1,2,3},1.5)", "=POLYFIT({1,2,3},{1,2,3},3)", "=POLYFIT({1,1,2},{1,2,3},2)"].forEach((formula) =>
-      assert.equal(formulaValue(formula), NUM_ERROR, formula),
-    );
+  it("refuses a degree or m that is negative or not whole, and extra constants", () => {
+    ["=POLYFIT({1,2,3},{1,2,3},-1)", "=POLYFIT({1,2,3},{1,2,3},1.5)"].forEach((formula) => assert.equal(formulaValue(formula), NUM_ERROR, formula));
     ["=POLYDER({1,2},-1)", "=POLYDER({1,2},0.5)", "=POLYINT({1,2},-1)", "=POLYINT({1,2},1.5)", "=POLYINT({1,2},1,{1,2})", "=POLYINT({1,2},0,1)"].forEach(
       (formula) => assert.equal(formulaValue(formula), NUM_ERROR, formula),
     );

@@ -21,6 +21,7 @@ Regenerate with:  uv run tests/tools/generate_polynomial_reference.py
 
 import json
 import random
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -81,7 +82,9 @@ def add_polyfit(x, y, degree, w=None):
     van = P.polyvander(np.array(x), degree)
     lhs = van * (np.array(w)[:, None] if w is not None else 1.0)
     scaled = lhs / np.sqrt(np.square(lhs).sum(0))
-    condition = float(np.linalg.cond(scaled))
+    singular = np.linalg.svd(scaled, compute_uv=False)
+    kept = singular[singular > len(x) * EPS * singular[0]]
+    condition = float(kept[0] / kept[-1])
     fitted = {"x": [float(v) for v in x], "values": [float(v) for v in P.polyval(np.array(x), c)], "tolerance": float(ROUNDING * EPS * condition * max(1.0, float(np.max(np.abs(y)))))}
     tolerance = ROUNDING * EPS * condition * condition * max(1.0, float(np.max(np.abs(c))))
     add(f"=POLYFIT({','.join(arguments)})", c, tolerance, fitted)
@@ -108,6 +111,13 @@ add_polyroots([1.0, 0.0, 0.0, 1.0])
 add_polyroots([6.0, -5.0, 1.0])
 add_polyroots([-6.0, 11.0, -6.0, 1.0])
 add_polyfit([1.0, 2.0, 3.0, 4.0], [1.0, 4.0, 9.0, 16.0], 2)
+# A degree at or past the distinct x: numpy warns (RankWarning) and answers the minimum-norm fit.
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", np.exceptions.RankWarning)
+    add_polyfit([1.0, 1.0, 2.0], [1.0, 2.0, 3.0], 2)
+    add_polyfit([1.0, 2.0], [1.0, 3.0], 3)
+    add_polyfit([5.0], [2.0], 2)
+    add_polyfit([1.0, 1.0, 1.0], [1.0, 2.0, 3.0], 1)
 add_polyval([1.0, 2.0, 3.0], 2.0)
 add_polyder([1.0, 2.0, 0.0])
 add_polyder([1.0, 2.0, 3.0], 5)

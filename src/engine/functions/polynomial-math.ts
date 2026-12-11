@@ -27,7 +27,7 @@ export const polynomialAt = (coefficients: readonly number[], x: number): number
 /** Why the points cannot be fitted with `degree`, or null. */
 function fitError({ xs, ys, weights }: FitPoints, degree: number): SpreadsheetError | null {
   if (xs.length !== ys.length || (weights !== undefined && weights.length !== xs.length)) return NA_ERROR;
-  return isWholeAtLeastZero(degree) && degree < new Set(xs).size ? null : NUM_ERROR;
+  return isWholeAtLeastZero(degree) && xs.length > 0 ? null : NUM_ERROR;
 }
 
 /** polyvander's columns 1, x, x², … up to `degree`, each power the one before times x, as numpy builds them. */
