@@ -2,7 +2,7 @@
  * The integral of a function that may fail, as scipy's quad gives it: globally adaptive Gauss-Kronrod
  * quadrature (QUADPACK's QAGS without its extrapolation), the piece with the largest error estimate
  * halved until the total is within the tolerance. An infinite limit maps the range onto (0, 1], as
- * QAGI does. Pure: a sampled function in, the integral and its error estimate (or the failure) out.
+ * QAGI does; the whole line is taken as its two halves. Pure: a sampled function in, the integral and its error estimate (or the failure) out.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
@@ -113,22 +113,24 @@ function refined(pieces: Piece[], f: Sample, tolerance: number, meter: WorkMeter
   return isSpreadsheetErrorValue(split) ? split : refined(pieces.toSpliced(worst, 1, ...split), f, tolerance, meter);
 }
 
-/** Two samples added, or the first one's error. */
-function sumOf(left: Read<number>, right: Read<number>): Read<number> {
-  if (isSpreadsheetErrorValue(left)) return left;
-  return isSpreadsheetErrorValue(right) ? right : left + right;
-}
-
 /** A sample at x = a ± (1 − t)/t scaled by dx/dt = 1/t². */
 const scaled = (value: Read<number>, t: number): Read<number> => (isSpreadsheetErrorValue(value) ? value : value / (t * t));
 
 /** How far from the finite limit t in (0, 1] maps: (1 − t)/t. */
 const away = (t: number): number => (1 - t) / t;
 
-/** QAGI's map of an infinite range onto t in (0, 1]: x = a ± (1 − t)/t with dx = dt/t², both tails for the whole line. */
+/** QAGI's map of a half-infinite range onto t in (0, 1]: x = a ± (1 − t)/t with dx = dt/t². */
 function onUnitRange(f: Sample, lower: number, upper: number): Sample {
-  if (lower === -Infinity && upper === Infinity) return (t) => scaled(sumOf(f(away(t)), f(-away(t))), t);
   return upper === Infinity ? (t) => scaled(f(lower + away(t)), t) : (t) => scaled(f(upper - away(t)), t);
+}
+
+/** The whole line as its two half-lines, each within half the tolerance. QAGI folds it into f(x) + f(−x), which
+ *  cancels a divergent odd integrand (x) to a plausible 0; apart, each divergent half is #NUM!. */
+function wholeLine(f: Sample, tolerance: number, meter: WorkMeter): Read<Quadrature> {
+  const left = integrateFunction(f, -Infinity, 0, tolerance / 2, meter);
+  if (isSpreadsheetErrorValue(left)) return left;
+  const right = integrateFunction(f, 0, Infinity, tolerance / 2, meter);
+  return isSpreadsheetErrorValue(right) ? right : { value: left.value + right.value, error: left.error + right.error };
 }
 
 /** ∫ f from lower to upper (either may be infinite) to within max(tolerance, tolerance·|I|), with the error
@@ -139,6 +141,7 @@ export function integrateFunction(f: Sample, lower: number, upper: number, toler
     const flipped = integrateFunction(f, upper, lower, tolerance, meter);
     return isSpreadsheetErrorValue(flipped) ? flipped : { value: -flipped.value, error: flipped.error };
   }
+  if (lower === -Infinity && upper === Infinity) return wholeLine(f, tolerance, meter);
   const infinite = !Number.isFinite(lower) || !Number.isFinite(upper);
   const sample = infinite ? onUnitRange(f, lower, upper) : f;
   const first = infinite ? pieceOver(sample, 0, 1, meter) : pieceOver(sample, lower, upper, meter);

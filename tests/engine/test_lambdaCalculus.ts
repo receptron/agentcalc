@@ -134,12 +134,18 @@ describe("INTEGRATE's limits, tolerance and part", () => {
     assert.ok(Math.abs(Number(formulaValue('=INTEGRATE(LAMBDA(x, 1/(1+x^2)), "-inf", -1E+308)'))) === 0);
     assert.equal(formulaValue("=INTEGRATE(LAMBDA(x, x), 1, 0)"), -0.5);
     assert.equal(formulaValue("=INTEGRATE(LAMBDA(x, x), 2, 2)"), 0);
+    const line = formulaValue('=INTEGRATE(LAMBDA(x, x*EXP(-(x^2))), "-inf", "inf")');
+    assert.ok(typeof line === "number" && Math.abs(line) < 1e-12, String(line));
   });
 
   it("answers #NUM! for a divergent integral and a tolerance at or below 0, and #VALUE! for a bad word or limit", () => {
     [
       "=INTEGRATE(LAMBDA(x, 1/x), 0, 1)",
       '=INTEGRATE(LAMBDA(x, 1/x), 1, "inf")',
+      // An odd integrand over the whole line diverges, though QAGI's folded f(x) + f(−x) would answer 0.
+      '=INTEGRATE(LAMBDA(x, x), "-inf", "inf")',
+      '=INTEGRATE(LAMBDA(x, x/(1+x^2)), "-inf", "inf")',
+      '=INTEGRATE(LAMBDA(x, SIN(x)), "-inf", "inf")',
       "=INTEGRATE(LAMBDA(x, x), 0, 1, 0)",
       "=INTEGRATE(LAMBDA(x, x), 0, 1, -1)",
     ].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
