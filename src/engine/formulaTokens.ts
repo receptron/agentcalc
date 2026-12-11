@@ -6,7 +6,7 @@
 import { bareSheetNameAt } from "./sheetReference";
 import { NAME_CHARACTERS } from "./nameCharacters";
 
-type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
+export type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
 
 export interface FormulaToken {
   kind: FormulaTokenKind;

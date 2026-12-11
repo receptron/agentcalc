@@ -5,7 +5,7 @@
  * The budget is a count of model evaluations, not time, so an answer never depends on the machine's load.
  */
 
-import { unmetered, type WorkMeter } from "../../core/workMeter";
+import { unmetered, type WorkMeter } from "../workMeter";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { dot, solveSystem } from "./linear-algebra-math";
 
