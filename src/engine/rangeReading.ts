@@ -25,6 +25,7 @@ import { criteriaOrderIndex, type CriteriaOrderIndex } from "./criteriaOrderInde
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { keptRangeReads, type RangeToRead } from "./keptRangeReads";
+import { builtOnSecondUse } from "./secondUseIndex";
 import { rowLocalTallRanges, type TallRanges } from "./rowLocalExpression";
 import { isFormulaError } from "./formulaError";
 
@@ -189,8 +190,8 @@ const rangeToRead = (range: string, sheet: OpenSheet, area: CellArea): RangeToRe
 interface ValueOnlyRead {
   cells: (string | number)[] | null;
   undone: number;
-  index?: ExactMatchIndex;
-  criteria?: CriteriaIndex;
+  index?: () => ExactMatchIndex;
+  criteria?: () => CriteriaIndex;
   order?: CriteriaOrderIndex;
 }
 
@@ -201,6 +202,10 @@ interface ValueOnlyEntry {
   formulaCells: CellCoordinates[];
   read?: ValueOnlyRead;
 }
+
+/** Indexes answering "scan every cell", given before a range is asked a second time. */
+const SCANNING_LOOKUP: ExactMatchIndex = { position: () => undefined };
+const SCANNING_CRITERIA: CriteriaIndex = { candidates: () => undefined };
 
 /** What reading a range needs from the sheet being calculated. */
 export interface RangeReadingSources {
@@ -456,8 +461,8 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     if (!read || !cells) return null;
     return {
       values: cells,
-      index: () => (read.index ??= exactMatchIndex(cells)),
-      criteria: () => (read.criteria ??= criteriaIndex(cells)),
+      index: (read.index ??= builtOnSecondUse(() => exactMatchIndex(cells), SCANNING_LOOKUP)),
+      criteria: (read.criteria ??= builtOnSecondUse(() => criteriaIndex(cells), SCANNING_CRITERIA)),
       order: () => (read.order ??= criteriaOrderIndex(cells)),
     };
   };

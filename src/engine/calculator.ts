@@ -455,7 +455,8 @@ function openSheet(
     if (spilledFrom) noteRead(trace, traceKeyOf(spilledFrom.row, spilledFrom.col));
   };
 
-  const isCalculatedFormula = ({ row, col }: CellPosition): boolean => evaluated.has(`${row},${col}`) && isFormulaSource(data[row]?.[col]);
+  // The written cell is looked at first: most cells read hold no formula, and the key costs a string per read.
+  const isCalculatedFormula = ({ row, col }: CellPosition): boolean => isFormulaSource(data[row]?.[col]) && evaluated.has(`${row},${col}`);
   // Read off the cell as written, since the walk copies only its value into the grid.
   const isTextFormatAt = ({ row, col }: CellPosition): boolean => {
     const written = data[row]?.[col];
