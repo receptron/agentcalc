@@ -24,8 +24,8 @@ describe("reading a query", () => {
       { kind: "column", id: "A" },
       { kind: "aggregate", name: "sum", id: "C" },
     ]);
-    assert.deepEqual(parsed.groupBy, ["A"]);
-    assert.deepEqual(parsed.pivot, ["D"]);
+    assert.deepEqual(parsed.groupBy, [{ kind: "column", id: "A" }]);
+    assert.deepEqual(parsed.pivot, [{ kind: "column", id: "D" }]);
     assert.deepEqual(parsed.orderBy, [
       { item: { kind: "aggregate", name: "sum", id: "C" }, descending: true },
       { item: { kind: "column", id: "A" }, descending: false },
@@ -46,7 +46,7 @@ describe("reading a query", () => {
 
   it("takes keywords in any case, ids as written, an empty query as select *", () => {
     assert.deepEqual(parseQuery("SELECT `Col 1` WHERE x IS NOT NULL").select, [{ kind: "column", id: "Col 1" }]);
-    assert.deepEqual(parseQuery(""), { select: "all", where: null, groupBy: [], pivot: [], orderBy: [], limit: null, offset: 0, labels: [] });
+    assert.deepEqual(parseQuery(""), { select: "all", where: null, groupBy: [], pivot: [], orderBy: [], limit: null, offset: 0, labels: [], formats: [] });
   });
 
   it("reads conditions: and before or, not, brackets, literals of every kind", () => {
@@ -82,7 +82,8 @@ describe("reading a query", () => {
       "label A Who",
       "select A + 1",
       "select year(A)",
-      "format A '0'",
+      "format A '0' label A 'x'",
+      "select C format B '0'",
       "where A = date '2023-02-29'",
       "where A = date '1901-02-29'",
       "where A = date 5",

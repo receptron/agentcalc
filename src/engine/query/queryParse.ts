@@ -1,16 +1,18 @@
 /**
  * A QUERY query read into its clauses, in the order Google's Query Language requires them:
- * select, where, group by, pivot, order by, limit, offset, label.
+ * select, where, group by, pivot, order by, limit, offset, label, format. An item of a clause is an
+ * expression (queryExpressions.ts): `year(D)`, `sum(C)/count(C)`, `month(D)+1`.
  */
 
 import { isExcelCalendarDay, serialFromCivil } from "../serialCalendar";
-import { failQuery, tokenize, type QueryToken } from "./queryTokens";
+import { failQuery, QueryFailure, tokenize, type QueryToken } from "./queryTokens";
+import { hasAggregate, scalarArity, scalarNamed, type AggregateName, type ArithmeticOperator, type Expression } from "./queryExpressions";
 
-export type QueryValue = number | string | boolean | null;
-export type AggregateName = "sum" | "avg" | "count" | "max" | "min";
+export type { AggregateName, QueryValue } from "./queryExpressions";
 
-export type SelectItem = { kind: "column"; id: string } | { kind: "aggregate"; name: AggregateName; id: string };
-export type Operand = { kind: "column"; id: string } | { kind: "literal"; value: number | string | boolean };
+/** What a select, order by, label or format clause names, and a side of a where comparison. */
+export type SelectItem = Expression;
+export type Operand = Expression;
 export type TextTest = "contains" | "starts with" | "ends with" | "matches" | "like";
 export type ComparisonOperator = "=" | "!=" | "<" | "<=" | ">" | ">=";
 
@@ -25,12 +27,14 @@ export type Condition =
 export interface ParsedQuery {
   select: SelectItem[] | "all";
   where: Condition | null;
-  groupBy: string[];
-  pivot: string[];
+  groupBy: Expression[];
+  pivot: Expression[];
   orderBy: { item: SelectItem; descending: boolean }[];
   limit: number | null;
   offset: number;
   labels: { item: SelectItem; text: string }[];
+  /** Each formatted column and its pattern; the values stay as they are. */
+  formats: { item: SelectItem; text: string }[];
 }
 
 interface Cursor {
@@ -110,13 +114,68 @@ function columnId(cursor: Cursor): string {
 const aggregateNamed = (token: QueryToken | undefined): AggregateName | undefined =>
   token?.kind === "word" ? AGGREGATES.find((name) => name === token.text.toLowerCase()) : undefined;
 
-function selectItem(cursor: Cursor): SelectItem {
-  const name = aggregateNamed(peek(cursor));
-  if (name === undefined || !isSymbol(peek(cursor, 1), "(")) return { kind: "column", id: columnId(cursor) };
+/** An aggregation of one column: `sum(C)`. */
+function aggregateCall(cursor: Cursor, name: AggregateName): Expression {
   cursor.at += 2;
   const id = columnId(cursor);
   expectSymbol(cursor, ")");
   return { kind: "aggregate", name, id };
+}
+
+/** A scalar function's call, `year(D)`, `dateDiff(D, E)`, `now()`, with as many arguments as it takes. */
+function scalarCall(cursor: Cursor, word: string): Expression | null {
+  const name = scalarNamed(word);
+  if (name === undefined) return null;
+  cursor.at += 2;
+  const args = isSymbol(peek(cursor), ")") ? [] : commaList(cursor, expression);
+  expectSymbol(cursor, ")");
+  return args.length === scalarArity(name) ? { kind: "scalar", name, args } : failQuery(`${name} takes ${scalarArity(name)} argument(s)`);
+}
+
+/** A call written `name(`: an aggregation or a scalar function; null when the word names neither. */
+function call(cursor: Cursor): Expression | null {
+  const token = peek(cursor);
+  if (token?.kind !== "word" || !isSymbol(peek(cursor, 1), "(")) return null;
+  const aggregate = aggregateNamed(token);
+  return aggregate === undefined ? scalarCall(cursor, token.text) : aggregateCall(cursor, aggregate);
+}
+
+/** One operand of an operator: a bracketed expression, a literal, a call or a column. */
+function factor(cursor: Cursor): Expression {
+  if (acceptSymbol(cursor, "(")) {
+    const inner = expression(cursor);
+    expectSymbol(cursor, ")");
+    return inner;
+  }
+  return literal(cursor) ?? call(cursor) ?? { kind: "column", id: columnId(cursor) };
+}
+
+/** `left` followed by operators of one precedence and their operands, joined left to right. */
+function operatorChain(cursor: Cursor, operators: readonly ArithmeticOperator[], next: (cursor: Cursor) => Expression, left: Expression): Expression {
+  const token = peek(cursor);
+  const operator = token?.kind === "symbol" ? operators.find((each) => each === token.text) : undefined;
+  if (operator === undefined) return left;
+  cursor.at += 1;
+  return operatorChain(cursor, operators, next, { kind: "arithmetic", operator, left, right: next(cursor) });
+}
+
+const term = (cursor: Cursor): Expression => operatorChain(cursor, ["*", "/"], factor, factor(cursor));
+
+/** An expression: * and / before + and -, each left to right. */
+function expression(cursor: Cursor): Expression {
+  return operatorChain(cursor, ["+", "-"], term, term(cursor));
+}
+
+/** A select, order by, label or format item: an expression that is not a lone literal. */
+function selectItem(cursor: Cursor): SelectItem {
+  const item = expression(cursor);
+  return item.kind === "literal" ? failQuery("a selected item reads the data") : item;
+}
+
+/** A group by or pivot item: an expression without an aggregation. */
+function keyItem(cursor: Cursor): Expression {
+  const item = selectItem(cursor);
+  return hasAggregate(item) ? failQuery("an aggregation cannot be grouped or pivoted") : item;
 }
 
 const DATE_LITERAL = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
@@ -155,7 +214,11 @@ function literal(cursor: Cursor): Operand | null {
   return acceptWords(cursor, "date") ? { kind: "literal", value: dateLiteral(cursor) } : null;
 }
 
-const operand = (cursor: Cursor): Operand => literal(cursor) ?? { kind: "column", id: columnId(cursor) };
+/** A side of a where comparison: an expression without an aggregation. */
+function operand(cursor: Cursor): Operand {
+  const side = expression(cursor);
+  return hasAggregate(side) ? failQuery("a where condition cannot aggregate") : side;
+}
 
 const TEXT_TESTS: readonly (readonly [TextTest, readonly string[]])[] = [
   ["contains", ["contains"]],
@@ -182,12 +245,24 @@ function comparison(cursor: Cursor): Condition {
   return { kind: "compare", operator: operator ?? failQuery("expected a comparison"), left, right: operand(cursor) };
 }
 
+/** A bracketed condition, `(A = 1 or B = 2)`, or null when the bracket opens an expression, `(C + 1) > 2`. */
+function bracketedCondition(cursor: Cursor): Condition | null {
+  const start = cursor.at;
+  try {
+    cursor.at += 1;
+    const inner = orCondition(cursor);
+    expectSymbol(cursor, ")");
+    return inner;
+  } catch (failure) {
+    if (!(failure instanceof QueryFailure)) throw failure;
+    cursor.at = start;
+    return null;
+  }
+}
+
 function primary(cursor: Cursor): Condition {
   if (acceptWords(cursor, "not")) return { kind: "not", inner: primary(cursor) };
-  if (!acceptSymbol(cursor, "(")) return comparison(cursor);
-  const inner = orCondition(cursor);
-  expectSymbol(cursor, ")");
-  return inner;
+  return (isSymbol(peek(cursor), "(") ? bracketedCondition(cursor) : null) ?? comparison(cursor);
 }
 
 function andCondition(cursor: Cursor): Condition {
@@ -212,10 +287,11 @@ function orderItem(cursor: Cursor): { item: SelectItem; descending: boolean } {
   return { item, descending: false };
 }
 
-function labelItem(cursor: Cursor): { item: SelectItem; text: string } {
+/** An item and the quoted text after it: a label, or a format's pattern. */
+function quotedItem(cursor: Cursor): { item: SelectItem; text: string } {
   const item = selectItem(cursor);
   const token = take(cursor);
-  return { item, text: token.kind === "text" ? token.value : failQuery("a label is quoted text") };
+  return { item, text: token.kind === "text" ? token.value : failQuery("a label or format is quoted text") };
 }
 
 const selectList = (cursor: Cursor): SelectItem[] | "all" => (acceptSymbol(cursor, "*") ? "all" : commaList(cursor, selectItem));
@@ -227,12 +303,13 @@ export function parseQuery(query: string): ParsedQuery {
   const parsed: ParsedQuery = {
     select: acceptWords(cursor, "select") ? selectList(cursor) : "all",
     where: acceptWords(cursor, "where") ? orCondition(cursor) : null,
-    groupBy: acceptWords(cursor, "group", "by") ? commaList(cursor, columnId) : [],
-    pivot: acceptWords(cursor, "pivot") ? commaList(cursor, columnId) : [],
+    groupBy: acceptWords(cursor, "group", "by") ? commaList(cursor, keyItem) : [],
+    pivot: acceptWords(cursor, "pivot") ? commaList(cursor, keyItem) : [],
     orderBy: acceptWords(cursor, "order", "by") ? commaList(cursor, orderItem) : [],
     limit: acceptWords(cursor, "limit") ? count(cursor) : null,
     offset: acceptWords(cursor, "offset") ? count(cursor) : 0,
-    labels: acceptWords(cursor, "label") ? commaList(cursor, labelItem) : [],
+    labels: acceptWords(cursor, "label") ? commaList(cursor, quotedItem) : [],
+    formats: acceptWords(cursor, "format") ? commaList(cursor, quotedItem) : [],
   };
   if (cursor.at !== cursor.tokens.length) failQuery("unexpected text after the query");
   return parsed;
