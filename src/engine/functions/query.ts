@@ -14,6 +14,7 @@ import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
 import { numberArg, tableArg } from "./table-args";
+import { nowSerial } from "./date";
 
 /** `headers` asks for a guess with this, as when it is left out. */
 const GUESS_HEADERS = -1;
@@ -56,7 +57,7 @@ function answerQuery(args: string[], context: FunctionContext, queryText: string
   const cells = dataCells(args, context);
   const ids = columnIds(requiredArg(context, args, 0), cells[0]?.length ?? 0);
   try {
-    return answerTable(runQuery(parseQuery(queryText), typedTable(cells, ids, headers)));
+    return answerTable(runQuery(parseQuery(queryText), typedTable(cells, ids, headers), nowSerial()));
   } catch (failure) {
     if (failure instanceof QueryFailure) return VALUE_ERROR;
     throw failure;
@@ -77,6 +78,6 @@ functionRegistry.register({
   category: "Lookup & Reference",
   spills: true,
   description:
-    "Runs a query in Google's Query Language (select, where, group by, pivot, order by, limit, offset, label) over a table, as Google Sheets' QUERY does; spills",
+    "Runs a query in Google's Query Language (select, where, group by, pivot, order by, limit, offset, label, format; arithmetic and scalar functions such as year(), month()) over a table, as Google Sheets' QUERY does; spills",
   examples: ['QUERY(A1:C100, "select A, sum(C) where B > 10 group by A order by sum(C) desc")', "QUERY(A1:D50, \"select * where D contains 'x' limit 5\", 1)"],
 });
