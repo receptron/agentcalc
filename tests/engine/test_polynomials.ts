@@ -306,6 +306,30 @@ describe("the general eigenvalues", () => {
     );
   });
 
+  it("scales only a matrix outside geev's range, so a small eigenvalue beside a large one survives as in numpy", () => {
+    // numpy 2.5.2: eigvals([[1e200,0],[0,1e-200]]) is 1e200, 1e-200; eigvals([[1e300,0],[0,1e-300]]) is 1e300, 0.
+    assert.deepEqual(
+      generalEigenvalues([
+        [1e200, 0],
+        [0, 1e-200],
+      ]),
+      [
+        { re: 1e-200, im: 0 },
+        { re: 1e200, im: 0 },
+      ],
+    );
+    assert.deepEqual(
+      generalEigenvalues([
+        [1e300, 0],
+        [0, 1e-300],
+      ]),
+      [
+        { re: 0, im: 0 },
+        { re: 1e300, im: 0 },
+      ],
+    );
+  });
+
   it("answers #NUM! when the QR iteration does not settle in the steps it is given", () => {
     const cycle = [
       [0, 1, 0],

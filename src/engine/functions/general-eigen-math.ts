@@ -2,8 +2,9 @@
  * The eigenvalues of a general real square matrix, as numpy.linalg.eigvals answers them through LAPACK's
  * geev: the matrix balanced and reduced to upper Hessenberg form (hessenberg-math.ts), then the Francis
  * double-shift QR iteration (EISPACK's hqr) splits it into 1×1 and 2×2 blocks, a 2×2 block with complex
- * eigenvalues giving a conjugate pair. Worked on the matrix shifted by a power of two to bring its largest
- * magnitude into [1, 2), so no step overflows. Pure.
+ * eigenvalues giving a conjugate pair. A matrix whose largest magnitude lies outside the range geev leaves
+ * alone is first shifted by a power of two to that range's edge, as geev scales it, so no step overflows
+ * while entries far below the largest stay clear of underflow. Pure.
  */
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -13,6 +14,10 @@ import { balance, entry, reduceToHessenberg, setEntry } from "./hessenberg-math"
 import { shiftedMatrix } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
+
+// geev's range for the largest magnitude, √safmin/ε to its reciprocal, as powers of two (about 1e±138).
+const LARGEST_EXPONENT = 459;
+const SMALLEST_EXPONENT = -LARGEST_EXPONENT;
 
 // EISPACK's bound on the QR steps spent on one eigenvalue (or pair) before it gives up.
 const MAX_QR_STEPS = 30;
@@ -198,10 +203,17 @@ function hessenbergEigenvalues(a: Matrix, maxSteps: number): Complex[] | null {
 /** numpy's order for complex values: by real part, then imaginary part. */
 const byRealThenImaginary = (left: Complex, right: Complex): number => left.re - right.re || left.im - right.im;
 
+/** The power of two geev's scaling divides the matrix by: 0 inside its range, else to the nearer edge. */
+function rangeShift(matrix: Matrix): number {
+  const exponent = scaleExponent(matrix.flat());
+  if (exponent > LARGEST_EXPONENT) return exponent - LARGEST_EXPONENT;
+  return exponent < SMALLEST_EXPONENT ? exponent - SMALLEST_EXPONENT : 0;
+}
+
 /** The eigenvalues of a square matrix, in numpy's sorted order (byRealThenImaginary); #NUM! when one passes
  *  the largest number or the iteration does not settle within `maxSteps` per eigenvalue. */
 export function generalEigenvalues(matrix: Matrix, maxSteps = MAX_QR_STEPS): Complex[] | SpreadsheetError {
-  const exponent = scaleExponent(matrix.flat());
+  const exponent = rangeShift(matrix);
   const a = shiftedMatrix(matrix, -exponent);
   balance(a);
   reduceToHessenberg(a);
