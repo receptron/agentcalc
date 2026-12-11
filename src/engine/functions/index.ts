@@ -57,6 +57,7 @@ import "./hypothesis-tests";
 import "./normality-tests";
 import "./correlation-tests";
 import "./group-tests";
+import "./tost";
 import "./anova";
 import "./count-tests";
 import "./odds-ratio";
