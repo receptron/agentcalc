@@ -14,7 +14,7 @@ export type QueryValue = number | string | boolean | null;
 export type AggregateName = "sum" | "avg" | "count" | "max" | "min";
 export type ArithmeticOperator = "+" | "-" | "*" | "/";
 
-export const SCALAR_NAMES = [
+const SCALAR_NAMES = [
   "year",
   "month",
   "day",
@@ -130,7 +130,7 @@ const ARITHMETIC: Readonly<Record<ArithmeticOperator, (left: number, right: numb
 };
 
 /** An operator over two values: null when either is null or not a number. */
-export function arithmetic(operator: ArithmeticOperator, left: QueryValue, right: QueryValue): QueryValue {
+function arithmetic(operator: ArithmeticOperator, left: QueryValue, right: QueryValue): QueryValue {
   return typeof left === "number" && typeof right === "number" ? ARITHMETIC[operator](left, right) : null;
 }
 
@@ -144,7 +144,7 @@ export function scalar(name: ScalarName, args: readonly QueryValue[], now: numbe
 export const sameExpression = (left: Expression, right: Expression): boolean => expressionKey(left) === expressionKey(right);
 
 /** A key for an expression, equal for two written alike. */
-export function expressionKey(expression: Expression): string {
+function expressionKey(expression: Expression): string {
   if (expression.kind === "column") return `c:${expression.id}`;
   if (expression.kind === "literal") return `l:${JSON.stringify(expression.value)}`;
   if (expression.kind === "aggregate") return `a:${expression.name}(${expression.id})`;
@@ -157,13 +157,6 @@ export function hasAggregate(expression: Expression): boolean {
   if (expression.kind === "aggregate") return true;
   if (expression.kind === "scalar") return expression.args.some(hasAggregate);
   return expression.kind === "arithmetic" && (hasAggregate(expression.left) || hasAggregate(expression.right));
-}
-
-/** The ids of the columns an expression reads, aggregated or not. */
-export function columnsRead(expression: Expression): string[] {
-  if (expression.kind === "column" || expression.kind === "aggregate") return [expression.id];
-  if (expression.kind === "scalar") return expression.args.flatMap(columnsRead);
-  return expression.kind === "arithmetic" ? [...columnsRead(expression.left), ...columnsRead(expression.right)] : [];
 }
 
 const OPERATOR_NAMES: Readonly<Record<ArithmeticOperator, string>> = { "+": "sum", "-": "difference", "*": "product", "/": "quotient" };
