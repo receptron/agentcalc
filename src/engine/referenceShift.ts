@@ -48,10 +48,12 @@ const gridAxisChange = (change: SheetAxisChange): AxisChange => ({
 });
 
 /** The sheet a reference reads: by its own prefix, or with none the formula's own; null for a 3-D span, whether
- *  written as one prefix (`Jan:Mar!A1`) or as two ends on different sheets (`Jan!A1:Mar!A3`), or a sheet not in the workbook. */
+ *  written as one prefix (`Jan:Mar!A1`) or as two ends on different sheets (`Jan!A1:Mar!A3`, or `A1:Mar!A3`, whose
+ *  first end is on the formula's sheet), or a sheet not in the workbook. */
 function sheetRead(reference: FormulaReference, home: FormulaHome): string | null {
   const ends = reference.end === null ? [reference.start] : [reference.start, reference.end];
-  const named = ends.flatMap((end) => end.sheets).map((written) => sheetNameMatching(home.sheetNames, written));
+  const prefixed = ends.flatMap((end) => end.sheets).map((written) => sheetNameMatching(home.sheetNames, written));
+  const named = reference.start.sheets.length === 0 && prefixed.length > 0 ? [home.sheet, ...prefixed] : prefixed;
   if (named.some((sheet) => sheet !== named[0])) return null;
   return named.length === 0 ? home.sheet : (named[0] ?? null);
 }

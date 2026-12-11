@@ -109,7 +109,6 @@ describe("withReferencesShifted, sheets", () => {
       ["=SUM(Data!A1:Data!A5)", rows("insert", 3), "=SUM(Data!A1:Data!A6)"],
       ["=A5", rows("insert", 1), "=A5"],
       ["='My data'!B2", rows("insert", 1, 1, "My data"), "='My data'!B3"],
-      ["=SUM(A1:Data!A5)", rows("insert", 3), "=SUM(A1:Data!A6)"],
     ]);
     check(onData, [
       ["=Data!A5+A5", rows("insert", 1), "=Data!A6+A6"],
@@ -128,6 +127,8 @@ describe("withReferencesShifted, sheets", () => {
       ["=SUM(Jan:Mar!A5:B6)", rows("insert", 1, 1, "Mar"), "=SUM(Jan:Mar!A5:B6)"],
       ["=SUM(Data!A1:Mar!A3)", rows("insert", 2), "=SUM(Data!A1:Mar!A3)"],
       ["=SUM(Mar!A1:Data!A3)", rows("insert", 2), "=SUM(Mar!A1:Data!A3)"],
+      ["=SUM(A1:Mar!A3)", rows("insert", 2, 1, "Mar"), "=SUM(A1:Mar!A3)"],
+      ["=SUM(A5:Data!A6)", rows("insert", 3), "=SUM(A6:Data!A7)"],
       ["=SUM(Data!A1:data!A3)", rows("insert", 2), "=SUM(Data!A1:data!A4)"],
     ]);
   });
