@@ -7,6 +7,7 @@
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
+import { divergenceTerm, type DivergenceTerm } from "./power-divergence-math";
 import { withinUnitInterval } from "./unitInterval";
 
 // scipy moves each count towards its expectation by at most this much (Yates' correction).
@@ -14,6 +15,7 @@ const YATES_STEP = 0.5;
 const SUMMARY_LABELS = ["statistic", "pvalue", "dof"];
 const EXPECTED_LABEL = "expected_freq";
 const LABEL_AND_VALUE = 2;
+const PEARSON = divergenceTerm("pearson");
 
 export interface Contingency {
   statistic: number;
@@ -22,9 +24,9 @@ export interface Contingency {
   expected: number[][];
 }
 
-const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+export const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
-const columnsOf = (observed: readonly number[][]): number[][] => (observed[0] ?? []).map((_, column) => observed.map((row) => row[column] ?? 0));
+export const columnsOf = (observed: readonly number[][]): number[][] => (observed[0] ?? []).map((_, column) => observed.map((row) => row[column] ?? 0));
 
 /** Each row total times each column total over the grand total: the counts independence expects. */
 function expectedTable(observed: readonly number[][]): number[][] {
@@ -59,31 +61,35 @@ export function isPerfectAssociation(observed: readonly number[][]): boolean {
   return onePerLine && along.every((line) => nonzeroCount(line) > 0);
 }
 
-/** Σ (observed − expected)² / expected over every cell. */
-const pearsonStatistic = (observed: readonly number[][], expected: readonly number[][]): number =>
-  sum(observed.flatMap((row, r) => row.map((count, c) => (count - (expected[r]?.[c] ?? 0)) ** 2 / (expected[r]?.[c] ?? 0))));
+/** The divergence's terms summed over every cell: Σ (observed − expected)² / expected for Pearson's. */
+const divergenceStatistic = (observed: readonly number[][], expected: readonly number[][], term: DivergenceTerm): number =>
+  sum(observed.flatMap((row, r) => row.map((count, c) => term(count, expected[r]?.[c] ?? 0))));
 
 /** The test of a table of counts, not negative. A total past the largest number is #NUM!; an expected
  *  count of 0 (a row or column of zeros), where scipy raises, is #DIV/0! as CHISQ.TEST answers one.
- *  A statistic past the largest number is #NUM! too. With one degree of freedom, `correction` applies Yates'; with none, the statistic is 0 and p 1. */
-export function chiSquareContingency(observed: readonly number[][], correction: boolean): Contingency | SpreadsheetError {
+ *  A statistic past the largest number, or infinite (a zero count under a λ of −1), is #NUM! too, and one
+ *  scipy answers NaN (a zero count under another negative λ) #DIV/0!.
+ *  With one degree of freedom, `correction` applies Yates'; with none, the statistic is 0 and p 1. The
+ *  statistic is Pearson's unless `term` picks another of scipy's power divergences (power-divergence-math.ts). */
+export function chiSquareContingency(observed: readonly number[][], correction: boolean, term = PEARSON): Contingency | SpreadsheetError {
   const expected = expectedTable(observed);
   const cells = expected.flat();
   if (!Number.isFinite(sum(observed.map(sum)))) return NUM_ERROR;
   if (cells.some((cell) => !(cell > 0))) return DIV_ZERO_ERROR;
   const dof = (observed.length - 1) * ((observed[0]?.length ?? 1) - 1);
   if (dof === 0) return { statistic: 0, pvalue: 1, dof, expected };
-  const statistic = pearsonStatistic(yatesApplies(correction, dof) ? yatesCorrected(observed, expected) : observed, expected);
+  const statistic = divergenceStatistic(yatesApplies(correction, dof) ? yatesCorrected(observed, expected) : observed, expected, term);
+  if (Number.isNaN(statistic)) return DIV_ZERO_ERROR;
   return !Number.isFinite(statistic) ? NUM_ERROR : { statistic, pvalue: chiSquareUpper(statistic, dof), dof, expected };
 }
 
-/** scipy's four results as label and value rows, then the expected table under its label, every
- *  row padded with blanks to the wider of the two. */
-export function contingencySummary({ statistic, pvalue, dof, expected }: Contingency): CellValue[][] {
+/** scipy's four results as label and value rows, then the expected table under its label and any
+ *  `more` rows, every row padded with blanks to the widest. */
+export function contingencySummary({ statistic, pvalue, dof, expected }: Contingency, more: readonly CellValue[][] = []): CellValue[][] {
   const width = Math.max(LABEL_AND_VALUE, expected[0]?.length ?? 0);
   const padded = (row: CellValue[]): CellValue[] => [...row, ...Array.from({ length: width - row.length }, () => "")];
   const values = [statistic, pvalue, dof];
-  return [...SUMMARY_LABELS.map((label, at) => padded([label, values[at] ?? 0])), padded([EXPECTED_LABEL]), ...expected.map(padded)];
+  return [...SUMMARY_LABELS.map((label, at) => padded([label, values[at] ?? 0])), padded([EXPECTED_LABEL]), ...expected.map(padded), ...more.map(padded)];
 }
 
 /** Cramér's V: √(χ² / (n · min(r − 1, c − 1))). A single row or column, where scipy answers NaN, is
