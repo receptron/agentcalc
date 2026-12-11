@@ -190,11 +190,18 @@ const exportNotes = (name: string, symbol: ts.Symbol, typeOnly: boolean, declara
 
 /** One published name: its declarations printed, with the notes on how it is published. */
 function printedExport(name: string, symbol: ts.Symbol, typeOnly: boolean, checker: ts.TypeChecker): Printed[] {
-  const declarations = symbol.declarations ?? [];
+  const declarations = publishedDeclarations(symbol);
   return declarations.map((declaration) => {
     const printed = printedDeclaration(name, declaration, checker);
     return { text: [...exportNotes(name, symbol, typeOnly, declaration), printed.text].join("\n"), referenceRoots: printed.referenceRoots };
   });
+}
+
+/** A symbol's declarations as a declaration file writes them: an overloaded function by its overloads, its implementation left out. */
+function publishedDeclarations(symbol: ts.Symbol): ts.Declaration[] {
+  const declarations = symbol.declarations ?? [];
+  const isOverload = (declaration: ts.Declaration): boolean => ts.isFunctionDeclaration(declaration) && declaration.body === undefined;
+  return declarations.some(isOverload) ? declarations.filter((declaration) => !ts.isFunctionDeclaration(declaration) || isOverload(declaration)) : declarations;
 }
 
 const isTypeDeclaration = (declaration: ts.Declaration): boolean => ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration);
@@ -239,7 +246,7 @@ function reachedTypes(printed: Printed[], published: ReadonlySet<ts.Symbol>, che
 /** The reached types, which a consumer meets in the published signatures but cannot import by name. */
 function reachedSection(reached: readonly ts.Symbol[], checker: ts.TypeChecker): string {
   if (reached.length === 0) return "Reached by these signatures and not exported by name: none.\n";
-  const texts = reached.flatMap((symbol) => (symbol.declarations ?? []).map((declaration) => printedDeclaration(symbol.name, declaration, checker).text));
+  const texts = reached.flatMap((symbol) => publishedDeclarations(symbol).map((declaration) => printedDeclaration(symbol.name, declaration, checker).text));
   return ["Reached by these signatures and not exported by name:", "", "```ts", ...texts, "```", ""].join("\n");
 }
 

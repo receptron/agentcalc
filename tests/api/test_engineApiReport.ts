@@ -81,6 +81,22 @@ describe("publicApiReport", () => {
     );
   });
 
+  it("marks a class published as a type only, and not one published as a value", () => {
+    const token = "export class Token { constructor(readonly code: string) {} }";
+    assert.match(reportOf({ "entry.ts": 'export type { Token } from "./token";', "token.ts": token }), /\/\/ type only\nclass Token/);
+    assert.match(
+      reportOf({ "entry.ts": 'export type { Token as Coin } from "./token";', "token.ts": token }),
+      /\/\/ published as Coin\n\/\/ type only\nclass Token/,
+    );
+    assert.doesNotMatch(reportOf({ "entry.ts": 'export { Token } from "./token";', "token.ts": token }), /type only/);
+  });
+
+  it("prints an overloaded function by its overloads, whatever its implementation writes", () => {
+    const overloads = "export function f(x: string): string;\nexport function f(x: number): number;\nexport function f(x: string | number) { return x; }";
+    const report = reportOf({ "entry.ts": overloads });
+    assert.match(report, /function f\(x: string\): string;\nfunction f\(x: number\): number;\n```/);
+  });
+
   it("changes when a name is published under another name", () => {
     const published = (alias: string): string =>
       reportOf({ "entry.ts": `export type { Shape as ${alias} } from "./shapes";`, "shapes.ts": "export interface Shape { x: number }" });
