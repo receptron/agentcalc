@@ -173,6 +173,15 @@ describe("the arguments", () => {
     assert.equal(formulaValue("=POLYVAL(1E200,{0,0,1})"), NUM_ERROR);
     assert.equal(formulaValue("=POLYDER({1,1E308,1E308},1)"), NUM_ERROR);
     assert.equal(formulaValue("=POLYROOTS({1E308,1E-308})"), NUM_ERROR);
+    // The companion matrix overflows to Infinity; numpy 2.5.2's eigvals raises "Array must not contain infs".
+    assert.equal(formulaValue("=POLYROOTS({1E-300,1E300,1E300,1E-300})"), NUM_ERROR);
+    assert.equal(
+      generalEigenvalues([
+        [Infinity, 0],
+        [0, 1],
+      ]),
+      NUM_ERROR_VALUE,
+    );
   });
 });
 

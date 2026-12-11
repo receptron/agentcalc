@@ -210,9 +210,10 @@ function rangeShift(matrix: Matrix): number {
   return exponent < SMALLEST_EXPONENT ? exponent - SMALLEST_EXPONENT : 0;
 }
 
-/** The eigenvalues of a square matrix, in numpy's sorted order (byRealThenImaginary); #NUM! when one passes
- *  the largest number or the iteration does not settle within `maxSteps` per eigenvalue. */
+/** The eigenvalues of a square matrix, in numpy's sorted order (byRealThenImaginary); #NUM! when an entry or
+ *  an eigenvalue passes the largest number or the iteration does not settle within `maxSteps` per eigenvalue. */
 export function generalEigenvalues(matrix: Matrix, maxSteps = MAX_QR_STEPS): Complex[] | SpreadsheetError {
+  if (!matrix.flat().every(Number.isFinite)) return NUM_ERROR;
   const exponent = rangeShift(matrix);
   const a = shiftedMatrix(matrix, -exponent);
   balance(a);
