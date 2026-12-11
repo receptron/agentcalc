@@ -110,6 +110,7 @@ import "./query";
 import "./matrix";
 import "./linear-algebra";
 import "./calculus";
+import "./lambda-calculus";
 import "./date";
 import "./date-text";
 import "./day-count";

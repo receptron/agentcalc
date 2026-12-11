@@ -1,0 +1,668 @@
+{
+  "cases": [
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, x^2), 0, 1)",
+      "value": 0.3333333333333333,
+      "abserr": 3.700743415417188e-15
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, SIN(x)), 0, 3.141592653589793)",
+      "value": 2.0,
+      "abserr": 2.220446049250313e-14
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, EXP(-(x^2))), \"-inf\", \"inf\")",
+      "value": 1.7724538509055159,
+      "abserr": 1.4202637059452923e-8
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, 1/(1+x^2)), 0, \"inf\")",
+      "value": 1.5707963267948966,
+      "abserr": 2.5777915205519274e-10
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, EXP(x)), \"-inf\", 0)",
+      "value": 1.0,
+      "abserr": 5.842605965544164e-11
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, 1/SQRT(x)), 0, 1)",
+      "value": 1.9999999999999993,
+      "abserr": 3.774758283725532e-15
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, LN(x)), 0, 1)",
+      "value": -0.9999999999999999,
+      "abserr": 1.1102230246251563e-15
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, x^-0.75), 0, 1)",
+      "value": 4.000000000000014,
+      "abserr": 1.2034817586936697e-13
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, COS(10*x)*EXP(-x)), 0, 5)",
+      "value": 0.009661578529332759,
+      "abserr": 9.460773364809022e-11
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, ABS(x-0.3)), 0, 1)",
+      "value": 0.2899999999999998,
+      "abserr": 3.219646771412952e-16
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, x*EXP(-x)), 0, \"inf\")",
+      "value": 0.9999999999999998,
+      "abserr": 5.901457087046093e-10
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, 1/(x^2+0.0001)), -1, 1)",
+      "value": 312.1593320216486,
+      "abserr": 9.136514134977514e-7
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, SQRT(1-x^2)), -1, 1)",
+      "value": 1.5707963267948992,
+      "abserr": 1.0002361161554063e-9
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, x^3-2*x), 3, -2)",
+      "value": -11.25,
+      "abserr": 1.6985184512547103e-13
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, EXP(-x)*SIN(x)^2), 1, \"inf\")",
+      "value": 0.26615127300099595,
+      "abserr": 2.231275348490577e-9
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, 1/(1+x^4)), \"-inf\", \"inf\")",
+      "value": 2.2214414690791835,
+      "abserr": 4.4776618527579205e-9
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, LN(1+x)/x), 0.5, 2)",
+      "value": 0.9883321599600348,
+      "abserr": 1.0972691199651438e-14
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, 1E-12*x), 0, 1)",
+      "value": 5e-13,
+      "abserr": 5.551115123125783e-27
+    },
+    {
+      "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, 1E+12*COS(x)), 0, 1)",
+      "value": 841470984807.8966,
+      "abserr": 0.00934220461887732
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, x^2-2), 0, 2)",
+      "root": 1.4142135623731364,
+      "tolerance": 2.001256073966947e-12
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, COS(x)-x), 0, 1)",
+      "root": 0.7390851332151559,
+      "tolerance": 2.000656439465643e-12
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, x^3-2*x-5), 2, 3)",
+      "root": 2.094551481542327,
+      "tolerance": 2.0018603354248566e-12
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, EXP(x)-10), 3, 0)",
+      "root": 2.3025850929940455,
+      "tolerance": 2.0020451063891204e-12
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, LN(x)+x), 0.1, 1)",
+      "root": 0.5671432904097838,
+      "tolerance": 2.0005037244314195e-12
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, TANH(x-0.7)), -10, 10)",
+      "root": 0.6999999999999998,
+      "tolerance": 2.00062172489379e-12
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, (x-1)^3), -2, 5)",
+      "root": null,
+      "tolerance": 0
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, SIN(x)), 3, 4)",
+      "root": 3.141592653589793,
+      "tolerance": 2.0027902947984068e-12
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, x-1E-9), -1, 1)",
+      "root": 9.999999717180685e-10,
+      "tolerance": 2.000000000000888e-12
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, 1E+6*(x-12345.678)), 0, 100000.0)",
+      "root": 12345.678,
+      "tolerance": 1.2965164776166602e-11
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, x^2-2), 1)",
+      "root": 1.414213562373095,
+      "tolerance": 1.48e-8
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, COS(x)-x), 1)",
+      "root": 0.7390851332151608,
+      "tolerance": 1.48e-8
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, x^3-2*x-5), 2)",
+      "root": 2.0945514815423265,
+      "tolerance": 1.48e-8
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, EXP(x)-10), 0)",
+      "root": 2.3025850929940455,
+      "tolerance": 1.48e-8
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, ATAN(x-3)), 2.5)",
+      "root": 3.0,
+      "tolerance": 1.48e-8
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, x^2-2), -3)",
+      "root": -1.4142135623730971,
+      "tolerance": 1.48e-8
+    },
+    {
+      "kind": "root",
+      "formula": "=ROOT(LAMBDA(x, 2*x-1), 0)",
+      "root": 0.5,
+      "tolerance": 1.48e-8
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SIN(x)), 0)",
+      "value": 0.9999999999999858,
+      "error": 2.609912286288818e-12,
+      "exact": 1.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SIN(x)), 0, 2)",
+      "value": 7.105427357601002e-15,
+      "error": 0.0,
+      "exact": -0.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SIN(x)), 1)",
+      "value": 0.5403023058681349,
+      "error": 1.4122036873231991e-12,
+      "exact": 0.5403023058681398,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SIN(x)), 1, 2)",
+      "value": -0.8414709848078683,
+      "error": 2.2177815139912127e-12,
+      "exact": -0.8414709848078965,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SIN(x)), 2.5)",
+      "value": -0.8011436155469234,
+      "error": 2.091660178393795e-12,
+      "exact": -0.8011436155469337,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SIN(x)), 2.5, 2)",
+      "value": -0.5984721441038232,
+      "error": 1.3962164757685969e-12,
+      "exact": -0.5984721441039564,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SIN(x)), 10)",
+      "value": -0.8390715290764401,
+      "error": 2.190247982980509e-12,
+      "exact": -0.8390715290764524,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SIN(x)), 10, 2)",
+      "value": 0.5440211108893394,
+      "error": 1.4086509736443986e-12,
+      "exact": 0.5440211108893698,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(x)), -3)",
+      "value": 0.049787068367863396,
+      "error": 1.3089529460330596e-13,
+      "exact": 0.049787068367863944,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(x)), -3, 2)",
+      "value": 0.04978706836785962,
+      "error": 1.268984917146554e-13,
+      "exact": 0.049787068367863944,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(x)), 0)",
+      "value": 0.9999999999999858,
+      "error": 2.6290081223123707e-12,
+      "exact": 1.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(x)), 0, 2)",
+      "value": 0.9999999999999218,
+      "error": 2.609468197078968e-12,
+      "exact": 1.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(x)), 1)",
+      "value": 2.7182818284590127,
+      "error": 7.144507208067807e-12,
+      "exact": 2.718281828459045,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(x)), 1, 2)",
+      "value": 2.7182818284592827,
+      "error": 7.748468533463893e-12,
+      "exact": 2.718281828459045,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(x)), 5)",
+      "value": 148.4131591025739,
+      "error": 3.892637323588133e-10,
+      "exact": 148.4131591025766,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(x)), 5, 2)",
+      "value": 148.4131591025607,
+      "error": 3.6698111216537654e-10,
+      "exact": 148.4131591025766,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, LN(x)), 0.75)",
+      "value": 1.3333333333111295,
+      "error": 6.230042259858237e-9,
+      "exact": 1.3333333333333333,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, LN(x)), 0.75, 2)",
+      "value": null,
+      "error": null,
+      "exact": -1.7777777777777777,
+      "success": false
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, LN(x)), 1)",
+      "value": 0.9999999999983511,
+      "error": 4.4206438509775126e-10,
+      "exact": 1.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, LN(x)), 1, 2)",
+      "value": null,
+      "error": null,
+      "exact": -1.0,
+      "success": false
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, LN(x)), 3)",
+      "value": 0.3333333333333144,
+      "error": 5.53335155473178e-12,
+      "exact": 0.3333333333333333,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, LN(x)), 3, 2)",
+      "value": -0.11111111111102012,
+      "error": 1.66564539938463e-11,
+      "exact": -0.1111111111111111,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, LN(x)), 100)",
+      "value": 0.009999999999990905,
+      "error": 2.1316282072803006e-14,
+      "exact": 0.01,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, LN(x)), 100, 2)",
+      "value": -0.00010000000029863898,
+      "error": 2.63802868438745e-13,
+      "exact": -0.0001,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, x^3-2*x), -2)",
+      "value": 9.999999999999972,
+      "error": 7.105427357601002e-15,
+      "exact": 10.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, x^3-2*x), -2, 2)",
+      "value": -12.000000000000227,
+      "error": 5.684341886080802e-14,
+      "exact": -12.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, x^3-2*x), 0)",
+      "value": -1.999999999999992,
+      "error": 0.0,
+      "exact": -2.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, x^3-2*x), 0, 2)",
+      "value": 0.0,
+      "error": 0.0,
+      "exact": 0.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, x^3-2*x), 0.5)",
+      "value": -1.249999999999993,
+      "error": 3.552713678800501e-15,
+      "exact": -1.25,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, x^3-2*x), 0.5, 2)",
+      "value": 2.9999999999999893,
+      "error": 3.552713678800501e-15,
+      "exact": 3.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, x^3-2*x), 4)",
+      "value": 45.99999999999977,
+      "error": 1.1368683772161603e-13,
+      "exact": 46.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, x^3-2*x), 4, 2)",
+      "value": 23.999999999999773,
+      "error": 1.0231815394945443e-12,
+      "exact": 24.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, ATAN(x)), -1)",
+      "value": 0.49999999998663824,
+      "error": 3.692200323257566e-9,
+      "exact": 0.5,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, ATAN(x)), -1, 2)",
+      "value": 0.49999999999910116,
+      "error": 1.1585576942252374e-10,
+      "exact": 0.5,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, ATAN(x)), 0)",
+      "value": 0.9999999999984064,
+      "error": 3.8572145477644426e-10,
+      "exact": 1.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, ATAN(x)), 0, 2)",
+      "value": 0.0,
+      "error": 0.0,
+      "exact": 0.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, ATAN(x)), 2)",
+      "value": 0.20000000000025153,
+      "error": 6.865441548598028e-11,
+      "exact": 0.2,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, ATAN(x)), 2, 2)",
+      "value": -0.160000000001145,
+      "error": 3.164402073707606e-10,
+      "exact": -0.16,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(-(x^2))), 0)",
+      "value": 0.0,
+      "error": 0.0,
+      "exact": 0.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(-(x^2))), 0, 2)",
+      "value": -2.000000000000651,
+      "error": 3.064792863938237e-10,
+      "exact": -2.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(-(x^2))), 0.5)",
+      "value": -0.7788007830712047,
+      "error": 5.097788857710839e-11,
+      "exact": -0.7788007830714049,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(-(x^2))), 0.5, 2)",
+      "value": -0.7788007830726045,
+      "error": 1.766267132552457e-10,
+      "exact": -0.7788007830714049,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(-(x^2))), 1.5)",
+      "value": -0.31619767368277607,
+      "error": 5.351434850808801e-10,
+      "exact": -0.316197673685593,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, EXP(-(x^2))), 1.5, 2)",
+      "value": 0.7377945719338097,
+      "error": 9.123901634211506e-11,
+      "exact": 0.7377945719330503,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SQRT(x)), 1)",
+      "value": 0.49999999999982947,
+      "error": 4.3083758782813675e-11,
+      "exact": 0.5,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SQRT(x)), 1, 2)",
+      "value": -0.24999999999701217,
+      "error": 3.7142378062071657e-10,
+      "exact": -0.25,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SQRT(x)), 4)",
+      "value": 0.2499999999999929,
+      "error": 7.815970093361102e-14,
+      "exact": 0.25,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SQRT(x)), 4, 2)",
+      "value": -0.03125000000000533,
+      "error": 2.282618538629322e-13,
+      "exact": -0.03125,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SQRT(x)), 9)",
+      "value": 0.1666666666666714,
+      "error": 0.0,
+      "exact": 0.16666666666666666,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, SQRT(x)), 9, 2)",
+      "value": -0.009259259259994934,
+      "error": 1.0387246618392965e-12,
+      "exact": -0.009259259259259259,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, 1/(1+x^2)), 0)",
+      "value": 0.0,
+      "error": 0.0,
+      "exact": 0.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, 1/(1+x^2)), 0, 2)",
+      "value": -1.9999999999972338,
+      "error": 1.4038259443793777e-10,
+      "exact": -2.0,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, 1/(1+x^2)), 1)",
+      "value": -0.49999999999953815,
+      "error": 1.1579359693314473e-10,
+      "exact": -0.5,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, 1/(1+x^2)), 1, 2)",
+      "value": 0.49999999999705125,
+      "error": 5.48865841665247e-10,
+      "exact": 0.5,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, 1/(1+x^2)), 3)",
+      "value": -0.06000000000000272,
+      "error": 9.370282327836321e-13,
+      "exact": -0.06,
+      "success": true
+    },
+    {
+      "kind": "derivative",
+      "formula": "=DERIVATIVE(LAMBDA(x, 1/(1+x^2)), 3, 2)",
+      "value": 0.052000000000092195,
+      "error": 1.271638350175408e-11,
+      "exact": 0.052,
+      "success": true
+    }
+  ]
+}
