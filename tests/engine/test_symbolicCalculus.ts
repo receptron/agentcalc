@@ -97,6 +97,7 @@ describe("DERIV.TEXT's text", () => {
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(Rate, 5*Rate^3))"), "15*Rate^2");
     assert.equal(formulaValue('=DERIV.TEXT(LAMBDA(x, y, x*SIN(y)), "Y", 2)'), "-(x*SIN(y))");
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, 7))"), "0");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, 0^x))"), "0");
     // The engine writes x% as x/100 before any function reads its arguments.
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, x%))"), "1/100");
   });
@@ -184,9 +185,23 @@ describe("the expression reader and writer", () => {
   });
 
   it("refuses ranges, text, unknown functions, wrong arities, stray tokens and nesting past its depth", () => {
-    ["A1:A3", "SUM(x)", '"a"', "x & y", "SIN(x, y)", "PI(1)", "x +", "(x", "x)", "", "#N/A", `${"(".repeat(300)}x${")".repeat(300)}`, "{1,2}"].forEach((body) =>
-      assert.equal(reread(body), null, body),
-    );
+    [
+      "x" + "+x".repeat(100_000),
+      "x" + "*x".repeat(250),
+      "A1:A3",
+      "SUM(x)",
+      '"a"',
+      "x & y",
+      "SIN(x, y)",
+      "PI(1)",
+      "x +",
+      "(x",
+      "x)",
+      "",
+      "#N/A",
+      `${"(".repeat(300)}x${")".repeat(300)}`,
+      "{1,2}",
+    ].forEach((body) => assert.equal(reread(body), null, body));
   });
 
   it("interns equal expressions and counts a shared tree once per use, up to the cap", () => {

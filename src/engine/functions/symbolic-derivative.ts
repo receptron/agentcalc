@@ -76,6 +76,8 @@ const CALL_RULES: Readonly<Record<string, CallRule>> = {
 function powerRule(algebra: Algebra, base: Expr, exponent: Expr, dBase: Expr, dExponent: Expr): Expr {
   const whole = algebra.power(base, exponent);
   if (isZero(dExponent)) return algebra.multiply(algebra.multiply(exponent, algebra.power(base, algebra.subtract(exponent, one(algebra)))), dBase);
+  // 0^g is 0 wherever it has a value (g > 0), so its derivative is 0, not 0^g·LN(0)·g'.
+  if (isZero(base)) return algebra.number(0);
   const exponentPart = algebra.multiply(algebra.multiply(whole, algebra.call("LN", base)), dExponent);
   if (isZero(dBase)) return exponentPart;
   return algebra.add(exponentPart, algebra.multiply(whole, algebra.divide(algebra.multiply(exponent, dBase), base)));

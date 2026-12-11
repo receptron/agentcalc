@@ -9,6 +9,8 @@ export type ComparisonOperator = "=" | "<>" | "<" | ">" | "<=" | ">=";
 
 interface Interned {
   id: number;
+  /** The longest path from this node to a leaf, counted in nodes. */
+  depth: number;
 }
 
 export type Expr = Interned &
@@ -22,7 +24,7 @@ export type Expr = Interned &
     | { kind: "call"; name: string; args: Expr[] }
   );
 
-type Shape = Expr extends infer Node ? (Node extends Expr ? Omit<Node, "id"> : never) : never;
+type Shape = Expr extends infer Node ? (Node extends Expr ? Omit<Node, "id" | "depth"> : never) : never;
 
 /** The interning table: one node per distinct expression. */
 export class ExprStore {
@@ -32,7 +34,7 @@ export class ExprStore {
     const key = keyOf(shape);
     const known = this.nodes.get(key);
     if (known) return known;
-    const node = { ...shape, id: this.nodes.size };
+    const node = { ...shape, id: this.nodes.size, depth: 1 + Math.max(0, ...shapeChildren(shape).map(({ depth }) => depth)) };
     this.nodes.set(key, node);
     return node;
   }
@@ -66,7 +68,9 @@ function keyOf(shape: Shape): string {
 }
 
 /** A node's children, in order. */
-export function childrenOf(node: Expr): Expr[] {
+export const childrenOf = (node: Expr): Expr[] => shapeChildren(node);
+
+function shapeChildren(node: Shape): Expr[] {
   switch (node.kind) {
     case "negate":
       return [node.operand];

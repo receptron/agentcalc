@@ -22,6 +22,8 @@ import { taylorCoefficients } from "./taylor-mode";
 // Excel's longest cell text; a derivative written longer is #NUM!, as is one past the node budget on the way.
 const MAX_TEXT_LENGTH = 32_767;
 const MAX_NODES = 20_000;
+// Each derivative deepens the tree a little; past this the recursive walks could run out of stack.
+const MAX_DEPTH = 1_000;
 const MAX_TEXT_ORDER = 10;
 const MAX_TAYLOR_ORDER = 50;
 
@@ -64,7 +66,7 @@ function repeatedDerivative(parsed: Parsed, parameter: string, order: number): R
   return Array.from({ length: order }).reduce<Read<Expr>>((current) => {
     if (isSpreadsheetErrorValue(current)) return current;
     const next = derivative(algebra, current, parameter);
-    return treeSize(next, MAX_NODES) > MAX_NODES ? NUM_ERROR : next;
+    return next.depth > MAX_DEPTH || treeSize(next, MAX_NODES) > MAX_NODES ? NUM_ERROR : next;
   }, parsed.body);
 }
 

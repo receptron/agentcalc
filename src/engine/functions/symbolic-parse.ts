@@ -27,7 +27,7 @@ export const SUPPORTED_FUNCTIONS: Readonly<Record<string, readonly [number, numb
   ...Object.fromEntries(ONE_ARGUMENT_FUNCTIONS.map((name) => [name, ONE_ARGUMENT])),
 };
 
-// Deeper nesting than this is refused, so a pathological body cannot overflow the stack.
+// A body nested deeper than this, in brackets or as a tree, is refused, so no walk can overflow the stack.
 const MAX_DEPTH = 200;
 const COMPARISONS: readonly string[] = ["<=", ">=", "<>", "=", "<", ">"];
 const PRODUCT_OPERATORS: readonly string[] = ["*", "/"];
@@ -66,14 +66,16 @@ function leftAssociative(
   operand: (cursor: Cursor) => Expr,
   join: (operator: string, left: Expr, right: Expr) => Expr,
 ): Expr {
-  const first = operand(cursor);
-  const rest = (left: Expr): Expr => {
-    const operator = operatorAt(cursor, operators);
-    if (operator === null) return left;
+  // A loop, not recursion, so a long flat chain cannot overflow the stack; the tree's depth is what is capped.
+  let joined = operand(cursor);
+  let operator = operatorAt(cursor, operators);
+  while (operator !== null) {
     cursor.at += operator.length;
-    return rest(join(operator, left, operand(cursor)));
-  };
-  return rest(first);
+    joined = join(operator, joined, operand(cursor));
+    if (joined.depth > MAX_DEPTH) throw new Unsupported("depth");
+    operator = operatorAt(cursor, operators);
+  }
+  return joined;
 }
 
 const isComparison = (text: string): text is ComparisonOperator => COMPARISONS.includes(text);
