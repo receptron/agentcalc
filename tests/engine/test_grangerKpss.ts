@@ -124,6 +124,8 @@ const LONGEST = 80;
 const LARGE_SCALE = 2 ** 700;
 const F_COLUMN = 1;
 const CHI_SQUARE_COLUMN = 5;
+// The ratio of the two SSRs comes through the shift's rounding with only its last few digits changed.
+const SSR_RATIO_TOLERANCE = 1e-12;
 
 const gauss = (random: Random): number => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
 
@@ -138,7 +140,8 @@ function generatedSeries(random: Random, length: number): number[] {
 }
 
 /** A cell as the moved table must keep it. F and chi-square are multiples of (restricted SSR − SSR) / SSR,
- *  a difference that keeps only the digits the lags explain: compare the ratio of the two SSRs instead. */
+ *  a difference that keeps only the digits the lags explain: compare the ratio of the two SSRs instead,
+ *  to SSR_RATIO_TOLERANCE. */
 function comparable(row: readonly CellValue[], column: number, rows: number): CellValue | undefined {
   const [lag = 0, f = 0, , den = 1, , chiSquare = 0] = row.map(Number);
   if (column === F_COLUMN) return 1 + (f * lag) / den;
@@ -170,9 +173,10 @@ describe(`GRANGER.TEST and KPSS.TEST over generated series (seed ${SEED})`, () =
         const [lag = 0, f = 0, , den = 1, , chiSquare = 0] = row.map(Number);
         const rows = x.length - lag;
         assert.ok(close(chiSquare, (rows * lag * f) / den, PROPERTY_TOLERANCE), JSON.stringify({ x, y, row }));
-        row.forEach((_, column) =>
-          assert.ok(close(comparable(moved[at + 1] ?? [], column, rows), Number(comparable(row, column, rows)), PROPERTY_TOLERANCE), `[${at}, ${column}]`),
-        );
+        row.forEach((_, column) => {
+          const tolerance = column === F_COLUMN || column === CHI_SQUARE_COLUMN ? SSR_RATIO_TOLERANCE : PROPERTY_TOLERANCE;
+          assert.ok(close(comparable(moved[at + 1] ?? [], column, rows), Number(comparable(row, column, rows)), tolerance), `[${at}, ${column}]`);
+        });
       });
     });
   });
