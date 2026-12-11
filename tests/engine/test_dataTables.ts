@@ -121,11 +121,11 @@ describe("storedFormOf", () => {
   });
 });
 
-describe("withTablesFor", () => {
-  const never = (): never => {
-    throw new Error("calculated");
-  };
+const never = (): never => {
+  throw new Error("calculated");
+};
 
+describe("withTablesFor", () => {
   it("hands back the very sheets it was given when none draws a table, calculating nothing", () => {
     const sheet = { name: "S", data: [[1]] };
     const sheets = [sheet, { name: "T", data: [], dataTables: [] }];
