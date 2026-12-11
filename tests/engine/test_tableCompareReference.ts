@@ -18,3 +18,12 @@ describeTwoTableReference(
   pandasReference("table-compare-reference.json", isCompareCase),
   (each) => each.args,
 );
+
+// With a tolerance (atol, rtol): tests/tools/generate_table_compare_tolerance_reference.py drops each change numpy's
+// isclose calls close from pandas' compare, over numbers nudged by rounding-sized noise among blanks and text.
+describeTwoTableReference(
+  "TABLE.COMPARE with a tolerance against pandas' compare and numpy's isclose",
+  "TABLE.COMPARE",
+  pandasReference("table-compare-tolerance-reference.json", isCompareCase),
+  (each) => each.args,
+);
