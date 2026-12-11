@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { expectReferenceTables, isClose, referenceTables } from "./scipyReference.ts";
+import { expectReferenceTables, expectTablesCover, isClose } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { testAnswer, testRows } from "../../src/engine/functions/testResult.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -21,16 +21,8 @@ describe("against scipy.stats' result objects", () => {
   });
 
   it("covers each test, each alternative, the t-tests' df and the infinite and NaN odds ratios", () => {
-    const formulas = referenceTables(FIXTURE).map(({ formula }) => formula);
     const parts = ["MANNWHITNEY", "WILCOXON", "KS.TEST", "SHAPIRO", "KRUSKAL", "LEVENE", "BARTLETT", "ANOVA.TEST", '"welch"', "FRIEDMAN"];
-    [...parts, "FISHER", "TTEST.1SAMP", "T.TEST", '"less"', '"greater"', '"two-sided"'].forEach((part) =>
-      assert.ok(
-        formulas.some((formula) => formula.includes(part)),
-        part,
-      ),
-    );
-    const values = new Set(referenceTables(FIXTURE).flatMap(({ values: rows }) => rows.flat()));
-    ["df", "#NUM!", "#DIV/0!"].forEach((value) => assert.ok(values.has(value), value));
+    expectTablesCover(FIXTURE, [...parts, "FISHER", "TTEST.1SAMP", "T.TEST", '"less"', '"greater"', '"two-sided"'], ["df", "#NUM!", "#DIV/0!"]);
   });
 });
 

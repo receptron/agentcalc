@@ -1,0 +1,1697 @@
+{
+  "seed": 1487,
+  "tables": [
+    {
+      "formula": "=ODDSRATIO({12,5;3,9},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "6.654383368205623"],
+        ["low", "1.0761184518012417"],
+        ["high", "55.70560237079637"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({12,5;3,9},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "6.654383368205623"],
+        ["low", "0.0"],
+        ["high", "28.6094837952953"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({12,5;3,9},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "6.654383368205623"],
+        ["low", "0.8234729228576416"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({12,5;3,9},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "7.2"],
+        ["low", "1.3526124296166464"],
+        ["high", "38.32583441118632"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({12,5;3,9},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "7.2"],
+        ["low", "0.0"],
+        ["high", "21.485349631506907"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({12,5;3,9},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "7.2"],
+        ["low", "0.9895313347887053"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({12,5;3,9})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "6.654383368205623"],
+        ["low", "1.0761184518012417"],
+        ["high", "55.70560237079637"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({8,2;1,5},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "15.465819716920997"],
+        ["low", "1.0088492079476723"],
+        ["high", "1059.6394950862782"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({8,2;1,5},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "15.465819716920997"],
+        ["low", "0.0"],
+        ["high", "249.55253535778667"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({8,2;1,5},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "15.465819716920997"],
+        ["low", "0.7064150548343736"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({8,2;1,5},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "20.0"],
+        ["low", "1.4161851393939529"],
+        ["high", "282.44894602634895"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({8,2;1,5},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "20.0"],
+        ["low", "0.0"],
+        ["high", "112.95766496678442"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({8,2;1,5},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "20.0"],
+        ["low", "0.8633020544112532"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({8,2;1,5})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "15.465819716920997"],
+        ["low", "1.0088492079476723"],
+        ["high", "1059.6394950862782"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3,0;2,4},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.37791955916557424"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3,0;2,4},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3,0;2,4},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.23849614160178872"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3,0;2,4},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "#DIV/0!"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3,0;2,4},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3,0;2,4},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "#DIV/0!"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3,0;2,4})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.37791955916557424"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,3;2,4},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "11.282856857085697"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,3;2,4},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "4.348469228349537"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,3;2,4},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,3;2,4},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#DIV/0!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,3;2,4},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#DIV/0!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,3;2,4},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,3;2,4})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "11.282856857085697"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,0;2,4},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,0;2,4},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,0;2,4},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,0;2,4},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,0;2,4},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,0;2,4},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,0;2,4})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({20,31;17,9},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.3465445728951909"],
+        ["low", "0.11207133228172018"],
+        ["high", "1.0105568674612784"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({20,31;17,9},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.3465445728951909"],
+        ["low", "0.0"],
+        ["high", "0.7313698129107555"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({20,31;17,9},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.3465445728951909"],
+        ["low", "0.0918188068874275"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({20,31;17,9},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.3415559772296015"],
+        ["low", "0.12764351615577346"],
+        ["high", "0.9139554369443885"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({20,31;17,9},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.3415559772296015"],
+        ["low", "0.0"],
+        ["high", "0.6500773097604794"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({20,31;17,9},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.3415559772296015"],
+        ["low", "0.10619189480566628"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({20,31;17,9})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.3465445728951909"],
+        ["low", "0.11207133228172018"],
+        ["high", "1.0105568674612784"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,1;1,1},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0"],
+        ["low", "0.006400016357890016"],
+        ["high", "156.2496006379585"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,1;1,1},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0"],
+        ["low", "0.0"],
+        ["high", "36.24828759089465"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,1;1,1},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0"],
+        ["low", "0.0025236603099124165"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,1;1,1},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0"],
+        ["low", "0.01984252396814992"],
+        ["high", "50.39681451841221"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,1;1,1},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0"],
+        ["low", "0.0"],
+        ["high", "12.976021199117996"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,1;1,1},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0"],
+        ["low", "0.009535860971640152"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,1;1,1})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0"],
+        ["low", "0.006400016357890016"],
+        ["high", "156.2496006379585"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({150,87;96,140},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.5092969100321"],
+        ["low", "1.7070944200154865"],
+        ["high", "3.7054027532984297"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({150,87;96,140},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.5092969100321"],
+        ["low", "0.0"],
+        ["high", "3.254734917245257"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({150,87;96,140},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.5092969100321"],
+        ["low", "1.594668873041325"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({150,87;96,140},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.514367816091954"],
+        ["low", "1.7360129915083016"],
+        ["high", "3.6417040341997873"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({150,87;96,140},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.514367816091954"],
+        ["low", "0.0"],
+        ["high", "3.203464131023592"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({150,87;96,140},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.514367816091954"],
+        ["low", "1.619868679997175"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({150,87;96,140})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.5092969100321"],
+        ["low", "1.7070944200154865"],
+        ["high", "3.7054027532984297"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({900,100;100,900},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "80.6407982220966"],
+        ["low", "59.86505915643742"],
+        ["high", "109.68405565266708"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({900,100;100,900},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "80.6407982220966"],
+        ["low", "0.0"],
+        ["high", "98.80195496197145"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({900,100;100,900},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "80.6407982220966"],
+        ["low", "56.82178131639096"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({900,100;100,900},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "81.0"],
+        ["low", "60.477716476100596"],
+        ["high", "108.48623893715896"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({900,100;100,900},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "81.0"],
+        ["low", "0.0"],
+        ["high", "98.05137563598662"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({900,100;100,900},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "81.0"],
+        ["low", "57.263171678657976"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({900,100;100,900})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "80.6407982220966"],
+        ["low", "59.86505915643742"],
+        ["high", "109.68405565266708"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3000,1500;1000,3000},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "5.998571602093953"],
+        ["low", "5.451841241689783"],
+        ["high", "6.60356843209341"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3000,1500;1000,3000},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "5.998571602093953"],
+        ["low", "0.0"],
+        ["high", "6.389436881894671"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3000,1500;1000,3000},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "5.998571602093953"],
+        ["low", "5.356948974606654"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3000,1500;1000,3000},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "6.0"],
+        ["low", "5.4580097802651855"],
+        ["high", "6.595810826533713"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3000,1500;1000,3000},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "6.0"],
+        ["low", "0.0"],
+        ["high", "6.383166501497121"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3000,1500;1000,3000},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "6.0"],
+        ["low", "5.362263554833577"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({3000,1500;1000,3000})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "5.998571602093953"],
+        ["low", "5.451841241689783"],
+        ["high", "6.60356843209341"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({11,35;33,20},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.19401559057727547"],
+        ["low", "0.0715547917495665"],
+        ["high", "0.49456926792742795"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({11,35;33,20},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.19401559057727547"],
+        ["low", "0.0"],
+        ["high", "0.3724894054585625"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({11,35;33,20},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.19401559057727547"],
+        ["low", "0.05985953360659444"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({11,35;33,20},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.19047619047619047"],
+        ["low", "0.0793191112469283"],
+        ["high", "0.4574077869502983"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({11,35;33,20},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.19047619047619047"],
+        ["low", "0.0"],
+        ["high", "0.33776293310602007"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({11,35;33,20},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.19047619047619047"],
+        ["low", "0.06733740860954938"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({11,35;33,20})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.19401559057727547"],
+        ["low", "0.0715547917495665"],
+        ["high", "0.49456926792742795"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({7,13;0,4},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.2710229387022802"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({7,13;0,4},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({7,13;0,4},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.1842001919520971"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({7,13;0,4},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "#DIV/0!"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({7,13;0,4},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({7,13;0,4},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "#DIV/0!"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({7,13;0,4})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "0.2710229387022802"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({10,29;9,37},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.4117674445927344"],
+        ["low", "0.44890808080750755"],
+        ["high", "4.506233022306689"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({10,29;9,37},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.4117674445927344"],
+        ["low", "0.0"],
+        ["high", "3.1353438154169644"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({10,29;9,37},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.4117674445927344"],
+        ["low", "0.3697780003396717"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({10,29;9,37},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.417624521072797"],
+        ["low", "0.5094744504683714"],
+        ["high", "3.944573237969739"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({10,29;9,37},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.417624521072797"],
+        ["low", "0.0"],
+        ["high", "2.767987552040907"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({10,29;9,37},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.417624521072797"],
+        ["low", "0.42076701752895"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({10,29;9,37})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.4117674445927344"],
+        ["low", "0.44890808080750755"],
+        ["high", "4.506233022306689"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({13,21;39,18},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.28998506487662806"],
+        ["low", "0.10650884657416114"],
+        ["high", "0.7586639101817234"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({13,21;39,18},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.28998506487662806"],
+        ["low", "0.0"],
+        ["high", "0.5652116905180903"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({13,21;39,18},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.28998506487662806"],
+        ["low", "0.08935452506036559"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({13,21;39,18},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.2857142857142857"],
+        ["low", "0.11744656254784142"],
+        ["high", "0.6950620885815346"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({13,21;39,18},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.2857142857142857"],
+        ["low", "0.0"],
+        ["high", "0.5109562469126488"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({13,21;39,18},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.2857142857142857"],
+        ["low", "0.09946416891397389"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({13,21;39,18})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.28998506487662806"],
+        ["low", "0.10650884657416114"],
+        ["high", "0.7586639101817234"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({33,3;21,39},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "19.739912939744627"],
+        ["low", "5.266565049382714"],
+        ["high", "112.42592570073145"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({33,3;21,39},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "19.739912939744627"],
+        ["low", "0.0"],
+        ["high", "61.62308142138705"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({33,3;21,39},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "19.739912939744627"],
+        ["low", "4.376550459783553"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({33,3;21,39},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "20.428571428571427"],
+        ["low", "5.5925463630993235"],
+        ["high", "74.62191701544828"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({33,3;21,39},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "20.428571428571427"],
+        ["low", "0.0"],
+        ["high", "47.65636761062217"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({33,3;21,39},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "20.428571428571427"],
+        ["low", "4.389703834830595"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({33,3;21,39})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "19.739912939744627"],
+        ["low", "5.266565049382714"],
+        ["high", "112.42592570073145"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({36,12;31,18},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.731939473831218"],
+        ["low", "0.6682825077341652"],
+        ["high", "4.619904630615857"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({36,12;31,18},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.731939473831218"],
+        ["low", "0.0"],
+        ["high", "3.380689425209933"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({36,12;31,18},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.731939473831218"],
+        ["low", "0.5699436931820786"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({36,12;31,18},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.7419354838709677"],
+        ["low", "0.7267546947985697"],
+        ["high", "4.175190407004929"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({36,12;31,18},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.7419354838709677"],
+        ["low", "0.0"],
+        ["high", "3.0850917093302175"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({36,12;31,18},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.7419354838709677"],
+        ["low", "0.6171907901849836"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({36,12;31,18})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.731939473831218"],
+        ["low", "0.6682825077341652"],
+        ["high", "4.619904630615857"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,5;21,31},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "1.804066407535639"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,5;21,31},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "0.9436907880859613"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,5;21,31},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,5;21,31},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#DIV/0!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,5;21,31},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#DIV/0!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,5;21,31},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({0,5;21,31})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "1.804066407535639"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,6;13,37},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47967460589286354"],
+        ["low", "0.009586020556812085"],
+        ["high", "4.573804044571771"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,6;13,37},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47967460589286354"],
+        ["low", "0.0"],
+        ["high", "2.641055811502162"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,6;13,37},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47967460589286354"],
+        ["low", "0.0037988070910502485"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,6;13,37},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47435897435897434"],
+        ["low", "0.05207374330781158"],
+        ["high", "4.321111221538463"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,6;13,37},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47435897435897434"],
+        ["low", "0.0"],
+        ["high", "2.011327605556782"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,6;13,37},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47435897435897434"],
+        ["low", "0.03445544128694744"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({1,6;13,37})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47967460589286354"],
+        ["low", "0.009586020556812085"],
+        ["high", "4.573804044571771"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({14,21;25,25},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6698639236211081"],
+        ["low", "0.2527512414115919"],
+        ["high", "1.7408227974614532"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({14,21;25,25},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6698639236211081"],
+        ["low", "0.0"],
+        ["high", "1.2950563425729584"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({14,21;25,25},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6698639236211081"],
+        ["low", "0.21352193123107135"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({14,21;25,25},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6666666666666666"],
+        ["low", "0.2780656061335453"],
+        ["high", "1.5983438247698747"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({14,21;25,25},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6666666666666666"],
+        ["low", "0.0"],
+        ["high", "1.180922553696084"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({14,21;25,25},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6666666666666666"],
+        ["low", "0.2361331430918929"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({14,21;25,25})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6698639236211081"],
+        ["low", "0.2527512414115919"],
+        ["high", "1.7408227974614532"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({17,36;29,9},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.15011290541576366"],
+        ["low", "0.05042877961804272"],
+        ["high", "0.4111087923299034"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({17,36;29,9},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.15011290541576366"],
+        ["low", "0.0"],
+        ["high", "0.30424968541481884"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({17,36;29,9},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.15011290541576366"],
+        ["low", "0.041435993952110686"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({17,36;29,9},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.14655172413793102"],
+        ["low", "0.0569935295845801"],
+        ["high", "0.3768394062334238"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({17,36;29,9},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.14655172413793102"],
+        ["low", "0.0"],
+        ["high", "0.2717588260516324"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({17,36;29,9},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.14655172413793102"],
+        ["low", "0.04776961073755033"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({17,36;29,9})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.15011290541576366"],
+        ["low", "0.05042877961804272"],
+        ["high", "0.4111087923299034"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({15,34;10,23},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.014525347042091"],
+        ["low", "0.35270592471906653"],
+        ["high", "3.001670661412133"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({15,34;10,23},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.014525347042091"],
+        ["low", "0.0"],
+        ["high", "2.1319608645593022"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({15,34;10,23},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.014525347042091"],
+        ["low", "0.2957196702373924"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({15,34;10,23},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0147058823529411"],
+        ["low", "0.38879761446101035"],
+        ["high", "2.6482364844471404"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({15,34;10,23},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0147058823529411"],
+        ["low", "0.0"],
+        ["high", "1.8999891535777418"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({15,34;10,23},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.0147058823529411"],
+        ["low", "0.3249703891096275"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({15,34;10,23})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.014525347042091"],
+        ["low", "0.35270592471906653"],
+        ["high", "3.001670661412133"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({9,39;35,4},\"conditional\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.02814132959406824"],
+        ["low", "0.005751828842722501"],
+        ["high", "0.10446247030279247"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({9,39;35,4},\"conditional\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.02814132959406824"],
+        ["low", "0.0"],
+        ["high", "0.07268196608726395"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({9,39;35,4},\"conditional\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.02814132959406824"],
+        ["low", "0.004244182188449016"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({9,39;35,4},\"sample\",0.95,\"two-sided\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.026373626373626374"],
+        ["low", "0.007457751158689325"],
+        ["high", "0.09326781670439707"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({9,39;35,4},\"sample\",0.9,\"less\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.026373626373626374"],
+        ["low", "0.0"],
+        ["high", "0.060235876789735396"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({9,39;35,4},\"sample\",0.99,\"greater\")",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.026373626373626374"],
+        ["low", "0.005889290966792233"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=ODDSRATIO({9,39;35,4})",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.02814132959406824"],
+        ["low", "0.005751828842722501"],
+        ["high", "0.10446247030279247"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(12,17,3,12,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.823529411764706"],
+        ["low", "1.0111520718291567"],
+        ["high", "7.8843910438501705"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(12,17,3,12,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.823529411764706"],
+        ["low", "1.4427277601113708"],
+        ["high", "5.525864656880884"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(27,122,44,487,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.4495156482861398"],
+        ["low", "1.5836990926700116"],
+        ["high", "3.7886786315466354"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(27,122,44,487,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.4495156482861398"],
+        ["low", "1.8417610233883224"],
+        ["high", "3.25782055055119"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(10,75,12,225,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.5"],
+        ["low", "1.1261564003469628"],
+        ["high", "5.549850800541033"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(10,75,12,225,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.5"],
+        ["low", "1.4841561821331566"],
+        ["high", "4.211147098425291"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(0,10,4,12,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#DIV/0!"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(0,10,4,12,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.0"],
+        ["low", "0.0"],
+        ["high", "#DIV/0!"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(5,10,0,12,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "#DIV/0!"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(5,10,0,12,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#NUM!"],
+        ["low", "#DIV/0!"],
+        ["high", "#NUM!"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(0,10,0,12,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "#DIV/0!"],
+        ["high", "#DIV/0!"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(0,10,0,12,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "#DIV/0!"],
+        ["low", "#DIV/0!"],
+        ["high", "#DIV/0!"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(7,7,3,9,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "3.0"],
+        ["low", "1.1908607985710478"],
+        ["high", "7.55755837357262"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(7,7,3,9,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "3.0"],
+        ["low", "1.6396504633942492"],
+        ["high", "5.4889747546370655"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(42,196,129,172,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.2857142857142857"],
+        ["low", "0.21558910047530183"],
+        ["high", "0.37864925861860266"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(42,196,129,172,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.2857142857142857"],
+        ["low", "0.23766263787608313"],
+        ["high", "0.34348122107349327"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(32,218,40,252,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.9247706422018349"],
+        ["low", "0.6027529624899057"],
+        ["high", "1.4188246162169897"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(32,218,40,252,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.9247706422018349"],
+        ["low", "0.6990110415503511"],
+        ["high", "1.2234438225491069"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(28,102,111,192,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47482776894541606"],
+        ["low", "0.3387001824159803"],
+        ["high", "0.6656666334025683"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(28,102,111,192,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.47482776894541606"],
+        ["low", "0.3807155487223745"],
+        ["high", "0.5922043660110463"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(19,153,17,20,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.1460976547481738"],
+        ["low", "0.09229231642079518"],
+        ["high", "0.2312708744420166"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(19,153,17,20,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.1460976547481738"],
+        ["low", "0.10819614528944682"],
+        ["high", "0.1972762030090408"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(9,64,13,140,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.5144230769230769"],
+        ["low", "0.6826664818605879"],
+        ["high", "3.359586733577945"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(9,64,13,140,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "1.5144230769230769"],
+        ["low", "0.8994659234597994"],
+        ["high", "2.5498211728747764"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(3,30,93,138,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.14838709677419357"],
+        ["low", "0.050403098143304216"],
+        ["high", "0.43685271937988907"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(3,30,93,138,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.14838709677419357"],
+        ["low", "0.07324423856904806"],
+        ["high", "0.30062064838474106"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(11,19,33,33,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.5789473684210527"],
+        ["low", "0.39455229207190323"],
+        ["high", "0.8495199803340107"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(11,19,33,33,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.5789473684210527"],
+        ["low", "0.4505552128253894"],
+        ["high", "0.74392670611839"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(9,104,101,149,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.12766565118050266"],
+        ["low", "0.0677121928352138"],
+        ["high", "0.24070286028110607"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(9,104,101,149,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.12766565118050266"],
+        ["low", "0.08433250194307694"],
+        ["high", "0.19326497039472412"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(54,144,143,247,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6477272727272727"],
+        ["low", "0.511479916362101"],
+        ["high", "0.8202680230707062"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(54,144,143,247,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "0.6477272727272727"],
+        ["low", "0.5550466060584243"],
+        ["high", "0.7558835875316545"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(162,241,82,275,0.95)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.2543264851735656"],
+        ["low", "1.8426963671634677"],
+        ["high", "2.75790846083769"]
+      ]
+    },
+    {
+      "formula": "=RELATIVERISK(162,241,82,275,0.8)",
+      "columns": [[0]],
+      "values": [
+        ["statistic", "2.2543264851735656"],
+        ["low", "1.9758884522628082"],
+        ["high", "2.572001418367042"]
+      ]
+    }
+  ]
+}

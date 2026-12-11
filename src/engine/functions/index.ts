@@ -60,6 +60,7 @@ import "./group-tests";
 import "./tost";
 import "./anova";
 import "./count-tests";
+import "./odds-ratio";
 import "./robust-statistics";
 import "./proportion-inference";
 import "./effect-sizes";
