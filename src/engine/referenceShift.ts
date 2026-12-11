@@ -20,6 +20,8 @@ import {
   type ReferenceEnd,
 } from "./formulaReferenceSpans";
 import { indexToColumn } from "./parser";
+import { movedReference, type CellMove, type MoveArea } from "./cellMove";
+import { quotedSheetName } from "./sheetNameQuoting";
 import { sheetNameMatching } from "./sheetNames";
 
 /** Rows or columns inserted into, or deleted from, the sheet named `sheet`; `at` is 1-based. */
@@ -45,14 +47,17 @@ const gridAxisChange = (change: SheetAxisChange): AxisChange => ({
   last: change.axis === "row" ? EXCEL_ROWS : EXCEL_COLUMNS,
 });
 
-/** Whether a reference reads the changed sheet: by its own prefix, or with none from a formula on that sheet. A 3-D
- *  span never does, whether written as one prefix (`Jan:Mar!A1`) or as two ends on different sheets (`Jan!A1:Mar!A3`). */
-function readsChangedSheet(reference: FormulaReference, home: FormulaHome, change: SheetAxisChange): boolean {
+/** The sheet a reference reads: by its own prefix, or with none the formula's own; null for a 3-D span, whether
+ *  written as one prefix (`Jan:Mar!A1`) or as two ends on different sheets (`Jan!A1:Mar!A3`), or a sheet not in the workbook. */
+function sheetRead(reference: FormulaReference, home: FormulaHome): string | null {
   const ends = reference.end === null ? [reference.start] : [reference.start, reference.end];
   const named = ends.flatMap((end) => end.sheets).map((written) => sheetNameMatching(home.sheetNames, written));
-  if (named.some((sheet) => sheet !== named[0])) return false;
-  return (named.length === 0 ? home.sheet : named[0]) === change.sheet;
+  if (named.some((sheet) => sheet !== named[0])) return null;
+  return named.length === 0 ? home.sheet : (named[0] ?? null);
 }
+
+/** Whether a reference reads the changed sheet; a 3-D span never does. */
+const readsChangedSheet = (reference: FormulaReference, home: FormulaHome, change: SheetAxisChange): boolean => sheetRead(reference, home) === change.sheet;
 
 const axisPart = (atom: ReferenceAtom, axis: SheetAxisChange["axis"]): AxisPart | undefined => (axis === "row" ? atom.row : atom.column);
 
@@ -168,3 +173,52 @@ function copiedOnto(reference: FormulaReference, offset: CellOffset, sheetPrefix
 /** `formula` copied `offset` away with every reference that names no sheet put on `sheetPrefix`, so it reads the same from any sheet. */
 export const withReferencesOffsetOnto = (formula: string, offset: CellOffset, sheetPrefix: string): string =>
   withReferencesRewritten(formula, (reference) => copiedOnto(reference, offset, sheetPrefix), closingBracket);
+
+/** The cells a reference reads, 1-based; null for a whole row or column, which no moved block holds. */
+function referenceArea(reference: FormulaReference): MoveArea | null {
+  const [start, end] = [reference.start.atom, (reference.end ?? reference.start).atom];
+  if (start.row === undefined || start.column === undefined || end.row === undefined || end.column === undefined) return null;
+  const [rows, cols] = [
+    [start.row.index, end.row.index],
+    [start.column.index, end.column.index],
+  ];
+  return { top: Math.min(...rows), bottom: Math.max(...rows), left: Math.min(...cols), right: Math.max(...cols) };
+}
+
+/** An end put on row `row` and column `column`, its `$` kept, after `prefix`. */
+const endAt = (end: ReferenceEnd, prefix: string, row: number, column: number): ReferenceEnd => ({
+  ...end,
+  prefix,
+  atom: { row: { index: row, absolute: end.atom.row?.absolute ?? false }, column: { index: column, absolute: end.atom.column?.absolute ?? false } },
+});
+
+const isPrefixed = (reference: FormulaReference): boolean => reference.start.prefix !== "" || (reference.end?.prefix ?? "") !== "";
+
+const sheetPrefix = (sheet: string): string => `${quotedSheetName(sheet)}!`;
+
+/** The reference as written, put on `sheet`: what a formula carried to another sheet keeps reading. */
+function referenceOn(reference: FormulaReference, sheet: string): string {
+  const start = endText({ ...reference.start, prefix: sheetPrefix(sheet) });
+  return reference.end === null ? start : `${start}${reference.separator}${endText(reference.end)}`;
+}
+
+/** A reference over `area` of `sheet`, in a formula on `writtenOn`: named by its sheet when it was, or when that is another. */
+function referenceOver(reference: FormulaReference, writtenOn: string, sheet: string, area: MoveArea): string {
+  const prefix = isPrefixed(reference) || sheet !== writtenOn ? sheetPrefix(sheet) : "";
+  const start = endText(endAt(reference.start, prefix, area.top, area.left));
+  return reference.end === null ? start : `${start}${reference.separator}${endText(endAt(reference.end, "", area.bottom, area.right))}`;
+}
+
+/** The reference's text after `move`, in a formula read on `home.sheet` and written on `writtenOn`; null when it is unchanged. */
+function movedReferenceText(reference: FormulaReference, home: FormulaHome, move: CellMove, writtenOn: string): string | null {
+  const sheet = sheetRead(reference, home);
+  const area = referenceArea(reference);
+  const moved = sheet === null || area === null ? null : movedReference(sheet, area, move);
+  if (moved === null) return sheet === null || sheet === writtenOn || isPrefixed(reference) ? null : referenceOn(reference, sheet);
+  return moved.kind === "gone" ? referenceText(reference, "row", null) : referenceOver(reference, writtenOn, moved.sheet, moved.area);
+}
+
+/** `formula` after a block is cut and pasted (cellMove.ts): references to the block follow it, references to the cells the
+ *  paste overwrote become `#REF!`. A formula moved to sheet `writtenOn` keeps reading the cells it read, naming their sheet. */
+export const withReferencesMoved = (formula: string, home: FormulaHome, move: CellMove, writtenOn: string = home.sheet): string =>
+  withReferencesRewritten(formula, (reference) => movedReferenceText(reference, home, move, writtenOn));
