@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { isCodeText } from "../../src/engine/codeText.ts";
 import { writtenNumber } from "../../src/engine/writtenNumber.ts";
 import "../../src/engine/functions/index.ts";
-import { calculateWorkbook, normalizeData } from "../../src/engine/calculator.ts";
+import { calculateWorkbook } from "../../src/engine/calculator.ts";
+import { normalizeData } from "../../src/engine/normalizeData.ts";
 import type { SheetData } from "../../src/engine/types.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
