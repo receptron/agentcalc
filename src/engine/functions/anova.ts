@@ -12,13 +12,14 @@ import type { FormulaValue } from "../types";
 import { isNumberRow } from "./countTables";
 import { oneWayTable, twoFactorTable, welchAnova, welchTable } from "./anova-math";
 import { oneWayAnovaTest } from "./hypothesis-tests-math";
-import { cellGrid, optionalNumberArg, type Read } from "./table-args";
+import { booleanArg, cellGrid, optionalNumberArg, type Read } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { overGroupsWithWord, withDetailFlag } from "./trailingWord";
 import { DETAIL_SPILLS } from "./testArgs";
 import { testAnswer, type TestOutcome } from "./testResult";
 
 const MAX_GROUPS = 255;
+const EFFECT_SIZES_AT = 2;
 
 type AnovaMethod = "classic" | "welch";
 const ANOVA_METHODS: readonly AnovaMethod[] = ["classic", "welch"];
@@ -55,13 +56,22 @@ function perSampleArg(args: string[], context: FunctionContext): Read<number> {
   return Math.trunc(count) >= 1 ? Math.trunc(count) : NUM_ERROR;
 }
 
+/** rows_per_sample, then effect_sizes (FALSE when left out). */
+function perSampleAndEffects(args: string[], context: FunctionContext): Read<[number, boolean]> {
+  const perSample = perSampleArg(args, context);
+  if (isSpreadsheetErrorValue(perSample)) return perSample;
+  const effectSizes = booleanArg(args, context, EFFECT_SIZES_AT);
+  return isSpreadsheetErrorValue(effectSizes) ? effectSizes : [perSample, effectSizes];
+}
+
+// ANOVA2(table, [rows_per_sample], [effect_sizes])
 const twoFactorHandler: FunctionHandler = (args, context) => {
   const read = inReadOrder(
     readsTableFirst(requiredArg(context, args, 0)),
     () => numberTable(args, context),
-    () => perSampleArg(args, context),
+    () => perSampleAndEffects(args, context),
   );
-  return isSpreadsheetErrorValue(read) ? read : twoFactorTable(...read);
+  return isSpreadsheetErrorValue(read) ? read : twoFactorTable(read[0], ...read[1]);
 };
 
 const ANOVA_FUNCTIONS = [
@@ -89,11 +99,11 @@ const ANOVA_FUNCTIONS = [
     name: "ANOVA2",
     handler: twoFactorHandler,
     minArgs: 1,
-    maxArgs: 2,
+    maxArgs: 3,
     spills: true,
     description:
-      "Two-factor analysis of variance table as the Analysis ToolPak's two-factor tools: row factor down (rows_per_sample replicates per level, 1 for without replication), column factor across; SS, df, MS, F, P-value and F crit; spills (not an Excel function)",
-    examples: ["ANOVA2(B2:D7, 3)", "ANOVA2(B2:D5)"],
+      "Two-factor analysis of variance table as the Analysis ToolPak's two-factor tools: row factor down (rows_per_sample replicates per level, 1 for without replication), column factor across; SS, df, MS, F, P-value and F crit, and with effect_sizes TRUE partial eta squared (each effect's SS over itself and the error's); spills (not an Excel function)",
+    examples: ["ANOVA2(B2:D7, 3)", "ANOVA2(B2:D5)", "ANOVA2(B2:D7, 3, TRUE)"],
   },
 ];
 

@@ -10,13 +10,17 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
 import { chiSquareContingency, contingencySummary, cramersV } from "./contingency-math";
+import { residualBlocks } from "./contingency-residuals-math";
 import { countTable, isTwoByTwo } from "./countTables";
 import { FISHER_ALTERNATIVES, type FisherAlternative } from "./fisher-exact-math";
+import { divergenceTerm, LAMBDA_WORDS } from "./power-divergence-math";
 import { mcnemar, proportionsZTest } from "./proportion-tests-math";
 import { allRead, booleanArg, cellGrid, type Read } from "./table-args";
+import { statisticCell } from "./testResult";
 import { wordArg } from "./wordArg";
 
 const SAMPLES = 2;
+const [LAMBDA_AT, RESIDUALS_AT] = [2, 3];
 // statsmodels' words for the one-sided alternatives, read as FISHER.TEST's.
 const STATSMODELS_ALTERNATIVES: Record<string, FisherAlternative> = { smaller: "less", larger: "greater" };
 const ALTERNATIVE_WORDS = [...FISHER_ALTERNATIVES, ...Object.keys(STATSMODELS_ALTERNATIVES)];
@@ -31,12 +35,19 @@ function tableAndFlag(args: string[], context: FunctionContext, whole: boolean, 
   return isSpreadsheetErrorValue(correction) ? correction : [table, correction];
 }
 
-// CHISQ.CONTINGENCY(observed, [correction]): Yates' correction on by default, as scipy.
+// CHISQ.CONTINGENCY(observed, [correction], [lambda_], [residuals]): Yates' correction on by default and
+// Pearson's statistic, as scipy; residuals TRUE adds statsmodels' residual blocks under the expected counts.
 const contingencyHandler: FunctionHandler = (args, context) => {
   const read = tableAndFlag(args, context, false, true);
   if (isSpreadsheetErrorValue(read)) return read;
-  const test = chiSquareContingency(...read);
-  return isSpreadsheetErrorValue(test) ? test : contingencySummary(test);
+  const lambda = wordArg(args, context, LAMBDA_AT, LAMBDA_WORDS, "pearson");
+  if (isSpreadsheetErrorValue(lambda)) return lambda;
+  const residuals = booleanArg(args, context, RESIDUALS_AT);
+  if (isSpreadsheetErrorValue(residuals)) return residuals;
+  const [observed, correction] = read;
+  const test = chiSquareContingency(observed, correction, divergenceTerm(lambda));
+  if (isSpreadsheetErrorValue(test)) return test;
+  return contingencySummary(test, residuals ? residualBlocks(observed, test.expected, statisticCell) : []);
 };
 
 // CRAMERS.V(observed, [correction]): uncorrected by default, as scipy's association.
@@ -82,11 +93,16 @@ const mcnemarHandler: FunctionHandler = (args, context) => {
     name: "CHISQ.CONTINGENCY",
     handler: contingencyHandler,
     minArgs: 1,
-    maxArgs: 2,
+    maxArgs: 4,
     spills: true,
     description:
-      "Pearson's chi-square test of independence on a table of counts, as scipy.stats.chi2_contingency: statistic, pvalue and dof, then the expected counts; Yates' correction on a 2x2 table unless correction is FALSE; spills (not an Excel function)",
-    examples: ["CHISQ.CONTINGENCY(B2:D4)", "CHISQ.CONTINGENCY(B2:C3, FALSE)"],
+      'Pearson\'s chi-square test of independence on a table of counts, as scipy.stats.chi2_contingency: statistic, pvalue and dof, then the expected counts; Yates\' correction on a 2x2 table unless correction is FALSE; lambda_ "log-likelihood" (the G-test), "freeman-tukey", "mod-log-likelihood", "neyman" or "cressie-read" picks another power divergence ("pearson" is the default); residuals TRUE adds the Pearson and adjusted residuals as statsmodels\' Table; spills (not an Excel function)',
+    examples: [
+      "CHISQ.CONTINGENCY(B2:D4)",
+      "CHISQ.CONTINGENCY(B2:C3, FALSE)",
+      'CHISQ.CONTINGENCY(B2:D4, TRUE, "log-likelihood")',
+      "CHISQ.CONTINGENCY(B2:D4, , , TRUE)",
+    ],
   },
   {
     name: "CRAMERS.V",

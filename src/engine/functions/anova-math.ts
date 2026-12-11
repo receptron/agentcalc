@@ -188,7 +188,7 @@ function twoFactorSums(table: readonly number[][], perSample: number): { rows: n
  *  row per level): Rows and Columns against Error, the interaction being the error. Rows that are
  *  not a whole number of samples: #N/A (the ToolPak refuses unbalanced data); fewer than two
  *  levels of either factor: #DIV/0!. */
-export function twoFactorTable(table: number[][], perSample: number): Table {
+export function twoFactorTable(table: number[][], perSample: number, effectSizes = false): Table {
   if (table.length % perSample !== 0) return NA_ERROR;
   const [levels, width] = [table.length / perSample, table[0]?.length ?? 0];
   if (levels < MIN_GROUPS || width < MIN_GROUPS) return DIV_ZERO_ERROR;
@@ -198,6 +198,15 @@ export function twoFactorTable(table: number[][], perSample: number): Table {
     { label: "Columns", squares: sums.columns, degrees: width - 1 },
   ];
   const interaction = { label: "Interaction", squares: sums.interaction, degrees: (levels - 1) * (width - 1) };
-  if (perSample === 1) return [SOURCE_HEADER, ...sourceRows(factors, { ...interaction, label: "Error" })];
-  return [SOURCE_HEADER, ...sourceRows([...factors, interaction], { label: "Within", squares: sums.within, degrees: levels * width * (perSample - 1) })];
+  const tabled = (tests: Source[], error: Source): CellValue[][] => (effectSizes ? withPartialEta(tests, error) : [SOURCE_HEADER, ...sourceRows(tests, error)]);
+  if (perSample === 1) return tabled(factors, { ...interaction, label: "Error" });
+  return tabled([...factors, interaction], { label: "Within", squares: sums.within, degrees: levels * width * (perSample - 1) });
+}
+
+/** The table with partial eta squared beside each tested source: its sum of squares over itself and the
+ *  error's together, #DIV/0! when both are 0. */
+function withPartialEta(tests: readonly Source[], error: Source): CellValue[][] {
+  const eta = ({ squares }: Source): CellValue => (squares + error.squares === 0 ? DIV_ZERO_ERROR : finiteOrNum(squares / (squares + error.squares)));
+  const effects = tests.map(eta);
+  return [[...SOURCE_HEADER, "partial eta squared"], ...sourceRows(tests, error).map((row, index) => [...row, effects[index] ?? ""])];
 }
