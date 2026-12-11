@@ -8,7 +8,9 @@ Writes tests/engine/fixtures/padjust-reference.json, which tests/engine/test_pad
 engine against at a relative error of 1e-12. Each case is a generated block of p-values (a column, a
 row or several of each; uniform, tiny, tied, 0 and 1; some cells blank) and
 `multipletests(p, method=...)[1]` for "holm", "bonferroni" or "fdr_bh", written back where the
-p-values were. statsmodels does not take a missing value (its answer with NaN is wrong), so a blank
+p-values were. A second run of cases, from its own seed so the first stays as it was, covers the other
+methods: "sidak", "holm-sidak", "simes-hochberg", "hommel", "fdr_by" and "fdr_tsbh", the last at
+statsmodels' default alpha and at alphas written as PADJUST's third argument. statsmodels does not take a missing value (its answer with NaN is wrong), so a blank
 cell is left out before the call and stays blank, as R's p.adjust leaves out NA.
 
 Regenerate with:  uv run tests/tools/generate_padjust_reference.py
@@ -23,9 +25,23 @@ from statsmodels.stats.multitest import multipletests
 
 SEED = 1232
 CASES = 90
+MORE_SEED = 1606
+MORE_CASES = 120
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "padjust-reference.json"
 # The name written in the formula (None: left out, Holm) and statsmodels' method.
 METHODS = [(None, "holm"), ("holm", "holm"), ("Bonferroni", "bonferroni"), ("bonferroni", "bonferroni"), ("BH", "fdr_bh"), ("fdr_bh", "fdr_bh")]
+MORE_METHODS = [
+    ("sidak", "sidak"),
+    ("Holm-Sidak", "holm-sidak"),
+    ("simes-hochberg", "simes-hochberg"),
+    ("hochberg", "simes-hochberg"),
+    ("hommel", "hommel"),
+    ("fdr_by", "fdr_by"),
+    ("BY", "fdr_by"),
+    ("fdr_tsbh", "fdr_tsbh"),
+]
+# The two-stage method's adjusted values depend on alpha: None is left out (statsmodels' 0.05).
+ALPHAS = [None, None, 0.01, 0.1, 0.25, 0.5]
 
 rng = random.Random(SEED)
 
@@ -61,11 +77,11 @@ def block():
     return grid
 
 
-def adjusted(grid, method):
+def adjusted(grid, method, alpha=None):
     given = [cell for row in grid for cell in row if cell != ""]
     if not given:
         return "#CALC!"
-    answers = iter(multipletests(given, method=method)[1].tolist())
+    answers = iter(multipletests(given, method=method, alpha=0.05 if alpha is None else alpha)[1].tolist())
     return [["" if cell == "" else next(answers) for cell in row] for row in grid]
 
 
@@ -77,10 +93,21 @@ def case():
     return {"formula": f"=PADJUST(A1:{corner}{method_arg})", "rows": grid, "expected": adjusted(grid, method)}
 
 
+def more_case():
+    grid = block()
+    written, method = rng.choice(MORE_METHODS)
+    alpha = rng.choice(ALPHAS) if method == "fdr_tsbh" else None
+    corner = f"{string.ascii_uppercase[len(grid[0]) - 1]}{len(grid)}"
+    alpha_arg = "" if alpha is None else f", {alpha}"
+    return {"formula": f'=PADJUST(A1:{corner}, "{written}"{alpha_arg})', "rows": grid, "expected": adjusted(grid, method, alpha)}
+
+
 def main():
     cases = [case() for _ in range(CASES)]
+    rng.seed(MORE_SEED)
+    cases += [more_case() for _ in range(MORE_CASES)]
     lines = ",\n".join(f"  {json.dumps(each)}" for each in cases)
-    OUT.write_text(f'{{"statsmodels": "0.15.0", "seed": {SEED}, "cases": [\n{lines}\n]}}\n')
+    OUT.write_text(f'{{"statsmodels": "0.15.0", "seed": {SEED}, "more_seed": {MORE_SEED}, "cases": [\n{lines}\n]}}\n')
 
 
 main()
