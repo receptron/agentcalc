@@ -84,6 +84,7 @@ describe("the custom-functions entry", () => {
     const functions = await customFunctions.loadCustomFunctions([{ functions: [{ name: "DOUBLE.IT", params: ["x"], body: "return x * 2;" }] }]);
     try {
       assert.deepEqual(functions.problems, []);
+      assert.deepEqual(Object.keys(functions), ["problems", "dispose"], "the handle carries nothing beyond its public face");
       const [sheet] = customFunctions.calculateWith(functions, () => esmEngine.calculateWorkbook([{ name: "S", data: [[{ v: "=DOUBLE.IT(21)" }]] }]));
       assert.equal(sheet?.data[0]?.[0], 42);
     } finally {

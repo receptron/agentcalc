@@ -20,8 +20,10 @@ const loadedSets = new WeakMap<CustomFunctions, CustomFunctionSet>();
 /** The functions `sheets` define (each sheet's optional `functions`, a list of {@link CustomFunctionSpec}). */
 export async function loadCustomFunctions(sheets: readonly { functions?: unknown }[]): Promise<CustomFunctions> {
   const set = await loadSet(sheets);
-  loadedSets.set(set, set);
-  return set;
+  // A handle of its own, so a caller cannot reach the definitions behind it.
+  const functions: CustomFunctions = Object.freeze({ problems: set.problems, dispose: () => set.dispose() });
+  loadedSets.set(functions, set);
+  return functions;
 }
 
 /** `calculate`'s answer with `functions` callable from formulas: `calculateWith(functions, () => calculateWorkbook(sheets))`. */

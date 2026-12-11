@@ -62,11 +62,31 @@ function printedFunction(name: string, signature: ts.SignatureDeclaration): Prin
   };
 }
 
-/** A constant: a function when it holds one, else its written type, or the type its value has. */
+/** Whether `value` is made of literals alone (`"a"`, `["x", 1] as const`), so its inferred type names no other type. */
+function isLiteralValue(value: ts.Expression): boolean {
+  let literal = true;
+  const visit = (node: ts.Node): void => {
+    const namesAKey = ts.isIdentifier(node) && ts.isPropertyAssignment(node.parent) && node.parent.name === node;
+    const isConstKeyword = ts.isTypeReferenceNode(node) && node.typeName.getText() === "const";
+    if (isConstKeyword) return;
+    if ((ts.isIdentifier(node) && !namesAKey) || ts.isCallExpression(node) || ts.isNewExpression(node)) literal = false;
+    ts.forEachChild(node, visit);
+  };
+  visit(value);
+  return literal;
+}
+
+/** Refuses a value whose inferred type could name another type: what it reaches could change without its text changing. */
+function requireLiteralOrWrittenType(name: string, value: ts.Expression | undefined): void {
+  if (value === undefined || !isLiteralValue(value)) throw new Error(`${name}: the public surface writes every type; write the type of its value`);
+}
+
+/** A constant: a function when it holds one, else its written type, or the type of a value made of literals. */
 function printedConstant(name: string, declaration: ts.VariableDeclaration, checker: ts.TypeChecker): Printed {
   const value = declaration.initializer;
   if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))) return printedFunction(name, value);
   if (declaration.type) return { text: `const ${name}: ${printNode(declaration.type, declaration.getSourceFile())};`, referenceRoots: [declaration.type] };
+  requireLiteralOrWrittenType(name, value);
   return { text: `const ${name}: ${checker.typeToString(checker.getTypeAtLocation(declaration), declaration, FULL_TYPE)};`, referenceRoots: [] };
 }
 
@@ -77,6 +97,7 @@ function declaredMember(member: ts.ClassElement, checker: ts.TypeChecker): ts.Cl
     return ts.factory.createPropertyDeclaration(modifiers, member.name, undefined, undefined, undefined);
   }
   if (ts.isPropertyDeclaration(member)) {
+    if (member.type === undefined) requireLiteralOrWrittenType(member.name.getText(), member.initializer);
     const type = member.type ?? checker.typeToTypeNode(checker.getTypeAtLocation(member), member, ts.NodeBuilderFlags.NoTruncation);
     return ts.factory.updatePropertyDeclaration(member, modifiers, member.name, member.questionToken, type, undefined);
   }

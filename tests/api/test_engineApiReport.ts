@@ -92,6 +92,13 @@ describe("publicApiReport", () => {
       /loose: the public surface writes every type; missing for its return type/,
     );
     assert.throws(() => reportOf({ "entry.ts": "export function loose(value): number { return value; }" }), /missing for value/);
+    const hidden = "interface Hidden { a: number }\nconst make = (): Hidden => ({ a: 1 });\n";
+    assert.throws(() => reportOf({ "entry.ts": `${hidden}export const value = make();` }), /value: the public surface writes every type/);
+    assert.throws(() => reportOf({ "entry.ts": `${hidden}export class Holder { readonly held = make(); }` }), /held: the public surface writes every type/);
+    assert.match(
+      reportOf({ "entry.ts": 'export const LIST = ["a", 1] as const;\nexport const KEYED = { key: "v" } as const;' }),
+      /const LIST: readonly \["a", 1\];/,
+    );
     assert.throws(
       () => publicApiReport([{ subpath: "pkg", file: "/virtual/src/absent.ts" }], virtualProgram({ "entry.ts": "export {};" }), VIRTUAL_ROOT),
       /not a module of the program/,
