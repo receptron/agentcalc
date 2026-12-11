@@ -256,6 +256,20 @@ describe("PCA's arguments and rows", () => {
     assert.equal(first('=PCA(A1:C6, , "maybe")'), "#VALUE!");
     assert.equal(first('=PCA(A1:C6, "two")'), "#VALUE!");
     assert.equal(first("=PCA(A1:C6)", [...TABLE.slice(0, 5), [1, "=NA()", 2]]), "#N/A");
+    assert.equal(first("=PCA({1,#N/A;3,4}, , , , 1/0)"), "#N/A");
+    assert.equal(
+      first('=PCA(A1:C2, , , , "x")', [
+        ["a", "=NA()", "c"],
+        [1, 2, 3],
+      ]),
+      "#N/A",
+    );
+  });
+
+  it("answers #NUM! for a count below 1 before anything the data would answer", () => {
+    assert.equal(first("=PCA({1,2,7;2,3,7}, 0)"), "#NUM!");
+    assert.equal(first("=FACTOR.ANALYSIS({1,2,7;2,3,7}, 0.5)"), "#NUM!");
+    assert.equal(first("=FACTOR.ANALYSIS({1,2,7;2,3,7}, )"), "#NUM!");
   });
 
   it("leaves out a row holding a blank, text or a logical, and answers it blank among the scores", () => {

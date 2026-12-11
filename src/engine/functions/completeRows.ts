@@ -20,10 +20,14 @@ export interface CompleteRows {
 
 const isNumberRow = (row: readonly CellValue[], width: number): boolean => row.length === width && row.every((cell) => typeof cell === "number");
 
+/** The first error cell of the table, row by row. */
+export const firstErrorCell = (grid: CellArray): SpreadsheetError | undefined =>
+  grid.flat().find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
+
 /** The rows whose every cell is a number (a blank, text or logical leaves its row out); the first error
  *  cell is the answer. */
 export function completeRows(grid: CellArray): CompleteRows | SpreadsheetError {
-  const failed = grid.flat().find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
+  const failed = firstErrorCell(grid);
   if (failed) return failed;
   const width = grid.reduce((widest, row) => Math.max(widest, row.length), 0);
   const kept = grid.flatMap((row, index) => (isNumberRow(row, width) ? [index] : []));

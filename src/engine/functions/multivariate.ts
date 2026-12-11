@@ -5,9 +5,9 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { completeRows, type CompleteRows } from "./completeRows";
+import { completeRows, firstErrorCell, type CompleteRows } from "./completeRows";
 import { FACTOR_PARTS, factorTable } from "./factor-table-math";
 import { ROTATIONS } from "./factor-rotation-math";
 import { PCA_PARTS, pcaTable } from "./pca-math";
@@ -19,21 +19,25 @@ interface Table {
   names: CellValue[] | undefined;
 }
 
-/** The table at 0, its first row the columns' names when has_header (at `headerAt`) is TRUE. */
+/** The table at 0, its first row the columns' names when has_header (at `headerAt`) is TRUE; an error cell
+ *  in it, the header included, is the answer before has_header's own error. */
 function tableArg(args: string[], context: FunctionContext, headerAt: number): Read<Table> {
+  const grid = cellGrid(args, context, 0);
+  const failed = firstErrorCell(grid);
+  if (failed) return failed;
   const hasHeader = booleanArg(args, context, headerAt, false);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const grid = cellGrid(args, context, 0);
   const data = completeRows(hasHeader ? grid.slice(1) : grid);
   if (isSpreadsheetErrorValue(data)) return data;
   return { data, names: hasHeader ? Array.from({ length: data.width }, (_, column) => grid[0]?.[column] ?? "") : undefined };
 }
 
-/** A count, truncated; undefined when it may be left out and is. */
+/** A count, truncated, #NUM! below 1 whatever the data; undefined when it may be left out and is. */
 function countArg(args: string[], context: FunctionContext, at: number): Read<number> | undefined {
   if (isLeftOut(args, at)) return undefined;
   const count = numberArg(args, context, at);
-  return isSpreadsheetErrorValue(count) ? count : Math.trunc(count);
+  if (isSpreadsheetErrorValue(count)) return count;
+  return Math.trunc(count) < 1 ? NUM_ERROR : Math.trunc(count);
 }
 
 // PCA(data, [n_components], [standardize], [part], [has_header])
@@ -52,12 +56,12 @@ const pcaHandler: FunctionHandler = (args, context) => {
 const factorHandler: FunctionHandler = (args, context) => {
   const table = tableArg(args, context, 4);
   if (isSpreadsheetErrorValue(table)) return table;
-  const count = numberArg(args, context, 1);
+  const count = countArg(args, context, 1) ?? NUM_ERROR;
   if (isSpreadsheetErrorValue(count)) return count;
   const rotation = wordArg(args, context, 2, ROTATIONS, "varimax");
   if (isSpreadsheetErrorValue(rotation)) return rotation;
   const part = wordArg(args, context, 3, FACTOR_PARTS, "loadings");
-  return isSpreadsheetErrorValue(part) ? part : factorTable({ data: table.data, names: table.names, count: Math.trunc(count), rotation, part });
+  return isSpreadsheetErrorValue(part) ? part : factorTable({ data: table.data, names: table.names, count, rotation, part });
 };
 
 [
