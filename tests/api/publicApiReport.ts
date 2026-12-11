@@ -170,7 +170,9 @@ function referencedSymbols(root: ts.Node, checker: ts.TypeChecker): ts.Symbol[] 
         ? node.expression
         : ts.isTypeQueryNode(node)
           ? node.exprName
-          : undefined;
+          : ts.isImportTypeNode(node)
+            ? importedName(node)
+            : undefined;
     const symbol = name ? checker.getSymbolAtLocation(name) : undefined;
     // A type parameter is part of the signature it belongs to, printed there.
     if (symbol && !(symbol.flags & ts.SymbolFlags.TypeParameter)) found.push(resolved(checker, symbol));
@@ -179,6 +181,10 @@ function referencedSymbols(root: ts.Node, checker: ts.TypeChecker): ts.Symbol[] 
   visit(root);
   return found;
 }
+
+/** The name `import("./module").Name` reaches, its last part when qualified; none for a bare `import("./module")`. */
+const importedName = (node: ts.ImportTypeNode): ts.Identifier | undefined =>
+  node.qualifier && ts.isQualifiedName(node.qualifier) ? node.qualifier.right : node.qualifier;
 
 /** Whether `child` is the value `node` holds (a default, an initializer, a body), not a type it is written with. */
 const isValueOf = (node: ts.Node, child: ts.Node): boolean =>

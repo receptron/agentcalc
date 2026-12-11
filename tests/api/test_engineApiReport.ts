@@ -101,6 +101,13 @@ describe("publicApiReport", () => {
     assert.notEqual(reportOf({ "entry.ts": 'export { Child } from "./shapes";', "shapes.ts": shapes("renamed") }), before);
   });
 
+  it("walks a type reached through an import type", () => {
+    const entry = 'export function f(): import("./hidden").Hidden { return { x: 1 }; }';
+    const before = reportOf({ "entry.ts": entry, "hidden.ts": "export interface Hidden { x: number }" });
+    assert.match(before, /interface Hidden \{\n {4}x: number;\n\}/);
+    assert.notEqual(reportOf({ "entry.ts": entry, "hidden.ts": "export interface Hidden { y: string }" }), before);
+  });
+
   it("prints an overloaded function by its overloads, whatever its implementation writes", () => {
     const overloads = "export function f(x: string): string;\nexport function f(x: number): number;\nexport function f(x: string | number) { return x; }";
     const report = reportOf({ "entry.ts": overloads });
