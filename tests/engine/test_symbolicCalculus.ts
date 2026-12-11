@@ -93,6 +93,7 @@ describe("DERIV.TEXT's text", () => {
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, x^2))"), "2*x");
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, ABS(x)))"), "SIGN(x)");
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, IF(x>0, x^2, -x)))"), "IF(x>0, 2*x, -1)");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, IF(x>0, x^2)))"), "IF(x>0, 2*x, 0)");
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(Rate, 5*Rate^3))"), "15*Rate^2");
     assert.equal(formulaValue('=DERIV.TEXT(LAMBDA(x, y, x*SIN(y)), "Y", 2)'), "-(x*SIN(y))");
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, 7))"), "0");

@@ -1,7 +1,7 @@
 /**
  * The derivative of an expression with respect to one parameter, by the textbook rules, built through
  * Algebra's simplifying constructors. Memoised per node, so shared subexpressions are differentiated once.
- * IF is differentiated branch by branch (its condition kept); ABS becomes SIGN(f)*f'; SIGN and comparisons,
+ * IF is differentiated branch by branch (its condition kept, a missing else branch's FALSE read as 0); ABS becomes SIGN(f)*f'; SIGN and comparisons,
  * piecewise constant, differentiate to 0. Pure.
  */
 
@@ -66,10 +66,10 @@ const CALL_RULES: Readonly<Record<string, CallRule>> = {
     base === undefined || exponent === undefined || dBase === undefined || dExponent === undefined
       ? algebra.number(0)
       : powerRule(algebra, base, exponent, dBase, dExponent),
-  IF: (algebra, [condition, whenTrue, whenFalse], [, dTrue, dFalse]) =>
+  IF: (algebra, [condition, whenTrue], [, dTrue, dFalse]) =>
     condition === undefined || whenTrue === undefined || dTrue === undefined
       ? algebra.number(0)
-      : algebra.call("IF", condition, dTrue, ...(whenFalse === undefined || dFalse === undefined ? [] : [dFalse])),
+      : algebra.call("IF", condition, dTrue, dFalse ?? algebra.number(0)),
 };
 
 /** d(f^g): g·f^(g−1)·f' for a constant exponent, f^g·LN(f)·g' for a constant base, both otherwise. */
