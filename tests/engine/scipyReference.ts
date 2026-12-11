@@ -81,3 +81,16 @@ export function expectReferenceTables(fixture: string): void {
     );
   });
 }
+
+/** The fixture's tables include a formula containing each of `formulaParts` and a cell holding each of `cells`. */
+export function expectTablesCover(fixture: string, formulaParts: readonly string[], cells: readonly string[]): void {
+  const tables = referenceTables(fixture);
+  formulaParts.forEach((part) =>
+    assert.ok(
+      tables.some(({ formula }) => formula.includes(part)),
+      part,
+    ),
+  );
+  const values = new Set(tables.flatMap(({ values: rows }) => rows.flat()));
+  cells.forEach((value) => assert.ok(values.has(value), value));
+}

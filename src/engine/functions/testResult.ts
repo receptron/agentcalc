@@ -16,7 +16,7 @@ export interface TestResult {
 export type TestOutcome = TestResult | SpreadsheetError;
 
 /** A statistic scipy answers NaN for is #DIV/0!, an infinite one #NUM!. */
-const statisticCell = (statistic: number): CellValue => {
+export const statisticCell = (statistic: number): CellValue => {
   if (Number.isNaN(statistic)) return DIV_ZERO_ERROR;
   return Number.isFinite(statistic) ? statistic : NUM_ERROR;
 };
