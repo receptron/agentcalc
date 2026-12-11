@@ -76,10 +76,13 @@ const generalSection = (masked: string, section: ChosenSection, reading: Section
   return masked.replace(GENERAL_NAME, `${sign}${generalText(magnitude, reading)}`);
 };
 
-/** The minus a section's written number takes. It follows the ROUNDED digits: -0.001 under "0.00"
- *  reads "0.00", not "-0.00". It stands in front of everything the section writes, currency included (-$1,234.50). */
-const numberSign = (section: ChosenSection, text: string, signsZeroDigits: boolean): string =>
-  section.showsSign && section.value < 0 && (NONZERO_DIGIT.test(text) || signsZeroDigits) ? "-" : "";
+/** The minus a section's written number takes. It follows the value, not the rounded digits: -0.4 under "0"
+ *  reads "-0", as Excel shows it; only a subnormal one, which has no digits to write, drops it where its digits are
+ *  plain. It stands in front of everything the section writes, currency included (-$1,234.50). */
+const numberSign = (section: ChosenSection, text: string, signsZeroDigits: boolean): string => {
+  const hasDigits = NONZERO_DIGIT.test(text) || !writesNoDigits(Math.abs(section.value));
+  return section.showsSign && section.value < 0 && (hasDigits || signsZeroDigits) ? "-" : "";
+};
 
 /** Written digits in the section's numerals (sectionNumerals.ts). */
 const inSectionNumerals = (written: string, reading: SectionNumerals | null): string => (reading === null ? written : digitByDigit(written, reading.numerals));
