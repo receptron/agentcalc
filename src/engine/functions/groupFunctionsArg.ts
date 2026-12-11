@@ -7,10 +7,9 @@ import { bareName, writtenLambda } from "../nameBinding";
 import { functionRegistry, type FunctionContext } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import type { Aggregate } from "./group-by-math";
 import { groupAggregatorFor } from "./groupAggregator";
 import { functionLabel } from "./groupByLabels";
-import { singleFunction, type GroupFunctions } from "./groupFunctionLayout";
+import { singleFunction, type GroupFunctions, type Aggregate } from "./groupFunctionLayout";
 import { functionVector, stackGrid, writtenStack, type Grid, type GridItem } from "./groupFunctions";
 import { placedTableArg, tableArg } from "./table-args";
 

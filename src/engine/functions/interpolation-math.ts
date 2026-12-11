@@ -6,13 +6,9 @@
 
 import { NA_ERROR, NUM_ERROR, finiteOrNum, type SpreadsheetError } from "../spreadsheet-errors";
 import { answeredShifted, type ShiftedPoints } from "./interpolationScale";
+import type { KnownPoints } from "./knownPoints";
 import { parabolaAt } from "./parabolaThrough";
 import { solveTridiagonal, type TridiagonalSystem } from "./tridiagonal";
-
-export interface KnownPoints {
-  xs: readonly number[];
-  ys: readonly number[];
-}
 
 /** SPLINE's end conditions, as scipy's `bc_type`: the third derivative continuous across the second and
  *  second-to-last knots ("not-a-knot", scipy's default), or the second derivative 0 at both ends ("natural"). */

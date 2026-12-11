@@ -110,6 +110,7 @@ import "./query";
 import "./matrix";
 import "./linear-algebra";
 import "./multivariate";
+import "./polynomials";
 import "./calculus";
 import "./date";
 import "./date-text";

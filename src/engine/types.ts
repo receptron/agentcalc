@@ -7,10 +7,7 @@ import type { ErrorPosition } from "./errorPositions";
 import type { SparklineCell } from "./sparklineCells";
 import type { SpillArea } from "./spillAreas";
 import type { BlankElement } from "./blankElementClass";
-import type { TableSpec } from "./tables";
-import type { DefinedNameSpec } from "./definedNames";
-import type { PivotTable } from "./pivotTables";
-import type { IterationOutcome } from "./iterativeCalculation";
+import type { PivotTable } from "./pivotSpec";
 import type { DataTable } from "./dataTables";
 
 /** A value as it is STORED in a cell and serialized to the workbook JSON. A
@@ -135,4 +132,26 @@ export interface EngineOptions extends CalculateOptions {
   maxIterations?: number; // For circular reference detection
   enableCrossSheetRefs?: boolean; // Default: true
   strictMode?: boolean; // Throw on errors vs. return 0
+}
+
+/** One table a sheet stores: its header row is the first row of `range`, its totals row the last when `totalsRow`. */
+export interface TableSpec {
+  name: string;
+  range: string;
+  totalsRow?: boolean;
+}
+
+/** One name a sheet stores: `{ name: "TaxRate", refersTo: "=Inputs!$B$1" }`. */
+export interface DefinedNameSpec {
+  name: string;
+  refersTo: string;
+  /** "workbook" (the default): every sheet's formulas see it; "sheet": only the formulas of the sheet holding it. */
+  scope?: "workbook" | "sheet";
+  comment?: string;
+}
+
+/** Whether the loops settled within the maximum change, and how many passes were run. */
+export interface IterationOutcome {
+  converged: boolean;
+  iterations: number;
 }

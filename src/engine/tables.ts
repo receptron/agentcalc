@@ -8,13 +8,7 @@ import { parseRangeBounds } from "./formulaRefs";
 import { isValidName } from "./boundNames";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { storedValue } from "./bareCells";
-
-/** One table a sheet stores: its header row is the first row of `range`, its totals row the last when `totalsRow`. */
-export interface TableSpec {
-  name: string;
-  range: string;
-  totalsRow?: boolean;
-}
+import type { TableSpec } from "./types";
 
 /** A table ready to be referred to. Rows and columns are 0-based. */
 export interface Table {
