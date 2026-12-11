@@ -9,7 +9,7 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
-import { writeComplex } from "./complex-math";
+import { complexCell } from "./complex-math";
 import { polynomialAt, polynomialDerivative, polynomialFit, polynomialIntegral, polynomialRoots } from "./polynomial-math";
 import { allRead, isLeftOut, numberArg, numberCellsArg, optionalNumberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
@@ -48,14 +48,12 @@ const polyvalHandler: FunctionHandler = (args, context) => {
   return sole === undefined ? answers : (answers[0]?.[0] ?? sole);
 };
 
-const rootCell = (root: { re: number; im: number }): CellValue => (root.im === 0 ? root.re + 0 : writeComplex(root, "i"));
-
 // POLYROOTS(coefficients)
 const polyrootsHandler: FunctionHandler = (args, context) => {
   const coefficients = seriesArg(args, context, 0);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
   const roots = polynomialRoots(coefficients.values);
-  return along(coefficients, isSpreadsheetErrorValue(roots) ? roots : roots.map(rootCell));
+  return along(coefficients, isSpreadsheetErrorValue(roots) ? roots : roots.map(complexCell));
 };
 
 // POLYDER(coefficients, [m])

@@ -1,15 +1,17 @@
 /**
- * The eigenvalues of a general real square matrix, as numpy.linalg.eigvals answers them through LAPACK's
- * geev: the matrix balanced and reduced to upper Hessenberg form (hessenberg-math.ts), then the Francis
- * double-shift QR iteration (EISPACK's hqr) splits it into 1×1 and 2×2 blocks, a 2×2 block with complex
- * eigenvalues giving a conjugate pair. A matrix whose largest magnitude lies outside the range geev leaves
- * alone is first shifted by a power of two to that range's edge, as geev scales it, so no step overflows
- * while entries far below the largest stay clear of underflow. Pure.
+ * The eigenvalues and eigenvectors of a general real square matrix, as numpy.linalg.eig answers them through
+ * LAPACK's geev: the matrix balanced and reduced to upper Hessenberg form (hessenberg-math.ts), then the
+ * Francis double-shift QR iteration (EISPACK's hqr2) splits it into 1×1 and 2×2 blocks, a 2×2 block with
+ * complex eigenvalues giving a conjugate pair, while the transformations are gathered for the vectors
+ * (eigenvector-math.ts). A matrix whose largest magnitude lies outside the range geev leaves alone is first
+ * shifted by a power of two to that range's edge, as geev scales it, so no step overflows while entries far
+ * below the largest stay clear of underflow. Pure.
  */
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { Complex } from "./complexNumber";
 import { scaleExponent } from "./equilibration";
+import { quasiTriangularVectors } from "./eigenvector-math";
 import { balance, entry, reduceToHessenberg, setEntry } from "./hessenberg-math";
 import { shiftedMatrix } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
@@ -27,14 +29,22 @@ const EXCEPTIONAL_SHIFT = 0.75;
 const EXCEPTIONAL_PRODUCT = -0.4375;
 const HALF = 0.5;
 
-/** The iteration's state: the Hessenberg matrix worked down from row `last`, the shift taken out so far. */
-interface Iteration {
-  a: Matrix;
-  values: Complex[];
+/** The real Schur form the iteration leaves: the quasi-triangular matrix, the transformations gathered, and
+ *  the eigenvalues by position on its diagonal (a complex pair's first with the positive imaginary part). */
+export interface Schur {
+  t: Matrix;
+  z: Matrix;
+  re: number[];
+  im: number[];
+  /** The 1-norm of the Hessenberg matrix's upper part, before the iteration. */
+  norm: number;
+}
+
+/** The iteration's state: the Schur form worked down from row `last`, the shift taken out so far. */
+interface Iteration extends Schur {
   last: number;
   shift: number;
   steps: number;
-  norm: number;
   maxSteps: number;
 }
 
@@ -53,12 +63,20 @@ interface Bulge {
   r: number;
 }
 
+/** One reflector of the chase: H = I − (applied through x, y, z and q, r as hqr2 writes it). */
+interface Reflection {
+  x: number;
+  y: number;
+  z: number;
+  q: number;
+  r: number;
+}
+
 const sign = (size: number, of: number): number => (of >= 0 ? Math.abs(size) : -Math.abs(size));
-const real = (re: number): Complex => ({ re, im: 0 });
 const abs = Math.abs;
 
 /** The lowest row l at or above `last` whose subdiagonal entry is negligible (set to 0), or 0. */
-function splitRow({ a, last, norm }: Iteration): number {
+function splitRow({ t: a, last, norm }: Iteration): number {
   const rows = Array.from({ length: last }, (_, offset) => last - offset);
   const l = rows.find((row) => abs(entry(a, row, row - 1)) <= Number.EPSILON * (abs(entry(a, row - 1, row - 1)) + abs(entry(a, row, row)) || norm));
   if (l === undefined) return 0;
@@ -66,28 +84,65 @@ function splitRow({ a, last, norm }: Iteration): number {
   return l;
 }
 
+/** Adds the shift taken out back onto a settled diagonal entry, and records its eigenvalue. */
+function settleEntry(state: Iteration, n: number): number {
+  const value = entry(state.t, n, n) + state.shift;
+  setEntry(state.t, n, n, value);
+  return value;
+}
+
 function settleOne(state: Iteration): void {
-  state.values[state.last] = real(entry(state.a, state.last, state.last) + state.shift);
+  const n = state.last;
+  state.re[n] = settleEntry(state, n);
+  state.im[n] = 0;
   state.last -= 1;
   state.steps = 0;
 }
 
-/** The trailing 2×2 block's eigenvalues: a real pair, or a conjugate pair. */
+/** The plane rotation acting on columns (or rows) i and j of `rows`, row by row. */
+function rotateColumns(rows: Matrix, i: number, j: number, cos: number, sin: number): void {
+  rows.forEach((cells) => {
+    const [first = 0, second = 0] = [cells[i], cells[j]];
+    cells[i] = cos * first + sin * second;
+    cells[j] = cos * second - sin * first;
+  });
+}
+
+/** A real pair's block turned upper triangular, as hqr2 does, so each value has its own vector. */
+function splitRealPair(state: Iteration, n: number, root: number): void {
+  const x = entry(state.t, n, n - 1);
+  const s = abs(x) + abs(root);
+  const [p, q] = [x / s, root / s];
+  const size = Math.sqrt(p * p + q * q);
+  const [sin, cos] = [p / size, q / size];
+  const rowPair = [state.t[n - 1] ?? [], state.t[n] ?? []];
+  const pairColumns = rowPair[0]?.map((_, j) => [rowPair[0]?.[j] ?? 0, rowPair[1]?.[j] ?? 0]) ?? [];
+  pairColumns.forEach(([top = 0, bottom = 0], j) => {
+    if (j < n - 1) return;
+    setEntry(state.t, n - 1, j, cos * top + sin * bottom);
+    setEntry(state.t, n, j, cos * bottom - sin * top);
+  });
+  rotateColumns(state.t.slice(0, n + 1), n - 1, n, cos, sin);
+  rotateColumns(state.z, n - 1, n, cos, sin);
+}
+
+/** The trailing 2×2 block's eigenvalues: a real pair (its block made triangular), or a conjugate pair. */
 function settleTwo(state: Iteration): void {
-  const { a, last: n } = state;
-  const x = entry(a, n, n);
+  const { t: a, last: n } = state;
   const w = entry(a, n, n - 1) * entry(a, n - 1, n);
-  const p = HALF * (entry(a, n - 1, n - 1) - x);
+  const p = HALF * (entry(a, n - 1, n - 1) - entry(a, n, n));
   const q = p * p + w;
   const z = Math.sqrt(abs(q));
-  const base = x + state.shift;
+  const base = settleEntry(state, n);
+  settleEntry(state, n - 1);
   if (q >= 0) {
     const root = p + sign(z, p);
-    state.values[n - 1] = real(base + root);
-    state.values[n] = real(root === 0 ? base + root : base - w / root);
+    [state.re[n - 1], state.re[n]] = [base + root, root === 0 ? base + root : base - w / root];
+    [state.im[n - 1], state.im[n]] = [0, 0];
+    splitRealPair(state, n, root);
   } else {
-    state.values[n - 1] = { re: base + p, im: -z };
-    state.values[n] = { re: base + p, im: z };
+    [state.re[n - 1], state.re[n]] = [base + p, base + p];
+    [state.im[n - 1], state.im[n]] = [z, -z];
   }
   state.last -= 2;
   state.steps = 0;
@@ -95,7 +150,7 @@ function settleTwo(state: Iteration): void {
 
 /** The shifts for the next step: the trailing block's, or after 10 and 20 idle steps an exceptional one. */
 function nextShifts(state: Iteration): Shifts {
-  const { a, last: n } = state;
+  const { t: a, last: n } = state;
   if (!EXCEPTIONAL_STEPS.has(state.steps)) return { x: entry(a, n, n), y: entry(a, n - 1, n - 1), w: entry(a, n, n - 1) * entry(a, n - 1, n) };
   const x = entry(a, n, n);
   state.shift += x;
@@ -138,18 +193,9 @@ function reflectorAt(a: Matrix, k: number, last: number, bulge: Bulge): { p: num
   return size === 0 ? null : { p: p / size, q: q / size, r: r / size, size };
 }
 
-/** Applies the reflector at row k from the left (rows k..k+2, columns k..last) and the right (rows l..k+3). */
-function applyReflector(state: Iteration, l: number, k: number, u: { x: number; y: number; z: number; q: number; r: number }): void {
-  const { a, last } = state;
-  const third = k + 1 !== last;
-  a[0]?.slice(k, last + 1).forEach((_, offset) => {
-    const j = k + offset;
-    const p = entry(a, k, j) + u.q * entry(a, k + 1, j) + (third ? u.r * entry(a, k + 2, j) : 0);
-    if (third) setEntry(a, k + 2, j, entry(a, k + 2, j) - p * u.z);
-    setEntry(a, k + 1, j, entry(a, k + 1, j) - p * u.y);
-    setEntry(a, k, j, entry(a, k, j) - p * u.x);
-  });
-  a.slice(l, Math.min(last, k + 3) + 1).forEach((cells) => {
+/** The reflector from the right on columns k..k+2 of each of `rows`. */
+function reflectColumns(rows: Matrix, k: number, third: boolean, u: Reflection): void {
+  rows.forEach((cells) => {
     const p = u.x * (cells[k] ?? 0) + u.y * (cells[k + 1] ?? 0) + (third ? u.z * (cells[k + 2] ?? 0) : 0);
     if (third) cells[k + 2] = (cells[k + 2] ?? 0) - p * u.r;
     cells[k + 1] = (cells[k + 1] ?? 0) - p * u.q;
@@ -157,24 +203,40 @@ function applyReflector(state: Iteration, l: number, k: number, u: { x: number; 
   });
 }
 
+/** Applies the reflector at row k from the left (rows k..k+2, every column from k), from the right (rows up
+ *  to k+3), and to the gathered transformations. */
+function applyReflector(state: Iteration, k: number, u: Reflection): void {
+  const { t: a, last } = state;
+  const third = k + 1 !== last;
+  a[0]?.forEach((_, j) => {
+    if (j < k) return;
+    const p = entry(a, k, j) + u.q * entry(a, k + 1, j) + (third ? u.r * entry(a, k + 2, j) : 0);
+    if (third) setEntry(a, k + 2, j, entry(a, k + 2, j) - p * u.z);
+    setEntry(a, k + 1, j, entry(a, k + 1, j) - p * u.y);
+    setEntry(a, k, j, entry(a, k, j) - p * u.x);
+  });
+  reflectColumns(a.slice(0, Math.min(last, k + 3) + 1), k, third, u);
+  reflectColumns(state.z, k, third, u);
+}
+
 /** One reflector of the bulge chase, at row k. */
 function chaseAt(state: Iteration, l: number, k: number, bulge: Bulge): void {
-  const found = reflectorAt(state.a, k, state.last, bulge);
+  const found = reflectorAt(state.t, k, state.last, bulge);
   if (found === null) return;
   const s = sign(Math.hypot(found.p, found.q, found.r), found.p);
   if (s === 0) return;
-  if (k !== bulge.m) setEntry(state.a, k, k - 1, -s * found.size);
-  else if (l !== bulge.m) setEntry(state.a, k, k - 1, -entry(state.a, k, k - 1));
+  if (k !== bulge.m) setEntry(state.t, k, k - 1, -s * found.size);
+  else if (l !== bulge.m) setEntry(state.t, k, k - 1, -entry(state.t, k, k - 1));
   const p = found.p + s;
-  applyReflector(state, l, k, { x: p / s, y: found.q / s, z: found.r / s, q: found.q / p, r: found.r / p });
+  applyReflector(state, k, { x: p / s, y: found.q / s, z: found.r / s, q: found.q / p, r: found.r / p });
 }
 
 /** One Francis double-shift step on the active block from row l to `last`. */
 function francisStep(state: Iteration, l: number): void {
   const shifts = nextShifts(state);
   state.steps += 1;
-  const bulge = startingBulge(state.a, l, state.last, shifts);
-  state.a.slice(bulge.m + 2, state.last + 1).forEach((cells, offset) => {
+  const bulge = startingBulge(state.t, l, state.last, shifts);
+  state.t.slice(bulge.m + 2, state.last + 1).forEach((cells, offset) => {
     const i = bulge.m + 2 + offset;
     cells[i - 2] = 0;
     if (offset > 0) cells[i - 3] = 0;
@@ -192,16 +254,26 @@ function advance(state: Iteration): boolean {
   return true;
 }
 
-/** The eigenvalues of an upper Hessenberg matrix, by position on its diagonal; null when they do not settle. */
-function hessenbergEigenvalues(a: Matrix, maxSteps: number): Complex[] | null {
+/** The real Schur form of an upper Hessenberg matrix whose reduction is `z`; null when it does not settle. */
+function schurOf(a: Matrix, z: Matrix, maxSteps: number): Schur | null {
   const norm = a.reduce((sum, cells, i) => sum + cells.reduce((rowSum, value, j) => rowSum + (j >= i - 1 ? abs(value) : 0), 0), 0);
-  const state: Iteration = { a, values: a.map(() => real(0)), last: a.length - 1, shift: 0, steps: 0, norm, maxSteps };
+  const zeros = a.map(() => 0);
+  const state: Iteration = { t: a, z, re: [...zeros], im: [...zeros], norm, last: a.length - 1, shift: 0, steps: 0, maxSteps };
   while (state.last >= 0) if (!advance(state)) return null;
-  return state.values;
+  return state;
 }
 
 /** numpy's order for complex values: by real part, then imaginary part. */
 const byRealThenImaginary = (left: Complex, right: Complex): number => left.re - right.re || left.im - right.im;
+
+const finiteComplex = ({ re, im }: Complex): boolean => Number.isFinite(re) && Number.isFinite(im);
+
+export interface GeneralEigen {
+  /** In numpy's sorted order (byRealThenImaginary). */
+  values: Complex[];
+  /** n × n, the unit vector of values[j] in column j. */
+  vectors: Complex[][];
+}
 
 /** The power of two geev's scaling divides the matrix by: 0 inside its range, else to the nearer edge. */
 function rangeShift(matrix: Matrix): number {
@@ -210,16 +282,42 @@ function rangeShift(matrix: Matrix): number {
   return exponent < SMALLEST_EXPONENT ? exponent - SMALLEST_EXPONENT : 0;
 }
 
+/** The matrix shifted, balanced and reduced, with the transformations so far, then its Schur form; null when
+ *  an entry is past the largest number (numpy's eig raises) or the iteration does not settle. */
+function decomposed(matrix: Matrix, maxSteps: number): { schur: Schur; exponent: number; scales: number[] } | null {
+  if (!matrix.flat().every(Number.isFinite)) return null;
+  const exponent = rangeShift(matrix);
+  const a = shiftedMatrix(matrix, -exponent);
+  const scales = balance(a);
+  const z = reduceToHessenberg(a);
+  const schur = schurOf(a, z, maxSteps);
+  return schur === null ? null : { schur, exponent, scales };
+}
+
+const valuesOf = ({ re, im }: Schur, exponent: number): Complex[] =>
+  re.map((value, i) => ({ re: timesPowerOfTwo(value, exponent), im: timesPowerOfTwo(im[i] ?? 0, exponent) }));
+
 /** The eigenvalues of a square matrix, in numpy's sorted order (byRealThenImaginary); #NUM! when an entry or
  *  an eigenvalue passes the largest number or the iteration does not settle within `maxSteps` per eigenvalue. */
 export function generalEigenvalues(matrix: Matrix, maxSteps = MAX_QR_STEPS): Complex[] | SpreadsheetError {
-  if (!matrix.flat().every(Number.isFinite)) return NUM_ERROR;
-  const exponent = rangeShift(matrix);
-  const a = shiftedMatrix(matrix, -exponent);
-  balance(a);
-  reduceToHessenberg(a);
-  const values = hessenbergEigenvalues(a, maxSteps);
-  if (values === null) return NUM_ERROR;
-  const scaled = values.map(({ re, im }) => ({ re: timesPowerOfTwo(re, exponent), im: timesPowerOfTwo(im, exponent) }));
-  return scaled.every(({ re, im }) => Number.isFinite(re) && Number.isFinite(im)) ? scaled.toSorted(byRealThenImaginary) : NUM_ERROR;
+  const found = decomposed(matrix, maxSteps);
+  if (found === null) return NUM_ERROR;
+  const values = valuesOf(found.schur, found.exponent);
+  return values.every(finiteComplex) ? values.toSorted(byRealThenImaginary) : NUM_ERROR;
+}
+
+/** MEIG: the eigenvalues in numpy's sorted order and each one's unit eigenvector (eigenvector-math.ts); #NUM!
+ *  as generalEigenvalues answers it. */
+export function generalEigen(matrix: Matrix, maxSteps = MAX_QR_STEPS): GeneralEigen | SpreadsheetError {
+  const found = decomposed(matrix, maxSteps);
+  if (found === null) return NUM_ERROR;
+  const values = valuesOf(found.schur, found.exponent);
+  if (!values.every(finiteComplex)) return NUM_ERROR;
+  const columns = quasiTriangularVectors(found.schur, found.scales);
+  const order = values.map((_, index) => index).toSorted((left, right) => byRealThenImaginary(values[left] ?? left, values[right] ?? right));
+  const vectors = order.map((index) => columns[index] ?? []);
+  return {
+    values: order.map((index) => values[index] ?? { re: 0, im: 0 }),
+    vectors: (vectors[0] ?? []).map((_, row) => vectors.map((column) => column[row] ?? { re: 0, im: 0 })),
+  };
 }
