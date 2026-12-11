@@ -79,11 +79,11 @@ export function rotatePair(x: number[], y: number[], { cos, sin }: Rotation): vo
   });
 }
 
-/** Whether an off-diagonal `cross` is large enough beside its diagonal pair, and above `floor` (rounding
- *  of the whole matrix), to rotate away; below the floor its rotations would only shrink it, sweep after
- *  sweep, towards underflow. */
-export const needsRotation = (first: number, second: number, cross: number, floor: number): boolean =>
-  Math.abs(cross) > Math.max(Number.EPSILON * Math.sqrt(Math.abs(first * second)), floor);
+/** Whether an off-diagonal `cross` is large enough beside its diagonal pair (more than `relative` of √|first·second|),
+ *  and above `floor` (rounding of the whole matrix), to rotate away; below the floor its rotations would only shrink
+ *  it, sweep after sweep, towards underflow. */
+export const needsRotation = (first: number, second: number, cross: number, floor: number, relative: number): boolean =>
+  Math.abs(cross) > Math.max(relative * Math.sqrt(Math.abs(first * second)), floor);
 
 /** ε² times `size`: an entry this far below the matrix is rounding, whatever its neighbours. */
 export const roundingFloor = (size: number): number => Number.EPSILON * Number.EPSILON * size;

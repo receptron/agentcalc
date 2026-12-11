@@ -34,7 +34,7 @@ function rotate(a: Matrix, vectorColumns: Matrix, [p, q]: [number, number], floo
   const rowP = a[p] ?? [];
   const rowQ = a[q] ?? [];
   const [app = 0, apq = 0, aqq = 0] = [rowP[p], rowP[q], rowQ[q]];
-  if (!needsRotation(app, aqq, apq, floor)) return false;
+  if (!needsRotation(app, aqq, apq, floor, Number.EPSILON)) return false;
   const rotation = jacobiRotation(app, aqq, apq);
   rotatePair(rowP, rowQ, rotation);
   a.forEach((row) => {
