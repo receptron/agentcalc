@@ -12,7 +12,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
-import { COMPARE_HEADER, comparedTable, matchedColumns, positionHeader, sameCell } from "../../src/engine/functions/table-compare-math.ts";
+import { COMPARE_HEADER, comparedTable, matchedColumns, positionHeader } from "../../src/engine/functions/table-compare-math.ts";
+import { sameCell } from "../../src/engine/functions/table-compare-tolerance.ts";
 import type { MergeSide } from "../../src/engine/functions/table-merge-math.ts";
 import { exactIdentity } from "../../src/engine/functions/table-reshape-math.ts";
 import { CALC_ERROR, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";

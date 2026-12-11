@@ -2,7 +2,8 @@
  * The rules of TABLE.COMPARE: two versions of a table matched on key columns, as pandas'
  * `merge(how="outer", indicator=True)` finds the rows on one side only and `DataFrame.compare` the
  * values that changed in the rows on both. Keys match as MERGE matches them; cells are equal by the
- * same exact identity (blank equals blank, as NaN against NaN in compare; 1 never equals "1").
+ * same exact identity (blank equals blank, as NaN against NaN in compare; 1 never equals "1"), or two
+ * numbers within a tolerance (table-compare-tolerance.ts).
  */
 
 import { fitsInSheet } from "../cellArray";
@@ -11,6 +12,7 @@ import type { CellArray, CellValue } from "../types";
 import { joinedPairs, type MergeSide, type Pair } from "./table-merge-math";
 import { hasUniqueKeys } from "./table-merge-validate";
 import { exactIdentity } from "./table-reshape-math";
+import { unchanged, type Tolerance } from "./table-compare-tolerance";
 
 type CompareStatus = "added" | "removed" | "changed" | "added column" | "removed column";
 
@@ -51,9 +53,6 @@ export function matchedColumns(old: MergeSide, next: MergeSide): ColumnMatch | n
   return { shared, removed, added: newColumns.filter((column) => !oldNames.has(nameOf(next, column))) };
 }
 
-/** Whether two cells are equal for compare: the same type and value, blank equal to blank. */
-export const sameCell = (a: CellValue, b: CellValue): boolean => exactIdentity(a) === exactIdentity(b);
-
 /** A pair's key cells, from whichever version has the row. */
 function pairKeys(old: MergeSide, next: MergeSide, [oldRow, newRow]: Pair): CellValue[] {
   if (oldRow !== null) return old.keys.map((column) => cellAt(old, oldRow, column));
@@ -61,13 +60,13 @@ function pairKeys(old: MergeSide, next: MergeSide, [oldRow, newRow]: Pair): Cell
 }
 
 /** A pair's differences: one row for a row on one side only, else a row per changed shared column. */
-function pairRows(old: MergeSide, next: MergeSide, shared: ColumnMatch["shared"], pair: Pair): CellValue[][] {
+function pairRows(old: MergeSide, next: MergeSide, shared: ColumnMatch["shared"], pair: Pair, tolerance: Tolerance | null): CellValue[][] {
   const keys = pairKeys(old, next, pair);
   const [oldRow, newRow] = pair;
   if (oldRow === null) return [[...keys, "added", "", "", ""]];
   if (newRow === null) return [[...keys, "removed", "", "", ""]];
   return shared
-    .filter(([oldColumn, newColumn]) => !sameCell(cellAt(old, oldRow, oldColumn), cellAt(next, newRow, newColumn)))
+    .filter(([oldColumn, newColumn]) => !unchanged(cellAt(old, oldRow, oldColumn), cellAt(next, newRow, newColumn), tolerance))
     .map(([oldColumn, newColumn]) => keys.concat(["changed", old.header[oldColumn] ?? "", cellAt(old, oldRow, oldColumn), cellAt(next, newRow, newColumn)]));
 }
 
@@ -81,12 +80,12 @@ const columnRow = (side: MergeSide, column: number, status: CompareStatus, keyCo
 ];
 
 /** Every difference, without a header: the columns one version has alone, then the rows in MERGE's outer order. */
-function differences(old: MergeSide, next: MergeSide, columns: ColumnMatch): CellValue[][] {
+function differences(old: MergeSide, next: MergeSide, columns: ColumnMatch, tolerance: Tolerance | null): CellValue[][] {
   const keyCount = old.keys.length;
   return [
     ...columns.removed.map((column) => columnRow(old, column, "removed column", keyCount)),
     ...columns.added.map((column) => columnRow(next, column, "added column", keyCount)),
-    ...joinedPairs(old, next, "outer").flatMap((pair) => pairRows(old, next, columns.shared, pair)),
+    ...joinedPairs(old, next, "outer").flatMap((pair) => pairRows(old, next, columns.shared, pair, tolerance)),
   ];
 }
 
@@ -94,13 +93,13 @@ function differences(old: MergeSide, next: MergeSide, columns: ColumnMatch): Cel
 const headerRow = (old: MergeSide): CellValue[] => [...old.keys.map((column) => old.header[column] ?? ""), ...COMPARE_HEADER];
 
 /** TABLE.COMPARE's answer: #VALUE! for keys that repeat on a side or do not pair up, or a value name a
- *  side repeats; the header row (when `withHeader`) above the differences; #CALC! for no row at all,
- *  #NUM! for an answer past the sheet. */
-export function comparedTable(old: MergeSide, next: MergeSide, withHeader: boolean): CellArray | SpreadsheetError {
+ *  side repeats; the header row (when `withHeader`) above the differences, a value within `tolerance` unchanged;
+ *  #CALC! for no row at all, #NUM! for an answer past the sheet. */
+export function comparedTable(old: MergeSide, next: MergeSide, withHeader: boolean, tolerance: Tolerance | null = null): CellArray | SpreadsheetError {
   const columns = matchedColumns(old, next);
   if (old.keys.length !== next.keys.length || old.keys.length === 0 || columns === null) return VALUE_ERROR;
   if (!hasUniqueKeys(old) || !hasUniqueKeys(next)) return VALUE_ERROR;
-  const rows = [...(withHeader ? [headerRow(old)] : []), ...differences(old, next, columns)];
+  const rows = [...(withHeader ? [headerRow(old)] : []), ...differences(old, next, columns, tolerance)];
   if (rows.length === 0) return CALC_ERROR;
   return fitsInSheet(rows.length, old.keys.length + COMPARE_HEADER.length) ? rows : NUM_ERROR;
 }
