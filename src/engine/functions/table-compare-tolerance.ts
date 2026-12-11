@@ -20,5 +20,7 @@ export const sameCell = (a: CellValue, b: CellValue): boolean => exactIdentity(a
 export function unchanged(old: CellValue, next: CellValue, tolerance: Tolerance | null): boolean {
   if (sameCell(old, next)) return true;
   if (tolerance === null || typeof old !== "number" || typeof next !== "number") return false;
+  // numpy calls a value close to a non-finite new one only when it is that value, which the exact test answered.
+  if (!Number.isFinite(next)) return false;
   return Math.abs(old - next) <= tolerance.absolute + tolerance.relative * Math.abs(next);
 }

@@ -6,6 +6,8 @@
 //     np.isclose(100, 100.01, rtol=0, atol=0.01), np.isclose(0.1+0.2, 0.3, rtol=0, atol=0),
 //     np.isclose(1, 2, rtol=0.6, atol=0), np.isclose(2, 1, rtol=0.6, atol=0))"
 //   True False False True False
+//   and with i = np.inf: np.isclose(1, i, rtol=1, atol=0), np.isclose(i, 1, rtol=0, atol=i), np.isclose(1, 2, rtol=0, atol=i)
+//   False True True
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -26,6 +28,9 @@ describe("unchanged", () => {
     assert.equal(unchanged(1, 2, near(0, 0.6)), true);
     assert.equal(unchanged(2, 1, near(0, 0.6)), false);
     assert.equal(unchanged(0, -0, near(0)), true);
+    assert.equal(unchanged(1, Number.POSITIVE_INFINITY, near(0, 1)), false);
+    assert.equal(unchanged(Number.POSITIVE_INFINITY, 1, near(Number.POSITIVE_INFINITY)), true);
+    assert.equal(unchanged(1, 2, near(Number.POSITIVE_INFINITY)), true);
   });
 
   it("compares exactly without a tolerance, and never calls text, a logical or a blank close to a number", () => {
