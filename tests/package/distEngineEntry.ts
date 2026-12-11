@@ -13,7 +13,8 @@ const CUSTOM_FUNCTIONS = "@gui-chat-plugin/spreadsheet/engine/custom-functions";
 
 const esmEngine: typeof EngineEntry = await import(ENGINE);
 const cjsEngine: typeof EngineEntry = createRequire(import.meta.url)(ENGINE);
-const customFunctions: typeof CustomFunctionsEntry = await import(CUSTOM_FUNCTIONS);
+const esmCustomFunctions: typeof CustomFunctionsEntry = await import(CUSTOM_FUNCTIONS);
+const cjsCustomFunctions: typeof CustomFunctionsEntry = createRequire(import.meta.url)(CUSTOM_FUNCTIONS);
 
 const VALUE_EXPORTS = [
   "SPREADSHEET_ERRORS",
@@ -79,23 +80,30 @@ for (const [format, engine] of [
   });
 }
 
-describe("the custom-functions entry", () => {
-  it("makes a workbook's own function callable in the engine entry's calculation", async () => {
-    const functions = await customFunctions.loadCustomFunctions([{ functions: [{ name: "DOUBLE.IT", params: ["x"], body: "return x * 2;" }] }]);
-    try {
-      assert.deepEqual(functions.problems, []);
-      assert.deepEqual(Object.keys(functions), ["problems", "dispose"], "the handle carries nothing beyond its public face");
-      const [sheet] = customFunctions.calculateWith(functions, () => esmEngine.calculateWorkbook([{ name: "S", data: [[{ v: "=DOUBLE.IT(21)" }]] }]));
-      assert.equal(sheet?.data[0]?.[0], 42);
-    } finally {
-      functions.dispose();
-    }
-  });
+// Each format holds its own function registry, as any package built both ways does: a workbook's functions are
+// callable in a calculation by the engine entry loaded the same way.
+for (const [format, engine, customFunctions] of [
+  ["ESM", esmEngine, esmCustomFunctions],
+  ["CommonJS", cjsEngine, cjsCustomFunctions],
+] as const) {
+  describe(`the custom-functions entry as ${format}`, () => {
+    it("makes a workbook's own function callable in the engine entry's calculation", async () => {
+      const functions = await customFunctions.loadCustomFunctions([{ functions: [{ name: "DOUBLE.IT", params: ["x"], body: "return x * 2;" }] }]);
+      try {
+        assert.deepEqual(functions.problems, []);
+        assert.deepEqual(Object.keys(functions), ["problems", "dispose"], "the handle carries nothing beyond its public face");
+        const [sheet] = customFunctions.calculateWith(functions, () => engine.calculateWorkbook([{ name: "S", data: [[{ v: "=DOUBLE.IT(21)" }]] }]));
+        assert.equal(sheet?.data[0]?.[0], 42);
+      } finally {
+        functions.dispose();
+      }
+    });
 
-  it("reports a definition it cannot use, and refuses functions it did not load", async () => {
-    const functions = await customFunctions.loadCustomFunctions([{ functions: [{ name: "SUM", params: [], body: "return 1;" }] }]);
-    assert.equal(functions.problems.length, 1);
-    assert.throws(() => customFunctions.calculateWith({ problems: [], dispose: () => undefined }, () => 0), TypeError);
-    functions.dispose();
+    it("reports a definition it cannot use, and refuses functions it did not load", async () => {
+      const functions = await customFunctions.loadCustomFunctions([{ functions: [{ name: "SUM", params: [], body: "return 1;" }] }]);
+      assert.equal(functions.problems.length, 1);
+      assert.throws(() => customFunctions.calculateWith({ problems: [], dispose: () => undefined }, () => 0), TypeError);
+      functions.dispose();
+    });
   });
-});
+}
