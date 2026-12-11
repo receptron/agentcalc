@@ -19,7 +19,7 @@ import {
   type DataTable,
   type TableBlock,
 } from "./dataTables";
-import { normalizeData } from "./calculator";
+import { normalizeData } from "./normalizeData";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { SheetData, StoredCellValue, SourceCell } from "./types";
 import { withCellValue } from "./sourceCell";
