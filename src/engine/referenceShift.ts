@@ -98,15 +98,22 @@ function shiftedReference(reference: FormulaReference, home: FormulaHome, change
 type BracketEnd = (tokens: readonly FormulaToken[], index: number) => number;
 
 /** `formula` with each reference `rewrite` gives new text for rewritten; the rest kept as written. Text in square
- *  brackets (a table's column, `Table1[A1]`) is left alone, and with it whatever `pastBracket` takes with it. */
-function withReferencesRewritten(formula: string, rewrite: (reference: FormulaReference) => string | null, pastBracket: BracketEnd = pastBrackets): string {
+ *  brackets (a table's column, `Table1[A1]`) is left alone, and with it whatever `pastBracket` takes with it; with
+ *  `keepAfterError`, so is a reference written straight after an error (`#REF!A1`, the cell of a sheet that is gone). */
+function withReferencesRewritten(
+  formula: string,
+  rewrite: (reference: FormulaReference) => string | null,
+  pastBracket: BracketEnd = pastBrackets,
+  keepAfterError = false,
+): string {
   const tokens = formulaTokens(formula);
   const out: string[] = [];
   let index = 0;
   while (index < tokens.length) {
     const reference = referenceAt(tokens, index);
     const next = isOther(tokens[index], "[") ? pastBracket(tokens, index) : index + (reference?.length ?? 1);
-    const rewritten = reference === null ? null : rewrite(reference);
+    const opaque = reference === null || (keepAfterError && tokens[index - 1]?.kind === "error");
+    const rewritten = opaque ? null : rewrite(reference);
     out.push(rewritten ?? textOf(tokens, index, next));
     index = next;
   }
@@ -221,4 +228,4 @@ function movedReferenceText(reference: FormulaReference, home: FormulaHome, move
 /** `formula` after a block is cut and pasted (cellMove.ts): references to the block follow it, references to the cells the
  *  paste overwrote become `#REF!`. A formula moved to sheet `writtenOn` keeps reading the cells it read, naming their sheet. */
 export const withReferencesMoved = (formula: string, home: FormulaHome, move: CellMove, writtenOn: string = home.sheet): string =>
-  withReferencesRewritten(formula, (reference) => movedReferenceText(reference, home, move, writtenOn));
+  withReferencesRewritten(formula, (reference) => movedReferenceText(reference, home, move, writtenOn), pastBrackets, true);
