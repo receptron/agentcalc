@@ -194,6 +194,17 @@ add_eigen([[2.0, 0.0], [0.0, 2.0]])
 add_eigen([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]])
 add_svd([[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]])
 
+# One whose SVD sweep cycled once a cross term reached the rounding of the dot product measuring it.
+SWEEP_CYCLE = [
+    [-100.505681291619, 64.848997599733, 60.844522768836, -98.076947006569],
+    [-33.852474711564, 2.176580117785, 37.218331684568, 21.851750919020997],
+    [-25.267992693842, 6.078713075726, 24.314135581643, -7.768710841894],
+    [21.292407832018995, -28.798707210113, -63.474738067836, 25.988213692625003],
+]
+add_svd(SWEEP_CYCLE)
+add_norms(SWEEP_CYCLE)
+add_scalar(f"=MRANK({matrix_range(SWEEP_CYCLE)})", SWEEP_CYCLE, np.linalg.matrix_rank(np.array(SWEEP_CYCLE)))
+
 for n in range(1, MAX_SIDE + 1):
     for _ in range(CASES_PER_SHAPE):
         a = random_matrix(n, n, integers=rng.random() < 0.3)

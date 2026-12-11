@@ -39,7 +39,8 @@ export interface Svd {
 function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor: number): boolean {
   const [wi = [], wj = []] = [work[i], work[j]];
   const [alpha, beta, gamma] = [dot(wi, wi), dot(wj, wj), dot(wi, wj)];
-  if (!needsRotation(alpha, beta, gamma, floor)) return false;
+  // γ is a dot product of wi.length terms, so it rounds by up to that many ε of √(αβ): asking for less cycles forever.
+  if (!needsRotation(alpha, beta, gamma, floor, Number.EPSILON * wi.length)) return false;
   const rotation = jacobiRotation(alpha, beta, gamma);
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);

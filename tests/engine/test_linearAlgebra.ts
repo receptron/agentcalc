@@ -11,7 +11,7 @@ import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import { multiply, type Matrix } from "../../src/engine/functions/matrix-math.ts";
-import { cholesky, solveSystem, trace, transpose } from "../../src/engine/functions/linear-algebra-math.ts";
+import { cholesky, needsRotation, solveSystem, trace, transpose } from "../../src/engine/functions/linear-algebra-math.ts";
 import { symmetricEigen } from "../../src/engine/functions/eigen-math.ts";
 import { sweepUntilSettled, type SweepWork } from "../../src/engine/functions/jacobiSweeps.ts";
 import { singularValueDecomposition } from "../../src/engine/functions/svd-math.ts";
@@ -177,6 +177,29 @@ describe("the arguments", () => {
     assert.equal(formulaValue('=MEIGEN({1E300,0;0,2E300},"values")'), 1e300);
     assert.equal(formulaValue('=MSVD({3E-300,0;0,4E-300},"values")'), 4e-300);
     assert.ok(Math.abs(Number(formulaValue("=MNORM({3E200,4E200})")) / 5e200 - 1) <= PROPERTY_TOLERANCE);
+  });
+});
+
+// A cross term one rounding of the diagonal pair it was measured beside, as an SVD sweep left it.
+const SETTLED_PAIR = { first: 0.2588, second: 0.8112, cross: 1.11e-16 };
+const DOT_LENGTH = 4;
+
+describe("needsRotation", () => {
+  const { first, second, cross } = SETTLED_PAIR;
+
+  it("rotates a cross term above both its share of the diagonal pair and the floor, whatever its sign", () => {
+    assert.equal(needsRotation(1, 1, 1e-3, 0, Number.EPSILON), true);
+    assert.equal(needsRotation(1, 1, -1e-3, 0, Number.EPSILON), true);
+    assert.equal(needsRotation(-4, 1, 1e-3, 0, Number.EPSILON), true);
+    assert.equal(needsRotation(first, second, cross, 0, Number.EPSILON), true);
+  });
+
+  it("leaves one within the rounding of a dot product of its length, at or below the floor, or not a number", () => {
+    assert.equal(needsRotation(first, second, cross, 0, Number.EPSILON * DOT_LENGTH), false);
+    assert.equal(needsRotation(1, 1, Number.EPSILON, 0, Number.EPSILON), false);
+    assert.equal(needsRotation(0, 0, 1e-20, 1e-20, Number.EPSILON), false);
+    assert.equal(needsRotation(0, 1, 0, 0, Number.EPSILON), false);
+    assert.equal(needsRotation(1, 1, Number.NaN, 0, Number.EPSILON), false);
   });
 });
 
