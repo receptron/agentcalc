@@ -81,6 +81,14 @@ describe("publicApiReport", () => {
     );
   });
 
+  it("changes when a name is published under another name", () => {
+    const published = (alias: string): string =>
+      reportOf({ "entry.ts": `export type { Shape as ${alias} } from "./shapes";`, "shapes.ts": "export interface Shape { x: number }" });
+    assert.match(published("PublicShape"), /\/\/ published as PublicShape\ninterface Shape \{/);
+    assert.notEqual(published("PublicShape"), published("OtherName"));
+    assert.doesNotMatch(reportOf({ "entry.ts": "export interface Shape { x: number }" }), /published as/);
+  });
+
   it("names no reached type when every type is exported, and an entry with no exports", () => {
     assert.match(reportOf({ "entry.ts": "export interface Only { a: number }" }), /not exported by name: none\./);
     assert.match(reportOf({ "entry.ts": "export {};" }), /## pkg\n\n```ts\n```/);

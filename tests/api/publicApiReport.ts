@@ -182,12 +182,18 @@ const isValueOf = (node: ts.Node, child: ts.Node): boolean =>
   ("initializer" in node && node.initializer === child) ||
   ((ts.isArrowFunction(node) || ts.isFunctionLike(node)) && "body" in node && node.body === child);
 
-/** One published name: its declarations printed, marked when only its type is published. */
+/** The notes printed above a published declaration: the name it is published under when that differs, and whether only its type is. */
+const exportNotes = (name: string, symbol: ts.Symbol, typeOnly: boolean, declaration: ts.Declaration): string[] => [
+  ...(name === symbol.name ? [] : [`// published as ${name}`]),
+  ...(typeOnly && !isTypeDeclaration(declaration) ? ["// type only"] : []),
+];
+
+/** One published name: its declarations printed, with the notes on how it is published. */
 function printedExport(name: string, symbol: ts.Symbol, typeOnly: boolean, checker: ts.TypeChecker): Printed[] {
   const declarations = symbol.declarations ?? [];
   return declarations.map((declaration) => {
     const printed = printedDeclaration(name, declaration, checker);
-    return typeOnly && !isTypeDeclaration(declaration) ? { text: `// type only\n${printed.text}`, referenceRoots: printed.referenceRoots } : printed;
+    return { text: [...exportNotes(name, symbol, typeOnly, declaration), printed.text].join("\n"), referenceRoots: printed.referenceRoots };
   });
 }
 
