@@ -68,10 +68,9 @@ describe("formatWithPattern — negatives and zero", () => {
     assert.equal(formatWithPattern(0, "$#,##0.00"), "$0.00");
   });
 
-  // The sign follows the ROUNDED digits: a value that rounds away to zero must
-  // not render as "-0.00", which reads as a negative amount that isn't there.
-  it("drops the sign when rounding leaves nothing but zeros", () => {
-    assert.equal(formatWithPattern(-0.001, "0.00"), "0.00");
+  // The sign follows the value, not the rounded digits: Excel shows -0.000001325 with two decimals as -0.00.
+  it("keeps the sign when rounding leaves nothing but zeros", () => {
+    assert.equal(formatWithPattern(-0.001, "0.00"), "-0.00");
   });
 
   it("keeps the sign when rounding leaves a non-zero digit", () => {

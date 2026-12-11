@@ -14,6 +14,7 @@ import { isRecord } from "./guards";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, SpreadsheetCell, StoredCellValue } from "./types";
 import { isBlankElement } from "./blankElement";
+import { shownText } from "./textSectionDisplay";
 
 // Integer serials the engine is willing to auto-format as dates without an
 // explicit format code: ~Jul 1998 (36000) through ~Dec 2073 (63499). Narrow on
@@ -52,7 +53,7 @@ export function displayFormatOf(cell: WrittenCell, value: number, showsDate: boo
 /**
  * Resolve the display value of one cell from its original definition and its calculated value.
  * A formula error renders as its code, so the cell still reads `#NUM!`; a number shows in its
- * `displayFormatOf`; everything else (text, empty) passes through unchanged.
+ * `displayFormatOf`; text through its own format code's text section; everything else passes through unchanged.
  *
  * The result is always a STORED value: this is the boundary where a computed
  * error becomes the text a cell shows and a workbook serializes.
@@ -62,10 +63,11 @@ export const formatCellForDisplay = (originalCell: unknown, calculatedValue: Cel
     return calculatedValue.code;
   }
   if (isBlankElement(calculatedValue)) return 0;
-  if (!isSpreadsheetCell(originalCell) || typeof calculatedValue !== "number") {
-    return calculatedValue;
-  }
+  if (!isSpreadsheetCell(originalCell)) return calculatedValue;
   const format = typeof originalCell.f === "string" ? originalCell.f : "";
+  // Text shows through the code's text section, as TEXT writes it; "" stays blank.
+  if (typeof calculatedValue === "string") return calculatedValue === "" || format === "" ? calculatedValue : shownText(calculatedValue, format);
+  if (typeof calculatedValue !== "number") return calculatedValue;
   const formula = typeof originalCell.v === "string" && originalCell.v.startsWith("=") ? originalCell.v : null;
   const shownFormat = displayFormatOf({ format, formula }, calculatedValue, showsDate, preferDDMMYYYY);
   // General keeps the number itself rather than its digits as text, so how many show is the display's choice.
