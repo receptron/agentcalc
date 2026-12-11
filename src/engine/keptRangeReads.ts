@@ -1,8 +1,10 @@
 /**
  * Range reads kept for the rest of a calculation. Many formulas read the same range (`SUM(Data!A:A)`
  * on every row); each read visited every cell again, so the work grew with the square of the rows.
- * Once reading a range would calculate nothing, every read of it gives the same cells, so the first
- * is kept and each later one gets a copy, until the read's stamp moves (keptReadStamp.ts).
+ * Once reading a range would calculate nothing, every read of it gives the same cells, so a read is
+ * kept and each later one gets a copy, until the read's stamp moves (keptReadStamp.ts). Only a range
+ * read a second time is kept: a running total reads a different range on every row (`SUM(B$1:B7)`),
+ * and keeping each of those would hold the square of the rows in memory for nothing.
  */
 import type { CellCoordinates } from "./cellCoordinates";
 import type { OpenSheet } from "./openSheetTypes";
@@ -54,7 +56,12 @@ export function keptRangeReads({ readsAreTraced, undoneProbes, formulaCellsOf }:
   /** Reads of one kind, kept by `key`; `copy` gives the caller a value it may change freely. */
   return <T>(copy: (value: T) => T) => {
     const kept = new Map<string, KeptRead<T>>();
+    const askedOnce = new Set<string>();
     return (key: string, target: RangeToRead, read: () => T): T => {
+      if (!kept.has(key) && !askedOnce.has(key)) {
+        askedOnce.add(key);
+        return read();
+      }
       const stamp = stampOf(target.sheet);
       const conditions = conditionsOf(target, stamp);
       const entry = kept.get(key);
