@@ -123,7 +123,7 @@ export function normalizeData(data: any): SpreadsheetCell[][] {
 // computes its target sheet only to READ values, so the display-formatting pass
 // is skipped there — a date must stay a serial, not become "03/04/2025" that a
 // downstream parseFloat reads as 3 (issue #2332).
-type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
+export type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
 
 /** The date order a sheet is calculated in: the workbook's own when its sheet carries one, else the calculation's. */
 function sheetDateOrder(sheet: SheetData, options: CalculateOptions): { preferDDMMYYYY: boolean; monthFirstDates: boolean } {

@@ -1,7 +1,8 @@
 /**
  * Spreadsheet Engine
  *
- * Framework-agnostic spreadsheet calculation engine
+ * Framework-agnostic spreadsheet calculation engine. This barrel is the plugin's own, wide on purpose and never
+ * published; other projects import the curated surface in publicApi.ts (`@gui-chat-plugin/spreadsheet/engine`).
  */
 
 // Export types
