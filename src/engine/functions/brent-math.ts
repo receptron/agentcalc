@@ -24,7 +24,8 @@ const BISECTION_SHARE = 3;
 /** The function at `x`, told to the meter. */
 function counted(f: Sample, x: number, meter: WorkMeter): Read<number> {
   meter(1);
-  return f(x);
+  const value = f(x);
+  return isSpreadsheetErrorValue(value) || Number.isFinite(value) ? value : NUM_ERROR;
 }
 
 /** brentq's state: the latest point, the previous one, the bracket's far end ("block"), and the last two steps. */

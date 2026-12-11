@@ -259,6 +259,24 @@ describe("every evaluation is told to the work meter, within a budget", () => {
     assert.ok(secant.count() <= 52, String(secant.count()));
   });
 
+  it("a sample that is no finite number stops either root finder with #NUM!", () => {
+    assert.deepEqual(
+      brentRoot(
+        sample((x) => (x === 0 ? -1 : Number.NaN)),
+        -1,
+        1,
+      ),
+      NUM_ERROR,
+    );
+    assert.deepEqual(
+      secantRoot(
+        sample((x) => (x === 1 ? -1 : Infinity)),
+        1,
+      ),
+      NUM_ERROR,
+    );
+  });
+
   it("a derivative that never settles spends a bounded number of evaluations", () => {
     const { meter, count } = counter();
     assert.deepEqual(derivativeAt(alwaysFailing, 1, 2, meter), NUM_ERROR);

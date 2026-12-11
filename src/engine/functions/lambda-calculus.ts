@@ -26,7 +26,8 @@ const ORDER_INDEX = 2;
 /** What the function answers for one value: a number, its own error, or #VALUE! for anything else. */
 const numberAnswer = (value: FormulaValue): Read<number> => {
   if (isSpreadsheetErrorValue(value)) return value;
-  return typeof value === "number" ? value : VALUE_ERROR;
+  if (typeof value !== "number") return VALUE_ERROR;
+  return Number.isFinite(value) ? value : NUM_ERROR;
 };
 
 /** The first argument as a function of one number, called with one value at a time; #VALUE! when it is none. */
