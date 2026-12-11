@@ -29,7 +29,7 @@ const within = (inner: MoveArea, outer: MoveArea): boolean =>
   outer.top <= inner.top && inner.bottom <= outer.bottom && outer.left <= inner.left && inner.right <= outer.right;
 
 /** Where the moved block is pasted. */
-export const pastedArea = (move: CellMove): MoveArea => ({
+const pastedArea = (move: CellMove): MoveArea => ({
   top: move.area.top + move.rows,
   left: move.area.left + move.cols,
   bottom: move.area.bottom + move.rows,

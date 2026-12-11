@@ -8,8 +8,8 @@
 
 import { civilFromSerial, serialMoment, weekdayOfSerial } from "../serialCalendar";
 import { failQuery } from "./queryTokens";
-import type { ColumnType } from "./queryTable";
 
+export type ColumnType = "number" | "string" | "boolean";
 export type QueryValue = number | string | boolean | null;
 export type AggregateName = "sum" | "avg" | "count" | "max" | "min";
 export type ArithmeticOperator = "+" | "-" | "*" | "/";

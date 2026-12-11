@@ -7,12 +7,7 @@
  */
 
 import { RELATIVE_TO, type RelativeTo } from "./functions/pivotRelativeTo";
-
-export const SHOW_VALUES_AS = ["percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal"] as const;
-export type ShowValuesAs = (typeof SHOW_VALUES_AS)[number];
-
-export const DATE_GROUPS = ["year", "quarter", "month"] as const;
-export type DateGroup = (typeof DATE_GROUPS)[number];
+import { DATE_GROUPS, SHOW_VALUES_AS, type DateGroup, type ShowValuesAs } from "./pivotSpec";
 
 export const isShowValuesAs = (name: unknown): name is ShowValuesAs => SHOW_VALUES_AS.some((each) => each === name);
 export const isDateGroup = (name: unknown): name is DateGroup => DATE_GROUPS.some((each) => each === name);

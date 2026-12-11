@@ -17,7 +17,8 @@ import { answersTable, decidingOperands, functionRegistry, type FunctionContext 
 import { isUnion } from "../referenceAreas";
 import { spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
-import { callParts, letWrittenInPlace, type ReferenceOf } from "../unionCalls";
+import { callParts, letWrittenInPlace } from "../unionCalls";
+import type { ReferenceOf } from "../referenceOf";
 import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";

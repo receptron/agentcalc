@@ -50,7 +50,7 @@ const shareBelow = (distribution: readonly number[], estimate: number): number =
   distribution.reduce((count, value) => count + (value < estimate ? 1 : 0) + (value <= estimate ? 1 : 0), 0) / (2 * distribution.length);
 
 /** The jackknife acceleration: Σu³ / (6 (Σu²)^{3/2}) of u = (n − 1)(θ̄ − θ₍ᵢ₎), scipy's a_hat. */
-export function acceleration(data: readonly number[], statistic: Statistic): number | SpreadsheetError {
+function acceleration(data: readonly number[], statistic: Statistic): number | SpreadsheetError {
   const leftOut = everyNumber(data.map((_, index) => statistic(data.filter((_value, kept) => kept !== index))));
   if (isSpreadsheetErrorValue(leftOut)) return leftOut;
   const n = leftOut.length;
@@ -62,7 +62,7 @@ export function acceleration(data: readonly number[], statistic: Statistic): num
 }
 
 /** The BCa points: Φ(z₀ + (z₀ + z)/(1 − a(z₀ + z))) at z for α and 1 − α. */
-export function bcaShares(z0: number, accelerationValue: number, alpha: number): Interval {
+function bcaShares(z0: number, accelerationValue: number, alpha: number): Interval {
   const adjusted = (z: number): number => cdf(z0 + (z0 + z) / (1 - accelerationValue * (z0 + z)));
   const zAlpha = quantile(alpha);
   return [adjusted(zAlpha), adjusted(-zAlpha)];

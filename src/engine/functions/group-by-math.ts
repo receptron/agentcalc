@@ -12,8 +12,6 @@ import { groupOrder, type FieldRelationship, type GroupSortPlan, type OrderedGro
 import { GRAND_TOTAL_LABEL, TOTAL_LABEL } from "./groupByLabels";
 import { aggregateLines, lineLabel, type AggregateColumn, type GroupFunctions } from "./groupFunctionLayout";
 
-export type Aggregate = (values: CellArray, whole: CellArray) => CellValue;
-
 /** The label of GROUPBY's grand total row: Excel says `総計` (Grand Total) once subtotal rows are laid out
  *  beside it, and `合計` (Total) when it is the only total. */
 export const grandTotalLabel = (subtotalLevels: number): string => (subtotalLevels > 0 ? GRAND_TOTAL_LABEL : TOTAL_LABEL);

@@ -15,7 +15,7 @@ const MS_PER_DAY = 24 * MS_PER_HOUR;
 const DAYS_PER_WEEK = 7;
 const MONTHS_PER_YEAR = 12;
 /** More periods than a sheet has rows cannot be laid out. */
-export const MAX_PERIODS = 1_048_576;
+const MAX_PERIODS = 1_048_576;
 
 const FIXED_MILLISECONDS = new Map<string, number>([
   ["D", MS_PER_DAY],

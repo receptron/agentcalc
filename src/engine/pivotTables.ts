@@ -6,38 +6,13 @@
 
 import { isRecord } from "./guards";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
-import type { CellCoordinates } from "./cellCoordinates";
 import { indexToColumn } from "./parser";
 import { isOnExcelGrid } from "./excelGrid";
-import { readPivotFilters, type PivotFilter } from "./pivotFilters";
-import { DATE_GROUPS, isDateGroup, isShowValuesAs, SHOW_VALUES_AS, type DateGroup, type ShowValuesAs } from "./pivotOptions";
-
-/** The aggregations a pivot's value fields take: the functions Excel's value field settings offer. */
-export const PIVOT_FUNCTIONS = ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"] as const;
-
-export type PivotFunction = (typeof PIVOT_FUNCTIONS)[number];
+import { readPivotFilters } from "./pivotFilters";
+import { DATE_GROUPS, PIVOT_FUNCTIONS, SHOW_VALUES_AS, type DateGroup, type PivotFunction, type PivotTable, type ShowValuesAs } from "./pivotSpec";
+import { isDateGroup, isShowValuesAs } from "./pivotOptions";
 
 const DEFAULT_FUNCTION: PivotFunction = "SUM";
-
-export interface PivotTable {
-  /** The source range as written, its sheet prefix (`Data!`) included when given. */
-  source: string;
-  /** The anchor cell (`H2`, its `$` dropped), and where it is. */
-  at: string;
-  anchor: CellCoordinates;
-  rows: string[];
-  columns: string[];
-  values: string[];
-  /** Each value field's function, in the order of `values`. */
-  functions: PivotFunction[];
-  /** The report filters, shown above the table; empty when there are none. */
-  filters: PivotFilter[];
-  /** Each row and column field's date group, in the order of `rows` and `columns`; absent when none is grouped. */
-  rowGroups?: (DateGroup | null)[];
-  columnGroups?: (DateGroup | null)[];
-  /** Each value field's Show Values As, in the order of `values`; absent when every one shows its value. */
-  showAs?: (ShowValuesAs | null)[];
-}
 
 export interface PivotReading {
   pivots: PivotTable[];

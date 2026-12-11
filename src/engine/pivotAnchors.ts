@@ -6,7 +6,7 @@
 
 import { isEmptyCell } from "./cellEmpty";
 import { pivotFormula } from "./pivotFormula";
-import type { PivotTable } from "./pivotTables";
+import type { PivotTable } from "./pivotSpec";
 import type { SpreadsheetCell } from "./types";
 
 /** Whether `pivot`'s anchor in `data` holds nothing, so the pivot can be placed there. */
