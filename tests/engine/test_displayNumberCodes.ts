@@ -61,11 +61,11 @@ describe("formatNumber with a code that has no decimal point", () => {
     assert.equal(formatNumber(0.005, "0%"), "1%");
   });
 
-  it("writes a negative with its minus, but not one that rounds to zero", () => {
+  it("writes a negative with its minus, one that rounds to zero included, as Excel shows -0", () => {
     assert.equal(formatNumber(-0.5, "0%"), "-50%");
     assert.equal(formatNumber(-1234.5, "#,##0"), "-1,235");
-    assert.equal(formatNumber(-0.4, "0"), "0");
-    assert.equal(formatNumber(-0.001, "0.00"), "0.00");
+    assert.equal(formatNumber(-0.4, "0"), "-0");
+    assert.equal(formatNumber(-0.001, "0.00"), "-0.00");
   });
 
   it("writes zero under each placeholder", () => {

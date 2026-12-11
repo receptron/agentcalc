@@ -6,7 +6,7 @@ import { numberArgument, functionRegistry, requiredArg, toString, valueReadAsTex
 import { VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { propagatedError } from "../formulaError";
 import { formatWithPattern } from "../textFormat";
-import { renderTextSection, splitFormatSections, splitTextSection } from "../formatSections";
+import { textThroughFormat } from "../textSectionDisplay";
 import { isRenderableSerial, parseDateFormat, renderDatePattern } from "../textDateFormat";
 import { chosenSectionMixes } from "../mixedFormatCode";
 import { refusesFormatCode } from "../formatCodeRefusal";
@@ -256,12 +256,6 @@ const formatAsText = (value: number, format: string): string | SpreadsheetError 
   const date = parseDateFormat(format, value);
   if (!date) return formatWithPattern(value, format);
   return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens, date.numerals, date.names) : VALUE_ERROR;
-};
-
-// Text goes through the format's text section, or comes back as it is when there is none.
-const textThroughFormat = (text: string, format: string): string => {
-  const { textSection } = splitTextSection(splitFormatSections(format));
-  return textSection === undefined ? text : renderTextSection(textSection, text);
 };
 
 const textHandler: FunctionHandler = (args, context) => {
