@@ -161,7 +161,7 @@ const LISTWISE = "a row with a blank or a cell that is not a number left out";
     handler: fleissHandler,
     minArgs: 1,
     maxArgs: 3,
-    description: `statsmodels' fleiss_kappa: the agreement of several raters beyond chance, a label per subject (row) and rater (column), labels counted as aggregate_raters counts them (text alike without regard to case) and a row with a blank left out; counts TRUE reads the subjects × categories counts instead; method "fleiss" (the default) or "randolph" (chance 1/categories); rows rated by different numbers of raters, or fewer than two, #N/A; chance agreement of 1 #DIV/0! (not an Excel function)`,
+    description: `statsmodels' fleiss_kappa: the agreement of several raters beyond chance, a label per subject (row) and rater (column), labels counted as aggregate_raters counts them (text alike without regard to case) and a row with a blank left out; counts TRUE reads the subjects × categories counts instead (whole numbers not below 0, #NUM! otherwise; text #VALUE!); method "fleiss" (the default) or "randolph" (chance 1/categories); rows rated by different numbers of raters, or fewer than two, #N/A; chance agreement of 1 #DIV/0! (not an Excel function)`,
     examples: ["FLEISS.KAPPA(B2:F50)", 'FLEISS.KAPPA(B2:D50, "randolph", TRUE)'],
   },
   {

@@ -169,6 +169,28 @@ describe("arguments and refusals", () => {
       NA_ERROR.code,
     );
     assert.equal(scalarOf("FLEISS.KAPPA", [[1.5, 1.5]], ",,TRUE"), NUM_ERROR.code);
+    assert.equal(
+      scalarOf(
+        "FLEISS.KAPPA",
+        [
+          [1, "x"],
+          [1, 1],
+        ],
+        ",,TRUE",
+      ),
+      VALUE_ERROR.code,
+    );
+    assert.equal(
+      scalarOf(
+        "FLEISS.KAPPA",
+        [
+          [1, true],
+          [1, 1],
+        ],
+        ",,TRUE",
+      ),
+      VALUE_ERROR.code,
+    );
     assert.equal(scalarOf("FLEISS.KAPPA", [["a"], ["b"]]), NA_ERROR.code);
     assert.equal(scalarOf("FLEISS.KAPPA", upper, ',"cohen"'), VALUE_ERROR.code);
     assert.equal(
@@ -270,6 +292,7 @@ describe("the pure rules", () => {
       [["a", 1]],
     );
     assert.equal(countRows([[1, -1]]), NUM_ERROR);
+    assert.equal(countRows([[1, "two"]]), VALUE_ERROR);
     assert.deepEqual(
       countRows([
         [1, 2],

@@ -4,7 +4,7 @@
  * missing. The first error cell is the answer. Pure.
  */
 
-import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { completeRows, firstErrorCell } from "./completeRows";
 import { labelOf, type Label } from "./metric-pairs-math";
@@ -35,8 +35,13 @@ export function labelRows(grid: CellArray): Label[][] | SpreadsheetError {
   return units.filter((unit): unit is Label[] => unit.every((rating) => rating !== null));
 }
 
-/** A count table: the complete rows, each count a whole number not below 0 (#NUM! otherwise). */
+const isCountCell = (cell: CellValue): boolean => cell === "" || typeof cell === "number";
+
+/** A count table: the complete rows, each count a whole number not below 0 (#NUM! otherwise); text or a logical is #VALUE!. */
 export function countRows(grid: CellArray): number[][] | SpreadsheetError {
+  const failed = firstErrorCell(grid);
+  if (failed) return failed;
+  if (!grid.flat().every(isCountCell)) return VALUE_ERROR;
   const rows = numberRows(grid);
   if (isSpreadsheetErrorValue(rows)) return rows;
   return rows.flat().every((count) => Number.isInteger(count) && count >= 0) ? rows : NUM_ERROR;
