@@ -269,7 +269,7 @@ describe("argument rules", () => {
     assert.equal(valueOf("=DISTANCE.MATRIX(P!A1:B4, , 2)", POINTS), "#VALUE!");
   });
 
-  it("answers #VALUE! for tables of different widths, #DIV/0! for a cosine of a zero row, #CALC! with no rows", () => {
+  it("answers #VALUE! for tables of different widths (even with no complete row), #DIV/0! for a cosine of a zero row, #CALC! with no rows", () => {
     assert.equal(valueOf("=DISTANCE.MATRIX(P!A1:B4, Q!A1:C1)", POINTS, [[1, 2, 3]]), "#VALUE!");
     assert.equal(valueOf("=MAHALANOBIS(P!A1:B4, Q!A1:C1)", POINTS, [[1, 2, 3]]), "#VALUE!");
     assert.equal(
@@ -286,6 +286,7 @@ describe("argument rules", () => {
       ]),
       "#CALC!",
     );
+    assert.equal(valueOf("=DISTANCE.MATRIX(P!A1:B1, Q!A1:C1)", [["a", 1]], [[1, 2, 3]]), "#VALUE!");
   });
 
   it("answers #NUM! when the covariance Mahalanobis needs is singular", () => {
