@@ -32,7 +32,7 @@ export function arimaNames(spec: ArimaSpec, trendNames: readonly string[]): stri
 }
 
 /** One parameter's row; its error #NUM! when the covariance could not be had. */
-function parameterRow(name: string, value: number, variance: number | null): CellValue[] {
+export function parameterRow(name: string, value: number, variance: number | null): CellValue[] {
   if (variance === null || !(variance >= 0)) return [name, value, NUM_ERROR, NUM_ERROR, NUM_ERROR, NUM_ERROR, NUM_ERROR];
   const error = Math.sqrt(variance);
   const z = value / error;
