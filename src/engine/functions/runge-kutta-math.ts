@@ -31,7 +31,7 @@ export interface AcceptedStep extends Stepped {
   h: number;
 }
 
-export type Interpolant = (t: number) => number[];
+type Interpolant = (t: number) => number[];
 
 export interface Scheme {
   c: readonly number[];
@@ -44,7 +44,7 @@ export interface Scheme {
 }
 
 /** Σⱼ weightⱼ·rowⱼ, component by component. */
-export const combined = (rows: readonly (readonly number[])[], weights: readonly number[], size: number): number[] =>
+const combined = (rows: readonly (readonly number[])[], weights: readonly number[], size: number): number[] =>
   Array.from({ length: size }, (_, i) => rows.reduce((sum, row, j) => sum + (row[i] ?? 0) * (weights[j] ?? 0), 0));
 
 const added = (y: readonly number[], change: readonly number[], factor: number): number[] => y.map((value, i) => value + factor * (change[i] ?? 0));
