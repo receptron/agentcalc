@@ -35,20 +35,35 @@ export interface CoxFit {
   nullLogLikelihood: number;
 }
 
-/** Running sums over a set of subjects: Σw, Σw·x and Σw·x·xᵀ, w = e^η. */
+/** Running sums over a set of subjects, Σw, Σw·x and Σw·x·xᵀ with w = e^(η − scale), the scale the highest η so far
+ *  so that no weight overflows and the largest is never lost to underflow. */
 interface Sums {
+  scale: number;
   s0: number;
   s1: number[];
   s2: Matrix;
 }
 
 const emptySums = (size: number): Sums => ({
+  scale: -Infinity,
   s0: 0,
   s1: Array.from({ length: size }, () => 0),
   s2: Array.from({ length: size }, () => Array.from({ length: size }, () => 0)),
 });
 
-function addSubject(sums: Sums, x: readonly number[], weight: number): void {
+/** The sums multiplied by `factor`, in place. */
+function rescale(sums: Sums, factor: number): void {
+  sums.s0 *= factor;
+  sums.s1.forEach((value, j) => (sums.s1[j] = value * factor));
+  sums.s2.forEach((row) => row.forEach((value, h) => (row[h] = value * factor)));
+}
+
+function addSubject(sums: Sums, x: readonly number[], predictor: number): void {
+  if (predictor > sums.scale) {
+    rescale(sums, sums.s0 === 0 ? 0 : Math.exp(sums.scale - predictor));
+    sums.scale = predictor;
+  }
+  const weight = Math.exp(predictor - sums.scale);
   sums.s0 += weight;
   x.forEach((value, j) => {
     sums.s1[j] = (sums.s1[j] ?? 0) + weight * value;
@@ -57,12 +72,16 @@ function addSubject(sums: Sums, x: readonly number[], weight: number): void {
   });
 }
 
-/** The sums of the risk set less a share of the tied events' sums (Efron's k/d). */
-const lessShare = (risk: Sums, tied: Sums, share: number): Sums => ({
-  s0: risk.s0 - share * tied.s0,
-  s1: risk.s1.map((value, j) => value - share * (tied.s1[j] ?? 0)),
-  s2: risk.s2.map((row, j) => row.map((value, h) => value - share * (tied.s2[j]?.[h] ?? 0))),
-});
+/** The sums of the risk set less a share of the tied events' sums (Efron's k/d), on the risk set's scale. */
+function lessShare(risk: Sums, tied: Sums, share: number): Sums {
+  const part = share * Math.exp(tied.scale - risk.scale);
+  return {
+    scale: risk.scale,
+    s0: risk.s0 - part * tied.s0,
+    s1: risk.s1.map((value, j) => value - part * (tied.s1[j] ?? 0)),
+    s2: risk.s2.map((row, j) => row.map((value, h) => value - part * (tied.s2[j]?.[h] ?? 0))),
+  };
+}
 
 /** The curvature, with the uncentred second moments S2/S0 the information is the variance part of. */
 interface CoxCurvature extends Curvature {
@@ -71,7 +90,7 @@ interface CoxCurvature extends Curvature {
 
 /** One denominator's share: −log S0 in the value, −S1/S0 in the gradient, S2/S0 − S1S1ᵀ/S0² in the information. */
 function subtractDenominator(state: CoxCurvature, sums: Sums): void {
-  state.value -= Math.log(sums.s0);
+  state.value -= Math.log(sums.s0) + sums.scale;
   const mean = sums.s1.map((value) => value / sums.s0);
   state.gradient.forEach((_, j) => (state.gradient[j] = (state.gradient[j] ?? 0) - (mean[j] ?? 0)));
   state.moments.forEach((_, j) => (state.moments[j] = (state.moments[j] ?? 0) + (sums.s2[j]?.[j] ?? 0) / sums.s0));
@@ -93,19 +112,17 @@ function timeGroups(subjects: readonly CoxSubject[]): CoxSubject[][] {
   }, []);
 }
 
-/** One stratum's share of the log partial likelihood, its gradient and information, at linear predictors η − top. */
-function addStratum(state: CoxCurvature, groups: readonly CoxSubject[][], beta: readonly number[], top: number, ties: Ties): void {
-  const size = beta.length;
-  const risk = emptySums(size);
-  const weightOf = (subject: CoxSubject): number => Math.exp(eta(subject, beta) - top);
+/** One stratum's share of the log partial likelihood, its gradient and information. */
+function addStratum(state: CoxCurvature, groups: readonly CoxSubject[][], beta: readonly number[], ties: Ties): void {
+  const risk = emptySums(beta.length);
   groups.forEach((group) => {
-    group.forEach((subject) => addSubject(risk, subject.x, weightOf(subject)));
+    group.forEach((subject) => addSubject(risk, subject.x, eta(subject, beta)));
     const events = group.filter((subject) => subject.event);
     if (events.length === 0) return;
-    const tied = emptySums(size);
+    const tied = emptySums(beta.length);
     events.forEach((subject) => {
-      addSubject(tied, subject.x, weightOf(subject));
-      state.value += eta(subject, beta) - top;
+      addSubject(tied, subject.x, eta(subject, beta));
+      state.value += eta(subject, beta);
       subject.x.forEach((value, j) => (state.gradient[j] = (state.gradient[j] ?? 0) + value));
     });
     denominatorShares(ties, events.length).forEach((share) => subtractDenominator(state, lessShare(risk, tied, share)));
@@ -128,10 +145,7 @@ function strata(subjects: readonly CoxSubject[]): CoxSubject[][][] {
 /** The log partial likelihood with its gradient and information at β. */
 function curvatureAt(grouped: readonly CoxSubject[][][], beta: readonly number[], ties: Ties): CoxCurvature {
   const state = { ...zeroCurvature(beta.length), moments: beta.map(() => 0) };
-  grouped.forEach((groups) => {
-    const top = groups.flat().reduce((highest, subject) => Math.max(highest, eta(subject, beta)), -Infinity);
-    addStratum(state, groups, beta, top, ties);
-  });
+  grouped.forEach((groups) => addStratum(state, groups, beta, ties));
   return state;
 }
 
@@ -203,31 +217,33 @@ const linear = (fit: CoxFit, x: readonly number[]): number => x.reduce((sum, val
 /** The hazard ratio e^(x·β) at covariates x, as statsmodels' predict(pred_type="hr"): relative to x = 0. */
 export const hazardRatio = (fit: CoxFit, x: readonly number[]): number => Math.exp(linear(fit, x));
 
-/** The baseline cumulative hazard scaled by e^top, at each distinct event time, earliest first, as statsmodels'
- *  baseline_cumulative_hazard gives it: Breslow's increments d / Σ_risk e^(x·β), summed over the earlier event
- *  times (statsmodels reports the value just before each time). One stratum. */
-function scaledHazard(fit: CoxFit, subjects: readonly CoxSubject[], top: number): { times: number[]; hazards: number[] } {
-  const risk = { s0: 0 };
+/** At each distinct event time, earliest first, the logarithm of Breslow's increment d / Σ_risk e^(x·β) to the
+ *  baseline cumulative hazard. One stratum. */
+function logIncrements(fit: CoxFit, subjects: readonly CoxSubject[]): { times: number[]; logs: number[] } {
+  const risk = emptySums(0);
   const increments = timeGroups(subjects).flatMap((group) => {
-    group.forEach((subject) => (risk.s0 += Math.exp(linear(fit, subject.x) - top)));
+    group.forEach((subject) => addSubject(risk, [], linear(fit, subject.x)));
     const events = group.filter((subject) => subject.event).length;
-    return events > 0 ? [{ time: group[0]?.duration ?? 0, increment: events / risk.s0 }] : [];
+    return events > 0 ? [{ time: group[0]?.duration ?? 0, log: Math.log(events) - Math.log(risk.s0) - risk.scale }] : [];
   });
   const ordered = increments.toReversed();
-  const running = { total: 0 };
-  const hazards = ordered.map(({ increment }) => {
-    const before = running.total;
-    running.total += increment;
-    return before;
-  });
-  return { times: ordered.map(({ time }) => time), hazards };
+  return { times: ordered.map(({ time }) => time), logs: ordered.map(({ log }) => log) };
 }
 
-/** Each point's survival exp(−H₀(t)·e^(x·β)) at each event time, a row per time; the linear predictors are taken
- *  relative to the subjects' highest so that e^(x·β) does not overflow. */
+/** H₀(t)·e^(x·β) at each event time for one point, H₀ as statsmodels' baseline_cumulative_hazard gives it: the
+ *  increments summed over the event times before t. Each term is formed in logarithms so that none overflows. */
+function pointHazards(logs: readonly number[], pointLinear: number): number[] {
+  const running = { total: 0 };
+  return logs.map((log) => {
+    const before = running.total;
+    running.total += Math.exp(log + pointLinear);
+    return before;
+  });
+}
+
+/** Each point's survival exp(−H₀(t)·e^(x·β)) at each event time, a row per time. */
 export function survivalCurves(fit: CoxFit, subjects: readonly CoxSubject[], points: readonly (readonly number[])[]): { times: number[]; rows: number[][] } {
-  const top = subjects.reduce((highest, subject) => Math.max(highest, linear(fit, subject.x)), -Infinity);
-  const { times, hazards } = scaledHazard(fit, subjects, top);
-  const scaledRatios = points.map((point) => Math.exp(linear(fit, point) - top));
-  return { times, rows: hazards.map((hazard) => scaledRatios.map((ratio) => Math.exp(-hazard * ratio))) };
+  const { times, logs } = logIncrements(fit, subjects);
+  const curves = points.map((point) => pointHazards(logs, linear(fit, point)).map((hazard) => Math.exp(-hazard)));
+  return { times, rows: times.map((_, k) => curves.map((curve) => curve[k] ?? Number.NaN)) };
 }

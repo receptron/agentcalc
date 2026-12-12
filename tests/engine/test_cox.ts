@@ -11,6 +11,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { coxSubjects } from "../../src/engine/functions/cox-subjects.ts";
+import { survivalCurves } from "../../src/engine/functions/cox-math.ts";
 import { NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
@@ -214,6 +215,21 @@ describe("the argument rules", () => {
     curves.forEach((curve) => curve.forEach((value, t) => assert.ok(t === 0 || value <= (curve[t - 1] ?? 1))));
     const ratio = numberAt(spilledBeside(`=COXPH(${args})`, rows), 1, 2);
     (curves[0] ?? []).forEach((value, t) => assert.ok(ratio > 1 ? (curves[1]?.[t] ?? 0) <= value : (curves[1]?.[t] ?? 0) >= value, `time ${t}`));
+  });
+});
+
+describe("cox-math survivalCurves", () => {
+  it("keeps the risk set when the subject with the highest x·β has left it", () => {
+    const fit = { coefficients: [1000], covariance: [[1]], logLikelihood: 0, nullLogLikelihood: 0 };
+    const subjects = [
+      { duration: 1, event: false, stratum: 0, x: [1] },
+      { duration: 2, event: true, stratum: 0, x: [0] },
+      { duration: 3, event: true, stratum: 0, x: [0] },
+    ];
+    const { times, rows } = survivalCurves(fit, subjects, [[0]]);
+    assert.deepEqual(times, [2, 3]);
+    assert.equal(rows[0]?.[0], 1);
+    near(rows[1]?.[0] ?? Number.NaN, Math.exp(-0.5), SAME_ITERATION, "second time");
   });
 });
 
