@@ -103,7 +103,7 @@ function intervalArg(args: string[], context: FunctionContext): Read<readonly [n
   if (isSpreadsheetErrorValue(lower)) return lower;
   const upper = boundCell(context.evaluateFormula(requiredArg(context, args, UPPER_INDEX)), context, Infinity);
   if (isSpreadsheetErrorValue(upper)) return upper;
-  return lower === -Infinity && upper === Infinity ? undefined : [lower, upper];
+  return lower <= upper && !Number.isFinite(lower) && !Number.isFinite(upper) ? undefined : [lower, upper];
 }
 
 const scalarHandler =

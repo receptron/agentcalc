@@ -144,7 +144,11 @@ describe("the argument rules", () => {
   });
 
   it("MINIMIZE.SCALAR with both ends no bound runs Brent's method, as with none", () => {
-    assert.deepEqual(spilled('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), "", "inf")'), spilled("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
+    const brent = spilled("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))");
+    ['"", "inf"', '"inf", "inf"', '"-inf", "-inf"', "-1E+308, 1E+308"].forEach((ends) =>
+      assert.deepEqual(spilled(`=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), ${ends})`), brent, ends),
+    );
+    assert.deepEqual(spilled('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), "inf", "-inf")'), ["#NUM!"]);
   });
 
   it("Nelder-Mead from a start on a bound steps inward rather than collapsing its simplex there", () => {
