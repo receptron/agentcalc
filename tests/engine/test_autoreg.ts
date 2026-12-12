@@ -171,10 +171,10 @@ describe("the AutoReg rules", () => {
   });
 });
 
-describe("the minimum-norm solution", () => {
-  const nearAll = (actual: number[] | SpreadsheetError, expected: number[]): boolean =>
-    Array.isArray(actual) && expected.every((value, index) => near(actual[index], value));
+const nearAll = (actual: number[] | SpreadsheetError, expected: number[]): boolean =>
+  Array.isArray(actual) && expected.every((value, index) => near(actual[index], value));
 
+describe("the minimum-norm solution", () => {
   it("is the exact solution of a full-rank system", () => {
     assert.ok(
       nearAll(

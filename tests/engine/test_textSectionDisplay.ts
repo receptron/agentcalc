@@ -82,12 +82,13 @@ const CODES = ['@" x"', '"<"@">"', "@", "0.00", '0;0;0;"t:"@', "@@", '[Blue]"("@
 const NUMBERS = [-0.4, -0.004, -1.5, 0, 0.4, -1e-9, 123.456];
 const NUMBER_CODES = ["0", "0.00", "#,##0", "0%", "$#,##0.00", "0.0E+00", "# ?/?", "0;(0)", '0.0" kg"'];
 
+const quoted = (format: string): string => `"${format.replaceAll('"', '""')}"`;
+
 describe(`the cell display agrees with TEXT (seed ${SEED})`, () => {
   it("for text and numbers under generated codes", () => {
     forTrials(SEED, TRIALS, (random) => {
       const [text, code] = [pick(random, TEXTS), pick(random, CODES)];
       const [number, numberCode] = [pick(random, NUMBERS), pick(random, NUMBER_CODES)];
-      const quoted = (format: string): string => `"${format.replaceAll('"', '""')}"`;
       const row = shown([
         { v: text, f: code },
         { v: `=TEXT(${quoted(text)},${quoted(code)})` },
