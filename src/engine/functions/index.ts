@@ -54,6 +54,7 @@ import "./table-compare";
 import "./survival";
 import "./distribution-fit";
 import "./table-merge-asof";
+import "./table-merge-interval";
 import "./forecast-ets";
 import "./distributions";
 import "./distribution-families";
