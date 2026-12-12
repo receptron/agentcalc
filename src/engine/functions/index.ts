@@ -119,6 +119,7 @@ import "./symbolic-calculus";
 import "./ode";
 import "./robust-regression";
 import "./class-regression";
+import "./cox";
 import "./lambda-calculus";
 import "./minimize";
 import "./date";
