@@ -25,6 +25,8 @@ export const MAX_DISTANCE_PAIRS = MAX_TABLE_CELLS;
 // scipy's default Minkowski order.
 const DEFAULT_ORDER = 2;
 const MINKOWSKI_PREFIX = "minkowski:";
+// Python's spellings of an infinite order, read in any case as the rest of the name is.
+const INFINITE_ORDERS = ["inf", "infinity"];
 
 export const EUCLIDEAN: Metric = { name: "euclidean", p: DEFAULT_ORDER };
 
@@ -33,7 +35,7 @@ export function parseMetric(text: string): Metric | SpreadsheetError {
   const lower = text.trim().toLowerCase();
   if (lower.startsWith(MINKOWSKI_PREFIX)) {
     const written = lower.slice(MINKOWSKI_PREFIX.length).trim();
-    const p = written === "" ? Number.NaN : Number(written);
+    const p = INFINITE_ORDERS.includes(written) ? Number.POSITIVE_INFINITY : written === "" ? Number.NaN : Number(written);
     if (Number.isNaN(p)) return VALUE_ERROR;
     return p >= 1 ? { name: "minkowski", p } : NUM_ERROR;
   }
@@ -91,6 +93,8 @@ const mahalanobisWith =
 /** The distance of `metric`; Mahalanobis weighs by `inverseCovariance`. */
 export function distanceOf(metric: Metric, inverseCovariance: Matrix = []): Distance {
   if (metric.name === "mahalanobis") return mahalanobisWith(inverseCovariance);
+  // scipy takes Minkowski's limit at an infinite order, the Chebyshev distance.
+  if (metric.name === "minkowski" && metric.p === Number.POSITIVE_INFINITY) return PLAIN_DISTANCES.chebyshev;
   if (metric.name === "minkowski") return (u, v) => differences(u, v).reduce((sum, value) => sum + Math.abs(value) ** metric.p, 0) ** (1 / metric.p);
   return PLAIN_DISTANCES[metric.name];
 }

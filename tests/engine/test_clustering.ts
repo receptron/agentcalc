@@ -253,11 +253,13 @@ describe("argument rules", () => {
     ].forEach((formula) => assert.equal(valueOf(formula, withError), "#DIV/0!", formula));
   });
 
-  it("reads metrics in any case, Minkowski with its order", () => {
+  it("reads metrics in any case, Minkowski with its order, an infinite order as Chebyshev as scipy has it", () => {
     const euclidean = spillOf('=DISTANCE.MATRIX(P!A1:B4, , "EUCLIDEAN")', POINTS);
     assert.deepEqual(spillOf('=DISTANCE.MATRIX(P!A1:B4, , "minkowski:2")', POINTS), euclidean);
     assert.deepEqual(spillOf("=DISTANCE.MATRIX(P!A1:B4)", POINTS), euclidean);
     assert.equal(spillOf('=DISTANCE.MATRIX(P!A1:B4, , "cityblock")', POINTS)[0]?.[2], 10);
+    const chebyshev = spillOf('=DISTANCE.MATRIX(P!A1:B4, , "chebyshev")', POINTS);
+    ["Infinity", "inf", "1e999"].forEach((order) => assert.deepEqual(spillOf(`=DISTANCE.MATRIX(P!A1:B4, , "minkowski:${order}")`, POINTS), chebyshev, order));
   });
 
   it("refuses an unknown metric, a Minkowski order below 1 and a metric that is not text", () => {
