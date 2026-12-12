@@ -72,7 +72,7 @@ function startFreedom(spec: GarchSpec, data: GarchData, start: readonly number[]
 }
 
 /** arch's starting values: the grid point with the highest normal likelihood, the mean the returns' mean. */
-export function startParams(spec: GarchSpec, data: GarchData): number[] {
+function startParams(spec: GarchSpec, data: GarchData): number[] {
   const centre = sum(data.returns) / data.returns.length;
   const target = sum(data.returns.map((value) => (value - centre) ** 2)) / data.returns.length;
   const normal: GarchSpec = { ...spec, distribution: "normal" };
