@@ -38,8 +38,8 @@ function alignedSquare(block: CellArray, rows: CompleteRows, columns: CompleteRo
  *  covariance of a, or of a and b together. */
 export function distanceMatrix(a: CompleteRows, b: CompleteRows | undefined, metric: Metric): CellArray | SpreadsheetError {
   const other = b ?? a;
-  if (a.rows.length === 0 || other.rows.length === 0) return CALC_ERROR;
   if (a.width !== other.width) return VALUE_ERROR;
+  if (a.rows.length === 0 || other.rows.length === 0) return CALC_ERROR;
   if (a.rows.length * other.rows.length > MAX_DISTANCE_PAIRS) return NUM_ERROR;
   const distance = distanceOver(metric, b ? [...a.rows, ...b.rows] : a.rows);
   if (isSpreadsheetErrorValue(distance)) return distance;
