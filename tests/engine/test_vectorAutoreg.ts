@@ -235,6 +235,14 @@ describe("the argument rules", () => {
     [`=JOHANSEN.TEST(${D}, 0, -1)`, "#NUM!"],
     [`=JOHANSEN.TEST(${D}, 0, 6)`, "#NUM!"],
   ];
+  it("truncates the horizon to a whole number, as ARIMA's", () => {
+    assert.deepEqual(
+      spillOf(`=VECTOR.AUTOREG(${D}, 1, , 2.9, "forecast")`, { D: POINTS }),
+      spillOf(`=VECTOR.AUTOREG(${D}, 1, , 2, "forecast")`, { D: POINTS }),
+    );
+    assert.equal(spillOf(`=VECTOR.AUTOREG(${D}, 1, , 2.9, "forecast")`, { D: POINTS }).length, 3);
+  });
+
   rules.forEach(([formula, expected]) =>
     it(`${formula} is ${expected}`, () => {
       assert.equal(String(answerOf(formula)), expected);
