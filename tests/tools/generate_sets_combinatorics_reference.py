@@ -13,7 +13,7 @@ compares the engine against exactly.
 - The counts: sympy's stirling(n, k), bell(n) and catalan(n); an answer past 2^53 is recorded as #NUM!.
   For n too large for sympy to answer quickly, the identities S(n, n - 1) = C(n, 2) and S(n, n) = S(n, 1) = 1.
 - A list longer than the sheet holds is recorded as #NUM! without asking itertools for it.
-Regenerate with:  uv run tests/tools/generate_sets_combinatorics_reference.py
+Regenerate with:  uv run tests/tools/generate_sets_combinatorics_reference.py && yarn prettier --write tests/engine/fixtures/sets-combinatorics-reference.json
 """
 
 import itertools
