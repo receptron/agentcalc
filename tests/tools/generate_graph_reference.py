@@ -116,6 +116,7 @@ def hand_cases():
         case("disconnected", [["a", "b", 1], ["c", "d", 2], ["d", "e", 1]], "a", "e"),
         case("1 and '1' are different nodes", [[1, "1", 1], ["1", 2, 1], [2, 1, 4]], 1, 2),
         case("zero weights", [["a", "b", 0], ["b", "c", 0], ["a", "c", 1], ["c", "d", 2]], "a", "d"),
+        case("zero weights reached settled", [["s", "b", 0], ["s", "a", 0], ["a", "b", 0], ["b", "t", 1]], "s", "t"),
         case("negative weight", [["a", "b", -1], ["b", "c", 2], ["a", "c", 3]], "a", "c"),
         case("star", [["hub", leaf] for leaf in "pqrstu"], "p", "u"),
     ]
