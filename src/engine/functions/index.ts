@@ -13,6 +13,7 @@ import "./linest";
 import "./ols";
 import "./ols-prediction";
 import "./regression-diagnostics";
+import "./more-hypothesis-tests";
 import "./padjust";
 import "./dummies";
 import "./logit";
