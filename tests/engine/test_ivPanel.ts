@@ -82,6 +82,13 @@ describe("IV2SLS's arguments", () => {
     assert.deepEqual(spilledBeside(`=IV2SLS(${IV},TRUE,FALSE,"HC1")`, IV_ROWS), only("#VALUE!"));
   });
 
+  it("passes an error given as an option through, and is #VALUE! for an option of the wrong kind", () => {
+    assert.deepEqual(spilledBeside(`=IV2SLS(${IV},1/0)`, IV_ROWS), only("#DIV/0!"));
+    assert.deepEqual(spilledBeside(`=IV2SLS(${IV},TRUE,FALSE,NA())`, IV_ROWS), only("#N/A"));
+    assert.deepEqual(spilledBeside(`=PANELOLS(${PANEL},TRUE,FALSE,FALSE,1/0)`, PANEL_ROWS), only("#DIV/0!"));
+    assert.deepEqual(spilledBeside(`=PANELOLS(${PANEL},"x")`, PANEL_ROWS), only("#VALUE!"));
+  });
+
   it("is #DIV/0! for one cluster, and heads its statistic z", () => {
     const one = IV_ROWS.map((row) => [...row.slice(0, 5), "g"]);
     assert.deepEqual(spilledBeside(`=IV2SLS(${IV},TRUE,FALSE,"clustered",F1:F8)`, one), only("#DIV/0!"));

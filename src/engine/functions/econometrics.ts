@@ -90,18 +90,13 @@ function covarianceAt(
   fallback: Read<{ groups: number[]; count: number }>,
 ): Read<PanelCovariance> {
   const word: Read<CovWord> = wordArg(args, context, at, COV_TYPES, "unadjusted");
-  if (isSpreadsheetErrorValue(word)) return VALUE_ERROR;
+  if (isSpreadsheetErrorValue(word)) return word;
   const given = !isLeftOut(args, at + 1);
   if (word !== "clustered") return given ? VALUE_ERROR : { kind: word };
   const read = given ? labelsAt(args, context, at + 1, shape) : fallback;
   if (isSpreadsheetErrorValue(read)) return read;
   return read.count < 2 ? DIV_ZERO_ERROR : { kind: "clustered", ...read };
 }
-
-const flagAt = (args: string[], context: FunctionContext, at: number, fallback: boolean): Read<boolean> => {
-  const read = booleanArg(args, context, at, fallback);
-  return isSpreadsheetErrorValue(read) ? VALUE_ERROR : read;
-};
 
 interface Labels {
   groups: number[];
@@ -130,7 +125,7 @@ function ivColumns(
 
 // IV2SLS(known_y, [exog], endog, instruments, [const], [has_header], [cov_type], [groups])
 const ivHandler: FunctionHandler = (args, context) => {
-  const [withConstant, hasHeader] = [flagAt(args, context, 4, true), flagAt(args, context, 5, false)];
+  const [withConstant, hasHeader] = [booleanArg(args, context, 4, true), booleanArg(args, context, 5, false)];
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const y = yAt(args, context, hasHeader);
@@ -147,7 +142,11 @@ const ivHandler: FunctionHandler = (args, context) => {
 
 /** PANELOLS's flags: entity_effects (TRUE), time_effects (FALSE) and has_header (FALSE). */
 function panelFlags(args: string[], context: FunctionContext): Read<{ entityEffects: boolean; timeEffects: boolean; hasHeader: boolean }> {
-  const [entityEffects, timeEffects, hasHeader] = [flagAt(args, context, 4, true), flagAt(args, context, 5, false), flagAt(args, context, 6, false)];
+  const [entityEffects, timeEffects, hasHeader] = [
+    booleanArg(args, context, 4, true),
+    booleanArg(args, context, 5, false),
+    booleanArg(args, context, 6, false),
+  ];
   if (isSpreadsheetErrorValue(entityEffects)) return entityEffects;
   if (isSpreadsheetErrorValue(timeEffects)) return timeEffects;
   return isSpreadsheetErrorValue(hasHeader) ? hasHeader : { entityEffects, timeEffects, hasHeader };
