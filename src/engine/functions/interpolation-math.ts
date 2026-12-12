@@ -15,13 +15,13 @@ import { solveTridiagonal, type TridiagonalSystem } from "./tridiagonal";
 export type SplineBoundary = "not-a-knot" | "natural";
 
 const FEWEST_FOR_LINE = 1;
-const FEWEST_FOR_SPLINE = 2;
+export const FEWEST_FOR_SPLINE = 2;
 const PARABOLA_POINTS = 3;
 
 const at = (values: readonly number[], index: number): number => values[index] ?? 0;
 
 /** Why known points cannot be interpolated, or null: as many x as y, at least `fewest`, x rising strictly. */
-function knownPointsError({ xs, ys }: KnownPoints, fewest: number): SpreadsheetError | null {
+export function knownPointsError({ xs, ys }: KnownPoints, fewest: number): SpreadsheetError | null {
   if (xs.length !== ys.length) return NA_ERROR;
   if (xs.length < fewest) return NUM_ERROR;
   return xs.every((x, i) => i === 0 || x > at(xs, i - 1)) ? null : NUM_ERROR;
@@ -35,7 +35,7 @@ function lastAtOrBefore(xs: readonly number[], x: number, low: number, high: num
 }
 
 /** The piece holding x: the first for x before the known points, the last for x at or after the last one. */
-const pieceAt = (xs: readonly number[], x: number): number => lastAtOrBefore(xs, x, 0, xs.length - 1);
+export const pieceAt = (xs: readonly number[], x: number): number => lastAtOrBefore(xs, x, 0, xs.length - 1);
 
 /** numpy `interp`: on the line between the neighbouring known points, the end y outside them. */
 function linearAt({ xs, ys }: KnownPoints, x: number): number {
@@ -65,8 +65,8 @@ export function interpolatedAt(points: KnownPoints, x: number): number | Spreads
 }
 
 /** Each piece's width and slope. */
-const widths = (xs: readonly number[]): number[] => xs.slice(1).map((x, i) => x - at(xs, i));
-const slopes = ({ xs, ys }: KnownPoints): number[] => ys.slice(1).map((y, i) => (y - at(ys, i)) / (at(xs, i + 1) - at(xs, i)));
+export const widths = (xs: readonly number[]): number[] => xs.slice(1).map((x, i) => x - at(xs, i));
+export const slopes = ({ xs, ys }: KnownPoints): number[] => ys.slice(1).map((y, i) => (y - at(ys, i)) / (at(xs, i + 1) - at(xs, i)));
 
 /** Row i of scipy's system for a knot inside: continuity of the second derivative there. */
 function insideRow(dx: readonly number[], slope: readonly number[], i: number): [number, number, number, number] {
@@ -111,7 +111,7 @@ function knotSlopes({ points }: ShiftedPoints, boundary: SplineBoundary): number
 }
 
 /** The cubic Hermite piece through the knots on either side of x, with their slopes, at x (scipy's `CubicHermiteSpline`). */
-function hermiteAt({ xs, ys }: KnownPoints, knot: readonly number[], x: number): number {
+export function hermiteAt({ xs, ys }: KnownPoints, knot: readonly number[], x: number): number {
   const i = pieceAt(xs, x);
   const width = at(xs, i + 1) - at(xs, i);
   const slope = (at(ys, i + 1) - at(ys, i)) / width;
