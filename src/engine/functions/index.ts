@@ -102,6 +102,7 @@ import "./cash-flows";
 import "./more-financial";
 import "./bonds";
 import "./odd-bonds";
+import "./option-pricing";
 import "./french-depreciation";
 import "./lookup";
 import "./has";
