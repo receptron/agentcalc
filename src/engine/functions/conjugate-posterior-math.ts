@@ -52,6 +52,7 @@ interface Summary {
 }
 
 function summarized(data: number[]): Summary {
+  if (data.length === 0) return { count: 0, mean: 0, squares: 0 };
   const mean = data.reduce((sum, value) => sum + value, 0) / data.length;
   return { count: data.length, mean, squares: data.reduce((sum, value) => sum + (value - mean) ** 2, 0) };
 }
@@ -63,10 +64,10 @@ function updated(prior: NormalPrior, { count, mean, squares }: Summary): NormalP
   return { mean: (prior.kappa * prior.mean + count * mean) / kappa, kappa, alpha: prior.alpha + count / 2, beta: prior.beta + squares / 2 + shift };
 }
 
-/** μn, κn, αn, βn, and the interval for the mean at `level` from its Student t marginal (2αn degrees of freedom); #DIV/0! when the data leave the posterior improper. */
+/** μn, κn, αn, βn, and the interval for the mean at `level` from its Student t marginal (2αn degrees of freedom); #DIV/0! when the
+ *  posterior is improper. No data leaves the prior as it is. */
 export function normalPosterior(data: number[], prior: NormalPrior, level: number): Read<number[]> {
   if (!isLevel(level)) return NUM_ERROR;
-  if (data.length === 0) return DIV_ZERO_ERROR;
   const posterior = updated(prior, summarized(data));
   const { mean, kappa, alpha, beta } = posterior;
   if (!(kappa > 0 && alpha > 0 && beta > 0)) return DIV_ZERO_ERROR;

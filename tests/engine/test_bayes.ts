@@ -82,6 +82,21 @@ describe("BAYES argument rules", () => {
     assert.ok(close(answers("=BAYES.ABTEST(3, 10, 3, 10)")[0], 1 / 2, RELATIVE_AGREEMENT));
   });
 
+  it("the normal update with no data leaves a proper prior as it is, and an improper one #DIV/0!", () => {
+    // scipy 1.18.1: stats.t(4, loc=0, scale=sqrt(3/2)) and stats.t(6, loc=5, scale=sqrt(2/1.5)), ppf and isf of the tails.
+    assert.deepEqual(answers("=BAYES.NORMAL(A1:A2, 0, 1, 2, 3)", [[""], ["x"]]).slice(0, 4), [0, 1, 2, 3]);
+    const ends = [answers("=BAYES.NORMAL(A1:A2, 0, 1, 2, 3)", [[""], [""]]).slice(4), answers("=BAYES.NORMAL(A1, 5, 0.5, 3, 2, 0.9)", [[""]]).slice(4)];
+    [
+      [-3.400436903291279, 3.400436903291279],
+      [2.7562086839210322, 7.243791316078967],
+    ].forEach((expected, at) => expected.forEach((end, side) => assert.ok(close(ends[at]?.[side], end, RELATIVE_AGREEMENT), `${at} ${side}`)));
+    assert.deepEqual(answers("=BAYES.NORMAL(A1:A2)", [[""], [""]]), ["#DIV/0!"]);
+    assert.deepEqual(answers("=BAYES.NORMAL(A1:A2, 0, 1)", [[""], [""]]), ["#DIV/0!"]);
+    const priorOnly = normalPosterior([], { mean: 0, kappa: 1, alpha: 2, beta: 3 }, 0.95);
+    assert.ok(Array.isArray(priorOnly));
+    assert.deepEqual(priorOnly.slice(0, 4), [0, 1, 2, 3]);
+  });
+
   it("the normal update ignores text and blanks in the data", () => {
     assert.deepEqual(answers("=BAYES.NORMAL(A1:A4)", [[1], ["x"], [""], [3]]), answers("=BAYES.NORMAL(A1:A2)", [[1], [3]]));
   });
