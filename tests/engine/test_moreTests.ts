@@ -162,6 +162,9 @@ const REGRESSION_ROWS: StoredCellValue[][] = Array.from({ length: 24 }, (_, row)
   ((row * 7) % 11) / 3,
 ]);
 
+// Three rows on a line whose values do not sum exactly in binary, then three on a curve.
+const straightThenCurved = (bend: number): StoredCellValue[][] => [1, 2, 3, 4, 5, 6].map((x) => [x <= 3 ? 0.1 * x + 0.7 + (x === 2 ? bend : 0) : x * x, x]);
+
 describe("the regression tests' arguments", () => {
   it("is #NUM! for a RESET power below 2, and for a sort column outside x", () => {
     assert.deepEqual(spilledBeside("=RESET.TEST(A1:A24,B1:C24,1)", REGRESSION_ROWS), only("#NUM!"));
@@ -187,6 +190,11 @@ describe("the regression tests' arguments", () => {
   it("is #VALUE! for an alternative it does not know, #NUM! for a part with no residual degrees of freedom", () => {
     assert.deepEqual(spilledBeside('=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,,,,"up")', REGRESSION_ROWS), only("#VALUE!"));
     assert.deepEqual(spilledBeside("=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,,3)", REGRESSION_ROWS), only("#NUM!"));
+  });
+
+  it("is #NUM! when the rows before the split fit perfectly, exactly or within rounding, and answers once they do not", () => {
+    assert.deepEqual(spilledBeside("=GOLDFELDQUANDT.TEST(A1:A6,B1:B6,,3)", straightThenCurved(0)), only("#NUM!"));
+    assert.equal(typeof spilledBeside("=GOLDFELDQUANDT.TEST(A1:A6,B1:B6,,3)", straightThenCurved(0.05))[0]?.[1], "number");
   });
 
   it("spills labelled rows, F with use_f adding the denominator's degrees of freedom", () => {

@@ -22,6 +22,12 @@ export interface ResetOptions {
   useF: boolean;
 }
 
+interface PartFit {
+  ssr: number;
+  df: number;
+  perfect: boolean;
+}
+
 export interface GoldfeldQuandtOptions {
   /** A column of x (counted from 0) to sort the rows by, or null to keep their order. */
   sortColumn: number | null;
@@ -72,6 +78,17 @@ export function resetTest(data: RegressionData, { power, useF }: ResetOptions): 
  *  not a whole number, which statsmodels refuses as a slice index). */
 const rowsOf = (value: number, n: number): number => (value > 0 && value < 1 ? Math.trunc(n * value) : Number.isInteger(value) ? value : Number.NaN);
 
+// Residuals below this share of a part's spread are rounding, not data: F would be noise over noise.
+const PERFECT_FIT_SHARE = Number.EPSILON;
+
+/** One part's fit, and whether it is perfect: no spread in y, or residuals within rounding of 0. */
+function partFit(ys: readonly number[], columns: readonly number[][]): PartFit {
+  const fit = residualFit(ys, columns);
+  const mean = ys.reduce((sum, value) => sum + value, 0) / ys.length;
+  const spread = ys.reduce((sum, value) => sum + (value - mean) ** 2, 0);
+  return { ...fit, perfect: !(spread > 0 && fit.ssr / spread >= PERFECT_FIT_SHARE) };
+}
+
 /** The row order: sorted (stably) by the sort column, or as given. */
 const rowOrder = ({ ys, columns }: RegressionData, sortColumn: number | null): number[] => {
   const order = ys.map((_, row) => row);
@@ -87,7 +104,7 @@ function goldfeldQuandtP(f: number, first: number, second: number, alternative: 
 }
 
 /** GOLDFELDQUANDT.TEST: the ratio of the residual variances of the rows after the split (and the rows
- *  dropped) to those before it, and its p. A part left without residual degrees of freedom: #NUM!. */
+ *  dropped) to those before it, and its p. A part left without residual degrees of freedom, or a perfect fit before the split: #NUM!. */
 export function goldfeldQuandt(data: RegressionData, options: GoldfeldQuandtOptions): Read<CellValue[][]> {
   const scaled = scaledRegression(data).data;
   const n = scaled.ys.length;
@@ -96,12 +113,12 @@ export function goldfeldQuandt(data: RegressionData, options: GoldfeldQuandtOpti
   const start = split + (options.drop === null ? 0 : rowsOf(options.drop, n));
   if (!(split >= 0 && start >= split)) return NUM_ERROR;
   const part = (rows: number[]) =>
-    residualFit(
+    partFit(
       rows.map((row) => scaled.ys[row] ?? 0),
       scaled.columns.map((column) => rows.map((row) => column[row] ?? 0)),
     );
   const [first, second] = [part(order.slice(0, split)), part(order.slice(start))];
-  if (!(first.df > 0 && second.df > 0 && first.ssr > 0)) return NUM_ERROR;
+  if (!(first.df > 0 && second.df > 0) || first.perfect) return NUM_ERROR;
   const f = second.ssr / second.df / (first.ssr / first.df);
   return [
     ["statistic", f],
