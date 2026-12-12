@@ -50,12 +50,9 @@ function derivativeText(body: string, order: number): string {
   return String(text);
 }
 
-/** The text's value at `point`, re-entered as a LAMBDA. Where the engine's own evaluator answers #NAME? on a long
- *  text with ^ (issue 1615, "Unknown name: __pow"), the value is read through TAYLOR's walk instead, which
- *  shares the parser but not the derivative rules. */
+/** The text's value at `point`, re-entered as a LAMBDA. */
 function valueOfText(text: string, point: number): unknown {
-  const value = formulaValue(`=LAMBDA(x, ${text})(${point})`);
-  return value === "#NAME?" ? spilledBeside(`=TAYLOR(LAMBDA(x, ${text}), ${point}, 1)`, [[""]])[0]?.[0] : value;
+  return formulaValue(`=LAMBDA(x, ${text})(${point})`);
 }
 
 describe("DERIV.TEXT agrees with sympy's diff at every point", () => {
