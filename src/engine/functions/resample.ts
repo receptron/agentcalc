@@ -81,18 +81,30 @@ function groupedRows(
   return failed ?? blocks.flatMap((block) => (isSpreadsheetErrorValue(block) ? [] : block));
 }
 
+/** RESAMPLE by group: the function read, then each group's own periods (the whole series' span is never
+ *  checked, as pandas bins each group alone). */
+function groupedResample(
+  args: string[],
+  context: FunctionContext,
+  dates: readonly number[],
+  values: CellArray,
+  keys: CellValue[][],
+): CellArray | SpreadsheetError {
+  const aggregate = aggregatorFor(requiredArg(context, args, FUNCTION_ARG), context);
+  return isSpreadsheetErrorValue(aggregate) ? aggregate : groupedRows(args, context, dates, values, keys, aggregate);
+}
+
 const resampleHandler: FunctionHandler = (args, context) => {
   const dates = datesArg(args, context);
   if (isSpreadsheetErrorValue(dates)) return dates;
   const values = valuesArg(args, context, dates.length);
   if (isSpreadsheetErrorValue(values)) return values;
+  const keys = groupKeysArg(args, context, BY_ARG, dates.length, false);
+  if (keys !== null) return isSpreadsheetErrorValue(keys) ? keys : groupedResample(args, context, dates, values, keys);
   const periods = periodsArg(args, context, dates);
   if (isSpreadsheetErrorValue(periods)) return periods;
   const aggregate = aggregatorFor(requiredArg(context, args, FUNCTION_ARG), context);
-  if (isSpreadsheetErrorValue(aggregate)) return aggregate;
-  const keys = groupKeysArg(args, context, BY_ARG, dates.length, false);
-  if (keys === null) return resampledRows(values, periods, aggregate, (member) => member);
-  return isSpreadsheetErrorValue(keys) ? keys : groupedRows(args, context, dates, values, keys, aggregate);
+  return isSpreadsheetErrorValue(aggregate) ? aggregate : resampledRows(values, periods, aggregate, (member) => member);
 };
 
 functionRegistry.register({

@@ -88,6 +88,17 @@ describe("by on RESAMPLE", () => {
       ["", 45010, 7],
     ]);
   });
+  it("bins each group alone, so groups far apart in time are not one span too long", () => {
+    const apart: StoredCellValue[][] = [
+      ["a", 0, 1],
+      ["b", 1048576, 2],
+    ];
+    assert.deepEqual(spilledBeside('=RESAMPLE(B1:B2,C1:C2,"D",SUM,A1:A2)', apart), [
+      ["a", 0, 1],
+      ["b", 1048576, 2],
+    ]);
+    assert.deepEqual(spilledBeside('=RESAMPLE(B1:B2,C1:C2,"D",SUM)', apart), [["#NUM!"]]);
+  });
   it("is #VALUE! for a by of another size", () => {
     assert.deepEqual(spilledBeside('=RESAMPLE(C1:C6,B1:B6,"D",SUM,A1:A4)', STORES), [["#VALUE!"]]);
   });
