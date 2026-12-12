@@ -1,5 +1,5 @@
 /**
- * Reading the arguments MERGE and MERGEASOF share: keys (one, or an array or range of them), the two
+ * Reading the arguments MERGE, MERGEASOF and MERGE.INTERVAL share: keys (one, or an array or range of them), the two
  * tables with their key columns, and the suffixes; and MERGE's indicator and validate.
  */
 

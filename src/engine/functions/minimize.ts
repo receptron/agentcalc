@@ -18,8 +18,8 @@ import { wordArg } from "./wordArg";
 // minimize_scalar's Brent xtol, also the bounded method's xatol here (fminbound's own 1E-5 is coarser than a sheet shows).
 const SCALAR_TOLERANCE = 1.48e-8;
 // A bound this large or larger stands for none, as 1E+308 is the largest a cell can be written.
-const INFINITE_BOUND = 1e308;
-const INFINITE_WORDS: Readonly<Record<string, number>> = { inf: Infinity, "+inf": Infinity, "-inf": -Infinity };
+export const INFINITE_BOUND = 1e308;
+export const INFINITE_WORDS: Readonly<Record<string, number>> = { inf: Infinity, "+inf": Infinity, "-inf": -Infinity };
 const [LOWER_INDEX, UPPER_INDEX, TOLERANCE_INDEX] = [1, 2, 3];
 const [START_INDEX, LOWER_BOUNDS_INDEX, UPPER_BOUNDS_INDEX, METHOD_INDEX] = [1, 2, 3, 4];
 

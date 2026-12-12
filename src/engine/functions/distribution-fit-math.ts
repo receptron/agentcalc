@@ -13,11 +13,13 @@ import {
   logDensity,
   parameterNames,
   parametersOf,
+  standardFamily,
   type FamilyParameters,
   type FitFamily,
 } from "./distribution-fit-families";
 import { kolmogorovOneSample, type KsResult } from "./ks-one-sample-math";
 import { rootOfIncreasing } from "./increasingRoot";
+import { LOCATION_SCALE_FITTERS } from "./location-scale-fits";
 import { numpyMean, numpySum } from "./numpy-sum";
 import { digamma } from "./tinyShapeBeta";
 
@@ -87,6 +89,7 @@ const FITTERS: Record<FitFamily, (values: number[], loc: number | null) => Famil
   expon: (values, loc) => exponential(values, loc ?? 0),
   gamma: (values, loc) => gammaFit(values, loc ?? 0),
   weibull_min: (values, loc) => weibull(values, loc ?? 0),
+  ...LOCATION_SCALE_FITTERS,
 };
 
 /** numpy.sum of scipy's logpdf at the parameters. */
@@ -96,8 +99,8 @@ export const logLikelihood = (family: FitFamily, parameters: FamilyParameters, v
 /** The tuple as scipy returns it from `fit`. */
 const tupleOf = (family: FitFamily, { shape, loc, scale }: FamilyParameters): number[] => (hasShape(family) ? [shape, loc, scale] : [loc, scale]);
 
-/** How many parameters the fit chose: every one but loc, and loc too for norm without one given. */
-const freeCount = (family: FitFamily, loc: number | null): number => parameterNames(family).length - (family === "norm" && loc === null ? 0 : 1);
+/** How many parameters the fit chose: every one but loc, and loc too for a family that fits it when none is given. */
+const freeCount = (family: FitFamily, loc: number | null): number => parameterNames(family).length - (standardFamily(family).fitsLoc && loc === null ? 0 : 1);
 
 /** DIST.FIT's fit of `values`: #DIV/0! for fewer than two, #NUM! for a value outside the family's
  *  support above loc or a fit with no finite positive scale and shape (all values equal). */

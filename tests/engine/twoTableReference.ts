@@ -1,4 +1,4 @@
-// Cases a reference script asked pandas about that join two tables (MERGE, MERGEASOF): both tables on one
+// Cases a reference script asked pandas about that join two tables (MERGE, MERGEASOF, MERGE.INTERVAL): both tables on one
 // sheet, the formula beside them, and its whole spill compared with pandas' answer.
 
 import assert from "node:assert/strict";
