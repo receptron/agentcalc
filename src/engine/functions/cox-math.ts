@@ -166,6 +166,9 @@ export function fitCox(subjects: readonly CoxSubject[], ties: Ties): Read<CoxFit
   };
 }
 
+// The likelihood-ratio statistic is twice the gain in log-likelihood.
+const DEVIANCE_PER_LOG_LIKELIHOOD = 2;
+
 const HEADER = ["coef", "exp(coef)", "std err", "z", "P>|z|", "[0.025", "0.975]"];
 
 const exponential = (cell: CellValue): CellValue => (typeof cell === "number" ? finiteOrDivZero(Math.exp(cell)) : cell);
@@ -179,7 +182,7 @@ function coxRow(name: CellValue, coefficient: number, error: number): CellValue[
 /** COXPH: the covariates' rows under a header, then the likelihood rows. */
 export function coxSummary(fit: CoxFit, subjects: readonly CoxSubject[], names: readonly CellValue[], yName: CellValue): CellValue[][] {
   const blank = HEADER.slice(1).map(() => "");
-  const ratio = 2 * (fit.logLikelihood - fit.nullLogLikelihood);
+  const ratio = DEVIANCE_PER_LOG_LIKELIHOOD * (fit.logLikelihood - fit.nullLogLikelihood);
   const rows: [string, number][] = [
     ["Log partial likelihood", fit.logLikelihood],
     ["LL-Null", fit.nullLogLikelihood],

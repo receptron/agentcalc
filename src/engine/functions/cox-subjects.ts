@@ -13,6 +13,25 @@ import { allRead, type Read } from "./table-args";
 const columnsOf = (grid: readonly (readonly CellValue[])[], width: number): CellValue[][] =>
   Array.from({ length: width }, (_, col) => grid.map((row) => row[col] ?? ""));
 
+// The columns in order: durations, events, strata, then the covariates.
+const [STRATUM_AT, COVARIATES_FROM] = [2, 3];
+
+/** Each kept row's covariates, #VALUE! when one is not a number. */
+function covariatesOf(rows: readonly CellValue[][], width: number): Read<number[][]> {
+  const xs = rows.map((row) => row.slice(COVARIATES_FROM).filter((cell): cell is number => typeof cell === "number"));
+  return xs.every((x) => x.length === width) ? xs : VALUE_ERROR;
+}
+
+/** The subjects of the kept rows. */
+function subjectsOf(rows: readonly CellValue[][], width: number): Read<CoxSubject[]> {
+  const read = allRead(rows.map(([duration, event]) => subjectOf(duration ?? "", event ?? "")));
+  if (isSpreadsheetErrorValue(read)) return read;
+  const xs = covariatesOf(rows, width);
+  if (isSpreadsheetErrorValue(xs)) return xs;
+  const { numbers } = groupNumbers(rows.map((row) => row[STRATUM_AT] ?? ""));
+  return read.map(({ duration, event }, at) => ({ duration, event, stratum: numbers[at] ?? 0, x: xs[at] ?? [] }));
+}
+
 /** The subjects of the columns: durations, events, covariates (a row per subject) and optional strata. */
 export function coxSubjects(
   durations: readonly CellValue[],
@@ -20,17 +39,10 @@ export function coxSubjects(
   covariates: readonly (readonly CellValue[])[],
   strata: readonly CellValue[] | null,
 ): Read<CoxSubject[]> {
+  if (covariates.length !== durations.length) return NA_ERROR;
   const width = covariates[0]?.length ?? 0;
   const columns = [durations, events, strata ?? durations.map(() => 0), ...columnsOf(covariates, width)];
-  if (covariates.length !== durations.length) return NA_ERROR;
   const rows = filledRows(columns);
   if (isSpreadsheetErrorValue(rows)) return rows;
-  const failed = firstError(columns);
-  if (failed) return failed;
-  const read = allRead(rows.map(([duration, event]) => subjectOf(duration ?? "", event ?? "")));
-  if (isSpreadsheetErrorValue(read)) return read;
-  const xs = rows.map((row) => row.slice(3).filter((cell): cell is number => typeof cell === "number"));
-  if (xs.some((x) => x.length !== width)) return VALUE_ERROR;
-  const { numbers } = groupNumbers(rows.map((row) => row[2] ?? ""));
-  return read.map(({ duration, event }, at) => ({ duration, event, stratum: numbers[at] ?? 0, x: xs[at] ?? [] }));
+  return firstError(columns) ?? subjectsOf(rows, width);
 }

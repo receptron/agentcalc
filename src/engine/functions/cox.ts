@@ -6,7 +6,7 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { pointsOf } from "./class-data-math";
 import { coxSummary, fitCox, hazardRatio, survivalCurves, TIES, type CoxFit, type CoxSubject, type Ties } from "./cox-math";
@@ -79,6 +79,7 @@ const predictHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(model)) return model;
   const points = pointsOf(cellGrid(args, context, 3), model.names.length, false);
   if (isSpreadsheetErrorValue(points)) return points;
+  if (points.length === 0) return CALC_ERROR;
   return part === "survival" ? survivalTable(model, points) : points.map((point) => [finiteOrDivZero(hazardRatio(model.fit, point))]);
 };
 
