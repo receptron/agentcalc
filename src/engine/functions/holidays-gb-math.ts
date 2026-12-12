@@ -22,8 +22,8 @@ import {
   type ShiftRule,
 } from "./holiday-rules-math";
 
-export const GB_SUBDIVISIONS = ["ENG", "NIR", "SCT", "WLS"] as const;
-export type GbSubdivision = (typeof GB_SUBDIVISIONS)[number];
+export type GbSubdivision = "ENG" | "NIR" | "SCT" | "WLS";
+export const GB_SUBDIVISIONS: readonly GbSubdivision[] = ["ENG", "NIR", "SCT", "WLS"];
 
 const TO_MONDAY: ShiftRule = { [SATURDAY]: 2, [SUNDAY]: 1 };
 const TO_MONDAY_OR_TUESDAY: ShiftRule = { [SATURDAY]: 2, [SUNDAY]: 2 };
