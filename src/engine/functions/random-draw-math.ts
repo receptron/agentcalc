@@ -67,7 +67,7 @@ function numpyAccepts(given: Distribution): boolean {
     case "expon":
       return given.scale >= 0;
     case "beta":
-      return given.a > 0 && given.b > 0 && given.scale > 0;
+      return given.a > 0 && given.b > 0 && given.scale >= 0;
     default:
       return false;
   }

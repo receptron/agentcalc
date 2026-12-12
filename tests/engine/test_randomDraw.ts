@@ -72,6 +72,11 @@ describe(`RANDOM.DRAW against numpy's RandomState (${DRAWS.length} cases)`, () =
     assert.notDeepEqual(spilledBeside(formula, [["", ""]]), spill(formula));
   });
 
+  it("takes simulate's scale 0 for beta: every draw is loc", () => {
+    assert.deepEqual(spill('=RANDOM.DRAW("beta", {2, 3, 5, 0}, 2, 42)'), [[5], [5]]);
+    assert.equal(formulaValue('=RANDOM.DRAW("beta", {2, 3, 5, -1}, 2, 42)'), NUM_ERROR.code);
+  });
+
   it("refuses what numpy refuses", () => {
     expectAll([
       ['=RANDOM.DRAW("normal", {0, -1}, 3, 1)', NUM_ERROR.code],
