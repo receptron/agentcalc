@@ -10,6 +10,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError }
 import type { CellValue } from "../types";
 import { cellIdentity } from "./array-functions-math";
 import { sortedLabels } from "./classification-metrics-math";
+import { firstErrorCell } from "./completeRows";
 import { longData } from "./long-data-math";
 import type { Label } from "./metric-pairs-math";
 import { fitMixed, type MixedFit } from "./mixedlm-fit-math";
@@ -39,24 +40,19 @@ function groupMembers(labels: readonly Label[]): { order: Label[]; members: numb
   return { order, members };
 }
 
-/** The tables of known_y (a column), known_x, groups (a column) and random_x, their heights equal (#N/A
- *  else), and y a single column (#VALUE! else). */
+/** The tables of known_y (a column), known_x, groups (a column) and random_x: the first error cell in
+ *  argument order, header rows included; then their heights equal (#N/A else), y a single column (#VALUE! else). */
 function readGrids(args: string[], context: FunctionContext): Read<CellValue[][][]> {
   const grids = [0, 1, 2].map((index) => cellGrid(args, context, index));
   const all = isLeftOut(args, RANDOM_AT) ? grids : [...grids, cellGrid(args, context, RANDOM_AT)];
+  const failed = all.map(firstErrorCell).find((error) => error !== undefined);
+  if (failed) return failed;
   if ([all[0], all[2]].some((grid) => grid?.some((row) => row.length !== 1))) return VALUE_ERROR;
   return all.every((grid) => grid.length === all[0]?.length) ? all : NA_ERROR;
 }
 
 const namesFrom = (header: readonly CellValue[] | undefined, count: number, prefix: string, hasHeader: boolean): CellValue[] =>
   Array.from({ length: count }, (_, index) => (hasHeader ? (header?.[index] ?? "") : `${prefix}${index + 1}`));
-
-/** The flags reml (TRUE when left out) and has_header. */
-function flagsOf(args: string[], context: FunctionContext): Read<[boolean, boolean]> {
-  const flags = [booleanArg(args, context, REML_AT, true), booleanArg(args, context, HEADER_AT)];
-  const failed = flags.find(isSpreadsheetErrorValue);
-  return failed ?? [flags[0] === true, flags[1] === true];
-}
 
 /** The design over the complete rows, the groups in sorted order. */
 function designOf(grids: CellValue[][][], reml: boolean): Read<{ design: MixedDesign; labels: Label[] }> {
@@ -78,13 +74,20 @@ function designOf(grids: CellValue[][][], reml: boolean): Read<{ design: MixedDe
   return { design, labels: order };
 }
 
+/** The fixed and random effects' names: the x and random_x headers, or x1… and z1…. */
+const namesOf = (grids: readonly CellValue[][][], hasHeader: boolean): MixedNames => ({
+  fixed: ["const", ...namesFrom(grids[1]?.[0], grids[1]?.[0]?.length ?? 0, "x", hasHeader)],
+  random: ["Group", ...namesFrom(grids[3]?.[0], grids[3]?.[0]?.length ?? 0, "z", hasHeader).map(String)],
+});
+
 /** The model of the arguments: read, coded and fitted. */
 function model(args: string[], context: FunctionContext): Read<Model> {
-  const flags = flagsOf(args, context);
-  if (isSpreadsheetErrorValue(flags)) return flags;
-  const [reml, hasHeader] = flags;
+  const hasHeader = booleanArg(args, context, HEADER_AT);
+  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const grids = readGrids(args, context);
   if (isSpreadsheetErrorValue(grids)) return grids;
+  const reml = booleanArg(args, context, REML_AT, true);
+  if (isSpreadsheetErrorValue(reml)) return reml;
   const read = designOf(
     grids.map((grid) => (hasHeader ? grid.slice(1) : grid)),
     reml,
@@ -92,11 +95,7 @@ function model(args: string[], context: FunctionContext): Read<Model> {
   if (isSpreadsheetErrorValue(read)) return read;
   const fit = fitMixed(read.design);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  const names = {
-    fixed: ["const", ...namesFrom(grids[1]?.[0], grids[1]?.[0]?.length ?? 0, "x", hasHeader)],
-    random: ["Group", ...namesFrom(grids[3]?.[0], grids[3]?.[0]?.length ?? 0, "z", hasHeader).map(String)],
-  };
-  return { ...read, fit, names };
+  return { ...read, fit, names: namesOf(grids, hasHeader) };
 }
 
 // MIXEDLM(known_y, known_x, groups, [random_x], [reml], [has_header])

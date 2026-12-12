@@ -22,8 +22,10 @@ const ROUNDING = 1e-12;
 const STEP_TOLERANCE = 1e-12;
 const MIN_GROUPS = 2;
 
-/** The fit: Ψ (relative to the scale), the profile there, and the curvature. */
+/** The fit of y / unit, so that the quadratic form neither overflows nor underflows: Ψ (relative to the
+ *  scale, the same for y), the profile there, and the curvature. */
 export interface MixedFit {
+  unit: number;
   psi: Matrix;
   profile: Profile;
   informationInverse: Matrix;
@@ -112,17 +114,24 @@ function fitAt(design: MixedDesign, psi: Matrix): MixedFit | null {
   const profile = profileAt(design, psi);
   const informationInverse = profile && inverse(profile.information);
   if (!profile || !informationInverse || isSpreadsheetErrorValue(informationInverse)) return null;
-  return { psi, profile, informationInverse, curvature: curvatureAt(design, profile, informationInverse, psi.length) };
+  return { unit: 1, psi, profile, informationInverse, curvature: curvatureAt(design, profile, informationInverse, psi.length) };
 }
 
-/** The maximum of the (restricted) likelihood. A single group: #DIV/0!; BFGS not converging or no profile at
- *  its answer: #NUM!. */
-export function fitMixed(design: MixedDesign): Read<MixedFit> {
-  if (design.groups.length < MIN_GROUPS) return DIV_ZERO_ERROR;
+/** The fit of y at unit size, so that the quadratic form neither overflows nor underflows. */
+function fitUnitScale(design: MixedDesign): Read<MixedFit> {
   const size = design.zs[0]?.length ?? 0;
   const objective = (factor: readonly number[]): number => -(profileAt(design, psiFromFactor(factor, size))?.value ?? Number.NEGATIVE_INFINITY);
   const identityFactor = lowerPairs(size).map(([i, j]) => (i === j ? 1 : 0));
   const minimum = minimizeBfgs(objective, identityFactor);
   if (!minimum.converged) return NUM_ERROR;
   return fitAt(design, psiFromFactor(polished(design, minimum.point), size)) ?? NUM_ERROR;
+}
+
+/** MIXEDLM's fit: fewer than two groups is #DIV/0!, an optimiser that does not converge #NUM!. */
+export function fitMixed(design: MixedDesign): Read<MixedFit> {
+  if (design.groups.length < MIN_GROUPS) return DIV_ZERO_ERROR;
+  const size = Math.max(...design.ys.map(Math.abs));
+  if (!(size > 0 && Number.isFinite(size))) return NUM_ERROR;
+  const fit = fitUnitScale({ ...design, ys: design.ys.map((y) => y / size) });
+  return isSpreadsheetErrorValue(fit) ? fit : { ...fit, unit: size };
 }

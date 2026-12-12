@@ -14,7 +14,7 @@ import { forTrials, type Random } from "./seededRandom.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { fitMixed } from "../../src/engine/functions/mixedlm-fit-math.ts";
 import { logDeterminant, profileAt, type MixedDesign } from "../../src/engine/functions/mixedlm-likelihood-math.ts";
-import { DIV_ZERO_ERROR, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // statsmodels' optimum is good to its gradient tolerance: its parameters to about this share.
 const PARAMETER_TOLERANCE = 2e-4;
@@ -153,6 +153,13 @@ const SMALL: StoredCellValue[][] = [
 ];
 const SMALL_FORMULA = "=MIXEDLM(A1:A12, C1:C12, B1:B12)";
 
+/** MIXEDLM over SMALL with y times factor. */
+const sized = (factor: number): CellValue[][] =>
+  spilledBeside(
+    SMALL_FORMULA,
+    SMALL.map(([y, g, x]) => [typeof y === "number" ? y * factor : 0, g ?? "", x ?? 0]),
+  );
+
 describe("MIXEDLM's argument rules", () => {
   const base = spilledBeside(SMALL_FORMULA, SMALL);
 
@@ -192,6 +199,31 @@ describe("MIXEDLM's argument rules", () => {
     );
     assert.deepEqual(spilledBeside("=MIXEDLM(A1:B12, C1:C12, B1:B12)", SMALL), [[VALUE_ERROR.code]]);
     assert.deepEqual(spilledBeside('=MIXEDLM(A1:A12, C1:C12, B1:B12, , "x")', SMALL), [[VALUE_ERROR.code]]);
+  });
+
+  it("answers the first error in argument order, header rows included, before a bad reml", () => {
+    assert.deepEqual(
+      spilledBeside(
+        '=MIXEDLM(A1:A12, C1:C12, B1:B12, , "x")',
+        SMALL.map((row, i) => (i === 0 ? ["=NA()", "a", row[2] ?? 0] : row)),
+      ),
+      [[NA_ERROR.code]],
+    );
+    const rows = [["y", "=1/0", "dose"], ...SMALL];
+    assert.deepEqual(spilledBeside("=MIXEDLM(A1:A13, C1:C13, B1:B13, , TRUE, TRUE)", rows), [[DIV_ZERO_ERROR.code]]);
+  });
+
+  it("fits y of any size: y times 1e150 or 1e-150 scales the table as it should, and a variance past the largest number is #NUM!", () => {
+    [1e150, 1e-150].forEach((factor) => {
+      const table = sized(factor);
+      [1, 2].forEach((row) => [1, 2].forEach((col) => near(numberAt(table, row, col) / factor, numberAt(base, row, col), 1e-6, `β ${row},${col}`)));
+      near(numberAt(table, 3, 1) / factor / factor, numberAt(base, 3, 1), 1e-6, "group variance");
+      near(numberAt(table, 4, 1) / factor / factor, numberAt(base, 4, 1), 1e-6, "scale");
+      near(numberAt(table, 5, 1) + (SMALL.length - 2) * Math.log(factor), numberAt(base, 5, 1), 1e-9, "log-likelihood");
+    });
+    const huge = sized(1e200);
+    near(numberAt(huge, 1, 2) / 1e200, numberAt(base, 1, 2), 1e-6, "β's standard error");
+    assert.deepEqual([huge[3]?.[1], huge[4]?.[1]], [NUM_ERROR.code, NUM_ERROR.code]);
   });
 
   it("passes the first error cell through", () => {
@@ -293,7 +325,7 @@ describe(`generated properties (MIXEDLM_SEED=${SEED})`, () => {
       const [plain, scaled] = [fitMixed(design), fitMixed({ ...design, ys: design.ys.map((y) => y * factor) })];
       assert.ok("psi" in plain && "psi" in scaled, `fits (seed ${SEED})`);
       near(scaled.psi[0]?.[0] ?? 0, plain.psi[0]?.[0] ?? 0, 1e-6, `Ψ (seed ${SEED})`);
-      plain.profile.beta.forEach((beta, j) => near(scaled.profile.beta[j] ?? 0, beta * factor, 1e-6, `β ${j} (seed ${SEED})`));
+      plain.profile.beta.forEach((beta, j) => near((scaled.profile.beta[j] ?? 0) * scaled.unit, beta * plain.unit * factor, 1e-6, `β ${j} (seed ${SEED})`));
     });
   });
 });
