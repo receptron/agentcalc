@@ -126,6 +126,31 @@ describe("MANOVA against statsmodels' MANOVA.mv_test", () => {
     const table = spilledBeside(`=MANOVA(B1:${columnLetter(responses)}${rows.length}, A1:A${rows.length}, TRUE)`, rows);
     expectTable(table, STATISTICS, reference.table);
   });
+
+  it("answers an error in a header row rather than skipping it", () => {
+    const reference = manovaCases[0];
+    assert.ok(reference);
+    const responses = (reference.rows[0]?.length ?? 1) - 1;
+    const formula = `=MANOVA(B1:${columnLetter(responses)}${reference.rows.length + 1}, A1:A${reference.rows.length + 1}, TRUE)`;
+    const names = Array.from({ length: responses }, (_, j) => `y${j + 1}`);
+    assert.deepEqual(spilledBeside(formula, [["g", "=NA()", ...names.slice(1)], ...reference.rows]), [[NA_ERROR.code]]);
+    assert.deepEqual(spilledBeside(formula, [["=1/0", ...names], ...reference.rows]), [[DIV_ZERO_ERROR.code]]);
+  });
+});
+
+describe("ANOVA.RM's header row", () => {
+  it("answers an error in a header row rather than skipping it", () => {
+    const reference = rmCases[0];
+    assert.ok(reference);
+    const factors = (reference.rows[0]?.length ?? 2) - 2;
+    const header = ["y", "subj", "fa", "fb"].slice(0, factors + 2);
+    const tail = factors === 1 ? ", , TRUE" : ", TRUE";
+    const formula = rmFormula(factors, 1, reference.rows.length + 1, tail);
+    [0, 1, 2].forEach((column) => {
+      const rows = [header.map((cell, index) => (index === column ? "=NA()" : cell)), ...reference.rows];
+      assert.deepEqual(spilledBeside(formula, rows), [[NA_ERROR.code]], `column ${column}`);
+    });
+  });
 });
 
 /** A balanced one-factor design: subject s, level l, value values[s][l]. */

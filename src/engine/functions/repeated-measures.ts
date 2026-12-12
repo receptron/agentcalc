@@ -9,6 +9,7 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { repeatedMeasuresTable } from "./anova-rm-math";
+import { firstErrorCell } from "./completeRows";
 import { labelCodes, longData } from "./long-data-math";
 import { manovaTable } from "./manova-math";
 import { booleanArg, cellGrid, isLeftOut } from "./table-args";
@@ -41,6 +42,8 @@ const repeatedMeasuresHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const lines = linesAt(args, context, isLeftOut(args, 3) ? [0, 1, 2] : [0, 1, 2, 3]);
   if (isSpreadsheetErrorValue(lines)) return lines;
+  const failed = firstErrorCell(lines.map((line) => [...line]));
+  if (failed) return failed;
   const names = effectNames(lines.slice(2), hasHeader);
   const [values = [], ...labelLists] = lines.map((line) => (hasHeader ? line.slice(1) : line));
   const data = longData(
@@ -59,6 +62,8 @@ const manovaHandler: FunctionHandler = (args, context) => {
   const groups = lineArg(args, context, 1);
   if (isSpreadsheetErrorValue(groups)) return groups;
   const responses = cellGrid(args, context, 0);
+  const failed = firstErrorCell(responses) ?? firstErrorCell([[...groups]]);
+  if (failed) return failed;
   const data = hasHeader ? longData(responses.slice(1), [groups.slice(1)]) : longData(responses, [groups]);
   if (isSpreadsheetErrorValue(data)) return data;
   const { codes, count } = labelCodes(data.labels[0] ?? []);
