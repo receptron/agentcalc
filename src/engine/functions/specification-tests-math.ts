@@ -39,13 +39,15 @@ export interface GoldfeldQuandtOptions {
 const MIN_POWER = 2;
 const TWO_SIDES = 2;
 
-/** y on a constant and `columns`: the residual sum of squares, the residual degrees of freedom, and the
- *  sum of squares the last `last` kept columns add after the rest (null when one of them is not kept). */
-function residualFit(ys: readonly number[], columns: readonly number[][], last = 0): { ssr: number; df: number; added: number | null } {
+/** y on a constant and `columns`: the residual sum of squares, the residual degrees of freedom (n less
+ *  the rank), and the sum of squares the last `last` columns add after the rest. A column of those left
+ *  out as collinear adds nothing, as statsmodels' pseudo-inverse Wald test counts it. */
+function residualFit(ys: readonly number[], columns: readonly number[][], last = 0): { ssr: number; df: number; added: number } {
   const { basis, squaredLengths, kept } = orthogonalise([ys.map(() => 1), ...columns], true);
   const { shares, residual } = projectedOut(basis, squaredLengths, [...ys]);
-  const tail = Array.from({ length: last }, (_, step) => basis.length - last + step);
-  const added = kept.slice(kept.length - last).every(Boolean) ? tail.reduce((sum, j) => sum + (shares[j] ?? 0) ** 2 * (squaredLengths[j] ?? 0), 0) : null;
+  const keptLast = kept.slice(kept.length - last).filter(Boolean).length;
+  const tail = Array.from({ length: keptLast }, (_, step) => basis.length - keptLast + step);
+  const added = tail.reduce((sum, j) => sum + (shares[j] ?? 0) ** 2 * (squaredLengths[j] ?? 0), 0);
   return { ssr: dot(residual, residual), df: ys.length - basis.length, added };
 }
 
@@ -57,7 +59,7 @@ export function resetTest(data: RegressionData, { power, useF }: ResetOptions): 
   const fitted = fitRegression(scaled, true).residuals.map((residual, row) => (scaled.ys[row] ?? 0) - residual);
   const powers = Array.from({ length: power - 1 }, (_, step) => fitted.map((value) => value ** (step + MIN_POWER)));
   const { ssr, df, added } = residualFit(scaled.ys, [...scaled.columns, ...powers], powers.length);
-  if (added === null || !(df > 0) || !(ssr > 0)) return NUM_ERROR;
+  if (!(df > 0) || !(ssr > 0)) return NUM_ERROR;
   const wald = added / (ssr / df);
   const q = powers.length;
   if (!useF)

@@ -252,6 +252,15 @@ def regression_cases():
     fit = sm.OLS(np.array(y), design).fit()
     lm, lmp, f, fp = het_white(fit.resid, design)
     add("=WHITE.TEST(A1:A40,B1:C40)", [[y[r], *binary[r]] for r in range(n)], [["LM statistic", lm], ["LM p-value", lmp], ["F-statistic", f], ["F p-value", fp]])
+    # The fit is exactly x, so fitted² is the x² column: a power the design already spans adds nothing.
+    y, x = [2.0, -1.0, 6.0, 3.0, 5.0, 6.0], [[float(v), float(v * v)] for v in range(1, 7)]
+    fit = sm.OLS(np.array(y), sm.add_constant(np.array(x), has_constant="add")).fit()
+    for power, use_f in [(2, False), (2, True), (3, False), (3, True)]:
+        r = linear_reset(fit, power=power, use_f=use_f)
+        expected = [["statistic", float(r.statistic)], ["pvalue", float(r.pvalue)], ["df", float(power - 1)]]
+        if use_f:
+            expected.append(["df_denom", float(r.df_denom)])
+        add(f"=RESET.TEST(A1:A6,B1:C6,{power},{'TRUE' if use_f else 'FALSE'})", [[y[r], *x[r]] for r in range(6)], expected)
 
 
 with warnings.catch_warnings():
