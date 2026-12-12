@@ -157,5 +157,6 @@ import "./arima";
 import "./statespace-level";
 import "./vector-autoreg";
 import "./garch";
+import "./graph";
 
 export { functionRegistry } from "../registry";
