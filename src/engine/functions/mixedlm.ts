@@ -40,15 +40,18 @@ function groupMembers(labels: readonly Label[]): { order: Label[]; members: numb
   return { order, members };
 }
 
-/** The tables of known_y (a column), known_x, groups (a column) and random_x: the first error cell in
- *  argument order, header rows included; then their heights equal (#N/A else), y a single column (#VALUE! else). */
-function readGrids(args: string[], context: FunctionContext): Read<CellValue[][][]> {
+/** The tables of known_y (a column), known_x, groups (a column) and random_x, and has_header: the first
+ *  error cell in argument order (header rows included), then has_header's error, then the heights equal
+ *  (#N/A else) and y and groups single columns (#VALUE! else). */
+function readGrids(args: string[], context: FunctionContext): Read<{ grids: CellValue[][][]; hasHeader: boolean }> {
   const grids = [0, 1, 2].map((index) => cellGrid(args, context, index));
   const all = isLeftOut(args, RANDOM_AT) ? grids : [...grids, cellGrid(args, context, RANDOM_AT)];
   const failed = all.map(firstErrorCell).find((error) => error !== undefined);
   if (failed) return failed;
+  const hasHeader = booleanArg(args, context, HEADER_AT);
+  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   if ([all[0], all[2]].some((grid) => grid?.some((row) => row.length !== 1))) return VALUE_ERROR;
-  return all.every((grid) => grid.length === all[0]?.length) ? all : NA_ERROR;
+  return all.every((grid) => grid.length === all[0]?.length) ? { grids: all, hasHeader } : NA_ERROR;
 }
 
 const namesFrom = (header: readonly CellValue[] | undefined, count: number, prefix: string, hasHeader: boolean): CellValue[] =>
@@ -82,10 +85,9 @@ const namesOf = (grids: readonly CellValue[][][], hasHeader: boolean): MixedName
 
 /** The model of the arguments: read, coded and fitted. */
 function model(args: string[], context: FunctionContext): Read<Model> {
-  const grids = readGrids(args, context);
-  if (isSpreadsheetErrorValue(grids)) return grids;
-  const hasHeader = booleanArg(args, context, HEADER_AT);
-  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
+  const readArguments = readGrids(args, context);
+  if (isSpreadsheetErrorValue(readArguments)) return readArguments;
+  const { grids, hasHeader } = readArguments;
   const reml = booleanArg(args, context, REML_AT, true);
   if (isSpreadsheetErrorValue(reml)) return reml;
   const read = designOf(

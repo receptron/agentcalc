@@ -214,6 +214,7 @@ describe("MIXEDLM's argument rules", () => {
     const rows = [["y", "=1/0", "dose"], ...SMALL];
     assert.deepEqual(spilledBeside("=MIXEDLM(A1:A13, C1:C13, B1:B13, , TRUE, TRUE)", rows), [[DIV_ZERO_ERROR.code]]);
     assert.deepEqual(spilledBeside("=MIXEDLM(A1:A13, C1:C13, B1:B13, , TRUE, NA())", rows), [[DIV_ZERO_ERROR.code]]);
+    assert.deepEqual(spilledBeside("=MIXEDLM(A1:A12, C1:C11, B1:B12, , TRUE, 1/0)", SMALL), [[DIV_ZERO_ERROR.code]]);
   });
 
   it("fits y of any size: y times 1e150 or 1e-150 scales the table as it should, and a variance past the largest number is #NUM!", () => {
