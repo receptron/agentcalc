@@ -15,7 +15,7 @@ const MCNEMAR_DOF = 1;
 const CONTINUITY = 1;
 
 /** The p value of z under the alternative: "less" P(Z ≤ z), "greater" P(Z ≥ z), else both tails. */
-const zTail = (z: number, alternative: FisherAlternative): number => {
+export const zTail = (z: number, alternative: FisherAlternative): number => {
   if (alternative === "less") return normalCdf(z);
   if (alternative === "greater") return normalUpperTail(z);
   return TWO_SIDES * normalUpperTail(Math.abs(z));
