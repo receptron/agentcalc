@@ -1,0 +1,112 @@
+// A local minimum of a function of several numbers by the Nelder–Mead simplex search: no
+// derivatives, only values, so it works on whatever a workbook calculates. Deterministic.
+
+/** The search's bounds: calculations allowed, and when the simplex counts as converged. */
+export interface NelderMeadLimits {
+  evaluations: number;
+  /** Converged once the simplex's values differ by at most this, relative to their size. */
+  valueTolerance: number;
+  /** ... and its points by at most this, relative to their size. */
+  pointTolerance: number;
+}
+
+export interface NelderMeadResult {
+  x: number[];
+  value: number;
+  evaluations: number;
+  converged: boolean;
+}
+
+/** scipy's reflection, expansion, contraction and shrink factors. */
+const REFLECT = 1;
+const EXPAND = 2;
+const CONTRACT = 0.5;
+const SHRINK = 0.5;
+/** The first simplex steps each coordinate by this share of it, or by ZERO_STEP when it is 0, as scipy does. */
+const STEP_SHARE = 0.05;
+const ZERO_STEP = 0.00025;
+
+interface Vertex {
+  x: number[];
+  value: number;
+}
+
+/** The search's state: the vertices, best first, the calculations spent and allowed. */
+interface Search {
+  vertices: Vertex[];
+  evaluations: number;
+  budget: number;
+  f: (x: number[]) => number;
+}
+
+/** f at x, or +∞ without calculating once the budget is spent, so a step cannot overrun it. */
+const evaluate = (search: Search, x: number[]): Vertex => {
+  if (search.evaluations >= search.budget) return { x, value: Number.POSITIVE_INFINITY };
+  search.evaluations += 1;
+  const value = search.f(x);
+  return { x, value: Number.isFinite(value) ? value : Number.POSITIVE_INFINITY };
+};
+
+const sorted = (vertices: Vertex[]): Vertex[] => vertices.toSorted((a, b) => a.value - b.value);
+
+/** The point `from + factor · (from − to)`, coordinate by coordinate. */
+const along = (from: number[], to: number[], factor: number): number[] => from.map((value, index) => value + factor * (value - (to[index] ?? 0)));
+
+const centroid = (vertices: Vertex[]): number[] =>
+  (vertices[0]?.x ?? []).map((_, index) => vertices.reduce((total, vertex) => total + (vertex.x[index] ?? 0), 0) / vertices.length);
+
+/** The vertex to replace the worst with, or null when the simplex must shrink. */
+function replacement(search: Search, centre: number[], worst: Vertex): Vertex | null {
+  const best = search.vertices[0] ?? worst;
+  const secondWorst = search.vertices[search.vertices.length - 2] ?? worst;
+  const reflected = evaluate(search, along(centre, worst.x, REFLECT));
+  if (reflected.value < best.value) {
+    const expanded = evaluate(search, along(centre, worst.x, EXPAND));
+    return expanded.value < reflected.value ? expanded : reflected;
+  }
+  if (reflected.value < secondWorst.value) return reflected;
+  const outside = reflected.value < worst.value;
+  const contracted = evaluate(search, along(centre, outside ? reflected.x : worst.x, outside ? CONTRACT : -CONTRACT));
+  return contracted.value <= (outside ? reflected.value : worst.value) ? contracted : null;
+}
+
+/** One step: the worst vertex replaced by a better point, or every vertex moved halfway to the best. */
+function step(search: Search): void {
+  const worst = search.vertices[search.vertices.length - 1];
+  const best = search.vertices[0];
+  if (!worst || !best) return;
+  const centre = centroid(search.vertices.slice(0, -1));
+  const better = replacement(search, centre, worst);
+  const vertices = better
+    ? [...search.vertices.slice(0, -1), better]
+    : [best, ...search.vertices.slice(1).map((vertex) => evaluate(search, along(best.x, vertex.x, -SHRINK)))];
+  search.vertices = sorted(vertices);
+}
+
+const scale = (value: number): number => Math.max(1, Math.abs(value));
+
+/** Whether the simplex has closed in: its values and its points all within the tolerances. */
+function converged(search: Search, limits: NelderMeadLimits): boolean {
+  const [best, ...others] = search.vertices;
+  if (!best) return true;
+  const valuesClose = others.every((vertex) => Math.abs(vertex.value - best.value) <= limits.valueTolerance * scale(best.value));
+  const pointsClose = others.every((vertex) =>
+    vertex.x.every((value, index) => Math.abs(value - (best.x[index] ?? 0)) <= limits.pointTolerance * scale(best.x[index] ?? 0)),
+  );
+  return valuesClose && pointsClose;
+}
+
+/** The first simplex: the start, and the start with each coordinate stepped in turn. */
+function firstVertices(search: Search, start: number[]): Vertex[] {
+  const moved = start.map((_, index) => start.map((value, at) => (at === index ? (value === 0 ? ZERO_STEP : value * (1 + STEP_SHARE)) : value)));
+  return sorted([start, ...moved].map((x) => evaluate(search, x)));
+}
+
+/** A local minimum of f from `start`, within the limits, or wherever it is when `stopped` says so. A value that is no finite number counts as +∞. */
+export function nelderMead(f: (x: number[]) => number, start: number[], limits: NelderMeadLimits, stopped: () => boolean = () => false): NelderMeadResult {
+  const search: Search = { vertices: [], evaluations: 0, budget: limits.evaluations, f };
+  search.vertices = firstVertices(search, start);
+  while (search.evaluations < limits.evaluations && !converged(search, limits) && !stopped()) step(search);
+  const best = search.vertices[0] ?? { x: start, value: Number.POSITIVE_INFINITY };
+  return { x: best.x, value: best.value, evaluations: search.evaluations, converged: converged(search, limits) };
+}
