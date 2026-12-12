@@ -29,7 +29,7 @@ function eventOf(cell: CellValue): Read<boolean> {
 }
 
 /** The rows (one cell per column) whose cells are all filled, or #N/A when the columns differ in length. */
-function filledRows(columns: readonly (readonly CellValue[])[]): Read<CellValue[][]> {
+export function filledRows(columns: readonly (readonly CellValue[])[]): Read<CellValue[][]> {
   const [first = []] = columns;
   if (columns.some((column) => column.length !== first.length)) return NA_ERROR;
   const rows = first.map((_cell, at) => columns.map((column) => column[at] ?? ""));
@@ -37,11 +37,11 @@ function filledRows(columns: readonly (readonly CellValue[])[]): Read<CellValue[
 }
 
 /** The first error cell, column by column in argument order. */
-const firstError = (columns: readonly (readonly CellValue[])[]): SpreadsheetError | undefined =>
+export const firstError = (columns: readonly (readonly CellValue[])[]): SpreadsheetError | undefined =>
   columns.flat().find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
 
 /** Each group's number, in order of first appearance, told apart exactly (1 and "1" differ). */
-function groupNumbers(groups: readonly CellValue[]): { numbers: number[]; count: number } {
+export function groupNumbers(groups: readonly CellValue[]): { numbers: number[]; count: number } {
   const seen = new Map<string, number>();
   const numbers = groups.map((group) => {
     const identity = exactIdentity(group);
@@ -65,7 +65,7 @@ export function cohortOf(durations: readonly CellValue[], events: readonly CellV
 }
 
 /** One subject's duration and event, the first refusal among them. */
-function subjectOf(duration: CellValue, event: CellValue): Read<{ duration: number; event: boolean }> {
+export function subjectOf(duration: CellValue, event: CellValue): Read<{ duration: number; event: boolean }> {
   const time = durationOf(duration);
   if (isSpreadsheetErrorValue(time)) return time;
   const happened = eventOf(event);
