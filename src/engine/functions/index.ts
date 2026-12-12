@@ -146,6 +146,7 @@ import "./unit-convert";
 import "./bessel";
 import "./complex";
 import "./fourier";
+import "./digital-filters";
 import "./database";
 import "./workbook-info";
 import "./cell-info";
