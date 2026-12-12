@@ -1,0 +1,104 @@
+/**
+ * COXPH and COXPH.PREDICT: not Excel or Google Sheets functions; statsmodels' Cox proportional hazards
+ * regression (`PHReg(durations, X, status=events, ties, strata).fit()`), its hazard ratios and its
+ * survival curves. Durations and events are read as KAPLANMEIER reads them; the rules live in
+ * cox-subjects.ts and cox-math.ts.
+ */
+
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { pointsOf } from "./class-data-math";
+import { coxSummary, fitCox, hazardRatio, survivalCurves, TIES, type CoxFit, type CoxSubject, type Ties } from "./cox-math";
+import { coxSubjects } from "./cox-subjects";
+import { defaultNames } from "./ols-math";
+import { finiteOrDivZero } from "./tested-coefficients-math";
+import { booleanArg, cellGrid, isLeftOut } from "./table-args";
+import { wordArg } from "./wordArg";
+
+type Read<T> = T | SpreadsheetError;
+
+const [DURATIONS_AT, EVENTS_AT, COVARIATES_AT] = [0, 1, 2];
+const PREDICT_PARTS = ["hazard_ratio", "survival"] as const;
+
+interface CoxModel {
+  subjects: CoxSubject[];
+  fit: CoxFit;
+  names: CellValue[];
+  yName: CellValue;
+}
+
+/** The subjects of the arguments, the first cell of each a name under a header, strata at `strataAt`. */
+function subjectsOf(
+  args: string[],
+  context: FunctionContext,
+  hasHeader: boolean,
+  strataAt: number | null,
+): Read<{ subjects: CoxSubject[]; names: CellValue[]; yName: CellValue }> {
+  const skip = hasHeader ? 1 : 0;
+  const column = (at: number): CellValue[] => cellGrid(args, context, at).flat().slice(skip);
+  const covariates = cellGrid(args, context, COVARIATES_AT);
+  const strata = strataAt === null || isLeftOut(args, strataAt) ? null : column(strataAt);
+  const subjects = coxSubjects(column(DURATIONS_AT), column(EVENTS_AT), covariates.slice(skip), strata);
+  if (isSpreadsheetErrorValue(subjects)) return subjects;
+  const names = hasHeader ? (covariates[0] ?? []) : defaultNames(covariates[0]?.length ?? 0);
+  return { subjects, names, yName: hasHeader ? (cellGrid(args, context, DURATIONS_AT)[0]?.[0] ?? "") : "" };
+}
+
+/** The fit over the subjects: #DIV/0! without an event, #NUM! where it does not settle. */
+function modelOf(args: string[], context: FunctionContext, ties: Ties, hasHeader: boolean, strataAt: number | null): Read<CoxModel> {
+  const read = subjectsOf(args, context, hasHeader, strataAt);
+  if (isSpreadsheetErrorValue(read)) return read;
+  if (!read.subjects.some((subject) => subject.event)) return DIV_ZERO_ERROR;
+  const fit = fitCox(read.subjects, ties);
+  return isSpreadsheetErrorValue(fit) ? fit : { ...read, fit };
+}
+
+// COXPH(durations, events, covariates, [ties], [has_header], [strata])
+const coxHandler: FunctionHandler = (args, context) => {
+  const ties = wordArg(args, context, 3, TIES, "breslow");
+  if (isSpreadsheetErrorValue(ties)) return ties;
+  const hasHeader = booleanArg(args, context, 4);
+  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
+  const model = modelOf(args, context, ties, hasHeader, 5);
+  return isSpreadsheetErrorValue(model) ? model : coxSummary(model.fit, model.subjects, model.names, model.yName);
+};
+
+/** Each point's survival at each event time: a header of "time" and the points' numbers, then a row per time. */
+function survivalTable(model: CoxModel, points: number[][]): CellValue[][] {
+  const { times, rows } = survivalCurves(model.fit, model.subjects, points);
+  const header: CellValue[] = ["time", ...points.map((_, at) => at + 1)];
+  return [header, ...times.map((time, k): CellValue[] => [time].concat(rows[k] ?? []))];
+}
+
+// COXPH.PREDICT(durations, events, covariates, new_covariates, [part])
+const predictHandler: FunctionHandler = (args, context) => {
+  const part = wordArg(args, context, 4, PREDICT_PARTS, "hazard_ratio");
+  if (isSpreadsheetErrorValue(part)) return part;
+  const model = modelOf(args, context, "breslow", false, null);
+  if (isSpreadsheetErrorValue(model)) return model;
+  const points = pointsOf(cellGrid(args, context, 3), model.names.length, false);
+  if (isSpreadsheetErrorValue(points)) return points;
+  return part === "survival" ? survivalTable(model, points) : points.map((point) => [finiteOrDivZero(hazardRatio(model.fit, point))]);
+};
+
+[
+  {
+    name: "COXPH",
+    handler: coxHandler,
+    minArgs: 3,
+    maxArgs: 6,
+    description:
+      'The Cox proportional hazards regression statsmodels\' PHReg gives for durations, events 1 (the event) or 0 (censored) and a row of covariates per subject: per covariate the coefficient, the hazard ratio, its standard error, z, p and the 95% interval for the ratio, then the log partial likelihood, its value with no covariates, the likelihood-ratio chi² and p, the observations and the events; ties "breslow" (the default) or "efron"; strata gives each stratum its own baseline; a subject with a blank cell is left out; no event is #DIV/0!, a covariate that orders the events #NUM!; spills (not an Excel function)',
+    examples: ["COXPH(B2:B200, C2:C200, D2:F200)", 'COXPH(B1:B200, C1:C200, D1:F200, "efron", TRUE)'],
+  },
+  {
+    name: "COXPH.PREDICT",
+    handler: predictHandler,
+    minArgs: 4,
+    maxArgs: 5,
+    description:
+      'At each row of new_covariates, the hazard ratio e^(x·β) the Cox regression of the durations, events and covariates gives (part "hazard_ratio", the default, as statsmodels\' predict), or part "survival": a header of "time" and the rows\' numbers, then the survival at each event time from Breslow\'s baseline as statsmodels\' baseline_cumulative_hazard gives it; spills (not an Excel function)',
+    examples: ["COXPH.PREDICT(B2:B200, C2:C200, D2:F200, D201:F205)", 'COXPH.PREDICT(B2:B200, C2:C200, D2:F200, {1,0,2}, "survival")'],
+  },
+].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
