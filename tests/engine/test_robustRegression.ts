@@ -295,6 +295,14 @@ describe("the exact quantile search", () => {
     assert.ok(value >= 1 && value <= 3, `${value}`);
   });
 
+  it("leaves a vertex where more observations lie on the fit than coefficients", () => {
+    const ys = [10, -4, 4, -11, 0, 2, -8];
+    const xs = [-1, -2, 4, -5, 1, 2, 1].map((x) => [x]);
+    const answer = exactQuantileFit(withConstantColumn(ys, [xs.map(([x = 0]) => x)]), 0.75, [-4 / 3, 4 / 3]);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    if (!isSpreadsheetErrorValue(answer)) answer.beta.forEach((value, j) => near(value, [-1, 1.5][j] ?? 0, SAME_ITERATION, `beta ${j}`));
+  });
+
   it("interpolates as many rows as coefficients, and fits identical y exactly", () => {
     assert.deepEqual(exactQuantileFit(withConstantColumn([3, 5], [[1, 2]]), 0.3, [0, 0]), { beta: [1, 2], residuals: [0, 0] });
     const flat = exactQuantileFit(withConstantColumn([4, 4, 4, 4], [[1, 2, 3, 4]]), 0.8, [0, 0]);
@@ -333,6 +341,15 @@ function generated(random: Random): { ys: number[]; xs: number[][] } {
   return { ys, xs };
 }
 
+/** Small whole numbers, so many observations tie: several lie on one fit, and rows repeat. */
+function tied(random: Random): { ys: number[]; xs: number[][] } {
+  const n = 6 + Math.floor(random() * 14);
+  const k = 1 + Math.floor(random() * 2);
+  const whole = (range: number): number => Math.floor(random() * (2 * range + 1)) - range;
+  const xs = Array.from({ length: n }, () => Array.from({ length: k }, () => whole(3)));
+  return { ys: xs.map(() => whole(12)), xs };
+}
+
 describe(`generated data (seed ${baseSeed}; rerun with ROBUST_REGRESSION_SEED=${baseSeed})`, () => {
   it("shifting y by a multiple of each x shifts each coefficient by it", () => {
     const random = seededRandom(baseSeed);
@@ -350,10 +367,10 @@ describe(`generated data (seed ${baseSeed}; rerun with ROBUST_REGRESSION_SEED=${
     });
   });
 
-  it("QUANTREG reaches the least check loss", () => {
+  it("QUANTREG reaches the least check loss, ties included", () => {
     const random = seededRandom(baseSeed + 1);
-    Array.from({ length: TRIALS }).forEach(() => {
-      const { ys, xs } = generated(random);
+    Array.from({ length: 2 * TRIALS }).forEach((_, trial) => {
+      const { ys, xs } = trial % 2 === 0 ? generated(random) : tied(random);
       const q = Math.round((0.1 + random() * 0.8) * 100) / 100;
       const table = beside(`=QUANTREG(${ranges(ys, xs)}, ${q})`, rowsOf(ys, xs));
       if (typeof table[1]?.[1] !== "number") return;

@@ -4,7 +4,11 @@
  * β, each step follows the edge along which the loss falls fastest (one basic observation leaves the
  * fit, above or below it) to the point where the loss stops falling, and the observation met there
  * joins the basis: Barrodale and Roberts' step. The loss is convex, so a vertex no edge improves on is
- * optimal.
+ * optimal. A residual of exactly 0 off the basis (a tie: more observations on the fit than coefficients)
+ * keeps a side, as the simplex keeps one of each row's two slacks basic: above the fit at first, or the
+ * side it left the basis by. An edge that would cross it is then a step of length 0 that only changes the
+ * basis; after one, the next edge is the first that lowers the loss (Bland's rule), so the walk does not
+ * cycle among the bases of one point.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -18,6 +22,8 @@ type Read<T> = T | SpreadsheetError;
 const DESCENT_TOLERANCE = 1e-12;
 // A row whose part independent of the rows already chosen is this share of its length adds nothing.
 const INDEPENDENCE_TOLERANCE = 1e-10;
+// A residual within this share of the size of y and x·β's terms is rounding: the observation is on the fit.
+const RESIDUAL_ROUNDING = 1e-12;
 // Pivots allowed per observation (each one lowers the loss but for ties, which this bounds).
 const PIVOTS_PER_ROW = 10;
 const BASE_PIVOTS = 100;
@@ -27,10 +33,13 @@ interface Vertex {
   beta: number[];
   inverse: Matrix;
   residuals: number[];
+  /** The side (+1 above, −1 below) each observation off the basis counts on while its residual is 0. */
+  sides: number[];
 }
 
 interface Edge {
   position: number;
+  side: number;
   direction: number[];
   slope: number;
   moves: number[];
@@ -43,14 +52,18 @@ interface Chosen {
   lengths: number[];
 }
 
-/** Where the descent stands: the vertex reached, and whether no edge lowers the loss there. */
-type Walk = { vertex: Vertex; done: boolean } | SpreadsheetError;
+/** Where the descent stands: the vertex reached, whether the last step had length 0, and whether no
+ *  edge lowers the loss there. */
+type Walk = { vertex: Vertex; stalled: boolean; done: boolean } | SpreadsheetError;
 
-/** The loss's rate ρ_q′ for a residual r moving by `change` per unit step. */
-function lossRate(r: number, change: number, q: number): number {
-  const above = r > 0 || (r === 0 && change > 0);
-  return (above ? q : q - 1) * change;
+/** Where the loss along an edge stops falling: the observation met there and the step's length. */
+interface Meeting {
+  row: number;
+  at: number;
 }
+
+/** Whether a residual counts as above the fit: positive, or 0 on the side kept above. */
+const above = (r: number, side: number): boolean => r > 0 || (r === 0 && side > 0);
 
 /** Up to p observations, nearest the fit first, whose design rows are independent. */
 function nearestIndependent(design: number[][], residuals: readonly number[]): number[] {
@@ -68,8 +81,14 @@ function nearestIndependent(design: number[][], residuals: readonly number[]): n
   return chosen.rows;
 }
 
+/** A residual no larger than the rounding of y − x·β's terms: the observation lies on the fit (a tie). */
+function isRounding(data: DesignData, beta: readonly number[], row: number, r: number): boolean {
+  const size = designRow(data.design, row).reduce((sum, x, j) => sum + Math.abs(x * (beta[j] ?? 0)), Math.abs(data.ys[row] ?? 0));
+  return Math.abs(r) <= RESIDUAL_ROUNDING * size;
+}
+
 /** The β through the basis' observations, with the inverse of their rows; null when they are dependent. */
-function vertexAt(data: DesignData, basis: number[]): Vertex | null {
+function vertexAt(data: DesignData, basis: number[], sides: number[]): Vertex | null {
   const rows = basis.map((row) => designRow(data.design, row));
   const rowsInverse = inverse(rows);
   if (isSpreadsheetErrorValue(rowsInverse)) return null;
@@ -79,8 +98,8 @@ function vertexAt(data: DesignData, basis: number[]): Vertex | null {
       basis.map((at) => data.ys[at] ?? 0),
     ),
   );
-  const residuals = residualsAt(data, beta).map((r, row) => (basis.includes(row) ? 0 : r));
-  return { basis, beta, inverse: rowsInverse, residuals };
+  const residuals = residualsAt(data, beta).map((r, row) => (basis.includes(row) || isRounding(data, beta, row, r) ? 0 : r));
+  return { basis, beta, inverse: rowsInverse, residuals, sides };
 }
 
 /** The edge on which basic observation `position` leaves the fit on the side `side` (+1 above, −1 below). */
@@ -88,24 +107,28 @@ function edgeOf(data: DesignData, vertex: Vertex, position: number, side: number
   const direction = vertex.inverse.map((row) => -side * (row[position] ?? 0));
   const moves = data.ys.map((_, row) => dot(designRow(data.design, row), direction));
   const own = side > 0 ? q : 1 - q;
-  const slope = vertex.residuals.reduce((sum, r, row) => (vertex.basis.includes(row) ? sum : sum + lossRate(r, -(moves[row] ?? 0), q)), own);
-  return { position, direction, slope, moves };
+  const rate = (r: number, row: number): number => (above(r, vertex.sides[row] ?? 1) ? q : q - 1) * -(moves[row] ?? 0);
+  const slope = vertex.residuals.reduce((sum, r, row) => (vertex.basis.includes(row) ? sum : sum + rate(r, row)), own);
+  return { position, side, direction, slope, moves };
 }
 
-/** The edge the loss falls fastest along, or null at an optimum. */
-function steepestEdge(data: DesignData, vertex: Vertex, q: number): Edge | null {
-  const edges = vertex.basis.flatMap((_, position) => [1, -1].map((side) => edgeOf(data, vertex, position, side, q)));
-  const best = edges.reduce<Edge | null>((found, edge) => (found === null || edge.slope < found.slope ? edge : found), null);
-  if (best === null) return null;
-  const movement = best.moves.reduce((sum, move) => sum + Math.abs(move), 0);
-  return best.slope < -DESCENT_TOLERANCE * (1 + movement) ? best : null;
+const lowers = (edge: Edge): boolean => edge.slope < -DESCENT_TOLERANCE * (1 + edge.moves.reduce((sum, move) => sum + Math.abs(move), 0));
+
+/** The edge to follow: the steepest that lowers the loss, or after a step of length 0 the first; null at an optimum. */
+function chosenEdge(data: DesignData, vertex: Vertex, q: number, stalled: boolean): Edge | null {
+  const edges = vertex.basis.flatMap((_, position) => [1, -1].map((side) => edgeOf(data, vertex, position, side, q))).filter(lowers);
+  if (stalled) return edges[0] ?? null;
+  return edges.reduce<Edge | null>((found, edge) => (found === null || edge.slope < found.slope ? edge : found), null);
 }
+
+/** Whether moving along the edge carries a residual across the fit: down from above, or up from below. */
+const crosses = (r: number, side: number, move: number): boolean => (above(r, side) ? move > 0 : move < 0);
 
 /** The observation met where the loss along the edge stops falling: each one crossed adds |move| to the slope. */
-function entering(vertex: Vertex, edge: Edge): number | null {
+function entering(vertex: Vertex, edge: Edge): Meeting | null {
   const crossings = vertex.residuals
     .map((r, row) => ({ row, move: edge.moves[row] ?? 0, r }))
-    .filter(({ row, r, move }) => !vertex.basis.includes(row) && r !== 0 && Math.sign(r) === Math.sign(move))
+    .filter(({ row, r, move }) => !vertex.basis.includes(row) && crosses(r, vertex.sides[row] ?? 1, move))
     .map(({ row, r, move }) => ({ row, at: r / move, size: Math.abs(move) }))
     .toSorted((a, b) => a.at - b.at);
   const state = { slope: edge.slope };
@@ -113,22 +136,25 @@ function entering(vertex: Vertex, edge: Edge): number | null {
     state.slope += size;
     return state.slope >= 0;
   });
-  return met?.row ?? null;
+  return met ? { row: met.row, at: met.at } : null;
 }
 
-/** One step of the descent: along the steepest edge to the vertex where the loss stops falling. */
+/** One step of the descent: along the chosen edge to the vertex where the loss stops falling. */
 function stepFrom(data: DesignData, q: number, walk: Walk): Walk {
   if (isSpreadsheetErrorValue(walk) || walk.done) return walk;
   const { vertex } = walk;
-  const edge = steepestEdge(data, vertex, q);
-  if (edge === null) return { vertex, done: true };
+  const edge = chosenEdge(data, vertex, q, walk.stalled);
+  if (edge === null) return { ...walk, done: true };
   const joining = entering(vertex, edge);
   if (joining === null) return NUM_ERROR;
+  const leaving = vertex.basis[edge.position] ?? 0;
+  const sides = vertex.sides.map((side, row) => (row === leaving ? edge.side : side));
   const next = vertexAt(
     data,
-    vertex.basis.map((row, position) => (position === edge.position ? joining : row)),
+    vertex.basis.map((row, position) => (position === edge.position ? joining.row : row)),
+    sides,
   );
-  return next === null ? NUM_ERROR : { vertex: next, done: false };
+  return next === null ? NUM_ERROR : { vertex: next, stalled: joining.at === 0, done: false };
 }
 
 /** The optimum: β, and the residuals, exactly 0 at the observations it interpolates. */
@@ -141,10 +167,17 @@ export interface QuantileVertex {
  *  or the descent has not ended within its step budget. */
 export function exactQuantileFit(data: DesignData, q: number, start: readonly number[]): Read<QuantileVertex> {
   const basis = nearestIndependent(data.design, residualsAt(data, start));
-  const vertex = basis.length === data.design.length ? vertexAt(data, basis) : null;
+  const vertex =
+    basis.length === data.design.length
+      ? vertexAt(
+          data,
+          basis,
+          data.ys.map(() => 1),
+        )
+      : null;
   if (vertex === null) return NUM_ERROR;
   const steps = BASE_PIVOTS + PIVOTS_PER_ROW * data.ys.length;
-  const final = Array.from({ length: steps }).reduce<Walk>((walk) => stepFrom(data, q, walk), { vertex, done: false });
+  const final = Array.from({ length: steps }).reduce<Walk>((walk) => stepFrom(data, q, walk), { vertex, stalled: false, done: false });
   if (isSpreadsheetErrorValue(final)) return final;
   return final.done ? { beta: final.vertex.beta, residuals: final.vertex.residuals } : NUM_ERROR;
 }

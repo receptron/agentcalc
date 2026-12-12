@@ -29,7 +29,7 @@ const BANDWIDTH_ALPHA = 0.05;
 const HALL_SHEATHER_NUMERATOR = 1.5;
 const IQR_TO_SIGMA = 1.34;
 const EPANECHNIKOV = 0.75;
-const QUARTILES = [0.25, 0.75] as const;
+const QUARTILES = [0.25, 0.75];
 const ONE_THIRD = 1 / 3;
 const TWO_THIRDS = 2 / 3;
 
