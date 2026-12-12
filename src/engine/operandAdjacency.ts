@@ -76,7 +76,7 @@ const isIntersection = ({ previous, token, previousInRange, tokenInRange }: Soli
 const isNameAfterNumber = ({ previous, token, spaced }: SolidPair): boolean => !spaced && previous.kind === "number" && token.kind === "word";
 
 /** Whether the pair is two operands Excel cannot read side by side. */
-export function standTogether(pair: SolidPair): boolean {
+function standTogether(pair: SolidPair): boolean {
   if (!endsOperand(pair.previous) || !startsOperand(pair.token)) return false;
   if (isCall(pair) || isNameAfterNumber(pair)) return false;
   return !(pair.spaced && isIntersection(pair));
