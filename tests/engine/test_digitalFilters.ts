@@ -10,7 +10,7 @@ import { filterForwardBackward, runFilter, steadyState } from "../../src/engine/
 import { firwin } from "../../src/engine/functions/fir-design-math.ts";
 import { medianFiltered } from "../../src/engine/functions/median-filter-math.ts";
 import { windowValues } from "../../src/engine/functions/window-math.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -18,8 +18,8 @@ const SEED = Number(process.env["DIGITAL_FILTERS_SEED"] ?? 20261212);
 const TRIALS = 40;
 const CLOSE = 1e-9;
 
-const column = (values: readonly number[]): CellValue[][] => values.map((value) => [value]);
-const spilled = (formula: string, values: readonly (CellValue | "")[]): CellValue[] =>
+const column = (values: readonly number[]): number[][] => values.map((value) => [value]);
+const spilled = (formula: string, values: readonly StoredCellValue[]): CellValue[] =>
   spilledBeside(
     formula,
     values.map((value) => [value]),
