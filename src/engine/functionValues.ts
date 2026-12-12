@@ -151,6 +151,9 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "ROLLING2",
   "PERMUTATION.TEST",
   "ODE.SOLVE",
+  "INTEGRATE",
+  "ROOT",
+  "DERIVATIVE",
 ]);
 const KEEPS_FIRST_ARGUMENT = new Set([
   "INDEX",

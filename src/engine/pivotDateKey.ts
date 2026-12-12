@@ -5,7 +5,7 @@
 
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { partsOfSerial } from "./serialParts";
-import type { DateGroup } from "./pivotOptions";
+import type { DateGroup } from "./pivotSpec";
 import type { CellValue } from "./types";
 
 const MONTHS_PER_QUARTER = 3;

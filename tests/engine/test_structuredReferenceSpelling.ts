@@ -7,7 +7,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { withStructuredReferences, type FormulaCell, type ReferenceWriter } from "../../src/engine/structuredReferences.ts";
 import { storedStructuredReference } from "../../src/engine/structuredReferenceSpelling.ts";
-import { tableSetOf, type Table, type TableSpec } from "../../src/engine/tables.ts";
+import { tableSetOf, type Table } from "../../src/engine/tables.ts";
+import type { TableSpec } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["STRUCTURED_SPELLING_SEED"] ?? Date.now() % 1_000_000);

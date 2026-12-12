@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculatedSheet, pivotSheets } from "./pivotWorkbook.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-import { PIVOT_FUNCTIONS, type PivotFunction } from "../../src/engine/pivotTables.ts";
+import { PIVOT_FUNCTIONS, type PivotFunction } from "../../src/engine/pivotSpec.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valueFieldCaption } from "../../src/engine/functions/getPivotDataMath.ts";
 

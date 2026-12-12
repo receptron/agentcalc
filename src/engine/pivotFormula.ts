@@ -12,11 +12,11 @@
  */
 
 import { quotedSheetName } from "./sheetNameQuoting";
-import type { PivotTable } from "./pivotTables";
+import type { PivotTable, DateGroup } from "./pivotSpec";
 import { filterArray, filterRows } from "./pivotFilters";
 import { emptyPivotShell, shellFormula, textConstant } from "./pivotEmptyShell";
 import { grandTotalsFilled, leavesGrandTotalsBlank, type LetTail } from "./pivotGrandTotals";
-import { groupByShareFunction, groupedColumn, RELATIVE_TO_OF, shareFunction, type DateGroup } from "./pivotOptions";
+import { groupByShareFunction, groupedColumn, RELATIVE_TO_OF, shareFunction } from "./pivotOptions";
 import type { RelativeTo } from "./functions/pivotRelativeTo";
 
 // PIVOTBY's and GROUPBY's field_headers: the source has headers, and they are shown.

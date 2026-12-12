@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeData } from "../../src/engine/calculator.ts";
+import { normalizeData } from "../../src/engine/normalizeData.ts";
 
 describe("normalizeData — already valid", () => {
   it("returns a 2D array unchanged", () => {
