@@ -147,5 +147,6 @@ import "./aliases";
 import "./compat-statistics";
 import "./arima";
 import "./statespace-level";
+import "./vector-autoreg";
 
 export { functionRegistry } from "../registry";
