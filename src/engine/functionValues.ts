@@ -154,6 +154,7 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "TAYLOR",
   "ODE.SOLVE",
   "INTEGRATE",
+  "INTEGRATE2",
   "ROOT",
   "DERIVATIVE",
   "MINIMIZE",

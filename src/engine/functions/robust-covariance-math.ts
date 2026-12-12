@@ -115,8 +115,9 @@ function linestPlaces(fit: Regression): { column: number; coefficient: number; k
   return fit.withConstant ? [{ column: count, coefficient: fit.intercept, kept: true }, ...variables] : variables;
 }
 
-/** The Wald F of the coefficients from `first` on, #NUM! when they are more than the covariance can test. */
-function robustF(coefficients: readonly number[], covariance: Read<number[][]>, first: number, waldRank: number): Read<number> {
+/** The Wald F of the coefficients from `first` on, #NUM! when they are more than the covariance can
+ *  test (`waldRank`, at most G − 1 for a cluster covariance). */
+export function robustF(coefficients: readonly number[], covariance: Read<number[][]>, first: number, waldRank: number): Read<number> {
   if (isSpreadsheetErrorValue(covariance)) return covariance;
   return coefficients.length - first > waldRank ? NUM_ERROR : waldF(coefficients, covariance, first);
 }
