@@ -355,9 +355,10 @@ console.log(`RELIABILITY_SEED=${SEED}`);
 const TRIALS = 30;
 // Shifting every rating by a constant changes only the rounding of the sums.
 const SHIFT_TOLERANCE = 1e-9;
+const RATER_SHIFT = 3;
 
 describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
-  it("Cronbach's alpha and every ICC do not change when the whole table is shifted, and ICC3 equals the rater-shifted ICC1", () => {
+  it("Cronbach's alpha and every ICC do not change when the whole table is shifted, and ICC3 and ICC3k (consistency) do not change when each rater is shifted apart", () => {
     forTrials(SEED, TRIALS, (random) => {
       const [n, k] = [3 + Math.floor(random() * 10), 2 + Math.floor(random() * 4)];
       const rows = Array.from({ length: n }, () => Array.from({ length: k }, () => Math.round(random() * 50) / 10));
@@ -369,6 +370,10 @@ describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
       const icc = iccCoefficients(meanSquares(rows));
       const iccShifted = iccCoefficients(meanSquares(shifted));
       ICC_TYPES.forEach((type) => assert.ok(Math.abs(icc[type] - iccShifted[type]) < SHIFT_TOLERANCE || Number.isNaN(icc[type]), type));
+      const raterShifted = iccCoefficients(meanSquares(rows.map((row) => row.map((value, rater) => value + rater * RATER_SHIFT))));
+      ICC_TYPES.filter((type) => type.startsWith("icc3")).forEach((type) =>
+        assert.ok(Math.abs(icc[type] - raterShifted[type]) < SHIFT_TOLERANCE || Number.isNaN(icc[type]), type),
+      );
     });
   });
 
