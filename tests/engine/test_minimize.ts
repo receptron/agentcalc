@@ -163,6 +163,11 @@ describe("the argument rules", () => {
     });
   });
 
+  it("L-BFGS-B in a box narrower than its difference step still finds the slope", () => {
+    const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-1E-8)^2), {5E-9}, {0}, {1E-8}, "l-bfgs-b")');
+    assert.ok(typeof x === "number" && Math.abs(x - 1e-8) < 1e-12, String(x));
+  });
+
   it("a start outside the bounds is clipped into them, as scipy does", () => {
     const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {10}, {0}, {2}, "nelder-mead")');
     assert.ok(typeof x === "number" && Math.abs(x - 2) < LOCATION_TOLERANCE, String(x));

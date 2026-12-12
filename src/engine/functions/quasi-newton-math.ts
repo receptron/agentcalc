@@ -66,20 +66,21 @@ function evaluate(search: Search, x: number[]): number {
   return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
 }
 
-/** One coordinate's derivative: central, or one-sided where a bound leaves no room on one side. */
+/** One coordinate's derivative: central, or one-sided toward the room a bound leaves; in a box narrower than the
+ *  usual step, the step shrinks to fit (half the box when the start is in its middle), and a fixed coordinate has none. */
 function partial(search: Search, x: number[], value: number, index: number): number {
   const at = x[index] ?? 0;
-  const step = DIFFERENCE_STEP * scale(at);
   const [lower, upper] = [search.bounds?.lower[index] ?? -Infinity, search.bounds?.upper[index] ?? Infinity];
+  const [below, above] = [at - lower, upper - at];
+  const step = Math.min(DIFFERENCE_STEP * scale(at), Math.max(below, above));
+  if (!(step > 0)) return 0;
   const moved = (offset: number): number =>
     evaluate(
       search,
       x.map((entry, position) => (position === index ? at + offset : entry)),
     );
-  const [roomBelow, roomAbove] = [at - step >= lower, at + step <= upper];
-  if (roomBelow && roomAbove) return (moved(step) - moved(-step)) / (2 * step);
-  if (roomAbove) return (moved(step) - value) / step;
-  return roomBelow ? (value - moved(-step)) / step : 0;
+  if (below >= step && above >= step) return (moved(step) - moved(-step)) / (2 * step);
+  return above >= step ? (moved(step) - value) / step : (value - moved(-step)) / step;
 }
 
 function pointAt(search: Search, x: number[], value: number): Point {
