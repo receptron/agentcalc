@@ -117,6 +117,26 @@ function sumRoundingFactor(a: number, b: number): number {
   return Math.exp(digamma(sum) * lost);
 }
 
+// Past this many unit steps B(large, small)'s logs cost fewer digits than the steps' rounding would.
+const MOST_UPWARD_STEPS = 10_000;
+
+/** B(large, small) for a small below zero as B(large, small + k)·∏ (large + small + j)/(small + j), the
+ *  recurrence B(a, b) = B(a, b + 1)·(a + b)/b walked down from the first positive small + k; not finite when
+ *  a step on the way leaves the double range, for the caller to fall back to the logs. */
+function betaStepsUp(large: number, small: number): number {
+  const steps = Math.ceil(-small);
+  const start = beta(large, small + steps);
+  return Array.from({ length: steps }, (_, index) => steps - 1 - index).reduce((value, j) => (value * (large + small + j)) / (small + j), start);
+}
+
+/** B(a, b) for a far below zero as B(1 − a − b, b)·sin π(a + b)/sin πa, with a's whole part taken out first so
+ *  the sines see a + b's fraction rather than its rounding, and the logs of Γ(a) and Γ(a + b) never cancel. */
+function betaReflected(a: number, b: number): number {
+  const whole = Math.round(a);
+  const fraction = a - whole;
+  return beta(1 - whole - (fraction + b), b) * (sinPi(fraction + b) / sinPi(fraction));
+}
+
 /** B(a, b) = Γ(a)Γ(b)/Γ(a + b) over the real line, as scipy.special.beta: ±∞ at a pole of Γ(a) or Γ(b)
  *  that Γ(a + b) does not cancel, 0 where Γ(a + b) alone has one. */
 export function beta(a: number, b: number): number {
@@ -126,6 +146,9 @@ export function beta(a: number, b: number): number {
   const [large, small] = Math.abs(a) >= Math.abs(b) ? [a, b] : [b, a];
   const farApart = Math.abs(large) > ASYMPTOTIC_RATIO * Math.abs(small) && large > ASYMPTOTIC_RATIO;
   const pastGamma = [a, b, a + b].some((x) => Math.abs(x) > LARGEST_GAMMA_ARGUMENT);
+  if (large < 0 && (pastGamma || Math.abs(large) > ASYMPTOTIC_RATIO * Math.abs(small))) return betaReflected(large, small);
   if (farApart) return betaAsymptotic(large, small);
+  const stepped = pastGamma && small < 0 && -small <= MOST_UPWARD_STEPS ? betaStepsUp(large, small) : Number.NaN;
+  if (Number.isFinite(stepped)) return stepped;
   return pastGamma ? betaFromLogs(large, small) : betaFromGammas(large, small);
 }

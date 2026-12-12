@@ -173,6 +173,18 @@ describe("the special functions' domains", () => {
     hard.forEach(([formula, expected]) => assert.ok(near(Number(formulaValue(formula)), expected), `${formula}: ${String(formulaValue(formula))}`));
   });
 
+  it("holds mpmath's BETA below zero, where Γ(a) and Γ(a + b)'s logs cancel and scipy loses digits", () => {
+    const belowZero: [string, number][] = [
+      ["=BETA(-9999999999.8, 0.2)", 0.0742812244274324],
+      ["=BETA(0.2, -9999999999.8)", 0.0742812244274324],
+      ["=BETA(-10000000.3, -0.4)", -2349.042052800692],
+      ["=BETA(-2000000.25, 0.5)", -0.0012533139806512575],
+      ["=BETA(1000.5, -3.7)", 31463731050.39849],
+      ["=BETA(-1406646.395, -1.67)", 9600857443.043024],
+    ];
+    belowZero.forEach(([formula, expected]) => assert.ok(near(Number(formulaValue(formula)), expected), `${formula}: ${String(formulaValue(formula))}`));
+  });
+
   it("propagates an argument's error and refuses text that is not a number", () => {
     assert.equal(errorOf("=ZETA(NA())"), "#N/A");
     assert.equal(errorOf('=GAMMAINC(1, 1, "x")'), "#VALUE!");
