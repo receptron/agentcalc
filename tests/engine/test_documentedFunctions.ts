@@ -256,6 +256,7 @@ describe("the fields that define a workbook's functions and names", () => {
       "columns",
       "rows",
       "freeze",
+      "hidden",
       "protection",
       "merges",
       "arrayFormulas",

@@ -1,0 +1,3712 @@
+{
+  "seed": 1671,
+  "pandas": "3.1.2",
+  "cases": [
+    {
+      "left": [
+        ["qty", "tier", "note"],
+        [null, "tier0", "note0"],
+        [11, "tier1", "note1"],
+        [8, "tier2", "note2"],
+        [null, "tier3", "note3"]
+      ],
+      "right": [["tier", "min", "max"]],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"left\"",
+      "expected": [
+        ["qty", "tier_x", "note", "tier_y", "min", "max"],
+        [null, "tier0", "note0", null, null, null],
+        [11, "tier1", "note1", null, null, null],
+        [8, "tier2", "note2", null, null, null],
+        [null, "tier3", "note3", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id", "note"],
+        [9, "id0", "note0"],
+        [3, "id1", "note1"]
+      ],
+      "right": [
+        ["min", "max"],
+        [0, 1],
+        [0, 2]
+      ],
+      "rest": "1,1,\"max\",\"inner\",\"neither\"",
+      "expected": [["qty", "id", "note", "min", "max"]]
+    },
+    {
+      "left": [
+        ["tier", "note", "qty", "id"],
+        ["tier0", "note0", 2, "id0"]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", 14, 10],
+        ["rate1", 12, 8],
+        ["rate2", null, 11],
+        ["rate3", 12, 16],
+        ["rate4", 7, 3]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"both\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["note", "tier", "qty", "id"],
+        ["note0", "tier0", 5, "id0"],
+        ["note1", "tier1", 10.5, "id1"],
+        ["note2", "tier2", 12, "id2"],
+        ["note3", "tier3", 0, "id3"],
+        ["note4", "tier4", 10, "id4"],
+        ["note5", "tier5", 10, "id5"]
+      ],
+      "right": [
+        ["max", "min", "tier"],
+        [8, 4, "tier0"],
+        [4, null, "tier1"],
+        [14, 11, "tier2"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"LEFT\",\"right\"",
+      "expected": [
+        ["note", "tier_x", "qty", "id", "max", "min", "tier_y"],
+        ["note0", "tier0", 5, "id0", 8, 4, "tier0"],
+        ["note1", "tier1", 10.5, "id1", null, null, null],
+        ["note2", "tier2", 12, "id2", 14, 11, "tier2"],
+        ["note3", "tier3", 0, "id3", 4, null, "tier1"],
+        ["note4", "tier4", 10, "id4", null, null, null],
+        ["note5", "tier5", 10, "id5", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id"],
+        [5, "id0"],
+        [8, "id1"],
+        [11, "id2"],
+        [8.5, "id3"]
+      ],
+      "right": [
+        ["max", "min", "tier"],
+        [3, null, "tier0"],
+        [5, 3, "tier1"],
+        [3, 3, "tier2"],
+        [14, 12, "tier3"]
+      ],
+      "rest": "\"qty\",\"min\",1,\"left\",\"right\"",
+      "expected": [
+        ["qty", "id", "max", "min", "tier"],
+        [5, "id0", 5, 3, "tier1"],
+        [8, "id1", null, null, null],
+        [11, "id2", null, null, null],
+        [8.5, "id3", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["note", "id", "qty", "tier"],
+        ["note0", "id0", 9, "tier0"],
+        ["note1", "id1", 12, "tier1"],
+        ["note2", "id2", 11, "tier2"],
+        ["note3", "id3", 2, "tier3"],
+        ["note4", "id4", 3, "tier4"]
+      ],
+      "right": [
+        ["max", "tier", "min", "rate"],
+        [9, "tier0", 4, "rate0"]
+      ],
+      "rest": "\"qty\",3,1,\"inner\",\"right\"",
+      "expected": [
+        ["note", "id", "qty", "tier_x", "max", "tier_y", "min", "rate"],
+        ["note0", "id0", 9, "tier0", 9, "tier0", 4, "rate0"]
+      ]
+    },
+    {
+      "left": [
+        ["note", "tier", "id", "qty"],
+        ["note0", "tier0", "id0", 3],
+        ["note1", "tier1", "id1", 2],
+        ["note2", "tier2", "id2", 1],
+        ["note3", "tier3", "id3", 11],
+        ["note4", "tier4", "id4", 0],
+        ["note5", "tier5", "id5", 1]
+      ],
+      "right": [
+        ["tier", "min", "max"],
+        ["tier0", 9, 9],
+        ["tier1", 3, 5],
+        ["tier2", 0, null],
+        ["tier3", 4, 5],
+        ["tier4", null, null],
+        ["tier5", 3, 7]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"INNER\"",
+      "expected": [
+        ["note", "tier_x", "id", "qty", "tier_y", "min", "max"],
+        ["note0", "tier0", "id0", 3, "tier1", 3, 5],
+        ["note0", "tier0", "id0", 3, "tier2", 0, null],
+        ["note0", "tier0", "id0", 3, "tier4", null, null],
+        ["note0", "tier0", "id0", 3, "tier5", 3, 7],
+        ["note1", "tier1", "id1", 2, "tier2", 0, null],
+        ["note1", "tier1", "id1", 2, "tier4", null, null],
+        ["note2", "tier2", "id2", 1, "tier2", 0, null],
+        ["note2", "tier2", "id2", 1, "tier4", null, null],
+        ["note3", "tier3", "id3", 11, "tier2", 0, null],
+        ["note3", "tier3", "id3", 11, "tier4", null, null],
+        ["note4", "tier4", "id4", 0, "tier2", 0, null],
+        ["note4", "tier4", "id4", 0, "tier4", null, null],
+        ["note5", "tier5", "id5", 1, "tier2", 0, null],
+        ["note5", "tier5", "id5", 1, "tier4", null, null]
+      ]
+    },
+    {
+      "left": [["qty"], [0], [2]],
+      "right": [
+        ["max", "min"],
+        [8, 4]
+      ],
+      "rest": "\"qty\",\"min\",1,\"left\",\"left\"",
+      "expected": [
+        ["qty", "max", "min"],
+        [0, null, null],
+        [2, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note", "tier"],
+        [9.5, "note0", "tier0"],
+        [null, "note1", "tier1"],
+        [8, "note2", "tier2"]
+      ],
+      "right": [
+        ["max", "rate", "min", "tier"],
+        [6, "rate0", 2, "tier0"],
+        [7, "rate1", null, "tier1"],
+        [3, "rate2", 3, "tier2"],
+        [10, "rate3", 5, "tier3"],
+        [7, "rate4", 6, "tier4"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["qty", "note", "tier_x", "max", "rate", "min", "tier_y"],
+        [9.5, "note0", "tier0", 10, "rate3", 5, "tier3"],
+        [null, "note1", "tier1", null, null, null, null],
+        [8, "note2", "tier2", 10, "rate3", 5, "tier3"]
+      ]
+    },
+    {
+      "left": [["qty"], [6], [8], [9], [11]],
+      "right": [
+        ["min", "max"],
+        ["c", 4],
+        [2, 4],
+        [2, 7],
+        [3, 6],
+        [6, 8]
+      ],
+      "rest": "1,\"min\",\"max\",\"inner\",\"left\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["qty"], [7], [4], [6], [null], [5], [null]],
+      "right": [
+        ["rate", "tier", "max", "min"],
+        ["rate0", "tier0", null, 4],
+        ["rate1", "tier1", null, null],
+        ["rate2", "tier2", 13, 10],
+        ["rate3", "tier3", null, 3],
+        ["rate4", "tier4", null, 2],
+        ["rate5", "tier5", 8, 6]
+      ],
+      "rest": "1,4,3,\"left\"",
+      "expected": [
+        ["qty", "rate", "tier", "max", "min"],
+        [7, "rate0", "tier0", null, 4],
+        [7, "rate1", "tier1", null, null],
+        [7, "rate3", "tier3", null, 3],
+        [7, "rate4", "tier4", null, 2],
+        [7, "rate5", "tier5", 8, 6],
+        [4, "rate0", "tier0", null, 4],
+        [4, "rate1", "tier1", null, null],
+        [4, "rate3", "tier3", null, 3],
+        [4, "rate4", "tier4", null, 2],
+        [6, "rate0", "tier0", null, 4],
+        [6, "rate1", "tier1", null, null],
+        [6, "rate3", "tier3", null, 3],
+        [6, "rate4", "tier4", null, 2],
+        [6, "rate5", "tier5", 8, 6],
+        [null, null, null, null, null],
+        [5, "rate0", "tier0", null, 4],
+        [5, "rate1", "tier1", null, null],
+        [5, "rate3", "tier3", null, 3],
+        [5, "rate4", "tier4", null, 2],
+        [null, null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "note", "qty"],
+        ["id0", "note0", 6],
+        ["id1", "note1", 6]
+      ],
+      "right": [
+        ["rate", "min", "max"],
+        ["rate0", 10, 10]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"INNER\",\"left\"",
+      "expected": [["id", "note", "qty", "rate", "min", "max"]]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [6, "tier0"],
+        [6, "tier1"],
+        [11, "tier2"],
+        [8, "tier3"]
+      ],
+      "right": [
+        ["min", "tier", "max", "rate"],
+        [2, "tier0", null, "rate0"],
+        [11, "tier1", null, "rate1"],
+        [3, "tier2", null, "rate2"]
+      ],
+      "rest": "\"qty\",1,\"max\",\"left\",\"left\"",
+      "expected": [
+        ["qty", "tier_x", "min", "tier_y", "max", "rate"],
+        [6, "tier0", 2, "tier0", null, "rate0"],
+        [6, "tier0", 3, "tier2", null, "rate2"],
+        [6, "tier1", 2, "tier0", null, "rate0"],
+        [6, "tier1", 3, "tier2", null, "rate2"],
+        [11, "tier2", 2, "tier0", null, "rate0"],
+        [11, "tier2", 11, "tier1", null, "rate1"],
+        [11, "tier2", 3, "tier2", null, "rate2"],
+        [8, "tier3", 2, "tier0", null, "rate0"],
+        [8, "tier3", 3, "tier2", null, "rate2"]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [7, "tier0"],
+        [9, "tier1"],
+        [7, "tier2"],
+        [null, "tier3"]
+      ],
+      "right": [
+        ["min", "tier", "max", "rate"],
+        [10, "tier0", 14, "rate0"],
+        [null, "tier1", 8, "rate1"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"left\"",
+      "expected": [
+        ["qty", "tier_x", "min", "tier_y", "max", "rate"],
+        [7, "tier0", null, "tier1", 8, "rate1"],
+        [7, "tier2", null, "tier1", 8, "rate1"]
+      ]
+    },
+    {
+      "left": [["qty"], [6], [2], [2], [1]],
+      "right": [
+        ["rate", "tier", "min", "max"],
+        ["rate0", "tier0", 7, 11],
+        ["rate1", "tier1", 12, 16],
+        ["rate2", "tier2", 4, 9],
+        ["rate3", "tier3", null, 17],
+        ["rate4", "tier4", 8, 11]
+      ],
+      "rest": "\"qty\",\"min\",4,\"left\",\"both\"",
+      "expected": [
+        ["qty", "rate", "tier", "min", "max"],
+        [6, "rate2", "tier2", 4, 9],
+        [6, "rate3", "tier3", null, 17],
+        [2, "rate3", "tier3", null, 17],
+        [2, "rate3", "tier3", null, 17],
+        [1, "rate3", "tier3", null, 17]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "note", "qty"],
+        ["tier0", "note0", 6]
+      ],
+      "right": [
+        ["min", "max"],
+        [0, 2]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"LEFT\",\"neither\"",
+      "expected": [
+        ["tier", "note", "qty", "min", "max"],
+        ["tier0", "note0", 6, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty", "note", "id"],
+        ["tier0", 8, "note0", "id0"],
+        ["tier1", 1, "note1", "id1"],
+        ["tier2", 4, "note2", "id2"]
+      ],
+      "right": [["min", "tier", "max"]],
+      "rest": "2,\"min\",3,\"inner\",\"both\"",
+      "expected": [["tier_x", "qty", "note", "id", "min", "tier_y", "max"]]
+    },
+    {
+      "left": [["qty"], [4], [0]],
+      "right": [
+        ["min", "rate", "max"],
+        [11, "rate0", 15],
+        [5, "rate1", null],
+        [7, "rate2", null],
+        [8, "rate3", 10],
+        [8, "rate4", 9],
+        [7, "rate5", null]
+      ],
+      "rest": "\"qty\",1,3,\"inner\",\"right\"",
+      "expected": [["qty", "min", "rate", "max"]]
+    },
+    {
+      "left": [
+        ["qty", "tier", "id"],
+        [7.5, "tier0", "id0"],
+        [1, "tier1", "id1"],
+        [11, "tier2", "id2"]
+      ],
+      "right": [
+        ["max", "min", "rate"],
+        [4, 0, "rate0"],
+        [3, 4, "rate1"],
+        [8, 8, "rate2"],
+        [5, null, "rate3"]
+      ],
+      "rest": "\"qty\",2,\"max\",\"inner\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["qty"], [12]],
+      "right": [
+        ["rate", "min", "max"],
+        ["rate0", 3, 4],
+        ["rate1", 6, 10],
+        ["rate2", 9, 10],
+        ["rate3", 10, 15]
+      ],
+      "rest": "\"qty\",2,\"max\",\"inner\",\"neither\"",
+      "expected": [
+        ["qty", "rate", "min", "max"],
+        [12, "rate3", 10, 15]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id", "tier"],
+        [2.5, "id0", "tier0"],
+        [null, "id1", "tier1"]
+      ],
+      "right": [["max", "tier", "min", "rate"]],
+      "rest": "\"qty\",\"min\",\"max\",\"LEFT\"",
+      "expected": [
+        ["qty", "id", "tier_x", "max", "tier_y", "min", "rate"],
+        [2.5, "id0", "tier0", null, null, null, null],
+        [null, "id1", "tier1", null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "id", "qty", "note"],
+        ["tier0", "id0", 10, "note0"]
+      ],
+      "right": [
+        ["max", "min"],
+        [14, null],
+        [11, 10],
+        [5, 2],
+        [10, 8],
+        [10, 5],
+        [11, 7]
+      ],
+      "rest": "\"qty\",2,\"max\",\"inner\",\"left\"",
+      "expected": [
+        ["tier", "id", "qty", "note", "max", "min"],
+        ["tier0", "id0", 10, "note0", 14, null],
+        ["tier0", "id0", 10, "note0", 11, 10],
+        ["tier0", "id0", 10, "note0", 11, 7]
+      ]
+    },
+    {
+      "left": [
+        ["id", "qty", "tier"],
+        ["id0", 10, "tier0"],
+        ["id1", 12, "tier1"],
+        ["id2", 0, "tier2"]
+      ],
+      "right": [
+        ["max", "min"],
+        [6, null],
+        [7, 5],
+        [7, 2],
+        [14, 11]
+      ],
+      "rest": "\"qty\",\"min\",1,\"left\"",
+      "expected": [
+        ["id", "qty", "tier", "max", "min"],
+        ["id0", 10, "tier0", null, null],
+        ["id1", 12, "tier1", 14, 11],
+        ["id2", 0, "tier2", 6, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "id", "qty"],
+        ["tier0", "id0", 2.5],
+        ["tier1", "id1", 4],
+        ["tier2", "id2", 2],
+        ["tier3", "id3", 0]
+      ],
+      "right": [["min", "max"]],
+      "rest": "3,\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["tier", "id", "qty", "min", "max"],
+        ["tier0", "id0", 2.5, null, null],
+        ["tier1", "id1", 4, null, null],
+        ["tier2", "id2", 2, null, null],
+        ["tier3", "id3", 0, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id"],
+        [null, "id0"],
+        [null, "id1"],
+        [12, "id2"],
+        [5, "id3"],
+        [5, "id4"],
+        [6, "id5"]
+      ],
+      "right": [
+        ["rate", "min", "tier", "max"],
+        ["rate0", 12, "tier0", 12],
+        ["rate1", 9, "tier1", 12],
+        ["rate2", 10, "tier2", 12]
+      ],
+      "rest": "1,2,4,\"inner\",\"right\"",
+      "expected": [
+        ["qty", "id", "rate", "min", "tier", "max"],
+        [12, "id2", "rate1", 9, "tier1", 12],
+        [12, "id2", "rate2", 10, "tier2", 12]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id", "note", "tier"],
+        [0, "id0", "note0", "tier0"],
+        [7, "id1", "note1", "tier1"],
+        [8, "id2", "note2", "tier2"]
+      ],
+      "right": [
+        ["max", "min", "tier", "rate"],
+        [12, 10, "tier0", "rate0"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\"",
+      "expected": [["qty", "id", "note", "tier_x", "max", "min", "tier_y", "rate"]]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 0],
+        ["tier1", 10]
+      ],
+      "right": [
+        ["tier", "min", "rate", "max"],
+        ["tier0", 0, "rate0", 5],
+        ["tier1", 10, "rate1", 12],
+        ["tier2", 5, "rate2", 10],
+        ["tier3", 0, "rate3", "c"],
+        ["tier4", 4, "rate4", 6],
+        ["tier5", 6, "rate5", 11]
+      ],
+      "rest": "\"qty\",2,\"max\",\"left\",\"neither\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["qty"], [9], [10]],
+      "right": [
+        ["rate", "tier", "min", "max"],
+        ["rate0", "tier0", 3, null]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["qty", "rate", "tier", "min", "max"],
+        [9, "rate0", "tier0", 3, null],
+        [10, "rate0", "tier0", 3, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [0, "tier0"]
+      ],
+      "right": [
+        ["max", "min"],
+        [5, null],
+        [11, null]
+      ],
+      "rest": "\"qty\",2,\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["qty", "tier", "max", "min"],
+        [0, "tier0", 5, null],
+        [0, "tier0", 11, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "id", "note", "qty"],
+        ["tier0", "id0", "note0", 1],
+        ["tier1", "id1", "note1", null],
+        ["tier2", "id2", "note2", 8]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", 13, 10],
+        ["rate1", 12, 12],
+        ["rate2", 6, 2],
+        ["rate3", 10, 8],
+        ["rate4", 6, 1]
+      ],
+      "rest": "4,\"min\",\"max\",\"left\",\"both\"",
+      "expected": [
+        ["tier", "id", "note", "qty", "rate", "max", "min"],
+        ["tier0", "id0", "note0", 1, "rate4", 6, 1],
+        ["tier1", "id1", "note1", null, null, null, null],
+        ["tier2", "id2", "note2", 8, "rate3", 10, 8]
+      ]
+    },
+    {
+      "left": [["id", "tier", "qty", "note"]],
+      "right": [
+        ["min", "max"],
+        [1, 5],
+        [6, 6],
+        [11, 16],
+        [10, 10]
+      ],
+      "rest": "\"qty\",\"min\",2,\"inner\",\"left\"",
+      "expected": [["id", "tier", "qty", "note", "min", "max"]]
+    },
+    {
+      "left": [
+        ["id", "qty", "tier", "note"],
+        ["id0", 1, "tier0", "note0"],
+        ["id1", 4.5, "tier1", "note1"],
+        ["id2", 3, "tier2", "note2"],
+        ["id3", 4, "tier3", "note3"],
+        ["id4", 0, "tier4", "note4"]
+      ],
+      "right": [
+        ["max", "min"],
+        [null, 5],
+        [2, 1],
+        [3, 2],
+        [12, 12]
+      ],
+      "rest": "2,\"min\",1,\"LEFT\"",
+      "expected": [
+        ["id", "qty", "tier", "note", "max", "min"],
+        ["id0", 1, "tier0", "note0", 2, 1],
+        ["id1", 4.5, "tier1", "note1", null, null],
+        ["id2", 3, "tier2", "note2", null, null],
+        ["id3", 4, "tier3", "note3", null, null],
+        ["id4", 0, "tier4", "note4", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["note", "qty"],
+        ["note0", null]
+      ],
+      "right": [
+        ["rate", "tier", "min", "max"],
+        ["rate0", "tier0", 12, null],
+        ["rate1", "tier1", 5, 9],
+        ["rate2", "tier2", 12, 15],
+        ["rate3", "tier3", null, null]
+      ],
+      "rest": "2,\"min\",\"max\",\"LEFT\"",
+      "expected": [
+        ["note", "qty", "rate", "tier", "min", "max"],
+        ["note0", null, null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 4],
+        ["tier1", null],
+        ["tier2", 1.5],
+        ["tier3", null],
+        ["tier4", null]
+      ],
+      "right": [
+        ["max", "tier", "rate", "min"],
+        [4, "tier0", "rate0", 0],
+        [12, "tier1", "rate1", 7],
+        [15, "tier2", "rate2", 11],
+        [null, "tier3", "rate3", 3],
+        [11, "tier4", "rate4", null],
+        [12, "tier5", "rate5", 10]
+      ],
+      "rest": "\"qty\",\"min\",1,\"LEFT\",\"left\"",
+      "expected": [
+        ["tier_x", "qty", "max", "tier_y", "rate", "min"],
+        ["tier0", 4, null, "tier3", "rate3", 3],
+        ["tier0", 4, 11, "tier4", "rate4", null],
+        ["tier1", null, null, null, null, null],
+        ["tier2", 1.5, 4, "tier0", "rate0", 0],
+        ["tier2", 1.5, 11, "tier4", "rate4", null],
+        ["tier3", null, null, null, null, null],
+        ["tier4", null, null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["note", "qty", "tier"],
+        ["note0", 10, "tier0"]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", 8, 4],
+        ["rate1", 7, 7],
+        ["rate2", 5, 2],
+        ["rate3", 5, 3],
+        ["rate4", null, 0]
+      ],
+      "rest": "\"qty\",3,\"max\",\"inner\",\"left\"",
+      "expected": [
+        ["note", "qty", "tier", "rate", "max", "min"],
+        ["note0", 10, "tier0", "rate4", null, 0]
+      ]
+    },
+    {
+      "left": [["qty"], [4.5], [8], [11], [11], [5]],
+      "right": [
+        ["tier", "rate", "max", "min"],
+        ["tier0", "rate0", 16, 12],
+        ["tier1", "rate1", 4, 1],
+        ["tier2", "rate2", 9, 6],
+        ["tier3", "rate3", 10, 10]
+      ],
+      "rest": "1,4,3,\"inner\",\"right\"",
+      "expected": [
+        ["qty", "tier", "rate", "max", "min"],
+        [8, "tier2", "rate2", 9, 6]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id", "tier"],
+        [7, "id0", "tier0"],
+        [5, "id1", "tier1"],
+        [10, "id2", "tier2"],
+        [10, "id3", "tier3"],
+        [null, "id4", "tier4"]
+      ],
+      "right": [
+        ["max", "min"],
+        [17, 12],
+        [null, 2],
+        [null, 3],
+        [10, 7]
+      ],
+      "rest": "1,\"min\",1,\"inner\",\"left\"",
+      "expected": [
+        ["qty", "id", "tier", "max", "min"],
+        [7, "id0", "tier0", null, 2],
+        [7, "id0", "tier0", null, 3],
+        [7, "id0", "tier0", 10, 7],
+        [5, "id1", "tier1", null, 2],
+        [5, "id1", "tier1", null, 3],
+        [10, "id2", "tier2", null, 2],
+        [10, "id2", "tier2", null, 3],
+        [10, "id3", "tier3", null, 2],
+        [10, "id3", "tier3", null, 3]
+      ]
+    },
+    {
+      "left": [
+        ["id", "qty"],
+        ["id0", 1],
+        ["id1", 1],
+        ["id2", 8],
+        ["id3", 1.5],
+        ["id4", 0],
+        ["id5", 12]
+      ],
+      "right": [
+        ["min", "max", "tier", "rate"],
+        [2, 4, "tier0", "rate0"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\"",
+      "expected": [["id", "qty", "min", "max", "tier", "rate"]]
+    },
+    {
+      "left": [
+        ["id", "tier", "qty"],
+        ["id0", "tier0", 8]
+      ],
+      "right": [
+        ["min", "max"],
+        [2, null],
+        [9, 9],
+        [6, 9],
+        [1, 2],
+        [4, 6],
+        [null, 7]
+      ],
+      "rest": "\"qty\",\"min\",2,\"LEFT\",\"neither\"",
+      "expected": [
+        ["id", "tier", "qty", "min", "max"],
+        ["id0", "tier0", 8, 2, null],
+        ["id0", "tier0", 8, 6, 9]
+      ]
+    },
+    {
+      "left": [["id", "qty"]],
+      "right": [
+        ["max", "tier", "min"],
+        [8, "tier0", 10],
+        [3, "tier1", 3]
+      ],
+      "rest": "\"qty\",3,\"max\",\"left\",\"left\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 5],
+        ["tier1", 6],
+        ["tier2", 1.5],
+        ["tier3", 6]
+      ],
+      "right": [
+        ["max", "min"],
+        [8, 3],
+        [null, null],
+        [13, 9],
+        [6, 5]
+      ],
+      "rest": "2,\"min\",\"max\",\"inner\",\"both\"",
+      "expected": [
+        ["tier", "qty", "max", "min"],
+        ["tier0", 5, 8, 3],
+        ["tier0", 5, null, null],
+        ["tier0", 5, 6, 5],
+        ["tier1", 6, 8, 3],
+        ["tier1", 6, null, null],
+        ["tier1", 6, 6, 5],
+        ["tier2", 1.5, null, null],
+        ["tier3", 6, 8, 3],
+        ["tier3", 6, null, null],
+        ["tier3", 6, 6, 5]
+      ]
+    },
+    {
+      "left": [["qty"], [10], [11], [8], [null]],
+      "right": [
+        ["rate", "min", "tier", "max"],
+        ["rate0", 0, "tier0", 0],
+        ["rate1", 5, "tier1", 9],
+        ["rate2", null, "tier2", 1],
+        ["rate3", 0, "tier3", 1],
+        ["rate4", 6, "tier4", 9],
+        ["rate5", null, "tier5", 14]
+      ],
+      "rest": "\"qty\",2,\"max\",\"LEFT\",\"both\"",
+      "expected": [
+        ["qty", "rate", "min", "tier", "max"],
+        [10, "rate5", null, "tier5", 14],
+        [11, "rate5", null, "tier5", 14],
+        [8, "rate1", 5, "tier1", 9],
+        [8, "rate4", 6, "tier4", 9],
+        [8, "rate5", null, "tier5", 14],
+        [null, null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["note", "qty", "id", "tier"],
+        ["note0", 11, "id0", "tier0"],
+        ["note1", 5, "id1", "tier1"],
+        ["note2", 11, "id2", "tier2"],
+        ["note3", "c", "id3", "tier3"],
+        ["note4", 7, "id4", "tier4"],
+        ["note5", 2, "id5", "tier5"]
+      ],
+      "right": [
+        ["tier", "min", "max"],
+        ["tier0", 11, 12],
+        ["tier1", 9, 11],
+        ["tier2", 3, 7],
+        ["tier3", 9, 13]
+      ],
+      "rest": "2,\"min\",3,\"left\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["qty", "tier", "id"],
+        [3, "tier0", "id0"],
+        [2, "tier1", "id1"],
+        [8, "tier2", "id2"]
+      ],
+      "right": [
+        ["rate", "min", "max"],
+        ["rate0", 12, 14],
+        ["rate1", 5, 9],
+        ["rate2", "c", 3],
+        ["rate3", null, 2],
+        ["rate4", 1, 5],
+        ["rate5", 0, 0]
+      ],
+      "rest": "1,2,3,\"LEFT\",\"left\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["qty"], [11], [1], [9]],
+      "right": [
+        ["tier", "min", "max", "rate"],
+        ["tier0", null, 9, "rate0"],
+        ["tier1", 6, 10, "rate1"],
+        ["tier2", 9, 11, "rate2"],
+        ["tier3", 3, 4, "rate3"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\"",
+      "expected": [
+        ["qty", "tier", "min", "max", "rate"],
+        [11, null, null, null, null],
+        [1, "tier0", null, 9, "rate0"],
+        [9, "tier1", 6, 10, "rate1"],
+        [9, "tier2", 9, 11, "rate2"]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note"],
+        [2.5, "note0"],
+        [10, "note1"],
+        [9, "note2"],
+        [1, "note3"],
+        [9, "note4"]
+      ],
+      "right": [
+        ["max", "min", "rate"],
+        [11, 6, "rate0"],
+        [4, 4, "rate1"],
+        [null, 11, "rate2"],
+        [11, 7, "rate3"]
+      ],
+      "rest": "\"qty\",2,1,\"inner\",\"neither\"",
+      "expected": [
+        ["qty", "note", "max", "min", "rate"],
+        [10, "note1", 11, 6, "rate0"],
+        [10, "note1", 11, 7, "rate3"],
+        [9, "note2", 11, 6, "rate0"],
+        [9, "note2", 11, 7, "rate3"],
+        [9, "note4", 11, 6, "rate0"],
+        [9, "note4", 11, 7, "rate3"]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id", "note"],
+        [10.5, "id0", "note0"],
+        [9.5, "id1", "note1"],
+        [11.5, "id2", "note2"],
+        [6, "id3", "note3"]
+      ],
+      "right": [
+        ["tier", "max", "min"],
+        ["tier0", 7, 6],
+        ["tier1", 5, 1],
+        ["tier2", 12, 8],
+        ["tier3", 8, 7]
+      ],
+      "rest": "\"qty\",3,\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["qty", "id", "note", "tier", "max", "min"],
+        [10.5, "id0", "note0", "tier2", 12, 8],
+        [9.5, "id1", "note1", "tier2", 12, 8],
+        [11.5, "id2", "note2", "tier2", 12, 8]
+      ]
+    },
+    {
+      "left": [["qty"]],
+      "right": [
+        ["tier", "max", "min", "rate"],
+        ["tier0", 7, 2, "rate0"],
+        ["tier1", 8, 4, "rate1"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"LEFT\",\"left\"",
+      "expected": [["qty", "tier", "max", "min", "rate"]]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 0],
+        ["tier1", 8.5],
+        ["tier2", 11],
+        ["tier3", 7],
+        ["tier4", 6],
+        ["tier5", 0]
+      ],
+      "right": [
+        ["max", "min"],
+        [7, null],
+        [10, 9],
+        [8, 4],
+        [6, 2]
+      ],
+      "rest": "2,\"min\",1,\"left\",\"left\"",
+      "expected": [
+        ["tier", "qty", "max", "min"],
+        ["tier0", 0, 7, null],
+        ["tier1", 8.5, null, null],
+        ["tier2", 11, null, null],
+        ["tier3", 7, 8, 4],
+        ["tier4", 6, 7, null],
+        ["tier4", 6, 8, 4],
+        ["tier5", 0, 7, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "note", "qty"],
+        ["id0", "note0", 4]
+      ],
+      "right": [
+        ["tier", "rate", "max", "min"],
+        ["tier0", "rate0", 3, 2],
+        ["tier1", "rate1", null, 7],
+        ["tier2", "rate2", 5, 4],
+        ["tier3", "rate3", null, 7],
+        ["tier4", "rate4", 13, null]
+      ],
+      "rest": "3,\"min\",\"max\",\"inner\"",
+      "expected": [
+        ["id", "note", "qty", "tier", "rate", "max", "min"],
+        ["id0", "note0", 4, "tier2", "rate2", 5, 4],
+        ["id0", "note0", 4, "tier4", "rate4", 13, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "note", "qty"],
+        ["tier0", "note0", null]
+      ],
+      "right": [["max", "rate", "min"]],
+      "rest": "\"qty\",\"min\",1,\"left\"",
+      "expected": [
+        ["tier", "note", "qty", "max", "rate", "min"],
+        ["tier0", "note0", null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note", "id"],
+        [9, "note0", "id0"],
+        [null, "note1", "id1"],
+        [10, "note2", "id2"],
+        [null, "note3", "id3"],
+        [4, "note4", "id4"],
+        [10, "note5", "id5"]
+      ],
+      "right": [
+        ["min", "tier", "max"],
+        [9, "tier0", 12]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\"",
+      "expected": [
+        ["qty", "note", "id", "min", "tier", "max"],
+        [9, "note0", "id0", 9, "tier0", 12],
+        [null, "note1", "id1", null, null, null],
+        [10, "note2", "id2", 9, "tier0", 12],
+        [null, "note3", "id3", null, null, null],
+        [4, "note4", "id4", null, null, null],
+        [10, "note5", "id5", 9, "tier0", 12]
+      ]
+    },
+    {
+      "left": [["qty"], [10], [null]],
+      "right": [
+        ["tier", "min", "max"],
+        ["tier0", 11, 11],
+        ["tier1", 5, 9],
+        ["tier2", null, 5],
+        ["tier3", 9, 13]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["qty", "tier", "min", "max"],
+        [10, "tier3", 9, 13],
+        [null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["note", "qty"],
+        ["note0", 6],
+        ["note1", 0],
+        ["note2", 4],
+        ["note3", 9]
+      ],
+      "right": [
+        ["min", "max"],
+        [5, 8],
+        [6, 6]
+      ],
+      "rest": "\"qty\",1,2,\"inner\",\"both\"",
+      "expected": [
+        ["note", "qty", "min", "max"],
+        ["note0", 6, 5, 8],
+        ["note0", 6, 6, 6]
+      ]
+    },
+    { "left": [["id", "qty"]], "right": [["max", "min", "tier"]], "rest": "\"qty\",2,1,\"INNER\",\"both\"", "expected": [["id", "qty", "max", "min", "tier"]] },
+    {
+      "left": [["qty"], [12], [7.5]],
+      "right": [
+        ["max", "min"],
+        [11, 6],
+        [12, 11],
+        [1, 2]
+      ],
+      "rest": "\"qty\",2,\"max\",\"left\",\"neither\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["qty"], [1], [1], [9]],
+      "right": [
+        ["rate", "min", "max"],
+        ["rate0", 5, 6],
+        ["rate1", 1, 4],
+        ["rate2", 8, null],
+        ["rate3", null, 7],
+        ["rate4", null, 8]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"left\"",
+      "expected": [
+        ["qty", "rate", "min", "max"],
+        [1, "rate1", 1, 4],
+        [1, "rate3", null, 7],
+        [1, "rate4", null, 8],
+        [1, "rate1", 1, 4],
+        [1, "rate3", null, 7],
+        [1, "rate4", null, 8],
+        [9, "rate2", 8, null]
+      ]
+    },
+    {
+      "left": [["qty"], [5], [9], [2]],
+      "right": [
+        ["min", "max"],
+        [9, 14],
+        [5, 9]
+      ],
+      "rest": "\"qty\",1,\"max\",\"inner\",\"neither\"",
+      "expected": [["qty", "min", "max"]]
+    },
+    {
+      "left": [["qty"], [11], [2], [3], [9]],
+      "right": [
+        ["max", "min"],
+        [null, 5]
+      ],
+      "rest": "\"qty\",2,\"max\",\"left\"",
+      "expected": [
+        ["qty", "max", "min"],
+        [11, null, 5],
+        [2, null, null],
+        [3, null, null],
+        [9, null, 5]
+      ]
+    },
+    {
+      "left": [["tier", "qty", "id", "note"]],
+      "right": [
+        ["max", "min"],
+        [null, null],
+        [5, 4],
+        [5, 1],
+        [9, 11],
+        [7, 5]
+      ],
+      "rest": "\"qty\",2,\"max\",\"inner\",\"left\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["qty", "id"],
+        [9, "id0"]
+      ],
+      "right": [
+        ["min", "max"],
+        [4, null],
+        [10, 11],
+        [3, 6],
+        [2, null]
+      ],
+      "rest": "\"qty\",\"min\",2,\"INNER\",\"neither\"",
+      "expected": [
+        ["qty", "id", "min", "max"],
+        [9, "id0", 4, null],
+        [9, "id0", 2, null]
+      ]
+    },
+    {
+      "left": [["tier", "note", "id", "qty"]],
+      "right": [["min", "max", "rate"]],
+      "rest": "\"qty\",\"min\",\"max\",\"LEFT\",\"neither\"",
+      "expected": [["tier", "note", "id", "qty", "min", "max", "rate"]]
+    },
+    {
+      "left": [
+        ["tier", "id", "qty", "note"],
+        ["tier0", "id0", 6, "note0"],
+        ["tier1", "id1", 12.5, "note1"],
+        ["tier2", "id2", 9, "note2"],
+        ["tier3", "id3", 1, "note3"],
+        ["tier4", "id4", 5.5, "note4"]
+      ],
+      "right": [
+        ["tier", "max", "min"],
+        ["tier0", 5, 5]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"INNER\",\"both\"",
+      "expected": [["tier_x", "id", "qty", "note", "tier_y", "max", "min"]]
+    },
+    {
+      "left": [["qty"], [3], [1], [3], [1], [4]],
+      "right": [
+        ["max", "min", "rate"],
+        [12, 8, "rate0"],
+        [9, null, "rate1"],
+        [14, null, "rate2"],
+        [16, null, "rate3"],
+        [15, 10, "rate4"],
+        [5, 2, "rate5"]
+      ],
+      "rest": "1,\"min\",1,\"INNER\",\"left\"",
+      "expected": [
+        ["qty", "max", "min", "rate"],
+        [3, 9, null, "rate1"],
+        [3, 14, null, "rate2"],
+        [3, 16, null, "rate3"],
+        [3, 5, 2, "rate5"],
+        [1, 9, null, "rate1"],
+        [1, 14, null, "rate2"],
+        [1, 16, null, "rate3"],
+        [3, 9, null, "rate1"],
+        [3, 14, null, "rate2"],
+        [3, 16, null, "rate3"],
+        [3, 5, 2, "rate5"],
+        [1, 9, null, "rate1"],
+        [1, 14, null, "rate2"],
+        [1, 16, null, "rate3"],
+        [4, 9, null, "rate1"],
+        [4, 14, null, "rate2"],
+        [4, 16, null, "rate3"],
+        [4, 5, 2, "rate5"]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note"],
+        [12, "note0"],
+        [7, "note1"],
+        [12, "note2"],
+        [3, "note3"]
+      ],
+      "right": [
+        ["min", "max", "tier", "rate"],
+        [7, 8, "tier0", "rate0"],
+        [1, null, "tier1", "rate1"],
+        [1, 1, "tier2", "rate2"]
+      ],
+      "rest": "\"qty\",1,2,\"left\",\"neither\"",
+      "expected": [
+        ["qty", "note", "min", "max", "tier", "rate"],
+        [12, "note0", 1, null, "tier1", "rate1"],
+        [7, "note1", 1, null, "tier1", "rate1"],
+        [12, "note2", 1, null, "tier1", "rate1"],
+        [3, "note3", 1, null, "tier1", "rate1"]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "id", "qty", "note"],
+        ["tier0", "id0", 1.5, "note0"]
+      ],
+      "right": [
+        ["rate", "tier", "max", "min"],
+        ["rate0", "tier0", 17, 12],
+        ["rate1", "tier1", 11, 8],
+        ["rate2", "tier2", 5, 0],
+        ["rate3", "tier3", 0, 0]
+      ],
+      "rest": "\"qty\",\"min\",3,\"inner\",\"both\"",
+      "expected": [
+        ["tier_x", "id", "qty", "note", "rate", "tier_y", "max", "min"],
+        ["tier0", "id0", 1.5, "note0", "rate2", "tier2", 5, 0]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [5, "tier0"],
+        [3, "tier1"],
+        [7, "tier2"],
+        [1, "tier3"],
+        [7, "tier4"],
+        [11, "tier5"]
+      ],
+      "right": [
+        ["max", "min", "rate", "tier"],
+        [6, 1, "rate0", "tier0"],
+        [5, null, "rate1", "tier1"],
+        [null, null, "rate2", "tier2"]
+      ],
+      "rest": "\"qty\",2,\"max\",\"LEFT\",\"both\"",
+      "expected": [
+        ["qty", "tier_x", "max", "min", "rate", "tier_y"],
+        [5, "tier0", 6, 1, "rate0", "tier0"],
+        [5, "tier0", 5, null, "rate1", "tier1"],
+        [5, "tier0", null, null, "rate2", "tier2"],
+        [3, "tier1", 6, 1, "rate0", "tier0"],
+        [3, "tier1", 5, null, "rate1", "tier1"],
+        [3, "tier1", null, null, "rate2", "tier2"],
+        [7, "tier2", null, null, "rate2", "tier2"],
+        [1, "tier3", 6, 1, "rate0", "tier0"],
+        [1, "tier3", 5, null, "rate1", "tier1"],
+        [1, "tier3", null, null, "rate2", "tier2"],
+        [7, "tier4", null, null, "rate2", "tier2"],
+        [11, "tier5", null, null, "rate2", "tier2"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "qty", "tier"],
+        ["id0", 5, "tier0"],
+        ["id1", 2, "tier1"],
+        ["id2", 6, "tier2"],
+        ["id3", 0, "tier3"]
+      ],
+      "right": [
+        ["max", "rate", "min"],
+        [14, "rate0", 11],
+        [14, "rate1", 12],
+        [6, "rate2", null],
+        [13, "rate3", 9],
+        [9, "rate4", 8],
+        [16, "rate5", 12]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"both\"",
+      "expected": [
+        ["id", "qty", "tier", "max", "rate", "min"],
+        ["id0", 5, "tier0", 6, "rate2", null],
+        ["id1", 2, "tier1", 6, "rate2", null],
+        ["id2", 6, "tier2", 6, "rate2", null],
+        ["id3", 0, "tier3", 6, "rate2", null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [7.5, "tier0"],
+        [4, "tier1"],
+        [null, "tier2"],
+        [11, "tier3"]
+      ],
+      "right": [
+        ["tier", "min", "max", "rate"],
+        ["tier0", 1, 4, "rate0"]
+      ],
+      "rest": "\"qty\",2,\"max\",\"inner\",\"left\"",
+      "expected": [["qty", "tier_x", "tier_y", "min", "max", "rate"]]
+    },
+    {
+      "left": [
+        ["tier", "qty", "note"],
+        ["tier0", 8, "note0"],
+        ["tier1", 1, "note1"],
+        ["tier2", 11, "note2"]
+      ],
+      "right": [
+        ["rate", "min", "tier", "max"],
+        ["rate0", 2, "tier0", 2]
+      ],
+      "rest": "2,\"min\",4,\"inner\",\"right\"",
+      "expected": [["tier_x", "qty", "note", "rate", "min", "tier_y", "max"]]
+    },
+    {
+      "left": [
+        ["qty", "id"],
+        [7, "id0"],
+        [5, "id1"],
+        [6.5, "id2"],
+        [11.5, "id3"],
+        [1, "id4"],
+        [4.5, "id5"]
+      ],
+      "right": [
+        ["min", "tier", "rate", "max"],
+        [3, "tier0", "rate0", 7],
+        [1, "tier1", "rate1", 6],
+        [5, "tier2", "rate2", 10]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["qty", "id", "min", "tier", "rate", "max"],
+        [7, "id0", 5, "tier2", "rate2", 10],
+        [5, "id1", 3, "tier0", "rate0", 7],
+        [5, "id1", 1, "tier1", "rate1", 6],
+        [6.5, "id2", 3, "tier0", "rate0", 7],
+        [6.5, "id2", 5, "tier2", "rate2", 10],
+        [11.5, "id3", null, null, null, null],
+        [1, "id4", null, null, null, null],
+        [4.5, "id5", 3, "tier0", "rate0", 7],
+        [4.5, "id5", 1, "tier1", "rate1", 6]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note"],
+        [8, "note0"],
+        [4, "note1"],
+        [0, "note2"],
+        [4, "note3"],
+        [8, "note4"]
+      ],
+      "right": [
+        ["min", "max"],
+        [12, 13]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"right\"",
+      "expected": [
+        ["qty", "note", "min", "max"],
+        [8, "note0", null, null],
+        [4, "note1", null, null],
+        [0, "note2", null, null],
+        [4, "note3", null, null],
+        [8, "note4", null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier", "id"],
+        [7, "tier0", "id0"],
+        [0, "tier1", "id1"],
+        [3, "tier2", "id2"],
+        [9.5, "tier3", "id3"]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", null, 12],
+        ["rate1", 3, 1],
+        ["rate2", null, 7],
+        ["rate3", 12, 10],
+        ["rate4", 1, 1]
+      ],
+      "rest": "\"qty\",3,2,\"inner\"",
+      "expected": [
+        ["qty", "tier", "id", "rate", "max", "min"],
+        [7, "tier0", "id0", "rate2", null, 7],
+        [9.5, "tier3", "id3", "rate2", null, 7]
+      ]
+    },
+    {
+      "left": [
+        ["id", "tier", "qty"],
+        ["id0", "tier0", 10],
+        ["id1", "tier1", 2],
+        ["id2", "tier2", 3],
+        ["id3", "tier3", 5],
+        ["id4", "tier4", 12]
+      ],
+      "right": [
+        ["max", "rate", "min", "tier"],
+        [6, "rate0", 2, "tier0"],
+        [5, "rate1", null, "tier1"]
+      ],
+      "rest": "\"qty\",3,1,\"inner\",\"both\"",
+      "expected": [
+        ["id", "tier_x", "qty", "max", "rate", "min", "tier_y"],
+        ["id1", "tier1", 2, 6, "rate0", 2, "tier0"],
+        ["id1", "tier1", 2, 5, "rate1", null, "tier1"],
+        ["id2", "tier2", 3, 6, "rate0", 2, "tier0"],
+        ["id2", "tier2", 3, 5, "rate1", null, "tier1"],
+        ["id3", "tier3", 5, 6, "rate0", 2, "tier0"],
+        ["id3", "tier3", 5, 5, "rate1", null, "tier1"]
+      ]
+    },
+    {
+      "left": [["qty"], [5], [6], [10], [7], [2]],
+      "right": [
+        ["max", "min"],
+        [13, 11],
+        [12, 11],
+        [7, 5],
+        [17, 12],
+        [null, 11]
+      ],
+      "rest": "1,\"min\",\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["qty", "max", "min"],
+        [6, 7, 5],
+        [7, 7, 5]
+      ]
+    },
+    {
+      "left": [
+        ["note", "id", "tier", "qty"],
+        ["note0", "id0", "tier0", 0.5]
+      ],
+      "right": [
+        ["min", "tier", "max"],
+        [5, "tier0", 7],
+        [5, "tier1", 8],
+        [4, "tier2", 6],
+        [3, "tier3", 6],
+        [10, "tier4", 14],
+        [6, "tier5", null]
+      ],
+      "rest": "4,\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["note", "id", "tier_x", "qty", "min", "tier_y", "max"],
+        ["note0", "id0", "tier0", 0.5, null, null, null]
+      ]
+    },
+    {
+      "left": [["qty"], [2.5]],
+      "right": [
+        ["min", "max", "tier"],
+        [11, 16, "tier0"],
+        [11, 12, "tier1"]
+      ],
+      "rest": "\"qty\",1,\"max\",\"LEFT\"",
+      "expected": [
+        ["qty", "min", "max", "tier"],
+        [2.5, null, null, null]
+      ]
+    },
+    { "left": [["qty"]], "right": [["min", "rate", "max"]], "rest": "\"qty\",\"min\",\"max\",\"left\",\"both\"", "expected": [["qty", "min", "rate", "max"]] },
+    {
+      "left": [
+        ["qty", "id", "note"],
+        [10, "id0", "note0"],
+        [6.5, "id1", "note1"],
+        [0, "id2", "note2"]
+      ],
+      "right": [
+        ["rate", "min", "tier", "max"],
+        ["rate0", 9, "tier0", 10],
+        ["rate1", 1, "tier1", 2],
+        ["rate2", 11, "tier2", 11],
+        ["rate3", 10, "tier3", null],
+        ["rate4", 3, "tier4", 3],
+        ["rate5", 3, "tier5", 4]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["qty", "id", "note", "rate", "min", "tier", "max"],
+        [10, "id0", "note0", "rate0", 9, "tier0", 10]
+      ]
+    },
+    {
+      "left": [["qty"], [4]],
+      "right": [
+        ["max", "min", "rate", "tier"],
+        ["c", null, "rate0", "tier0"],
+        [11, 10, "rate1", "tier1"],
+        [13, 12, "rate2", "tier2"],
+        [8, 6, "rate3", "tier3"],
+        [5, null, "rate4", "tier4"],
+        [1, 1, "rate5", "tier5"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"right\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["tier", "id", "qty", "note"],
+        ["tier0", "id0", 7, "note0"]
+      ],
+      "right": [
+        ["tier", "min", "max"],
+        ["tier0", 9, 11],
+        ["tier1", 12, 13]
+      ],
+      "rest": "3,\"min\",\"max\",\"left\",\"right\"",
+      "expected": [
+        ["tier_x", "id", "qty", "note", "tier_y", "min", "max"],
+        ["tier0", "id0", 7, "note0", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "qty", "note"],
+        ["id0", 1, "note0"],
+        ["id1", 4.5, "note1"]
+      ],
+      "right": [
+        ["max", "min"],
+        [14, 10],
+        [4, 2]
+      ],
+      "rest": "2,\"min\",1,\"left\",\"both\"",
+      "expected": [
+        ["id", "qty", "note", "max", "min"],
+        ["id0", 1, "note0", null, null],
+        ["id1", 4.5, "note1", null, null]
+      ]
+    },
+    {
+      "left": [["qty"], [4]],
+      "right": [
+        ["min", "max", "rate", "tier"],
+        [3, 4, "rate0", "tier0"]
+      ],
+      "rest": "1,1,\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["qty", "min", "max", "rate", "tier"],
+        [4, null, null, null, null]
+      ]
+    },
+    {
+      "left": [["qty"], [4], [10], [9.5], [8]],
+      "right": [
+        ["max", "min"],
+        [17, 12],
+        [15, null],
+        [16, 11],
+        [15, 12],
+        [7, null]
+      ],
+      "rest": "1,\"min\",\"max\",\"inner\",\"both\"",
+      "expected": [
+        ["qty", "max", "min"],
+        [4, 15, null],
+        [4, 7, null],
+        [10, 15, null],
+        [9.5, 15, null],
+        [8, 15, null]
+      ]
+    },
+    {
+      "left": [["qty"], [11], [7]],
+      "right": [
+        ["max", "tier", "min", "rate"],
+        [13, "tier0", 8, "rate0"],
+        [8, "tier1", 4, "rate1"],
+        [7, "tier2", 6, "rate2"],
+        [3, "tier3", 1, "rate3"],
+        [2, "tier4", 1, "rate4"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"left\"",
+      "expected": [
+        ["qty", "max", "tier", "min", "rate"],
+        [11, 13, "tier0", 8, "rate0"],
+        [7, 8, "tier1", 4, "rate1"]
+      ]
+    },
+    {
+      "left": [
+        ["note", "qty", "tier"],
+        ["note0", 10.5, "tier0"]
+      ],
+      "right": [
+        ["max", "min"],
+        [13, 8],
+        [3, 2],
+        [0, 0]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"neither\"",
+      "expected": [
+        ["note", "qty", "tier", "max", "min"],
+        ["note0", 10.5, "tier0", 13, 8]
+      ]
+    },
+    {
+      "left": [["qty"], [2], [9], [0.5], [11], [10], [11]],
+      "right": [
+        ["min", "max"],
+        [null, 7],
+        [7, 11],
+        [null, 2],
+        [1, 1]
+      ],
+      "rest": "1,\"min\",2,\"inner\",\"neither\"",
+      "expected": [
+        ["qty", "min", "max"],
+        [2, null, 7],
+        [9, 7, 11],
+        [0.5, null, 7],
+        [0.5, null, 2],
+        [10, 7, 11]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note", "tier", "id"],
+        [8.5, "note0", "tier0", "id0"]
+      ],
+      "right": [
+        ["min", "max"],
+        [7, 10]
+      ],
+      "rest": "\"qty\",\"min\",2,\"LEFT\",\"right\"",
+      "expected": [
+        ["qty", "note", "tier", "id", "min", "max"],
+        [8.5, "note0", "tier0", "id0", 7, 10]
+      ]
+    },
+    {
+      "left": [["qty", "note"]],
+      "right": [
+        ["min", "max", "rate"],
+        ["c", 9, "rate0"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["qty"], [7], [5.5], [12], [7], [6]],
+      "right": [
+        ["max", "rate", "min"],
+        [5, "rate0", 1],
+        [null, "rate1", 1],
+        [10, "rate2", 9],
+        [17, "rate3", 12],
+        [12, "rate4", 11]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"INNER\",\"right\"",
+      "expected": [
+        ["qty", "max", "rate", "min"],
+        [7, null, "rate1", 1],
+        [5.5, null, "rate1", 1],
+        [12, null, "rate1", 1],
+        [12, 12, "rate4", 11],
+        [7, null, "rate1", 1],
+        [6, null, "rate1", 1]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 12],
+        ["tier1", 3],
+        ["tier2", 2.5],
+        ["tier3", 6],
+        ["tier4", 6],
+        ["tier5", 2]
+      ],
+      "right": [
+        ["max", "min", "tier"],
+        [null, 6, "tier0"],
+        [2, 1, "tier1"],
+        [null, 8, "tier2"],
+        [null, 12, "tier3"]
+      ],
+      "rest": "\"qty\",\"min\",1,\"left\"",
+      "expected": [
+        ["tier_x", "qty", "max", "min", "tier_y"],
+        ["tier0", 12, null, 6, "tier0"],
+        ["tier0", 12, null, 8, "tier2"],
+        ["tier0", 12, null, 12, "tier3"],
+        ["tier1", 3, null, null, null],
+        ["tier2", 2.5, null, null, null],
+        ["tier3", 6, null, 6, "tier0"],
+        ["tier4", 6, null, 6, "tier0"],
+        ["tier5", 2, null, null, null]
+      ]
+    },
+    {
+      "left": [["qty"], [3], [7], [3], [10], [11.5]],
+      "right": [
+        ["min", "max"],
+        [8, 9],
+        [9, null],
+        [9, 12],
+        [2, 5],
+        [8, 10],
+        [2, 5]
+      ],
+      "rest": "1,1,2,\"INNER\"",
+      "expected": [
+        ["qty", "min", "max"],
+        [3, 2, 5],
+        [3, 2, 5],
+        [3, 2, 5],
+        [3, 2, 5],
+        [10, 9, null],
+        [10, 9, 12],
+        [11.5, 9, null],
+        [11.5, 9, 12]
+      ]
+    },
+    {
+      "left": [
+        ["id", "tier", "note", "qty"],
+        ["id0", "tier0", "note0", 1],
+        ["id1", "tier1", "note1", 3],
+        ["id2", "tier2", "note2", 1],
+        ["id3", "tier3", "note3", 8],
+        ["id4", "tier4", "note4", 4]
+      ],
+      "right": [
+        ["tier", "rate", "max", "min"],
+        ["tier0", "rate0", 7, null]
+      ],
+      "rest": "\"qty\",4,\"max\",\"left\",\"both\"",
+      "expected": [
+        ["id", "tier_x", "note", "qty", "tier_y", "rate", "max", "min"],
+        ["id0", "tier0", "note0", 1, "tier0", "rate0", 7, null],
+        ["id1", "tier1", "note1", 3, "tier0", "rate0", 7, null],
+        ["id2", "tier2", "note2", 1, "tier0", "rate0", 7, null],
+        ["id3", "tier3", "note3", 8, null, null, null, null],
+        ["id4", "tier4", "note4", 4, "tier0", "rate0", 7, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note"],
+        [1, "note0"],
+        [5, "note1"],
+        [11, "note2"],
+        [4, "note3"],
+        [0, "note4"]
+      ],
+      "right": [
+        ["max", "rate", "min"],
+        [6, "rate0", 3],
+        [7, "rate1", 6],
+        [15, "rate2", 11],
+        [6, "rate3", 4],
+        [5, "rate4", 2],
+        [null, "rate5", 0]
+      ],
+      "rest": "1,\"min\",\"max\",\"left\",\"both\"",
+      "expected": [
+        ["qty", "note", "max", "rate", "min"],
+        [1, "note0", null, "rate5", 0],
+        [5, "note1", 6, "rate0", 3],
+        [5, "note1", 6, "rate3", 4],
+        [5, "note1", 5, "rate4", 2],
+        [5, "note1", null, "rate5", 0],
+        [11, "note2", 15, "rate2", 11],
+        [11, "note2", null, "rate5", 0],
+        [4, "note3", 6, "rate0", 3],
+        [4, "note3", 6, "rate3", 4],
+        [4, "note3", 5, "rate4", 2],
+        [4, "note3", null, "rate5", 0],
+        [0, "note4", null, "rate5", 0]
+      ]
+    },
+    {
+      "left": [["qty"], [0], [1], [null], [0], [11]],
+      "right": [["max", "min", "rate", "tier"]],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"right\"",
+      "expected": [
+        ["qty", "max", "min", "rate", "tier"],
+        [0, null, null, null, null],
+        [1, null, null, null, null],
+        [null, null, null, null, null],
+        [0, null, null, null, null],
+        [11, null, null, null, null]
+      ]
+    },
+    {
+      "left": [["qty", "note", "tier", "id"]],
+      "right": [
+        ["max", "rate", "min"],
+        [7, "rate0", 4],
+        [4, "rate1", 0],
+        [12, "rate2", 9],
+        [13, "rate3", 12],
+        [15, "rate4", 11]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"both\"",
+      "expected": [["qty", "note", "tier", "id", "max", "rate", "min"]]
+    },
+    {
+      "left": [["qty"], [6], [11], [8], [6], [12]],
+      "right": [
+        ["tier", "rate", "max", "min"],
+        ["tier0", "rate0", 3, 5],
+        ["tier1", "rate1", 17, 12],
+        ["tier2", "rate2", null, 10],
+        ["tier3", "rate3", 14, 9]
+      ],
+      "rest": "1,\"min\",\"max\",\"left\",\"both\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [["qty"]],
+      "right": [["max", "min", "tier", "rate"]],
+      "rest": "\"qty\",2,\"max\",\"inner\",\"right\"",
+      "expected": [["qty", "max", "min", "tier", "rate"]]
+    },
+    {
+      "left": [
+        ["id", "tier", "qty", "note"],
+        ["id0", "tier0", 9, "note0"],
+        ["id1", "tier1", 10, "note1"],
+        ["id2", "tier2", 4, "note2"],
+        ["id3", "tier3", null, "note3"],
+        ["id4", "tier4", null, "note4"],
+        ["id5", "tier5", 7, "note5"]
+      ],
+      "right": [["rate", "tier", "max", "min"]],
+      "rest": "3,\"min\",3,\"left\",\"left\"",
+      "expected": [
+        ["id", "tier_x", "qty", "note", "rate", "tier_y", "max", "min"],
+        ["id0", "tier0", 9, "note0", null, null, null, null],
+        ["id1", "tier1", 10, "note1", null, null, null, null],
+        ["id2", "tier2", 4, "note2", null, null, null, null],
+        ["id3", "tier3", null, "note3", null, null, null, null],
+        ["id4", "tier4", null, "note4", null, null, null, null],
+        ["id5", "tier5", 7, "note5", null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "note", "qty", "id"],
+        ["tier0", "note0", 8, "id0"],
+        ["tier1", "note1", 6, "id1"]
+      ],
+      "right": [
+        ["max", "rate", "min"],
+        [10, "rate0", 7],
+        [11, "rate1", 8],
+        [13, "rate2", 9],
+        [10, "rate3", 10],
+        [7, "rate4", 7]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"both\"",
+      "expected": [
+        ["tier", "note", "qty", "id", "max", "rate", "min"],
+        ["tier0", "note0", 8, "id0", 10, "rate0", 7],
+        ["tier0", "note0", 8, "id0", 11, "rate1", 8],
+        ["tier1", "note1", 6, "id1", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 7]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", null, 8],
+        ["rate1", 17, 12],
+        ["rate2", null, 0],
+        ["rate3", 9, 7],
+        ["rate4", 4, 3]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"neither\"",
+      "expected": [
+        ["tier", "qty", "rate", "max", "min"],
+        ["tier0", 7, "rate2", null, 0]
+      ]
+    },
+    {
+      "left": [["qty"], [7]],
+      "right": [
+        ["min", "tier", "max"],
+        [0, "tier0", 0],
+        [2, "tier1", 2],
+        [11, "tier2", 14]
+      ],
+      "rest": "\"qty\",\"min\",3,\"left\",\"both\"",
+      "expected": [
+        ["qty", "min", "tier", "max"],
+        [7, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["note", "tier", "qty", "id"],
+        ["note0", "tier0", 7, "id0"],
+        ["note1", "tier1", 2, "id1"],
+        ["note2", "tier2", 5, "id2"],
+        ["note3", "tier3", 1, "id3"]
+      ],
+      "right": [
+        ["max", "tier", "min"],
+        [12, "tier0", 9],
+        [8, "tier1", 3],
+        [7, "tier2", 5],
+        [14, "tier3", 10]
+      ],
+      "rest": "3,\"min\",1,\"inner\",\"right\"",
+      "expected": [
+        ["note", "tier_x", "qty", "id", "max", "tier_y", "min"],
+        ["note0", "tier0", 7, "id0", 8, "tier1", 3],
+        ["note0", "tier0", 7, "id0", 7, "tier2", 5],
+        ["note2", "tier2", 5, "id2", 8, "tier1", 3]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [8, "tier0"],
+        [0.5, "tier1"],
+        [7, "tier2"]
+      ],
+      "right": [
+        ["min", "max"],
+        [3, null],
+        [11, 12],
+        [7, 12],
+        [null, 1],
+        [4, 8]
+      ],
+      "rest": "\"qty\",\"min\",2,\"inner\",\"right\"",
+      "expected": [
+        ["qty", "tier", "min", "max"],
+        [8, "tier0", 3, null],
+        [8, "tier0", 7, 12],
+        [8, "tier0", 4, 8],
+        [0.5, "tier1", null, 1],
+        [7, "tier2", 3, null],
+        [7, "tier2", 4, 8]
+      ]
+    },
+    {
+      "left": [
+        ["note", "qty", "id", "tier"],
+        ["note0", 12.5, "id0", "tier0"]
+      ],
+      "right": [
+        ["max", "min"],
+        [4, 4],
+        [null, 7]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"left\"",
+      "expected": [
+        ["note", "qty", "id", "tier", "max", "min"],
+        ["note0", 12.5, "id0", "tier0", null, 7]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 8],
+        ["tier1", 5],
+        ["tier2", 5],
+        ["tier3", 5],
+        ["tier4", 8]
+      ],
+      "right": [["rate", "min", "tier", "max"]],
+      "rest": "\"qty\",\"min\",\"max\",\"LEFT\",\"right\"",
+      "expected": [
+        ["tier_x", "qty", "rate", "min", "tier_y", "max"],
+        ["tier0", 8, null, null, null, null],
+        ["tier1", 5, null, null, null, null],
+        ["tier2", 5, null, null, null, null],
+        ["tier3", 5, null, null, null, null],
+        ["tier4", 8, null, null, null, null]
+      ]
+    },
+    {
+      "left": [["id", "tier", "qty", "note"]],
+      "right": [
+        ["min", "tier", "rate", "max"],
+        [10, "tier0", "rate0", 10]
+      ],
+      "rest": "3,\"min\",4,\"left\",\"right\"",
+      "expected": [["id", "tier_x", "qty", "note", "min", "tier_y", "rate", "max"]]
+    },
+    {
+      "left": [
+        ["qty", "note"],
+        [7, "note0"],
+        [10.5, "note1"],
+        [12, "note2"],
+        [1, "note3"],
+        [11, "note4"]
+      ],
+      "right": [
+        ["min", "max"],
+        [9, 9],
+        [5, 5],
+        [11, 14]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["qty", "note", "min", "max"],
+        [12, "note2", 11, 14]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [2, "tier0"],
+        [8, "tier1"]
+      ],
+      "right": [
+        ["max", "min", "tier"],
+        [10, 6, "tier0"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["qty", "tier_x", "max", "min", "tier_y"],
+        [8, "tier1", 10, 6, "tier0"]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note", "id", "tier"],
+        [3, "note0", "id0", "tier0"]
+      ],
+      "right": [
+        ["max", "min"],
+        [null, 11],
+        [13, 9],
+        [16, 11]
+      ],
+      "rest": "\"qty\",\"min\",1,\"INNER\",\"neither\"",
+      "expected": [["qty", "note", "id", "tier", "max", "min"]]
+    },
+    {
+      "left": [["qty"], [8], [null], [5], [0], [2]],
+      "right": [
+        ["tier", "max", "rate", "min"],
+        ["tier0", 7, "rate0", 3],
+        ["tier1", null, "rate1", 7],
+        ["tier2", 12, "rate2", 11],
+        ["tier3", 4, "rate3", null],
+        ["tier4", null, "rate4", 0]
+      ],
+      "rest": "1,4,\"max\",\"inner\",\"left\"",
+      "expected": [
+        ["qty", "tier", "max", "rate", "min"],
+        [8, "tier1", null, "rate1", 7],
+        [8, "tier4", null, "rate4", 0],
+        [5, "tier0", 7, "rate0", 3],
+        [5, "tier4", null, "rate4", 0],
+        [0, "tier3", 4, "rate3", null],
+        [0, "tier4", null, "rate4", 0],
+        [2, "tier3", 4, "rate3", null],
+        [2, "tier4", null, "rate4", 0]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "id", "qty", "note"],
+        ["tier0", "id0", 12, "note0"]
+      ],
+      "right": [
+        ["max", "min", "tier", "rate"],
+        [8, 8, "tier0", "rate0"],
+        [10, 5, "tier1", "rate1"],
+        [11, 8, "tier2", "rate2"],
+        [15, null, "tier3", "rate3"],
+        [12, 7, "tier4", "rate4"],
+        [10, 6, "tier5", "rate5"]
+      ],
+      "rest": "\"qty\",\"min\",1,\"inner\"",
+      "expected": [
+        ["tier_x", "id", "qty", "note", "max", "min", "tier_y", "rate"],
+        ["tier0", "id0", 12, "note0", 15, null, "tier3", "rate3"]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "id", "qty"],
+        ["tier0", "id0", 6]
+      ],
+      "right": [
+        ["min", "max", "tier"],
+        [7, 7, "tier0"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["tier_x", "id", "qty", "min", "max", "tier_y"],
+        ["tier0", "id0", 6, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "qty"],
+        ["id0", 5],
+        ["id1", 2],
+        ["id2", 7],
+        ["id3", 10]
+      ],
+      "right": [
+        ["min", "max", "tier"],
+        [10, 15, "tier0"],
+        ["c", 10, "tier1"]
+      ],
+      "rest": "2,\"min\",\"max\",\"left\",\"neither\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "qty", "note"],
+        ["id0", 0, "note0"],
+        ["id1", 0, "note1"],
+        ["id2", "c", "note2"],
+        ["id3", 2, "note3"],
+        ["id4", 10, "note4"],
+        ["id5", 1, "note5"]
+      ],
+      "right": [
+        ["max", "min", "rate", "tier"],
+        [15, 12, "rate0", "tier0"],
+        [8, 6, "rate1", "tier1"],
+        [4, 2, "rate2", "tier2"],
+        [7, 5, "rate3", "tier3"]
+      ],
+      "rest": "2,\"min\",\"max\",\"inner\",\"neither\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["qty", "tier", "id"],
+        [0, "tier0", "id0"],
+        [11, "tier1", "id1"],
+        [3, "tier2", "id2"],
+        [2, "tier3", "id3"],
+        [12, "tier4", "id4"],
+        [8, "tier5", "id5"]
+      ],
+      "right": [
+        ["tier", "rate", "min", "max"],
+        ["tier0", "rate0", 5, 6],
+        ["tier1", "rate1", 4, 7],
+        ["tier2", "rate2", 6, 8],
+        ["tier3", "rate3", 8, null]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"INNER\",\"both\"",
+      "expected": [
+        ["qty", "tier_x", "id", "tier_y", "rate", "min", "max"],
+        [11, "tier1", "id1", "tier3", "rate3", 8, null],
+        [12, "tier4", "id4", "tier3", "rate3", 8, null],
+        [8, "tier5", "id5", "tier2", "rate2", 6, 8],
+        [8, "tier5", "id5", "tier3", "rate3", 8, null]
+      ]
+    },
+    {
+      "left": [["qty", "id", "note"]],
+      "right": [["min", "max", "rate", "tier"]],
+      "rest": "1,\"min\",2,\"left\",\"neither\"",
+      "expected": [["qty", "id", "note", "min", "max", "rate", "tier"]]
+    },
+    {
+      "left": [["qty"]],
+      "right": [
+        ["max", "tier", "min"],
+        [3, "tier0", 3],
+        [8, "tier1", 4]
+      ],
+      "rest": "\"qty\",3,1,\"inner\",\"both\"",
+      "expected": [["qty", "max", "tier", "min"]]
+    },
+    {
+      "left": [
+        ["note", "qty"],
+        ["note0", 7.5],
+        ["note1", 6.5],
+        ["note2", 5],
+        ["note3", 8]
+      ],
+      "right": [
+        ["rate", "max", "tier", "min"],
+        ["rate0", 17, "tier0", 12],
+        ["rate1", 9, "tier1", 9],
+        ["rate2", 9, "tier2", 9],
+        ["rate3", 4, "tier3", 4]
+      ],
+      "rest": "\"qty\",4,2,\"LEFT\",\"both\"",
+      "expected": [
+        ["note", "qty", "rate", "max", "tier", "min"],
+        ["note0", 7.5, null, null, null, null],
+        ["note1", 6.5, null, null, null, null],
+        ["note2", 5, null, null, null, null],
+        ["note3", 8, null, null, null, null]
+      ]
+    },
+    {
+      "left": [["qty"]],
+      "right": [["max", "rate", "min", "tier"]],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"left\"",
+      "expected": [["qty", "max", "rate", "min", "tier"]]
+    },
+    {
+      "left": [
+        ["tier", "qty", "id"],
+        ["tier0", 11, "id0"]
+      ],
+      "right": [
+        ["rate", "min", "max"],
+        ["rate0", 12, 17]
+      ],
+      "rest": "\"qty\",\"min\",3,\"left\",\"both\"",
+      "expected": [
+        ["tier", "qty", "id", "rate", "min", "max"],
+        ["tier0", 11, "id0", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id", "note"],
+        [null, "id0", "note0"],
+        [3.5, "id1", "note1"],
+        [9.5, "id2", "note2"],
+        [3, "id3", "note3"],
+        [null, "id4", "note4"],
+        [4, "id5", "note5"]
+      ],
+      "right": [
+        ["max", "min"],
+        [11, 7]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"both\"",
+      "expected": [
+        ["qty", "id", "note", "max", "min"],
+        [9.5, "id2", "note2", 11, 7]
+      ]
+    },
+    {
+      "left": [["tier", "id", "note", "qty"]],
+      "right": [
+        ["max", "min"],
+        [8, null],
+        [14, 10],
+        [9, 6],
+        [0, 0],
+        [null, 12],
+        [6, 1]
+      ],
+      "rest": "\"qty\",2,1,\"left\",\"both\"",
+      "expected": [["tier", "id", "note", "qty", "max", "min"]]
+    },
+    {
+      "left": [
+        ["qty", "id"],
+        [4.5, "id0"],
+        [6, "id1"],
+        [7, "id2"],
+        [null, "id3"]
+      ],
+      "right": [
+        ["min", "max", "tier", "rate"],
+        [3, 7, "tier0", "rate0"],
+        [12, 16, "tier1", "rate1"],
+        [1, 3, "tier2", "rate2"]
+      ],
+      "rest": "\"qty\",1,\"max\",\"LEFT\",\"left\"",
+      "expected": [
+        ["qty", "id", "min", "max", "tier", "rate"],
+        [4.5, "id0", 3, 7, "tier0", "rate0"],
+        [6, "id1", 3, 7, "tier0", "rate0"],
+        [7, "id2", null, null, null, null],
+        [null, "id3", null, null, null, null]
+      ]
+    },
+    {
+      "left": [["tier", "note", "id", "qty"]],
+      "right": [
+        ["max", "min"],
+        [8, 6],
+        [15, 12],
+        [7, 2],
+        [11, 9],
+        [8, 3],
+        [17, 12]
+      ],
+      "rest": "\"qty\",\"min\",1,\"inner\",\"neither\"",
+      "expected": [["tier", "note", "id", "qty", "max", "min"]]
+    },
+    {
+      "left": [
+        ["id", "tier", "qty"],
+        ["id0", "tier0", 11],
+        ["id1", "tier1", 1],
+        ["id2", "tier2", 11],
+        ["id3", "tier3", 6],
+        ["id4", "tier4", 10]
+      ],
+      "right": [
+        ["min", "max"],
+        [6, 6],
+        [11, 16],
+        [6, 9],
+        [0, 4]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["id", "tier", "qty", "min", "max"],
+        ["id0", "tier0", 11, null, null],
+        ["id1", "tier1", 1, 0, 4],
+        ["id2", "tier2", 11, null, null],
+        ["id3", "tier3", 6, null, null],
+        ["id4", "tier4", 10, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 7],
+        ["tier1", 9]
+      ],
+      "right": [
+        ["min", "max"],
+        [4, 8],
+        [15, null],
+        [6, 10],
+        [9, 11]
+      ],
+      "rest": "2,\"min\",\"max\",\"inner\"",
+      "expected": [
+        ["tier", "qty", "min", "max"],
+        ["tier0", 7, 4, 8],
+        ["tier0", 7, 6, 10],
+        ["tier1", 9, 6, 10],
+        ["tier1", 9, 9, 11]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note"],
+        [7, "note0"]
+      ],
+      "right": [
+        ["tier", "max", "min", "rate"],
+        ["tier0", 17, 12, "rate0"],
+        ["tier1", 2, 0, "rate1"]
+      ],
+      "rest": "1,3,\"max\",\"inner\",\"both\"",
+      "expected": [["qty", "note", "tier", "max", "min", "rate"]]
+    },
+    {
+      "left": [["qty", "tier"]],
+      "right": [
+        ["tier", "rate", "max", "min"],
+        ["tier0", "rate0", 3, 2]
+      ],
+      "rest": "1,4,\"max\",\"left\",\"right\"",
+      "expected": [["qty", "tier_x", "tier_y", "rate", "max", "min"]]
+    },
+    {
+      "left": [
+        ["id", "qty"],
+        ["id0", 2],
+        ["id1", null]
+      ],
+      "right": [["max", "rate", "tier", "min"]],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"left\"",
+      "expected": [["id", "qty", "max", "rate", "tier", "min"]]
+    },
+    {
+      "left": [
+        ["id", "tier", "note", "qty"],
+        ["id0", "tier0", "note0", 10],
+        ["id1", "tier1", "note1", 4],
+        ["id2", "tier2", "note2", 2],
+        ["id3", "tier3", "note3", 4.5]
+      ],
+      "right": [
+        ["rate", "min", "max"],
+        ["rate0", 1, 5]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"INNER\",\"both\"",
+      "expected": [
+        ["id", "tier", "note", "qty", "rate", "min", "max"],
+        ["id1", "tier1", "note1", 4, "rate0", 1, 5],
+        ["id2", "tier2", "note2", 2, "rate0", 1, 5],
+        ["id3", "tier3", "note3", 4.5, "rate0", 1, 5]
+      ]
+    },
+    {
+      "left": [["qty"], [5], [8.5], [10], [10]],
+      "right": [
+        ["max", "min"],
+        [12, 11]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"LEFT\",\"right\"",
+      "expected": [
+        ["qty", "max", "min"],
+        [5, null, null],
+        [8.5, null, null],
+        [10, null, null],
+        [10, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 11],
+        ["tier1", 5.5],
+        ["tier2", 2],
+        ["tier3", 6],
+        ["tier4", null]
+      ],
+      "right": [
+        ["max", "rate", "min"],
+        [1, "rate0", 0],
+        [5, "rate1", null],
+        [null, "rate2", 10]
+      ],
+      "rest": "\"qty\",3,\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["tier", "qty", "max", "rate", "min"],
+        ["tier0", 11, null, "rate2", 10],
+        ["tier2", 2, 5, "rate1", null]
+      ]
+    },
+    { "left": [["qty"], [6], [12], [10]], "right": [["max", "min"]], "rest": "\"qty\",2,1,\"inner\",\"both\"", "expected": [["qty", "max", "min"]] },
+    {
+      "left": [
+        ["note", "tier", "qty"],
+        ["note0", "tier0", 0],
+        ["note1", "tier1", 1],
+        ["note2", "tier2", 10]
+      ],
+      "right": [
+        ["min", "max", "rate"],
+        [12, 17, "rate0"],
+        [2, 5, "rate1"],
+        [3, 8, "rate2"],
+        [null, 15, "rate3"],
+        [3, 5, "rate4"],
+        [5, 9, "rate5"]
+      ],
+      "rest": "\"qty\",1,2,\"inner\",\"left\"",
+      "expected": [
+        ["note", "tier", "qty", "min", "max", "rate"],
+        ["note0", "tier0", 0, null, 15, "rate3"],
+        ["note1", "tier1", 1, null, 15, "rate3"],
+        ["note2", "tier2", 10, null, 15, "rate3"]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "note", "id", "qty"],
+        ["tier0", "note0", "id0", 6],
+        ["tier1", "note1", "id1", 9],
+        ["tier2", "note2", "id2", 3],
+        ["tier3", "note3", "id3", 9]
+      ],
+      "right": [
+        ["max", "rate", "min"],
+        [null, "rate0", 7]
+      ],
+      "rest": "\"qty\",3,\"max\",\"left\",\"both\"",
+      "expected": [
+        ["tier", "note", "id", "qty", "max", "rate", "min"],
+        ["tier0", "note0", "id0", 6, null, null, null],
+        ["tier1", "note1", "id1", 9, null, "rate0", 7],
+        ["tier2", "note2", "id2", 3, null, null, null],
+        ["tier3", "note3", "id3", 9, null, "rate0", 7]
+      ]
+    },
+    {
+      "left": [["qty"], [2], [null]],
+      "right": [
+        ["tier", "min", "max"],
+        ["tier0", 2, 7],
+        ["tier1", 4, 9],
+        ["tier2", 10, 14],
+        ["tier3", 2, 7],
+        ["tier4", 10, 15],
+        ["tier5", 1, 3]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"both\"",
+      "expected": [
+        ["qty", "tier", "min", "max"],
+        [2, "tier0", 2, 7],
+        [2, "tier3", 2, 7],
+        [2, "tier5", 1, 3]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [6, "tier0"],
+        [7, "tier1"],
+        [null, "tier2"]
+      ],
+      "right": [
+        ["max", "min", "tier", "rate"],
+        [15, 11, "tier0", "rate0"],
+        [8, null, "tier1", "rate1"],
+        [12, 8, "tier2", "rate2"],
+        [13, 10, "tier3", "rate3"],
+        [null, 5, "tier4", "rate4"]
+      ],
+      "rest": "\"qty\",2,\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["qty", "tier_x", "max", "min", "tier_y", "rate"],
+        [6, "tier0", 8, null, "tier1", "rate1"],
+        [6, "tier0", null, 5, "tier4", "rate4"],
+        [7, "tier1", 8, null, "tier1", "rate1"],
+        [7, "tier1", null, 5, "tier4", "rate4"]
+      ]
+    },
+    {
+      "left": [["qty"], [3], [11]],
+      "right": [
+        ["max", "tier", "min"],
+        [null, "tier0", 5]
+      ],
+      "rest": "1,3,1,\"LEFT\",\"neither\"",
+      "expected": [
+        ["qty", "max", "tier", "min"],
+        [3, null, null, null],
+        [11, null, "tier0", 5]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "note", "qty", "id"],
+        ["tier0", "note0", 10.5, "id0"]
+      ],
+      "right": [
+        ["min", "max"],
+        [0, 2],
+        [null, 6],
+        [0, 5]
+      ],
+      "rest": "3,\"min\",\"max\",\"left\",\"left\"",
+      "expected": [
+        ["tier", "note", "qty", "id", "min", "max"],
+        ["tier0", "note0", 10.5, "id0", null, null]
+      ]
+    },
+    {
+      "left": [["qty"]],
+      "right": [
+        ["min", "tier", "max", "rate"],
+        [null, "tier0", 14, "rate0"],
+        [10, "tier1", 12, "rate1"]
+      ],
+      "rest": "1,1,\"max\",\"inner\",\"right\"",
+      "expected": [["qty", "min", "tier", "max", "rate"]]
+    },
+    {
+      "left": [
+        ["id", "qty", "tier", "note"],
+        ["id0", 12, "tier0", "note0"],
+        ["id1", 0, "tier1", "note1"],
+        ["id2", 12, "tier2", "note2"],
+        ["id3", null, "tier3", "note3"],
+        ["id4", 5, "tier4", "note4"],
+        ["id5", 1, "tier5", "note5"]
+      ],
+      "right": [
+        ["min", "rate", "max", "tier"],
+        [1, "rate0", 3, "tier0"],
+        [6, "rate1", null, "tier1"],
+        [12, "rate2", 17, "tier2"],
+        [11, "rate3", 7, "tier3"],
+        [5, "rate4", 7, "tier4"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["qty", "id", "tier"],
+        [12, "id0", "tier0"],
+        [10, "id1", "tier1"],
+        [6.5, "id2", "tier2"],
+        [2, "id3", "tier3"]
+      ],
+      "right": [
+        ["min", "max"],
+        [4, 8],
+        [3, 3],
+        [10, 10],
+        [9, 13],
+        [3, 6],
+        [6, 6]
+      ],
+      "rest": "\"qty\",1,\"max\",\"inner\",\"neither\"",
+      "expected": [
+        ["qty", "id", "tier", "min", "max"],
+        [12, "id0", "tier0", 9, 13],
+        [10, "id1", "tier1", 9, 13],
+        [6.5, "id2", "tier2", 4, 8]
+      ]
+    },
+    {
+      "left": [
+        ["note", "tier", "qty", "id"],
+        ["note0", "tier0", null, "id0"],
+        ["note1", "tier1", 12.5, "id1"]
+      ],
+      "right": [
+        ["min", "max", "tier"],
+        [3, 6, "tier0"],
+        [7, null, "tier1"],
+        [null, null, "tier2"],
+        [null, null, "tier3"],
+        [1, null, "tier4"],
+        ["c", 1, "tier5"]
+      ],
+      "rest": "3,\"min\",2,\"inner\",\"left\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["id", "qty", "note"],
+        ["id0", 3, "note0"]
+      ],
+      "right": [["max", "min"]],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"left\"",
+      "expected": [["id", "qty", "note", "max", "min"]]
+    },
+    {
+      "left": [
+        ["note", "id", "qty", "tier"],
+        ["note0", "id0", null, "tier0"],
+        ["note1", "id1", 3, "tier1"],
+        ["note2", "id2", 5, "tier2"],
+        ["note3", "id3", 1, "tier3"],
+        ["note4", "id4", null, "tier4"]
+      ],
+      "right": [
+        ["min", "max", "tier"],
+        [4, 7, "tier0"]
+      ],
+      "rest": "\"qty\",1,\"max\",\"LEFT\"",
+      "expected": [
+        ["note", "id", "qty", "tier_x", "min", "max", "tier_y"],
+        ["note0", "id0", null, "tier0", null, null, null],
+        ["note1", "id1", 3, "tier1", null, null, null],
+        ["note2", "id2", 5, "tier2", 4, 7, "tier0"],
+        ["note3", "id3", 1, "tier3", null, null, null],
+        ["note4", "id4", null, "tier4", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note", "tier"],
+        [10, "note0", "tier0"],
+        [11.5, "note1", "tier1"],
+        [6, "note2", "tier2"],
+        [4, "note3", "tier3"],
+        [7, "note4", "tier4"],
+        [10, "note5", "tier5"]
+      ],
+      "right": [
+        ["min", "max", "tier"],
+        [9, 12, "tier0"],
+        [6, 7, "tier1"],
+        [1, null, "tier2"]
+      ],
+      "rest": "\"qty\",1,2,\"inner\"",
+      "expected": [
+        ["qty", "note", "tier_x", "min", "max", "tier_y"],
+        [10, "note0", "tier0", 9, 12, "tier0"],
+        [10, "note0", "tier0", 1, null, "tier2"],
+        [11.5, "note1", "tier1", 9, 12, "tier0"],
+        [11.5, "note1", "tier1", 1, null, "tier2"],
+        [6, "note2", "tier2", 6, 7, "tier1"],
+        [6, "note2", "tier2", 1, null, "tier2"],
+        [4, "note3", "tier3", 1, null, "tier2"],
+        [7, "note4", "tier4", 1, null, "tier2"],
+        [10, "note5", "tier5", 9, 12, "tier0"],
+        [10, "note5", "tier5", 1, null, "tier2"]
+      ]
+    },
+    {
+      "left": [
+        ["id", "tier", "note", "qty"],
+        ["id0", "tier0", "note0", null],
+        ["id1", "tier1", "note1", 1],
+        ["id2", "tier2", "note2", 0]
+      ],
+      "right": [
+        ["tier", "max", "min"],
+        ["tier0", 8, null],
+        ["tier1", 1, null],
+        ["tier2", 7, 7],
+        ["tier3", 3, 3],
+        ["tier4", 5, null],
+        ["tier5", 2, 0]
+      ],
+      "rest": "4,\"min\",\"max\",\"left\"",
+      "expected": [
+        ["id", "tier_x", "note", "qty", "tier_y", "max", "min"],
+        ["id0", "tier0", "note0", null, null, null, null],
+        ["id1", "tier1", "note1", 1, "tier0", 8, null],
+        ["id1", "tier1", "note1", 1, "tier4", 5, null],
+        ["id1", "tier1", "note1", 1, "tier5", 2, 0],
+        ["id2", "tier2", "note2", 0, "tier0", 8, null],
+        ["id2", "tier2", "note2", 0, "tier1", 1, null],
+        ["id2", "tier2", "note2", 0, "tier4", 5, null],
+        ["id2", "tier2", "note2", 0, "tier5", 2, 0]
+      ]
+    },
+    {
+      "left": [["qty", "tier", "id"]],
+      "right": [["min", "rate", "max", "tier"]],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"left\"",
+      "expected": [["qty", "tier_x", "id", "min", "rate", "max", "tier_y"]]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [2, "tier0"],
+        [4.5, "tier1"],
+        [7, "tier2"],
+        [7, "tier3"],
+        [3.5, "tier4"],
+        [8.5, "tier5"]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", 12, 7],
+        ["rate1", 13, 11],
+        ["rate2", 11, 7],
+        ["rate3", 13, 11],
+        ["rate4", 9, 4]
+      ],
+      "rest": "1,\"min\",\"max\",\"left\",\"left\"",
+      "expected": [
+        ["qty", "tier", "rate", "max", "min"],
+        [2, "tier0", null, null, null],
+        [4.5, "tier1", "rate4", 9, 4],
+        [7, "tier2", "rate0", 12, 7],
+        [7, "tier2", "rate2", 11, 7],
+        [7, "tier2", "rate4", 9, 4],
+        [7, "tier3", "rate0", 12, 7],
+        [7, "tier3", "rate2", 11, 7],
+        [7, "tier3", "rate4", 9, 4],
+        [3.5, "tier4", null, null, null],
+        [8.5, "tier5", "rate0", 12, 7],
+        [8.5, "tier5", "rate2", 11, 7],
+        [8.5, "tier5", "rate4", 9, 4]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note"],
+        [4, "note0"]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", 13, 10],
+        ["rate1", 3, 0],
+        ["rate2", 15, 10],
+        ["rate3", 7, 3],
+        ["rate4", 6, 1],
+        ["rate5", 4, 4]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["qty", "note", "rate", "max", "min"],
+        [4, "note0", "rate3", 7, 3],
+        [4, "note0", "rate4", 6, 1]
+      ]
+    },
+    {
+      "left": [["qty"]],
+      "right": [
+        ["min", "max", "tier"],
+        [5, 7, "tier0"],
+        [2, 4, "tier1"],
+        [5, 10, "tier2"]
+      ],
+      "rest": "\"qty\",1,\"max\",\"inner\"",
+      "expected": [["qty", "min", "max", "tier"]]
+    },
+    {
+      "left": [["qty"], [2], [10], [6], [11], [4]],
+      "right": [
+        ["min", "tier", "max", "rate"],
+        [8, "tier0", 12, "rate0"],
+        [0, "tier1", 2, "rate1"],
+        [12, "tier2", null, "rate2"],
+        [5, "tier3", 5, "rate3"],
+        [null, "tier4", 3, "rate4"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"both\"",
+      "expected": [
+        ["qty", "min", "tier", "max", "rate"],
+        [2, 0, "tier1", 2, "rate1"],
+        [2, null, "tier4", 3, "rate4"],
+        [10, 8, "tier0", 12, "rate0"],
+        [6, null, null, null, null],
+        [11, 8, "tier0", 12, "rate0"],
+        [4, null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id", "note"],
+        [7, "id0", "note0"],
+        [6, "id1", "note1"],
+        [11, "id2", "note2"],
+        [12, "id3", "note3"],
+        [0, "id4", "note4"],
+        [0, "id5", "note5"]
+      ],
+      "right": [
+        ["min", "max"],
+        [6, 11],
+        [10, 15]
+      ],
+      "rest": "1,\"min\",2,\"INNER\",\"right\"",
+      "expected": [
+        ["qty", "id", "note", "min", "max"],
+        [7, "id0", "note0", 6, 11],
+        [11, "id2", "note2", 6, 11],
+        [11, "id2", "note2", 10, 15],
+        [12, "id3", "note3", 10, 15]
+      ]
+    },
+    {
+      "left": [
+        ["id", "qty", "note"],
+        ["id0", 12.5, "note0"],
+        ["id1", 2, "note1"],
+        ["id2", 9, "note2"],
+        ["id3", null, "note3"],
+        ["id4", null, "note4"]
+      ],
+      "right": [
+        ["tier", "max", "rate", "min"],
+        ["tier0", 12, "rate0", 8],
+        ["tier1", 12, "rate1", 12],
+        ["tier2", 3, "rate2", 0],
+        ["tier3", 12, "rate3", 12],
+        ["tier4", 5, "rate4", 3]
+      ],
+      "rest": "2,4,\"max\",\"inner\"",
+      "expected": [
+        ["id", "qty", "note", "tier", "max", "rate", "min"],
+        ["id1", 2, "note1", "tier2", 3, "rate2", 0],
+        ["id2", 9, "note2", "tier0", 12, "rate0", 8]
+      ]
+    },
+    { "left": [["qty"], [9], [null], [8]], "right": [["min", "max"]], "rest": "\"qty\",1,\"max\",\"inner\"", "expected": [["qty", "min", "max"]] },
+    {
+      "left": [["tier", "qty", "id"]],
+      "right": [
+        ["min", "max"],
+        [11, 15]
+      ],
+      "rest": "2,\"min\",\"max\",\"left\",\"left\"",
+      "expected": [["tier", "qty", "id", "min", "max"]]
+    },
+    {
+      "left": [["tier", "qty"]],
+      "right": [
+        ["max", "min"],
+        [4, null],
+        [14, 10],
+        [8, 5],
+        [4, 4],
+        [11, 6],
+        [6, 6]
+      ],
+      "rest": "\"qty\",\"min\",1,\"inner\",\"both\"",
+      "expected": [["tier", "qty", "max", "min"]]
+    },
+    {
+      "left": [
+        ["note", "id", "qty"],
+        ["note0", "id0", 4],
+        ["note1", "id1", 3],
+        ["note2", "id2", null],
+        ["note3", "id3", 9],
+        ["note4", "id4", 4],
+        ["note5", "id5", 10]
+      ],
+      "right": [
+        ["min", "max", "tier", "rate"],
+        [5, 9, "tier0", "rate0"],
+        [6, 6, "tier1", "rate1"],
+        [7, null, "tier2", "rate2"],
+        [null, 5, "tier3", "rate3"],
+        [2, 3, "tier4", "rate4"]
+      ],
+      "rest": "3,\"min\",2,\"left\",\"left\"",
+      "expected": [
+        ["note", "id", "qty", "min", "max", "tier", "rate"],
+        ["note0", "id0", 4, null, 5, "tier3", "rate3"],
+        ["note1", "id1", 3, null, 5, "tier3", "rate3"],
+        ["note2", "id2", null, null, null, null, null],
+        ["note3", "id3", 9, 7, null, "tier2", "rate2"],
+        ["note4", "id4", 4, null, 5, "tier3", "rate3"],
+        ["note5", "id5", 10, 7, null, "tier2", "rate2"]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty", "id", "note"],
+        ["tier0", 5, "id0", "note0"],
+        ["tier1", 7, "id1", "note1"]
+      ],
+      "right": [
+        ["rate", "max", "tier", "min"],
+        ["rate0", 3, "tier0", null]
+      ],
+      "rest": "2,\"min\",\"max\",\"left\",\"left\"",
+      "expected": [
+        ["tier_x", "qty", "id", "note", "rate", "max", "tier_y", "min"],
+        ["tier0", 5, "id0", "note0", null, null, null, null],
+        ["tier1", 7, "id1", "note1", null, null, null, null]
+      ]
+    },
+    {
+      "left": [["qty"], [9], [2], [10], [8], [null]],
+      "right": [
+        ["max", "tier", "min"],
+        [null, "tier0", 15],
+        [6, "tier1", 3]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"both\"",
+      "expected": [
+        ["qty", "max", "tier", "min"],
+        [9, null, null, null],
+        [2, null, null, null],
+        [10, null, null, null],
+        [8, null, null, null],
+        [null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [null, "tier0"],
+        [10, "tier1"],
+        [9, "tier2"]
+      ],
+      "right": [
+        ["min", "max", "tier"],
+        [12, 15, "tier0"],
+        [null, 13, "tier1"],
+        [10, 12, "tier2"]
+      ],
+      "rest": "1,\"min\",\"max\",\"LEFT\",\"both\"",
+      "expected": [
+        ["qty", "tier_x", "min", "max", "tier_y"],
+        [null, "tier0", null, null, null],
+        [10, "tier1", null, 13, "tier1"],
+        [10, "tier1", 10, 12, "tier2"],
+        [9, "tier2", null, 13, "tier1"]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier", "id", "note"],
+        [8, "tier0", "id0", "note0"],
+        [12, "tier1", "id1", "note1"],
+        [12, "tier2", "id2", "note2"],
+        [6, "tier3", "id3", "note3"],
+        [null, "tier4", "id4", "note4"]
+      ],
+      "right": [
+        ["tier", "rate", "max", "min"],
+        ["tier0", "rate0", 10, 9],
+        ["tier1", "rate1", 2, null],
+        ["tier2", "rate2", 1, 0],
+        ["tier3", "rate3", 2, 1],
+        ["tier4", "rate4", 6, 6]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"LEFT\"",
+      "expected": [
+        ["qty", "tier_x", "id", "note", "tier_y", "rate", "max", "min"],
+        [8, "tier0", "id0", "note0", null, null, null, null],
+        [12, "tier1", "id1", "note1", null, null, null, null],
+        [12, "tier2", "id2", "note2", null, null, null, null],
+        [6, "tier3", "id3", "note3", null, null, null, null],
+        [null, "tier4", "id4", "note4", null, null, null, null]
+      ]
+    },
+    {
+      "left": [["id", "qty"]],
+      "right": [
+        ["max", "min"],
+        [10, 8],
+        [10, 10],
+        [10, 8],
+        [14, null],
+        [3, 2],
+        [6, 2]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"INNER\",\"right\"",
+      "expected": [["id", "qty", "max", "min"]]
+    },
+    {
+      "left": [
+        ["id", "note", "qty"],
+        ["id0", "note0", 2],
+        ["id1", "note1", 4],
+        ["id2", "note2", 1]
+      ],
+      "right": [
+        ["min", "tier", "max"],
+        [1, "tier0", 5]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["id", "note", "qty", "min", "tier", "max"],
+        ["id0", "note0", 2, 1, "tier0", 5],
+        ["id1", "note1", 4, 1, "tier0", 5]
+      ]
+    },
+    {
+      "left": [
+        ["note", "qty", "id", "tier"],
+        ["note0", 2, "id0", "tier0"]
+      ],
+      "right": [
+        ["rate", "tier", "max", "min"],
+        ["rate0", "tier0", 4, 0]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"left\"",
+      "expected": [
+        ["note", "qty", "id", "tier_x", "rate", "tier_y", "max", "min"],
+        ["note0", 2, "id0", "tier0", "rate0", "tier0", 4, 0]
+      ]
+    },
+    {
+      "left": [["qty"], [0], [2], [1], [11.5]],
+      "right": [
+        ["max", "min", "tier", "rate"],
+        [8, 7, "tier0", "rate0"],
+        [7, 2, "tier1", "rate1"],
+        [6, 5, "tier2", "rate2"],
+        [6, 5, "tier3", "rate3"],
+        [7, 7, "tier4", "rate4"],
+        [12, 11, "tier5", "rate5"]
+      ],
+      "rest": "\"qty\",2,\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["qty", "max", "min", "tier", "rate"],
+        [11.5, 12, 11, "tier5", "rate5"]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty", "note", "id"],
+        ["tier0", "c", "note0", "id0"],
+        ["tier1", 1, "note1", "id1"],
+        ["tier2", 4.5, "note2", "id2"],
+        ["tier3", 5, "note3", "id3"],
+        ["tier4", 12, "note4", "id4"]
+      ],
+      "right": [
+        ["tier", "min", "max", "rate"],
+        ["tier0", 4, 6, "rate0"],
+        ["tier1", 9, 12, "rate1"],
+        ["tier2", 2, 3, "rate2"],
+        ["tier3", null, 12, "rate3"]
+      ],
+      "rest": "2,2,\"max\",\"left\",\"neither\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["tier", "note", "id", "qty"],
+        ["tier0", "note0", "id0", 10],
+        ["tier1", "note1", "id1", 6],
+        ["tier2", "note2", "id2", 9],
+        ["tier3", "note3", "id3", 9],
+        ["tier4", "note4", "id4", 9.5]
+      ],
+      "right": [["tier", "min", "rate", "max"]],
+      "rest": "4,\"min\",4,\"LEFT\",\"both\"",
+      "expected": [
+        ["tier_x", "note", "id", "qty", "tier_y", "min", "rate", "max"],
+        ["tier0", "note0", "id0", 10, null, null, null, null],
+        ["tier1", "note1", "id1", 6, null, null, null, null],
+        ["tier2", "note2", "id2", 9, null, null, null, null],
+        ["tier3", "note3", "id3", 9, null, null, null, null],
+        ["tier4", "note4", "id4", 9.5, null, null, null, null]
+      ]
+    },
+    {
+      "left": [["qty"]],
+      "right": [
+        ["max", "min"],
+        [5, 1],
+        [7, 2],
+        [3, 3],
+        [14, 9],
+        [6, 6]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\"",
+      "expected": [["qty", "max", "min"]]
+    },
+    {
+      "left": [
+        ["qty", "id"],
+        [3, "id0"]
+      ],
+      "right": [
+        ["max", "min"],
+        [4, 0],
+        [3, 1]
+      ],
+      "rest": "\"qty\",\"min\",1,\"left\",\"left\"",
+      "expected": [
+        ["qty", "id", "max", "min"],
+        [3, "id0", 4, 0]
+      ]
+    },
+    {
+      "left": [["id", "qty", "note"]],
+      "right": [
+        ["max", "min"],
+        [12, 12],
+        [3, 3],
+        [9, 7],
+        [7, 4],
+        [13, null],
+        [5, null]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"neither\"",
+      "expected": [["id", "qty", "note", "max", "min"]]
+    },
+    {
+      "left": [
+        ["qty", "id", "note", "tier"],
+        [7, "id0", "note0", "tier0"],
+        [7, "id1", "note1", "tier1"]
+      ],
+      "right": [
+        ["min", "rate", "tier", "max"],
+        [9, "rate0", "tier0", null],
+        [7, "rate1", "tier1", 9],
+        [6, "rate2", "tier2", 7],
+        [7, "rate3", "tier3", 12],
+        [11, "rate4", "tier4", 15],
+        [12, "rate5", "tier5", 16]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"right\"",
+      "expected": [
+        ["qty", "id", "note", "tier_x", "min", "rate", "tier_y", "max"],
+        [7, "id0", "note0", "tier0", 6, "rate2", "tier2", 7],
+        [7, "id1", "note1", "tier1", 6, "rate2", "tier2", 7]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 8.5],
+        ["tier1", 12],
+        ["tier2", null]
+      ],
+      "right": [
+        ["tier", "min", "rate", "max"],
+        ["tier0", null, "rate0", 6],
+        ["tier1", 4, "rate1", 4],
+        ["tier2", 9, "rate2", 9],
+        ["tier3", 7, "rate3", 7],
+        ["tier4", null, "rate4", 11]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"right\"",
+      "expected": [
+        ["tier_x", "qty", "tier_y", "min", "rate", "max"],
+        ["tier0", 8.5, "tier4", null, "rate4", 11],
+        ["tier1", 12, null, null, null, null],
+        ["tier2", null, null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["note", "qty"],
+        ["note0", 6],
+        ["note1", 8],
+        ["note2", 8],
+        ["note3", 1]
+      ],
+      "right": [["min", "tier", "max"]],
+      "rest": "2,\"min\",3,\"left\",\"left\"",
+      "expected": [
+        ["note", "qty", "min", "tier", "max"],
+        ["note0", 6, null, null, null],
+        ["note1", 8, null, null, null],
+        ["note2", 8, null, null, null],
+        ["note3", 1, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 0],
+        ["tier1", null],
+        ["tier2", 12]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", 10, null],
+        ["rate1", 11, 11]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"neither\"",
+      "expected": [
+        ["tier", "qty", "rate", "max", "min"],
+        ["tier0", 0, "rate0", 10, null]
+      ]
+    },
+    {
+      "left": [["qty", "id"]],
+      "right": [
+        ["max", "min"],
+        [11, 6],
+        [8, 4],
+        [9, 4],
+        [7, 2]
+      ],
+      "rest": "\"qty\",\"min\",1,\"inner\",\"right\"",
+      "expected": [["qty", "id", "max", "min"]]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 5],
+        ["tier1", 3],
+        ["tier2", 1],
+        ["tier3", 4]
+      ],
+      "right": [["max", "rate", "tier", "min"]],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"both\"",
+      "expected": [
+        ["tier_x", "qty", "max", "rate", "tier_y", "min"],
+        ["tier0", 5, null, null, null, null],
+        ["tier1", 3, null, null, null, null],
+        ["tier2", 1, null, null, null, null],
+        ["tier3", 4, null, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "id"],
+        [8, "id0"],
+        [7, "id1"],
+        [4, "id2"]
+      ],
+      "right": [["min", "max", "tier"]],
+      "rest": "\"qty\",1,\"max\",\"left\"",
+      "expected": [
+        ["qty", "id", "min", "max", "tier"],
+        [8, "id0", null, null, null],
+        [7, "id1", null, null, null],
+        [4, "id2", null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier"],
+        [2, "tier0"],
+        [11.5, "tier1"]
+      ],
+      "right": [
+        ["rate", "max", "min"],
+        ["rate0", null, 11],
+        ["rate1", 13, null],
+        ["rate2", null, 11],
+        ["rate3", 5, 0]
+      ],
+      "rest": "1,3,\"max\",\"INNER\"",
+      "expected": [
+        ["qty", "tier", "rate", "max", "min"],
+        [2, "tier0", "rate1", 13, null],
+        [2, "tier0", "rate3", 5, 0],
+        [11.5, "tier1", "rate0", null, 11],
+        [11.5, "tier1", "rate1", 13, null],
+        [11.5, "tier1", "rate2", null, 11]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "tier", "id"],
+        [10, "tier0", "id0"]
+      ],
+      "right": [
+        ["max", "min"],
+        [12, 8],
+        [3, null],
+        [5, 5],
+        [12, 7],
+        [0, 0]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"right\"",
+      "expected": [
+        ["qty", "tier", "id", "max", "min"],
+        [10, "tier0", "id0", 12, 8],
+        [10, "tier0", "id0", 12, 7]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "id", "note", "qty"],
+        ["tier0", "id0", "note0", 6.5],
+        ["tier1", "id1", "note1", 5]
+      ],
+      "right": [
+        ["min", "max"],
+        [7, 8],
+        [1, 5],
+        [9, 9],
+        [6, 10],
+        [11, 14],
+        [8, 13]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"both\"",
+      "expected": [
+        ["tier", "id", "note", "qty", "min", "max"],
+        ["tier0", "id0", "note0", 6.5, 6, 10],
+        ["tier1", "id1", "note1", 5, 1, 5]
+      ]
+    },
+    {
+      "left": [["qty"], [null], [8]],
+      "right": [
+        ["tier", "max", "min"],
+        ["tier0", 7, 2],
+        ["tier1", 7, null]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"neither\"",
+      "expected": [
+        ["qty", "tier", "max", "min"],
+        [null, null, null, null],
+        [8, null, null, null]
+      ]
+    },
+    {
+      "left": [["qty"], [1], [null], [9], [6]],
+      "right": [
+        ["min", "max"],
+        [12, 16],
+        [9, 12],
+        [12, 14],
+        [2, null],
+        [3, 3]
+      ],
+      "rest": "1,\"min\",\"max\",\"left\",\"right\"",
+      "expected": [
+        ["qty", "min", "max"],
+        [1, null, null],
+        [null, null, null],
+        [9, 2, null],
+        [6, 2, null]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note", "tier"],
+        [null, "note0", "tier0"],
+        [12, "note1", "tier1"],
+        [12, "note2", "tier2"]
+      ],
+      "right": [
+        ["min", "max"],
+        [5, 9],
+        [12, null],
+        [null, 4],
+        [5, 8]
+      ],
+      "rest": "1,1,2,\"inner\",\"both\"",
+      "expected": [
+        ["qty", "note", "tier", "min", "max"],
+        [12, "note1", "tier1", 12, null],
+        [12, "note2", "tier2", 12, null]
+      ]
+    },
+    {
+      "left": [["qty", "tier", "id", "note"]],
+      "right": [
+        ["min", "max"],
+        [4, null],
+        [7, 12],
+        [10, 11],
+        [0, 2]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"both\"",
+      "expected": [["qty", "tier", "id", "note", "min", "max"]]
+    },
+    {
+      "left": [
+        ["note", "tier", "qty"],
+        ["note0", "tier0", 8],
+        ["note1", "tier1", 8],
+        ["note2", "tier2", 5.5]
+      ],
+      "right": [
+        ["max", "min"],
+        [null, 1],
+        [10, 9],
+        [6, 6],
+        [7, 5]
+      ],
+      "rest": "\"qty\",2,1,\"INNER\",\"left\"",
+      "expected": [
+        ["note", "tier", "qty", "max", "min"],
+        ["note0", "tier0", 8, null, 1],
+        ["note1", "tier1", 8, null, 1],
+        ["note2", "tier2", 5.5, null, 1],
+        ["note2", "tier2", 5.5, 7, 5]
+      ]
+    },
+    {
+      "left": [["qty"], [3], [7], [11.5]],
+      "right": [
+        ["rate", "min", "max", "tier"],
+        ["rate0", 10, 10, "tier0"],
+        ["rate1", 7, null, "tier1"],
+        ["rate2", 8, 11, "tier2"],
+        ["rate3", 1, 5, "tier3"],
+        ["rate4", 5, 10, "tier4"]
+      ],
+      "rest": "\"qty\",\"min\",3,\"inner\",\"right\"",
+      "expected": [
+        ["qty", "rate", "min", "max", "tier"],
+        [3, "rate3", 1, 5, "tier3"],
+        [7, "rate4", 5, 10, "tier4"],
+        [11.5, "rate1", 7, null, "tier1"]
+      ]
+    },
+    {
+      "left": [
+        ["qty", "note"],
+        [6, "note0"],
+        [12, "note1"],
+        [4.5, "note2"],
+        [12.5, "note3"],
+        [3, "note4"],
+        [2, "note5"]
+      ],
+      "right": [
+        ["min", "max", "tier"],
+        [1, 6, "tier0"],
+        [7, null, "tier1"],
+        [10, 13, "tier2"],
+        [5, 7, "tier3"]
+      ],
+      "rest": "\"qty\",1,\"max\",\"left\",\"both\"",
+      "expected": [
+        ["qty", "note", "min", "max", "tier"],
+        [6, "note0", 1, 6, "tier0"],
+        [6, "note0", 5, 7, "tier3"],
+        [12, "note1", 7, null, "tier1"],
+        [12, "note1", 10, 13, "tier2"],
+        [4.5, "note2", 1, 6, "tier0"],
+        [12.5, "note3", 7, null, "tier1"],
+        [12.5, "note3", 10, 13, "tier2"],
+        [3, "note4", 1, 6, "tier0"],
+        [2, "note5", 1, 6, "tier0"]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 1.5],
+        ["tier1", 2],
+        ["tier2", 4]
+      ],
+      "right": [
+        ["min", "max"],
+        [1, null],
+        [3, 3],
+        [1, 3],
+        [10, 10],
+        [3, 8]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["tier", "qty", "min", "max"],
+        ["tier0", 1.5, 1, null],
+        ["tier0", 1.5, 1, 3],
+        ["tier1", 2, 1, null],
+        ["tier1", 2, 1, 3],
+        ["tier2", 4, 1, null],
+        ["tier2", 4, 3, 8]
+      ]
+    },
+    {
+      "left": [
+        ["tier", "qty"],
+        ["tier0", 5]
+      ],
+      "right": [
+        ["max", "min", "rate"],
+        [11, 8, "rate0"],
+        [8, 3, "rate1"],
+        [11, 7, "rate2"],
+        [0, null, "rate3"],
+        [12, 12, "rate4"],
+        [9, 4, "rate5"]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\"",
+      "expected": [
+        ["tier", "qty", "max", "min", "rate"],
+        ["tier0", 5, 8, 3, "rate1"],
+        ["tier0", 5, 9, 4, "rate5"]
+      ]
+    },
+    {
+      "left": [["qty"], [5.5], [7.5], [5.5]],
+      "right": [
+        ["tier", "rate", "max", "min"],
+        ["tier0", "rate0", 12, 9],
+        ["tier1", "rate1", 8, 7],
+        ["tier2", "rate2", 13, 8],
+        ["tier3", "rate3", 8, 6],
+        ["tier4", "rate4", null, 11],
+        ["tier5", "rate5", 2, 2]
+      ],
+      "rest": "\"qty\",\"min\",3,\"inner\",\"both\"",
+      "expected": [
+        ["qty", "tier", "rate", "max", "min"],
+        [7.5, "tier1", "rate1", 8, 7],
+        [7.5, "tier3", "rate3", 8, 6]
+      ]
+    },
+    {
+      "left": [["note", "tier", "id", "qty"]],
+      "right": [
+        ["min", "rate", "max"],
+        [5, "rate0", 10],
+        [3, "rate1", 7],
+        [8, "rate2", 9],
+        [5, "rate3", 8]
+      ],
+      "rest": "\"qty\",\"min\",3,\"inner\",\"neither\"",
+      "expected": [["note", "tier", "id", "qty", "min", "rate", "max"]]
+    },
+    {
+      "left": [["qty"]],
+      "right": [
+        ["tier", "max", "min"],
+        ["tier0", 11, 11],
+        ["tier1", 15, 11],
+        ["tier2", 10, 7]
+      ],
+      "rest": "\"qty\",\"min\",2,\"inner\"",
+      "expected": [["qty", "tier", "max", "min"]]
+    },
+    {
+      "left": [["qty"], [10], [10]],
+      "right": [
+        ["tier", "rate", "max", "min"],
+        ["tier0", "rate0", 17, 12],
+        ["tier1", "rate1", 11, 8],
+        ["tier2", "rate2", 15, 12],
+        ["tier3", "rate3", 3, 0],
+        ["tier4", "rate4", "c", null]
+      ],
+      "rest": "\"qty\",4,3,\"inner\",\"both\"",
+      "expected": "#VALUE!"
+    },
+    {
+      "left": [
+        ["note", "qty"],
+        ["note0", 7],
+        ["note1", 4.5],
+        ["note2", 8]
+      ],
+      "right": [
+        ["min", "max"],
+        [3, 8],
+        [null, 9]
+      ],
+      "rest": "\"qty\",1,\"max\",\"inner\",\"right\"",
+      "expected": [
+        ["note", "qty", "min", "max"],
+        ["note0", 7, 3, 8],
+        ["note0", 7, null, 9],
+        ["note1", 4.5, 3, 8],
+        ["note1", 4.5, null, 9],
+        ["note2", 8, 3, 8],
+        ["note2", 8, null, 9]
+      ]
+    },
+    {
+      "left": [["tier", "qty"]],
+      "right": [
+        ["max", "min"],
+        [8, 4],
+        [null, 5]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"left\"",
+      "expected": [["tier", "qty", "max", "min"]]
+    },
+    {
+      "left": [
+        ["tier", "id", "qty"],
+        ["tier0", "id0", 7.5],
+        ["tier1", "id1", 11],
+        ["tier2", "id2", 12.5],
+        ["tier3", "id3", 4],
+        ["tier4", "id4", 2.5],
+        ["tier5", "id5", 12]
+      ],
+      "right": [
+        ["max", "tier", "min"],
+        [7, "tier0", 7]
+      ],
+      "rest": "3,\"min\",\"max\",\"LEFT\"",
+      "expected": [
+        ["tier_x", "id", "qty", "max", "tier_y", "min"],
+        ["tier0", "id0", 7.5, null, null, null],
+        ["tier1", "id1", 11, null, null, null],
+        ["tier2", "id2", 12.5, null, null, null],
+        ["tier3", "id3", 4, null, null, null],
+        ["tier4", "id4", 2.5, null, null, null],
+        ["tier5", "id5", 12, null, null, null]
+      ]
+    },
+    {
+      "left": [
+        ["id", "tier", "qty"],
+        ["id0", "tier0", 12],
+        ["id1", "tier1", 12.5],
+        ["id2", "tier2", 9],
+        ["id3", "tier3", 8],
+        ["id4", "tier4", null],
+        ["id5", "tier5", 5]
+      ],
+      "right": [
+        ["max", "min"],
+        [4, null],
+        [null, 8]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"left\",\"right\"",
+      "expected": [
+        ["id", "tier", "qty", "max", "min"],
+        ["id0", "tier0", 12, null, 8],
+        ["id1", "tier1", 12.5, null, 8],
+        ["id2", "tier2", 9, null, 8],
+        ["id3", "tier3", 8, null, null],
+        ["id4", "tier4", null, null, null],
+        ["id5", "tier5", 5, null, null]
+      ]
+    },
+    {
+      "left": [["qty"], [5], [null], [0], [1], [10], [9]],
+      "right": [
+        ["max", "min"],
+        [5, 0],
+        [12, 10],
+        [8, 8],
+        [6, 1],
+        [8, 8]
+      ],
+      "rest": "\"qty\",\"min\",\"max\",\"inner\",\"left\"",
+      "expected": [
+        ["qty", "max", "min"],
+        [5, 6, 1],
+        [0, 5, 0],
+        [1, 5, 0],
+        [1, 6, 1],
+        [10, 12, 10]
+      ]
+    }
+  ]
+}
