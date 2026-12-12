@@ -354,6 +354,9 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ASC",
   "DBCS",
   "JIS",
+  "UNICODE.NORMALIZE",
+  "HIRAGANA",
+  "KATAKANA",
   // Google Sheets' operator functions, which take one value in each argument as their operators do.
   "ADD",
   "MINUS",
