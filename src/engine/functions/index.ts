@@ -111,6 +111,7 @@ import "./matrix";
 import "./linear-algebra";
 import "./multivariate";
 import "./clustering";
+import "./penalized-regression";
 import "./polynomials";
 import "./calculus";
 import "./symbolic-calculus";
