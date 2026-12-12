@@ -144,5 +144,7 @@ import "./value-text";
 import "./series-sum";
 import "./aliases";
 import "./compat-statistics";
+import "./arima";
+import "./statespace-level";
 
 export { functionRegistry } from "../registry";
