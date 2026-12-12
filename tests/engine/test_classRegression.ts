@@ -373,7 +373,7 @@ describe("class-data-math", () => {
   });
 });
 
-const baseSeed = Number(process.env.CLASS_REGRESSION_SEED ?? Date.now() % 1_000_000);
+const baseSeed = Number(process.env["CLASS_REGRESSION_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 12;
 const LABELS = ["ant", "Bee", "cat", "Dog"];
 
