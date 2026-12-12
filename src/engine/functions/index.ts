@@ -131,6 +131,7 @@ import "./cox";
 import "./lambda-calculus";
 import "./minimize";
 import "./linear-programming";
+import "./classifiers";
 import "./bayes";
 import "./date";
 import "./date-text";
