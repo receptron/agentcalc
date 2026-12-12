@@ -8,16 +8,19 @@
 
 import { maskStringLiterals } from "./expressionText";
 import { withoutJoinCalls } from "./joinOperator";
-import { NAME_SOURCE } from "./nameCharacters";
+import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { withoutPowerCalls } from "./powerOperator";
 
 const ANY_NAME = new RegExp(NAME_SOURCE, "u");
-// A user's name never starts right after a digit: there the letter is an exponent marker (`1e5`, `2.5E-3`).
-const USER_NAME = new RegExp(String.raw`(?<!\d)${NAME_SOURCE}`, "u");
+// A number standing alone (not the tail of a name such as `ABC1E2`) followed by `e`/`E`, a sign and a digit.
+const EXPONENT_MARKER = new RegExp(String.raw`(?<![${NAME_CHARACTERS}])(\d+\.?\d*|\.\d+)[eE][+-]?(?=\d)`, "gu");
+
+/** `text` with each number's exponent marker taken out (`1e5` → `15`), so the marker is not read as a name. */
+const withoutExponents = (text: string): string => text.replace(EXPONENT_MARKER, "$1");
 
 /** The first name left in `expr` outside string literals, preferring one the user wrote; undefined when none is left.
  *  Whether a name is left is read as any name-like run, so only which name is reported depends on the preference. */
 export function unresolvedName(expr: string): string | undefined {
   const masked = maskStringLiterals(expr);
-  return USER_NAME.exec(withoutJoinCalls(withoutPowerCalls(masked)))?.[0] ?? ANY_NAME.exec(masked)?.[0];
+  return ANY_NAME.exec(withoutExponents(withoutJoinCalls(withoutPowerCalls(masked))))?.[0] ?? ANY_NAME.exec(masked)?.[0];
 }

@@ -82,6 +82,12 @@ describe("unresolvedName", () => {
     assert.equal(unresolvedName("1e5+FOO"), "FOO");
     assert.equal(unresolvedName("2.5E-3*BAR"), "BAR");
     assert.equal(unresolvedName("1+ABC1E2"), "ABC1E2");
+    assert.equal(unresolvedName(".5e2+X"), "X");
+  });
+  it("reads a name written right after a number whole", () => {
+    assert.equal(unresolvedName("__pow(2)(2)+1X"), "X");
+    assert.equal(unresolvedName("__pow(2)(2)+1FOO"), "FOO");
+    assert.equal(unresolvedName("1e5FOO"), "FOO");
   });
 });
 
@@ -106,6 +112,7 @@ describe("a call late in a long formula", () => {
   });
   it("still answers #NAME? for an unknown name, naming it", () => {
     assert.deepEqual(answerWithMessage("=2^2+FOO"), { value: "#NAME?", message: "Unknown name: FOO" });
+    assert.deepEqual(answerWithMessage("=2^2+1FOO"), { value: "#NAME?", message: "Unknown name: FOO" });
     assert.deepEqual(answerWithMessage(`=${"1 + ".repeat(MANY_TERMS)}2^2*BAR`), { value: "#NAME?", message: "Unknown name: BAR" });
     assert.equal(formulaValue("=__pow(2)(3)"), "#NAME?");
   });
@@ -149,7 +156,7 @@ function padded(random: Random, chain: string): string {
 
 const seed = Number(process.env["CALL_SCAN_SEED"] ?? Date.now() % 1_000_000);
 
-const TEXT_PIECES = ["FOO", "税率", "A.B", "__pow(", "__text(", "__cut(", "1e5", "2.5E-3", '"BAR"', '"__pow("', "&", "(", ")", "1", " "];
+const TEXT_PIECES = ["FOO", "税率", "A.B", "__pow(", "__text(", "__cut(", "1e5", "2.5E-3", "1FOO", '"BAR"', '"__pow("', "&", "(", ")", "1", " "];
 const LONGEST_TEXT = 12;
 const ANY_NAME = new RegExp(NAME_SOURCE, "u");
 const ENGINE_NAMES = new Set(["__pow", "__text", "__cut"]);
