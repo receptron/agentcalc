@@ -28,7 +28,7 @@ export function metricPairs(actual: readonly CellValue[], predicted: readonly Ce
   return { actual: kept.map((index) => actual[index] ?? ""), predicted: kept.map((index) => predicted[index] ?? "") };
 }
 
-const labelOf = (cell: CellValue): Label | null => {
+export const labelOf = (cell: CellValue): Label | null => {
   if (typeof cell === "boolean") return Number(cell);
   return typeof cell === "number" || typeof cell === "string" ? cell : null;
 };

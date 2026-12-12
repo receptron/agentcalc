@@ -117,6 +117,7 @@ import "./calculus";
 import "./symbolic-calculus";
 import "./ode";
 import "./robust-regression";
+import "./class-regression";
 import "./lambda-calculus";
 import "./date";
 import "./date-text";
