@@ -1,0 +1,139 @@
+/**
+ * TAYLOR's walk: an expression evaluated on truncated Taylor series at x0 instead of numbers, memoised per
+ * node, so f⁽ᵏ⁾(x0)/k! comes out exact to rounding with no algebra. A constant leaf (a reference or a name)
+ * is read through `constantValue`; one that is no number is #VALUE!. An IF or a comparison whose two sides
+ * meet at x0 is #NUM! unless both are constant near x0: a truncated series cannot tell a side that only
+ * touches the other from one equal to it throughout. Pure.
+ */
+
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { childrenOf, mentionsOf, type ComparisonOperator, type Expr } from "./symbolic-expression";
+import { addSeries, constantSeries, divideSeries, multiplySeries, negateSeries, subtractSeries, variableSeries, type Series } from "./taylor-series-math";
+import { isSeries, power, SERIES_RULES, type Outcome } from "./taylor-rules";
+
+interface TaylorPoint {
+  variable: string;
+  x0: number;
+  order: number;
+  constantValue: (text: string) => number | null;
+}
+
+const COMPARE: Readonly<Record<ComparisonOperator, (a: number, b: number) => boolean>> = {
+  "=": (a, b) => a === b,
+  "<>": (a, b) => a !== b,
+  "<": (a, b) => a < b,
+  ">": (a, b) => a > b,
+  "<=": (a, b) => a <= b,
+  ">=": (a, b) => a >= b,
+};
+
+/** The coefficients f⁽ᵏ⁾(x0)/k! for k = 0 … order, or the error. */
+export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | SpreadsheetError {
+  const memo = new Map<number, Outcome>();
+  const length = point.order + 1;
+  const steady = steadyNear(point.variable);
+  const evaluate = (node: Expr): Outcome => {
+    const known = memo.get(node.id);
+    if (known) return known;
+    const outcome = finite(seriesOf(node, { point, length, evaluate, steady }));
+    memo.set(node.id, outcome);
+    return outcome;
+  };
+  return evaluate(root);
+}
+
+interface Walk {
+  point: TaylorPoint;
+  length: number;
+  evaluate: (node: Expr) => Outcome;
+  /** Whether a node is exactly constant near x0, not merely to the order kept. */
+  steady: (node: Expr) => boolean;
+}
+
+/** Free of the variable, a comparison (one that reached a value is constant near x0), or built only of those. */
+function steadyNear(variable: string): (node: Expr) => boolean {
+  const mentions = mentionsOf(variable);
+  const seen = new Map<number, boolean>();
+  const visit = (node: Expr): boolean => {
+    const known = seen.get(node.id);
+    if (known !== undefined) return known;
+    const steady = !mentions(node) || node.kind === "comparison" || (node.kind !== "variable" && childrenOf(node).every(visit));
+    seen.set(node.id, steady);
+    return steady;
+  };
+  return visit;
+}
+
+/** A series with a coefficient that is no finite number is #NUM!. */
+const finite = (outcome: Outcome): Outcome => (isSeries(outcome) && !outcome.every(Number.isFinite) ? NUM_ERROR : outcome);
+
+/** The children's series, or the first error among them. */
+function allSeries(nodes: Expr[], evaluate: (node: Expr) => Outcome): Series[] | SpreadsheetError {
+  const outcomes = nodes.map(evaluate);
+  return outcomes.find(isSpreadsheetErrorValue) ?? outcomes.filter(isSeries);
+}
+
+function seriesOf(node: Expr, walk: Walk): Outcome {
+  const { point, length, evaluate } = walk;
+  switch (node.kind) {
+    case "number":
+      return constantSeries(node.value, length);
+    case "variable":
+      return node.name.toUpperCase() === point.variable.toUpperCase() ? variableSeries(point.x0, length) : VALUE_ERROR;
+    case "constant":
+      return leafSeries(point.constantValue(node.text), length);
+    case "negate":
+      return withSeries([node.operand], evaluate, ([a]) => negateSeries(a ?? []));
+    case "arithmetic":
+      return withSeries([node.left, node.right], evaluate, ([a, b]) => arithmetic(node.operator, a ?? [], b ?? []));
+    case "comparison":
+      return withSeries([node.left, node.right], evaluate, ([a, b]) =>
+        comparison(node.operator, a ?? [], b ?? [], walk.steady(node.left) && walk.steady(node.right)),
+      );
+    case "call":
+      return node.name === "IF" ? chosenBranch(node.args, walk) : withSeries(node.args, evaluate, (args) => calledSeries(node.name, args, length));
+  }
+}
+
+const leafSeries = (value: number | null, length: number): Outcome => (value === null ? VALUE_ERROR : constantSeries(value, length));
+
+function withSeries(nodes: Expr[], evaluate: (node: Expr) => Outcome, combine: (series: Series[]) => Outcome): Outcome {
+  const series = allSeries(nodes, evaluate);
+  return isSpreadsheetErrorValue(series) ? series : combine(series);
+}
+
+function arithmetic(operator: string, a: Series, b: Series): Outcome {
+  switch (operator) {
+    case "+":
+      return addSeries(a, b);
+    case "-":
+      return subtractSeries(a, b);
+    case "*":
+      return multiplySeries(a, b);
+    case "/":
+      return divideSeries(a, b) ?? NUM_ERROR;
+    default:
+      return power(a, b);
+  }
+}
+
+/** A comparison is 1 or 0 near x0, or #NUM! where its sides meet at x0 and are not both constant there. */
+function comparison(operator: ComparisonOperator, a: Series, b: Series, sidesSteady: boolean): Outcome {
+  if (a[0] === b[0] && !sidesSteady) return NUM_ERROR;
+  return constantSeries(COMPARE[operator](a[0] ?? 0, b[0] ?? 0) ? 1 : 0, a.length);
+}
+
+/** The IF branch its condition picks near x0; a condition at 0 there that is not constant near x0 is #NUM!. */
+function chosenBranch([condition, whenTrue, whenFalse]: Expr[], { evaluate, length, steady }: Walk): Outcome {
+  if (condition === undefined || whenTrue === undefined) return VALUE_ERROR;
+  const test = evaluate(condition);
+  if (!isSeries(test)) return test;
+  if (test[0] !== 0) return evaluate(whenTrue);
+  if (!steady(condition)) return NUM_ERROR;
+  return whenFalse === undefined ? constantSeries(0, length) : evaluate(whenFalse);
+}
+
+function calledSeries(name: string, args: Series[], length: number): Outcome {
+  const rule = SERIES_RULES[name];
+  return rule === undefined ? VALUE_ERROR : rule(args, { length });
+}

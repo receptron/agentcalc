@@ -167,7 +167,7 @@ describe("WLS's arguments", () => {
       [4, 2],
       [6, 3],
     ];
-    const withWeights = (weights: number[]): StoredCellValue[][] => line.map((row, index) => [...row, weights[index] ?? 0]);
+    const withWeights = (weights: number[]): StoredCellValue[][] => line.map((row, index) => row.concat([weights[index] ?? 0]));
     const close = spilledBeside("=WLS(A1:A3,B1:B3,C1:C3)", withWeights([1e-10, 1, 1e10]));
     assert.ok(isClose(labelled(close, "const")[1], 0) && isClose(labelled(close, "x1")[1], 2));
     assert.equal(firstCell("=WLS(A1:A3,B1:B3,C1:C3)", withWeights([1e-20, 1, 1e20])), "#NUM!");

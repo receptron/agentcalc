@@ -6,7 +6,8 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
+import type { FormulaValue } from "../types";
 import { matrixArg } from "./matrix";
 import type { Matrix } from "./matrix-math";
 import { cholesky, solveSystem, trace } from "./linear-algebra-math";
@@ -30,7 +31,7 @@ function optionalValue(args: string[], context: FunctionContext, at: number): Re
 }
 
 /** One of `choices`, written as text in any case; undefined when left out, #VALUE! for anything else. */
-function choiceArg<T extends string>(args: string[], context: FunctionContext, at: number, choices: readonly T[]): Read<T> | undefined {
+export function choiceArg<T extends string>(args: string[], context: FunctionContext, at: number, choices: readonly T[]): Read<T> | undefined {
   const value = optionalValue(args, context, at);
   if (value === undefined || isSpreadsheetErrorValue(value)) return value;
   const choice = typeof value === "string" ? choices.find((name) => name.toLowerCase() === value.toLowerCase()) : undefined;
@@ -46,11 +47,8 @@ function orderArg(args: string[], context: FunctionContext): Read<NormOrder> {
 }
 
 /** A handler reading the matrix, then one more argument (the first error of the two answering), then answering by `rule`. */
-const withMatrix =
-  <T>(
-    readExtra: (args: string[], context: FunctionContext) => Read<T>,
-    rule: (matrix: Matrix, extra: T) => Matrix | number | SpreadsheetError,
-  ): FunctionHandler =>
+export const withMatrix =
+  <T>(readExtra: (args: string[], context: FunctionContext) => Read<T>, rule: (matrix: Matrix, extra: T) => FormulaValue): FunctionHandler =>
   (args, context) => {
     const matrix = matrixArg(args, context, 0);
     if (isSpreadsheetErrorValue(matrix)) return matrix;
@@ -58,7 +56,7 @@ const withMatrix =
     return isSpreadsheetErrorValue(extra) ? extra : rule(matrix, extra);
   };
 
-const nothing = (): undefined => undefined;
+export const nothing = (): undefined => undefined;
 
 const eigenAnswer = (eigen: Eigen, part: (typeof EIGEN_PARTS)[number] | undefined): Matrix => {
   if (part === "values") return [eigen.values];
