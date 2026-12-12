@@ -54,9 +54,10 @@ function watched<T>(f: (x: T) => Read<number>, sense: Sense, meter: WorkMeter): 
   return { objective, failure: () => record.failure };
 }
 
-/** The bounds checked: lower above upper is #NUM!. */
-export function checkedBox(lower: number[], upper: number[]): Read<Box> {
-  return lower.some((value, index) => value > (upper[index] ?? Infinity)) ? NUM_ERROR : { lower, upper };
+/** The bounds checked: lower above upper is #NUM!; bounds that bound nothing (every one infinite) are none. */
+export function checkedBox(lower: number[], upper: number[]): Read<Box | undefined> {
+  if (lower.some((value, index) => value > (upper[index] ?? Infinity))) return NUM_ERROR;
+  return [...lower, ...upper].every((value) => !Number.isFinite(value)) ? undefined : { lower, upper };
 }
 
 /** The method asked for, or the default: Nelder-Mead without bounds, L-BFGS-B with them; BFGS cannot honour bounds (#VALUE!). */

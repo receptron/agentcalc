@@ -136,6 +136,12 @@ describe("the argument rules", () => {
     assert.ok(Math.abs(Number(free[0]) - 3) < LOCATION_TOLERANCE && Math.abs(Number(free[1]) + 1) < LOCATION_TOLERANCE, JSON.stringify(free));
   });
 
+  it("bounds that bound nothing are none: BFGS runs and Nelder-Mead stays the default", () => {
+    const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "", "inf", "bfgs")');
+    assert.ok(typeof x === "number" && Math.abs(x - 3) < LOCATION_TOLERANCE, String(x));
+    assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "-inf", 1E+308)'), spilled("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
+  });
+
   it("a start outside the bounds is clipped into them, as scipy does", () => {
     const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {10}, {0}, {2}, "nelder-mead")');
     assert.ok(typeof x === "number" && Math.abs(x - 2) < LOCATION_TOLERANCE, String(x));
