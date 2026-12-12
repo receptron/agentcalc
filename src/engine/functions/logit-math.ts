@@ -47,7 +47,7 @@ export interface LogitFit {
 const softplus = (eta: number): number => (eta > 0 ? eta + Math.log1p(Math.exp(-eta)) : Math.log1p(Math.exp(eta)));
 
 /** 1 / (1 + e^−η), without overflow either way. */
-const logistic = (eta: number): number => (eta >= 0 ? 1 / (1 + Math.exp(-eta)) : Math.exp(eta) / (1 + Math.exp(eta)));
+export const logistic = (eta: number): number => (eta >= 0 ? 1 / (1 + Math.exp(-eta)) : Math.exp(eta) / (1 + Math.exp(eta)));
 
 export const linear = (design: readonly number[][], beta: readonly number[], row: number): number =>
   design.reduce((sum, column, j) => sum + (column[row] ?? 0) * (beta[j] ?? 0), 0);

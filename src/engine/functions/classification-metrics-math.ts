@@ -16,7 +16,7 @@ export type ClassificationMetric = (typeof CLASSIFICATION_METRICS)[number];
 export const DEFAULT_CLASSIFICATION_METRIC: ClassificationMetric = "accuracy";
 
 /** The distinct labels in SORT's order, text alike without regard to case. */
-function sortedLabels(labels: readonly Label[]): Label[] {
+export function sortedLabels(labels: readonly Label[]): Label[] {
   const distinct = new Map(labels.map((label) => [cellIdentity(label), label]));
   return [...distinct.values()].toSorted(compareCellValues);
 }

@@ -51,9 +51,19 @@ export function testedRow(name: CellValue, coefficient: number, error: number, r
   return [name, coefficient, error, ...[statistic, p, coefficient - reach, coefficient + reach].map(finiteOrDivZero)];
 }
 
-/** The coefficient table under a header row, then labelled rows padded to its width. */
-export function testedTable(yName: CellValue, rows: CellValue[][], labelled: [string, number][], reference: Reference): CellValue[][] {
+/** One block of coefficient rows under its own header row, named as statsmodels names it (y, or y=class). */
+export interface TestedBlock {
+  name: CellValue;
+  rows: CellValue[][];
+}
+
+/** Each block under its header row, then labelled rows padded to the table's width. */
+export function testedBlocks(blocks: readonly TestedBlock[], labelled: [string, number][], reference: Reference): CellValue[][] {
   const header = testedHeader(reference);
   const blank = header.slice(1).map(() => "");
-  return [[yName, ...header], ...rows, ...labelled.map(([label, value]) => [label, finiteOrDivZero(value), ...blank])];
+  return [...blocks.flatMap(({ name, rows }) => [[name, ...header], ...rows]), ...labelled.map(([label, value]) => [label, finiteOrDivZero(value), ...blank])];
 }
+
+/** The coefficient table under a header row, then labelled rows padded to its width. */
+export const testedTable = (yName: CellValue, rows: CellValue[][], labelled: [string, number][], reference: Reference): CellValue[][] =>
+  testedBlocks([{ name: yName, rows }], labelled, reference);
