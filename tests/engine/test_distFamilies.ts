@@ -4,7 +4,14 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { calledParameters, distributionValue, FIT_FAMILIES, standardFamily, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
+import {
+  calledParameters,
+  distributionValue,
+  FIT_FAMILIES,
+  standardFamily,
+  type FamilyParameters,
+  type FitFamily,
+} from "../../src/engine/functions/distribution-fit-families.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
@@ -86,6 +93,27 @@ const COMPLEMENT = 1e-14;
 /** The density is the CDF's slope; a central difference over STEP of the scale (or of the distance to
  *  the support's lower end, nearer than the scale) agrees this closely. */
 const [STEP, SLOPE] = [1e-5, 1e-6];
+/** Standardised points inside the support where the density has a corner and is no derivative. */
+const CORNERS: Partial<Record<FitFamily, readonly number[]>> = { laplace: [0] };
+
+/** The central difference's half-step at x: STEP of the scale, shrunk near the support's lower end. */
+function slopeStep(family: FitFamily, parameters: FamilyParameters, x: number): number {
+  const fromEnd = (x - parameters.loc) / parameters.scale - (standardFamily(family).support(parameters.shape)[0] ?? 0);
+  return STEP * parameters.scale * Math.min(1, fromEnd);
+}
+
+/** Whether [x − h, x + h] reaches a corner, where a difference averages two slopes and matches neither. */
+function straddlesCorner(family: FitFamily, parameters: FamilyParameters, x: number, h: number): boolean {
+  return (CORNERS[family] ?? []).some((corner) => Math.abs(x - (parameters.loc + corner * parameters.scale)) <= h);
+}
+
+/** The CDF's slope over [x − h, x + h], divided by the step the doubles actually span (not 2h); null across a corner. */
+function cdfSlope(family: FitFamily, parameters: FamilyParameters, x: number): number | null {
+  const h = slopeStep(family, parameters, x);
+  if (straddlesCorner(family, parameters, x, h)) return null;
+  const [lo, hi] = [x - h, x + h];
+  return (distributionValue("cdf", family, parameters, hi) - distributionValue("cdf", family, parameters, lo)) / (hi - lo);
+}
 
 /** A random tuple for `family`: a shape (when it has one) in (0.3, 6), loc in (−10, 10), scale in (0.1, 10). */
 function randomTuple(random: () => number, family: FitFamily): number[] {
@@ -105,11 +133,35 @@ describe(`every family's values over generated parameters (seed ${baseSeed})`, (
       const label = `seed ${baseSeed} ${family} x=${x}`;
       assert.ok(Math.abs(distributionValue("ppf", family, parameters, cdf) - x) <= ROUND_TRIP * parameters.scale, label);
       assert.ok(Math.abs(cdf + sf - 1) <= COMPLEMENT, label);
-      const fromEnd = (x - parameters.loc) / parameters.scale - (standardFamily(family).support(parameters.shape)[0] ?? 0);
-      const h = STEP * parameters.scale * Math.min(1, fromEnd);
-      const slope = (distributionValue("cdf", family, parameters, x + h) - distributionValue("cdf", family, parameters, x - h)) / (2 * h);
-      assert.ok(Math.abs(slope - distributionValue("pdf", family, parameters, x)) <= SLOPE * Math.max(1, slope), label);
+      const slope = cdfSlope(family, parameters, x);
+      if (slope !== null) assert.ok(Math.abs(slope - distributionValue("pdf", family, parameters, x)) <= SLOPE * Math.max(1, slope), label);
     });
+  });
+});
+
+describe("the density-slope check's own rules", () => {
+  // DIST_FAMILIES_SEED=299148 drew this lognorm a hair above loc, where x ± h round to neighbours of x.
+  const lognorm = { shape: 5.357841046527028, loc: -8.457086621783674, scale: 2.128963287570514 };
+  const nearLoc = -8.457037876156637;
+  const SCIPY_PDF = 209.14066162635683; // scipy 1.18.1: lognorm(s, loc, scale).pdf(nearLoc)
+
+  it("divides by the step the doubles span: 2h there misses the density that scipy gives", () => {
+    const pdf = distributionValue("pdf", "lognorm", lognorm, nearLoc);
+    assert.ok(near(pdf, SCIPY_PDF));
+    const h = slopeStep("lognorm", lognorm, nearLoc);
+    const rise = distributionValue("cdf", "lognorm", lognorm, nearLoc + h) - distributionValue("cdf", "lognorm", lognorm, nearLoc - h);
+    assert.ok(Math.abs(rise / (2 * h) - pdf) > SLOPE * pdf);
+    assert.ok(Math.abs((cdfSlope("lognorm", lognorm, nearLoc) ?? Number.NaN) - pdf) <= SLOPE * pdf);
+  });
+
+  it("skips a difference across laplace's corner at loc and keeps every other", () => {
+    // DIST_FAMILIES_SEED=652 drew this laplace with x a few millionths of the scale from loc.
+    const tuple = [-7.221216661855578, 2.216705786320381];
+    const [laplace, norm] = [calledParameters("laplace", tuple), calledParameters("norm", tuple)];
+    assert.ok(laplace !== null && norm !== null);
+    assert.equal(cdfSlope("laplace", laplace, -7.221213697937978), null);
+    assert.notEqual(cdfSlope("laplace", laplace, -7.2), null);
+    assert.notEqual(cdfSlope("norm", norm, norm.loc), null);
   });
 });
 
