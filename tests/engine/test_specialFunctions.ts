@@ -110,9 +110,13 @@ describe("the special functions' domains", () => {
       "=LAMBERTW(-0.2, 1)",
       "=LAMBERTW(0.5, -1)",
     ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
-    ["=LEGENDRE(1E308, 0.5)", "=LEGENDRE(-1E308, 0.5)", "=HYP2F1(-1E308, 1, 1, 0.5)", "=HYP2F1(-1E308, 2, -1E308, 0.25)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", `${formula}: past the most terms summed`),
-    );
+    [
+      "=LEGENDRE(1E308, 0.5)",
+      "=LEGENDRE(-1E308, 0.5)",
+      "=HYP2F1(-1E308, 1, 1, 0.5)",
+      "=HYP2F1(-1E308, 2, -1.5E308, 0.25)",
+      "=HYP2F1(2, -1E308, -1E308, 0.25)",
+    ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", `${formula}: past the most terms summed`));
     ["=LAMBERTW(0, -1)", "=LEGENDRE(2.5, 0.3)", "=ELLIPK(1.5)", "=ELLIPE(1.5)", "=HYP2F1(1, 1, 2, 2)", "=EI(710)"].forEach((formula) =>
       assert.equal(errorOf(formula), "#NUM!", formula),
     );
@@ -183,6 +187,32 @@ describe("the special functions' domains", () => {
       ["=BETA(-1406646.395, -1.67)", 9600857443.043024],
     ];
     belowZero.forEach(([formula, expected]) => assert.ok(near(Number(formulaValue(formula)), expected), `${formula}: ${String(formulaValue(formula))}`));
+  });
+
+  it("answers scipy's value at a non-positive integer c, where the series is 0/0 or meets its pole", () => {
+    const atPole: [string, number][] = [
+      ["=HYP2F1(-2, 3, -2, 0.5)", 8],
+      ["=HYP2F1(-2, 3, -2, -1)", 0.125],
+      ["=HYP2F1(-2, 3, -3, 0.5)", 2.5],
+      ["=HYP2F1(-1, 3, -1, 0.5)", 2.5],
+      ["=HYP2F1(-1, 1.5, -1, 1.5)", 3.25],
+      ["=HYP2F1(-1, -4, -1, 0.5)", -1],
+      ["=HYP2F1(-4, -3, -4, -3)", 64],
+      ["=HYP2F1(1.5, -4, -4, 0.5)", 2.64599609375],
+      ["=HYP2F1(3, -2, -4, 0.5)", 2],
+      ["=HYP2F1(-4, 1.5, -4, 0.9)", 31.622776601683803],
+      ["=HYP2F1(0, 3, 0, 0.5)", 8],
+      ["=HYP2F1(-2, 0, -3, 1.5)", 1],
+      ["=HYP2F1(-1E308, 2, -1E308, 0.25)", 16 / 9],
+      // scipy answers inf where the stopped polynomial sums to exactly 0; 0 is the function's value there.
+      ["=HYP2F1(-4, -1, -2, 0.5)", 0],
+    ];
+    atPole.forEach(([formula, expected]) =>
+      assert.ok(near(Number(formulaValue(formula)), expected, Math.max(Math.abs(expected), 1)), `${formula}: ${String(formulaValue(formula))}`),
+    );
+    ["=HYP2F1(-2, 3, -2, 1)", "=HYP2F1(-3, 3, -2, 0.5)", "=HYP2F1(1.5, -4, -4, 1.5)", "=HYP2F1(1.5, 3, -2, 0.5)", "=LAMBERTW(-1/EXP(1), 2)"].forEach(
+      (formula) => assert.equal(errorOf(formula), "#NUM!", formula),
+    );
   });
 
   it("propagates an argument's error and refuses text that is not a number", () => {

@@ -91,6 +91,7 @@ function lowerBranch(x: number): number {
 
 /** LAMBERTW: W on branch 0 (x ≥ −1/e) or −1 (−1/e ≤ x < 0); NaN where that branch is not real. */
 export function lambertW(x: number, branch: number): number {
+  if (branch !== 0 && branch !== -1) return Number.NaN;
   if (x === BRANCH_POINT) return -1;
   if (!(x > BRANCH_POINT) || !Number.isFinite(x)) return Number.NaN;
   if (branch === 0) return principal(x);

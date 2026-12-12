@@ -9,6 +9,7 @@
 
 import { gammaRatio, isNonPositiveInteger } from "./gamma-real-math";
 import { digammaReal } from "./zeta-math";
+import { atNonPositiveC } from "./hyp2f1-pole-c";
 
 // The most terms a series or a terminating polynomial is summed to; past it there is no answer (NaN).
 const MAX_TERMS = 100_000;
@@ -212,14 +213,17 @@ function terminatingAfterTransformation(a: number, b: number, c: number, x: numb
 /** Gauss's sum at x = 1: Γ(c)Γ(c − a − b)/(Γ(c − a)Γ(c − b)), finite only for c − a − b > 0. */
 const atOne = (a: number, b: number, c: number): number => (c - a - b > 0 ? gammaRatio([c, c - a - b], [c - a, c - b]) : Number.POSITIVE_INFINITY);
 
+/** The series stopped at whichever of a and b is a non-positive integer, the one nearer 0 when both are. */
+const stoppedSeries = (a: number, b: number, c: number, x: number): number =>
+  isNonPositiveInteger(a) && (!isNonPositiveInteger(b) || a >= b) ? terminating(a, b, c, x) : terminating(b, a, c, x);
+
 /** HYP2F1: ₂F₁(a, b; c; x), as scipy.special.hyp2f1 for real x: NaN past x = 1 and at a pole of c. */
 export function hypergeometric2F1(a: number, b: number, c: number, x: number): number {
   // The series' first term, before any pole of c is reached: scipy answers 1 here too.
   if (x === 0) return 1;
-  // With both a and b non-positive integers the series stops at the one nearer 0.
-  if (isNonPositiveInteger(a) && (!isNonPositiveInteger(b) || a >= b)) return terminating(a, b, c, x);
-  if (isNonPositiveInteger(b)) return terminating(b, a, c, x);
-  if (isNonPositiveInteger(c) || !(x <= 1)) return Number.NaN;
+  if (isNonPositiveInteger(c)) return atNonPositiveC(a, b, c, x, stoppedSeries);
+  if (isNonPositiveInteger(a) || isNonPositiveInteger(b)) return stoppedSeries(a, b, c, x);
+  if (!(x <= 1)) return Number.NaN;
   if (x === 1) return atOne(a, b, c);
   return terminatingAfterTransformation(a, b, c, x) ?? leastCancelled(candidates(a, b, c, x));
 }
