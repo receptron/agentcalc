@@ -148,6 +148,7 @@ describe("CLUSTER.SCORE's arguments", () => {
       assert.deepEqual(scoreOf(ISSUE_ROWS, ISSUE_LABELS, options), only(VALUE_ERROR), options),
     );
     assert.equal(typeof scoreOf(ISSUE_ROWS, ISSUE_LABELS, ',"davies_bouldin","euclidean"')[0]?.[0], "number");
+    assert.deepEqual(scoreOf(ISSUE_ROWS, [1, 1, 1, 1, 1, 1], ',"calinski_harabasz","cityblock"'), only(VALUE_ERROR));
   });
 
   it("is #N/A for labels of another length, and #DIV/0! for one cluster or a cluster per row", () => {

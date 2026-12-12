@@ -63,9 +63,10 @@ function silhouetteAnswer(paired: PairedRows, metric: Metric, score: ClusterScor
 /** CLUSTER.SCORE: #DIV/0! for fewer than two clusters or as many as rows; a distance other than Euclidean is
  *  #VALUE! for the two scores defined on it. */
 export function clusterScore(paired: PairedRows, score: ClusterScore, metric: Metric): CellArray | number | SpreadsheetError {
+  const silhouette = score === "silhouette" || score === "silhouette_samples";
+  if (!silhouette && metric.name !== EUCLIDEAN.name) return VALUE_ERROR;
   const failed = clusterCountFailure(paired.labelled);
   if (failed) return failed;
-  if (score === "silhouette" || score === "silhouette_samples") return silhouetteAnswer(paired, metric, score);
-  if (metric.name !== EUCLIDEAN.name) return VALUE_ERROR;
+  if (silhouette) return silhouetteAnswer(paired, metric, score);
   return finiteOrNum(score === "calinski_harabasz" ? calinskiHarabasz(paired.labelled) : daviesBouldin(paired.labelled));
 }
