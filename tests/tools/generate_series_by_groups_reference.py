@@ -14,10 +14,9 @@ values). ROLLING, EXPANDING and ZSCORE take numbers only, as the engine refuses 
 and INTERPOLATE hold blanks (pandas' NaN). Duration windows read dates that rise within each group, and
 RESAMPLE's functions are SUM and COUNT, which answer an empty period as pandas does (0).
 
-Two cases stay out because the engine answers them differently from pandas 3.1.2 with or without by: a
-duration window left empty by min_periods 0 (pandas NaN, the engine the function of one blank cell), and
-EWM with adjust=FALSE over a gap, whose weighting pandas 3.1.2 changed from 3.0.5 (the engine follows
-3.0.5). So min_periods is at least 1 for a duration window, and EWM with adjust=FALSE reads no blanks.
+Duration windows include min_periods 0, so a window can be empty (pandas' sum and count 0, the rest NaN),
+and EWM reads blanks with adjust=FALSE too, at decays that include com 1 (alpha 0.5, span 3), where pandas
+3.1.2 weights a point after a gap by alpha as at every other decay.
 
 Writes tests/engine/fixtures/series-by-groups-reference.json, which
 tests/engine/test_seriesByGroupsReference.ts compares the engine against at a relative error of 1e-9.
@@ -41,6 +40,7 @@ FIRST_SERIAL = 45000
 AGGREGATES = {"SUM": "sum", "AVERAGE": "mean", "MAX": "max", "MIN": "min"}
 CLOSED = ["right", "left", "both", "neither"]
 EWM_KINDS = {"alpha": "alpha", "span": "span", "com": "com", "halflife": "halflife"}
+EWM_DECAYS = {"alpha": [0.3, 0.5], "span": [3, 3.5], "com": [1, 2], "halflife": [1, 2]}
 RESAMPLE_RULES = ["D", "2D", "W", "MS"]
 
 
@@ -85,7 +85,7 @@ def duration_case(rng, keys, values):
     _, groups = grouped(keys, values, dates)
     days = rng.choice([1, 2, 3, 7])
     closed = rng.choice(CLOSED)
-    minimum = rng.choice([None, 1, 2])
+    minimum = rng.choice([None, 0, 1, 2])
     name = rng.choice(list(AGGREGATES))
 
     def window(group):
@@ -111,17 +111,15 @@ def transform_cases(rng, keys):
     least = rng.randint(1, 3)
     expanded = by["v"].transform(lambda s: s.expanding(least).agg(AGGREGATES[name]))
     kind = rng.choice(list(EWM_KINDS))
-    decay = rng.choice([0.3, 0.5]) if kind == "alpha" else rng.choice([2, 3.5])
+    decay = rng.choice(EWM_DECAYS[kind])
     adjust = rng.random() < 0.5
-    ewm_values = gaps if adjust else numbers
-    _, by_ewm = grouped(keys, ewm_values)
-    ewm = by_ewm["v"].transform(lambda s: s.ewm(**{EWM_KINDS[kind]: decay}, adjust=adjust).mean())
+    ewm = by_gaps["v"].transform(lambda s: s.ewm(**{EWM_KINDS[kind]: decay}, adjust=adjust).mean())
     fill = number(rng)
     zscore = by["v"].transform(lambda s: (s - s.mean()) / s.std())
     return [
         {"formula": "ROLLING", "args": [str(window), name, str(minimum)], "values": numbers, "expected": cells(rolled.tolist())},
         {"formula": "EXPANDING", "args": [name, str(least)], "values": numbers, "expected": cells(expanded.tolist())},
-        {"formula": "EWM", "args": [str(decay), f'"{kind}"', "", "TRUE" if adjust else "FALSE"], "values": ewm_values, "expected": cells(ewm.tolist())},
+        {"formula": "EWM", "args": [str(decay), f'"{kind}"', "", "TRUE" if adjust else "FALSE"], "values": gaps, "expected": cells(ewm.tolist())},
         {"formula": "FILLNA", "args": ['"ffill"'], "values": gaps, "expected": cells(by_gaps["v"].ffill().tolist())},
         {"formula": "FILLNA", "args": ['"bfill"'], "values": gaps, "expected": cells(by_gaps["v"].bfill().tolist())},
         {"formula": "FILLNA", "args": [str(fill)], "values": gaps, "expected": cells(by_gaps["v"].transform(lambda s: s.fillna(fill)).tolist())},

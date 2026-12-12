@@ -1,12 +1,12 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pandas==3.0.5", "numpy==2.5.2"]
+# dependencies = ["pandas==3.1.2", "numpy==2.5.2"]
 # ///
 """Reference series for EWM, from pandas itself: Series.ewm(<kind>=decay, adjust=..., min_periods=...)
 .mean(), .std() and .var() over columns drawn from a fixed seed, with blanks (None, pandas' NaN,
 weighted as ignore_na=False weights it), leading blanks, constant runs, and the decays at the edges of
-each kind's domain (alpha 1, span 1, com 0) and at alpha 0.5, where pandas' adjust=False mean takes its
-new weight differently. NaN becomes "#N/A".
+each kind's domain (alpha 1, span 1, com 0) and at alpha 0.5, where pandas 3.0.5's adjust=False mean took
+its new weight differently across a gap (fixed in 3.1.2, GH 31178). NaN becomes "#N/A".
 
 Writes tests/engine/fixtures/ewm-reference.json, which tests/engine/test_ewmReference.ts compares the
 engine against at a relative error of 1e-9.
