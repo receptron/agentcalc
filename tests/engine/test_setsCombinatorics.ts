@@ -100,7 +100,8 @@ describe("arguments and refusals", () => {
     assert.equal(scalarOf("=CARTESIAN(A1:A20,A1:A20,A1:A20,A1:A20,A1:A20)", twenty), NUM_ERROR.code);
     const many = Array.from({ length: 2000 }, (_, i) => i);
     assert.equal(combinationRows(many, 2), NUM_ERROR);
-    assert.equal(combinationRows(many.slice(0, 1000), 2).length, combinations(1000, 2));
+    const pairs = combinationRows(many.slice(0, 1000), 2);
+    assert.ok(!isSpreadsheetErrorValue(pairs) && pairs.length === combinations(1000, 2));
   });
 
   it("set operations: text without regard to case, numbers never equal to text, the first spelling kept", () => {
