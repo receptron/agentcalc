@@ -33,7 +33,8 @@ interface Fitted {
   names: CellValue[];
 }
 
-/** known_y and known_x, the first row their names when has_header (at `headerAt`) is TRUE. */
+/** known_y and known_x, the first row their names when has_header (at `headerAt`) is TRUE; no row of data
+ *  below a header is #NUM!. */
 function fittedArgs(args: string[], context: FunctionContext, headerAt: number | null): Read<Fitted> {
   const hasHeader = headerAt === null ? false : asRegressionFailure(booleanArg(args, context, headerAt, false));
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
@@ -41,6 +42,7 @@ function fittedArgs(args: string[], context: FunctionContext, headerAt: number |
   const read = hasHeader ? withoutHeader(yGrid, xGrid) : { yGrid, xGrid, names: null };
   const data = regressionData(read.yGrid, read.xGrid);
   if (isSpreadsheetErrorValue(data)) return data;
+  if (data.ys.length === 0) return NUM_ERROR;
   return { data, names: read.names ?? defaultNames(data.columns.length) };
 }
 

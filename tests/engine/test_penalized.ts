@@ -264,7 +264,7 @@ describe("argument rules", () => {
     assert.equal(valueOf(`=ELASTICNET(${R}, 1, -0.5)`, YC, X), "#NUM!");
   });
 
-  it("reads y and x as OLS does: a cell that is not a number #VALUE!, an x of another shape #REF!", () => {
+  it("reads y and x as OLS does: a cell that is not a number #VALUE!, an x of another shape #REF!, a header with no data #NUM!", () => {
     assert.equal(
       valueOf(
         "=RIDGE(Y!A1:A8, X!A1:B8, 1)",
@@ -275,6 +275,9 @@ describe("argument rules", () => {
     );
     assert.equal(valueOf("=RIDGE(Y!A1:A8, X!A1:B7, 1)", YC, X), "#REF!");
     assert.equal(valueOf(`=RIDGE(${R}, "a")`, YC, X), "#VALUE!");
+    ["=RIDGE(Y!A1:A1, X!A1:B1, 1, FALSE, TRUE)", "=LASSO(Y!A1:A1, X!A1:B1, 1, TRUE, TRUE)", "=ELASTICNET(Y!A1:A1, X!A1:B1, 0, 0.5, FALSE, TRUE)"].forEach(
+      (formula) => assert.equal(valueOf(formula, [["y"]], [["a", "b"]]), "#NUM!", formula),
+    );
   });
 
   it("refuses a grid without an L1 share, n_alphas below 1 or past the bound, and folds outside 2 to the rows", () => {
