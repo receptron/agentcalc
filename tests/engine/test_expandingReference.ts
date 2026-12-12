@@ -20,11 +20,11 @@ interface ExpandingCase {
   expected: (number | string)[];
 }
 
-const FORMULAS: readonly string[] = ["CUMMAX", "CUMMIN", "EXPANDING", "ROLLING2"];
+const FORMULAS: ReadonlySet<string> = new Set(["CUMMAX", "CUMMIN", "EXPANDING", "ROLLING2"]);
 
 const isExpandingCase = (value: unknown): value is ExpandingCase =>
   isObject(value) &&
-  FORMULAS.includes(String(Reflect.get(value, "formula"))) &&
+  FORMULAS.has(String(Reflect.get(value, "formula"))) &&
   isNumberList(Reflect.get(value, "values")) &&
   isCellList(Reflect.get(value, "expected"));
 

@@ -111,7 +111,7 @@ function bindingOf(defined: DefinedName, expansion: Expansion): Binding {
 function hiddenBindings(tokens: readonly FormulaToken[], expansion: Expansion): Binding[] {
   if (expansion.stack.length === 0) return [];
   const { table, seen } = expansion.scope;
-  const spellings = new Set([...table.workbook.keys(), ...[...table.sheets.values()].flatMap((own) => [...own.keys()])]);
+  const spellings = new Set([...table.workbook.keys(), ...[...table.sheets.values()].flatMap((own) => Array.from(own.keys()))]);
   const words = new Set(tokens.flatMap((token) => (token.kind === "word" ? [token.text.toUpperCase()] : [])));
   return [...words]
     .filter((word) => spellings.has(word) && !seen.has(word))

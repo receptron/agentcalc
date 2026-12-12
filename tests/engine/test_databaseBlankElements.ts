@@ -78,10 +78,11 @@ const SHEETS = 20;
 const generatedRows = (random: Random, count: number, cells: readonly Written[]): Written[][] =>
   Array.from({ length: count }, () => LABELS.map(() => pick(random, cells)));
 
+const taken = (range: string, rows: number): string => `TAKE(${range},${rows})`;
+
 /** Each function and field over the ranges, and over TAKE of the database, the criteria, or both. */
 function pairedFormulas(): [string, string][] {
   const [database, criteria] = [`A1:B${DATABASE_ROWS}`, `D1:E${CRITERIA_ROWS}`];
-  const taken = (range: string, rows: number): string => `TAKE(${range},${rows})`;
   const calls = [
     [taken(database, DATABASE_ROWS), criteria],
     [database, taken(criteria, CRITERIA_ROWS)],

@@ -48,6 +48,9 @@ describe("the engine's public surface", () => {
   });
 });
 
+const shapes = (member: string): string =>
+  `class Base { ${member}(): string { return ""; } }\ninterface Shape { ${member}: number }\ninterface Bound { ${member}: boolean }\nexport class Child<T extends Bound> extends Base implements Shape { ${member} = 1 as number; constructor(readonly bound: T) { super(); } }`;
+
 describe("publicApiReport", () => {
   const MODULE = [
     "export interface Shape { size: Size; label?: string }",
@@ -92,8 +95,6 @@ describe("publicApiReport", () => {
   });
 
   it("walks the types a class extends, implements and constrains its parameters with", () => {
-    const shapes = (member: string): string =>
-      `class Base { ${member}(): string { return ""; } }\ninterface Shape { ${member}: number }\ninterface Bound { ${member}: boolean }\nexport class Child<T extends Bound> extends Base implements Shape { ${member} = 1 as number; constructor(readonly bound: T) { super(); } }`;
     const before = reportOf({ "entry.ts": 'export { Child } from "./shapes";', "shapes.ts": shapes("old") });
     assert.match(before, /class Base/);
     assert.match(before, /interface Shape/);

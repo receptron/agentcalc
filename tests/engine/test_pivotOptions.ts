@@ -22,9 +22,10 @@ const isOptionsCase = (value: unknown): value is OptionsCase =>
 
 const reference = pandasReference("pivot-options-reference.json", isOptionsCase);
 
+const unlabelled = (row: readonly CellValue[]): Answer[] => [null, ...row.slice(1)];
+
 /** The drawn table as the fixture writes it: the column keys row (PIVOTBY) and the body, the totals' labels null. */
 function asExpected(drawn: readonly (readonly CellValue[])[], withColumns: boolean): (readonly Answer[])[] {
-  const unlabelled = (row: readonly CellValue[]): Answer[] => [null, ...row.slice(1)];
   const body = drawn.slice(withColumns ? 3 : 1);
   const totals = body.at(-1) ?? [];
   const keys = drawn[1] ?? [];

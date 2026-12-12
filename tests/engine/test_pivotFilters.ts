@@ -6,7 +6,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculatedSheet, pivotSheets, SALES } from "./pivotWorkbook.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-import { ALL_ITEMS_LABEL, SEVERAL_ITEMS_LABEL, filterKeeps, filterLabel, readPivotFilters, type PivotItem } from "../../src/engine/pivotFilters.ts";
+import { ALL_ITEMS_LABEL, SEVERAL_ITEMS_LABEL, filterKeeps, filterLabel, readPivotFilters } from "../../src/engine/pivotFilters.ts";
+import type { PivotItem } from "../../src/engine/pivotSpec.ts";
 import { readPivotTables } from "../../src/engine/pivotTables.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { errorCodeOf } from "../../src/engine/spreadsheet-errors.ts";
@@ -93,7 +94,7 @@ describe("a pivot with report filters", () => {
     ]);
   });
   it("lets GETPIVOTDATA read it from any of its cells, a filter field as a pair only when it keeps that one item", () => {
-    const reads = [
+    const readFormulas = [
       '=GETPIVOTDATA("Sales",P!B2)',
       '=GETPIVOTDATA("Sales",P!C7,"Region","north")',
       '=GETPIVOTDATA("Sales",P!B2,"Month","march","Region","North")',
@@ -101,7 +102,7 @@ describe("a pivot with report filters", () => {
       '=GETPIVOTDATA("Sales",P!B2,"Salesperson","Davolio")',
       '=GETPIVOTDATA("Sales",P!B2,"Month","March","Month","March")',
     ];
-    const answered = calculatedSheet([...sheets, { name: "G", data: [reads.map((v) => ({ v }))] }], "G")[0] ?? [];
+    const answered = calculatedSheet([...sheets, { name: "G", data: [readFormulas.map((v) => ({ v }))] }], "G")[0] ?? [];
     assert.deepEqual(answered.map(String), ["30337", "21923", "21923", "#REF!", "#REF!", "#REF!"]);
   });
   it("draws the empty pivot's shell under its filter rows when they keep no row, and GETPIVOTDATA answers #REF!", () => {

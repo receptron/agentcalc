@@ -8,15 +8,7 @@ import { WORD_CHARACTERS } from "./nameCharacters";
 import { withSheetOnReferences } from "./sheetlessReferences";
 import { isCodeText } from "./codeText";
 import { parseNumericString } from "./numericCoercion";
-
-/** One name a sheet stores: `{ name: "TaxRate", refersTo: "=Inputs!$B$1" }`. */
-export interface DefinedNameSpec {
-  name: string;
-  refersTo: string;
-  /** "workbook" (the default): every sheet's formulas see it; "sheet": only the formulas of the sheet holding it. */
-  scope?: "workbook" | "sheet";
-  comment?: string;
-}
+import type { DefinedNameSpec } from "./types";
 
 /** A name that cannot be used, and why. */
 interface DefinedNameProblem {

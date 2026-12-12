@@ -22,6 +22,7 @@ export * from "./evaluator";
 export * from "./evaluatorContext";
 export * from "./expressionText";
 export * from "./calculator";
+export * from "./normalizeData";
 export * from "./formulaRefs";
 export * from "./cellBuilder";
 export * from "./responseDecoder";

@@ -7,7 +7,8 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { interpolatedAt, splineAt, type KnownPoints, type SplineBoundary } from "./interpolation-math";
+import { interpolatedAt, splineAt, type SplineBoundary } from "./interpolation-math";
+import type { KnownPoints } from "./knownPoints";
 import { numberArg, isLeftOut } from "./table-args";
 import { seriesArg } from "./time-series";
 

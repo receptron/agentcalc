@@ -8,7 +8,6 @@
  * near the largest number can overflow it, nor rows far apart in size underflow one another. Pure.
  */
 
-import type { Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // Below 2^-1022 a number is subnormal: it keeps fewer digits, and below 2^-1074 none.
@@ -16,7 +15,7 @@ const SMALLEST_NORMAL_EXPONENT = -1022;
 
 export interface Equilibrated {
   /** R·A·C. */
-  matrix: Matrix;
+  matrix: number[][];
   /** Row i of A' is row i of A times 2^-rowExponents[i]. */
   rowExponents: number[];
   /** Column j of A' is column j of A times 2^-columnExponents[j]. */
@@ -37,13 +36,13 @@ export function scaleExponent(values: readonly number[]): number {
 export const halfScaleExponent = (values: readonly number[]): number => Math.floor(scaleExponent(values) / 2);
 
 /** Entry (i, j) of `matrix` times 2^-(rowExponents[i] + columnExponents[j]). */
-const shifted = (matrix: Matrix, rowExponents: readonly number[], columnExponents: readonly number[]): Matrix =>
+const shifted = (matrix: number[][], rowExponents: readonly number[], columnExponents: readonly number[]): number[][] =>
   matrix.map((row, i) => row.map((value, j) => timesPowerOfTwo(value, -((rowExponents[i] ?? 0) + (columnExponents[j] ?? 0)))));
 
 const binaryExponent = (value: number): number => Math.floor(Math.log2(Math.abs(value)));
 
 /** Each nonzero entry's binary exponent less its row's; null for a 0. */
-const exponentsBelowRow = (matrix: Matrix, rowExponents: readonly number[]): (number | null)[][] =>
+const exponentsBelowRow = (matrix: number[][], rowExponents: readonly number[]): (number | null)[][] =>
   matrix.map((row, index) => row.map((value) => (value === 0 ? null : binaryExponent(value) - (rowExponents[index] ?? 0))));
 
 /** Whether some nonzero entry, shifted with its row, would fall below the smallest normal number. */
@@ -59,7 +58,7 @@ const columnsOfExponents = (relative: (number | null)[][]): number[][] =>
 const columnExponentsOf = (relative: (number | null)[][]): number[] =>
   columnsOfExponents(relative).map((exponents) => (exponents.length === 0 ? 0 : Math.max(...exponents)));
 
-export function equilibrated(matrix: Matrix): Equilibrated {
+export function equilibrated(matrix: number[][]): Equilibrated {
   const rowExponents = matrix.map(scaleExponent);
   const relative = exponentsBelowRow(matrix, rowExponents);
   const columnExponents = rowShiftLosesDigits(relative) ? columnExponentsOf(relative) : (matrix[0] ?? []).map(() => 0);

@@ -13,7 +13,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { interpolatedAt, splineAt, type KnownPoints, type SplineBoundary } from "../../src/engine/functions/interpolation-math.ts";
+import { interpolatedAt, splineAt, type SplineBoundary } from "../../src/engine/functions/interpolation-math.ts";
+import type { KnownPoints } from "../../src/engine/functions/knownPoints.ts";
 import { solveTridiagonal } from "../../src/engine/functions/tridiagonal.ts";
 import { NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";

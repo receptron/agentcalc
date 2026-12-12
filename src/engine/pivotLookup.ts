@@ -6,7 +6,7 @@
 
 import { parseSingleCellRef } from "./formulaRefs";
 import { pivotFormula } from "./pivotFormula";
-import type { PivotTable } from "./pivotTables";
+import type { PivotTable } from "./pivotSpec";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { splitSheetReference } from "./sheetReference";
 import type { ReadArea } from "./spillProbe";

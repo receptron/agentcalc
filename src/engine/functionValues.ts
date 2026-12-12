@@ -152,6 +152,10 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "PERMUTATION.TEST",
   "DERIV.TEXT",
   "TAYLOR",
+  "ODE.SOLVE",
+  "INTEGRATE",
+  "ROOT",
+  "DERIVATIVE",
 ]);
 const KEEPS_FIRST_ARGUMENT = new Set([
   "INDEX",

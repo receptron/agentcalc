@@ -8,15 +8,7 @@
 import { isRecord } from "./guards";
 import { cellIdentity } from "./functions/array-functions-math";
 import type { CellValue } from "./types";
-
-/** An item a filter keeps: as a source cell holds it. */
-export type PivotItem = string | number | boolean;
-
-export interface PivotFilter {
-  field: string;
-  /** The items kept; empty when every item is. */
-  items: PivotItem[];
-}
+import type { PivotFilter, PivotItem } from "./pivotSpec";
 
 /** The label of a filter keeping every item. */
 export const ALL_ITEMS_LABEL = "(すべて)";

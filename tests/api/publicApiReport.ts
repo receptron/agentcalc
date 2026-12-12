@@ -207,10 +207,11 @@ function printedExport(name: string, symbol: ts.Symbol, typeOnly: boolean, check
   });
 }
 
+const isOverload = (declaration: ts.Declaration): boolean => ts.isFunctionDeclaration(declaration) && declaration.body === undefined;
+
 /** A symbol's declarations as a declaration file writes them: an overloaded function by its overloads, its implementation left out. */
 function publishedDeclarations(symbol: ts.Symbol): ts.Declaration[] {
   const declarations = symbol.declarations ?? [];
-  const isOverload = (declaration: ts.Declaration): boolean => ts.isFunctionDeclaration(declaration) && declaration.body === undefined;
   return declarations.some(isOverload) ? declarations.filter((declaration) => !ts.isFunctionDeclaration(declaration) || isOverload(declaration)) : declarations;
 }
 
