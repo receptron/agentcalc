@@ -107,6 +107,9 @@ describe("the special functions' domains", () => {
       "=LAMBERTW(-0.2, 1)",
       "=LAMBERTW(0.5, -1)",
     ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+    ["=LEGENDRE(1E308, 0.5)", "=LEGENDRE(-1E308, 0.5)", "=HYP2F1(-1E308, 1, 1, 0.5)", "=HYP2F1(-1E308, 2, -1E308, 0.25)"].forEach((formula) =>
+      assert.equal(errorOf(formula), "#NUM!", `${formula}: past the most terms summed`),
+    );
     ["=LAMBERTW(0, -1)", "=LEGENDRE(2.5, 0.3)", "=ELLIPK(1.5)", "=ELLIPE(1.5)", "=HYP2F1(1, 1, 2, 2)", "=EI(710)"].forEach((formula) =>
       assert.equal(errorOf(formula), "#NUM!", formula),
     );

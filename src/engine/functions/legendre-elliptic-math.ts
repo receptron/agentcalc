@@ -9,6 +9,8 @@ const MAX_AGM_STEPS = 64;
 // difference's square), so the mean has settled and later squares add nothing.
 const AGM_SETTLED = 1e-9;
 const HALF = 0.5;
+// The recurrence takes n steps, so a larger degree has no answer (NaN) rather than a sheet that never finishes.
+const MAX_DEGREE = 1_000_000;
 
 /** Pₙ(x) for a whole n ≥ 0 by (k + 1)Pₖ₊₁ = (2k + 1)x·Pₖ − k·Pₖ₋₁. */
 function legendreRecurrence(n: number, x: number): number {
@@ -21,10 +23,10 @@ function legendreRecurrence(n: number, x: number): number {
   return n === 0 ? 1 : state.current;
 }
 
-/** LEGENDRE: Pₙ(x) for a whole n, a negative n read as −n − 1 (P₋ₙ₋₁ = Pₙ), as scipy; NaN for a fractional n. */
+/** LEGENDRE: Pₙ(x) for a whole n, a negative n read as −n − 1 (P₋ₙ₋₁ = Pₙ), as scipy; NaN for a fractional n or a degree past MAX_DEGREE. */
 export function legendre(n: number, x: number): number {
-  if (!Number.isInteger(n)) return Number.NaN;
-  return legendreRecurrence(n < 0 ? -n - 1 : n, x);
+  const degree = n < 0 ? -n - 1 : n;
+  return Number.isInteger(n) && degree <= MAX_DEGREE ? legendreRecurrence(degree, x) : Number.NaN;
 }
 
 /** The arithmetic-geometric mean of 1 and √(1 − m), with Σ 2ⁿ⁻¹cₙ² (c₀² = m) for E. */

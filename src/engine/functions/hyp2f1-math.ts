@@ -10,6 +10,7 @@
 import { gammaRatio, isNonPositiveInteger } from "./gamma-real-math";
 import { digammaReal } from "./zeta-math";
 
+// The most terms a series or a terminating polynomial is summed to; past it there is no answer (NaN).
 const MAX_TERMS = 100_000;
 const EPSILON = 1e-17;
 // A series is worked only where its argument is at most this, so it converges in a few hundred terms.
@@ -67,7 +68,7 @@ const shiftedRatio = (a: number, b: number, c: number): number =>
  *  Past x = ½ it is (c − b)ₙ/(c)ₙ · F(a, b; b − c − n + 1; 1 − x) (15.3.6 with 1/Γ(a) = 0), whose
  *  terms do not cancel as x nears 1, unless that series meets a pole of its own. */
 function terminating(a: number, b: number, c: number, x: number): number {
-  if (poleComesFirst(a, c)) return Number.NaN;
+  if (-a > MAX_TERMS || poleComesFirst(a, c)) return Number.NaN;
   const reflectedC = b - c + a + 1;
   if (x <= HALF || poleComesFirst(a, reflectedC)) return polynomial(a, b, c, x);
   return shiftedRatio(a, b, c) * polynomial(a, b, reflectedC, 1 - x);
@@ -119,6 +120,7 @@ function wholeGap(a: number, b: number, m: number, w: number): Estimate {
 function oneMinus(a: number, b: number, c: number, w: number): Estimate {
   const m = c - a - b;
   if (!Number.isInteger(m)) return towardOne(a, b, c, w);
+  if (Math.abs(m) > MAX_TERMS) return NO_ESTIMATE;
   return m >= 0 ? wholeGap(a, b, m, w) : scaled(wholeGap(c - a, c - b, -m, w), Math.pow(w, m));
 }
 
