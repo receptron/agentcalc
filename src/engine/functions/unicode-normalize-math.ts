@@ -4,8 +4,8 @@
  * version.
  */
 
-const FORMS = ["NFC", "NFD", "NFKC", "NFKD"] as const;
-export type NormalizationForm = (typeof FORMS)[number];
+export type NormalizationForm = "NFC" | "NFD" | "NFKC" | "NFKD";
+const FORMS: readonly NormalizationForm[] = ["NFC", "NFD", "NFKC", "NFKD"];
 
 const isForm = (name: string): name is NormalizationForm => FORMS.some((form) => form === name);
 
