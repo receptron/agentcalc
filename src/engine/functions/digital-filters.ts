@@ -17,7 +17,7 @@ import { medianFiltered } from "./median-filter-math";
 import { detrended } from "./periodogram-math";
 import { isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
-import { WINDOW_NAMES, type WindowChoice } from "./window-math";
+import { windowArg } from "./window-arg";
 import { wordArg } from "./wordArg";
 
 const DEFAULT_MEDFILT_KERNEL = 3;
@@ -65,15 +65,6 @@ function chebyshevPrototype(args: string[], context: FunctionContext): Read<Prot
   return isSpreadsheetErrorValue(ripple) ? ripple : { kind: "cheby1", ripple };
 }
 
-/** FIRWIN's window: a name in any case, or a number read as Kaiser's β; hamming when left out. */
-function windowArg(args: string[], context: FunctionContext, at: number): Read<WindowChoice> {
-  const value = optionalValue(args, context, at);
-  if (value === undefined) return "hamming";
-  if (isSpreadsheetErrorValue(value)) return value;
-  if (typeof value === "number") return Number.isFinite(value) ? { kaiser: value } : NUM_ERROR;
-  return (typeof value === "string" ? WINDOW_NAMES.find((name) => name === value.toLowerCase()) : undefined) ?? VALUE_ERROR;
-}
-
 /** pass_zero: a flag, or one of the band names; TRUE when left out. */
 function passZeroArg(args: string[], context: FunctionContext, at: number): Read<PassZero> {
   const value = optionalValue(args, context, at);
@@ -87,7 +78,7 @@ const firwinHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(taps)) return taps;
   const cutoff = normalisedFrequencies(args, context, 1, 4);
   if (isSpreadsheetErrorValue(cutoff)) return cutoff;
-  const window = windowArg(args, context, 2);
+  const window = windowArg(args, context, 2, "hamming");
   if (isSpreadsheetErrorValue(window)) return window;
   const passZero = passZeroArg(args, context, 3);
   if (isSpreadsheetErrorValue(passZero)) return passZero;

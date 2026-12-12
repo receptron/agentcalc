@@ -49,7 +49,7 @@ function complexSeriesArg(args: string[], context: FunctionContext): Read<Comple
 
 /** The transform laid out along the series: complex text per bin, or with `split` the real and imaginary
  *  parts side by side (two columns for a column, two rows for a row). */
-function laidOut({ re, im }: ComplexSeries, isRow: boolean, split: boolean): FormulaValue {
+export function laidOut({ re, im }: ComplexSeries, isRow: boolean, split: boolean): FormulaValue {
   const bins = re.map((real, bin) => ({ re: real, im: im[bin] ?? 0 }));
   if (!bins.every((bin) => Number.isFinite(bin.re) && Number.isFinite(bin.im))) return NUM_ERROR;
   if (!split) {
