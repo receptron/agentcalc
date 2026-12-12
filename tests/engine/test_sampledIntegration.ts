@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { integrateDouble, MAX_SURFACE_EVALUATIONS } from "../../src/engine/functions/double-quadrature-math.ts";
 import { cumulativeTrapezoid, simpsonArea } from "../../src/engine/functions/sampled-integration-math.ts";
-import { NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { describeReference, pandasReference } from "./pandasReference.ts";
@@ -164,6 +164,6 @@ describe(`sampled integration properties (seed ${SEED})`, () => {
       const [a, b] = [random(), 1 + random()];
       const answer = integrateDouble((x, y) => x ** p * y ** q, { lower: 0, upper: a }, { lower: 0, upper: b }, 1.49e-8);
       const exact = (a ** (p + 1) / (p + 1)) * (b ** (q + 1) / (q + 1));
-      assert.ok(typeof answer === "object" && Math.abs(answer.value - exact) <= 1e-12 * Math.max(1, exact), JSON.stringify(answer));
+      assert.ok(!isSpreadsheetErrorValue(answer) && Math.abs(answer.value - exact) <= 1e-12 * Math.max(1, exact), JSON.stringify(answer));
     }));
 });
