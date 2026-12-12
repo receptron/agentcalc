@@ -125,6 +125,7 @@ import "./class-regression";
 import "./cox";
 import "./lambda-calculus";
 import "./minimize";
+import "./bayes";
 import "./date";
 import "./date-text";
 import "./day-count";
