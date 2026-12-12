@@ -249,6 +249,7 @@ describe("cox-subjects", () => {
     assert.deepEqual(coxSubjects([1, 2], [1], [[0], [1]], null), NA_ERROR);
     assert.deepEqual(coxSubjects([1], [1], [[0], [1]], null), NA_ERROR);
     assert.deepEqual(coxSubjects([1], [1], [[NA_ERROR]], null), NA_ERROR);
+    assert.deepEqual(coxSubjects([1], [1], [[VALUE_ERROR]], [NA_ERROR]), VALUE_ERROR);
   });
 });
 

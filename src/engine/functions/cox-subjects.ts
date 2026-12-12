@@ -44,5 +44,5 @@ export function coxSubjects(
   const columns = [durations, events, strata ?? durations.map(() => 0), ...columnsOf(covariates, width)];
   const rows = filledRows(columns);
   if (isSpreadsheetErrorValue(rows)) return rows;
-  return firstError(columns) ?? subjectsOf(rows, width);
+  return firstError([durations, events, covariates.flat(), strata ?? []]) ?? subjectsOf(rows, width);
 }
