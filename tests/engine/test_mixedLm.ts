@@ -7,6 +7,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { assertRelativelyClose } from "./closeness.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject, isRows } from "./referenceTableCase.ts";
@@ -43,20 +44,21 @@ interface MixedCase {
   random_effects: number[][];
 }
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
+const NUMBER_LISTS = ["fe_params", "bse_fe", "cov_re", "cov_re_se"];
 const isCase = (value: unknown): value is MixedCase =>
   isObject(value) &&
-  isRows(field(value, "rows")) &&
-  isNumbers(field(value, "fe_params")) &&
-  isNumbers(field(value, "cov_re")) &&
-  Array.isArray(field(value, "random_effects")) &&
-  typeof field(value, "llf_direct") === "number";
+  isRows(Reflect.get(value, "rows")) &&
+  NUMBER_LISTS.every((key) => {
+    const list: unknown = Reflect.get(value, key);
+    return Array.isArray(list) && list.every(Number.isFinite);
+  }) &&
+  Array.isArray(Reflect.get(value, "random_effects")) &&
+  Number.isFinite(Reflect.get(value, "llf_direct"));
 
 const cases = referenceCases("mixedlm-reference.json", isCase);
 
-const LETTER_A = 65;
-const columnLetter = (index: number): string => String.fromCodePoint(LETTER_A + index);
+const COLUMNS = "ABCDEFGH";
+const columnLetter = (index: number): string => COLUMNS.charAt(index);
 
 /** MIXEDLM or MIXEDLM.RANDOM over y in A, the group in B and the x columns from C. */
 function formulaOf(name: string, reference: MixedCase, height = reference.rows.length, tail = ""): string {
@@ -65,14 +67,14 @@ function formulaOf(name: string, reference: MixedCase, height = reference.rows.l
   return `=${name}(A1:A${height}, ${xs}, B1:B${height}, ${zs}, ${reference.reml ? "TRUE" : "FALSE"}${tail})`;
 }
 
-const numberAt = (table: CellValue[][], row: number, col: number): number => {
+/** The number at a cell of a spilled table; fails the test when it is anything else. */
+function numberAt(table: CellValue[][], row: number, col: number): number {
   const cell = table[row]?.[col];
-  assert.equal(typeof cell, "number", `cell ${row},${col} is ${String(cell)}`);
-  return typeof cell === "number" ? cell : Number.NaN;
-};
+  if (typeof cell !== "number") assert.fail(`cell ${row},${col} is ${String(cell)}`);
+  return cell;
+}
 
-const near = (actual: number, expected: number, tolerance: number, label: string): void =>
-  assert.ok(Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected)), `${label}: ${actual} vs ${expected}`);
+const near = (actual: number, expected: number, tolerance: number, label: string): void => assertRelativelyClose(actual, expected, label, tolerance);
 
 const covarianceNames = (slopes: number): string[] => {
   const names = ["Group", ...Array.from({ length: slopes }, (_, k) => `z${k + 1}`)];
