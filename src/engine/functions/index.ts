@@ -119,6 +119,7 @@ import "./ode";
 import "./robust-regression";
 import "./class-regression";
 import "./lambda-calculus";
+import "./minimize";
 import "./date";
 import "./date-text";
 import "./day-count";
