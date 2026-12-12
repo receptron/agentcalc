@@ -82,10 +82,10 @@ const namesOf = (grids: readonly CellValue[][][], hasHeader: boolean): MixedName
 
 /** The model of the arguments: read, coded and fitted. */
 function model(args: string[], context: FunctionContext): Read<Model> {
-  const hasHeader = booleanArg(args, context, HEADER_AT);
-  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const grids = readGrids(args, context);
   if (isSpreadsheetErrorValue(grids)) return grids;
+  const hasHeader = booleanArg(args, context, HEADER_AT);
+  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const reml = booleanArg(args, context, REML_AT, true);
   if (isSpreadsheetErrorValue(reml)) return reml;
   const read = designOf(
