@@ -75,8 +75,14 @@ export function gammaRatio(numerators: readonly number[], denominators: readonly
 }
 
 /** Cephes' B(a, b) at a negative integer a: finite only for an integer b with 1 − a − b > 0. */
+// scipy's beta_negint works 1 − a and b as C ints: past their range it answers inf, as here.
+const INT32_MAX = 2 ** 31 - 1;
+const INT32_MIN = -(2 ** 31);
+
+const isInt32 = (value: number): boolean => Number.isInteger(value) && value >= INT32_MIN && value <= INT32_MAX;
+
 function betaAtNegativeInteger(a: number, b: number): number {
-  if (!Number.isInteger(b) || 1 - a - b <= 0) return Number.POSITIVE_INFINITY;
+  if (!isInt32(1 - a) || !isInt32(b) || 1 - a - b <= 0) return Number.POSITIVE_INFINITY;
   return (b % PERIOD === 0 ? 1 : -1) * beta(1 - a - b, b);
 }
 

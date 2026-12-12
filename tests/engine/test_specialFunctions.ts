@@ -82,6 +82,9 @@ describe("the special functions' domains", () => {
     ["=ZETA(1)", "=ZETA(1, 2)", "=DIGAMMA(0)", "=DIGAMMA(-3)", "=POLYGAMMA(1, 0)", "=POLYGAMMA(2, -4)", "=BETA(-1, 2)", "=BETA(0, 1)"].forEach((formula) =>
       assert.equal(errorOf(formula), "#NUM!", formula),
     );
+    ["=BETA(-1E10, 1)", "=BETA(-2147483647, 1)", "=BETA(1, -1E10)", "=BETA(-3, 1E10)"].forEach((formula) =>
+      assert.equal(errorOf(formula), "#NUM!", `${formula}: past scipy's int range`),
+    );
     ["=EXPINT(0)", "=EI(0)", "=ELLIPK(1)", "=HYP2F1(1, 1, 2, 1)", "=HYP2F1(1, 2, -1, 0.5)", "=HYP2F1(-2, 3, -1, 0.5)"].forEach((formula) =>
       assert.equal(errorOf(formula), "#NUM!", formula),
     );
@@ -122,6 +125,7 @@ describe("the special functions' domains", () => {
       ["=ZETA(2, -1.5)", 9.379246644989124],
       ["=BETA(-2, 1)", -0.5],
       ["=BETA(-3, 2)", 1 / 6],
+      ["=BETA(-5, 3)", -1 / 30],
       ["=BETA(-1.5, -0.5)", 0],
       ["=GAMMAINC(0, 1)", 1],
       ["=GAMMAINC(0, 1, TRUE)", 0],
