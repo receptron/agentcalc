@@ -57,8 +57,11 @@ export const parametersArg = (args: string[], context: FunctionContext, at: numb
   isLeftOut(args, at) ? null : positionalTuple(cellsAt(args, context, at));
 
 /** The tuple named in a two-column spill such as DIST.FIT's (each name followed by its value, in
- *  reading order), or #VALUE! when one of the family's names has no number after it. */
+ *  reading order): the first error cell is the answer, as in a positional tuple, and #VALUE! when one of
+ *  the family's names has no number after it. */
 function namedTuple(cells: CellValue[], family: FitFamily): Read<number[]> {
+  const failed = cells.find(isSpreadsheetErrorValue);
+  if (failed !== undefined && isSpreadsheetErrorValue(failed)) return failed;
   const lowered = cells.map((cell) => (typeof cell === "string" ? cell.toLowerCase() : cell));
   const valueAfter = (name: string) => (lowered.includes(name) ? lowered[lowered.indexOf(name) + 1] : undefined);
   const tuple = parameterNames(family).map(valueAfter);

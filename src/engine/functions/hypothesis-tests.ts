@@ -18,6 +18,7 @@ import { numericPairs } from "./analysis-math";
 import { allRead, booleanArg, type Read } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { namedFamily, oneSampleTest, PARAMETERS_AT } from "./distribution-fit-args";
+import { FAMILIES_TEXT } from "./distribution-fit-families";
 import { chiSquareTest, fTest, kolmogorovSmirnovTest, mannWhitneyTest, shapiroWilkTest, wilcoxonTest, zTest, type TableShape } from "./hypothesis-tests-math";
 import { DETAIL_SPILLS, isSingleValueMatching, testOptions } from "./testArgs";
 import { testAnswer, type TestOutcome } from "./testResult";
@@ -193,8 +194,7 @@ const TEST_FUNCTIONS: TestFunction[] = [
     handler: ksTestHandler,
     minArgs: 2,
     maxArgs: 4,
-    description:
-      'Returns the p-value of the two-sample Kolmogorov-Smirnov test, "two-sided" (the default), "less" or "greater", detail TRUE spilling the statistic D and the p-value as scipy.stats.ks_2samp; with a distribution named instead of the second sample ("norm", "lognorm", "expon", "gamma" or "weibull_min") and optionally its parameters, the one-sample test\'s p-value as KS.1SAMP gives it',
+    description: `Returns the p-value of the two-sample Kolmogorov-Smirnov test, "two-sided" (the default), "less" or "greater", detail TRUE spilling the statistic D and the p-value as scipy.stats.ks_2samp; with a distribution named instead of the second sample (${FAMILIES_TEXT}) and optionally its parameters, the one-sample test's p-value as KS.1SAMP gives it`,
     examples: ["KS.TEST(A2:A20, B2:B20)", 'KS.TEST(A2:A20, B2:B20, "less", TRUE)', 'KS.TEST(A2:A20, "norm", {0, 1})'],
   },
   {
