@@ -77,6 +77,7 @@ import "./numerals";
 import "./more-mathematical";
 import "./random";
 import "./sample";
+import "./random-draw";
 import "./logical";
 import "./operator-functions";
 import "./choose";

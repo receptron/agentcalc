@@ -31,7 +31,7 @@ export function sampleSize(nOrFrac: number, rows: number, replace: boolean): num
 }
 
 /** numpy's legacy permutation of 0..count-1: Fisher-Yates from the last place down. */
-function permutation(count: number, nextWord: () => number): number[] {
+export function permutation(count: number, nextWord: () => number): number[] {
   const order = Array.from({ length: count }, (_place, at) => at);
   Array.from({ length: Math.max(count - 1, 0) }, (_step, at) => count - 1 - at).forEach((place) => {
     const other = boundedIndex(nextWord, place);
