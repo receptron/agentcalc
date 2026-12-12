@@ -173,5 +173,6 @@ import "./statespace-level";
 import "./vector-autoreg";
 import "./garch";
 import "./graph";
+import "./geometry";
 
 export { functionRegistry } from "../registry";
