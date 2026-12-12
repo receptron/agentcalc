@@ -28,7 +28,7 @@ export const isSeries = (outcome: Outcome): outcome is Series => Array.isArray(o
 const orNum = (series: Series | null): Outcome => series ?? NUM_ERROR;
 
 /** What every series of one walk shares: its length. */
-export interface Walk {
+interface Walk {
   length: number;
 }
 
