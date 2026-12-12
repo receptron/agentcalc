@@ -112,6 +112,7 @@ import "./linear-algebra";
 import "./multivariate";
 import "./polynomials";
 import "./calculus";
+import "./lambda-calculus";
 import "./date";
 import "./date-text";
 import "./day-count";
