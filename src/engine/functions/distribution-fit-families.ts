@@ -8,7 +8,9 @@
 import { gammaQuantile, gammaUpperQuantile } from "./distribution-families-math";
 import { normalCdf, normalQuantile } from "./distribution-math";
 import { LOCATION_SCALE_FAMILIES } from "./location-scale-families";
+import { SHAPED_FAMILIES } from "./shaped-families";
 import { logGamma, regularizedGammaLower, regularizedGammaUpper } from "./special-functions";
+import { truncnorm } from "./truncnorm-family";
 import { HALF_LINE, WHOLE_LINE, type Shapes, type StandardFamily } from "./standard-family";
 
 /** log √(2π), scipy's `_norm_pdf_logC`. */
@@ -68,7 +70,9 @@ const CLASSIC_FAMILIES = {
   },
 } satisfies Record<string, StandardFamily>;
 
-export type FitFamily = keyof typeof CLASSIC_FAMILIES | keyof typeof LOCATION_SCALE_FAMILIES;
+const ALL_FAMILIES = { ...CLASSIC_FAMILIES, ...LOCATION_SCALE_FAMILIES, ...SHAPED_FAMILIES, truncnorm };
+
+export type FitFamily = keyof typeof ALL_FAMILIES;
 export const FIT_FAMILIES: readonly FitFamily[] = [
   "norm",
   "lognorm",
@@ -82,9 +86,15 @@ export const FIT_FAMILIES: readonly FitFamily[] = [
   "gumbel_r",
   "gumbel_l",
   "rayleigh",
+  "t",
+  "triang",
+  "pareto",
+  "genpareto",
+  "genextreme",
+  "truncnorm",
 ];
 
-const FAMILIES: Record<FitFamily, StandardFamily> = { ...CLASSIC_FAMILIES, ...LOCATION_SCALE_FAMILIES };
+const FAMILIES: Record<FitFamily, StandardFamily> = ALL_FAMILIES;
 
 /** A family as scipy's private methods see it. */
 export const standardFamily = (family: FitFamily): StandardFamily => FAMILIES[family];

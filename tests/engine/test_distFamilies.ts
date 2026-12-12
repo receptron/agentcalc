@@ -71,6 +71,34 @@ describe("DIST's arguments", () => {
       ['=DIST("expon", -1, , "sf")', 1],
       ['=DIST("expon", 0, {2}, "ppf")', 2],
       ['=DIST("uniform", 1, {3, 4}, "ppf")', 7],
+      ['=DIST("triang", 3, {0.5, 0, 2})', 0],
+      ['=DIST("pareto", 0.5, {2})', 0],
+      ['=DIST("truncnorm", 2, {-1, 1})', 0],
+      ['=DIST("truncnorm", 1, {-1, 1}, "cdf")', 1],
+      ['=DIST("truncnorm", 1, {-1, 1}, "ppf")', 1],
+    ]);
+  });
+
+  it("keeps scipy's sign for genextreme's c: c > 0 is bounded above at loc + scale/c, c < 0 below", () => {
+    expectAll([
+      ['=DIST("genextreme", 2.5, {0.5}, "cdf")', 1],
+      ['=DIST("genextreme", 2.5, {0.5})', 0],
+      ['=DIST("genextreme", 1, {0.5}, "ppf")', 2],
+      ['=DIST("genextreme", -2.5, {-0.5}, "cdf")', 0],
+      ['=DIST("genextreme", 0, {-0.5}, "ppf")', -2],
+      ['=DIST("genpareto", 3, {-0.5})', 0],
+    ]);
+  });
+
+  it("refuses the shapes scipy refuses", () => {
+    expectAll([
+      ['=DIST("truncnorm", 0, {1, 1})', NUM_ERROR.code],
+      ['=DIST("truncnorm", 0, {2, 1})', NUM_ERROR.code],
+      ['=DIST("triang", 0.5, {1.5})', NUM_ERROR.code],
+      ['=DIST("triang", 0.5, {-0.1})', NUM_ERROR.code],
+      ['=DIST("t", 0, {0})', NUM_ERROR.code],
+      ['=DIST("pareto", 2, {-1})', NUM_ERROR.code],
+      ['=DIST("truncnorm", 0, {-1})', VALUE_ERROR.code],
     ]);
   });
 });
@@ -81,14 +109,29 @@ const ROUNDS = 300;
 const ROUND_TRIP = 1e-8;
 /** cdf + sf is 1 within a few ulps. */
 const COMPLEMENT = 1e-14;
-/** The density is the CDF's slope; a central difference over STEP of the scale (or of the distance to
- *  the support's lower end, nearer than the scale) agrees this closely. */
+/** The density is the CDF's slope; a central difference over STEP of the scale (or of the distance to the
+ *  nearest end of the support or kink of the density, when nearer than the scale) agrees this closely. */
 const [STEP, SLOPE] = [1e-5, 1e-6];
 
-/** A random tuple for `family`: a shape (when it has one) in (0.3, 6), loc in (−10, 10), scale in (0.1, 10). */
-function randomTuple(random: () => number, family: FitFamily): number[] {
-  const shapes = standardFamily(family).shapes.map(() => 0.3 + random() * 5.7);
-  return [...shapes, random() * 20 - 10, 0.1 + random() * 9.9];
+/** Shapes each family takes: triang's mode in [0, 1], genpareto's and genextreme's c of either sign,
+ *  truncnorm's a < b, any other shape in (0.3, 6). */
+function randomShapes(random: () => number, family: FitFamily): number[] {
+  if (family === "triang") return [random()];
+  if (family === "genpareto" || family === "genextreme") return [random() * 1.8 - 0.9];
+  if (family === "truncnorm") {
+    const a = random() * 6 - 4;
+    return [a, a + 0.1 + random() * 5];
+  }
+  return standardFamily(family).shapes.map(() => 0.3 + random() * 5.7);
+}
+
+/** A random tuple for `family`: its shapes, loc in (−10, 10), scale in (0.1, 10). */
+const randomTuple = (random: () => number, family: FitFamily): number[] => [...randomShapes(random, family), random() * 20 - 10, 0.1 + random() * 9.9];
+
+/** How far the standardised y is from the nearest finite end of the support or the triang's mode, where the density bends. */
+function roomAround(family: FitFamily, shapes: readonly number[], y: number): number {
+  const marks = [...standardFamily(family).support(shapes), ...(family === "triang" ? shapes : [])];
+  return marks.filter(Number.isFinite).reduce((room, mark) => Math.min(room, Math.abs(y - mark)), 1);
 }
 
 describe(`every family's values over generated parameters (seed ${baseSeed})`, () => {
@@ -103,8 +146,7 @@ describe(`every family's values over generated parameters (seed ${baseSeed})`, (
       const label = `seed ${baseSeed} ${family} x=${x}`;
       assert.ok(Math.abs(distributionValue("ppf", family, parameters, cdf) - x) <= ROUND_TRIP * parameters.scale, label);
       assert.ok(Math.abs(cdf + sf - 1) <= COMPLEMENT, label);
-      const fromEnd = (x - parameters.loc) / parameters.scale - (standardFamily(family).support(parameters.shapes)[0] ?? 0);
-      const h = STEP * parameters.scale * Math.min(1, fromEnd);
+      const h = STEP * parameters.scale * roomAround(family, parameters.shapes, (x - parameters.loc) / parameters.scale);
       const slope = (distributionValue("cdf", family, parameters, x + h) - distributionValue("cdf", family, parameters, x - h)) / (2 * h);
       assert.ok(Math.abs(slope - distributionValue("pdf", family, parameters, x)) <= SLOPE * Math.max(1, slope), label);
     });

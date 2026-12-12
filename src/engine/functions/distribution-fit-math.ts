@@ -19,6 +19,7 @@ import {
 import { kolmogorovOneSample, type KsResult } from "./ks-one-sample-math";
 import { rootOfIncreasing } from "./increasingRoot";
 import { LOCATION_SCALE_FITTERS } from "./location-scale-fits";
+import { SHAPED_FITTERS } from "./shaped-fits";
 import { numpyMean, numpySum } from "./numpy-sum";
 import { digamma } from "./tinyShapeBeta";
 
@@ -89,6 +90,7 @@ const FITTERS: Record<FitFamily, (values: number[], loc: number | null) => Famil
   gamma: (values, loc) => gammaFit(values, loc ?? 0),
   weibull_min: (values, loc) => weibull(values, loc ?? 0),
   ...LOCATION_SCALE_FITTERS,
+  ...SHAPED_FITTERS,
 };
 
 /** numpy.sum of scipy's logpdf at the parameters. */
