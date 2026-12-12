@@ -1,0 +1,5157 @@
+{
+  "seed": 1648,
+  "pandas": "3.1.2",
+  "cases": [
+    {
+      "formula": "ROLLING",
+      "args": ["3", "MAX", "2"],
+      "values": [3, 0, 4, -33.46, -42.52, -7, -2, 27.95],
+      "expected": ["#N/A", 3.0, 4.0, "#N/A", 4.0, "#N/A", "#N/A", 27.95],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MAX", "2"],
+      "values": [3, 0, 4, -33.46, -42.52, -7, -2, 27.95],
+      "expected": ["#N/A", 3.0, 4.0, "#N/A", 4.0, "#N/A", "#N/A", 27.95],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"com\"", "", "FALSE"],
+      "values": [3, 0, 4, -33.46, -42.52, -7, -2, 27.95],
+      "expected": [3.0, 2.0, 2.666666666666667, -33.46, -12.395555555555555, -7.0, -2.0, -12.990000000000002],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-10.28, 0, 19.36, -3, 4, 32.28, null, 5],
+      "expected": [-10.28, 0.0, 19.36, -3.0, 4.0, 32.28, "#N/A", 5.0],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-10.28, 0, 19.36, -3, 4, 32.28, null, 5],
+      "expected": [-10.28, 0.0, 19.36, -3.0, 4.0, 32.28, "#N/A", 5.0],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["13.31"],
+      "values": [-10.28, 0, 19.36, -3, 4, 32.28, null, 5],
+      "expected": [-10.28, 0.0, 19.36, -3.0, 4.0, 32.28, 13.31, 5.0],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-10.28, 0, 19.36, -3, 4, 32.28, null, 5],
+      "expected": [-10.28, 0.0, 19.36, -3.0, 4.0, 32.28, "#N/A", 5.0],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [3, 0, 4, -33.46, -42.52, -7, -2, 27.95],
+      "expected": [
+        0.5282117096840716,
+        0.39482491430930605,
+        0.5726739748089934,
+        -0.7071067811865475,
+        -1.4957105988023711,
+        "#DIV/0!",
+        "#DIV/0!",
+        0.7071067811865475
+      ],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "AVERAGE", "1", "DATES", "\"both\""],
+      "dates": [45001, 45001, 45001, 45007, 45013, 45014, 45015, 45016],
+      "expected": [-3.0, 1.0, 13.530000000000001, 8.0, 17.55, 42.27, 30.37, -21.14],
+      "values": [-3, 5, 38.59, 8, 17.55, 42.27, 30.37, -21.14],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45029, 45015.25, 45017, 45022, 45013.25, 45011, 45039.25, 45032],
+      "values": [null, null, 2, 3.93, -20.96, -1, -8, 28.85],
+      "expected": [
+        ["north", 45018.0, -18.96],
+        ["north", 45025.0, 0.0],
+        ["north", 45032.0, 0.0],
+        ["east", 45025.0, 3.93],
+        ["east", 45032.0, 28.85],
+        ["south", 45011.0, -1.0],
+        [null, 45039.0, -8.0]
+      ],
+      "keys": [["north"], ["north"], ["north"], ["east"], ["north"], ["south"], [null], ["east"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "SUM", "0"],
+      "values": [-5.18, -6, 4, 10.37, -8, -4, -1, -34.89, -14.81, 4, 0],
+      "expected": [-5.18, -6.0, 4.0, 10.37, -14.0, -4.0, 3.0, -34.89, -49.7, -1.1799999999999997, 0.0],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "3"],
+      "values": [-5.18, -6, 4, 10.37, -8, -4, -1, -34.89, -14.81, 4, 0],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"span\"", "", "FALSE"],
+      "values": [-5.18, -6, 4, 10.37, -8, -4, -1, -34.89, -14.81, 4, 0],
+      "expected": [-5.18, -6.0, 4.0, 10.37, -6.888888888888889, -4.0, 1.777777777777778, -34.89, -25.965555555555554, -1.1, 0.0],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, -8.39, -38.71, -48.12, null, 37.01, 7, 34.73, 9, -8, -32.75],
+      "expected": ["#N/A", -8.39, -38.71, -48.12, -8.39, 37.01, 7.0, 34.73, 9.0, -8.0, -32.75],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, -8.39, -38.71, -48.12, null, 37.01, 7, 34.73, 9, -8, -32.75],
+      "expected": [-8.0, -8.39, -38.71, -48.12, "#N/A", 37.01, 7.0, 34.73, 9.0, -8.0, -32.75],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["7"],
+      "values": [null, -8.39, -38.71, -48.12, null, 37.01, 7, 34.73, 9, -8, -32.75],
+      "expected": [7.0, -8.39, -38.71, -48.12, 7.0, 37.01, 7.0, 34.73, 9.0, -8.0, -32.75],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, -8.39, -38.71, -48.12, null, 37.01, 7, 34.73, 9, -8, -32.75],
+      "expected": ["#N/A", -8.39, -38.71, -48.12, -8.39, 37.01, 7.0, 34.73, 9.0, -8.0, -32.75],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-5.18, -6, 4, 10.37, -8, -4, -1, -34.89, -14.81, 4, 0],
+      "expected": [
+        -0.7071067811865475,
+        0.7071067811865475,
+        0.7071067811865475,
+        "#DIV/0!",
+        -0.7071067811865475,
+        "#DIV/0!",
+        -0.7071067811865475,
+        -0.7071067811865475,
+        0.7071067811865476,
+        0.7071067811865475,
+        "#DIV/0!"
+      ],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "MIN", "", "DATES", "\"right\""],
+      "dates": [45005, 45008, 45011, 45017, 45019, 45019, 45019, 45020, 45021, 45021.5, 45022.5],
+      "expected": [3.47, -2.0, 2.0, 7.36, 4.0, -15.36, 0.0, 40.13, 7.0, 0.0, 38.93],
+      "values": [3.47, -2, 2, 7.36, 4, -15.36, 0, 40.13, 7, 0, 38.93],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "SUM"],
+      "dates": [45030.25, 45007.25, 45001.25, 45013.25, 45032, 45014, 45013.25, 45021.25, 45008.25, 45014.25, 45017.25],
+      "values": [9, -5, null, null, 36.88, 7, 7, null, null, 3, null],
+      "expected": [
+        ["south", "x", 45014.0, 3.0],
+        ["south", "x", 45015.0, 0.0],
+        ["south", "x", 45016.0, 0.0],
+        ["south", "x", 45017.0, 0.0],
+        ["south", "x", 45018.0, 0.0],
+        ["south", "x", 45019.0, 0.0],
+        ["south", "x", 45020.0, 0.0],
+        ["south", "x", 45021.0, 0.0],
+        ["south", "x", 45022.0, 0.0],
+        ["south", "x", 45023.0, 0.0],
+        ["south", "x", 45024.0, 0.0],
+        ["south", "x", 45025.0, 0.0],
+        ["south", "x", 45026.0, 0.0],
+        ["south", "x", 45027.0, 0.0],
+        ["south", "x", 45028.0, 0.0],
+        ["south", "x", 45029.0, 0.0],
+        ["south", "x", 45030.0, 9.0],
+        ["south", "y", 45007.0, -5.0],
+        ["south", "y", 45008.0, 0.0],
+        ["south", "y", 45009.0, 0.0],
+        ["south", "y", 45010.0, 0.0],
+        ["south", "y", 45011.0, 0.0],
+        ["south", "y", 45012.0, 0.0],
+        ["south", "y", 45013.0, 0.0],
+        ["south", "y", 45014.0, 0.0],
+        ["south", "y", 45015.0, 0.0],
+        ["south", "y", 45016.0, 0.0],
+        ["south", "y", 45017.0, 0.0],
+        ["south", "y", 45018.0, 0.0],
+        ["south", "y", 45019.0, 0.0],
+        ["south", "y", 45020.0, 0.0],
+        ["south", "y", 45021.0, 0.0],
+        ["south", "y", 45022.0, 0.0],
+        ["south", "y", 45023.0, 0.0],
+        ["south", "y", 45024.0, 0.0],
+        ["south", "y", 45025.0, 0.0],
+        ["south", "y", 45026.0, 0.0],
+        ["south", "y", 45027.0, 0.0],
+        ["south", "y", 45028.0, 0.0],
+        ["south", "y", 45029.0, 0.0],
+        ["south", "y", 45030.0, 0.0],
+        ["south", "y", 45031.0, 0.0],
+        ["south", "y", 45032.0, 36.88],
+        ["north", "y", 45001.0, 0.0],
+        ["north", "y", 45002.0, 0.0],
+        ["north", "y", 45003.0, 0.0],
+        ["north", "y", 45004.0, 0.0],
+        ["north", "y", 45005.0, 0.0],
+        ["north", "y", 45006.0, 0.0],
+        ["north", "y", 45007.0, 0.0],
+        ["north", "y", 45008.0, 0.0],
+        ["north", "y", 45009.0, 0.0],
+        ["north", "y", 45010.0, 0.0],
+        ["north", "y", 45011.0, 0.0],
+        ["north", "y", 45012.0, 0.0],
+        ["north", "y", 45013.0, 7.0],
+        ["north", "x", 45013.0, 0.0],
+        [null, "y", 45014.0, 7.0],
+        [null, "x", 45008.0, 0.0],
+        [null, "x", 45009.0, 0.0],
+        [null, "x", 45010.0, 0.0],
+        [null, "x", 45011.0, 0.0],
+        [null, "x", 45012.0, 0.0],
+        [null, "x", 45013.0, 0.0],
+        [null, "x", 45014.0, 0.0],
+        [null, "x", 45015.0, 0.0],
+        [null, "x", 45016.0, 0.0],
+        [null, "x", 45017.0, 0.0],
+        [null, "x", 45018.0, 0.0],
+        [null, "x", 45019.0, 0.0],
+        [null, "x", 45020.0, 0.0],
+        [null, "x", 45021.0, 0.0],
+        ["east", "y", 45017.0, 0.0]
+      ],
+      "keys": [
+        ["south", "x"],
+        ["south", "y"],
+        ["north", "y"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "x"],
+        [null, "x"],
+        ["south", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "MIN", "3"],
+      "values": [2, -5],
+      "expected": ["#N/A", "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "3"],
+      "values": [2, -5],
+      "expected": ["#N/A", "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"com\"", "", "FALSE"],
+      "values": [2, -5],
+      "expected": [2.0, -5.0],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [7, null],
+      "expected": [7.0, "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [7, null],
+      "expected": [7.0, "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["9.55"],
+      "values": [7, null],
+      "expected": [7.0, 9.55],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [7, null],
+      "expected": [7.0, "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [2, -5],
+      "expected": ["#DIV/0!", "#DIV/0!"],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "MAX", "1", "DATES", "\"both\""],
+      "dates": [45001, 45001],
+      "expected": [9.0, 8.2],
+      "values": [9, 8.2],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "COUNT"],
+      "dates": [45032, 45032.25],
+      "values": [25.06, 23.97],
+      "expected": [
+        ["north", "x", 45032.0, 1.0],
+        ["south", "y", 45032.0, 1.0]
+      ],
+      "keys": [
+        ["north", "x"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "SUM", "1"],
+      "values": [45.13, 30.43, 8, -7, -16.64, -44.62, -15.34, -45.84],
+      "expected": [45.13, 30.43, 8.0, -7.0, -16.64, -44.62, -15.34, -45.84],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "3"],
+      "values": [45.13, 30.43, 8, -7, -16.64, -44.62, -15.34, -45.84],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", 21.490000000000002, -6.189999999999998, 6.150000000000002, -52.03],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["0.3", "\"alpha\"", "", "FALSE"],
+      "values": [45.13, 30.43, 8, -7, -16.64, -44.62, -15.34, -45.84],
+      "expected": [45.13, 30.43, 23.700999999999997, 29.491, 15.651699999999998, 3.204699999999999, 6.354189999999998, -11.50871],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [33.7, 5, -6, -18.91, 3, null, 8, null],
+      "expected": [33.7, 5.0, -6.0, -18.91, 3.0, -6.0, 8.0, -6.0],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [33.7, 5, -6, -18.91, 3, null, 8, null],
+      "expected": [33.7, 5.0, -6.0, -18.91, 3.0, "#N/A", 8.0, "#N/A"],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["9"],
+      "values": [33.7, 5, -6, -18.91, 3, null, 8, null],
+      "expected": [33.7, 5.0, -6.0, -18.91, 3.0, 9.0, 8.0, 9.0],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [33.7, 5, -6, -18.91, 3, null, 8, null],
+      "expected": [33.7, 5.0, -6.0, -18.91, 3.0, -6.0, 8.0, -6.0],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [45.13, 30.43, 8, -7, -16.64, -44.62, -15.34, -45.84],
+      "expected": [
+        1.4840588780183732, 1.133522331535504, 0.5482007569434728, -0.29064982900916125, -0.6188330619987149, -0.8249433025764862, -0.5745759870104971,
+        -0.8567797859024907
+      ],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "MAX", "", "DATES", "\"left\""],
+      "dates": [45000, 45001, 45003, 45003.5, 45005.5, 45006.5, 45007.5, 45013.5],
+      "expected": ["#N/A", "#N/A", -46.18, 43.55, 43.55, 43.5, -5.91, -7.0],
+      "values": [43.55, -46.18, 43.5, -21.73, -5.91, -7, -5, 38.53],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45013.25, 45025, 45008.25, 45037.25, 45014, 45035.25, 45027.25, 45019],
+      "values": [9, -8, 29.75, 9, null, -2, 43.79, 8.87],
+      "expected": [
+        ["south", 45013.0, 1.0],
+        ["south", 45015.0, 0.0],
+        ["south", 45017.0, 0.0],
+        ["south", 45019.0, 0.0],
+        ["south", 45021.0, 0.0],
+        ["south", 45023.0, 0.0],
+        ["south", 45025.0, 0.0],
+        ["south", 45027.0, 1.0],
+        ["south", 45029.0, 0.0],
+        ["south", 45031.0, 0.0],
+        ["south", 45033.0, 0.0],
+        ["south", 45035.0, 0.0],
+        ["south", 45037.0, 1.0],
+        ["north", 45008.0, 1.0],
+        ["north", 45010.0, 0.0],
+        ["north", 45012.0, 0.0],
+        ["north", 45014.0, 0.0],
+        ["north", 45016.0, 0.0],
+        ["north", 45018.0, 1.0],
+        ["north", 45020.0, 0.0],
+        ["north", 45022.0, 0.0],
+        ["north", 45024.0, 1.0],
+        ["north", 45026.0, 0.0],
+        ["north", 45028.0, 0.0],
+        ["north", 45030.0, 0.0],
+        ["north", 45032.0, 0.0],
+        ["north", 45034.0, 1.0]
+      ],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "AVERAGE", "2"],
+      "values": [40.29, 4, -5.01, -17.73, -1, -29.94, -9, 3, 7, -4],
+      "expected": ["#N/A", "#N/A", -0.5049999999999999, "#N/A", -9.365, 5.174999999999999, -3.3366666666666664, -3.67, 0.3333333333333333, -7.576666666666667],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "2"],
+      "values": [40.29, 4, -5.01, -17.73, -1, -29.94, -9, 3, 7, -4],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        -0.5049999999999999,
+        "#N/A",
+        -9.365,
+        5.174999999999999,
+        -3.3366666666666664,
+        -1.7525,
+        -0.0019999999999999575,
+        -7.576666666666667
+      ],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"com\"", "", "TRUE"],
+      "values": [-0.54, -19.62, -7, null, null, -41.53, -26.71, 49.33, -9, 30.88],
+      "expected": [-0.54, -19.62, -12.048, "#N/A", "#N/A", -25.134, -18.99315789473684, 9.387230769230765, 2.3286255924170605, 30.88],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-0.54, -19.62, -7, null, null, -41.53, -26.71, 49.33, -9, 30.88],
+      "expected": [-0.54, -19.62, -7.0, "#N/A", "#N/A", -41.53, -26.71, 49.33, -9.0, 30.88],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-0.54, -19.62, -7, null, null, -41.53, -26.71, 49.33, -9, 30.88],
+      "expected": [-0.54, -19.62, -7.0, 30.88, 30.88, -41.53, -26.71, 49.33, -9.0, 30.88],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["1"],
+      "values": [-0.54, -19.62, -7, null, null, -41.53, -26.71, 49.33, -9, 30.88],
+      "expected": [-0.54, -19.62, -7.0, 1.0, 1.0, -41.53, -26.71, 49.33, -9.0, 30.88],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-0.54, -19.62, -7, null, null, -41.53, -26.71, 49.33, -9, 30.88],
+      "expected": [-0.54, -19.62, -7.0, "#N/A", "#N/A", -41.53, -26.71, 49.33, -9.0, 30.88],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [40.29, 4, -5.01, -17.73, -1, -29.94, -9, 3, 7, -4],
+      "expected": [
+        0.7071067811865475, 0.5964171554680706, -0.7463411080919785, -1.1382572469126555, 0.737288755140732, -0.7071067811865475, -1.3409699062722888,
+        0.447387381488043, 1.0435064774081537, 0.40096849177192373
+      ],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "MAX", "2", "DATES", "\"neither\""],
+      "dates": [45004, 45005, 45011, 45011.5, 45011.5, 45012.0, 45013.0, 45016.0, 45017.0, 45023.0],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [6.27, -28.08, 45.73, 0, -3, 47.14, 29.57, 8, 6.37, 5],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45016.25, 45001, 45014, 45002, 45033, 45032, 45011.25, 45039, 45026.25, 45033],
+      "values": [4, null, null, 0.65, -6.52, 44.64, null, null, null, 40.42],
+      "expected": [
+        ["south", 45018.0, 4.0],
+        ["south", 45025.0, 0.0],
+        ["south", 45032.0, 44.64],
+        ["east", 45004.0, 0.0],
+        ["east", 45011.0, 0.0],
+        ["east", 45018.0, 0.0],
+        ["east", 45025.0, 0.0],
+        ["east", 45032.0, 0.0],
+        ["east", 45039.0, 0.0],
+        ["north", 45004.0, 0.65],
+        ["north", 45011.0, 0.0],
+        ["north", 45018.0, 0.0],
+        ["north", 45025.0, 0.0],
+        ["north", 45032.0, 0.0],
+        ["north", 45039.0, 33.900000000000006]
+      ],
+      "keys": [["south"], ["east"], ["east"], ["north"], ["north"], ["south"], ["east"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MAX", "1"],
+      "values": [-29.32, 6, 43.09, 8.95, 4, 6, 1],
+      "expected": [-29.32, 6.0, 43.09, 8.95, 4.0, 6.0, 1.0],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MAX", "1"],
+      "values": [-29.32, 6, 43.09, 8.95, 4, 6, 1],
+      "expected": [-29.32, 6.0, 43.09, 8.95, 43.09, 8.95, 1.0],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"com\"", "", "FALSE"],
+      "values": [-29.32, 6, 43.09, 8.95, 4, 6, 1],
+      "expected": [-29.32, 6.0, 14.242222222222221, 8.95, 11.966172839506173, 8.294444444444444, 1.0],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, -2, 0.73, null, -1, 2, null],
+      "expected": ["#N/A", -2.0, 0.73, "#N/A", -1.0, 2.0, "#N/A"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, -2, 0.73, null, -1, 2, null],
+      "expected": ["#N/A", -2.0, 0.73, 2.0, -1.0, 2.0, "#N/A"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-8.24"],
+      "values": [null, -2, 0.73, null, -1, 2, null],
+      "expected": [-8.24, -2.0, 0.73, -8.24, -1.0, 2.0, -8.24],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, -2, 0.73, null, -1, 2, null],
+      "expected": ["#N/A", -2.0, 0.73, "#N/A", -1.0, 2.0, "#N/A"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-29.32, 6, 43.09, 8.95, 4, 6, 1],
+      "expected": ["#DIV/0!", -0.5313286376725487, 1.153508567053142, 0.7071067811865476, -0.6221799293805935, -0.7071067811865476, "#DIV/0!"],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "AVERAGE", "1", "DATES", "\"right\""],
+      "dates": [45000, 45000, 45003, 45003.5, 45004.5, 45005.5, 45005.5],
+      "expected": [-4.0, 2.0, 30.93, -7.0, 39.185, 1.0, -35.46],
+      "values": [-4, 2, 30.93, -7, 47.44, 9, -35.46],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"MS\"", "COUNT"],
+      "dates": [45011, 45031, 45029.25, 45025.25, 45008, 45036.25, 45017],
+      "values": [-8, 48.87, -2.44, null, -5, 7, 0],
+      "expected": [
+        ["south", "x", 44986.0, 1.0],
+        ["north", "x", 44986.0, 1.0],
+        ["north", "x", 45017.0, 2.0],
+        ["east", "y", 45017.0, 1.0],
+        ["south", "y", 45017.0, 1.0]
+      ],
+      "keys": [
+        ["south", "x"],
+        ["north", "x"],
+        ["north", "x"],
+        ["east", "y"],
+        ["north", "x"],
+        ["east", "y"],
+        ["south", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "MIN", "3"],
+      "values": [-49.39, -17.83, 5.7, 43.31],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A"],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "2"],
+      "values": [-49.39, -17.83, 5.7, 43.31],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A"],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["0.5", "\"alpha\"", "", "FALSE"],
+      "values": [-49.39, -17.83, 5.7, 43.31],
+      "expected": [-49.39, -17.83, 5.7, 43.31],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, -2, -3.95, null],
+      "expected": ["#N/A", -2.0, -3.95, "#N/A"],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, -2, -3.95, null],
+      "expected": ["#N/A", -2.0, -3.95, "#N/A"],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-19.69"],
+      "values": [null, -2, -3.95, null],
+      "expected": [-19.69, -2.0, -3.95, -19.69],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, -2, -3.95, null],
+      "expected": ["#N/A", -2.0, -3.95, "#N/A"],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-49.39, -17.83, 5.7, 43.31],
+      "expected": ["#DIV/0!", "#DIV/0!", "#DIV/0!", "#DIV/0!"],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "AVERAGE", "1", "DATES", "\"right\""],
+      "dates": [45001, 45001, 45003, 45006],
+      "expected": [7.0, 5.0, 6.23, 7.09],
+      "values": [7, 5, 6.23, 7.09],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"MS\"", "COUNT"],
+      "dates": [45023, 45036, 45025.25, 45031],
+      "values": [-1, 5, -3, -2],
+      "expected": [
+        ["east", "y", 45017.0, 1.0],
+        ["south", "y", 45017.0, 1.0],
+        ["north", "y", 45017.0, 1.0],
+        ["south", "x", 45017.0, 1.0]
+      ],
+      "keys": [
+        ["east", "y"],
+        ["south", "y"],
+        ["north", "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MIN", "0"],
+      "values": [-5, -8],
+      "expected": [-5.0, -8.0],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "1"],
+      "values": [-5, -8],
+      "expected": [-5.0, -8.0],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"span\"", "", "FALSE"],
+      "values": [-5, -8],
+      "expected": [-5.0, -8.0],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-3, 6],
+      "expected": [-3.0, 6.0],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-3, 6],
+      "expected": [-3.0, 6.0],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-21.32"],
+      "values": [-3, 6],
+      "expected": [-3.0, 6.0],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-3, 6],
+      "expected": [-3.0, 6.0],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-5, -8],
+      "expected": ["#DIV/0!", "#DIV/0!"],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "AVERAGE", "", "DATES", "\"both\""],
+      "dates": [45000, 45003],
+      "expected": [32.78, 9.0],
+      "values": [32.78, 9],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "SUM"],
+      "dates": [45021, 45034.25],
+      "values": [5, -6],
+      "expected": [
+        ["south", "x", 45021.0, 5.0],
+        ["east", "x", 45034.0, -6.0]
+      ],
+      "keys": [
+        ["south", "x"],
+        ["east", "x"]
+      ]
+    },
+    { "formula": "ROLLING", "args": ["2", "AVERAGE", "2"], "values": [40.69], "expected": ["#N/A"], "keys": [["north"]] },
+    { "formula": "EXPANDING", "args": ["AVERAGE", "1"], "values": [40.69], "expected": [40.69], "keys": [["north"]] },
+    { "formula": "EWM", "args": ["2", "\"com\"", "", "TRUE"], "values": [null], "expected": ["#N/A"], "keys": [["north"]] },
+    { "formula": "FILLNA", "args": ["\"ffill\""], "values": [null], "expected": ["#N/A"], "keys": [["north"]] },
+    { "formula": "FILLNA", "args": ["\"bfill\""], "values": [null], "expected": ["#N/A"], "keys": [["north"]] },
+    { "formula": "FILLNA", "args": ["46.4"], "values": [null], "expected": [46.4], "keys": [["north"]] },
+    { "formula": "INTERPOLATE", "args": [], "values": [null], "expected": ["#N/A"], "keys": [["north"]] },
+    { "formula": "ZSCORE", "args": [], "values": [40.69], "expected": ["#DIV/0!"], "keys": [["north"]] },
+    { "formula": "ROLLING", "args": ["\"3D\"", "MIN", "", "DATES", "\"both\""], "dates": [45003], "expected": [-8.0], "values": [-8], "keys": [["north"]] },
+    { "formula": "RESAMPLE", "args": ["\"W\"", "COUNT"], "dates": [45024], "values": [-4], "expected": [["north", 45025.0, 1.0]], "keys": [["north"]] },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "SUM", "0"],
+      "values": [8, 23.41, 49.0],
+      "expected": [8.0, 23.41, 49.0],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [8, 23.41, 49.0],
+      "expected": ["#N/A", "#N/A", 72.41],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"span\"", "", "FALSE"],
+      "values": [8, 23.41, 49.0],
+      "expected": [8.0, 23.41, 40.47],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-2, 33.71, -4],
+      "expected": [-2.0, 33.71, -4.0],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-2, 33.71, -4],
+      "expected": [-2.0, 33.71, -4.0],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["5"],
+      "values": [-2, 33.71, -4],
+      "expected": [-2.0, 33.71, -4.0],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-2, 33.71, -4],
+      "expected": [-2.0, 33.71, -4.0],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [8, 23.41, 49.0],
+      "expected": ["#DIV/0!", -0.7071067811865476, 0.7071067811865477],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "MAX", "", "DATES", "\"neither\""],
+      "dates": [45002, 45004, 45006],
+      "expected": ["#N/A", "#N/A", "#N/A"],
+      "values": [-6, 35.03, 37.67],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45028.25, 45034.25, 45039],
+      "values": [8, null, 1],
+      "expected": [
+        [null, "x", 45028.0, 1.0],
+        ["east", "y", 45034.0, 0.0],
+        ["east", "y", 45036.0, 0.0],
+        ["east", "y", 45038.0, 1.0]
+      ],
+      "keys": [
+        [null, "x"],
+        ["east", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MIN", "1"],
+      "values": [-6, 6, 3, -7, 4, 8, -15.41, 20.47, 13.08, 8, -0.78],
+      "expected": [-6.0, 6.0, 3.0, -7.0, 4.0, 8.0, -15.41, 20.47, 13.08, 8.0, -0.78],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "2"],
+      "values": [-6, 6, 3, -7, 4, 8, -15.41, 20.47, 13.08, 8, -0.78],
+      "expected": ["#N/A", -6.0, "#N/A", -7.0, "#N/A", 3.0, -15.41, 4.0, -7.0, 4.0, -0.78],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"halflife\"", "", "FALSE"],
+      "values": [-6, 6, 3, -7, 4, 8, -15.41, 20.47, 13.08, 8, -0.78],
+      "expected": [
+        -6.0, -3.844024272091655, 3.0, -4.411041527694843, 4.0, 3.89832321996181, 0.429300202557914, 6.959076686554202, -1.2685197785659295, 7.146093803087791,
+        5.7220549817059565
+      ],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, 8, null, 4.86, -23.02, -7, null, -31.15, 22.06, null, 6],
+      "expected": ["#N/A", 8.0, "#N/A", 4.86, -23.02, -7.0, -7.0, -31.15, 22.06, -31.15, 6.0],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, 8, null, 4.86, -23.02, -7, null, -31.15, 22.06, null, 6],
+      "expected": [8.0, 8.0, -7.0, 4.86, -23.02, -7.0, "#N/A", -31.15, 22.06, 6.0, 6.0],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["16.47"],
+      "values": [null, 8, null, 4.86, -23.02, -7, null, -31.15, 22.06, null, 6],
+      "expected": [16.47, 8.0, 16.47, 4.86, -23.02, -7.0, 16.47, -31.15, 22.06, 16.47, 6.0],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, 8, null, 4.86, -23.02, -7, null, -31.15, 22.06, null, 6],
+      "expected": ["#N/A", 8.0, "#N/A", 4.86, -23.02, -7.0, -7.0, -31.15, 22.06, -12.575, 6.0],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-6, 6, 3, -7, 4, 8, -15.41, 20.47, 13.08, 8, -0.78],
+      "expected": [
+        -0.7744695881214605, 0.4613861376042744, 0.36257358286848634, -0.8774575652652716, -0.43092664801157754, 0.7681368746676881, -1.1307104575361744,
+        1.3784709027215474, 1.1905410157824579, 0.008514165766959212, -0.9560584204769289
+      ],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "SUM", "2", "DATES", "\"neither\""],
+      "dates": [45000, 45006, 45007, 45007.5, 45008.5, 45008.5, 45009.5, 45010.5, 45011.5, 45012.5, 45014.5],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", -13.0, "#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [7, -44.37, -7, -3, -33.65, -6, 45.14, 13.11, -18.65, -4.59, 7],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"MS\"", "SUM"],
+      "dates": [45009.25, 45021, 45029, 45007.25, 45024, 45022.25, 45009, 45025, 45005, 45030.25, 45021],
+      "values": [42.86, null, 4, 6, -18.46, -5, null, null, 17.29, -4, null],
+      "expected": [
+        ["east", 44986.0, 66.15],
+        ["east", 45017.0, 0.0],
+        ["north", 44986.0, 0.0],
+        ["north", 45017.0, -1.0],
+        ["south", 45017.0, -22.46]
+      ],
+      "keys": [["east"], ["east"], ["north"], ["east"], ["south"], ["north"], ["north"], ["south"], ["east"], ["south"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "AVERAGE", "0"],
+      "values": [5, -44.91, -8, -47.77, 27.52, -30.85, 46.34],
+      "expected": [5.0, -44.91, -8.0, -47.77, 27.52, -30.85, 46.34],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "2"],
+      "values": [5, -44.91, -8, -47.77, 27.52, -30.85, 46.34],
+      "expected": ["#N/A", "#N/A", -26.455, -33.56, 16.259999999999998, 0.5566666666666661, "#N/A"],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["0.3", "\"alpha\"", "", "TRUE"],
+      "values": [-6, -2, 21.69, null, 9, -5, -6.52],
+      "expected": [-6.0, -2.0, 11.93529411764706, 11.93529411764706, 2.8235294117647065, -0.7488584474885841, -6.52],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-6, -2, 21.69, null, 9, -5, -6.52],
+      "expected": [-6.0, -2.0, 21.69, 21.69, 9.0, -5.0, -6.52],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-6, -2, 21.69, null, 9, -5, -6.52],
+      "expected": [-6.0, -2.0, 21.69, "#N/A", 9.0, -5.0, -6.52],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["6"],
+      "values": [-6, -2, 21.69, null, 9, -5, -6.52],
+      "expected": [-6.0, -2.0, 21.69, 6.0, 9.0, -5.0, -6.52],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-6, -2, 21.69, null, 9, -5, -6.52],
+      "expected": [-6.0, -2.0, 21.69, 21.69, 9.0, -5.0, -6.52],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [5, -44.91, -8, -47.77, 27.52, -30.85, 46.34],
+      "expected": [0.15094080449822792, -0.5116818658560784, 1.1522985454873458, -0.6406166796312669, 0.9159491129678657, -1.0668899174660935, "#DIV/0!"],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "MAX", "1", "DATES", "\"both\""],
+      "dates": [45004, 45004, 45005, 45008, 45011, 45011.5, 45012.0],
+      "expected": [3.0, -24.33, -24.33, 20.0, -8.0, 4.0, 3.0],
+      "values": [3, -24.33, -25.92, 20.0, -8, 4, 3],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "SUM"],
+      "dates": [45012, 45033.25, 45028.25, 45032, 45002, 45016, 45032],
+      "values": [-3.29, null, 1, -17.7, -6, -0.67, null],
+      "expected": [
+        ["south", 45002.0, -6.0],
+        ["south", 45004.0, 0.0],
+        ["south", 45006.0, 0.0],
+        ["south", 45008.0, 0.0],
+        ["south", 45010.0, 0.0],
+        ["south", 45012.0, -3.29],
+        ["south", 45014.0, 0.0],
+        ["south", 45016.0, -0.67],
+        ["north", 45028.0, 1.0],
+        ["north", 45030.0, 0.0],
+        ["north", 45032.0, -17.7],
+        ["east", 45032.0, 0.0]
+      ],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["south"], ["east"]]
+    },
+    { "formula": "ROLLING", "args": ["2", "AVERAGE", "1"], "values": [7], "expected": [7.0], "keys": [["south"]] },
+    { "formula": "EXPANDING", "args": ["AVERAGE", "3"], "values": [7], "expected": ["#N/A"], "keys": [["south"]] },
+    { "formula": "EWM", "args": ["3.5", "\"com\"", "", "FALSE"], "values": [7], "expected": [7.0], "keys": [["south"]] },
+    { "formula": "FILLNA", "args": ["\"ffill\""], "values": [null], "expected": ["#N/A"], "keys": [["south"]] },
+    { "formula": "FILLNA", "args": ["\"bfill\""], "values": [null], "expected": ["#N/A"], "keys": [["south"]] },
+    { "formula": "FILLNA", "args": ["-0.4"], "values": [null], "expected": [-0.4], "keys": [["south"]] },
+    { "formula": "INTERPOLATE", "args": [], "values": [null], "expected": ["#N/A"], "keys": [["south"]] },
+    { "formula": "ZSCORE", "args": [], "values": [7], "expected": ["#DIV/0!"], "keys": [["south"]] },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "AVERAGE", "", "DATES", "\"neither\""],
+      "dates": [45000],
+      "expected": ["#N/A"],
+      "values": [7],
+      "keys": [["south"]]
+    },
+    { "formula": "RESAMPLE", "args": ["\"MS\"", "SUM"], "dates": [45037], "values": [3.37], "expected": [["south", 45017.0, 3.37]], "keys": [["south"]] },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MAX", "0"],
+      "values": [2.9, 3, -7.26, -1.1],
+      "expected": [2.9, 3.0, -7.26, -1.1],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MAX", "1"],
+      "values": [2.9, 3, -7.26, -1.1],
+      "expected": [2.9, 3.0, 3.0, -1.1],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"span\"", "", "TRUE"],
+      "values": [-25.96, null, -8, 7],
+      "expected": [-25.96, "#N/A", -8.0, 7.0],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-25.96, null, -8, 7],
+      "expected": [-25.96, "#N/A", -8.0, 7.0],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-25.96, null, -8, 7],
+      "expected": [-25.96, -8.0, -8.0, 7.0],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["7"],
+      "values": [-25.96, null, -8, 7],
+      "expected": [-25.96, 7.0, -8.0, 7.0],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-25.96, null, -8, 7],
+      "expected": [-25.96, "#N/A", -8.0, 7.0],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [2.9, 3, -7.26, -1.1],
+      "expected": ["#DIV/0!", 0.7071067811865476, -0.7071067811865476, "#DIV/0!"],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "SUM", "1", "DATES", "\"both\""],
+      "dates": [45005, 45006, 45007, 45010],
+      "expected": [-8.0, -41.45, -48.45, 22.58],
+      "values": [-8, -41.45, -7, 22.58],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45001, 45021.25, 45003.25, 45019.25],
+      "values": [-25.92, null, 2, 8],
+      "expected": [
+        ["east", "x", 45001.0, 1.0],
+        ["east", "y", 45003.0, 1.0],
+        ["east", "y", 45005.0, 0.0],
+        ["east", "y", 45007.0, 0.0],
+        ["east", "y", 45009.0, 0.0],
+        ["east", "y", 45011.0, 0.0],
+        ["east", "y", 45013.0, 0.0],
+        ["east", "y", 45015.0, 0.0],
+        ["east", "y", 45017.0, 0.0],
+        ["east", "y", 45019.0, 0.0],
+        ["east", "y", 45021.0, 0.0],
+        [null, "x", 45019.0, 1.0]
+      ],
+      "keys": [
+        ["east", "x"],
+        ["east", "y"],
+        ["east", "y"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MIN", "1"],
+      "values": [4, 45.52, 0, -8, -7, -4.08, -4, -25.53, -13.95, 3, -37.25, 31.6],
+      "expected": [4.0, 45.52, 0.0, -8.0, -7.0, -4.08, -4.0, -25.53, -13.95, 3.0, -37.25, 31.6],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "3"],
+      "values": [4, 45.52, 0, -8, -7, -4.08, -4, -25.53, -13.95, 3, -37.25, 31.6],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", -8.0, -4.08, -4.08, "#N/A", -13.95, "#N/A", -37.25, -4.08],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["0.3", "\"alpha\"", "", "TRUE"],
+      "values": [null, null, null, 36.23, null, null, -31.38, 36.24, null, -8, null, null],
+      "expected": ["#N/A", "#N/A", "#N/A", 36.23, 36.23, "#N/A", -31.38, 36.24, 36.23, -8.0, 36.23, -31.38],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, null, null, 36.23, null, null, -31.38, 36.24, null, -8, null, null],
+      "expected": ["#N/A", "#N/A", "#N/A", 36.23, 36.23, "#N/A", -31.38, 36.24, 36.23, -8.0, 36.23, -31.38],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, null, null, 36.23, null, null, -31.38, 36.24, null, -8, null, null],
+      "expected": [-31.38, 36.23, -31.38, 36.23, "#N/A", -31.38, -31.38, 36.24, "#N/A", -8.0, "#N/A", "#N/A"],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["6"],
+      "values": [null, null, null, 36.23, null, null, -31.38, 36.24, null, -8, null, null],
+      "expected": [6.0, 6.0, 6.0, 36.23, 6.0, 6.0, -31.38, 36.24, 6.0, -8.0, 6.0, 6.0],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, null, null, 36.23, null, null, -31.38, 36.24, null, -8, null, null],
+      "expected": ["#N/A", "#N/A", "#N/A", 36.23, 36.23, "#N/A", -31.38, 36.24, 36.23, -8.0, 36.23, -31.38],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [4, 45.52, 0, -8, -7, -4.08, -4, -25.53, -13.95, 3, -37.25, 31.6],
+      "expected": [
+        -0.10050501664255578,
+        1.6367311844698227,
+        -0.36780559281956576,
+        -0.12736284229078854,
+        -0.09440144418240642,
+        -0.6404521805201159,
+        -0.6351061689965758,
+        "#DIV/0!",
+        -0.3234831610356621,
+        "#DIV/0!",
+        -1.0914837369609656,
+        1.743868958978813
+      ],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "SUM", "", "DATES", "\"left\""],
+      "dates": [45005, 45006, 45006, 45007, 45010, 45010.5, 45010.5, 45012.5, 45012.5, 45013.0, 45016.0, 45017.0],
+      "expected": ["#N/A", "#N/A", 0.73, 7.0, "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [0.73, 7, -1.32, -22.19, 23.24, -23.58, 2.0, 7, 4, -1, 3, 12.69],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "SUM"],
+      "dates": [45023.25, 45029, 45006.25, 45001, 45018, 45039, 45032.25, 45021.25, 45035, 45020.25, 45028, 45033],
+      "values": [-21.94, 33.84, -38.73, null, null, -35.96, 5, -24.41, 44.28, 0, null, -37.19],
+      "expected": [
+        ["north", 45006.0, -38.73],
+        ["north", 45008.0, 0.0],
+        ["north", 45010.0, 0.0],
+        ["north", 45012.0, 0.0],
+        ["north", 45014.0, 0.0],
+        ["north", 45016.0, 0.0],
+        ["north", 45018.0, 0.0],
+        ["north", 45020.0, 0.0],
+        ["north", 45022.0, -21.94],
+        ["north", 45024.0, 0.0],
+        ["north", 45026.0, 0.0],
+        ["north", 45028.0, 0.0],
+        ["north", 45030.0, 0.0],
+        ["north", 45032.0, -32.19],
+        ["north", 45034.0, 0.0],
+        ["north", 45036.0, 0.0],
+        ["north", 45038.0, -35.96],
+        [null, 45001.0, 0.0],
+        [null, 45003.0, 0.0],
+        [null, 45005.0, 0.0],
+        [null, 45007.0, 0.0],
+        [null, 45009.0, 0.0],
+        [null, 45011.0, 0.0],
+        [null, 45013.0, 0.0],
+        [null, 45015.0, 0.0],
+        [null, 45017.0, 0.0],
+        [null, 45019.0, 0.0],
+        [null, 45021.0, 0.0],
+        [null, 45023.0, 0.0],
+        [null, 45025.0, 0.0],
+        [null, 45027.0, 0.0],
+        [null, 45029.0, 33.84],
+        [null, 45031.0, 0.0],
+        [null, 45033.0, 0.0],
+        [null, 45035.0, 44.28],
+        ["south", 45021.0, -24.41],
+        ["east", 45020.0, 0.0]
+      ],
+      "keys": [["north"], [null], ["north"], [null], [null], ["north"], ["north"], ["south"], [null], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "SUM", "1"],
+      "values": [-8.69, -4, -12.84, 3, -7.01],
+      "expected": [-8.69, -4.0, -12.84, 3.0, -7.01],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [-8.69, -4, -12.84, 3, -7.01],
+      "expected": ["#N/A", -12.69, "#N/A", "#N/A", "#N/A"],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"span\"", "", "TRUE"],
+      "values": [-1, 6.36, null, 0, 33.97],
+      "expected": [-1.0, 4.52, "#N/A", 0.0, 33.97],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-1, 6.36, null, 0, 33.97],
+      "expected": [-1.0, 6.36, "#N/A", 0.0, 33.97],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-1, 6.36, null, 0, 33.97],
+      "expected": [-1.0, 6.36, "#N/A", 0.0, 33.97],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["2"],
+      "values": [-1, 6.36, null, 0, 33.97],
+      "expected": [-1.0, 6.36, 2.0, 0.0, 33.97],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-1, 6.36, null, 0, 33.97],
+      "expected": [-1.0, 6.36, "#N/A", 0.0, 33.97],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-8.69, -4, -12.84, 3, -7.01],
+      "expected": [-0.7071067811865476, 0.7071067811865476, "#DIV/0!", "#DIV/0!", "#DIV/0!"],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "SUM", "", "DATES", "\"right\""],
+      "dates": [45001, 45002, 45004, 45006, 45006.5],
+      "expected": [48.69, 52.69, -17.61, 2.0, -1.0],
+      "values": [48.69, 4, -17.61, 2, -1],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45017.25, 45030, 45006, 45017, 45037.25],
+      "values": [null, null, 9, -7, -17.17],
+      "expected": [
+        [null, "x", 45018.0, 0.0],
+        [null, "x", 45025.0, 0.0],
+        [null, "x", 45032.0, 0.0],
+        [null, "y", 45011.0, 9.0],
+        ["south", "y", 45018.0, -7.0],
+        ["east", "y", 45039.0, -17.17]
+      ],
+      "keys": [
+        [null, "x"],
+        [null, "x"],
+        [null, "y"],
+        ["south", "y"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "AVERAGE", "2"],
+      "values": [3, -49.96, 0.66, -29.63, 9, 24.95],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", -2.34],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "2"],
+      "values": [3, -49.96, 0.66, -29.63, 9, 24.95],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", -2.34],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"halflife\"", "", "FALSE"],
+      "values": [3, -49.96, 0.66, -29.63, 9, 24.95],
+      "expected": [3.0, -49.96, 0.66, -29.63, 9.0, -13.643888117161767],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-1, 1, null, null, null, null],
+      "expected": [-1.0, 1.0, "#N/A", "#N/A", "#N/A", "#N/A"],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-1, 1, null, null, null, null],
+      "expected": [-1.0, 1.0, "#N/A", "#N/A", "#N/A", "#N/A"],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-30.06"],
+      "values": [-1, 1, null, null, null, null],
+      "expected": [-1.0, 1.0, -30.06, -30.06, -30.06, -30.06],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-1, 1, null, null, null, null],
+      "expected": [-1.0, 1.0, "#N/A", "#N/A", "#N/A", "#N/A"],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [3, -49.96, 0.66, -29.63, 9, 24.95],
+      "expected": ["#DIV/0!", "#DIV/0!", "#DIV/0!", -0.7071067811865476, "#DIV/0!", 0.7071067811865476],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "SUM", "", "DATES", "\"right\""],
+      "dates": [45001, 45007, 45008, 45010, 45012, 45014],
+      "expected": [-35.18, 20.07, -27.58, -34.94, 37.71, 5.04],
+      "values": [-35.18, 20.07, -27.58, -34.94, 37.71, 5.04],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45034.25, 45036, 45005, 45024, 45004.25, 45005],
+      "values": [1, 4, 1.62, -1, -1, -1],
+      "expected": [
+        ["east", "y", 45034.0, 1.0],
+        [null, "x", 45036.0, 1.0],
+        ["south", "x", 45005.0, 1.0],
+        [null, "y", 45005.0, 1.0],
+        [null, "y", 45007.0, 0.0],
+        [null, "y", 45009.0, 0.0],
+        [null, "y", 45011.0, 0.0],
+        [null, "y", 45013.0, 0.0],
+        [null, "y", 45015.0, 0.0],
+        [null, "y", 45017.0, 0.0],
+        [null, "y", 45019.0, 0.0],
+        [null, "y", 45021.0, 0.0],
+        [null, "y", 45023.0, 1.0],
+        ["north", "y", 45004.0, 1.0]
+      ],
+      "keys": [
+        ["east", "y"],
+        [null, "x"],
+        ["south", "x"],
+        [null, "y"],
+        ["north", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "MIN", "0"],
+      "values": [1.73, 32.13, -30.5, 29.91],
+      "expected": [1.73, 1.73, -30.5, 29.91],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "3"],
+      "values": [1.73, 32.13, -30.5, 29.91],
+      "expected": ["#N/A", "#N/A", -30.5, "#N/A"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"halflife\"", "", "TRUE"],
+      "values": [-32.28, 4, 30.72, 6],
+      "expected": [-32.28, -12.349606470991507, 4.924631595431795, 6.0],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-32.28, 4, 30.72, 6],
+      "expected": [-32.28, 4.0, 30.72, 6.0],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-32.28, 4, 30.72, 6],
+      "expected": [-32.28, 4.0, 30.72, 6.0],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-48.6"],
+      "values": [-32.28, 4, 30.72, 6],
+      "expected": [-32.28, 4.0, 30.72, 6.0],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-32.28, 4, 30.72, 6],
+      "expected": [-32.28, 4.0, 30.72, 6.0],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [1.73, 32.13, -30.5, 29.91],
+      "expected": [0.019476711457080825, 0.9901193807935676, -1.0095960922506484, "#DIV/0!"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "AVERAGE", "2", "DATES", "\"both\""],
+      "dates": [45003, 45005, 45007, 45008],
+      "expected": ["#N/A", 7.395, 1.5, "#N/A"],
+      "values": [14.79, 0, 3, 1],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "SUM"],
+      "dates": [45033.25, 45031.25, 45020, 45022],
+      "values": [0, -17.72, -17.14, 40.53],
+      "expected": [
+        ["north", "y", 45020.0, -17.14],
+        ["north", "y", 45021.0, 0.0],
+        ["north", "y", 45022.0, 0.0],
+        ["north", "y", 45023.0, 0.0],
+        ["north", "y", 45024.0, 0.0],
+        ["north", "y", 45025.0, 0.0],
+        ["north", "y", 45026.0, 0.0],
+        ["north", "y", 45027.0, 0.0],
+        ["north", "y", 45028.0, 0.0],
+        ["north", "y", 45029.0, 0.0],
+        ["north", "y", 45030.0, 0.0],
+        ["north", "y", 45031.0, -17.72],
+        ["north", "y", 45032.0, 0.0],
+        ["north", "y", 45033.0, 0.0],
+        ["north", "x", 45022.0, 40.53]
+      ],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    { "formula": "ROLLING", "args": ["1", "MIN", "0"], "values": [-22.18, 40.53], "expected": [-22.18, 40.53], "keys": [["north"], ["north"]] },
+    { "formula": "EXPANDING", "args": ["MIN", "2"], "values": [-22.18, 40.53], "expected": ["#N/A", -22.18], "keys": [["north"], ["north"]] },
+    {
+      "formula": "EWM",
+      "args": ["0.3", "\"alpha\"", "", "FALSE"],
+      "values": [-22.18, 40.53],
+      "expected": [-22.18, -3.3669999999999973],
+      "keys": [["north"], ["north"]]
+    },
+    { "formula": "FILLNA", "args": ["\"ffill\""], "values": [null, -2], "expected": ["#N/A", -2.0], "keys": [["north"], ["north"]] },
+    { "formula": "FILLNA", "args": ["\"bfill\""], "values": [null, -2], "expected": [-2.0, -2.0], "keys": [["north"], ["north"]] },
+    { "formula": "FILLNA", "args": ["11.68"], "values": [null, -2], "expected": [11.68, -2.0], "keys": [["north"], ["north"]] },
+    { "formula": "INTERPOLATE", "args": [], "values": [null, -2], "expected": ["#N/A", -2.0], "keys": [["north"], ["north"]] },
+    { "formula": "ZSCORE", "args": [], "values": [-22.18, 40.53], "expected": [-0.7071067811865476, 0.7071067811865476], "keys": [["north"], ["north"]] },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "AVERAGE", "", "DATES", "\"both\""],
+      "dates": [45005, 45006],
+      "expected": [-7.0, -10.04],
+      "values": [-7, -13.08],
+      "keys": [["north"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "SUM"],
+      "dates": [45018.25, 45008],
+      "values": [-3, -4],
+      "expected": [
+        ["north", 45008.0, -4.0],
+        ["north", 45010.0, 0.0],
+        ["north", 45012.0, 0.0],
+        ["north", 45014.0, 0.0],
+        ["north", 45016.0, 0.0],
+        ["north", 45018.0, -3.0]
+      ],
+      "keys": [["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "MAX", "3"],
+      "values": [-1.11, 47.25, 31.52],
+      "expected": ["#N/A", "#N/A", "#N/A"],
+      "keys": [["south"], ["north"], ["east"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MAX", "1"],
+      "values": [-1.11, 47.25, 31.52],
+      "expected": [-1.11, 47.25, 31.52],
+      "keys": [["south"], ["north"], ["east"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"halflife\"", "", "TRUE"],
+      "values": [5, 22.09, -7],
+      "expected": [5.0, 22.09, -7.0],
+      "keys": [["south"], ["north"], ["east"]]
+    },
+    { "formula": "FILLNA", "args": ["\"ffill\""], "values": [5, 22.09, -7], "expected": [5.0, 22.09, -7.0], "keys": [["south"], ["north"], ["east"]] },
+    { "formula": "FILLNA", "args": ["\"bfill\""], "values": [5, 22.09, -7], "expected": [5.0, 22.09, -7.0], "keys": [["south"], ["north"], ["east"]] },
+    { "formula": "FILLNA", "args": ["19.64"], "values": [5, 22.09, -7], "expected": [5.0, 22.09, -7.0], "keys": [["south"], ["north"], ["east"]] },
+    { "formula": "INTERPOLATE", "args": [], "values": [5, 22.09, -7], "expected": [5.0, 22.09, -7.0], "keys": [["south"], ["north"], ["east"]] },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-1.11, 47.25, 31.52],
+      "expected": ["#DIV/0!", "#DIV/0!", "#DIV/0!"],
+      "keys": [["south"], ["north"], ["east"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "SUM", "1", "DATES", "\"both\""],
+      "dates": [45003, 45006, 45012],
+      "expected": [-8.0, 1.0, 9.0],
+      "values": [-8, 1, 9],
+      "keys": [["south"], ["north"], ["east"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "COUNT"],
+      "dates": [45029.25, 45029, 45016],
+      "values": [null, null, null],
+      "expected": [
+        ["south", 45032.0, 0.0],
+        ["north", 45032.0, 0.0],
+        ["east", 45018.0, 0.0]
+      ],
+      "keys": [["south"], ["north"], ["east"]]
+    },
+    { "formula": "ROLLING", "args": ["1", "MAX", "0"], "values": [-2], "expected": [-2.0], "keys": [["north"]] },
+    { "formula": "EXPANDING", "args": ["MAX", "2"], "values": [-2], "expected": ["#N/A"], "keys": [["north"]] },
+    { "formula": "EWM", "args": ["3.5", "\"halflife\"", "", "TRUE"], "values": [-3], "expected": [-3.0], "keys": [["north"]] },
+    { "formula": "FILLNA", "args": ["\"ffill\""], "values": [-3], "expected": [-3.0], "keys": [["north"]] },
+    { "formula": "FILLNA", "args": ["\"bfill\""], "values": [-3], "expected": [-3.0], "keys": [["north"]] },
+    { "formula": "FILLNA", "args": ["-22.81"], "values": [-3], "expected": [-3.0], "keys": [["north"]] },
+    { "formula": "INTERPOLATE", "args": [], "values": [-3], "expected": [-3.0], "keys": [["north"]] },
+    { "formula": "ZSCORE", "args": [], "values": [-2], "expected": ["#DIV/0!"], "keys": [["north"]] },
+    { "formula": "ROLLING", "args": ["\"3D\"", "MAX", "", "DATES", "\"both\""], "dates": [45000], "expected": [-3.0], "values": [-3], "keys": [["north"]] },
+    { "formula": "RESAMPLE", "args": ["\"D\"", "COUNT"], "dates": [45039], "values": [24.92], "expected": [["north", 45039.0, 1.0]], "keys": [["north"]] },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "SUM", "0"],
+      "values": [44.87, -23.16],
+      "expected": [44.87, -23.16],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [44.87, -23.16],
+      "expected": ["#N/A", "#N/A"],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"halflife\"", "", "FALSE"],
+      "values": [44.87, -23.16],
+      "expected": [44.87, -23.16],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [3.11, 7],
+      "expected": [3.11, 7.0],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [3.11, 7],
+      "expected": [3.11, 7.0],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["5"],
+      "values": [3.11, 7],
+      "expected": [3.11, 7.0],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [3.11, 7],
+      "expected": [3.11, 7.0],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [44.87, -23.16],
+      "expected": ["#DIV/0!", "#DIV/0!"],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "SUM", "1", "DATES", "\"right\""],
+      "dates": [45002, 45002.5],
+      "expected": [38.35, 33.24],
+      "values": [38.35, 33.24],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45021, 45038.25],
+      "values": [-33.59, 7.44],
+      "expected": [
+        ["east", "y", 45025.0, -33.59],
+        [null, "y", 45039.0, 7.44]
+      ],
+      "keys": [
+        ["east", "y"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["2", "SUM", "2"],
+      "values": [39.39, -8, -33.63, 15.02, 27.54, 42.28, -31.39, 1, 6, 1, 7, -33.68],
+      "expected": [
+        "#N/A",
+        31.39,
+        -41.63,
+        -18.610000000000003,
+        42.56,
+        69.82000000000001,
+        10.890000000000008,
+        -30.389999999999993,
+        7.000000000000007,
+        7.000000000000007,
+        8.000000000000007,
+        -26.679999999999993
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [39.39, -8, -33.63, 15.02, 27.54, 42.28, -31.39, 1, 6, 1, 7, -33.68],
+      "expected": [
+        "#N/A",
+        31.39,
+        -2.240000000000002,
+        12.779999999999998,
+        40.31999999999999,
+        82.6,
+        51.209999999999994,
+        52.209999999999994,
+        58.209999999999994,
+        59.209999999999994,
+        66.21,
+        32.529999999999994
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"span\"", "", "FALSE"],
+      "values": [39.39, -8, -33.63, 15.02, 27.54, 42.28, -31.39, 1, 6, 1, 7, -33.68],
+      "expected": [
+        39.39, 7.796666666666668, -19.82111111111111, 3.4062962962962944, 19.49543209876543, 34.68514403292181, -9.36495198902606, -2.454983996342021,
+        3.1816720012193263, 1.727224000406442, 5.24240800013548, -20.70586399995484
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-11.04, 45.37, null, 24.4, 8, null, -8, 32.69, -1, 0, 3, 6.86],
+      "expected": [-11.04, 45.37, 45.37, 24.4, 8.0, 8.0, -8.0, 32.69, -1.0, 0.0, 3.0, 6.86],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-11.04, 45.37, null, 24.4, 8, null, -8, 32.69, -1, 0, 3, 6.86],
+      "expected": [-11.04, 45.37, 24.4, 24.4, 8.0, -8.0, -8.0, 32.69, -1.0, 0.0, 3.0, 6.86],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["48.25"],
+      "values": [-11.04, 45.37, null, 24.4, 8, null, -8, 32.69, -1, 0, 3, 6.86],
+      "expected": [-11.04, 45.37, 48.25, 24.4, 8.0, 48.25, -8.0, 32.69, -1.0, 0.0, 3.0, 6.86],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-11.04, 45.37, null, 24.4, 8, null, -8, 32.69, -1, 0, 3, 6.86],
+      "expected": [-11.04, 45.37, 34.885, 24.4, 8.0, 0.0, -8.0, 32.69, -1.0, 0.0, 3.0, 6.86],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [39.39, -8, -33.63, 15.02, 27.54, 42.28, -31.39, 1, 6, 1, 7, -33.68],
+      "expected": [
+        1.3920768395605978, -0.4065060460950213, -1.3792361444143613, 0.4671672610962078, 0.9423362361628538, 1.5017604128786974, -1.2942218868944502,
+        -0.06493090427394994, 0.12483306340442303, -0.06493090427394994, 0.16278585694009762, -1.3811337840911448
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "SUM", "1", "DATES", "\"neither\""],
+      "dates": [45002, 45003, 45005, 45006, 45007, 45008, 45009, 45012, 45018, 45020, 45023, 45025],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [-30.87, 5, -19.03, 24.54, -44.52, -47.74, 11.86, 0, 17.03, -5, -3, -6],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "SUM"],
+      "dates": [45006.25, 45021.25, 45007.25, 45039, 45026.25, 45033, 45009, 45032.25, 45001, 45023, 45026.25, 45028.25],
+      "values": [null, -5, 6, null, -4, -36.98, null, -12.98, 2, null, -14.74, -27.05],
+      "expected": [
+        ["north", 45001.0, 2.0],
+        ["north", 45002.0, 0.0],
+        ["north", 45003.0, 0.0],
+        ["north", 45004.0, 0.0],
+        ["north", 45005.0, 0.0],
+        ["north", 45006.0, 0.0],
+        ["north", 45007.0, 6.0],
+        ["north", 45008.0, 0.0],
+        ["north", 45009.0, 0.0],
+        ["north", 45010.0, 0.0],
+        ["north", 45011.0, 0.0],
+        ["north", 45012.0, 0.0],
+        ["north", 45013.0, 0.0],
+        ["north", 45014.0, 0.0],
+        ["north", 45015.0, 0.0],
+        ["north", 45016.0, 0.0],
+        ["north", 45017.0, 0.0],
+        ["north", 45018.0, 0.0],
+        ["north", 45019.0, 0.0],
+        ["north", 45020.0, 0.0],
+        ["north", 45021.0, -5.0],
+        ["north", 45022.0, 0.0],
+        ["north", 45023.0, 0.0],
+        ["north", 45024.0, 0.0],
+        ["north", 45025.0, 0.0],
+        ["north", 45026.0, -18.740000000000002],
+        ["north", 45027.0, 0.0],
+        ["north", 45028.0, -27.05],
+        ["north", 45029.0, 0.0],
+        ["north", 45030.0, 0.0],
+        ["north", 45031.0, 0.0],
+        ["north", 45032.0, -12.98],
+        ["north", 45033.0, -36.98],
+        ["north", 45034.0, 0.0],
+        ["north", 45035.0, 0.0],
+        ["north", 45036.0, 0.0],
+        ["north", 45037.0, 0.0],
+        ["north", 45038.0, 0.0],
+        ["north", 45039.0, 0.0]
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["2", "MAX", "0"],
+      "values": [-38.59, 10.91, -1, 0],
+      "expected": [-38.59, 10.91, -1.0, 0.0],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MAX", "3"],
+      "values": [-38.59, 10.91, -1, 0],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A"],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"com\"", "", "TRUE"],
+      "values": [null, null, 42.43, 8],
+      "expected": ["#N/A", "#N/A", 42.43, 8.0],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, null, 42.43, 8],
+      "expected": ["#N/A", "#N/A", 42.43, 8.0],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, null, 42.43, 8],
+      "expected": [8.0, "#N/A", 42.43, 8.0],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-4"],
+      "values": [null, null, 42.43, 8],
+      "expected": [-4.0, -4.0, 42.43, 8.0],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, null, 42.43, 8],
+      "expected": ["#N/A", "#N/A", 42.43, 8.0],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-38.59, 10.91, -1, 0],
+      "expected": [-0.7071067811865475, "#DIV/0!", "#DIV/0!", 0.7071067811865475],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "SUM", "1", "DATES", "\"right\""],
+      "dates": [45003, 45009, 45012, 45012.5],
+      "expected": [4.0, 4.0, 28.03, 8.0],
+      "values": [4, 4, 28.03, 8],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "SUM"],
+      "dates": [45023, 45005.25, 45034, 45031],
+      "values": [-5, 8.23, 5, -6],
+      "expected": [
+        ["south", 45023.0, -5.0],
+        ["south", 45024.0, 0.0],
+        ["south", 45025.0, 0.0],
+        ["south", 45026.0, 0.0],
+        ["south", 45027.0, 0.0],
+        ["south", 45028.0, 0.0],
+        ["south", 45029.0, 0.0],
+        ["south", 45030.0, 0.0],
+        ["south", 45031.0, -6.0],
+        ["north", 45005.0, 8.23],
+        ["east", 45034.0, 5.0]
+      ],
+      "keys": [["south"], ["north"], ["east"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "AVERAGE", "2"],
+      "values": [-6, -29.04],
+      "expected": ["#N/A", "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "1"],
+      "values": [-6, -29.04],
+      "expected": [-6.0, -29.04],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["0.3", "\"alpha\"", "", "FALSE"],
+      "values": [-6, -29.04],
+      "expected": [-6.0, -29.04],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-5.01, null],
+      "expected": [-5.01, "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-5.01, null],
+      "expected": [-5.01, "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-4"],
+      "values": [-5.01, null],
+      "expected": [-5.01, -4.0],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-5.01, null],
+      "expected": [-5.01, "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-6, -29.04],
+      "expected": ["#DIV/0!", "#DIV/0!"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "MIN", "2", "DATES", "\"neither\""],
+      "dates": [45004, 45005],
+      "expected": ["#N/A", "#N/A"],
+      "values": [-11.22, 1],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45019, 45002.25],
+      "values": [16.03, 42.16],
+      "expected": [
+        ["north", "x", 45019.0, 1.0],
+        ["north", "y", 45002.0, 1.0]
+      ],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "SUM", "0"],
+      "values": [33.08, 1, -6.16, 11.11],
+      "expected": [33.08, 1.0, 26.919999999999998, 11.11],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "1"],
+      "values": [33.08, 1, -6.16, 11.11],
+      "expected": [33.08, 1.0, 26.919999999999998, 11.11],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["0.5", "\"alpha\"", "", "FALSE"],
+      "values": [33.08, 1, -6.16, 11.11],
+      "expected": [33.08, 1.0, 13.459999999999999, 11.11],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [15.98, -33.55, 33.28, -41.63],
+      "expected": [15.98, -33.55, 33.28, -41.63],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [15.98, -33.55, 33.28, -41.63],
+      "expected": [15.98, -33.55, 33.28, -41.63],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-7"],
+      "values": [15.98, -33.55, 33.28, -41.63],
+      "expected": [15.98, -33.55, 33.28, -41.63],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [15.98, -33.55, 33.28, -41.63],
+      "expected": [15.98, -33.55, 33.28, -41.63],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [33.08, 1, -6.16, 11.11],
+      "expected": [0.7071067811865475, "#DIV/0!", -0.7071067811865475, "#DIV/0!"],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "SUM", "2", "DATES", "\"right\""],
+      "dates": [45001, 45007, 45008, 45009],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [-27.61, 49.23, -5, -38.9],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45002.25, 45018, 45003.25, 45000],
+      "values": [-6, 2, null, -4],
+      "expected": [
+        ["south", "x", 45004.0, -6.0],
+        ["north", "y", 45018.0, 2.0],
+        [null, "y", 45004.0, -4.0]
+      ],
+      "keys": [
+        ["south", "x"],
+        ["north", "y"],
+        ["south", "x"],
+        [null, "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "AVERAGE", "3"],
+      "values": [-8, 30.53, 5, 12.01, -7, 8, 2, 30.22, 41.67, 3],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", 5.176666666666667, 10.51, 1.0, "#N/A", 17.223333333333333, "#N/A"],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "3"],
+      "values": [-8, 30.53, 5, 12.01, -7, 8, 2, 30.22, 41.67, 3],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", 5.176666666666667, 5.8825, 5.106, "#N/A", 11.200000000000001, "#N/A"],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"halflife\"", "", "TRUE"],
+      "values": [-8, 33.43, 25.7, -49.63, 37.1, -6, null, 6.23, -41.47, -43.08],
+      "expected": [
+        -8.0, 16.269132110882673, 25.7, -49.63, 25.707220048756973, 13.32478039581449, 13.32478039581449, 6.23, -10.704539190358727, -14.590391179978523
+      ],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-8, 33.43, 25.7, -49.63, 37.1, -6, null, 6.23, -41.47, -43.08],
+      "expected": [-8.0, 33.43, 25.7, -49.63, 37.1, -6.0, -6.0, 6.23, -41.47, -43.08],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-8, 33.43, 25.7, -49.63, 37.1, -6, null, 6.23, -41.47, -43.08],
+      "expected": [-8.0, 33.43, 25.7, -49.63, 37.1, -6.0, -41.47, 6.23, -41.47, -43.08],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-9"],
+      "values": [-8, 33.43, 25.7, -49.63, 37.1, -6, null, 6.23, -41.47, -43.08],
+      "expected": [-8.0, 33.43, 25.7, -49.63, 37.1, -6.0, -9.0, 6.23, -41.47, -43.08],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-8, 33.43, 25.7, -49.63, 37.1, -6, null, 6.23, -41.47, -43.08],
+      "expected": [-8.0, 33.43, 25.7, -49.63, 37.1, -6.0, -23.735, 6.23, -41.47, -43.08],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-8, 30.53, 5, 12.01, -7, 8, 2, 30.22, 41.67, 3],
+      "expected": [
+        -0.9375720256115018,
+        0.9439201695349128,
+        0.7071067811865475,
+        "#DIV/0!",
+        -0.8887401492775694,
+        -0.15626200426858364,
+        -0.4492532622721779,
+        "#DIV/0!",
+        1.4879072718949193,
+        -0.7071067811865475
+      ],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "MAX", "1", "DATES", "\"left\""],
+      "dates": [45004, 45004, 45006, 45008, 45008.5, 45011.5, 45012.5, 45013.5, 45015.5, 45015.5],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", 8.0, "#N/A", "#N/A", "#N/A"],
+      "values": [-3, -34.02, -7, 6, 47.62, 8, 47.4, -28.45, 8, 6],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"MS\"", "COUNT"],
+      "dates": [45008.25, 45005.25, 45031.25, 45001.25, 45017, 45025, 45034.25, 45035.25, 45018.25, 45020.25],
+      "values": [30.1, 5, 25.74, -9.08, 42.76, -37.1, -8, -5, 9, 26.86],
+      "expected": [
+        [null, 44986.0, 2.0],
+        [null, 45017.0, 4.0],
+        ["north", 45017.0, 2.0],
+        ["east", 44986.0, 1.0],
+        ["south", 45017.0, 1.0]
+      ],
+      "keys": [[null], [null], ["north"], ["east"], [null], [null], [null], ["south"], [null], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["2", "AVERAGE", "2"],
+      "values": [-24.04, -29.56, 31.86, -8, -42.84, -1, -9],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", -15.28, "#N/A"],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "2"],
+      "values": [-24.04, -29.56, 31.86, -8, -42.84, -1, -9],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", -15.28, "#N/A"],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"span\"", "", "FALSE"],
+      "values": [-24.04, -29.56, 31.86, -8, -42.84, -1, -9],
+      "expected": [-24.04, -29.56, 31.86, -8.0, -42.84, -16.866666666666664, -9.0],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-15.99, 7, 9, null, 9.68, null, null],
+      "expected": [-15.99, 7.0, 9.0, "#N/A", 9.68, 7.0, "#N/A"],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-15.99, 7, 9, null, 9.68, null, null],
+      "expected": [-15.99, 7.0, 9.0, "#N/A", 9.68, "#N/A", "#N/A"],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["9"],
+      "values": [-15.99, 7, 9, null, 9.68, null, null],
+      "expected": [-15.99, 7.0, 9.0, 9.0, 9.68, 9.0, 9.0],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-15.99, 7, 9, null, 9.68, null, null],
+      "expected": [-15.99, 7.0, 9.0, "#N/A", 9.68, 7.0, "#N/A"],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-24.04, -29.56, 31.86, -8, -42.84, -1, -9],
+      "expected": ["#DIV/0!", -0.7071067811865475, "#DIV/0!", "#DIV/0!", "#DIV/0!", 0.7071067811865475, "#DIV/0!"],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "MIN", "2", "DATES", "\"left\""],
+      "dates": [45003, 45006, 45006.5, 45007.5, 45013.5, 45014.0, 45017.0],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [-6, 6.91, 24.37, 2, 31.33, -4, 0],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"MS\"", "SUM"],
+      "dates": [45034, 45029, 45026, 45033.25, 45037, 45021.25, 45004.25],
+      "values": [-19.92, -1.04, 6, 5.8, 2, 3, 7.26],
+      "expected": [
+        ["south", "y", 45017.0, -19.92],
+        ["east", "x", 45017.0, 1.96],
+        ["north", "x", 45017.0, 6.0],
+        ["south", "x", 45017.0, 5.8],
+        ["north", "y", 45017.0, 2.0],
+        ["east", "y", 44986.0, 7.26]
+      ],
+      "keys": [
+        ["south", "y"],
+        ["east", "x"],
+        ["north", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "SUM", "0"],
+      "values": [35.61, 22.01, -39.81, 35.09, 4, -8, -6],
+      "expected": [35.61, 22.01, -39.81, 35.09, 4.0, -8.0, -6.0],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [35.61, 22.01, -39.81, 35.09, 4, -8, -6],
+      "expected": ["#N/A", 57.620000000000005, "#N/A", -4.719999999999999, 61.620000000000005, 53.620000000000005, "#N/A"],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["0.3", "\"alpha\"", "", "FALSE"],
+      "values": [35.61, 22.01, -39.81, 35.09, 4, -8, -6],
+      "expected": [35.61, 31.53, -39.81, -17.34, 23.270999999999997, 13.889699999999996, -6.0],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, -8, 6, -30.8, -1, -41.62, 41.79],
+      "expected": ["#N/A", -8.0, 6.0, -30.8, -1.0, -41.62, 41.79],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, -8, 6, -30.8, -1, -41.62, 41.79],
+      "expected": [-8.0, -8.0, 6.0, -30.8, -1.0, -41.62, 41.79],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["17.8"],
+      "values": [null, -8, 6, -30.8, -1, -41.62, 41.79],
+      "expected": [17.8, -8.0, 6.0, -30.8, -1.0, -41.62, 41.79],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, -8, 6, -30.8, -1, -41.62, 41.79],
+      "expected": ["#N/A", -8.0, 6.0, -30.8, -1.0, -41.62, 41.79],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [35.61, 22.01, -39.81, 35.09, 4, -8, -6],
+      "expected": [1.1524451284940964, 0.44660168118404414, -0.7071067811865475, 0.7071067811865475, -0.4881218839669884, -1.1109249257111522, "#DIV/0!"],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "MAX", "2", "DATES", "\"left\""],
+      "dates": [45004, 45005, 45008, 45011, 45011, 45017, 45023],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", 4.0, "#N/A", "#N/A"],
+      "values": [4, 1, 3.5, 9, -1, -1, -25.14],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45028, 45016.25, 45024, 45004.25, 45020, 45022, 45006.25],
+      "values": [-5, null, 38.68, 1, -6, 20.23, -4],
+      "expected": [
+        ["east", 45018.0, 0.0],
+        ["east", 45025.0, 14.23],
+        ["east", 45032.0, -5.0],
+        ["south", 45004.0, 1.0],
+        ["south", 45011.0, 0.0],
+        ["south", 45018.0, 0.0],
+        ["south", 45025.0, 38.68],
+        ["north", 45011.0, -4.0]
+      ],
+      "keys": [["east"], ["east"], ["south"], ["south"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "SUM", "1"],
+      "values": [-7, 13.91, 44.29],
+      "expected": [-7.0, 13.91, 44.29],
+      "keys": [["south"], ["south"], ["north"]]
+    },
+    { "formula": "EXPANDING", "args": ["SUM", "1"], "values": [-7, 13.91, 44.29], "expected": [-7.0, 6.91, 44.29], "keys": [["south"], ["south"], ["north"]] },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"span\"", "", "TRUE"],
+      "values": [null, -8, 26.32],
+      "expected": ["#N/A", -8.0, 26.32],
+      "keys": [["south"], ["south"], ["north"]]
+    },
+    { "formula": "FILLNA", "args": ["\"ffill\""], "values": [null, -8, 26.32], "expected": ["#N/A", -8.0, 26.32], "keys": [["south"], ["south"], ["north"]] },
+    { "formula": "FILLNA", "args": ["\"bfill\""], "values": [null, -8, 26.32], "expected": [-8.0, -8.0, 26.32], "keys": [["south"], ["south"], ["north"]] },
+    { "formula": "FILLNA", "args": ["4"], "values": [null, -8, 26.32], "expected": [4.0, -8.0, 26.32], "keys": [["south"], ["south"], ["north"]] },
+    { "formula": "INTERPOLATE", "args": [], "values": [null, -8, 26.32], "expected": ["#N/A", -8.0, 26.32], "keys": [["south"], ["south"], ["north"]] },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-7, 13.91, 44.29],
+      "expected": [-0.7071067811865476, 0.7071067811865476, "#DIV/0!"],
+      "keys": [["south"], ["south"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "AVERAGE", "", "DATES", "\"left\""],
+      "dates": [45003, 45004, 45007],
+      "expected": ["#N/A", -4.0, "#N/A"],
+      "values": [-4, 9.2, 4],
+      "keys": [["south"], ["south"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "COUNT"],
+      "dates": [45037.25, 45035, 45019],
+      "values": [5, -5, 2],
+      "expected": [
+        ["south", 45035.0, 1.0],
+        ["south", 45036.0, 0.0],
+        ["south", 45037.0, 1.0],
+        ["north", 45019.0, 1.0]
+      ],
+      "keys": [["south"], ["south"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "SUM", "0"],
+      "values": [2, 1, -44.14, -10.41, 37.49, -5, -14.08],
+      "expected": [2.0, 1.0, -44.14, -10.41, 37.49, -5.0, -14.08],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [2, 1, -44.14, -10.41, 37.49, -5, -14.08],
+      "expected": ["#N/A", "#N/A", -43.14, -53.55, 39.49, -58.55, 25.410000000000004],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"com\"", "", "FALSE"],
+      "values": [2, 1, -44.14, -10.41, 37.49, -5, -14.08],
+      "expected": [2.0, 1.0, -9.03111111111111, -9.33753086419753, 9.886666666666667, -8.373635116598079, 4.560740740740741],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-34.66, -8, -6, 20.64, null, -11.92, 5],
+      "expected": [-34.66, -8.0, -6.0, 20.64, -34.66, -11.92, 5.0],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-34.66, -8, -6, 20.64, null, -11.92, 5],
+      "expected": [-34.66, -8.0, -6.0, 20.64, 5.0, -11.92, 5.0],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-40.98"],
+      "values": [-34.66, -8, -6, 20.64, null, -11.92, 5],
+      "expected": [-34.66, -8.0, -6.0, 20.64, -40.98, -11.92, 5.0],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-34.66, -8, -6, 20.64, null, -11.92, 5],
+      "expected": [-34.66, -8.0, -6.0, 20.64, -14.829999999999998, -11.92, 5.0],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [2, 1, -44.14, -10.41, 37.49, -5, -14.08],
+      "expected": [
+        -0.24519858816801518, 0.7736402073562509, -1.4595888228634881, 0.2091487754819217, 1.0997933583672026, 0.47679984002531534, -0.8545947701991873
+      ],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "AVERAGE", "", "DATES", "\"right\""],
+      "dates": [45004, 45005, 45011, 45012, 45015, 45015.5, 45016.5],
+      "expected": [-27.08, 5.0, 6.0, 8.0, 37.44, 10.08, 17.72],
+      "values": [-27.08, 5, 7, 9, 37.44, 14.24, -2],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45031.25, 45030.25, 45025.25, 45005, 45002, 45010.25, 45013],
+      "values": [-17.4, 1, null, 12.59, null, null, 2],
+      "expected": [
+        ["south", 45004.0, 0.0],
+        ["south", 45011.0, 0.0],
+        ["south", 45018.0, 2.0],
+        ["south", 45025.0, 0.0],
+        ["south", 45032.0, -17.4],
+        ["north", 45011.0, 12.59],
+        ["north", 45018.0, 0.0],
+        ["north", 45025.0, 0.0],
+        ["north", 45032.0, 1.0]
+      ],
+      "keys": [["south"], ["north"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "SUM", "0"],
+      "values": [0, 27.33, -4, -3, 5.38, -10.08, 2],
+      "expected": [0.0, 27.33, 23.33, 20.33, -1.62, -7.7, -2.7],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "1"],
+      "values": [0, 27.33, -4, -3, 5.38, -10.08, 2],
+      "expected": [0.0, 27.33, 23.33, 20.33, 25.709999999999997, 15.629999999999999, 17.63],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"com\"", "", "TRUE"],
+      "values": [null, 3.1, null, null, 6, null, 5],
+      "expected": ["#N/A", 3.1, 3.1, 3.1, 5.337142857142857, 5.337142857142857, 5.123237597911228],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, 3.1, null, null, 6, null, 5],
+      "expected": ["#N/A", 3.1, 3.1, 3.1, 6.0, 6.0, 5.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, 3.1, null, null, 6, null, 5],
+      "expected": [3.1, 3.1, 6.0, 6.0, 6.0, 5.0, 5.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["13.65"],
+      "values": [null, 3.1, null, null, 6, null, 5],
+      "expected": [13.65, 3.1, 13.65, 13.65, 6.0, 13.65, 5.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, 3.1, null, null, 6, null, 5],
+      "expected": ["#N/A", 3.1, 4.066666666666666, 5.033333333333333, 6.0, 5.5, 5.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [0, 27.33, -4, -3, 5.38, -10.08, 2],
+      "expected": [
+        -0.2101148736056127, 2.069923496756825, -0.5438197210790761, -0.4603935092107102, 0.23871814624619542, -1.0510510892387404, -0.043262449868881066
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "MAX", "", "DATES", "\"both\""],
+      "dates": [45004, 45010, 45010, 45013, 45019, 45021, 45027],
+      "expected": [7.79, 9.0, 9.0, 24.85, 24.85, 2.0, 2.0],
+      "values": [7.79, 9, -23.44, 24.85, -4, 2, -28.99],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45009, 45036.25, 45021, 45035.25, 45028.25, 45008.25, 45007],
+      "values": [null, -5.93, -5, -9, null, -20.03, 19.15],
+      "expected": [
+        ["north", 45007.0, 2.0],
+        ["north", 45009.0, 0.0],
+        ["north", 45011.0, 0.0],
+        ["north", 45013.0, 0.0],
+        ["north", 45015.0, 0.0],
+        ["north", 45017.0, 0.0],
+        ["north", 45019.0, 0.0],
+        ["north", 45021.0, 1.0],
+        ["north", 45023.0, 0.0],
+        ["north", 45025.0, 0.0],
+        ["north", 45027.0, 0.0],
+        ["north", 45029.0, 0.0],
+        ["north", 45031.0, 0.0],
+        ["north", 45033.0, 0.0],
+        ["north", 45035.0, 2.0]
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "AVERAGE", "3"],
+      "values": [0.9, -46.29, 4, -21.79, 13.79, 37.18, 43.86, -3, -14.86, 8, -48.52, 0],
+      "expected": [
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        -2.366666666666667,
+        -1.7033333333333331,
+        11.953333333333333,
+        12.726666666666667,
+        6.44,
+        21.883333333333336,
+        -22.126666666666665,
+        17.286666666666665
+      ],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "1"],
+      "values": [0.9, -46.29, 4, -21.79, 13.79, 37.18, 43.86, -3, -14.86, 8, -48.52, 0],
+      "expected": [0.9, -46.29, -21.145, -10.445, -2.366666666666667, -1.7033333333333331, 9.19, -2.0275, -4.593999999999999, 8.952, -11.915000000000001, 7.46],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"span\"", "", "TRUE"],
+      "values": [-2, -25.87, -7.59, null, 7, 44.51, null, 5, null, 3, null, 4],
+      "expected": [
+        -2.0, -25.87, -14.118571428571428, -2.0, 4.877358490566038, 17.331192052980132, 4.877358490566038, 11.27361859838275, 11.27361859838275,
+        3.540115079795896, 11.27361859838275, 3.7984853097883997
+      ],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-2, -25.87, -7.59, null, 7, 44.51, null, 5, null, 3, null, 4],
+      "expected": [-2.0, -25.87, -7.59, -2.0, 7.0, 44.51, 7.0, 5.0, 5.0, 3.0, 5.0, 4.0],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-2, -25.87, -7.59, null, 7, 44.51, null, 5, null, 3, null, 4],
+      "expected": [-2.0, -25.87, -7.59, 7.0, 7.0, 44.51, 3.0, 5.0, "#N/A", 3.0, "#N/A", 4.0],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-6.51"],
+      "values": [-2, -25.87, -7.59, null, 7, 44.51, null, 5, null, 3, null, 4],
+      "expected": [-2.0, -25.87, -7.59, -6.51, 7.0, 44.51, -6.51, 5.0, -6.51, 3.0, -6.51, 4.0],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-2, -25.87, -7.59, null, 7, 44.51, null, 5, null, 3, null, 4],
+      "expected": [-2.0, -25.87, -7.59, 2.5, 7.0, 44.51, 5.0, 5.0, 5.0, 3.0, 5.0, 4.0],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [0.9, -46.29, 4, -21.79, 13.79, 37.18, 43.86, -3, -14.86, 8, -48.52, 0],
+      "expected": [
+        -0.3045686991974759, -1.0584869697706603, 0.4900602217861835, -1.358023544439965, 0.2938902234634181, 1.511750335444089, 1.6899848553030676,
+        0.27451378430561274, -0.09068346548289724, 0.025071203897353206, -1.127153906282328, -0.34635403902639794
+      ],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "MIN", "", "DATES", "\"both\""],
+      "dates": [45004, 45006, 45006.5, 45007.5, 45008.5, 45008.5, 45011.5, 45017.5, 45017.5, 45018.0, 45018.0, 45021.0],
+      "expected": [-7.23, 26.46, -4.0, 7.0, 1.0, -4.0, -38.41, 3.0, 3.0, -1.0, 3.0, -5.0],
+      "values": [-7.23, 26.46, -4, 7, 1, 17.51, -38.41, 3, 9, -1, 3, -5],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45025.25, 45035.25, 45035.25, 45015.25, 45028.25, 45020, 45038, 45028.25, 45018, 45001.25, 45021.25, 45020.25],
+      "values": [null, null, null, null, -6, -8.88, -10.65, 25.65, 5.95, -31.13, -2, 4],
+      "expected": [
+        ["south", 45001.0, 1.0],
+        ["south", 45003.0, 0.0],
+        ["south", 45005.0, 0.0],
+        ["south", 45007.0, 0.0],
+        ["south", 45009.0, 0.0],
+        ["south", 45011.0, 0.0],
+        ["south", 45013.0, 0.0],
+        ["south", 45015.0, 0.0],
+        ["south", 45017.0, 0.0],
+        ["south", 45019.0, 1.0],
+        ["south", 45021.0, 0.0],
+        ["south", 45023.0, 0.0],
+        ["south", 45025.0, 0.0],
+        ["south", 45027.0, 1.0],
+        ["south", 45029.0, 0.0],
+        ["south", 45031.0, 0.0],
+        ["south", 45033.0, 0.0],
+        ["south", 45035.0, 0.0],
+        ["south", 45037.0, 1.0],
+        ["north", 45018.0, 1.0],
+        ["north", 45020.0, 2.0],
+        ["north", 45022.0, 0.0],
+        ["north", 45024.0, 0.0],
+        ["north", 45026.0, 0.0],
+        ["north", 45028.0, 1.0],
+        ["north", 45030.0, 0.0],
+        ["north", 45032.0, 0.0],
+        ["north", 45034.0, 0.0]
+      ],
+      "keys": [["south"], ["north"], ["north"], ["south"], ["south"], ["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "MIN", "2"],
+      "values": [9, -7.07, -2, 45.63, -9, -3, 21.06, 47.99, -20.0],
+      "expected": ["#N/A", "#N/A", -7.07, 9.0, -9.0, -3.0, "#N/A", -9.0, -20.0],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "1"],
+      "values": [9, -7.07, -2, 45.63, -9, -3, 21.06, 47.99, -20.0],
+      "expected": [9.0, -7.07, -7.07, 9.0, -9.0, -3.0, 21.06, -9.0, -20.0],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"com\"", "", "TRUE"],
+      "values": [2, null, null, -34.56, -30.03, -3.27, -36.97, -8, null],
+      "expected": [2.0, "#N/A", "#N/A", -19.936, -30.03, -12.041578947368421, -36.97, -16.812, -12.041578947368421],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [2, null, null, -34.56, -30.03, -3.27, -36.97, -8, null],
+      "expected": [2.0, "#N/A", "#N/A", -34.56, -30.03, -3.27, -36.97, -8.0, -3.27],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [2, null, null, -34.56, -30.03, -3.27, -36.97, -8, null],
+      "expected": [2.0, -30.03, -30.03, -34.56, -30.03, -3.27, -36.97, -8.0, "#N/A"],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-2"],
+      "values": [2, null, null, -34.56, -30.03, -3.27, -36.97, -8, null],
+      "expected": [2.0, -2.0, -2.0, -34.56, -30.03, -3.27, -36.97, -8.0, -2.0],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [2, null, null, -34.56, -30.03, -3.27, -36.97, -8, null],
+      "expected": [2.0, "#N/A", "#N/A", -34.56, -30.03, -3.27, -36.97, -8.0, -3.27],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [9, -7.07, -2, 45.63, -9, -3, 21.06, 47.99, -20.0],
+      "expected": [
+        0.039269248073840406,
+        -0.5355658819508051,
+        -0.34894601793083385,
+        1.35591232079217,
+        -0.6066065796941078,
+        -0.39206345388138625,
+        "#DIV/0!",
+        1.4911184795757468,
+        -1.003118114984624
+      ],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "AVERAGE", "2", "DATES", "\"both\""],
+      "dates": [45000, 45000, 45006, 45007, 45013, 45013.5, 45014.5, 45017.5, 45020.5],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [0, 1, 10.85, 25.12, -23.8, 2, 9, 8, 0.07],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45003.25, 45019, 45017.25, 45031, 45010, 45040, 45006, 45028, 45002],
+      "values": [4, -2, 8.45, -8, -4, -7, -20.04, null, 24.87],
+      "expected": [
+        [null, 45004.0, 28.87],
+        [null, 45011.0, 0.0],
+        [null, 45018.0, 0.0],
+        [null, 45025.0, 0.0],
+        [null, 45032.0, -8.0],
+        [null, 45039.0, 0.0],
+        [null, 45046.0, -7.0],
+        ["north", 45011.0, -4.0],
+        ["north", 45018.0, 8.45],
+        ["north", 45025.0, -2.0],
+        ["north", 45032.0, 0.0],
+        ["east", 45011.0, -20.04]
+      ],
+      "keys": [[null], ["north"], ["north"], [null], ["north"], [null], ["east"], ["north"], [null]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "MIN", "2"],
+      "values": [-7, -9, -1.08, -38.11, 39.77],
+      "expected": ["#N/A", -9.0, -9.0, -38.11, -38.11],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "2"],
+      "values": [-7, -9, -1.08, -38.11, 39.77],
+      "expected": ["#N/A", -9.0, -9.0, -38.11, -38.11],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"com\"", "", "TRUE"],
+      "values": [41.4, null, -29.22, 2, 2],
+      "expected": [41.4, 41.4, -2.601692307692307, -0.5549359365466745, 0.37458245536209406],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [41.4, null, -29.22, 2, 2],
+      "expected": [41.4, 41.4, -29.22, 2.0, 2.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [41.4, null, -29.22, 2, 2],
+      "expected": [41.4, -29.22, -29.22, 2.0, 2.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-2"],
+      "values": [41.4, null, -29.22, 2, 2],
+      "expected": [41.4, -2.0, -29.22, 2.0, 2.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [41.4, null, -29.22, 2, 2],
+      "expected": [41.4, 6.089999999999996, -29.22, 2.0, 2.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-7, -9, -1.08, -38.11, 39.77],
+      "expected": [-0.1402684398671659, -0.2119070710557082, 0.07178190845091935, -1.2546073480049416, 1.535000950476896],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "SUM", "2", "DATES", "\"right\""],
+      "dates": [45002, 45004, 45004, 45005, 45007],
+      "expected": ["#N/A", "#N/A", -0.15000000000000036, 8.93, "#N/A"],
+      "values": [-2, 4, -4.15, 9.08, -3],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45035.25, 45016, 45001.25, 45016.25, 45014.25],
+      "values": [8, 25.28, null, null, 13.22],
+      "expected": [
+        ["north", 45001.0, 0.0],
+        ["north", 45003.0, 0.0],
+        ["north", 45005.0, 0.0],
+        ["north", 45007.0, 0.0],
+        ["north", 45009.0, 0.0],
+        ["north", 45011.0, 0.0],
+        ["north", 45013.0, 1.0],
+        ["north", 45015.0, 1.0],
+        ["north", 45017.0, 0.0],
+        ["north", 45019.0, 0.0],
+        ["north", 45021.0, 0.0],
+        ["north", 45023.0, 0.0],
+        ["north", 45025.0, 0.0],
+        ["north", 45027.0, 0.0],
+        ["north", 45029.0, 0.0],
+        ["north", 45031.0, 0.0],
+        ["north", 45033.0, 0.0],
+        ["north", 45035.0, 1.0]
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MIN", "0"],
+      "values": [-1, 41.27, 4, -37.27, 0, 41.53, -6, 4, 3, 4],
+      "expected": [-1.0, 41.27, 4.0, -37.27, 0.0, 41.53, -6.0, 4.0, 3.0, 4.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "1"],
+      "values": [-1, 41.27, 4, -37.27, 0, 41.53, -6, 4, 3, 4],
+      "expected": [-1.0, -1.0, -1.0, -37.27, -37.27, -37.27, -37.27, -37.27, -37.27, -37.27],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"halflife\"", "", "FALSE"],
+      "values": [-1, 41.27, 4, -37.27, 0, 41.53, -6, 4, 3, 4],
+      "expected": [
+        -1.0, 6.594424501557144, 6.1282981471198195, -1.668841639356848, -1.36900980034217, 6.338425523061156, 4.1216466940341, 4.099791084057616,
+        3.9021975104744304, 3.9197691599366085
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-20.77, -4, null, null, 29.04, -32.36, -2, -9, null, -4],
+      "expected": [-20.77, -4.0, -4.0, -4.0, 29.04, -32.36, -2.0, -9.0, -9.0, -4.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-20.77, -4, null, null, 29.04, -32.36, -2, -9, null, -4],
+      "expected": [-20.77, -4.0, 29.04, 29.04, 29.04, -32.36, -2.0, -9.0, -4.0, -4.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-26.55"],
+      "values": [-20.77, -4, null, null, 29.04, -32.36, -2, -9, null, -4],
+      "expected": [-20.77, -4.0, -26.55, -26.55, 29.04, -32.36, -2.0, -9.0, -26.55, -4.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-20.77, -4, null, null, 29.04, -32.36, -2, -9, null, -4],
+      "expected": [-20.77, -4.0, 7.013333333333334, 18.026666666666667, 29.04, -32.36, -2.0, -9.0, -6.5, -4.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-1, 41.27, 4, -37.27, 0, 41.53, -6, 4, 3, 4],
+      "expected": [
+        -0.28026545308654055, 1.5844946133337443, -0.05968820368740584, -1.880332820227864, -0.23615000320671362, 1.5959646303024992, -0.5008427024856753,
+        -0.05968820368740584, -0.10380365356723278, -0.05968820368740584
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "MIN", "1", "DATES", "\"left\""],
+      "dates": [45000, 45001, 45002, 45005, 45006, 45007, 45007.5, 45008.0, 45011.0, 45011.5],
+      "expected": ["#N/A", 17.75, 2.0, "#N/A", 0.0, 0.0, -24.33, -48.2, "#N/A", -7.0],
+      "values": [17.75, 2, 19.37, 0, 15.91, -24.33, -48.2, -13.32, -7, -1],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "SUM"],
+      "dates": [45015, 45024, 45001, 45026.25, 45014, 45028.25, 45013.25, 45009.25, 45022, 45040.25],
+      "values": [-12.94, null, 3, -8.88, -9, -5, -4, 40.61, -3, -6],
+      "expected": [
+        ["north", 45001.0, 3.0],
+        ["north", 45003.0, 0.0],
+        ["north", 45005.0, 0.0],
+        ["north", 45007.0, 0.0],
+        ["north", 45009.0, 40.61],
+        ["north", 45011.0, 0.0],
+        ["north", 45013.0, -13.0],
+        ["north", 45015.0, -12.94],
+        ["north", 45017.0, 0.0],
+        ["north", 45019.0, 0.0],
+        ["north", 45021.0, -3.0],
+        ["north", 45023.0, 0.0],
+        ["north", 45025.0, -8.88],
+        ["north", 45027.0, -5.0],
+        ["north", 45029.0, 0.0],
+        ["north", 45031.0, 0.0],
+        ["north", 45033.0, 0.0],
+        ["north", 45035.0, 0.0],
+        ["north", 45037.0, 0.0],
+        ["north", 45039.0, -6.0]
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "AVERAGE", "1"],
+      "values": [39.27, -41.79, 2],
+      "expected": [39.27, -41.79, 2.0],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "2"],
+      "values": [39.27, -41.79, 2],
+      "expected": ["#N/A", -1.259999999999998, "#N/A"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"com\"", "", "TRUE"],
+      "values": [-9, null, 25.32],
+      "expected": [-9.0, -9.0, 25.32],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-9, null, 25.32],
+      "expected": [-9.0, -9.0, 25.32],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-9, null, 25.32],
+      "expected": [-9.0, "#N/A", 25.32],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["37.95"],
+      "values": [-9, null, 25.32],
+      "expected": [-9.0, 37.95, 25.32],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-9, null, 25.32],
+      "expected": [-9.0, -9.0, 25.32],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [39.27, -41.79, 2],
+      "expected": [0.7071067811865476, -0.7071067811865476, "#DIV/0!"],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "MAX", "2", "DATES", "\"both\""],
+      "dates": [45003, 45009, 45015],
+      "expected": ["#N/A", 0.0, "#N/A"],
+      "values": [0, -7, -25.33],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "SUM"],
+      "dates": [45005.25, 45022.25, 45013.25],
+      "values": [-41.4, -17.38, -3],
+      "expected": [
+        ["north", "y", 45005.0, -41.4],
+        ["north", "y", 45007.0, 0.0],
+        ["north", "y", 45009.0, 0.0],
+        ["north", "y", 45011.0, 0.0],
+        ["north", "y", 45013.0, 0.0],
+        ["north", "y", 45015.0, 0.0],
+        ["north", "y", 45017.0, 0.0],
+        ["north", "y", 45019.0, 0.0],
+        ["north", "y", 45021.0, -17.38],
+        ["north", "x", 45013.0, -3.0]
+      ],
+      "keys": [
+        ["north", "y"],
+        ["north", "y"],
+        ["north", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["2", "SUM", "0"],
+      "values": [48.83, 6, 7, -42.68, -7, 47.37, -7, 4],
+      "expected": [48.83, 54.83, 13.0, -35.68, -49.68, 40.37, 40.37, -3.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "1"],
+      "values": [48.83, 6, 7, -42.68, -7, 47.37, -7, 4],
+      "expected": [48.83, 54.83, 61.83, 19.15, 12.149999999999999, 59.519999999999996, 52.519999999999996, 56.519999999999996],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"halflife\"", "", "FALSE"],
+      "values": [48.83, 6, 7, -42.68, -7, 47.37, -7, 4],
+      "expected": [
+        48.83, 41.13496329780713, 35.00211726921427, 21.045387325467967, 16.00662279600986, 21.641512795762914, 16.495645595909487, 14.250619878465681
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, -1, 44.76, null, 1, 0, 5, null],
+      "expected": ["#N/A", -1.0, 44.76, 44.76, 1.0, 0.0, 5.0, 5.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, -1, 44.76, null, 1, 0, 5, null],
+      "expected": [-1.0, -1.0, 44.76, 1.0, 1.0, 0.0, 5.0, "#N/A"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-3"],
+      "values": [null, -1, 44.76, null, 1, 0, 5, null],
+      "expected": [-3.0, -1.0, 44.76, -3.0, 1.0, 0.0, 5.0, -3.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, -1, 44.76, null, 1, 0, 5, null],
+      "expected": ["#N/A", -1.0, 44.76, 22.88, 1.0, 0.0, 5.0, 5.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [48.83, 6, 7, -42.68, -7, 47.37, -7, 4],
+      "expected": [
+        1.3977740690660039, -0.035642987754227064, -0.002175393618802575, -1.664845470266691, -0.47072171151474546, 1.348911381628284, -0.47072171151474546,
+        -0.10257817602507605
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "MIN", "2", "DATES", "\"right\""],
+      "dates": [45002, 45003, 45003.5, 45006.5, 45007.0, 45008.0, 45009.0, 45010.0],
+      "expected": ["#N/A", 9.0, -5.0, -49.53, -49.53, -49.53, -49.53, -49.53],
+      "values": [23.29, 9, -5, -49.53, -7, 38.64, 38.28, -3],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45039, 45018, 45005.25, 45022.25, 45028.25, 45031.25, 45018.25, 45007],
+      "values": [0, -7, 0, -3, 2, -18.24, 2, 6],
+      "expected": [
+        ["north", 45011.0, 6.0],
+        ["north", 45018.0, -5.0],
+        ["north", 45025.0, -3.0],
+        ["north", 45032.0, -16.24],
+        ["north", 45039.0, 0.0]
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["3", "MAX", "2"],
+      "values": [0, -5],
+      "expected": ["#N/A", "#N/A"],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MAX", "3"],
+      "values": [0, -5],
+      "expected": ["#N/A", "#N/A"],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"span\"", "", "TRUE"],
+      "values": [-7.45, 30.09],
+      "expected": [-7.45, 30.09],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-7.45, 30.09],
+      "expected": [-7.45, 30.09],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-7.45, 30.09],
+      "expected": [-7.45, 30.09],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["24.94"],
+      "values": [-7.45, 30.09],
+      "expected": [-7.45, 30.09],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-7.45, 30.09],
+      "expected": [-7.45, 30.09],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [0, -5],
+      "expected": ["#DIV/0!", "#DIV/0!"],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "SUM", "", "DATES", "\"neither\""],
+      "dates": [45003, 45003.5],
+      "expected": ["#N/A", "#N/A"],
+      "values": [-13.75, 2],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "COUNT"],
+      "dates": [45014, 45012],
+      "values": [-3, null],
+      "expected": [
+        [null, "y", 45018.0, 1.0],
+        ["south", "x", 45018.0, 0.0]
+      ],
+      "keys": [
+        [null, "y"],
+        ["south", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["2", "SUM", "0"],
+      "values": [6, -3, -4, 39.04, 42.28, -7.76, -20.02, -7, 5, 38.63],
+      "expected": [6.0, -3.0, 2.0, 35.04, 39.28, 31.28, -27.78, -7.0, -2.0, 18.61],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [6, -3, -4, 39.04, 42.28, -7.76, -20.02, -7, 5, 38.63],
+      "expected": ["#N/A", "#N/A", 2.0, 41.04, 39.28, 33.28, 13.259999999999998, "#N/A", -2.0, 51.89],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"halflife\"", "", "FALSE"],
+      "values": [6, -3, -4, 39.04, 42.28, -7.76, -20.02, -7, 5, 38.63],
+      "expected": [
+        6.0, -3.0, 3.071067811865476, 13.606124137730992, 10.262204947873126, 7.348131265463161, -0.6678087937874286, -7.0, -3.4852813742385704,
+        10.842252916140568
+      ],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [35.7, 0, -5, null, 2, -3.12, -7.72, -27.12, -8, null],
+      "expected": [35.7, 0.0, -5.0, -5.0, 2.0, -3.12, -7.72, -27.12, -8.0, -7.72],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [35.7, 0, -5, null, 2, -3.12, -7.72, -27.12, -8, null],
+      "expected": [35.7, 0.0, -5.0, -3.12, 2.0, -3.12, -7.72, -27.12, -8.0, "#N/A"],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["13.68"],
+      "values": [35.7, 0, -5, null, 2, -3.12, -7.72, -27.12, -8, null],
+      "expected": [35.7, 0.0, -5.0, 13.68, 2.0, -3.12, -7.72, -27.12, -8.0, 13.68],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [35.7, 0, -5, null, 2, -3.12, -7.72, -27.12, -8, null],
+      "expected": [35.7, 0.0, -5.0, -4.0600000000000005, 2.0, -3.12, -7.72, -27.12, -8.0, -7.72],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [6, -3, -4, 39.04, 42.28, -7.76, -20.02, -7, 5, 38.63],
+      "expected": [
+        -0.10669305557334877, -0.7071067811865476, -0.5095617361523875, 1.2243850650597952, 0.7071067811865476, -0.661040360050106, -1.1549573624400076,
+        -0.7071067811865476, 0.7071067811865476, 1.2078674491560548
+      ],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "AVERAGE", "2", "DATES", "\"left\""],
+      "dates": [45003, 45006, 45007, 45008, 45009, 45015, 45018, 45020, 45020.5, 45021.5],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [-1, -30.68, -6, 1, 19.5, 45.84, 5, -36.26, 39.62, -9],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45030, 45012.25, 45012, 45013.25, 45029, 45030.25, 45013, 45040.25, 45005, 45035],
+      "values": [null, null, -30.87, null, -39.7, 8.49, null, -7, -29.39, null],
+      "expected": [
+        ["north", 45018.0, -30.87],
+        ["north", 45025.0, 0.0],
+        ["north", 45032.0, 8.49],
+        ["north", 45039.0, 0.0],
+        ["south", 45018.0, 0.0],
+        ["south", 45025.0, 0.0],
+        ["south", 45032.0, -39.7],
+        ["east", 45011.0, -29.39],
+        ["east", 45018.0, 0.0],
+        ["east", 45025.0, 0.0],
+        ["east", 45032.0, 0.0],
+        ["east", 45039.0, 0.0],
+        ["east", 45046.0, -7.0]
+      ],
+      "keys": [["north"], ["south"], ["north"], ["north"], ["south"], ["north"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MIN", "1"],
+      "values": [6, -2, 1, -16.97],
+      "expected": [6.0, -2.0, 1.0, -16.97],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MIN", "1"],
+      "values": [6, -2, 1, -16.97],
+      "expected": [6.0, -2.0, 1.0, -16.97],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"halflife\"", "", "TRUE"],
+      "values": [null, null, null, -3],
+      "expected": ["#N/A", "#N/A", "#N/A", -3.0],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, null, null, -3],
+      "expected": ["#N/A", "#N/A", "#N/A", -3.0],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, null, null, -3],
+      "expected": [-3.0, "#N/A", "#N/A", -3.0],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-5"],
+      "values": [null, null, null, -3],
+      "expected": [-5.0, -5.0, -5.0, -3.0],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, null, null, -3],
+      "expected": ["#N/A", "#N/A", "#N/A", -3.0],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [6, -2, 1, -16.97],
+      "expected": [0.7071067811865475, "#DIV/0!", "#DIV/0!", -0.7071067811865475],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "AVERAGE", "", "DATES", "\"neither\""],
+      "dates": [45005, 45007, 45010, 45010],
+      "expected": ["#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [3, -19.22, -5, -8],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "SUM"],
+      "dates": [45007, 45021, 45039, 45024],
+      "values": [-43.08, null, null, 1],
+      "expected": [
+        ["east", "y", 45011.0, -43.08],
+        ["east", "y", 45018.0, 0.0],
+        ["east", "y", 45025.0, 1.0],
+        ["south", "x", 45025.0, 0.0],
+        ["north", "x", 45039.0, 0.0]
+      ],
+      "keys": [
+        ["east", "y"],
+        ["south", "x"],
+        ["north", "x"],
+        ["east", "y"]
+      ]
+    },
+    { "formula": "ROLLING", "args": ["1", "MIN", "1"], "values": [12.84, 5, 1], "expected": [12.84, 5.0, 1.0], "keys": [["north"], ["east"], ["north"]] },
+    { "formula": "EXPANDING", "args": ["MIN", "3"], "values": [12.84, 5, 1], "expected": ["#N/A", "#N/A", "#N/A"], "keys": [["north"], ["east"], ["north"]] },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"halflife\"", "", "TRUE"],
+      "values": [9, 29.87, 7],
+      "expected": [9.0, 29.87, 7.828427124746192],
+      "keys": [["north"], ["east"], ["north"]]
+    },
+    { "formula": "FILLNA", "args": ["\"ffill\""], "values": [9, 29.87, 7], "expected": [9.0, 29.87, 7.0], "keys": [["north"], ["east"], ["north"]] },
+    { "formula": "FILLNA", "args": ["\"bfill\""], "values": [9, 29.87, 7], "expected": [9.0, 29.87, 7.0], "keys": [["north"], ["east"], ["north"]] },
+    { "formula": "FILLNA", "args": ["-1"], "values": [9, 29.87, 7], "expected": [9.0, 29.87, 7.0], "keys": [["north"], ["east"], ["north"]] },
+    { "formula": "INTERPOLATE", "args": [], "values": [9, 29.87, 7], "expected": [9.0, 29.87, 7.0], "keys": [["north"], ["east"], ["north"]] },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [12.84, 5, 1],
+      "expected": [0.7071067811865475, "#DIV/0!", -0.7071067811865475],
+      "keys": [["north"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "MIN", "", "DATES", "\"right\""],
+      "dates": [45003, 45004, 45005],
+      "expected": [-27.35, 6.0, -8.0],
+      "values": [-27.35, 6, -8],
+      "keys": [["north"], ["east"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "COUNT"],
+      "dates": [45012, 45028.25, 45029.25],
+      "values": [42.11, null, 6],
+      "expected": [
+        ["north", 45012.0, 1.0],
+        ["north", 45013.0, 0.0],
+        ["north", 45014.0, 0.0],
+        ["north", 45015.0, 0.0],
+        ["north", 45016.0, 0.0],
+        ["north", 45017.0, 0.0],
+        ["north", 45018.0, 0.0],
+        ["north", 45019.0, 0.0],
+        ["north", 45020.0, 0.0],
+        ["north", 45021.0, 0.0],
+        ["north", 45022.0, 0.0],
+        ["north", 45023.0, 0.0],
+        ["north", 45024.0, 0.0],
+        ["north", 45025.0, 0.0],
+        ["north", 45026.0, 0.0],
+        ["north", 45027.0, 0.0],
+        ["north", 45028.0, 0.0],
+        ["north", 45029.0, 1.0],
+        ["east", 45028.0, 0.0]
+      ],
+      "keys": [["north"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "AVERAGE", "0"],
+      "values": [39.3, 5, -4.46, -22.79, -11.64, 7, -8],
+      "expected": [39.3, 5.0, -4.46, -22.79, -11.64, 7.0, -8.0],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "2"],
+      "values": [39.3, 5, -4.46, -22.79, -11.64, 7, -8],
+      "expected": ["#N/A", "#N/A", 17.419999999999998, 4.016666666666666, "#N/A", "#N/A", -0.5],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"span\"", "", "TRUE"],
+      "values": [null, -35.96, -43.58, 25.3, 9, -4, null],
+      "expected": ["#N/A", -35.96, -43.58, 0.6999999999999997, 9.0, -4.0, -4.0],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, -35.96, -43.58, 25.3, 9, -4, null],
+      "expected": ["#N/A", -35.96, -43.58, 25.3, 9.0, -4.0, -4.0],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, -35.96, -43.58, 25.3, 9, -4, null],
+      "expected": [-43.58, -35.96, -43.58, 25.3, 9.0, -4.0, "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-2"],
+      "values": [null, -35.96, -43.58, 25.3, 9, -4, null],
+      "expected": [-2.0, -35.96, -43.58, 25.3, 9.0, -4.0, -2.0],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, -35.96, -43.58, 25.3, 9, -4, null],
+      "expected": ["#N/A", -35.96, -43.58, 25.3, 9.0, -4.0, -4.0],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [39.3, 5, -4.46, -22.79, -11.64, 7, -8],
+      "expected": [1.1060212435445864, "#DIV/0!", -0.2657167711227098, -0.8403044724218766, "#DIV/0!", 0.7071067811865475, -0.7071067811865475],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "MIN", "1", "DATES", "\"left\""],
+      "dates": [45002, 45003, 45005, 45006, 45008, 45009, 45009],
+      "expected": ["#N/A", "#N/A", "#N/A", -13.99, "#N/A", "#N/A", "#N/A"],
+      "values": [1, -32.62, -13.99, -35.26, 36.44, 22.61, 4],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "COUNT"],
+      "dates": [45031, 45017, 45022, 45039.25, 45035, 45014, 45010.25],
+      "values": [-5, null, 3, -6, -8, -34.5, -6],
+      "expected": [
+        ["north", "x", 45022.0, 1.0],
+        ["north", "x", 45024.0, 0.0],
+        ["north", "x", 45026.0, 0.0],
+        ["north", "x", 45028.0, 0.0],
+        ["north", "x", 45030.0, 1.0],
+        ["north", "x", 45032.0, 0.0],
+        ["north", "x", 45034.0, 0.0],
+        ["north", "x", 45036.0, 0.0],
+        ["north", "x", 45038.0, 1.0],
+        ["north", "y", 45017.0, 0.0],
+        ["south", "y", 45035.0, 1.0],
+        [null, "x", 45010.0, 1.0],
+        [null, "x", 45012.0, 0.0],
+        [null, "x", 45014.0, 1.0]
+      ],
+      "keys": [
+        ["north", "x"],
+        ["north", "y"],
+        ["north", "x"],
+        ["north", "x"],
+        ["south", "y"],
+        [null, "x"],
+        [null, "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["2", "SUM", "2"],
+      "values": [-2, 5, 0, -4],
+      "expected": ["#N/A", "#N/A", -2.0, "#N/A"],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [-2, 5, 0, -4],
+      "expected": ["#N/A", "#N/A", -2.0, "#N/A"],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"span\"", "", "FALSE"],
+      "values": [-2, 5, 0, -4],
+      "expected": [-2.0, 5.0, -1.1111111111111112, -4.0],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [null, null, null, -40.2],
+      "expected": ["#N/A", "#N/A", "#N/A", -40.2],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [null, null, null, -40.2],
+      "expected": ["#N/A", "#N/A", "#N/A", -40.2],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-0.13"],
+      "values": [null, null, null, -40.2],
+      "expected": [-0.13, -0.13, -0.13, -40.2],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [null, null, null, -40.2],
+      "expected": ["#N/A", "#N/A", "#N/A", -40.2],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-2, 5, 0, -4],
+      "expected": [-0.7071067811865475, "#DIV/0!", 0.7071067811865475, "#DIV/0!"],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"1D\"", "AVERAGE", "", "DATES", "\"right\""],
+      "dates": [45005, 45005, 45011, 45011],
+      "expected": [2.0, -5.0, 19.57, -1.0],
+      "values": [2, -5, 19.57, -1],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "SUM"],
+      "dates": [45006.25, 45017.25, 45009.25, 45012],
+      "values": [-8, -1, null, null],
+      "expected": [
+        ["north", 45006.0, -8.0],
+        ["north", 45008.0, 0.0],
+        ["east", 45017.0, -1.0],
+        ["south", 45012.0, 0.0]
+      ],
+      "keys": [["north"], ["east"], ["north"], ["south"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MAX", "1"],
+      "values": [8.37, -11.55, 41.11, -40.27],
+      "expected": [8.37, -11.55, 41.11, -40.27],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MAX", "1"],
+      "values": [8.37, -11.55, 41.11, -40.27],
+      "expected": [8.37, 8.37, 41.11, 8.37],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"halflife\"", "", "FALSE"],
+      "values": [8.37, -11.55, 41.11, -40.27],
+      "expected": [8.37, 2.5355670812360267, 41.11, -10.001893244322353],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [48.95, null, 46.54, 37.28],
+      "expected": [48.95, 48.95, 46.54, 37.28],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [48.95, null, 46.54, 37.28],
+      "expected": [48.95, 37.28, 46.54, 37.28],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-0.09"],
+      "values": [48.95, null, 46.54, 37.28],
+      "expected": [48.95, -0.09, 46.54, 37.28],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [48.95, null, 46.54, 37.28],
+      "expected": [48.95, 43.115, 46.54, 37.28],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [8.37, -11.55, 41.11, -40.27],
+      "expected": [0.9346081491921224, 0.11996137270844047, "#DIV/0!", -1.054569521900563],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "MIN", "", "DATES", "\"both\""],
+      "dates": [45002, 45003, 45005, 45006],
+      "expected": [-5.0, -45.89, 3.0, -45.89],
+      "values": [-5, -45.89, 3, -9],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "COUNT"],
+      "dates": [45000.25, 45013.25, 45026, 45033],
+      "values": [39.15, 16.86, 2, -26.34],
+      "expected": [
+        ["north", 45000.0, 1.0],
+        ["north", 45001.0, 0.0],
+        ["north", 45002.0, 0.0],
+        ["north", 45003.0, 0.0],
+        ["north", 45004.0, 0.0],
+        ["north", 45005.0, 0.0],
+        ["north", 45006.0, 0.0],
+        ["north", 45007.0, 0.0],
+        ["north", 45008.0, 0.0],
+        ["north", 45009.0, 0.0],
+        ["north", 45010.0, 0.0],
+        ["north", 45011.0, 0.0],
+        ["north", 45012.0, 0.0],
+        ["north", 45013.0, 1.0],
+        ["north", 45014.0, 0.0],
+        ["north", 45015.0, 0.0],
+        ["north", 45016.0, 0.0],
+        ["north", 45017.0, 0.0],
+        ["north", 45018.0, 0.0],
+        ["north", 45019.0, 0.0],
+        ["north", 45020.0, 0.0],
+        ["north", 45021.0, 0.0],
+        ["north", 45022.0, 0.0],
+        ["north", 45023.0, 0.0],
+        ["north", 45024.0, 0.0],
+        ["north", 45025.0, 0.0],
+        ["north", 45026.0, 0.0],
+        ["north", 45027.0, 0.0],
+        ["north", 45028.0, 0.0],
+        ["north", 45029.0, 0.0],
+        ["north", 45030.0, 0.0],
+        ["north", 45031.0, 0.0],
+        ["north", 45032.0, 0.0],
+        ["north", 45033.0, 1.0],
+        ["south", 45026.0, 1.0]
+      ],
+      "keys": [["north"], ["north"], ["south"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "MAX", "1"],
+      "values": [32.45, -14.88, 3, 8.82, -19.52, -36.12, -35.19, -20.05, -6, -0.91, 13.35],
+      "expected": [32.45, -14.88, 3.0, 8.82, -19.52, -36.12, -35.19, -20.05, -6.0, -0.91, 13.35],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["MAX", "3"],
+      "values": [32.45, -14.88, 3, 8.82, -19.52, -36.12, -35.19, -20.05, -6, -0.91, 13.35],
+      "expected": ["#N/A", "#N/A", "#N/A", 32.45, 32.45, "#N/A", 32.45, "#N/A", 32.45, "#N/A", "#N/A"],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"com\"", "", "FALSE"],
+      "values": [32.45, -14.88, 3, 8.82, -19.52, -36.12, -35.19, -20.05, -6, -0.91, 13.35],
+      "expected": [
+        32.45, 16.673333333333336, 3.0, 14.055555555555557, 2.863703703703706, -36.12, -9.820864197530861, -4.683333333333334, -8.547242798353908,
+        -24.383333333333336, 13.35
+      ],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [7, -2.64, -1.42, -8, null, null, 8.48, -4, -10.24, 16.77, 17.09],
+      "expected": [7.0, -2.64, -1.42, -8.0, -8.0, "#N/A", 8.48, -4.0, -10.24, 16.77, 17.09],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [7, -2.64, -1.42, -8, null, null, 8.48, -4, -10.24, 16.77, 17.09],
+      "expected": [7.0, -2.64, -1.42, -8.0, 8.48, 16.77, 8.48, -4.0, -10.24, 16.77, 17.09],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["-4.51"],
+      "values": [7, -2.64, -1.42, -8, null, null, 8.48, -4, -10.24, 16.77, 17.09],
+      "expected": [7.0, -2.64, -1.42, -8.0, -4.51, -4.51, 8.48, -4.0, -10.24, 16.77, 17.09],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [7, -2.64, -1.42, -8, null, null, 8.48, -4, -10.24, 16.77, 17.09],
+      "expected": [7.0, -2.64, -1.42, -8.0, 0.2400000000000002, "#N/A", 8.48, -4.0, -10.24, 16.77, 17.09],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [32.45, -14.88, 3, 8.82, -19.52, -36.12, -35.19, -20.05, -6, -0.91, 13.35],
+      "expected": [
+        1.6097418625953372,
+        -0.38630430865531284,
+        0.7071067811865475,
+        0.6131948305511187,
+        -0.5819868405505804,
+        -0.7071067811865476,
+        -1.2428371152917104,
+        -0.7071067811865475,
+        -0.011808428648852403,
+        0.7071067811865475,
+        "#DIV/0!"
+      ],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "AVERAGE", "1", "DATES", "\"neither\""],
+      "dates": [45001, 45003, 45003, 45004, 45004, 45004.5, 45004.5, 45010.5, 45010.5, 45011.5, 45013.5],
+      "expected": ["#N/A", "#N/A", "#N/A", -8.0, -8.0, "#N/A", 5.013333333333333, "#N/A", "#N/A", "#N/A", "#N/A"],
+      "values": [-3.53, -8, -22.64, -1, 24.04, -9, -15.21, 21.53, -9, -7, 39.97],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "SUM"],
+      "dates": [45034.25, 45016.25, 45022, 45036.25, 45017.25, 45001, 45020.25, 45024.25, 45038.25, 45011, 45007.25],
+      "values": [17.73, -8, 8.43, -49.85, null, -21.96, -21.42, -6.13, -22.07, null, -7],
+      "expected": [
+        ["east", 45016.0, -8.0],
+        ["east", 45017.0, 0.0],
+        ["east", 45018.0, 0.0],
+        ["east", 45019.0, 0.0],
+        ["east", 45020.0, -21.42],
+        ["east", 45021.0, 0.0],
+        ["east", 45022.0, 0.0],
+        ["east", 45023.0, 0.0],
+        ["east", 45024.0, 0.0],
+        ["east", 45025.0, 0.0],
+        ["east", 45026.0, 0.0],
+        ["east", 45027.0, 0.0],
+        ["east", 45028.0, 0.0],
+        ["east", 45029.0, 0.0],
+        ["east", 45030.0, 0.0],
+        ["east", 45031.0, 0.0],
+        ["east", 45032.0, 0.0],
+        ["east", 45033.0, 0.0],
+        ["east", 45034.0, 17.73],
+        ["east", 45035.0, 0.0],
+        ["east", 45036.0, -49.85],
+        ["east", 45037.0, 0.0],
+        ["east", 45038.0, -22.07],
+        ["south", 45022.0, 8.43],
+        ["south", 45023.0, 0.0],
+        ["south", 45024.0, -6.13],
+        [null, 45001.0, -21.96],
+        [null, 45002.0, 0.0],
+        [null, 45003.0, 0.0],
+        [null, 45004.0, 0.0],
+        [null, 45005.0, 0.0],
+        [null, 45006.0, 0.0],
+        [null, 45007.0, 0.0],
+        [null, 45008.0, 0.0],
+        [null, 45009.0, 0.0],
+        [null, 45010.0, 0.0],
+        [null, 45011.0, 0.0],
+        ["north", 45007.0, -7.0]
+      ],
+      "keys": [["east"], ["east"], ["south"], ["east"], ["east"], [null], ["east"], ["south"], ["east"], [null], ["north"]]
+    },
+    { "formula": "ROLLING", "args": ["3", "MIN", "3"], "values": [-18.45], "expected": ["#N/A"], "keys": [["south"]] },
+    { "formula": "EXPANDING", "args": ["MIN", "2"], "values": [-18.45], "expected": ["#N/A"], "keys": [["south"]] },
+    { "formula": "EWM", "args": ["2", "\"span\"", "", "TRUE"], "values": [-1], "expected": [-1.0], "keys": [["south"]] },
+    { "formula": "FILLNA", "args": ["\"ffill\""], "values": [-1], "expected": [-1.0], "keys": [["south"]] },
+    { "formula": "FILLNA", "args": ["\"bfill\""], "values": [-1], "expected": [-1.0], "keys": [["south"]] },
+    { "formula": "FILLNA", "args": ["-41.89"], "values": [-1], "expected": [-1.0], "keys": [["south"]] },
+    { "formula": "INTERPOLATE", "args": [], "values": [-1], "expected": [-1.0], "keys": [["south"]] },
+    { "formula": "ZSCORE", "args": [], "values": [-18.45], "expected": ["#DIV/0!"], "keys": [["south"]] },
+    {
+      "formula": "ROLLING",
+      "args": ["\"7D\"", "AVERAGE", "", "DATES", "\"neither\""],
+      "dates": [45004],
+      "expected": ["#N/A"],
+      "values": [-2],
+      "keys": [["south"]]
+    },
+    { "formula": "RESAMPLE", "args": ["\"D\"", "SUM"], "dates": [45030], "values": [-0.91], "expected": [["south", 45030.0, -0.91]], "keys": [["south"]] },
+    {
+      "formula": "ROLLING",
+      "args": ["2", "SUM", "1"],
+      "values": [-29.01, -6, -8, -6, 4, 34.77, 29.58],
+      "expected": [-29.01, -6.0, -8.0, -12.0, -4.0, 38.77, 23.58],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "1"],
+      "values": [-29.01, -6, -8, -6, 4, 34.77, 29.58],
+      "expected": [-29.01, -6.0, -8.0, -12.0, -4.0, 30.770000000000003, 17.58],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["0.5", "\"alpha\"", "", "FALSE"],
+      "values": [-29.01, -6, -8, -6, 4, 34.77, 29.58],
+      "expected": [-29.01, -6.0, -8.0, -6.0, -2.0, 16.385, 11.79],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [4.3, 45.77, null, null, null, 5, 6.8],
+      "expected": [4.3, 45.77, "#N/A", 45.77, "#N/A", 5.0, 6.8],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [4.3, 45.77, null, null, null, 5, 6.8],
+      "expected": [4.3, 45.77, 5.0, 6.8, 5.0, 5.0, 6.8],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["0"],
+      "values": [4.3, 45.77, null, null, null, 5, 6.8],
+      "expected": [4.3, 45.77, 0.0, 0.0, 0.0, 5.0, 6.8],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [4.3, 45.77, null, null, null, 5, 6.8],
+      "expected": [4.3, 45.77, "#N/A", 26.285, "#N/A", 5.0, 6.8],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-29.01, -6, -8, -6, 4, 34.77, 29.58],
+      "expected": ["#DIV/0!", -0.5773502691896257, -0.8275624801353587, -0.5773502691896257, -0.2836105121807684, 1.111172992316127, 1.1547005383792515],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"2D\"", "MAX", "", "DATES", "\"right\""],
+      "dates": [45000, 45000, 45001, 45001.5, 45001.5, 45002.5, 45002.5],
+      "expected": [-10.28, -6.0, 28.32, -4.07, 28.32, 28.32, -4.07],
+      "values": [-10.28, -6, 28.32, -4.07, -4, -34.33, -7],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"W\"", "COUNT"],
+      "dates": [45025, 45021.25, 45035, 45039.25, 45016, 45026, 45022],
+      "values": [null, null, 37.44, 7, 24.47, null, null],
+      "expected": [
+        ["south", 45025.0, 0.0],
+        ["north", 45025.0, 0.0],
+        ["north", 45032.0, 0.0],
+        ["north", 45039.0, 1.0],
+        ["east", 45018.0, 1.0],
+        ["east", 45025.0, 0.0],
+        ["east", 45032.0, 0.0],
+        ["east", 45039.0, 1.0]
+      ],
+      "keys": [["south"], ["north"], ["east"], ["north"], ["east"], ["east"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "SUM", "1"],
+      "values": [-9, -45.66, -6, 6, 28.9, 0, 24.76],
+      "expected": [-9.0, -45.66, -6.0, 6.0, 28.9, 0.0, 24.76],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["SUM", "2"],
+      "values": [-9, -45.66, -6, 6, 28.9, 0, 24.76],
+      "expected": ["#N/A", "#N/A", "#N/A", -39.66, "#N/A", -6.0, -14.899999999999995],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "EWM",
+      "args": ["2", "\"com\"", "", "TRUE"],
+      "values": [-5, null, 4.3, 22.15, -11.48, -10.17, null],
+      "expected": [-5.0, "#N/A", 4.3, 22.15, -11.48, -4.382, 22.15],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [-5, null, 4.3, 22.15, -11.48, -10.17, null],
+      "expected": [-5.0, "#N/A", 4.3, 22.15, -11.48, -10.17, 22.15],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [-5, null, 4.3, 22.15, -11.48, -10.17, null],
+      "expected": [-5.0, 22.15, 4.3, 22.15, -11.48, -10.17, "#N/A"],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["44.25"],
+      "values": [-5, null, 4.3, 22.15, -11.48, -10.17, null],
+      "expected": [-5.0, 44.25, 4.3, 22.15, -11.48, -10.17, 44.25],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [-5, null, 4.3, 22.15, -11.48, -10.17, null],
+      "expected": [-5.0, "#N/A", 4.3, 22.15, -11.48, -10.17, 22.15],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [-9, -45.66, -6, 6, 28.9, 0, 24.76],
+      "expected": ["#DIV/0!", -1.1158515891051823, -0.7071067811865476, 0.3007168846785755, "#DIV/0!", 0.7071067811865476, 0.815134704426607],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "MAX", "2", "DATES", "\"both\""],
+      "dates": [45003, 45004, 45004.5, 45005.5, 45005.5, 45006.5, 45009.5],
+      "expected": ["#N/A", "#N/A", "#N/A", 17.97, "#N/A", 18.71, "#N/A"],
+      "values": [17.97, -47.85, 18.71, 17.97, -9.85, -43.96, 40.14],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"D\"", "SUM"],
+      "dates": [45026.25, 45005, 45024, 45039.25, 45018, 45030, 45010.25],
+      "values": [-3, 9, -8, -6, null, null, -7.05],
+      "expected": [
+        ["north", "x", 45026.0, -3.0],
+        ["east", "x", 45005.0, 9.0],
+        ["east", "x", 45006.0, 0.0],
+        ["east", "x", 45007.0, 0.0],
+        ["east", "x", 45008.0, 0.0],
+        ["east", "x", 45009.0, 0.0],
+        ["east", "x", 45010.0, -7.05],
+        ["east", "x", 45011.0, 0.0],
+        ["east", "x", 45012.0, 0.0],
+        ["east", "x", 45013.0, 0.0],
+        ["east", "x", 45014.0, 0.0],
+        ["east", "x", 45015.0, 0.0],
+        ["east", "x", 45016.0, 0.0],
+        ["east", "x", 45017.0, 0.0],
+        ["east", "x", 45018.0, 0.0],
+        ["east", "x", 45019.0, 0.0],
+        ["east", "x", 45020.0, 0.0],
+        ["east", "x", 45021.0, 0.0],
+        ["east", "x", 45022.0, 0.0],
+        ["east", "x", 45023.0, 0.0],
+        ["east", "x", 45024.0, 0.0],
+        ["east", "x", 45025.0, 0.0],
+        ["east", "x", 45026.0, 0.0],
+        ["east", "x", 45027.0, 0.0],
+        ["east", "x", 45028.0, 0.0],
+        ["east", "x", 45029.0, 0.0],
+        ["east", "x", 45030.0, 0.0],
+        ["east", "x", 45031.0, 0.0],
+        ["east", "x", 45032.0, 0.0],
+        ["east", "x", 45033.0, 0.0],
+        ["east", "x", 45034.0, 0.0],
+        ["east", "x", 45035.0, 0.0],
+        ["east", "x", 45036.0, 0.0],
+        ["east", "x", 45037.0, 0.0],
+        ["east", "x", 45038.0, 0.0],
+        ["east", "x", 45039.0, -6.0],
+        ["north", "y", 45024.0, -8.0],
+        ["north", "y", 45025.0, 0.0],
+        ["north", "y", 45026.0, 0.0],
+        ["north", "y", 45027.0, 0.0],
+        ["north", "y", 45028.0, 0.0],
+        ["north", "y", 45029.0, 0.0],
+        ["north", "y", 45030.0, 0.0],
+        ["south", "x", 45018.0, 0.0]
+      ],
+      "keys": [
+        ["north", "x"],
+        ["east", "x"],
+        ["north", "y"],
+        ["east", "x"],
+        ["south", "x"],
+        ["north", "y"],
+        ["east", "x"]
+      ]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["1", "AVERAGE", "1"],
+      "values": [20.4, -1, 1, -3, 6, -5, 1, -3, 9, 23.83],
+      "expected": [20.4, -1.0, 1.0, -3.0, 6.0, -5.0, 1.0, -3.0, 9.0, 23.83],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EXPANDING",
+      "args": ["AVERAGE", "2"],
+      "values": [20.4, -1, 1, -3, 6, -5, 1, -3, 9, 23.83],
+      "expected": ["#N/A", 9.7, 6.8, 4.35, 4.68, 3.0666666666666664, 2.7714285714285714, 2.05, 2.822222222222222, 4.923],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "EWM",
+      "args": ["3.5", "\"halflife\"", "", "FALSE"],
+      "values": [20.4, -1, 1, -3, 6, -5, 1, -3, 9, 23.83],
+      "expected": [
+        20.4, 16.555176618563454, 13.760461349150937, 10.749199027707991, 9.895935875145964, 7.21966285920481, 6.102209345853262, 4.466864144186585,
+        5.2813083838903125, 8.61385245962277
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"ffill\""],
+      "values": [26.6, -9.96, 0, -3, 47.13, -7, -35.09, -1, -9, null],
+      "expected": [26.6, -9.96, 0.0, -3.0, 47.13, -7.0, -35.09, -1.0, -9.0, -9.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["\"bfill\""],
+      "values": [26.6, -9.96, 0, -3, 47.13, -7, -35.09, -1, -9, null],
+      "expected": [26.6, -9.96, 0.0, -3.0, 47.13, -7.0, -35.09, -1.0, -9.0, "#N/A"],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "FILLNA",
+      "args": ["23.26"],
+      "values": [26.6, -9.96, 0, -3, 47.13, -7, -35.09, -1, -9, null],
+      "expected": [26.6, -9.96, 0.0, -3.0, 47.13, -7.0, -35.09, -1.0, -9.0, 23.26],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "INTERPOLATE",
+      "args": [],
+      "values": [26.6, -9.96, 0, -3, 47.13, -7, -35.09, -1, -9, null],
+      "expected": [26.6, -9.96, 0.0, -3.0, 47.13, -7.0, -35.09, -1.0, -9.0, -9.0],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ZSCORE",
+      "args": [],
+      "values": [20.4, -1, 1, -3, 6, -5, 1, -3, 9, 23.83],
+      "expected": [
+        1.5437004704923283, -0.5907693924356181, -0.3912862276759969, -0.7902525571952392, 0.107421684223056, -0.9897357219548604, -0.3912862276759969,
+        -0.7902525571952392, 0.40664643136248774, 1.8858140980550784
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "ROLLING",
+      "args": ["\"3D\"", "SUM", "1", "DATES", "\"left\""],
+      "dates": [45000, 45001, 45004, 45004, 45004.5, 45010.5, 45011.5, 45013.5, 45015.5, 45021.5],
+      "expected": ["#N/A", -6.56, -39.07, -39.07, 15.900000000000002, "#N/A", -8.0, -45.21, -3.0, "#N/A"],
+      "values": [-6.56, -39.07, 43.84, -27.94, 0, -8, -37.21, -3, -41.44, 30.09],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    },
+    {
+      "formula": "RESAMPLE",
+      "args": ["\"2D\"", "SUM"],
+      "dates": [45036, 45016, 45005, 45007.25, 45016.25, 45032, 45000, 45033, 45038.25, 45033.25],
+      "values": [null, null, null, -9.38, null, -11.08, 13.85, -3, 1.89, 0.45],
+      "expected": [
+        ["north", 45000.0, 13.85],
+        ["north", 45002.0, 0.0],
+        ["north", 45004.0, 0.0],
+        ["north", 45006.0, -9.38],
+        ["north", 45008.0, 0.0],
+        ["north", 45010.0, 0.0],
+        ["north", 45012.0, 0.0],
+        ["north", 45014.0, 0.0],
+        ["north", 45016.0, 0.0],
+        ["north", 45018.0, 0.0],
+        ["north", 45020.0, 0.0],
+        ["north", 45022.0, 0.0],
+        ["north", 45024.0, 0.0],
+        ["north", 45026.0, 0.0],
+        ["north", 45028.0, 0.0],
+        ["north", 45030.0, 0.0],
+        ["north", 45032.0, -13.63],
+        ["north", 45034.0, 0.0],
+        ["north", 45036.0, 0.0],
+        ["north", 45038.0, 1.89]
+      ],
+      "keys": [["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"], ["north"]]
+    }
+  ]
+}
