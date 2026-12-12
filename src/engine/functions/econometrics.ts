@@ -1,0 +1,199 @@
+/**
+ * IV2SLS and PANELOLS: not Excel or Google Sheets functions; linearmodels' two-stage least squares and
+ * panel within (fixed-effects) estimator, each spilling a summary laid out as OLS's. The arguments are
+ * read here; the rules live in iv2sls-math.ts, panel-ols-math.ts and panel-within-math.ts.
+ */
+
+import { isRangeNumber } from "../numericCoercion";
+import { functionRegistry, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { firstErrorCell } from "./completeRows";
+import { clusterGroups } from "./covariance-spec-math";
+import type { PanelCovariance } from "./full-rank-fit-math";
+import { ivSummary } from "./iv2sls-math";
+import { panelSummary } from "./panel-ols-math";
+import { booleanArg, cellGrid, isLeftOut, type Read } from "./table-args";
+import { wordArg } from "./wordArg";
+
+type CovWord = "unadjusted" | "robust" | "clustered";
+const COV_TYPES: readonly CovWord[] = ["unadjusted", "robust", "clustered"];
+
+/** A table's columns as numbers and their names (the header row's, or prefix1, prefix2, …): an error
+ *  cell is that error, any other cell that is not a number #VALUE!. */
+interface Columns {
+  columns: number[][];
+  names: CellValue[];
+}
+
+function numberColumns(grid: CellValue[][], hasHeader: boolean, prefix: string): Read<Columns> {
+  const body = hasHeader ? grid.slice(1) : grid;
+  const failed = firstErrorCell(body);
+  if (failed) return failed;
+  if (!body.flat().every(isRangeNumber)) return VALUE_ERROR;
+  const width = grid[0]?.length ?? 0;
+  const names = Array.from({ length: width }, (_, col): CellValue => (hasHeader ? (grid[0]?.[col] ?? "") : `${prefix}${col + 1}`));
+  return { columns: names.map((_, col) => body.map((row) => toNumber(row[col] ?? 0))), names };
+}
+
+/** A label column (entities, periods, groups) as group indexes: not one column is #VALUE!. */
+function labelColumn(grid: CellValue[][], hasHeader: boolean): Read<{ groups: number[]; count: number }> {
+  if (grid.some((row) => row.length !== 1)) return VALUE_ERROR;
+  return clusterGroups((hasHeader ? grid.slice(1) : grid).map((row) => row[0] ?? ""));
+}
+
+/** The argument at `at` as columns of the same height as y (#N/A otherwise); left out, none. */
+function columnsAt(args: string[], context: FunctionContext, at: number, shape: { height: number; hasHeader: boolean }, prefix: string): Read<Columns> {
+  if (isLeftOut(args, at)) return { columns: [], names: [] };
+  const grid = cellGrid(args, context, at);
+  if (grid.length !== shape.height) return NA_ERROR;
+  return numberColumns(grid, shape.hasHeader, prefix);
+}
+
+/** The label column at `at`, as tall as y (#N/A otherwise). */
+function labelsAt(
+  args: string[],
+  context: FunctionContext,
+  at: number,
+  shape: { height: number; hasHeader: boolean },
+): Read<{ groups: number[]; count: number }> {
+  const grid = cellGrid(args, context, at);
+  return grid.length === shape.height ? labelColumn(grid, shape.hasHeader) : NA_ERROR;
+}
+
+/** known_y: one column, its name the header's or "". */
+function yAt(args: string[], context: FunctionContext, hasHeader: boolean): Read<{ ys: number[]; yName: CellValue; height: number }> {
+  const grid = cellGrid(args, context, 0);
+  if (grid.some((row) => row.length !== 1)) return VALUE_ERROR;
+  const read = numberColumns(grid, hasHeader, "");
+  if (isSpreadsheetErrorValue(read)) return read;
+  return { ys: read.columns[0] ?? [], yName: hasHeader ? (grid[0]?.[0] ?? "") : "", height: grid.length };
+}
+
+/** cov_type at `at` and its groups at `at + 1`: clustered without groups is `fallback` (#VALUE! when
+ *  there is none), groups after another type #VALUE!, one cluster #DIV/0!. */
+function covarianceAt(
+  args: string[],
+  context: FunctionContext,
+  at: number,
+  shape: { height: number; hasHeader: boolean },
+  fallback: Read<{ groups: number[]; count: number }>,
+): Read<PanelCovariance> {
+  const word: Read<CovWord> = wordArg(args, context, at, COV_TYPES, "unadjusted");
+  if (isSpreadsheetErrorValue(word)) return VALUE_ERROR;
+  const given = !isLeftOut(args, at + 1);
+  if (word !== "clustered") return given ? VALUE_ERROR : { kind: word };
+  const read = given ? labelsAt(args, context, at + 1, shape) : fallback;
+  if (isSpreadsheetErrorValue(read)) return read;
+  return read.count < 2 ? DIV_ZERO_ERROR : { kind: "clustered", ...read };
+}
+
+const flagAt = (args: string[], context: FunctionContext, at: number, fallback: boolean): Read<boolean> => {
+  const read = booleanArg(args, context, at, fallback);
+  return isSpreadsheetErrorValue(read) ? VALUE_ERROR : read;
+};
+
+type Shape = { height: number; hasHeader: boolean };
+type Labels = { groups: number[]; count: number };
+
+/** IV2SLS's columns: exog (the constant first with const), endog and the excluded instruments, each at
+ *  least one column but exog. */
+function ivColumns(
+  args: string[],
+  context: FunctionContext,
+  shape: Shape,
+  withConstant: boolean,
+): Read<{ exog: Columns; endog: Columns; instruments: Columns }> {
+  const exog = columnsAt(args, context, 1, shape, "x");
+  if (isSpreadsheetErrorValue(exog)) return exog;
+  const endog = columnsAt(args, context, 2, shape, "endog");
+  if (isSpreadsheetErrorValue(endog)) return endog;
+  const instruments = columnsAt(args, context, 3, shape, "z");
+  if (isSpreadsheetErrorValue(instruments)) return instruments;
+  if (endog.columns.length === 0 || instruments.columns.length === 0) return VALUE_ERROR;
+  const ones = Array.from({ length: shape.height - (shape.hasHeader ? 1 : 0) }, () => 1);
+  const withOnes = withConstant ? { columns: [ones, ...exog.columns], names: ["const", ...exog.names] } : exog;
+  return { exog: withOnes, endog, instruments };
+}
+
+// IV2SLS(known_y, [exog], endog, instruments, [const], [has_header], [cov_type], [groups])
+const ivHandler: FunctionHandler = (args, context) => {
+  const [withConstant, hasHeader] = [flagAt(args, context, 4, true), flagAt(args, context, 5, false)];
+  if (isSpreadsheetErrorValue(withConstant)) return withConstant;
+  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
+  const y = yAt(args, context, hasHeader);
+  if (isSpreadsheetErrorValue(y)) return y;
+  const shape = { height: y.height, hasHeader };
+  const read = ivColumns(args, context, shape, withConstant);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const type = covarianceAt(args, context, 6, shape, VALUE_ERROR);
+  if (isSpreadsheetErrorValue(type)) return type;
+  const names = [...read.exog.names, ...read.endog.names];
+  const data = { ys: y.ys, exog: read.exog.columns, endog: read.endog.columns, instruments: read.instruments.columns, withConstant, yName: y.yName, names };
+  return ivSummary(data, type);
+};
+
+/** PANELOLS's flags: entity_effects (TRUE), time_effects (FALSE) and has_header (FALSE). */
+function panelFlags(args: string[], context: FunctionContext): Read<{ entityEffects: boolean; timeEffects: boolean; hasHeader: boolean }> {
+  const [entityEffects, timeEffects, hasHeader] = [flagAt(args, context, 4, true), flagAt(args, context, 5, false), flagAt(args, context, 6, false)];
+  if (isSpreadsheetErrorValue(entityEffects)) return entityEffects;
+  if (isSpreadsheetErrorValue(timeEffects)) return timeEffects;
+  return isSpreadsheetErrorValue(hasHeader) ? hasHeader : { entityEffects, timeEffects, hasHeader };
+}
+
+/** The entity column and, when given, the period column; time effects without periods are #VALUE!. */
+function panelLabels(args: string[], context: FunctionContext, shape: Shape, timeEffects: boolean): Read<{ entities: Labels; times: Labels | null }> {
+  const entities = labelsAt(args, context, 2, shape);
+  if (isSpreadsheetErrorValue(entities)) return entities;
+  if (isLeftOut(args, 3)) return timeEffects ? VALUE_ERROR : { entities, times: null };
+  const times = labelsAt(args, context, 3, shape);
+  return isSpreadsheetErrorValue(times) ? times : { entities, times };
+}
+
+// PANELOLS(known_y, known_x, entity, [time], [entity_effects], [time_effects], [has_header], [cov_type], [groups])
+const panelHandler: FunctionHandler = (args, context) => {
+  const flags = panelFlags(args, context);
+  if (isSpreadsheetErrorValue(flags)) return flags;
+  const y = yAt(args, context, flags.hasHeader);
+  if (isSpreadsheetErrorValue(y)) return y;
+  const shape = { height: y.height, hasHeader: flags.hasHeader };
+  const x = columnsAt(args, context, 1, shape, "x");
+  if (isSpreadsheetErrorValue(x)) return x;
+  if (x.columns.length === 0) return VALUE_ERROR;
+  const labels = panelLabels(args, context, shape, flags.timeEffects);
+  if (isSpreadsheetErrorValue(labels)) return labels;
+  const type = covarianceAt(args, context, 7, shape, labels.entities);
+  if (isSpreadsheetErrorValue(type)) return type;
+  const effects = {
+    entities: labels.entities.groups,
+    entityCount: labels.entities.count,
+    times: labels.times?.groups ?? null,
+    timeCount: labels.times?.count ?? 0,
+    ...flags,
+  };
+  return panelSummary({ ys: y.ys, columns: x.columns, yName: y.yName, names: x.names, effects }, type);
+};
+
+[
+  {
+    name: "IV2SLS",
+    handler: ivHandler,
+    minArgs: 4,
+    maxArgs: 8,
+    description:
+      'Two-stage least squares as linearmodels\' IV2SLS(y, exog, endog, instruments).fit(): each coefficient (the constant first with const, then exog, then the endogenous columns) with its standard error, z, p and 95% interval, then R², adjusted R², the Wald χ² of every coefficient but the constant and its p, the observations, residual and model degrees of freedom; cov_type "unadjusted" (default), "robust" or "clustered" with a group column; fewer instruments than endogenous columns is #VALUE!; spills (not an Excel function)',
+    examples: ["IV2SLS(B2:B500, C2:C500, D2:D500, E2:F500)", 'IV2SLS(B2:B500, , D2:D500, E2:F500, TRUE, FALSE, "robust")'],
+  },
+  {
+    name: "PANELOLS",
+    handler: panelHandler,
+    minArgs: 3,
+    maxArgs: 9,
+    description:
+      'Panel fixed effects (the within estimator) as linearmodels\' PanelOLS(y, X, entity_effects, time_effects).fit(): each coefficient with its standard error, t, p and 95% interval, then R², the F statistic and its p, the observations, entities, time periods and residual degrees of freedom; entity_effects TRUE and time_effects FALSE by default, no constant; cov_type "unadjusted" (default), "robust" or "clustered" (by entity, or by a group column); a regressor the effects absorb is #NUM!; spills (not an Excel function)',
+    examples: [
+      "PANELOLS(B2:B5000, C2:D5000, A2:A5000, G2:G5000, TRUE, TRUE)",
+      'PANELOLS(B2:B5000, C2:D5000, A2:A5000, G2:G5000, TRUE, FALSE, FALSE, "clustered")',
+    ],
+  },
+].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
