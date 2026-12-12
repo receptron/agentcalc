@@ -164,6 +164,7 @@ import "./aliases";
 import "./compat-statistics";
 import "./arima";
 import "./statespace-level";
+import "./exponential-smoothing";
 import "./vector-autoreg";
 import "./garch";
 import "./graph";
