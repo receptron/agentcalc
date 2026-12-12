@@ -119,6 +119,7 @@ import "./linear-algebra";
 import "./multivariate";
 import "./clustering";
 import "./cluster-evaluation";
+import "./risk-metrics";
 import "./penalized-regression";
 import "./polynomials";
 import "./matrix-decompositions";
