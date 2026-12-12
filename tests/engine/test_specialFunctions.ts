@@ -160,6 +160,19 @@ describe("the special functions' domains", () => {
     );
   });
 
+  it("holds mpmath's value where a transformation cancels: HYP2F1 at a gap c − a − b a rounding off whole, BETA far apart", () => {
+    const hard: [string, number][] = [
+      ["=HYP2F1(-0.2, 2.3, 2.1, 0.95)", 0.444231345113148],
+      ["=HYP2F1(-0.2, 2.3, 2.1, 0.99)", 0.18631872374457145],
+      ["=HYP2F1(-0.2, 2.3, 2.1, 0.9999)", -0.5270359891504555],
+      ["=HYP2F1(-0.2, 2.3, 2.1, 0.999999)", -1.2366945046656883],
+      ["=HYP2F1(-1.3, 0.3, 1, 0.98)", 0.6655521248484563],
+      ["=BETA(1E10, -0.2)", -582.1148568556664],
+      ["=BETA(1E7, -0.2)", -146.2206392986959],
+    ];
+    hard.forEach(([formula, expected]) => assert.ok(near(Number(formulaValue(formula)), expected), `${formula}: ${String(formulaValue(formula))}`));
+  });
+
   it("propagates an argument's error and refuses text that is not a number", () => {
     assert.equal(errorOf("=ZETA(NA())"), "#N/A");
     assert.equal(errorOf('=GAMMAINC(1, 1, "x")'), "#VALUE!");

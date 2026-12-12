@@ -89,6 +89,17 @@ function betaAtNegativeInteger(a: number, b: number): number {
 /** B(a, b) from Γ's logs, for shapes past Γ's range or far apart: logBeta's split when both are positive. */
 const betaFromLogs = (a: number, b: number): number => (a > 0 && b > 0 ? Math.exp(logBeta(a, b)) : gammaRatio([a, b], [a + b]));
 
+// The asymptotic series' coefficients after its leading terms, as Cephes' lbeta_asymp.
+const ASYMPTOTIC_SECOND = 12;
+
+/** B(large, small) for large > 10⁶·|small|: Γ(small)·large^−small times Cephes' series in 1/large, whose
+ *  terms keep the digits a ratio of Γ's logs near large·ln large would lose. */
+function betaAsymptotic(large: number, small: number): number {
+  const mixed = small * (1 - small);
+  const correction = mixed / (2 * large) + (mixed * (1 - 2 * small)) / (ASYMPTOTIC_SECOND * large ** 2) - (mixed * mixed) / (ASYMPTOTIC_SECOND * large ** 3);
+  return gammaSign(small) * Math.exp(logAbsGamma(small) - small * Math.log(large) + correction);
+}
+
 /** Γ(a)Γ(b)/Γ(a + b), dividing the pair whose sizes are closest first, as Cephes does. */
 function betaFromGammas(a: number, b: number): number {
   const [gammaA, gammaB, gammaSum] = [gammaAccurate(a), gammaAccurate(b), gammaAccurate(a + b) * sumRoundingFactor(a, b)];
@@ -115,5 +126,6 @@ export function beta(a: number, b: number): number {
   const [large, small] = Math.abs(a) >= Math.abs(b) ? [a, b] : [b, a];
   const farApart = Math.abs(large) > ASYMPTOTIC_RATIO * Math.abs(small) && large > ASYMPTOTIC_RATIO;
   const pastGamma = [a, b, a + b].some((x) => Math.abs(x) > LARGEST_GAMMA_ARGUMENT);
-  return farApart || pastGamma ? betaFromLogs(large, small) : betaFromGammas(large, small);
+  if (farApart) return betaAsymptotic(large, small);
+  return pastGamma ? betaFromLogs(large, small) : betaFromGammas(large, small);
 }
