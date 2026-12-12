@@ -170,6 +170,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "MODPOW",
   "MODINV",
   "RATIONAL",
+  "GEODIST",
   // Google Sheets' conversion functions, which take one value in each argument.
   "TO_DATE",
   "TO_DOLLARS",
