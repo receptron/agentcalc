@@ -139,6 +139,19 @@ describe("MANOVA against statsmodels' MANOVA.mv_test", () => {
 });
 
 describe("ANOVA.RM's header row", () => {
+  it("answers a data error before an error in has_header or a range of the wrong shape", () => {
+    const rows = [
+      ["=1/0", "s1", 1],
+      [2, "s1", 2],
+      [3, "s2", 1],
+      [4, "s2", 2],
+    ];
+    assert.deepEqual(spilledBeside("=ANOVA.RM(A1:A4, B1:B4, C1:C4, , NA())", rows), [[DIV_ZERO_ERROR.code]]);
+    assert.deepEqual(spilledBeside("=ANOVA.RM(A1:A4, B1:B4, B1:C4)", rows), [[DIV_ZERO_ERROR.code]]);
+    assert.deepEqual(spilledBeside("=MANOVA(A1:A4, B1:B4, NA())", rows), [[DIV_ZERO_ERROR.code]]);
+    assert.deepEqual(spilledBeside("=MANOVA(A1:A4, B1:C4)", rows), [[DIV_ZERO_ERROR.code]]);
+  });
+
   it("answers an error in a header row rather than skipping it", () => {
     const reference = rmCases[0];
     assert.ok(reference);

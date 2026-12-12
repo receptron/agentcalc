@@ -32,18 +32,24 @@ function linesAt(args: string[], context: FunctionContext, indexes: readonly num
   return lines.find(isSpreadsheetErrorValue) ?? lines.filter((line): line is CellValue[] => !isSpreadsheetErrorValue(line));
 }
 
+/** The first error cell of the data arguments at `indexes`, header rows included, in argument order: it
+ *  comes before an error in has_header or a range of the wrong shape. */
+const firstDataError = (args: string[], context: FunctionContext, indexes: readonly number[]): SpreadsheetError | undefined =>
+  indexes.map((index) => firstErrorCell(cellGrid(args, context, index))).find((error) => error !== undefined);
+
 /** The effect names: the within lines' first cells under a header, else within1 and within2. */
 const effectNames = (withinLines: readonly CellValue[][], hasHeader: boolean): string[] =>
   withinLines.map((line, index) => (hasHeader ? String(line[0] ?? "") : (DEFAULT_NAMES[index] ?? "")));
 
 // ANOVA.RM(values, subjects, within1, [within2], [has_header])
 const repeatedMeasuresHandler: FunctionHandler = (args, context) => {
+  const indexes = isLeftOut(args, 3) ? [0, 1, 2] : [0, 1, 2, 3];
+  const failed = firstDataError(args, context, indexes);
+  if (failed) return failed;
   const hasHeader = booleanArg(args, context, RM_HEADER_AT);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const lines = linesAt(args, context, isLeftOut(args, 3) ? [0, 1, 2] : [0, 1, 2, 3]);
+  const lines = linesAt(args, context, indexes);
   if (isSpreadsheetErrorValue(lines)) return lines;
-  const failed = firstErrorCell(lines.map((line) => [...line]));
-  if (failed) return failed;
   const names = effectNames(lines.slice(2), hasHeader);
   const [values = [], ...labelLists] = lines.map((line) => (hasHeader ? line.slice(1) : line));
   const data = longData(
@@ -57,13 +63,13 @@ const repeatedMeasuresHandler: FunctionHandler = (args, context) => {
 
 // MANOVA(responses, groups, [has_header])
 const manovaHandler: FunctionHandler = (args, context) => {
+  const failed = firstDataError(args, context, [0, 1]);
+  if (failed) return failed;
   const hasHeader = booleanArg(args, context, MANOVA_HEADER_AT);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const groups = lineArg(args, context, 1);
   if (isSpreadsheetErrorValue(groups)) return groups;
   const responses = cellGrid(args, context, 0);
-  const failed = firstErrorCell(responses) ?? firstErrorCell([[...groups]]);
-  if (failed) return failed;
   const data = hasHeader ? longData(responses.slice(1), [groups.slice(1)]) : longData(responses, [groups]);
   if (isSpreadsheetErrorValue(data)) return data;
   const { codes, count } = labelCodes(data.labels[0] ?? []);
