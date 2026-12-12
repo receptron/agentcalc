@@ -120,6 +120,23 @@ describe("the table tests' arguments", () => {
     assert.deepEqual(spilledBeside("=TREND.TEST(A1:D2,A3:D3)", [...TABLE.slice(0, 2), [0, "x", 2, 3]]), only("#VALUE!"));
   });
 
+  // statsmodels' Breslow-Day solves a quadratic whose leading term is 1 − r, so it answers NaN there.
+  it("is #DIV/0! for the equal-odds test when the pooled odds ratio is exactly 1, as statsmodels answers NaN", () => {
+    const rows = spilledBeside("=MANTELHAENSZEL.TEST(A1:D2)", [
+      [2, 1, 1, 2],
+      [1, 2, 2, 1],
+    ]);
+    assert.deepEqual(rows.slice(0, 3), [
+      ["pooled odds ratio", 1],
+      ["statistic", 0],
+      ["pvalue", 1],
+    ]);
+    assert.deepEqual(rows.slice(3), [
+      ["equal odds statistic", "#DIV/0!"],
+      ["equal odds pvalue", "#DIV/0!"],
+    ]);
+  });
+
   it("is #N/A for strata that are not four counts wide, #NUM! for a negative count", () => {
     assert.deepEqual(spilledBeside("=MANTELHAENSZEL.TEST(A1:C2)", TABLE), only("#N/A"));
     assert.deepEqual(
