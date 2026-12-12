@@ -130,6 +130,27 @@ describe("PANELOLS's arguments", () => {
     );
   });
 
+  it("counts entities + periods − 1 for both effects as linearmodels does, even where the panel falls apart", () => {
+    // Entities a and b are seen only in periods 1–3, c and d only in periods 4–6: two separate panels.
+    const rows = ["a", "b", "c", "d"].flatMap((entity, e) =>
+      [1, 2, 3].map((step): StoredCellValue[] => [2 * e + step + ((step * e) % 3), step + e / 2 + (e % 2) * step, entity, step + (e < 2 ? 0 : 3)]),
+    );
+    const table = spilledBeside("=PANELOLS(A1:A12,B1:B12,C1:C12,D1:D12,TRUE,TRUE)", rows);
+    assert.deepEqual(table.find((row) => row[0] === "Df Residuals")?.[1], 12 - 1 - (4 + 6 - 1));
+  });
+
+  it("reads y and every other range as rows when y is a row, as OLS does", () => {
+    const rows = PANEL_ROWS[0]?.map((_, column) => PANEL_ROWS.map((row) => row[column] ?? "")) ?? [];
+    const byRows = spilledBeside(`=PANELOLS(A1:I1,A2:I2,A3:I3,A4:I4,TRUE,FALSE,FALSE,"clustered")`, rows);
+    assert.ok(byRows.length > 1);
+    assert.deepEqual(byRows, spilledBeside(`=PANELOLS(${PANEL},TRUE,FALSE,FALSE,"clustered")`, PANEL_ROWS));
+    const ivRows = IV_ROWS[0]?.map((_, column) => IV_ROWS.map((row) => row[column] ?? "")) ?? [];
+    assert.deepEqual(
+      spilledBeside('=IV2SLS(A1:H1,A2:H2,A3:H3,A4:H5,TRUE,FALSE,"clustered",A6:H6)', ivRows),
+      spilledBeside(`=IV2SLS(${IV},TRUE,FALSE,"clustered",F1:F8)`, IV_ROWS),
+    );
+  });
+
   it("answers #N/A for the periods when the period column is left out", () => {
     const table = spilledBeside("=PANELOLS(A1:A9,B1:B9,C1:C9)", PANEL_ROWS);
     assert.deepEqual(

@@ -8,6 +8,7 @@ import { isRangeNumber } from "../numericCoercion";
 import { functionRegistry, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { transpose } from "./array-functions-math";
 import { firstErrorCell } from "./completeRows";
 import { clusterGroups } from "./covariance-spec-math";
 import type { PanelCovariance } from "./full-rank-fit-math";
@@ -36,6 +37,18 @@ function numberColumns(grid: CellValue[][], hasHeader: boolean, prefix: string):
   return { columns: names.map((_, col) => body.map((row) => toNumber(row[col] ?? 0))), names };
 }
 
+/** Where y lies: its observations' count, whether a header comes first, and whether y is a row (every
+ *  other range then laid out in rows too, as OLS reads them). */
+interface Shape {
+  height: number;
+  hasHeader: boolean;
+  isRow: boolean;
+}
+
+/** The range at `at`, in columns: transposed when y is a row. */
+const orientedGrid = (args: string[], context: FunctionContext, at: number, isRow: boolean): CellValue[][] =>
+  isRow ? transpose(cellGrid(args, context, at)) : cellGrid(args, context, at);
+
 /** A label column (entities, periods, groups) as group indexes: not one column is #VALUE!. */
 function labelColumn(grid: CellValue[][], hasHeader: boolean): Read<{ groups: number[]; count: number }> {
   if (grid.some((row) => row.length !== 1)) return VALUE_ERROR;
@@ -43,31 +56,28 @@ function labelColumn(grid: CellValue[][], hasHeader: boolean): Read<{ groups: nu
 }
 
 /** The argument at `at` as columns of the same height as y (#N/A otherwise); left out, none. */
-function columnsAt(args: string[], context: FunctionContext, at: number, shape: { height: number; hasHeader: boolean }, prefix: string): Read<Columns> {
+function columnsAt(args: string[], context: FunctionContext, at: number, shape: Shape, prefix: string): Read<Columns> {
   if (isLeftOut(args, at)) return { columns: [], names: [] };
-  const grid = cellGrid(args, context, at);
+  const grid = orientedGrid(args, context, at, shape.isRow);
   if (grid.length !== shape.height) return NA_ERROR;
   return numberColumns(grid, shape.hasHeader, prefix);
 }
 
 /** The label column at `at`, as tall as y (#N/A otherwise). */
-function labelsAt(
-  args: string[],
-  context: FunctionContext,
-  at: number,
-  shape: { height: number; hasHeader: boolean },
-): Read<{ groups: number[]; count: number }> {
-  const grid = cellGrid(args, context, at);
+function labelsAt(args: string[], context: FunctionContext, at: number, shape: Shape): Read<{ groups: number[]; count: number }> {
+  const grid = orientedGrid(args, context, at, shape.isRow);
   return grid.length === shape.height ? labelColumn(grid, shape.hasHeader) : NA_ERROR;
 }
 
-/** known_y: one column, its name the header's or "". */
-function yAt(args: string[], context: FunctionContext, hasHeader: boolean): Read<{ ys: number[]; yName: CellValue; height: number }> {
-  const grid = cellGrid(args, context, 0);
+/** known_y: one column or one row, its name the header's or "". */
+function yAt(args: string[], context: FunctionContext, hasHeader: boolean): Read<{ ys: number[]; yName: CellValue; shape: Shape }> {
+  const raw = cellGrid(args, context, 0);
+  const isRow = raw.length === 1 && (raw[0]?.length ?? 0) > 1;
+  const grid = isRow ? transpose(raw) : raw;
   if (grid.some((row) => row.length !== 1)) return VALUE_ERROR;
   const read = numberColumns(grid, hasHeader, "");
   if (isSpreadsheetErrorValue(read)) return read;
-  return { ys: read.columns[0] ?? [], yName: hasHeader ? (grid[0]?.[0] ?? "") : "", height: grid.length };
+  return { ys: read.columns[0] ?? [], yName: hasHeader ? (grid[0]?.[0] ?? "") : "", shape: { height: grid.length, hasHeader, isRow } };
 }
 
 /** cov_type at `at` and its groups at `at + 1`: clustered without groups is `fallback` (#VALUE! when
@@ -76,7 +86,7 @@ function covarianceAt(
   args: string[],
   context: FunctionContext,
   at: number,
-  shape: { height: number; hasHeader: boolean },
+  shape: Shape,
   fallback: Read<{ groups: number[]; count: number }>,
 ): Read<PanelCovariance> {
   const word: Read<CovWord> = wordArg(args, context, at, COV_TYPES, "unadjusted");
@@ -93,8 +103,10 @@ const flagAt = (args: string[], context: FunctionContext, at: number, fallback: 
   return isSpreadsheetErrorValue(read) ? VALUE_ERROR : read;
 };
 
-type Shape = { height: number; hasHeader: boolean };
-type Labels = { groups: number[]; count: number };
+interface Labels {
+  groups: number[];
+  count: number;
+}
 
 /** IV2SLS's columns: exog (the constant first with const), endog and the excluded instruments, each at
  *  least one column but exog. */
@@ -123,7 +135,7 @@ const ivHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const y = yAt(args, context, hasHeader);
   if (isSpreadsheetErrorValue(y)) return y;
-  const shape = { height: y.height, hasHeader };
+  const shape = y.shape;
   const read = ivColumns(args, context, shape, withConstant);
   if (isSpreadsheetErrorValue(read)) return read;
   const type = covarianceAt(args, context, 6, shape, VALUE_ERROR);
@@ -156,7 +168,7 @@ const panelHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(flags)) return flags;
   const y = yAt(args, context, flags.hasHeader);
   if (isSpreadsheetErrorValue(y)) return y;
-  const shape = { height: y.height, hasHeader: flags.hasHeader };
+  const shape = y.shape;
   const x = columnsAt(args, context, 1, shape, "x");
   if (isSpreadsheetErrorValue(x)) return x;
   if (x.columns.length === 0) return VALUE_ERROR;

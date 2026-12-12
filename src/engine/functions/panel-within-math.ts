@@ -1,8 +1,9 @@
 /**
  * The within transformation of PanelOLS: each column less its entity's mean (entity effects), its
  * period's mean (time effects), or, with both, less its entity's mean and then projected off the
- * period indicators as they are left after that, which is exact for an unbalanced panel too. The rank
- * of the effects is what they take from the residual degrees of freedom.
+ * period indicators as they are left after that, which is exact for an unbalanced panel too. The
+ * effects take linearmodels' count from the residual degrees of freedom: entities + periods − 1 with
+ * both, which exceeds their rank by one for each further part of a panel that falls apart.
  */
 
 import { orthogonalise } from "./linest-math";
@@ -37,7 +38,7 @@ export const demeaned = (values: readonly number[], groups: readonly number[], c
   demeanOnce(demeanOnce(values, groups, count), groups, count);
 
 /** With both effects: each column less its entity's mean, projected off the period indicators so
- *  demeaned; the effects' rank is the entities plus the indicators that remain independent. */
+ *  demeaned. */
 function twoWay(columns: number[][], effects: PanelEffects, times: readonly number[]): { columns: number[][]; rank: number } {
   const indicators = Array.from({ length: effects.timeCount }, (_, period) =>
     demeaned(
@@ -48,7 +49,7 @@ function twoWay(columns: number[][], effects: PanelEffects, times: readonly numb
   );
   const { basis, squaredLengths } = orthogonalise(indicators, false);
   const within = columns.map((column) => projectedOut(basis, squaredLengths, demeaned(column, effects.entities, effects.entityCount)).residual);
-  return { columns: within, rank: effects.entityCount + basis.length };
+  return { columns: within, rank: effects.entityCount + effects.timeCount - 1 };
 }
 
 /** The columns with the effects taken out, and the effects' rank. */
