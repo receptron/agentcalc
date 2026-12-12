@@ -45,7 +45,7 @@ const twoSamples = (rule: (first: number[], second: number[]) => CellValue): Fun
   );
 
 /** (sample1, sample2, [alternative], [detail]): the two samples read first, then the options. */
-const twoSampleTest =
+export const twoSampleTest =
   (rule: (first: number[], second: number[], alternative: FisherAlternative) => TestOutcome): FunctionHandler =>
   (args, context) => {
     const ranges = readRanges(args, context, 2);
