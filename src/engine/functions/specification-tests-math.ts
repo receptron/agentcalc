@@ -46,10 +46,10 @@ function residualFit(ys: readonly number[], columns: readonly number[][], last =
 /** RESET.TEST: the Wald test that the fitted values' powers 2 … `power` add nothing: χ² (or, with
  *  use_f, F) and its p, the restrictions, and with F the residual degrees of freedom. */
 export function resetTest(data: RegressionData, { power, useF }: ResetOptions): Read<CellValue[][]> {
-  if (!(power >= MIN_POWER)) return NUM_ERROR;
+  if (!(Number.isInteger(power) && power >= MIN_POWER)) return NUM_ERROR;
   const scaled = scaledRegression(data).data;
   const fitted = fitRegression(scaled, true).residuals.map((residual, row) => (scaled.ys[row] ?? 0) - residual);
-  const powers = Array.from({ length: Math.trunc(power) - 1 }, (_, step) => fitted.map((value) => value ** (step + MIN_POWER)));
+  const powers = Array.from({ length: power - 1 }, (_, step) => fitted.map((value) => value ** (step + MIN_POWER)));
   const { ssr, df, added } = residualFit(scaled.ys, [...scaled.columns, ...powers], powers.length);
   if (added === null || !(df > 0) || !(ssr > 0)) return NUM_ERROR;
   const wald = added / (ssr / df);
@@ -68,8 +68,9 @@ export function resetTest(data: RegressionData, { power, useF }: ResetOptions): 
   ];
 }
 
-/** statsmodels' reading of split and drop: a share of n below 1, else a count of rows. */
-const rowsOf = (value: number, n: number): number => Math.trunc(value > 0 && value < 1 ? n * value : value);
+/** statsmodels' reading of split and drop: a share of n below 1, else a count of rows (NaN when it is
+ *  not a whole number, which statsmodels refuses as a slice index). */
+const rowsOf = (value: number, n: number): number => (value > 0 && value < 1 ? Math.trunc(n * value) : Number.isInteger(value) ? value : Number.NaN);
 
 /** The row order: sorted (stably) by the sort column, or as given. */
 const rowOrder = ({ ys, columns }: RegressionData, sortColumn: number | null): number[] => {
@@ -93,7 +94,7 @@ export function goldfeldQuandt(data: RegressionData, options: GoldfeldQuandtOpti
   const order = rowOrder(scaled, options.sortColumn);
   const split = options.split === null ? Math.floor(n / 2) : rowsOf(options.split, n);
   const start = split + (options.drop === null ? 0 : rowsOf(options.drop, n));
-  if (split < 0 || start < split) return NUM_ERROR;
+  if (!(split >= 0 && start >= split)) return NUM_ERROR;
   const part = (rows: number[]) =>
     residualFit(
       rows.map((row) => scaled.ys[row] ?? 0),

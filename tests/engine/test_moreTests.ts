@@ -169,6 +169,21 @@ describe("the regression tests' arguments", () => {
     assert.deepEqual(spilledBeside("=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,0)", REGRESSION_ROWS), only("#NUM!"));
   });
 
+  it("is #NUM! for a power, sort column, split or drop that is not a whole number, as statsmodels refuses them", () => {
+    [
+      "=RESET.TEST(A1:A24,B1:C24,2.5)",
+      "=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,1.5)",
+      "=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,,10.5)",
+      "=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,,10,2.5)",
+    ].forEach((formula) => assert.deepEqual(spilledBeside(formula, REGRESSION_ROWS), only("#NUM!"), formula));
+    [
+      "=RESET.TEST(A1:A24,B1:C24,2)",
+      "=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,2)",
+      "=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,,10,2)",
+      "=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,,0.4,0.1)",
+    ].forEach((formula) => assert.equal(typeof spilledBeside(formula, REGRESSION_ROWS)[0]?.[1], "number", formula));
+  });
+
   it("is #VALUE! for an alternative it does not know, #NUM! for a part with no residual degrees of freedom", () => {
     assert.deepEqual(spilledBeside('=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,,,,"up")', REGRESSION_ROWS), only("#VALUE!"));
     assert.deepEqual(spilledBeside("=GOLDFELDQUANDT.TEST(A1:A24,B1:C24,,3)", REGRESSION_ROWS), only("#NUM!"));

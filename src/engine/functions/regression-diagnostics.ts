@@ -61,8 +61,8 @@ function goldfeldQuandtOptions(args: string[], context: FunctionContext, width: 
   if (isSpreadsheetErrorValue(drop)) return drop;
   const alternative = wordArg(args, context, 5, GOLDFELD_QUANDT_ALTERNATIVES, "increasing");
   if (isSpreadsheetErrorValue(alternative)) return alternative;
-  const column = sortColumn === null ? null : Math.trunc(sortColumn) - 1;
-  if (column !== null && !(column >= 0 && column < width)) return NUM_ERROR;
+  const column = sortColumn === null ? null : sortColumn - 1;
+  if (column !== null && !(Number.isInteger(column) && column >= 0 && column < width)) return NUM_ERROR;
   return { sortColumn: column, split, drop, alternative };
 }
 
