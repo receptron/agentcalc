@@ -153,6 +153,12 @@ for rows, cols in [(2, 3), (3, 2), (4, 2), (5, 3), (3, 5), (6, 6)]:
         add_pinv(a)
         add_lstsq(a, matrix(rows, 2))
 
+# Matrices whose QR iteration needs more steps than EISPACK's 30 between deflations; geev solves them.
+add_eig(np.array([[4.6, -0.53, -5.73, -6.59, 1.43, -6.87], [-3.5, -6.82, -4.2, -5.66, 7.7, -0.35], [0.35, 4.13, -6.73, -6.28, -4.59, 6.07],
+                  [-4.87, -0.83, 7.04, -2.3, -3.41, -7.3], [-9.94, -9.34, -9.71, -2.3, -4.3, -7.47], [0.69, -3.49, -2.12, -8.47, 1.86, -9.08]]))
+add_eig(np.array([[-9.84, 9.62, 6.89, 7.52, -8.86, 1.95], [-6.96, 6.22, -1.3, -0.08, -6.05, -3.45], [9.02, -5.65, 3.1, 1.83, 7.3, 3.38],
+                  [6.8, 1.52, 5.59, 2.89, -8.52, 3.12], [2.75, 1.79, 8.25, -5.93, -3.37, 1.48], [5.28, -0.69, 0.5, 6.89, 0.46, 0.15]]))
+
 (FIXTURES / "matrix-decomposition-reference.json").write_text(
     json.dumps({"seed": SEED, "numpy": np.__version__, "scipy": scipy.__version__, "cases": cases}, indent=1) + "\n"
 )
