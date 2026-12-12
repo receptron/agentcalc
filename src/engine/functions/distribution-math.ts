@@ -69,8 +69,13 @@ export const normalUpperQuantile = (q: number): number => negate(normalQuantile(
 // ---------------------------------------------------------------- Student's t
 
 /** The t density with `df` degrees of freedom: 1 / (√ν B(ν/2, 1/2)) · (1 + t²/ν)^(−(ν+1)/2). */
+/** ln of Student's t density, finite where the density itself underflows to 0. */
+export function studentLogDensity(t: number, df: number): number {
+  return -logBeta(df / 2, 0.5) - 0.5 * Math.log(df) - ((df + 1) / 2) * Math.log1p((t * t) / df);
+}
+
 export function studentDensity(t: number, df: number): number {
-  return Math.exp(-logBeta(df / 2, 0.5) - 0.5 * Math.log(df) - ((df + 1) / 2) * Math.log1p((t * t) / df));
+  return Math.exp(studentLogDensity(t, df));
 }
 
 /** ln x and ln(1 − x) for x = r / (1 + r), from ln r alone, so neither overflows nor rounds to 0. */

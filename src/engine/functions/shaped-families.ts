@@ -5,7 +5,7 @@
  */
 
 import { boxcox1p, inverseBoxcox, inverseBoxcox1p } from "./box-cox-math";
-import { studentCdf, studentDensity, studentQuantile } from "./distribution-math";
+import { studentCdf, studentLogDensity, studentQuantile } from "./distribution-math";
 import { WHOLE_LINE, type Shapes, type StandardFamily } from "./standard-family";
 
 const finiteShapes = (shapes: Shapes): boolean => shapes.every(Number.isFinite);
@@ -14,7 +14,7 @@ const t: StandardFamily = {
   shapes: ["df"],
   fitsLoc: true,
   support: WHOLE_LINE,
-  logDensity: (y, [df = Number.NaN]) => Math.log(studentDensity(y, df)),
+  logDensity: (y, [df = Number.NaN]) => studentLogDensity(y, df),
   cdf: (y, [df = Number.NaN]) => studentCdf(y, df),
   sf: (y, [df = Number.NaN]) => studentCdf(-y, df),
   ppf: (q, [df = Number.NaN]) => studentQuantile(q, df),

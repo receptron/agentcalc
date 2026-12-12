@@ -207,6 +207,18 @@ describe("the density-slope check's own rules", () => {
   });
 });
 
+describe("t's log-density", () => {
+  it("stays finite where the density underflows, as scipy's t.logpdf does", () => {
+    // scipy 1.18.1: t.logpdf(x, df) for each [x, df]; the first two have pdf 0.
+    const cases: [number, number, number][] = [
+      [1e20, 30, -1375.8114685659239],
+      [1e6, 100, -1163.7269104585862],
+      [2.5, 7, -3.506883764079048],
+    ];
+    cases.forEach(([x, df, scipy]) => assert.ok(near(standardFamily("t").logDensity(x, [df]), scipy, 1e-12), `t.logpdf(${x}, ${df})`));
+  });
+});
+
 describe("DIST.FIT's location-scale families", () => {
   const sample = [[2.1], [3.4], [1.2], [5.6], [2.8], [4.1], [0.9], [3.3], [2.2], [6.8], [1.7], [2.9]];
 
