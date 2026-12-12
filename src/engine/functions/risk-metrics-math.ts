@@ -50,8 +50,9 @@ export const volatility = (returns: readonly number[], periodsPerYear: number): 
 
 const excess = (returns: readonly number[], level: number): number[] => returns.map((value) => value - level);
 
-/** `mean(r - rf) / std(r - rf, ddof=1) * sqrt(periods)`; no spread is #DIV/0!. */
+/** `mean(r - rf) / std(r - rf, ddof=1) * sqrt(periods)`; periods at or below 0 #NUM! before no spread #DIV/0!. */
 export function sharpeRatio(returns: readonly number[], riskFree: number, periodsPerYear: number): Answer {
+  if (periodsPerYear <= 0) return NUM_ERROR;
   const over = excess(returns, riskFree);
   const spread = sampleStdev(over);
   if (typeof spread !== "number") return spread;
@@ -60,6 +61,7 @@ export function sharpeRatio(returns: readonly number[], riskFree: number, period
 
 /** `mean(r - t) / sqrt(mean(min(r - t, 0)²)) * sqrt(periods)`; no return below the target is #DIV/0!. */
 export function sortinoRatio(returns: readonly number[], target: number, periodsPerYear: number): Answer {
+  if (periodsPerYear <= 0) return NUM_ERROR;
   const over = excess(returns, target);
   const shortfall = over.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / over.length;
   return shortfall === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / Math.sqrt(shortfall), periodsPerYear);

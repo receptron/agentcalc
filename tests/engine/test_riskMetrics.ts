@@ -112,6 +112,16 @@ describe("argument rules", () => {
     });
   });
 
+  it("refuses an option out of range before a series without spread", () => {
+    assert.equal(answerOf("SHARPE", [1, 1], [0, 0]), "#NUM!");
+    assert.equal(answerOf("SORTINO", [1, 2], [0, 0]), "#NUM!");
+    assert.equal(answerOf("VOLATILITY", [0.1], [0]), "#NUM!");
+    assert.equal(answerOf("VAR.PARAM", [0.1, 0.1], [1.5]), "#NUM!");
+    assert.equal(answerOf("CVAR", [0.1, 0.1], [0, "parametric"]), "#NUM!");
+    assert.equal(answerOf("SHARPE", [1, 1]), "#DIV/0!");
+    assert.equal(answerOf("SORTINO", [1, 2]), "#DIV/0!");
+  });
+
   it("reads CVAR's method in any case, and refuses another", () => {
     assert.equal(answerOf("CVAR", RETURNS, [0.9, "PARAMETRIC"]), answerOf("CVAR", RETURNS, [0.9, "parametric"]));
     assert.equal(
