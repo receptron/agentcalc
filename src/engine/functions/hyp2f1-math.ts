@@ -176,6 +176,8 @@ const atOne = (a: number, b: number, c: number): number => (c - a - b > 0 ? gamm
 
 /** HYP2F1: ₂F₁(a, b; c; x), as scipy.special.hyp2f1 for real x: NaN past x = 1 and at a pole of c. */
 export function hypergeometric2F1(a: number, b: number, c: number, x: number): number {
+  // The series' first term, before any pole of c is reached: scipy answers 1 here too.
+  if (x === 0) return 1;
   // With both a and b non-positive integers the series stops at the one nearer 0.
   if (isNonPositiveInteger(a) && (!isNonPositiveInteger(b) || a >= b)) return terminating(a, b, c, x);
   if (isNonPositiveInteger(b)) return terminating(b, a, c, x);

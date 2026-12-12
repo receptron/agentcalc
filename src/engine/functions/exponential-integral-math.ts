@@ -60,10 +60,32 @@ function eiAsymptotic(x: number): number {
   return (Math.exp(x) / x) * state.sum;
 }
 
+// Ei's positive root nearest in doubles, and Ei there (mpmath at 50 digits); within ROOT_REACH of it the
+// series is taken about the root, as γ + ln x and the series cancel there to nothing.
+const EI_ROOT = 0.3725074107813666;
+const EI_AT_ROOT = -5.1196989365556847e-17;
+const ROOT_REACH = 0.1;
+
+/** Ei(x) − Ei(r) = ln(x/r) + Σ (xᵏ − rᵏ)/(k·k!), each xᵏ − rᵏ built from x − r so none cancels. */
+function eiAboutRoot(x: number): number {
+  const difference = x - EI_ROOT;
+  const state = { gap: difference, rootPower: 1, factorial: 1, sum: 0 };
+  for (let k = 1; k <= MAX_TERMS; k += 1) {
+    state.factorial *= k;
+    const term = state.gap / (k * state.factorial);
+    state.sum += term;
+    if (Math.abs(term) <= EPSILON * Math.abs(state.sum)) break;
+    state.rootPower *= EI_ROOT;
+    state.gap = x * state.gap + difference * state.rootPower;
+  }
+  return EI_AT_ROOT + Math.log1p(difference / EI_ROOT) + state.sum;
+}
+
 /** Ei(x), as scipy.special.expi: −∞ at 0, −E₁(−x) below it. */
 export function exponentialIntegralEi(x: number): number {
   if (x === 0) return Number.NEGATIVE_INFINITY;
   if (x < 0) return -exponentialIntegralE1(-x);
+  if (Math.abs(x - EI_ROOT) < ROOT_REACH) return eiAboutRoot(x);
   if (x <= EI_SERIES_UPTO) return EULER_GAMMA + Math.log(x) + powerSeries(x, 1);
   return eiAsymptotic(x);
 }

@@ -138,9 +138,21 @@ describe("the special functions' domains", () => {
       ["=HYP2F1(-2, 3, 1, 2)", 13],
       ["=HYP2F1(-2, 3, -5, 0.5)", 1.75],
       ["=HYP2F1(1, 1, 3, 1)", 2],
+      ["=HYP2F1(1, 2, -1, 0)", 1],
     ];
     known.forEach(([formula, expected]) =>
       assert.ok(Math.abs(Number(formulaValue(formula)) - expected) <= TOLERANCE * Math.max(Math.abs(expected), 1), formula),
+    );
+  });
+
+  it("keeps EI's digits beside its root, where γ + ln x and the series cancel (mpmath at 50 digits)", () => {
+    const nearRoot: [number, number][] = [
+      [0.37250741078036664, -3.8961807399058159e-12],
+      [0.3725074107813666, -5.1196989365556847e-17],
+      [0.3725074107823666, 3.8960783459205219e-12],
+    ];
+    nearRoot.forEach(([x, expected]) =>
+      assert.ok(Math.abs(Number(spilledBeside("=EI(A1)", [[x]])[0]?.[0]) - expected) <= TOLERANCE * Math.abs(expected), `EI(${x})`),
     );
   });
 
