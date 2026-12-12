@@ -1,0 +1,265 @@
+// MINIMIZE, MAXIMIZE, MINIMIZE.SCALAR and MAXIMIZE.SCALAR, which Excel and Google Sheets do not have. Checked
+// against scipy 1.18.1 (fixtures/minimize-reference.json, from tests/tools/generate_minimize_reference.py):
+// minimize_scalar's x within its tolerance, and minimize's objective no worse than scipy's at its defaults,
+// its x beside the best tight-tolerance run. Then the argument rules both ways, the evaluation budget, and
+// generated properties, which print their seed; rerun one with MINIMIZE_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { boundedMinimum, brentMinimum } from "../../src/engine/functions/brent-minimize-math.ts";
+import { evaluationBudget, minimizeScalar, minimizeVector, type MinimizeMethod } from "../../src/engine/functions/minimize-math.ts";
+import { nelderMead, type Box } from "../../src/engine/functions/nelder-mead-math.ts";
+import { quasiNewton } from "../../src/engine/functions/quasi-newton-math.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+
+// The scalar search's tolerance, relative past 1: the engine runs scipy's algorithms, so x agrees to a few of it.
+const SCALAR_TOLERANCE = 1.48e-8;
+const SCALAR_AGREEMENT = 4 * SCALAR_TOLERANCE;
+// How much worse than scipy's objective the engine's may be, relative to max(1, |f|): rounding only.
+const OBJECTIVE_SLACK = 1e-12;
+// Where x must land beside the best tight-tolerance run, relative to max(1, |x|).
+const LOCATION_TOLERANCE = 1e-6;
+
+interface ScalarCase {
+  kind: "scalar";
+  formula: string;
+  x: number | null;
+  fun: number | null;
+  bounded: boolean;
+}
+
+interface VectorCase {
+  kind: "vector";
+  formula: string;
+  column: boolean;
+  fun: number;
+  x_best: number[];
+  fun_best: number;
+}
+
+const field = (value: object, key: string): unknown => Reflect.get(value, key);
+const isNumberOrNull = (value: unknown): value is number | null => value === null || typeof value === "number";
+const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
+
+const isReferenceCase = (value: unknown): value is ScalarCase | VectorCase => {
+  if (!isObject(value) || typeof field(value, "formula") !== "string") return false;
+  if (field(value, "kind") === "scalar") return isNumberOrNull(field(value, "x")) && isNumberOrNull(field(value, "fun"));
+  return field(value, "kind") === "vector" && typeof field(value, "fun") === "number" && isNumbers(field(value, "x_best"));
+};
+
+const cases = referenceCases("minimize-reference.json", isReferenceCase);
+const scale = (value: number): number => Math.max(1, Math.abs(value));
+const isMaximum = (formula: string): boolean => formula.startsWith("=MAXIMIZE");
+const spilled = (formula: string): unknown[] => spilledBeside(formula, [[""]]).flat();
+
+/** Whether `found` is no worse than `reference`: lower when minimising, higher when maximising, up to rounding. */
+const noWorse = (formula: string, found: number, reference: number): boolean =>
+  (isMaximum(formula) ? reference - found : found - reference) <= OBJECTIVE_SLACK * scale(reference);
+
+describe("MINIMIZE.SCALAR agrees with scipy's minimize_scalar", () => {
+  cases.forEach((reference) => {
+    if (reference.kind !== "scalar") return;
+    it(reference.formula, () => {
+      const answer = spilled(reference.formula);
+      if (reference.x === null || reference.fun === null) return assert.deepEqual(answer, ["#NUM!"]);
+      const [x, value] = answer;
+      assert.ok(typeof x === "number" && typeof value === "number", `${reference.formula}: ${JSON.stringify(answer)}`);
+      assert.ok(Math.abs(x - reference.x) <= SCALAR_AGREEMENT * scale(reference.x), `${x} vs ${reference.x}`);
+      assert.ok(noWorse(reference.formula, value, reference.fun), `${value} vs ${reference.fun}`);
+    });
+  });
+});
+
+describe("MINIMIZE is no worse than scipy's minimize, and lands on its best tight run", () => {
+  cases.forEach((reference) => {
+    if (reference.kind !== "vector") return;
+    it(reference.formula, () => {
+      const answer = spilled(reference.formula);
+      const size = reference.x_best.length;
+      assert.equal(answer.length, size + 2, `${reference.formula}: ${JSON.stringify(answer)}`);
+      const [x, [value, evaluations]] = [answer.slice(0, size), answer.slice(size)];
+      assert.ok(isNumbers(x) && typeof value === "number" && typeof evaluations === "number");
+      assert.ok(noWorse(reference.formula, value, reference.fun), `${value} vs scipy's ${reference.fun}`);
+      x.forEach((coordinate, index) => {
+        const best = reference.x_best[index] ?? Number.NaN;
+        assert.ok(Math.abs(coordinate - best) <= LOCATION_TOLERANCE * scale(best), `x${index + 1} ${coordinate} vs ${best}`);
+      });
+      assert.ok(evaluations > 0 && evaluations <= evaluationBudget(size));
+    });
+  });
+
+  it("spills down a column when the start is one", () => {
+    const answer = spilledBeside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3;-1})), {0;0}, , , "bfgs")', [[""]]);
+    assert.equal(answer.length, 4);
+    assert.ok(answer.every((row) => row.length === 1));
+  });
+});
+
+describe("the argument rules", () => {
+  const rules: readonly (readonly [string, string])[] = [
+    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {"a", 1})', "#VALUE!"],
+    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {TRUE, 1})", "#VALUE!"],
+    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, #N/A})", "#N/A"],
+    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, {0, 0, 0})", "#N/A"],
+    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, , {0; 0})", "#N/A"],
+    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, 3, 2)", "#NUM!"],
+    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, {0, 5}, {2, 4})", "#NUM!"],
+    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, 0, 2, "bfgs")', "#VALUE!"],
+    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, , , "newton")', "#VALUE!"],
+    ["=MINIMIZE(LAMBDA(p, 1/0), {1, 1})", "#DIV/0!"],
+    ['=MINIMIZE(LAMBDA(p, "x"), {1, 1})', "#VALUE!"],
+    ["=MINIMIZE(LAMBDA(p, p), {1, 1})", "#VALUE!"],
+    ["=MINIMIZE(LAMBDA(a, b, a), {1, 1})", "#VALUE!"],
+    ["=MINIMIZE(5, {1, 1})", "#VALUE!"],
+    ["=MINIMIZE(LAMBDA(p, -INDEX(p, 1)), {0})", "#NUM!"],
+    ['=MINIMIZE(LAMBDA(p, -SUMSQ(p)), {1, 1}, , , "bfgs")', "#NUM!"],
+    ['=MAXIMIZE(LAMBDA(p, EXP(INDEX(p, 1))), {0}, , , "l-bfgs-b")', "#NUM!"],
+    ["=MINIMIZE.SCALAR(LAMBDA(x, x), 1)", "#VALUE!"],
+    ["=MINIMIZE.SCALAR(LAMBDA(x, x), , 1)", "#VALUE!"],
+    ["=MINIMIZE.SCALAR(LAMBDA(x, x), 2, 1)", "#NUM!"],
+    ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "inf")', "#NUM!"],
+    ["=MINIMIZE.SCALAR(LAMBDA(x, x^2), , , 0)", "#NUM!"],
+    ["=MINIMIZE.SCALAR(LAMBDA(x, x), )", "#NUM!"],
+    ["=MINIMIZE.SCALAR(LAMBDA(x, LN(x)))", "#NUM!"],
+    ["=MAXIMIZE.SCALAR(LAMBDA(x, x^2))", "#NUM!"],
+    ["=MINIMIZE.SCALAR(LAMBDA(x, NA()), 0, 1)", "#N/A"],
+  ];
+  rules.forEach(([formula, expected]) => it(`${formula} is ${expected}`, () => assert.deepEqual(spilled(formula), [expected])));
+
+  it('bounds of one value hold every coordinate; blank, "inf" and 1E+308 are none', () => {
+    assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,-1})), {1, 1}, 0, 2, "l-bfgs-b")').slice(0, 3), [2, 0, 2]);
+    const free = spilled('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,-1})), {1, 1}, "-inf", 1E+308, "l-bfgs-b")');
+    assert.ok(Math.abs(Number(free[0]) - 3) < LOCATION_TOLERANCE && Math.abs(Number(free[1]) + 1) < LOCATION_TOLERANCE, JSON.stringify(free));
+  });
+
+  it("a start outside the bounds is clipped into them, as scipy does", () => {
+    const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {10}, {0}, {2}, "nelder-mead")');
+    assert.ok(typeof x === "number" && Math.abs(x - 2) < LOCATION_TOLERANCE, String(x));
+  });
+
+  it("an error after the first point counts as +∞: the search keeps out of LN's domain edge", () => {
+    const [x, value] = spilled("=MINIMIZE(LAMBDA(p, INDEX(p, 1)*LN(INDEX(p, 1))), {2})");
+    assert.ok(typeof x === "number" && typeof value === "number" && Math.abs(x - Math.exp(-1)) < LOCATION_TOLERANCE, `${x} ${value}`);
+  });
+
+  it("MAXIMIZE answers f itself, at the point MINIMIZE of −f finds", () => {
+    const maximum = spilled("=MAXIMIZE(LAMBDA(p, -SUMSQ(p-{1,2})+5), {0, 0})");
+    const minimum = spilled("=MINIMIZE(LAMBDA(p, SUMSQ(p-{1,2})-5), {0, 0})");
+    assert.deepEqual(maximum.slice(0, 2), minimum.slice(0, 2));
+    assert.equal(maximum[2], -Number(minimum[2]));
+  });
+});
+
+describe("the evaluation budget", () => {
+  it("an objective falling without bound spends at most the budget, then is #NUM!", () => {
+    (["nelder-mead", "bfgs", "l-bfgs-b"] as const).forEach((method) => {
+      const calls = { count: 0 };
+      const answer = minimizeVector({ f: (x) => -(x[0] ?? 0) - (x[1] ?? 0), start: [0, 0], method, sense: 1 }, (steps) => (calls.count += steps));
+      assert.equal(answer, NUM_ERROR, method);
+      assert.ok(calls.count <= evaluationBudget(2), `${method}: ${calls.count}`);
+    });
+  });
+
+  it("the evaluations reported are the LAMBDA calls made", () => {
+    const calls = { count: 0 };
+    const answer = minimizeVector({ f: (x) => ((x[0] ?? 0) - 1) ** 2, start: [5], method: "nelder-mead", sense: 1 }, (steps) => (calls.count += steps));
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    assert.equal(answer.evaluations, calls.count);
+  });
+
+  it("the budget grows with the coordinates up to a cap", () => {
+    assert.ok(evaluationBudget(1) < evaluationBudget(2));
+    assert.equal(evaluationBudget(1000), evaluationBudget(2000));
+  });
+});
+
+const baseSeed = Number(process.env["MINIMIZE_SEED"] ?? Date.now() % 1_000_000);
+
+/** A convex quadratic Σ wᵢ(xᵢ − cᵢ)² + d, with its minimiser c. */
+function quadratic(random: Random, size: number): { f: (x: number[]) => number; centre: number[]; floor: number; weights: number[] } {
+  const centre = Array.from({ length: size }, () => pick(random, [1, 10, 1000]) * (2 * random() - 1));
+  const weights = Array.from({ length: size }, () => pick(random, [0.01, 1, 100]) * (0.5 + random()));
+  const floor = 10 * random() - 5;
+  return { f: (x) => x.reduce((total, value, index) => total + (weights[index] ?? 0) * (value - (centre[index] ?? 0)) ** 2, floor), centre, floor, weights };
+}
+
+const near = (found: number[], expected: number[]): boolean =>
+  found.every((value, index) => Math.abs(value - (expected[index] ?? 0)) <= LOCATION_TOLERANCE * scale(expected[index] ?? 0));
+
+/** Within what f's resolution allows: a coordinate of weight w is pinned only to √(slack·max(1, |d|)/w) by f's value. */
+const resolved = (found: number[], { centre, floor, weights }: { centre: number[]; floor: number; weights: number[] }): boolean =>
+  found.every((value, index) => {
+    const reach = Math.sqrt((OBJECTIVE_SLACK * scale(floor)) / (weights[index] ?? 1));
+    return Math.abs(value - (centre[index] ?? 0)) <= LOCATION_TOLERANCE * scale(centre[index] ?? 0) + reach;
+  });
+
+describe(`generated objectives (seed ${baseSeed}; rerun with MINIMIZE_SEED=${baseSeed})`, () => {
+  it("every method finds a convex quadratic's minimiser, and MAXIMIZE of its negation the same point", () => {
+    forTrials(baseSeed, 60, (random) => {
+      const size = 1 + Math.floor(random() * 4);
+      const problem = quadratic(random, size);
+      const { f, centre, floor } = problem;
+      const start = Array.from({ length: size }, () => 4 * random() - 2);
+      const method = pick<MinimizeMethod>(random, ["nelder-mead", "bfgs", "l-bfgs-b"]);
+      const minimum = minimizeVector({ f, start, method, sense: 1 });
+      const maximum = minimizeVector({ f: (x) => -f(x), start, method, sense: -1 });
+      assert.ok(!isSpreadsheetErrorValue(minimum) && !isSpreadsheetErrorValue(maximum), `${method} ${JSON.stringify(centre)}`);
+      assert.ok(
+        resolved(minimum.x, problem) && minimum.value - floor <= OBJECTIVE_SLACK * scale(floor),
+        `${method} ${JSON.stringify(minimum)} ${JSON.stringify(centre)}`,
+      );
+      assert.deepEqual(maximum.x, minimum.x);
+      assert.equal(maximum.value, -minimum.value);
+    });
+  });
+
+  it("a bounded search stays in its box and ends at the minimiser clipped into it", () => {
+    forTrials(baseSeed + 1, 60, (random) => {
+      const size = 1 + Math.floor(random() * 3);
+      const { f, centre } = quadratic(random, size);
+      const lower = centre.map((value) => value - 2 * random() + 0.5);
+      const box: Box = { lower, upper: lower.map((value) => value + 1 + random()) };
+      const inside = (x: number[]): boolean => x.every((value, index) => value >= (box.lower[index] ?? 0) && value <= (box.upper[index] ?? 0));
+      const seen: number[][] = [];
+      const start = Array.from({ length: size }, () => 4 * random() - 2);
+      const answer = quasiNewton((x) => (seen.push(x), f(x)), start, { evaluations: evaluationBudget(size), bounds: box });
+      assert.ok(answer.converged && seen.every(inside));
+      const clipped = centre.map((value, index) => Math.min(Math.max(value, box.lower[index] ?? 0), box.upper[index] ?? 0));
+      assert.ok(near(answer.x, clipped), `${JSON.stringify(answer.x)} vs ${JSON.stringify(clipped)}`);
+    });
+  });
+
+  it("Nelder-Mead in a box no point reaches searches exactly as it does without one; with a box, every point stays inside", () => {
+    forTrials(baseSeed + 2, 200, (random) => {
+      const size = 1 + Math.floor(random() * 4);
+      const { f } = quadratic(random, size);
+      const start = Array.from({ length: size }, () => pick(random, [0, 10 * random() - 5]));
+      const limits = { evaluations: pick(random, [5, 50, 400]), valueTolerance: 1e-10, pointTolerance: 1e-8 };
+      const wide: Box = { lower: start.map(() => -1e300), upper: start.map(() => 1e300) };
+      assert.deepEqual(nelderMead(f, start, { ...limits, bounds: wide }), nelderMead(f, start, limits));
+      const box: Box = { lower: start.map((value) => value - random()), upper: start.map((value) => value + random()) };
+      const seen: number[][] = [];
+      nelderMead((x) => (seen.push(x), f(x)), start, { ...limits, bounds: box });
+      assert.ok(seen.every((x) => x.every((value, index) => value >= (box.lower[index] ?? 0) && value <= (box.upper[index] ?? 0))));
+    });
+  });
+
+  it("the scalar searches find a parabola's vertex, inside a bracket or a box, and MAXIMIZE.SCALAR mirrors it", () => {
+    forTrials(baseSeed + 3, 100, (random) => {
+      const [vertex, width, floor] = [pick(random, [1, 100, 1e4]) * (2 * random() - 1), pick(random, [0.01, 1, 100]), 10 * random() - 5];
+      const f = (x: number): number => width * (x - vertex) ** 2 + floor;
+      const box = [vertex - 3 * random(), vertex + 3 * random()] as const;
+      [brentMinimum(f, SCALAR_TOLERANCE), boundedMinimum(f, box[0], box[1], SCALAR_TOLERANCE)].forEach((minimum) => {
+        assert.ok(!isSpreadsheetErrorValue(minimum) && Math.abs(minimum.x - vertex) <= 1e-6 * scale(vertex), `${JSON.stringify(minimum)} vs ${vertex}`);
+      });
+      const [low, high] = [minimizeScalar(f, box, SCALAR_TOLERANCE, 1), minimizeScalar((x) => -f(x), box, SCALAR_TOLERANCE, -1)];
+      assert.ok(!isSpreadsheetErrorValue(low) && !isSpreadsheetErrorValue(high));
+      assert.equal(high.x, low.x);
+      assert.equal(high.value, -low.value);
+    });
+  });
+});

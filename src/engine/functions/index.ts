@@ -116,6 +116,7 @@ import "./calculus";
 import "./symbolic-calculus";
 import "./ode";
 import "./lambda-calculus";
+import "./minimize";
 import "./date";
 import "./date-text";
 import "./day-count";
