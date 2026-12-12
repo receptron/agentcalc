@@ -13,7 +13,7 @@ const ONE_ARGUMENT: readonly [number, number] = [1, 1];
 const ONE_ARGUMENT_FUNCTIONS = ["SIN", "COS", "TAN", "COT", "SEC", "CSC", "ASIN", "ACOS", "ATAN", "SINH", "COSH", "TANH", "ASINH", "ACOSH", "ATANH"];
 
 /** The functions the rules know, with their fewest and most arguments. */
-export const SUPPORTED_FUNCTIONS: Readonly<Record<string, readonly [number, number]>> = {
+const SUPPORTED_FUNCTIONS: Readonly<Record<string, readonly [number, number]>> = {
   EXP: [1, 1],
   LN: [1, 1],
   LOG: [1, 2],

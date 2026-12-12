@@ -11,7 +11,7 @@ import { childrenOf, mentionsOf, type ComparisonOperator, type Expr } from "./sy
 import { addSeries, constantSeries, divideSeries, multiplySeries, negateSeries, subtractSeries, variableSeries, type Series } from "./taylor-series-math";
 import { isSeries, power, SERIES_RULES, type Outcome } from "./taylor-rules";
 
-export interface TaylorPoint {
+interface TaylorPoint {
   variable: string;
   x0: number;
   order: number;
