@@ -153,6 +153,15 @@ describe("the argument rules", () => {
   });
 });
 
+describe("QR at the ends of the number range", () => {
+  it("rescales a subnormal column as LAPACK's larfg does, and answers #NUM! where numpy's Q overflows", () => {
+    // numpy 2.5.2: qr([[1e-320],[1e-320]]) has Q = [[-0.70710678],[-0.70710678]], R = [[-1.414e-320]];
+    // qr([[1e308],[1e308]]) has Q = [[-inf],[nan]], R = [[-1.41421356e+308]].
+    assert.deepEqual(spilledBeside("=MQR({1E-320;1E-320})", [[0]]), [[-0.7071067811865475], [-0.7071067811865475], [-1.414e-320]]);
+    assert.deepEqual(spilledBeside("=MQR({1E308;1E308})", [[0]]), [[NUM_ERROR], [NUM_ERROR], [-1.4142135623730951e308]]);
+  });
+});
+
 describe("the general eigenvectors", () => {
   it("answers numpy's vectors of a defective matrix: the repeated value's vector twice", () => {
     // numpy 2.5.2: eig([[1,1],[0,1]]) has values 1, 1 and vectors [1,0] and [-1, 2.2e-16] (nearly parallel).

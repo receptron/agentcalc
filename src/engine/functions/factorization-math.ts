@@ -5,7 +5,9 @@
  */
 
 import { euclidean, transpose } from "./linear-algebra-math";
+import { scaleExponent } from "./equilibration";
 import { identity, type Matrix } from "./matrix-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface Qr {
   /** rows × k, orthonormal columns. */
@@ -23,6 +25,9 @@ export interface Lu {
   u: Matrix;
 }
 
+// larfg rescales a column whose β is below safmin/ε (LAPACK's dlamch('S')/dlamch('E')).
+const SMALLEST_BETA = 2 ** -970;
+
 /** One Householder reflector H = I − τ·v·vᵀ with v₀ = 1, as LAPACK's larfg makes it for the column x. */
 interface Reflector {
   v: number[];
@@ -36,8 +41,17 @@ function reflectorOf(x: readonly number[]): Reflector {
   const tailNorm = euclidean(x.slice(1));
   if (tailNorm === 0) return { v: x.map((_, i) => (i === 0 ? 1 : 0)), tau: 0, beta: alpha };
   const size = Math.hypot(alpha, tailNorm);
+  if (size < SMALLEST_BETA) return rescaledReflector(x);
   const beta = alpha >= 0 ? -size : size;
   return { v: x.map((value, i) => (i === 0 ? 1 : value / (alpha - beta))), tau: (beta - alpha) / beta, beta };
+}
+
+/** larfg's rescue of a column so small that v and τ would lose digits to subnormals: worked on the column
+ *  shifted by a power of two (exact, and v and τ do not change with scale), β shifted back. */
+function rescaledReflector(x: readonly number[]): Reflector {
+  const shift = scaleExponent(x);
+  const reflector = reflectorOf(x.map((value) => timesPowerOfTwo(value, -shift)));
+  return { ...reflector, beta: timesPowerOfTwo(reflector.beta, shift) };
 }
 
 /** H·M on rows from `first` on, for the columns from `fromCol` on. */
