@@ -363,8 +363,9 @@ describe("the pure readers", () => {
 const SEED = Number(process.env["REPEATED_MEASURES_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 40;
 const gauss = (random: Random): number => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+const cellAt = (table: unknown, row: number, col: number): unknown => (Array.isArray(table) && Array.isArray(table[row]) ? table[row][col] : undefined);
 const numberAt = (table: unknown, row: number, col: number): number => {
-  const cell = Array.isArray(table) && Array.isArray(table[row]) ? table[row][col] : undefined;
+  const cell = cellAt(table, row, col);
   return typeof cell === "number" ? cell : Number.NaN;
 };
 const closeTo = (actual: number, expected: number, label: string): void =>
@@ -390,24 +391,24 @@ const isAdditive = (grid: readonly number[][]): boolean =>
   grid.every((row) => row.every((value, l) => tenths(value) - tenths(row[0] ?? 0) - tenths(grid[0]?.[l] ?? 0) + tenths(grid[0]?.[0] ?? 0) === 0));
 // An effect over rounding noise lands near 1e29 or beyond at these sizes; no real effect over a residual of tenths comes near.
 const UNBOUNDED_F = 1e12;
-/** An F with no residual to divide by: an error where the residual is exactly 0, else rounding's huge ratio. */
-const assertUnbounded = (f: number, label: string): void => assert.ok(Number.isNaN(f) || f >= UNBOUNDED_F, `${label}: ${f} (seed ${SEED})`);
+/** An F with no residual to divide by: #DIV/0! where the residual is exactly 0, else rounding's huge ratio. */
+const assertUnbounded = (f: unknown, label: string): void =>
+  assert.ok(f === DIV_ZERO_ERROR || (typeof f === "number" && f >= UNBOUNDED_F), `${label}: ${String(f)} (seed ${SEED})`);
 
 /** ANOVA.RM's F and p against ANOVA2's Columns, and ANOVA.RM's F for `moved` against the grid's own. On an
  *  additive grid F is rounding noise over rounding noise in every implementation (statsmodels' AnovaRM
  *  too), so each is only asked to be unbounded. */
 function checkAgainstTwoWay(grid: number[][], moved: number[][]): void {
   const rm = repeatedMeasuresTable(designOf(grid), ["f"]);
-  const f = numberAt(rm, 1, 1);
   const twoWay = twoFactorTable(grid, 1);
-  const shiftedF = numberAt(repeatedMeasuresTable(designOf(moved), ["f"]), 1, 1);
+  const shifted = repeatedMeasuresTable(designOf(moved), ["f"]);
   if (isAdditive(grid)) {
-    [f, numberAt(twoWay, 2, 4), shiftedF].forEach((value) => assertUnbounded(value, "F of an additive grid"));
+    [cellAt(rm, 1, 1), cellAt(twoWay, 2, 4), cellAt(shifted, 1, 1)].forEach((value) => assertUnbounded(value, "F of an additive grid"));
     return;
   }
-  closeTo(f, numberAt(twoWay, 2, 4), "F against ANOVA2's Columns");
+  closeTo(numberAt(rm, 1, 1), numberAt(twoWay, 2, 4), "F against ANOVA2's Columns");
   closeTo(numberAt(rm, 1, 4), numberAt(twoWay, 2, 5), "p against ANOVA2's Columns");
-  closeTo(shiftedF, f, "subject shift");
+  closeTo(numberAt(shifted, 1, 1), numberAt(rm, 1, 1), "subject shift");
 }
 
 describe("an additive one-factor grid", () => {
@@ -424,8 +425,8 @@ describe("an additive one-factor grid", () => {
       ],
     ].forEach((grid) => {
       assert.ok(isAdditive(grid));
-      assertUnbounded(numberAt(repeatedMeasuresTable(designOf(grid), ["f"]), 1, 1), "ANOVA.RM");
-      assertUnbounded(numberAt(twoFactorTable(grid, 1), 2, 4), "ANOVA2");
+      assertUnbounded(cellAt(repeatedMeasuresTable(designOf(grid), ["f"]), 1, 1), "ANOVA.RM");
+      assertUnbounded(cellAt(twoFactorTable(grid, 1), 2, 4), "ANOVA2");
     });
   });
 
