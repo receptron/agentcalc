@@ -399,7 +399,11 @@ describe(`generated properties (REPEATED_MEASURES_SEED=${SEED})`, () => {
   });
 
   // With (v − p − 1)/2 at or below 0 statsmodels takes another Hotelling-Lawley approximation, so every group has three or more.
-  it("MANOVA with one response gives the one-way ANOVA F for all four statistics", () => {
+  // statsmodels drops a root θ = λ/(1+λ) at or below this, so means that nearly coincide give F = 0.
+  const DROPPED_ROOT = 1e-8;
+  // ANOVA.TABLE's last column, after Source of Variation, SS, df, MS, F, P-value and F crit.
+  const ETA_SQUARED_COLUMN = 7;
+  it("MANOVA with one response gives the one-way ANOVA F for all four statistics (0 where the root is dropped)", () => {
     forTrials(SEED + 1, TRIALS, (random) => {
       const groups = 2 + Math.floor(random() * 3);
       const members = Array.from({ length: groups }, () => Array.from({ length: 3 + Math.floor(random() * 4) }, () => gauss(random) + random()));
@@ -408,7 +412,9 @@ describe(`generated properties (REPEATED_MEASURES_SEED=${SEED})`, () => {
         members.flatMap((group, g) => group.map(() => g)),
         groups,
       );
-      const f = numberAt(oneWayTable(members), 1, 4);
+      const oneWay = oneWayTable(members);
+      const etaSquared = numberAt(oneWay, 1, ETA_SQUARED_COLUMN);
+      const f = etaSquared <= DROPPED_ROOT ? 0 : numberAt(oneWay, 1, 4);
       [1, 2, 3, 4].forEach((row) => closeTo(numberAt(table, row, 4), f, `statistic ${row}`));
     });
   });
