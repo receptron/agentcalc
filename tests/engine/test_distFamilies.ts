@@ -87,8 +87,8 @@ const [STEP, SLOPE] = [1e-5, 1e-6];
 
 /** A random tuple for `family`: a shape (when it has one) in (0.3, 6), loc in (−10, 10), scale in (0.1, 10). */
 function randomTuple(random: () => number, family: FitFamily): number[] {
-  const shape = standardFamily(family).shape === null ? [] : [0.3 + random() * 5.7];
-  return [...shape, random() * 20 - 10, 0.1 + random() * 9.9];
+  const shapes = standardFamily(family).shapes.map(() => 0.3 + random() * 5.7);
+  return [...shapes, random() * 20 - 10, 0.1 + random() * 9.9];
 }
 
 describe(`every family's values over generated parameters (seed ${baseSeed})`, () => {
@@ -103,7 +103,7 @@ describe(`every family's values over generated parameters (seed ${baseSeed})`, (
       const label = `seed ${baseSeed} ${family} x=${x}`;
       assert.ok(Math.abs(distributionValue("ppf", family, parameters, cdf) - x) <= ROUND_TRIP * parameters.scale, label);
       assert.ok(Math.abs(cdf + sf - 1) <= COMPLEMENT, label);
-      const fromEnd = (x - parameters.loc) / parameters.scale - (standardFamily(family).support(parameters.shape)[0] ?? 0);
+      const fromEnd = (x - parameters.loc) / parameters.scale - (standardFamily(family).support(parameters.shapes)[0] ?? 0);
       const h = STEP * parameters.scale * Math.min(1, fromEnd);
       const slope = (distributionValue("cdf", family, parameters, x + h) - distributionValue("cdf", family, parameters, x - h)) / (2 * h);
       assert.ok(Math.abs(slope - distributionValue("pdf", family, parameters, x)) <= SLOPE * Math.max(1, slope), label);

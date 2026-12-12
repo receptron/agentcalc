@@ -28,7 +28,7 @@ function cauchyQuantile(q: number): number {
 }
 
 const cauchy: StandardFamily = {
-  shape: null,
+  shapes: [],
   fitsLoc: true,
   support: WHOLE_LINE,
   logDensity: (y) => {
@@ -43,7 +43,7 @@ const cauchy: StandardFamily = {
 const laplaceCdf = (y: number): number => (y > 0 ? 1 - HALF * Math.exp(-y) : HALF * Math.exp(y));
 
 const laplace: StandardFamily = {
-  shape: null,
+  shapes: [],
   fitsLoc: true,
   support: WHOLE_LINE,
   logDensity: (y) => Math.log(HALF * Math.exp(-Math.abs(y))),
@@ -53,7 +53,7 @@ const laplace: StandardFamily = {
 };
 
 const logistic: StandardFamily = {
-  shape: null,
+  shapes: [],
   fitsLoc: true,
   support: WHOLE_LINE,
   logDensity: (y) => -Math.abs(y) - 2 * Math.log1p(Math.exp(-Math.abs(y))),
@@ -63,7 +63,7 @@ const logistic: StandardFamily = {
 };
 
 const uniform: StandardFamily = {
-  shape: null,
+  shapes: [],
   fitsLoc: true,
   support: () => [0, 1],
   logDensity: () => 0,
@@ -73,7 +73,7 @@ const uniform: StandardFamily = {
 };
 
 const gumbelRight: StandardFamily = {
-  shape: null,
+  shapes: [],
   fitsLoc: true,
   support: WHOLE_LINE,
   logDensity: (y) => -y - Math.exp(-y),
@@ -83,7 +83,7 @@ const gumbelRight: StandardFamily = {
 };
 
 const gumbelLeft: StandardFamily = {
-  shape: null,
+  shapes: [],
   fitsLoc: true,
   support: WHOLE_LINE,
   logDensity: (y) => y - Math.exp(y),
@@ -93,7 +93,7 @@ const gumbelLeft: StandardFamily = {
 };
 
 const rayleigh: StandardFamily = {
-  shape: null,
+  shapes: [],
   fitsLoc: false,
   support: HALF_LINE,
   logDensity: (y) => Math.log(y) - HALF * y * y,

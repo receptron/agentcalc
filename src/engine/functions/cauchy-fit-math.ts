@@ -46,14 +46,14 @@ function freeFit(values: number[]): FamilyParameters | null {
   const spread = (high - low) / 2;
   const standardised = values.map((x) => (x - centre) / spread);
   const fitted = ascend({ logLikelihood: logLikelihood(standardised), direction: direction(standardised) }, [0, 1]);
-  return fitted === null ? null : { shape: Number.NaN, loc: centre + spread * fitted[0], scale: spread * fitted[1] };
+  return fitted === null ? null : { shapes: [], loc: centre + spread * fitted[0], scale: spread * fitted[1] };
 }
 
 /** The fit with loc held: the scale where Σ r² / (σ² + r²) = n/2. */
 function heldFit(values: number[], loc: number): FamilyParameters | null {
   const score = (sigma: number) => values.length / 2 - numpySum(values.map((x) => (x - loc) ** 2 / (sigma ** 2 + (x - loc) ** 2)));
   const scale = rootOfIncreasing(score, 1);
-  return scale === null ? null : { shape: Number.NaN, loc, scale };
+  return scale === null ? null : { shapes: [], loc, scale };
 }
 
 export const cauchyFit = (values: number[], loc: number | null): FamilyParameters | null => (loc === null ? freeFit(values) : heldFit(values, loc));
