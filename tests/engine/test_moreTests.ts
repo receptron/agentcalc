@@ -237,6 +237,8 @@ describe("the pure rules", () => {
 
   it("Brunner-Munzel: fewer than two values has no answer; separated samples give a small p", () => {
     assert.deepEqual(brunnerMunzel([1], [2, 3], "two-sided"), DIV_ZERO_ERROR);
+    // Samples that do not overlap leave no variance: scipy answers an infinite statistic and a NaN p.
+    assert.deepEqual(brunnerMunzel([-5.94, -2.39, -5.58, -2.61], [-2.24, 6.74, 7.11, 7.48, -1.51, -2.15], "two-sided"), DIV_ZERO_ERROR);
     // x below y: scipy's "less" is the alternative that x tends to be smaller.
     assert.ok(pOf(brunnerMunzel([1, 2, 3, 4, 5, 6.5], [6, 8, 9.5, 10, 11, 12.5], "less")) < 1e-3);
     assert.ok(pOf(brunnerMunzel([1, 2, 3, 4, 5, 6.5], [6, 8, 9.5, 10, 11, 12.5], "greater")) > 0.5);
@@ -307,6 +309,7 @@ describe(`generated data (seed ${baseSeed}; rerun with MORE_TESTS_SEED=${baseSee
       const [x, y] = [draw(random, 3 + Math.floor(random() * 20)), draw(random, 3 + Math.floor(random() * 20))];
       [brunnerMunzel, mood].forEach((test) => {
         const [forward, backward] = [test(x, y, "two-sided"), test(y, x, "two-sided")];
+        if (!Number.isFinite(statisticOf(forward))) return assert.deepEqual(backward, forward, `trial ${trial}`);
         assert.ok(isClose(-statisticOf(backward), statisticOf(forward), TOLERANCE, TOLERANCE), `trial ${trial}`);
         assert.ok(isClose(pOf(backward), pOf(forward), TOLERANCE, TOLERANCE), `trial ${trial}`);
       });
