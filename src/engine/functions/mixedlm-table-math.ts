@@ -68,7 +68,10 @@ export function mixedTable(design: MixedDesign, fit: MixedFit, names: MixedNames
     HEADER,
     ...fixedRows(fit, diagonal, names),
     ...randomRows(fit, diagonal, names, scale),
-    ...summary.map(([label, value]) => [label, value, ""].concat(BLANKS)),
+    ...summary.map(([label, value]) => {
+      const entry: CellValue[] = [label, value, ""];
+      return entry.concat(BLANKS);
+    }),
   ];
 }
 
