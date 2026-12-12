@@ -148,5 +148,6 @@ import "./aliases";
 import "./compat-statistics";
 import "./arima";
 import "./statespace-level";
+import "./garch";
 
 export { functionRegistry } from "../registry";
