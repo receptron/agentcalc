@@ -11,11 +11,12 @@ import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type Spread
 import type { CellValue } from "../types";
 import { gridArg } from "./linest";
 import { logitDesign, zSummary } from "./logit-math";
-import { olsData, type OlsData } from "./ols";
+import { choiceAt, olsData, type OlsData } from "./ols";
 import { olsSummary, withoutHeader } from "./ols-math";
 import { fitPoisson, isCountOutcome, poissonRows } from "./poisson-math";
 import { asRegressionFailure } from "./regressionFailure";
-import { booleanArg } from "./table-args";
+import type { CovarianceChoice } from "./robust-covariance-args";
+import { booleanArg, type Read } from "./table-args";
 import { isWeighting, weightedFit } from "./wls-math";
 
 /** The summary flag at `at`, TRUE when left out, an error read as #VALUE! as OLS reads its flags. */
@@ -51,18 +52,26 @@ export function weightsArg(args: string[], context: FunctionContext, read: OlsDa
   return cells.length === read.data.ys.length && cells.every(isRangeNumber) ? cells.map(toNumber) : VALUE_ERROR;
 }
 
-// WLS(known_y, [known_x], weights, [const], [has_header], [summary])
-const wlsHandler: FunctionHandler = (args, context) => {
-  const read = olsData(args, context, 4, 3);
-  if (isSpreadsheetErrorValue(read)) return read;
-  const hasHeader = booleanArg(args, context, 4, false) === true;
-  const weights = weightsArg(args, context, read, hasHeader);
+/** WLS's weights, summary flag and covariance, each error in that order. */
+function wlsOptions(args: string[], context: FunctionContext, read: OlsData): Read<{ weights: number[]; summary: boolean; choice: CovarianceChoice }> {
+  const weights = weightsArg(args, context, read, booleanArg(args, context, 4, false) === true);
   if (isSpreadsheetErrorValue(weights)) return weights;
   const summary = summaryArg(args, context, 5);
   if (isSpreadsheetErrorValue(summary)) return summary;
-  if (!isWeighting(weights)) return NUM_ERROR;
-  const table = olsSummary({ ...weightedFit(read.data, weights, read.withConstant), yName: read.yName, names: read.names });
-  return shown(table, summary, coefficientCount(read));
+  const choice = choiceAt(args, context, read, 6, 4);
+  return isSpreadsheetErrorValue(choice) ? choice : { weights, summary, choice };
+}
+
+// WLS(known_y, [known_x], weights, [const], [has_header], [summary], [cov_type], [groups or use_correction])
+const wlsHandler: FunctionHandler = (args, context) => {
+  const read = olsData(args, context, 4, 3);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const options = wlsOptions(args, context, read);
+  if (isSpreadsheetErrorValue(options)) return options;
+  if (!isWeighting(options.weights)) return NUM_ERROR;
+  const { robust, normal } = options.choice;
+  const fit = { ...weightedFit(read.data, options.weights, read.withConstant, robust), yName: read.yName, names: read.names };
+  return shown(olsSummary(normal ? { ...fit, normal } : fit), options.summary, coefficientCount(read));
 };
 
 [
@@ -79,9 +88,13 @@ const wlsHandler: FunctionHandler = (args, context) => {
     name: "WLS",
     handler: wlsHandler,
     minArgs: 3,
-    maxArgs: 6,
+    maxArgs: 8,
     description:
-      "The weighted least squares summary statsmodels gives, laid out as OLS: each coefficient with its standard error, t, p and 95% interval, then r², adjusted r², F and its p, Durbin-Watson, the observations and residual degrees of freedom; weights laid out as known_y, at least 0; summary FALSE keeps only the coefficients; spills (not an Excel function)",
-    examples: ["WLS(B2:B100, C2:E100, F2:F100)", "WLS(B1:B100, C1:E100, F1:F100, TRUE, TRUE)"],
+      'The weighted least squares summary statsmodels gives, laid out as OLS: each coefficient with its standard error, t, p and 95% interval, then r², adjusted r², F and its p, Durbin-Watson, the observations and residual degrees of freedom; weights laid out as known_y, at least 0; summary FALSE keeps only the coefficients; cov_type as OLS reads it ("HC0" to "HC3", "cluster" with a group column, "HAC:L"), on the weighted fit; spills (not an Excel function)',
+    examples: [
+      "WLS(B2:B100, C2:E100, F2:F100)",
+      "WLS(B1:B100, C1:E100, F1:F100, TRUE, TRUE)",
+      'WLS(B2:B100, C2:E100, F2:F100, TRUE, FALSE, TRUE, "cluster", A2:A100)',
+    ],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
