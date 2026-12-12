@@ -113,6 +113,7 @@ import "./multivariate";
 import "./clustering";
 import "./penalized-regression";
 import "./polynomials";
+import "./matrix-decompositions";
 import "./calculus";
 import "./symbolic-calculus";
 import "./ode";

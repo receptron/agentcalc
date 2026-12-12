@@ -9,13 +9,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { complexOf } from "./complexAnswer.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { parseComplex } from "../../src/engine/functions/complexText.ts";
 import type { Complex } from "../../src/engine/functions/complexNumber.ts";
 import { generalEigenvalues } from "../../src/engine/functions/general-eigen-math.ts";
 import { polynomialAt, polynomialDerivative, polynomialFit, polynomialIntegral, polynomialRoots, trimmed } from "../../src/engine/functions/polynomial-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR as NUM_ERROR_VALUE } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
 
 const NUM_ERROR = "#NUM!";
 const NA_ERROR = "#N/A";
@@ -38,14 +37,6 @@ const isReferenceCase = (value: unknown): value is ReferenceCase =>
   typeof Reflect.get(value, "formula") === "string" &&
   typeof Reflect.get(value, "tolerance") === "number" &&
   Array.isArray(Reflect.get(value, "expected"));
-
-/** A cell of an answer as a complex number: a number, or complex text as the IM functions write it. */
-function complexOf(cell: CellValue): Complex {
-  if (typeof cell === "number") return { re: cell, im: 0 };
-  const read = typeof cell === "string" ? parseComplex(cell, (text) => (text.trim() === "" ? null : Number(text))) : null;
-  assert.ok(read !== null, `not a number or complex text: ${JSON.stringify(cell)}`);
-  return read.value;
-}
 
 const distance = (left: Complex, right: Complex): number => Math.hypot(left.re - right.re, left.im - right.im);
 

@@ -25,6 +25,9 @@ function imaginarySize(im: number): string {
   return text === "1" ? "" : text;
 }
 
+/** A real value as a number (−0 as 0), any other as IM text with the suffix i, as the IM functions write it. */
+export const complexCell = (value: Complex): number | string => (value.im === 0 ? value.re + 0 : writeComplex(value, "i"));
+
 /** `value` as Excel writes it: each part in compact form (compactNumberText), a zero imaginary part left
  *  out, a zero real part left out beside a non-zero imaginary part, and an imaginary part of 1 as
  *  the suffix alone. */
