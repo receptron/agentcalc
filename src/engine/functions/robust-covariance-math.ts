@@ -49,7 +49,7 @@ const middle = (basis: readonly number[][], squaredLengths: readonly number[], w
   );
 
 /** A·M·Aᵀ. */
-function congruent(a: readonly number[][], m: readonly number[][]): number[][] {
+export function congruent(a: readonly number[][], m: readonly number[][]): number[][] {
   const am = a.map(
     (row) =>
       m[0]?.map((_, col) =>
@@ -88,8 +88,25 @@ export function waldF(coefficients: readonly number[], covariance: readonly numb
   );
 }
 
-/** The design's columns: a constant first when there is one, then each x. */
-const designOf = ({ ys, columns }: RegressionData, withConstant: boolean): number[][] => (withConstant ? [ys.map(() => 1), ...columns] : columns);
+/** The design's columns: a constant first when there is one (1s, or WLS's √w), then each x. */
+export const designOf = ({ ys, columns }: RegressionData, withConstant: boolean, constant?: readonly number[]): number[][] =>
+  withConstant ? [constant ? [...constant] : ys.map(() => 1), ...columns] : columns;
+
+/** A covariance of the kept coefficients from the design, the residuals and whether there is a constant. */
+export type CovarianceOf = (design: number[][], residuals: readonly number[], withConstant: boolean) => Read<number[][]>;
+
+/** A robust covariance and the most restrictions its Wald F can test: a cluster covariance has rank at
+ *  most G − 1, so it cannot test more. */
+export interface RobustCovariance {
+  covarianceOf: CovarianceOf;
+  waldRank: number;
+}
+
+/** HC0–HC3's covariance, which can test every coefficient. */
+export const hcCovariance = (type: RobustType): RobustCovariance => ({
+  covarianceOf: (design, residuals, withConstant) => robustCovariance(design, residuals, withConstant, type),
+  waldRank: Infinity,
+});
 
 /** Each design column's LINEST column (x from the last to the first, then the constant) and coefficient. */
 function linestPlaces(fit: Regression): { column: number; coefficient: number; kept: boolean }[] {
@@ -98,18 +115,25 @@ function linestPlaces(fit: Regression): { column: number; coefficient: number; k
   return fit.withConstant ? [{ column: count, coefficient: fit.intercept, kept: true }, ...variables] : variables;
 }
 
+/** The Wald F of the coefficients from `first` on, #NUM! when they are more than the covariance can test. */
+function robustF(coefficients: readonly number[], covariance: Read<number[][]>, first: number, waldRank: number): Read<number> {
+  if (isSpreadsheetErrorValue(covariance)) return covariance;
+  return coefficients.length - first > waldRank ? NUM_ERROR : waldF(coefficients, covariance, first);
+}
+
 /** LINEST's table with stats, its standard errors and F made robust: each kept coefficient's error the
  *  square root of its robust variance, F the Wald test of every coefficient but the constant; a
- *  covariance with no value puts its error in both. A variable left out keeps its 0. */
-export function robustLinestTable(table: CellValue[][], fit: Regression, data: RegressionData, type: RobustType): CellValue[][] {
+ *  covariance with no value puts its error in both. A variable left out keeps its 0. `design` is the
+ *  fitted one, the constant's column first. */
+export function robustLinestTable(table: CellValue[][], fit: Regression, design: number[][], { covarianceOf, waldRank }: RobustCovariance): CellValue[][] {
   const kept = linestPlaces(fit).filter((place) => place.kept);
-  const covariance = robustCovariance(designOf(data, fit.withConstant), fit.residuals, fit.withConstant, type);
+  const covariance = covarianceOf(design, fit.residuals, fit.withConstant);
   const errors = [...(table[1] ?? [])];
   kept.forEach((place, index) => {
     errors[place.column] = isSpreadsheetErrorValue(covariance) ? covariance : Math.sqrt(covariance[index]?.[index] ?? 0);
   });
   const coefficients = kept.map((place) => place.coefficient);
-  const f = isSpreadsheetErrorValue(covariance) ? covariance : waldF(coefficients, covariance, fit.withConstant ? 1 : 0);
+  const f = robustF(coefficients, covariance, fit.withConstant ? 1 : 0, waldRank);
   const [fRow = []] = table.slice(3, 4);
   return [table[0] ?? [], errors, table[2] ?? [], [f, ...fRow.slice(1)], ...table.slice(4)];
 }

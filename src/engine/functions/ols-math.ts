@@ -8,12 +8,13 @@
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { fUpper } from "./distribution-families-math";
-import { studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { normalUpperQuantile, normalUpperTail, studentUpperQuantile, studentUpperTail } from "./distribution-math";
 import { dot } from "./projection";
 
 type Read<T> = T | SpreadsheetError;
 
 const HEADER = ["coef", "std err", "t", "P>|t|", "[0.025", "0.975]"];
+const NORMAL_HEADER = ["coef", "std err", "z", "P>|z|", "[0.025", "0.975]"];
 // The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
 const TAIL_SHARE = 0.025;
 
@@ -26,7 +27,13 @@ export interface OlsFit {
   withConstant: boolean;
   yName: CellValue;
   names: CellValue[];
+  /** Tested by z and the normal, as statsmodels' robust fits with use_t=False: the Wald F's p then has
+   *  `fDenominator` degrees of freedom (the residual ones when left out). */
+  normal?: { fDenominator?: number };
 }
+
+/** Student's t with the residual degrees of freedom, or the standard normal. */
+type Reference = Read<number> | "normal";
 
 // A coefficient row's cells after the name, coefficient and standard error: t, p and the interval.
 const TESTED_CELLS = HEADER.length - 2;
@@ -39,21 +46,27 @@ export function numberOr(cell: CellValue | undefined): Read<number> {
 
 const repeated = (cell: CellValue, count: number): CellValue[] => Array.from({ length: count }, () => cell);
 
-/** t, its two-sided p and the interval for one coefficient with standard error `error`; a standard
- *  error of 0 (a perfect fit) leaves t and p without a value: #NUM!, as LINEST's F. */
-function inference(coefficient: number, error: Read<number>, df: Read<number>): CellValue[] {
+/** The reference's upper quantile and upper tail. */
+const referenceOf = (reference: number | "normal"): { quantile: number; tail: (statistic: number) => number } =>
+  reference === "normal"
+    ? { quantile: normalUpperQuantile(TAIL_SHARE), tail: normalUpperTail }
+    : { quantile: studentUpperQuantile(TAIL_SHARE, reference), tail: (statistic) => studentUpperTail(statistic, reference) };
+
+/** t (or z), its two-sided p and the interval for one coefficient with standard error `error`; a
+ *  standard error of 0 (a perfect fit) leaves t and p without a value: #NUM!, as LINEST's F. */
+function inference(coefficient: number, error: Read<number>, reference: Reference): CellValue[] {
   if (isSpreadsheetErrorValue(error)) return repeated(error, TESTED_CELLS);
-  if (isSpreadsheetErrorValue(df)) return repeated(df, TESTED_CELLS);
-  const reach = studentUpperQuantile(TAIL_SHARE, df) * error;
-  const interval = [coefficient - reach, coefficient + reach];
+  if (isSpreadsheetErrorValue(reference)) return repeated(reference, TESTED_CELLS);
+  const { quantile, tail } = referenceOf(reference);
+  const interval = [coefficient - quantile * error, coefficient + quantile * error];
   if (error === 0) return [NUM_ERROR, NUM_ERROR, ...interval];
   const t = coefficient / error;
-  return [t, 2 * studentUpperTail(Math.abs(t), df), ...interval];
+  return [t, 2 * tail(Math.abs(t)), ...interval];
 }
 
 /** One row of the coefficient table: name, coefficient, standard error, t, p and the interval. A
  *  variable left out as collinear keeps LINEST's 0 and 0, with nothing to test: #N/A. */
-function coefficientRow(name: CellValue, coefficient: CellValue | undefined, error: CellValue | undefined, df: Read<number>, kept: boolean): CellValue[] {
+function coefficientRow(name: CellValue, coefficient: CellValue | undefined, error: CellValue | undefined, df: Reference, kept: boolean): CellValue[] {
   const value = numberOr(coefficient);
   if (!kept) return [name, value, numberOr(error), ...repeated(NA_ERROR, TESTED_CELLS)];
   if (isSpreadsheetErrorValue(value)) return [name, ...repeated(value, TESTED_CELLS + 2)];
@@ -62,7 +75,7 @@ function coefficientRow(name: CellValue, coefficient: CellValue | undefined, err
 
 /** The coefficient rows: the constant first when there is one, then each x in order (LINEST lists
  *  them from the last x to the first, then the constant). */
-function coefficientRows(fit: OlsFit, df: Read<number>): CellValue[][] {
+function coefficientRows(fit: OlsFit, df: Reference): CellValue[][] {
   const [coefficients = [], errors = []] = fit.table;
   const last = fit.names.length;
   const constant = fit.withConstant ? [coefficientRow("const", coefficients[last], errors[last], df, true)] : [];
@@ -104,7 +117,7 @@ function summaryRows(fit: OlsFit, df: Read<number>): CellValue[][] {
     ["R-squared", r2],
     ["Adj. R-squared", adjustedRSquared(r2, n, df, fit.withConstant)],
     ["F-statistic", fValue],
-    ["Prob (F-statistic)", fProbability(fValue, fit.kept.filter(Boolean).length, df)],
+    ["Prob (F-statistic)", fProbability(fValue, fit.kept.filter(Boolean).length, fit.normal?.fDenominator ?? df)],
     ["Durbin-Watson", durbinWatson(fit.residuals)],
     ["No. Observations", n],
     ["Df Residuals", df],
@@ -114,7 +127,8 @@ function summaryRows(fit: OlsFit, df: Read<number>): CellValue[][] {
 /** OLS: the coefficient table under a header row, then the summary rows. */
 export function olsSummary(fit: OlsFit): CellValue[][] {
   const df = numberOr(fit.table[3]?.[1]);
-  return [[fit.yName, ...HEADER], ...coefficientRows(fit, df), ...summaryRows(fit, df)];
+  const header = fit.normal ? NORMAL_HEADER : HEADER;
+  return [[fit.yName, ...header], ...coefficientRows(fit, fit.normal ? "normal" : df), ...summaryRows(fit, df)];
 }
 
 /** known_y and known_x without their header, and the names it gives: the first row of each when

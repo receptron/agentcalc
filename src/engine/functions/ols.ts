@@ -1,8 +1,8 @@
 /**
  * OLS, OLS.RESID and VIF: not Excel or Sheets functions; statsmodels' regression summary, its
  * residuals and the variance inflation factors, fitted by LINEST's own least squares (a collinear x
- * left out as LINEST leaves it), with robust (HC0–HC3) standard errors on request. The rules live in
- * ols-math.ts, robust-covariance-math.ts and vif-math.ts.
+ * left out as LINEST leaves it), with robust (HC0–HC3, cluster or HAC) standard errors on request. The
+ * rules live in ols-math.ts, robust-covariance-math.ts, cluster-hac-covariance-math.ts and vif-math.ts.
  */
 
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
@@ -15,10 +15,10 @@ import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { influenceTable } from "./ols-influence-math";
 import { defaultNames, olsSummary, withoutHeader, type OlsFit } from "./ols-math";
 import { asRegressionFailure } from "./regressionFailure";
-import { COVARIANCE_TYPES, robustLinestTable, type CovarianceType } from "./robust-covariance-math";
+import { covarianceChoice, type CovarianceChoice } from "./robust-covariance-args";
+import { designOf, robustLinestTable } from "./robust-covariance-math";
 import { booleanArg, isLeftOut } from "./table-args";
 import { varianceInflation } from "./vif-math";
-import { wordArg } from "./wordArg";
 
 /** const or has_header, an error read as #VALUE!, as LINEST reads its flags. */
 const flagArg = (args: string[], context: FunctionContext, index: number, fallback: boolean): boolean | SpreadsheetError =>
@@ -47,22 +47,33 @@ export function olsData(args: string[], context: FunctionContext, headerAt: numb
   return { data, withConstant, yName: read.yName, names: read.names ?? defaultNames(data.columns.length) };
 }
 
-/** LINEST's fit with stats over the data, its standard errors and F robust unless `covType` is
- *  "nonrobust", at the data's own scale. */
-function olsFit({ data, withConstant, yName, names }: OlsData, covType: CovarianceType = "nonrobust"): OlsFit {
+const NONROBUST: CovarianceChoice = { robust: null };
+
+/** LINEST's fit with stats over the data, its standard errors and F from the chosen covariance (as
+ *  they are when it is nonrobust), at the data's own scale. */
+function olsFit({ data, withConstant, yName, names }: OlsData, choice: CovarianceChoice = NONROBUST): OlsFit {
   const scaled = scaledRegression(data);
   const fit = fitRegression(scaled.data, withConstant);
   const classic = linestTable(fit, scaled.data, true);
-  const table = unscaledTable(covType === "nonrobust" ? classic : robustLinestTable(classic, fit, scaled.data, covType), scaled);
-  return { table, residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant, yName, names };
+  const { robust, normal } = choice;
+  const table = unscaledTable(robust ? robustLinestTable(classic, fit, designOf(scaled.data, withConstant), robust) : classic, scaled);
+  const summarised = { table, residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant, yName, names };
+  return normal ? { ...summarised, normal } : summarised;
 }
 
-// OLS(known_y, [known_x], [const], [has_header], [cov_type])
+/** The covariance cov_type at `at` names over read's data, has_header at `headerAt`. */
+export function choiceAt(args: string[], context: FunctionContext, read: OlsData, at: number, headerAt: number): CovarianceChoice | SpreadsheetError {
+  const yGrid = gridArg(requiredArg(context, args, 0), context);
+  const hasHeader = booleanArg(args, context, headerAt, false) === true;
+  return covarianceChoice(args, context, { at, yGrid, hasHeader, count: read.data.ys.length });
+}
+
+// OLS(known_y, [known_x], [const], [has_header], [cov_type], [groups or use_correction])
 const olsHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, 3);
   if (isSpreadsheetErrorValue(read)) return read;
-  const covType = asRegressionFailure(wordArg(args, context, 4, COVARIANCE_TYPES, "nonrobust"));
-  return isSpreadsheetErrorValue(covType) ? covType : olsSummary(olsFit(read, covType));
+  const choice = choiceAt(args, context, read, 4, 3);
+  return isSpreadsheetErrorValue(choice) ? choice : olsSummary(olsFit(read, choice));
 };
 
 // OLS.RESID(known_y, [known_x], [const]): each y less its fitted value, laid out as known_y.
@@ -96,10 +107,16 @@ const vifHandler: FunctionHandler = (args, context) => {
     name: "OLS",
     handler: olsHandler,
     minArgs: 1,
-    maxArgs: 5,
+    maxArgs: 6,
     description:
-      'The regression summary statsmodels gives: each coefficient (the constant first) with its standard error, t, p and 95% interval, then r², adjusted r², F and its p, Durbin-Watson, the observations and residual degrees of freedom; names from the first row when has_header is TRUE; cov_type "HC0" to "HC3" gives robust standard errors, t, p, intervals and a Wald F; spills (not an Excel function)',
-    examples: ["OLS(B2:B100, C2:E100)", "OLS(B1:B100, C1:E100, TRUE, TRUE)", 'OLS(B2:B100, C2:E100, TRUE, FALSE, "HC3")'],
+      'The regression summary statsmodels gives: each coefficient (the constant first) with its standard error, t, p and 95% interval, then r², adjusted r², F and its p, Durbin-Watson, the observations and residual degrees of freedom; names from the first row when has_header is TRUE; cov_type "HC0" to "HC3" gives robust standard errors, t, p, intervals and a Wald F; "cluster" with a group column (laid out as known_y) gives cluster-robust errors, "HAC:L" Newey-West errors with maxlags L (the next argument TRUE for use_correction), both tested by z as statsmodels; spills (not an Excel function)',
+    examples: [
+      "OLS(B2:B100, C2:E100)",
+      "OLS(B1:B100, C1:E100, TRUE, TRUE)",
+      'OLS(B2:B100, C2:E100, TRUE, FALSE, "HC3")',
+      'OLS(B2:B500, C2:E500, TRUE, FALSE, "cluster", A2:A500)',
+      'OLS(B2:B200, C2:C200, , , "HAC:4")',
+    ],
   },
   {
     name: "OLS.RESID",
