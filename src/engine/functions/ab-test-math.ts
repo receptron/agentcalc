@@ -10,7 +10,7 @@ import { brentRoot } from "./brent-math";
 import { betaCdf, betaDensity } from "./distribution-families-math";
 import { integrate } from "./quadrature";
 import { logBeta, regularizedBetaFromLogs } from "./special-functions";
-import type { Read } from "./table-args";
+import { allRead, type Read } from "./table-args";
 
 export interface BetaShape {
   alpha: number;
@@ -22,9 +22,10 @@ export const EXACT_TERMS = 10000;
 // The quadrature's relative tolerance, and the spreads (in standard deviations) where its pieces break.
 const RELATIVE_TOLERANCE = 1e-12;
 const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
-// The lift's search runs over u = ln(1 + lift); the bracket grows by this much a side until it holds the root.
-const BRACKET_STEP = 1;
-const BRACKET_GROWTHS = 60;
+// The lift's search runs over u = ln(1 + lift); the bracket's half-width doubles from the first until it holds
+// the root, the last past where e^u overflows, so a heavy-tailed posterior's quantile is still bracketed.
+const FIRST_HALF_WIDTH = 1;
+const BRACKET_DOUBLINGS = 11;
 const ROOT_TOLERANCE = 1e-13;
 
 const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
@@ -39,9 +40,17 @@ function breaksFor(a: BetaShape, b: BetaShape, scale = 1): number[] {
   return [...new Set([0, ...inside, 1])].toSorted((x, y) => x - y);
 }
 
-/** ∫ A's density · g over [0, 1]. */
-const overA = (a: BetaShape, b: BetaShape, g: (x: number) => number, scale = 1): number =>
-  integrate((x) => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(x)), breaksFor(a, b, scale), RELATIVE_TOLERANCE);
+/** A's density after x = y^(1/α), which for α < 1 takes away its singularity at 0: (1 − x)^(β−1) / (α·B(α, β)). */
+const substitutedDensity = (x: number, { alpha, beta }: BetaShape): number => Math.exp((beta - 1) * Math.log1p(-x) - Math.log(alpha) - logBeta(alpha, beta));
+
+/** ∫ A's density · g over [0, 1]; for A's α below 1, over y = x^α, where the integrand has no singularity at 0. */
+function overA(a: BetaShape, b: BetaShape, g: (x: number) => number, scale = 1): number {
+  const breaks = breaksFor(a, b, scale);
+  if (a.alpha >= 1) return integrate((x) => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(x)), breaks, RELATIVE_TOLERANCE);
+  const xOf = (y: number): number => y ** (1 / a.alpha);
+  const integrand = (y: number): number => (y <= 0 || y >= 1 ? 0 : substitutedDensity(xOf(y), a) * g(xOf(y)));
+  return integrate(integrand, [...new Set(breaks.map((x) => x ** a.alpha))], RELATIVE_TOLERANCE);
+}
 
 /** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
 function exactBBeatsA(a: BetaShape, b: BetaShape): number {
@@ -75,36 +84,39 @@ export function expectedLossOfB(a: BetaShape, b: BetaShape): number {
   );
 }
 
-/** P(pB / pA − 1 ≤ e^u − 1) − p: the lift's distribution function on u = ln(1 + lift), less the target. */
-function liftBelow(a: BetaShape, b: BetaShape, p: number) {
+/** P(ln pB − ln pA ≤ u) − p: the log ratio's distribution function, less the target. */
+function logRatioBelow(a: BetaShape, b: BetaShape, p: number) {
   return (u: number): number => {
     const scale = Math.exp(u);
-    return p < 1 / 2 ? overA(a, b, (x) => cdf(scale * x, b), scale) - p : 1 - p - overA(a, b, (x) => upperTail(scale * x, b), scale);
+    return overA(a, b, (x) => cdf(scale * x, b), scale) - p;
   };
 }
 
-/** The bracket [lower, upper] about ln(E[pB] / E[pA]) where `f` changes sign, grown a step a side at a time; null when it never does. */
+/** The bracket [lower, upper] about ln(E[pB] / E[pA]) where `f` changes sign, its half-width doubled each time; null when it never does. */
 function bracketed(f: (u: number) => number, centre: number): [number, number] | null {
-  const width = Array.from({ length: BRACKET_GROWTHS }, (_, index) => (index + 1) * BRACKET_STEP).find(
+  const width = Array.from({ length: BRACKET_DOUBLINGS }, (_, index) => FIRST_HALF_WIDTH * 2 ** index).find(
     (span) => Math.sign(f(centre - span)) !== Math.sign(f(centre + span)),
   );
   return width === undefined ? null : [centre - width, centre + width];
 }
 
-/** The lift's p quantile: the q with P(pB / pA − 1 ≤ q) = p. */
-function liftQuantile(a: BetaShape, b: BetaShape, p: number): Read<number> {
-  const f = liftBelow(a, b, p);
+/** The log ratio ln pB − ln pA's lower `tail` quantile. */
+function logRatioQuantile(a: BetaShape, b: BetaShape, tail: number): Read<number> {
+  const f = logRatioBelow(a, b, tail);
   const bracket = bracketed(f, Math.log(meanOf(b) / meanOf(a)));
-  if (!bracket) return NUM_ERROR;
-  const u = brentRoot(f, bracket[0], bracket[1], ROOT_TOLERANCE);
-  return isSpreadsheetErrorValue(u) ? u : Math.expm1(u);
+  return bracket ? brentRoot(f, bracket[0], bracket[1], ROOT_TOLERANCE) : NUM_ERROR;
 }
 
-/** The lift pB / pA − 1's equal-tailed interval at `level`. */
+const liftOf = (u: number): Read<number> => (Number.isFinite(Math.expm1(u)) ? Math.expm1(u) : NUM_ERROR);
+
+/** The lift pB / pA − 1's equal-tailed interval at `level`. Both ends come from a lower tail (the upper end as
+ *  the arms swapped), since the upper tail's integrand piles up where A's density is singular at 0. */
 export function liftInterval(a: BetaShape, b: BetaShape, level: number): Read<[number, number]> {
   const tail = (1 - level) / 2;
-  const lower = liftQuantile(a, b, tail);
+  const lower = logRatioQuantile(a, b, tail);
   if (isSpreadsheetErrorValue(lower)) return lower;
-  const upper = liftQuantile(a, b, 1 - tail);
-  return isSpreadsheetErrorValue(upper) ? upper : [lower, upper];
+  const swappedLower = logRatioQuantile(b, a, tail);
+  if (isSpreadsheetErrorValue(swappedLower)) return swappedLower;
+  const ends = allRead([liftOf(lower), liftOf(-swappedLower)]);
+  return isSpreadsheetErrorValue(ends) ? ends : [ends[0] ?? 0, ends[1] ?? 0];
 }

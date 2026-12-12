@@ -87,6 +87,44 @@ describe("BAYES argument rules", () => {
 });
 
 // The mean is third in the beta and gamma rows, first in the normal's; the interval's ends are last in each.
+// Beta(α, 1) arms make −ln p exponential with rate α, so every answer has a closed form: the log ratio
+// ln pB − ln pA is a difference of exponentials. Shapes below 1 put A's density's singularity at 0 to the test.
+const HEAVY_TAILED_PRIORS = [0.02, 0.1, 0.3];
+const HEAVY_TAILED_SUCCESSES: [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [0, 2],
+];
+
+/** The log ratio's p quantile for exponential rates rateA (of −ln pA) and rateB. */
+function logRatioQuantile(rateA: number, rateB: number, p: number): number {
+  const total = rateA + rateB;
+  return p < rateA / total ? Math.log((p * total) / rateA) / rateB : -Math.log(((1 - p) * total) / rateB) / rateA;
+}
+
+const closedForms = (rateA: number, rateB: number, level: number): number[] => [
+  rateB / (rateA + rateB),
+  rateA / (rateA + rateB + 1) - rateB / (rateB + 1) + rateB / (rateA + rateB + 1),
+  logRatioQuantile(rateA, rateB, (1 - level) / 2),
+  logRatioQuantile(rateA, rateB, (1 + level) / 2),
+];
+
+describe("BAYES.ABTEST against closed forms for heavy-tailed Beta(α, 1) arms", () => {
+  HEAVY_TAILED_PRIORS.forEach((prior) =>
+    HEAVY_TAILED_SUCCESSES.forEach(([successesA, successesB]) => {
+      const arms = `${successesA}, ${successesA}, ${successesB}, ${successesB}, ${prior}, 1`;
+      it(`BAYES.ABTEST(${arms})`, () => {
+        const [probability, loss, lower, upper] = closedForms(prior + successesA, prior + successesB, LIFT_LEVEL);
+        assert.ok(close(answers(`=BAYES.ABTEST(${arms})`)[0], probability ?? 0, QUADRATURE_AGREEMENT));
+        assert.ok(close(answers(`=BAYES.ABTEST(${arms}, "expected_loss")`)[0], loss ?? 0, QUADRATURE_AGREEMENT));
+        const [liftLower, liftUpper] = answers(`=BAYES.ABTEST(${arms}, "lift_interval", ${LIFT_LEVEL})`);
+        assert.ok(close(liftLower, Math.expm1(lower ?? 0), QUADRATURE_AGREEMENT), `lower ${String(liftLower)}`);
+        assert.ok(close(typeof liftUpper === "number" ? Math.log1p(liftUpper) : liftUpper, upper ?? 0, QUADRATURE_AGREEMENT), `upper ${String(liftUpper)}`);
+      });
+    }),
+  );
+});
+
 const meanAndEnds = (row: number[], meanAt: number): number[] => [row[meanAt] ?? Number.NaN, ...row.slice(-2)];
 
 const baseSeed = Number(process.env["BAYES_SEED"] ?? Date.now() % 1_000_000);
