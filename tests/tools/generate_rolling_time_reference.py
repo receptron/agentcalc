@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pandas==3.0.5", "numpy==2.5.2"]
+# dependencies = ["pandas==3.1.2", "numpy==2.5.2"]
 # ///
 """Reference windows for ROLLING over a duration, from pandas itself: Series.rolling(duration,
 closed=…, min_periods=…) over irregular dates drawn from a fixed seed (ties, fractional days, and

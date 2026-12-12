@@ -4,9 +4,10 @@
  */
 
 import { BLANK_ELEMENT } from "../blankElement";
-import { requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { emptyWindowAnswer, type EmptyWindowAnswer } from "./empty-window";
 import { aggregatorFor } from "./let-lambda";
 import { closedSide, durationMilliseconds, timeWindows, type ClosedSide } from "./rolling-time-math";
 import { finiteCell, type WindowSpan } from "./series-transforms-math";
@@ -69,16 +70,24 @@ function durationWindowArg(args: string[], context: FunctionContext, series: Ser
   return isSpreadsheetErrorValue(closed) ? closed : { windowMs, minPeriods, dates: dates.values, closed };
 }
 
-/** A window's points as a column; an empty window (min_periods 0) is one blank cell, so SUM answers 0. */
-const spanColumn = (values: readonly number[], span: WindowSpan): CellValue[][] =>
-  span.end > span.start ? values.slice(span.start, span.end).map((value) => [value]) : [[BLANK_ELEMENT]];
+/** ROLLING's function: what it answers over a window's points, and over a window with none. */
+interface WindowFunction {
+  aggregate: Aggregate;
+  empty: EmptyWindowAnswer;
+}
+
+/** The function over a window's points as a column; an empty window (min_periods 0) answers as pandas does. */
+function windowAnswer(values: readonly number[], span: WindowSpan, windowFunction: WindowFunction): CellValue {
+  if (span.end > span.start) return finiteCell(windowFunction.aggregate(values.slice(span.start, span.end).map((value) => [value])));
+  return windowFunction.empty === "call" ? finiteCell(windowFunction.aggregate([[BLANK_ELEMENT]])) : windowFunction.empty;
+}
 
 /** The answers at `positions` (one group's, or every point's): the function over each point's window among them. */
-function durationAnswers(series: Series, window: DurationWindow, aggregate: Aggregate, positions: number[]): CellValue[] | SpreadsheetError {
+function durationAnswers(series: Series, window: DurationWindow, windowFunction: WindowFunction, positions: number[]): CellValue[] | SpreadsheetError {
   const values = pointsAt(series.values, positions);
   const windows = timeWindows(pointsAt(window.dates, positions), window.windowMs, window.closed, window.minPeriods);
   if (isSpreadsheetErrorValue(windows)) return windows;
-  return windows.map((span) => (span ? finiteCell(aggregate(spanColumn(values, span))) : NA_ERROR));
+  return windows.map((span) => (span ? windowAnswer(values, span, windowFunction) : NA_ERROR));
 }
 
 /** ROLLING with a duration window: the function over each point's window, along the series; with by, within its group. */
@@ -90,6 +99,7 @@ export const durationRollingHandler: FunctionHandler = (args, context) => {
   const window = durationWindowArg(args, context, series);
   if (isSpreadsheetErrorValue(window)) return window;
   const shape = { count: series.values.length, isRow: series.isRow };
-  const answers = answersByGroup(args, context, ROLLING_BY_ARG, shape, (positions) => durationAnswers(series, window, aggregate, positions));
+  const windowFunction = { aggregate, empty: emptyWindowAnswer(requiredArg(context, args, 2), (name) => functionRegistry.hasFunction(name)) };
+  const answers = answersByGroup(args, context, ROLLING_BY_ARG, shape, (positions) => durationAnswers(series, window, windowFunction, positions));
   return isSpreadsheetErrorValue(answers) ? answers : alongSeries(series, answers);
 };
