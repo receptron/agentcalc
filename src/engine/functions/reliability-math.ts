@@ -134,26 +134,36 @@ function agreementBounds({ n, k, msb, msj, mse }: MeanSquares, icc: number): [nu
 /** The k-rater interval from the single-rater one, by Spearman-Brown. */
 const spearmanBrown = ([low, high]: [number, number], k: number): [number, number] => [(low * k) / (1 + low * (k - 1)), (high * k) / (1 + high * (k - 1))];
 
+interface FTest {
+  f: number;
+  df1: number;
+  df2: number;
+}
+
+/** One row of the table: the coefficient, its F test and p, and its interval. */
+const iccRow = (value: number, test: FTest, [lower, upper]: [number, number]): IccRow => ({
+  icc: value,
+  ...test,
+  pvalue: fUpper(test.f, test.df1, test.df2),
+  lower,
+  upper,
+});
+
+const boundsOf = (test: FTest, k: number, average: boolean): [number, number] => fBounds(test.f, test.df1, test.df2, k, average);
+
 /** pingouin's whole table: each type's coefficient, F, degrees of freedom, p and 95% interval. */
 export function iccTable(squares: MeanSquares): Record<IccType, IccRow> {
   const { n, k, msb, mse, msw } = squares;
   const icc = iccCoefficients(squares);
-  const oneWay = { f: msb / msw, df1: n - 1, df2: n * (k - 1) };
-  const twoWay = { f: msb / mse, df1: n - 1, df2: (n - 1) * (k - 1) };
-  const row = (value: number, test: typeof oneWay, [lower, upper]: [number, number]): IccRow => ({
-    icc: value,
-    ...test,
-    pvalue: fUpper(test.f, test.df1, test.df2),
-    lower,
-    upper,
-  });
+  const oneWay: FTest = { f: msb / msw, df1: n - 1, df2: n * (k - 1) };
+  const twoWay: FTest = { f: msb / mse, df1: n - 1, df2: (n - 1) * (k - 1) };
   const agreement = agreementBounds(squares, icc.icc2);
   return {
-    icc1: row(icc.icc1, oneWay, fBounds(oneWay.f, oneWay.df1, oneWay.df2, k, false)),
-    icc2: row(icc.icc2, twoWay, agreement),
-    icc3: row(icc.icc3, twoWay, fBounds(twoWay.f, twoWay.df1, twoWay.df2, k, false)),
-    icc1k: row(icc.icc1k, oneWay, fBounds(oneWay.f, oneWay.df1, oneWay.df2, k, true)),
-    icc2k: row(icc.icc2k, twoWay, spearmanBrown(agreement, k)),
-    icc3k: row(icc.icc3k, twoWay, fBounds(twoWay.f, twoWay.df1, twoWay.df2, k, true)),
+    icc1: iccRow(icc.icc1, oneWay, boundsOf(oneWay, k, false)),
+    icc2: iccRow(icc.icc2, twoWay, agreement),
+    icc3: iccRow(icc.icc3, twoWay, boundsOf(twoWay, k, false)),
+    icc1k: iccRow(icc.icc1k, oneWay, boundsOf(oneWay, k, true)),
+    icc2k: iccRow(icc.icc2k, twoWay, spearmanBrown(agreement, k)),
+    icc3k: iccRow(icc.icc3k, twoWay, boundsOf(twoWay, k, true)),
   };
 }
