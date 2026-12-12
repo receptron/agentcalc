@@ -5,12 +5,12 @@
  * flat-clusters-math.ts, dbscan-math.ts and clustering-table-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { completeRows, type CompleteRows } from "./completeRows";
 import { clusterColumn, dbscanColumn, distanceMatrix, KMEANS_PARTS, kMeansTable, linkageOf, mahalanobisColumn } from "./clustering-table-math";
-import { EUCLIDEAN, parseMetric, type Metric } from "./distance-metrics-math";
 import { LINKAGE_METHODS } from "./linkage-math";
+import { metricArg } from "./metric-arg";
 import type { Matrix } from "./matrix-math";
 import { mersenneTwister } from "./mt19937";
 import { sampleSeed } from "./sample-math";
@@ -23,14 +23,6 @@ const DEFAULT_MIN_SAMPLES = 5;
 const DEFAULT_SEED = 0;
 
 const tableAt = (args: string[], context: FunctionContext, at: number): Read<CompleteRows> => completeRows(cellGrid(args, context, at));
-
-/** A metric name at `at`, Euclidean when left out. */
-function metricArg(args: string[], context: FunctionContext, at: number): Read<Metric> {
-  if (isLeftOut(args, at)) return EUCLIDEAN;
-  const value = context.evaluateFormula(requiredArg(context, args, at));
-  if (isSpreadsheetErrorValue(value)) return value;
-  return typeof value === "string" ? parseMetric(value) : VALUE_ERROR;
-}
 
 /** A whole number at `at` (truncated), `fallback` when left out. */
 function wholeArg(args: string[], context: FunctionContext, at: number, fallback?: number): Read<number> {
