@@ -45,35 +45,35 @@ const added = (left: Matrix, right: Matrix): Matrix => left.map((row, i) => row.
 
 const columnMeans = (rows: readonly number[][]): number[] => transpose(rows.map((row) => [...row])).map(sampleMean);
 
+/** Σ weight · d dᵀ over the deviations d, from a zero matrix of their width. */
+const sumOfOuters = (deviations: readonly number[][], weights: readonly number[], width: number): Matrix =>
+  deviations.reduce(
+    (sum, deviation, index) => added(sum, outer(deviation, weights[index] ?? 0)),
+    outer(
+      Array.from({ length: width }, () => 0),
+      0,
+    ),
+  );
+
 /** The error and hypothesis SSCP matrices of rows coded by group. */
 function sscpMatrices(rows: readonly number[][], codes: readonly number[], groups: number): { error: Matrix; hypothesis: Matrix } {
   const members = Array.from({ length: groups }, (_, group) => rows.filter((_row, index) => codes[index] === group));
   const means = members.map(columnMeans);
   const grand = columnMeans(rows);
-  const zero = outer(grand, 0);
-  const error = rows.reduce(
-    (sum, row, index) =>
-      added(
-        sum,
-        outer(
-          row.map((value, j) => value - (means[codes[index] ?? 0]?.[j] ?? 0)),
-          1,
-        ),
-      ),
-    zero,
-  );
-  const hypothesis = means.reduce(
-    (sum, mean, group) =>
-      added(
-        sum,
-        outer(
-          mean.map((value, j) => value - (grand[j] ?? 0)),
-          members[group]?.length ?? 0,
-        ),
-      ),
-    zero,
-  );
-  return { error, hypothesis };
+  const withinGroup = rows.map((row, index) => row.map((value, j) => value - (means[codes[index] ?? 0]?.[j] ?? 0)));
+  const betweenGroups = means.map((mean) => mean.map((value, j) => value - (grand[j] ?? 0)));
+  return {
+    error: sumOfOuters(
+      withinGroup,
+      withinGroup.map(() => 1),
+      grand.length,
+    ),
+    hypothesis: sumOfOuters(
+      betweenGroups,
+      members.map((member) => member.length),
+      grand.length,
+    ),
+  };
 }
 
 const scaled = (matrix: Matrix, scales: readonly number[]): Matrix =>
