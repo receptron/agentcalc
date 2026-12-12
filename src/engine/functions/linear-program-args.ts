@@ -8,6 +8,7 @@ import { isBlankElement } from "../blankElement";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import type { LinearRows, VariableBound } from "./linear-program-math";
+import { INFINITE_BOUND, INFINITE_WORDS } from "./minimize";
 import { allRead, type Read } from "./table-args";
 
 /** A coefficient cell: a number, 0 when blank, its own error, else #VALUE!. */
@@ -34,6 +35,15 @@ export function rowsArg(matrix: CellArray | undefined, rhs: CellArray | undefine
   const sides = lineArg(rhs);
   if (isSpreadsheetErrorValue(sides)) return sides;
   return sides.length === coefficients.length ? { coefficients, rhs: sides } : VALUE_ERROR;
+}
+
+/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf" or blank for none, its own error; else #VALUE!. */
+export function boundValue(cell: CellValue, none: number): Read<number> {
+  if (cell === "" || isBlankElement(cell)) return none;
+  if (typeof cell === "string") return INFINITE_WORDS[cell.trim().toLowerCase()] ?? VALUE_ERROR;
+  if (isSpreadsheetErrorValue(cell)) return cell;
+  if (typeof cell !== "number") return VALUE_ERROR;
+  return Math.abs(cell) >= INFINITE_BOUND ? Math.sign(cell) * Infinity : cell;
 }
 
 /** One (lower, upper) pair read by `bound`; a lower bound of +∞ or an upper of −∞ is #VALUE!. */

@@ -279,6 +279,10 @@ def written_cases():
     cases.append(linprog_case(([1], [], [], [], [], [(2, 1)]), "crossed bounds")[0])
     # A whole-number program that is infeasible though its relaxation is not: 2x = 1.
     cases.append(milp_case(([1], [], [], [[2]], [1], [(0, 5)]), [1], "integer infeasible")[0])
+    # A relaxation within HiGHS's 1e-6 integrality tolerance of a whole number: milp accepts x = 1 though 1 > 0.9999995.
+    near, _ = milp_case(([-1], [[1]], [0.9999995], [], [], [(0, None)]), [1], "near-integer relaxation")
+    near["unique"] = True
+    cases.append(near)
     # Knapsack: values 10, 13, 7, 8 and weights 3, 4, 2, 3, capacity 7, each item once.
     knapsack = ([-10, -13, -7, -8], [[3, 4, 2, 3]], [7], [], [], [(0, 1)] * 4)
     cases.append(milp_case(knapsack, [1, 1, 1, 1], "knapsack")[0])

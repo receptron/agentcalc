@@ -6,9 +6,8 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import type { CellArray, CellValue, FormulaValue } from "../types";
-import { boundCell } from "./minimize";
-import { boundsArg, integralityArg, lineArg, rowsArg } from "./linear-program-args";
+import type { CellArray, FormulaValue } from "../types";
+import { boundsArg, boundValue, integralityArg, lineArg, rowsArg } from "./linear-program-args";
 import { solveLinearProgram, type LinearOptimum, type LinearProgramSpec } from "./linear-program-math";
 import { booleanArg, isLeftOut, tableArg, type Read } from "./table-args";
 
@@ -25,9 +24,8 @@ function programArgs(args: string[], context: FunctionContext, c: number[]): Rea
   if (isSpreadsheetErrorValue(inequalities)) return inequalities;
   const equalities = rowsArg(at(A_EQ_INDEX), at(B_EQ_INDEX), c.length);
   if (isSpreadsheetErrorValue(equalities)) return equalities;
-  const bound = (cell: CellValue, none: number): Read<number> => boundCell(cell, context, none);
   const boundsTable = at(BOUNDS_INDEX);
-  const bounds = boundsTable === undefined ? c.map(() => NON_NEGATIVE) : boundsArg(boundsTable, c.length, bound);
+  const bounds = boundsTable === undefined ? c.map(() => NON_NEGATIVE) : boundsArg(boundsTable, c.length, boundValue);
   if (isSpreadsheetErrorValue(bounds)) return bounds;
   return { c, inequalities, equalities, bounds, whole: c.map(() => false) };
 }
