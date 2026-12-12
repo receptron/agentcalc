@@ -7,7 +7,7 @@ import type { RangeBounds } from "./formulaRefs";
 import { referenceBounds } from "./referenceArithmetic";
 import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetError, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
-import type { ReferenceOf } from "./unionCalls";
+import type { ReferenceOf } from "./referenceOf";
 
 /** The bounds of `text` when it is one reference (a union is none); null otherwise. */
 const soleBounds = (text: string): RangeBounds | null => (isSoleReference(text) ? referenceBounds(text) : null);

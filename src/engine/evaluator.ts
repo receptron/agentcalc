@@ -25,7 +25,6 @@ import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankEleme
 
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
-const LEFTOVER_NAME = new RegExp(NAME_SOURCE, "u");
 const FOLLOWS_NAME = new RegExp(String.raw`[${NAME_CHARACTERS}$]$`, "u");
 import type { CellValue, FormulaValue } from "./types";
 import { withDefinedNames } from "./definedNameExpansion";
@@ -48,6 +47,8 @@ import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
+import { advancedScan, type ScanPoint } from "./callScan";
+import { leftoverAnswer } from "./leftoverExpression";
 import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -71,7 +72,7 @@ import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
-import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
+import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 
 /** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
@@ -341,11 +342,10 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // Use a simpler approach: find function names followed by parentheses
   // and manually parse the matching closing parenthesis
   let searchIndex = 0;
-  const maxIterations = 100; // Prevent infinite loops
-  let iterations = 0;
+  let scanPoint: ScanPoint | undefined;
 
-  while (searchIndex < expr.length && iterations < maxIterations) {
-    iterations++;
+  while (searchIndex < expr.length) {
+    scanPoint = advancedScan(scanPoint, { text: expr, at: searchIndex });
     // A call written inside a string literal is text, not a call.
     if (expr[searchIndex] === '"' || expr[searchIndex] === "'") {
       searchIndex = endOfStringLiteral(expr, searchIndex);
@@ -513,15 +513,5 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     return answeredAtRoot(expr, evalValidatedExpression(expr), context);
   }
 
-  // If the final expression is a quoted string literal, unwrap it
-  const trimmedExpr = expr.trim();
-  if ((trimmedExpr.startsWith('"') && trimmedExpr.endsWith('"')) || (trimmedExpr.startsWith("'") && trimmedExpr.endsWith("'"))) {
-    return literalText(trimmedExpr);
-  }
-
-  // A name still standing here is one nothing resolved (no function, reference or bound name): Excel's #NAME?.
-  const leftoverName = LEFTOVER_NAME.exec(maskStringLiterals(expr))?.[0];
-  if (leftoverName !== undefined) throw undefinedNameError(leftoverName);
-
-  return expr; // Return processed expression (with cell refs replaced, etc.)
+  return leftoverAnswer(expr);
 }

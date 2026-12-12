@@ -6,10 +6,8 @@
 
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import type { QueryValue } from "./queryParse";
+import type { ColumnType, QueryValue } from "./queryExpressions";
 import { isBlankElement } from "../blankElement";
-
-export type ColumnType = "number" | "string" | "boolean";
 
 export interface TypedColumn {
   id: string;

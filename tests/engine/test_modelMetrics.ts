@@ -227,6 +227,9 @@ describe(`the model metrics over generated inputs (seed ${SEED})`, () => {
     cases.forEach(({ scores, actual }) => {
       const values = scores.map((score, index) => score + 1 + (actual[index] ?? 0) / 2);
       const predicted = values.map((value, index) => value + ((scores[index] ?? 0) - SCORE_STEPS / 2) / SCORE_STEPS);
+
+      const plain = (metric: RegressionMetric): number => valueOf(regressionScore(values, predicted, metric));
+
       SCALES.forEach((scale) => {
         const scaled = (metric: RegressionMetric): number =>
           valueOf(
@@ -236,7 +239,6 @@ describe(`the model metrics over generated inputs (seed ${SEED})`, () => {
               metric,
             ),
           );
-        const plain = (metric: RegressionMetric): number => valueOf(regressionScore(values, predicted, metric));
         (["r2", "mape"] as const).forEach((metric) => assert.ok(sameOrBothNaN(scaled(metric), plain(metric)), `${metric} ×${scale} ${JSON.stringify(values)}`));
         (["mae", "rmse"] as const).forEach((metric) => assert.ok(sameOrBothNaN(scaled(metric), plain(metric) * scale), `${metric} ×${scale}`));
       });

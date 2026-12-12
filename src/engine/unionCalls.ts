@@ -16,6 +16,7 @@ import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
 import { writesUnion } from "./unionArguments";
 import type { FormulaValue } from "./types";
+import type { ReferenceOf } from "./referenceOf";
 import { isCellArray } from "./cellArray";
 
 /** What a condition or an index evaluates to, a failure as an error value. */
@@ -48,9 +49,6 @@ export interface InPlaceWriting {
   /** The reference a bound call answers (`INDEX(A1:A5,3)` → `A3`), or null; left out, none is. */
   referenceOf?: ReferenceOf;
 }
-
-/** The reference, union or error code a call names, or null when it names none. */
-export type ReferenceOf = (text: string) => string | null;
 
 /** The single reference `written` answers through `inPlace`'s reader, or null. */
 function answeredReference(written: string, inPlace?: InPlaceWriting): string | null {

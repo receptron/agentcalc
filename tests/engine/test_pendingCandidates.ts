@@ -15,7 +15,7 @@ const MAX_ROW = 6;
 
 /** A list in reading order: rows never decrease, columns rising within a row. */
 const readingOrder = (random: Random): CellCoordinates[] =>
-  Array.from({ length: between(random, 0, MAX_LENGTH) }, () => at(between(random, 0, MAX_ROW), between(random, 0, MAX_ROW))).sort(
+  Array.from({ length: between(random, 0, MAX_LENGTH) }, () => at(between(random, 0, MAX_ROW), between(random, 0, MAX_ROW))).toSorted(
     (a, b) => a.row - b.row || a.col - b.col,
   );
 
@@ -46,8 +46,9 @@ describe("endOfRowsUpTo", () => {
   });
 });
 
+const settledAt = (rows: number[]) => (candidate: CellCoordinates) => rows.includes(candidate.row);
+
 describe("firstUnsettled", () => {
-  const settledAt = (rows: number[]) => (candidate: CellCoordinates) => rows.includes(candidate.row);
   it("skips the leading settled run from the start given", () => {
     const candidates = [at(0), at(1), at(2), at(3)];
     assert.equal(firstUnsettled(candidates, 0, settledAt([0, 1, 3])), 2);

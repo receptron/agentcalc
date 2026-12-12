@@ -5,8 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-import type { DefinedNameSpec } from "../../src/engine/definedNames.ts";
+import type { CellValue, DefinedNameSpec } from "../../src/engine/types.ts";
 import { MAX_NAME_CHARACTERS, definitionBody, nameSpellingProblem, nameTableOf } from "../../src/engine/definedNames.ts";
 import { cellPosition, hasRecordedFields } from "./recordedExcelCases.ts";
 import { referenceCases } from "./referenceFixture.ts";

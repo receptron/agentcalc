@@ -137,15 +137,17 @@ function forEachGenerated(seed: number, check: (column: GeneratedColumn, label: 
   });
 }
 
-describe("generated: leaving filtered rows out is the total over the rows left", () => {
-  const range = (column: GeneratedColumn): string => `S!A1:A${column.values.length}`;
-  const offset = (column: GeneratedColumn): string => `OFFSET(S!A1,0,0,${column.values.length},1)`;
+const range = (column: GeneratedColumn): string => `S!A1:A${column.values.length}`;
 
+const offset = (column: GeneratedColumn): string => `OFFSET(S!A1,0,0,${column.values.length},1)`;
+
+const totals = (offsetBy: number, ref: string): string[] => FUNCTIONS.map((fn) => `=SUBTOTAL(${fn + offsetBy},${ref})`);
+
+describe("generated: leaving filtered rows out is the total over the rows left", () => {
   it("SUBTOTAL 1–11 equals itself with the filtered cells cleared, and 101–111 with the hidden ones cleared too", () => {
     forEachGenerated(1315, (column, label) => {
       const filtered = (row: number): boolean => isRowHiddenIn(column.filteredRows, row);
       const either = (row: number): boolean => filtered(row) || isRowHiddenIn(column.hiddenRows, row);
-      const totals = (offsetBy: number, ref: string): string[] => FUNCTIONS.map((fn) => `=SUBTOTAL(${fn + offsetBy},${ref})`);
       assert.deepEqual(
         answersBelow(column.values, hidingOf(column), totals(0, range(column))),
         answersBelow(cleared(column, filtered), {}, totals(0, range(column))),

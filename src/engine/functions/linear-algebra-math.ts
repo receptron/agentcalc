@@ -13,7 +13,7 @@ import { timesPowerOfTwo } from "./scaledNumber";
 // so a matrix typed to 15 digits or worked out in another order is still one.
 const SYMMETRY_TOLERANCE = 1e-10;
 // Components within this share of the largest magnitude tie for the sign rule, so rounding cannot flip it.
-const SIGN_TIE_TOLERANCE = 1e-9;
+export const SIGN_TIE_TOLERANCE = 1e-9;
 
 export const transpose = (matrix: Matrix): Matrix => (matrix[0] ?? []).map((_, col) => matrix.map((row) => row[col] ?? 0));
 

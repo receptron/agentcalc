@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readPivotTables, type PivotTable } from "../../src/engine/pivotTables.ts";
+import { readPivotTables } from "../../src/engine/pivotTables.ts";
+import type { PivotTable } from "../../src/engine/pivotSpec.ts";
 import { pivotSelection, type PivotPair } from "../../src/engine/functions/getPivotDataMath.ts";
 import { NA_ERROR, REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellArray } from "../../src/engine/types.ts";
