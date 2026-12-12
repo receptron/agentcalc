@@ -46,6 +46,7 @@ const REFUSED = [
   "1+2)",
   '"abc',
   '"a""',
+  'Table1[Col]"x"',
 ];
 const ACCEPTED = [
   "1++2",

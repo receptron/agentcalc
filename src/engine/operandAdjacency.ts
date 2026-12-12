@@ -22,9 +22,9 @@ interface SolidToken {
 }
 
 const OPERAND_KINDS = new Set(["text", "number", "error", "word", "sheet"]);
-// `#` ends a spilled range (`A1#`), `%` a percentage.
-const ENDS_AN_OPERAND = new Set(")}%#");
-const STARTS_AN_OPERAND = new Set("({");
+// `#` ends a spilled range (`A1#`), `%` a percentage; `[`…`]` holds a table's columns (`T[Col]`, `[@Col]`) or a workbook (`[Book]S!A1`).
+const ENDS_AN_OPERAND = new Set(")}%#]");
+const STARTS_AN_OPERAND = new Set("({[");
 // What may stand on either side of the intersection space: a name or reference, or a bracket around one.
 // An error literal stands for a reference too: a deleted range is written `#REF!` and the formula still reads.
 const REFERENCE_KINDS = new Set(["word", "sheet", "error"]);
@@ -67,10 +67,14 @@ export function solidPairs(tokens: readonly FormulaToken[]): SolidPair[] {
 /** A call written right after its name or a bracket (`SUM(`, `LAMBDA(x,x)(3)`), or after a name across spaces. */
 const isCall = ({ previous, token }: SolidPair): boolean => otherText(token) === OPENS_A_CALL && (previous.kind === "word" || otherText(previous) === ")");
 
+/** One reference written in pieces: a table's name before its `[`, a workbook's `]` before the sheet it names. */
+const isOneReference = ({ previous, token, spaced }: SolidPair): boolean =>
+  !spaced && ((previous.kind === "word" && otherText(token) === "[") || (otherText(previous) === "]" && REFERENCE_KINDS.has(token.kind)));
+
 /** Two references around the intersection space, either perhaps in brackets. */
 const isIntersection = ({ previous, token, previousInRange, tokenInRange }: SolidPair): boolean =>
-  (previousInRange || REFERENCE_KINDS.has(previous.kind) || otherText(previous) === ")" || otherText(previous) === "#") &&
-  (tokenInRange || REFERENCE_KINDS.has(token.kind) || otherText(token) === "(");
+  (previousInRange || REFERENCE_KINDS.has(previous.kind) || ")#]".includes(otherText(previous) ?? "-")) &&
+  (tokenInRange || REFERENCE_KINDS.has(token.kind) || "([".includes(otherText(token) ?? "-"));
 
 /** A name written right after a number (`1FOO`), which the engine reads as an unknown name (#NAME?). */
 const isNameAfterNumber = ({ previous, token, spaced }: SolidPair): boolean => !spaced && previous.kind === "number" && token.kind === "word";
@@ -78,7 +82,7 @@ const isNameAfterNumber = ({ previous, token, spaced }: SolidPair): boolean => !
 /** Whether the pair is two operands Excel cannot read side by side. */
 function standTogether(pair: SolidPair): boolean {
   if (!endsOperand(pair.previous) || !startsOperand(pair.token)) return false;
-  if (isCall(pair) || isNameAfterNumber(pair)) return false;
+  if (isCall(pair) || isNameAfterNumber(pair) || isOneReference(pair)) return false;
   return !(pair.spaced && isIntersection(pair));
 }
 
