@@ -1,0 +1,224 @@
+// LINPROG and MILP, which Excel and Google Sheets do not have. Checked against scipy 1.18.1 (fixtures/linprog-reference.json,
+// from tests/tools/generate_linprog_reference.py): the objective always, x and the duals where the optimum is unique, the
+// status exactly. Then the argument rules both ways, the work budget, and generated properties, which print their seed;
+// rerun one with LINPROG_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
+import { LINEAR_WORK_BUDGET, solveLinearProgram, type LinearProgramSpec, type VariableBound } from "../../src/engine/functions/linear-program-math.ts";
+import { boundsArg, integralityArg, rowsArg } from "../../src/engine/functions/linear-program-args.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+// The issue pins the objective, a unique x and the duals to this, relative to max(1, |value|).
+const PINNED = 1e-9;
+const SEED = Number(process.env["LINPROG_SEED"] ?? 20261213);
+const TRIALS = 300;
+// How far a generated optimum may break a constraint, or lose to a sampled feasible point, relative to its size.
+const FEASIBLE = 1e-9;
+const SAMPLED_POINTS = 40;
+
+interface ReferenceCase {
+  kind: "linprog" | "milp";
+  label: string;
+  formula: string;
+  status: number;
+  x?: number[];
+  fun?: number;
+  ineqlin?: number[];
+  eqlin?: number[];
+  unique?: boolean;
+}
+
+const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
+const isReferenceCase = (value: unknown): value is ReferenceCase =>
+  isObject(value) && typeof Reflect.get(value, "formula") === "string" && typeof Reflect.get(value, "status") === "number";
+
+const cases = referenceCases("linprog-reference.json", isReferenceCase);
+const spilled = (formula: string): CellValue[] => spilledBeside(formula, [[""]]).flat();
+const near = (actual: CellValue | undefined, expected: number): boolean =>
+  typeof actual === "number" && Math.abs(actual - expected) <= PINNED * Math.max(1, Math.abs(expected));
+
+function checkReference(each: ReferenceCase): void {
+  const answer = spilled(each.formula);
+  if (each.status !== 0) return assert.deepEqual(answer, ["#NUM!"]);
+  const x = isNumbers(each.x) ? each.x : [];
+  assert.ok(near(answer[x.length], each.fun ?? Number.NaN), `objective ${String(answer[x.length])} vs ${String(each.fun)}`);
+  if (each.unique !== true) return;
+  const duals = each.kind === "linprog" ? [...(each.ineqlin ?? []), ...(each.eqlin ?? [])] : [];
+  const expected = [...x, each.fun ?? 0, ...duals];
+  assert.equal(answer.length, expected.length);
+  expected.forEach((value, at) => assert.ok(near(answer[at], value), `entry ${at}: ${String(answer[at])} vs ${value}`));
+}
+
+describe("LINPROG and MILP against scipy 1.18.1", () => {
+  cases.forEach((each) => it(`${each.kind} ${each.label}`, () => checkReference(each)));
+  it("holds unique, tied, infeasible and unbounded cases", () => {
+    assert.ok(cases.some((each) => each.unique === false));
+    assert.ok(cases.some((each) => each.status === 2) && cases.some((each) => each.status === 3));
+  });
+});
+
+/** A bound cell as a plain number, blank for none. */
+const plainBound = (cell: CellValue, none: number): number => (cell === "" ? none : Number(cell));
+
+describe("LINPROG and MILP arguments", () => {
+  const expectations: [string, unknown[]][] = [
+    ["=LINPROG({1,1})", [0, 0, 0]],
+    ["=LINPROG({-1})", ["#NUM!"]],
+    ["=LINPROG({1,1}, , , , , -2)", [-2, -2, -4]],
+    ["=LINPROG({-1,-1}, , , , , {0,3})", [3, 3, -6]],
+    ['=LINPROG({1,-1}, , , , , {1,"inf";"-inf",4})', [1, 4, -3]],
+    ["=LINPROG({1}, , , , , 0, TRUE)", [0, 0]],
+    ["=LINPROG({-1,-2}, {1,1;1,3}, {4,6})", [3, 1, -5]],
+    ["=LINPROG({-1,-2}, {1,1;1,3}, {4;6}, , , , TRUE)", [3, 1, -5, -0.5, -0.5]],
+    ["=LINPROG({1,2}, , , {1,1}, {2}, , TRUE)", [2, 0, 2, 1]],
+    ["=MILP({-1,-1}, {2,1;1,2}, {4.5;4.5}, , , , {1,0})", [1, 1.75, -2.75]],
+    ["=MILP({1}, , , {2}, {1}, {0,5}, 1)", ["#NUM!"]],
+    ["=MILP({-1}, {1}, {2.5})", [2.5, -2.5]],
+    ["=MILP({-1}, {1}, {2.5}, , , , 1)", [2, -2]],
+    ["=MILP({1}, , , , , {0.5,3.5}, 1)", [1, 1]],
+    ["=LINPROG({1,2}, {1,1,1}, {4})", ["#VALUE!"]],
+    ["=LINPROG({1,2}, {1,1}, {4;5})", ["#VALUE!"]],
+    ["=LINPROG({1,2}, {1,1})", ["#VALUE!"]],
+    ["=LINPROG({1,2}, , {4})", ["#VALUE!"]],
+    ["=LINPROG({1,2}, , , {1,1})", ["#VALUE!"]],
+    ["=LINPROG({1,2;3,4})", ["#VALUE!"]],
+    ['=LINPROG({"a",1})', ["#VALUE!"]],
+    ["=LINPROG({TRUE,1})", ["#VALUE!"]],
+    ["=LINPROG({1,1}, , , , , {1,2,3})", ["#VALUE!"]],
+    ['=LINPROG({1,1}, , , , , {"inf",3})', ["#VALUE!"]],
+    ['=LINPROG({1,1}, , , , , {0,"-inf"})', ["#VALUE!"]],
+    ["=LINPROG({1,1}, , , , , {2,1})", ["#NUM!"]],
+    ["=LINPROG({1}, , , , , TRUE)", ["#VALUE!"]],
+    ['=LINPROG({1}, , , , , {"3",5})', ["#VALUE!"]],
+    ['=LINPROG({1}, , , , , "inf")', ["#VALUE!"]],
+    ["=LINPROG({1}, , , , , {-1E+308,2})", ["#NUM!"]],
+    ["=LINPROG({-1}, , , , , {-1E+308,2})", [2, -2]],
+    ["=LINPROG({1}, , , , , NA())", ["#N/A"]],
+    ["=MILP({1}, , , , , {0.2,0.8}, 1)", ["#NUM!"]],
+    ["=MILP({1,1}, , , , , , 2)", ["#VALUE!"]],
+    ["=MILP({1,1}, , , , , , {1,1,1})", ["#VALUE!"]],
+    ['=MILP({1,1}, , , , , , "x")', ["#VALUE!"]],
+  ];
+  expectations.forEach(([formula, expected]) => it(formula, () => assert.deepEqual(spilled(formula), expected)));
+
+  it("spills down a column when c is one", () => {
+    assert.deepEqual(spilledBeside("=LINPROG({1;1}, , , , , 2)", [[""]]), [[2], [2], [4]]);
+  });
+
+  it("reads blank cells in c, A and b as 0 and answers an error cell", () => {
+    const rows = [
+      [-1, -2, ""],
+      [1, "", 4],
+      [1, 3, 6],
+    ];
+    assert.deepEqual(spilledBeside("=LINPROG(A1:B1, A2:B3, C2:C3)", rows).flat(), [4, 0.6666666666666666, -5.333333333333333]);
+    assert.deepEqual(spilledBeside("=LINPROG(A1:B1, A2:B3, C1:C2)", rows).flat(), [0, 1.3333333333333333, -2.6666666666666665]);
+    assert.deepEqual(spilledBeside("=LINPROG(A1:B1, A2:B3, C2:C3)", [[-1, "=NA()", ""], ...rows.slice(1)]).flat(), ["#N/A"]);
+  });
+
+  it("reads the bounds' shapes and integrality's directly", () => {
+    assert.deepEqual(boundsArg([[3]], 2, plainBound), [
+      { lower: 3, upper: Infinity },
+      { lower: 3, upper: Infinity },
+    ]);
+    assert.deepEqual(boundsArg([["", 5]], 1, plainBound), [{ lower: -Infinity, upper: 5 }]);
+    assert.equal(boundsArg([[1, 2, 3]], 1, plainBound), VALUE_ERROR);
+    assert.equal(boundsArg([], 1, plainBound), VALUE_ERROR);
+    assert.deepEqual(integralityArg([[1]], 3), [true, true, true]);
+    assert.deepEqual(integralityArg([[0], [1]], 2), [false, true]);
+    assert.deepEqual(integralityArg([[""]], 1), [false]);
+    assert.equal(integralityArg([[0.5]], 1), VALUE_ERROR);
+    assert.deepEqual(rowsArg(undefined, undefined, 2), { coefficients: [], rhs: [] });
+    assert.equal(rowsArg([[1, 2]], undefined, 2), VALUE_ERROR);
+    assert.equal(rowsArg([[1, 2]], [[1, 2]], 2), VALUE_ERROR);
+  });
+});
+
+/** Jeroslow's program: 2·Σx = n with n odd has no whole answer, and branch and bound must try very many boxes to learn it. */
+const jeroslow = (n: number): LinearProgramSpec => ({
+  c: Array.from({ length: n }, () => 0),
+  inequalities: { coefficients: [], rhs: [] },
+  equalities: { coefficients: [Array.from({ length: n }, () => 2)], rhs: [n] },
+  bounds: Array.from({ length: n }, () => ({ lower: 0, upper: 1 })),
+  whole: Array.from({ length: n }, () => true),
+});
+
+describe("LINPROG and MILP work budget", () => {
+  it("stops a search past the budget with #NUM!, having metered no more than the budget and one pivot", () => {
+    const spent = { cells: 0, largest: 0 };
+    const answer = solveLinearProgram(jeroslow(41), (cells) => {
+      spent.cells += cells;
+      spent.largest = Math.max(spent.largest, cells);
+    });
+    assert.equal(answer, NUM_ERROR);
+    assert.ok(spent.cells > LINEAR_WORK_BUDGET && spent.cells <= LINEAR_WORK_BUDGET + spent.largest, `${spent.cells}`);
+  });
+});
+
+/** A generated program: up to four variables in small boxes (some open on one side), up to four rows of each kind. */
+function generatedProgram(random: Random): LinearProgramSpec {
+  const integer = (low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
+  const n = integer(1, 4);
+  const row = (): number[] => Array.from({ length: n }, () => integer(-4, 6));
+  const rows = (count: number, low: number, high: number): LinearProgramSpec["inequalities"] => ({
+    coefficients: Array.from({ length: count }, row),
+    rhs: Array.from({ length: count }, () => integer(low, high)),
+  });
+  const box = (): VariableBound => {
+    const lower = integer(-3, 1);
+    return random() < 0.2 ? { lower, upper: Infinity } : { lower, upper: lower + integer(0, 5) };
+  };
+  const whole = Array.from({ length: n }, () => random() < 0.4);
+  return { c: row(), inequalities: rows(integer(0, 4), -2, 12), equalities: rows(integer(0, 1), -2, 6), bounds: Array.from({ length: n }, box), whole };
+}
+
+const dot = (a: number[], b: number[]): number => a.reduce((total, value, at) => total + value * (b[at] ?? 0), 0);
+
+/** Whether x meets every row, box and whole-number mark, within FEASIBLE of each row's size. */
+function feasible(spec: LinearProgramSpec, x: number[]): boolean {
+  const size = (weights: number[], rhs: number): number => Math.max(1, Math.abs(rhs), ...weights.map((w, at) => Math.abs(w * (x[at] ?? 0))));
+  const below = spec.inequalities.coefficients.every(
+    (w, at) => dot(w, x) <= (spec.inequalities.rhs[at] ?? 0) + FEASIBLE * size(w, spec.inequalities.rhs[at] ?? 0),
+  );
+  const equal = spec.equalities.coefficients.every(
+    (w, at) => Math.abs(dot(w, x) - (spec.equalities.rhs[at] ?? 0)) <= FEASIBLE * size(w, spec.equalities.rhs[at] ?? 0),
+  );
+  const boxed = spec.bounds.every((b, at) => (x[at] ?? 0) >= b.lower - FEASIBLE && (x[at] ?? 0) <= b.upper + FEASIBLE);
+  return below && equal && boxed && spec.whole.every((whole, at) => !whole || Number.isInteger(x[at]));
+}
+
+/** Whole points in each box (a finite stand-in for an open side), the generated program's candidates to beat. */
+function sampledPoints(spec: LinearProgramSpec, random: Random): number[][] {
+  const coordinate = (b: VariableBound, whole: boolean): number => {
+    const upper = Number.isFinite(b.upper) ? b.upper : b.lower + 8;
+    const value = b.lower + random() * (upper - b.lower);
+    return whole || random() < 0.5 ? Math.round(value) : value;
+  };
+  return Array.from({ length: SAMPLED_POINTS }, () => spec.bounds.map((b, at) => coordinate(b, spec.whole[at] === true)));
+}
+
+describe(`LINPROG and MILP properties (seed ${SEED}; rerun with LINPROG_SEED=<seed>)`, () => {
+  it("answers a feasible x whose objective is c·x and no sampled feasible point beats; #NUM! only when none is feasible or it is unbounded", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const spec = generatedProgram(random);
+      const answer = solveLinearProgram(spec);
+      const candidates = sampledPoints(spec, random).filter((point) => feasible(spec, point));
+      const bounded = spec.bounds.every((b) => Number.isFinite(b.upper));
+      if (isSpreadsheetErrorValue(answer)) return assert.ok(!bounded || candidates.length === 0, JSON.stringify(spec));
+      assert.ok(feasible(spec, answer.x), JSON.stringify({ spec, x: answer.x }));
+      assert.equal(answer.fun, dot(spec.c, answer.x) === 0 ? 0 : dot(spec.c, answer.x));
+      assert.ok([...answer.x, answer.fun].every((value) => !Object.is(value, -0)));
+      const slack = FEASIBLE * Math.max(1, Math.abs(answer.fun));
+      candidates.forEach((point) => assert.ok(dot(spec.c, point) >= answer.fun - slack, JSON.stringify({ spec, point, x: answer.x })));
+    }));
+
+  it("answers the same through the formula as through the rule", () => {
+    assert.deepEqual(formulaValue("=INDEX(LINPROG({-1,-2}, {1,1;1,3}, {4;6}), 1, 3)"), -5);
+  });
+});
