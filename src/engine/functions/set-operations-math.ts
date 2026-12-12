@@ -8,8 +8,7 @@ import { CALC_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { cellIdentity, compareForSort } from "./array-functions-math";
 
-export const SET_OPERATIONS = ["union", "intersect", "diff"] as const;
-export type SetOperation = (typeof SET_OPERATIONS)[number];
+export type SetOperation = "union" | "intersect" | "diff";
 
 const ASCENDING = 1;
 
