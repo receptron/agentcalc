@@ -13,8 +13,8 @@ import { dot } from "./projection";
 
 type Read<T> = T | SpreadsheetError;
 
-const HEADER = ["coef", "std err", "t", "P>|t|", "[0.025", "0.975]"];
-const NORMAL_HEADER = ["coef", "std err", "z", "P>|z|", "[0.025", "0.975]"];
+export const HEADER = ["coef", "std err", "t", "P>|t|", "[0.025", "0.975]"];
+export const NORMAL_HEADER = ["coef", "std err", "z", "P>|z|", "[0.025", "0.975]"];
 // The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
 const TAIL_SHARE = 0.025;
 
@@ -33,7 +33,7 @@ export interface OlsFit {
 }
 
 /** Student's t with the residual degrees of freedom, or the standard normal. */
-type Reference = Read<number> | "normal";
+export type Reference = Read<number> | "normal";
 
 // A coefficient row's cells after the name, coefficient and standard error: t, p and the interval.
 const TESTED_CELLS = HEADER.length - 2;
@@ -54,7 +54,7 @@ const referenceOf = (reference: number | "normal"): { quantile: number; tail: (s
 
 /** t (or z), its two-sided p and the interval for one coefficient with standard error `error`; a
  *  standard error of 0 (a perfect fit) leaves t and p without a value: #NUM!, as LINEST's F. */
-function inference(coefficient: number, error: Read<number>, reference: Reference): CellValue[] {
+export function inference(coefficient: number, error: Read<number>, reference: Reference): CellValue[] {
   if (isSpreadsheetErrorValue(error)) return repeated(error, TESTED_CELLS);
   if (isSpreadsheetErrorValue(reference)) return repeated(reference, TESTED_CELLS);
   const { quantile, tail } = referenceOf(reference);
