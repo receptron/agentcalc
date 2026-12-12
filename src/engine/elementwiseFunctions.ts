@@ -164,6 +164,12 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ELLIPK",
   "ELLIPE",
   "HYP2F1",
+  "ISPRIME",
+  "NEXTPRIME",
+  "TOTIENT",
+  "MODPOW",
+  "MODINV",
+  "RATIONAL",
   // Google Sheets' conversion functions, which take one value in each argument.
   "TO_DATE",
   "TO_DOLLARS",

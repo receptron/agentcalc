@@ -3,7 +3,8 @@
  * add_constant(x), robust)`: y is fitted on a constant and x by LINEST's least squares, and the squared
  * residuals (over their mean unless robust) are regressed on the same design. LM is n·r² of that
  * regression (Koenker's studentised form, the default) or half its explained sum of squares; F and its p
- * are that regression's own.
+ * are that regression's own. White's test (`het_white`) is the same with every product of the design's
+ * columns as the auxiliary regressors.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -38,17 +39,32 @@ function lagrangeMultiplier(table: CellValue[][], count: number, robust: boolean
   return robust ? count * value : value / 2;
 }
 
-/** BREUSCHPAGAN.TEST: LM, its p (χ² over the x variables kept), F and its p, as labelled rows. A
- *  perfect fit leaves no residuals to test: #NUM!. */
-export function breuschPagan(data: RegressionData, robust: boolean): Read<CellValue[][]> {
+/** het_white's auxiliary columns: each product xᵢxⱼ (i ≤ j) of the constant and the x columns, but the
+ *  constant's own square (the auxiliary regression's constant). */
+const whiteColumns = (columns: readonly number[][]): number[][] => {
+  const design = [columns[0]?.map(() => 1) ?? [], ...columns];
+  return design.flatMap((left, i) => design.slice(i).map((right) => left.map((value, row) => value * (right[row] ?? 0)))).slice(1);
+};
+
+/** The squared residuals of y on a constant and x, regressed on `auxiliary` of x's columns: LM, its p
+ *  (χ² over the auxiliary columns kept), F and its p, as labelled rows. A perfect fit leaves no
+ *  residuals to test: #NUM!. */
+function auxiliaryTest(data: RegressionData, robust: boolean, auxiliary: (columns: number[][]) => number[][]): Read<CellValue[][]> {
   const scaled = scaledRegression(data);
   const squares = fitRegression(scaled.data, true).residuals.map((residual) => residual * residual);
   const mean = sampleMean(squares);
   if (!(mean > 0)) return NUM_ERROR;
-  const { table, kept } = auxiliaryTable(robust ? squares : squares.map((square) => square / mean), scaled.data.columns);
+  const { table, kept } = auxiliaryTable(robust ? squares : squares.map((square) => square / mean), auxiliary(scaled.data.columns));
   const lm = lagrangeMultiplier(table, squares.length, robust);
   const [f, df] = [numberOr(table[3]?.[0]), numberOr(table[3]?.[1])];
   const fP = isSpreadsheetErrorValue(df) ? df : tail(f, kept, (x) => fUpper(x, kept, df));
   const answers = [lm, tail(lm, kept, (x) => chiSquareUpper(x, kept)), f, fP];
   return LABELS.map((label, index) => [label, answers[index] ?? NUM_ERROR]);
 }
+
+/** BREUSCHPAGAN.TEST: the auxiliary regression on x itself, Koenker's LM unless `robust` is FALSE. */
+export const breuschPagan = (data: RegressionData, robust: boolean): Read<CellValue[][]> => auxiliaryTest(data, robust, (columns) => columns);
+
+/** WHITE.TEST: statsmodels' het_white(resid, add_constant(x)), the auxiliary regression on every
+ *  product of the design's columns. */
+export const whiteTest = (data: RegressionData): Read<CellValue[][]> => auxiliaryTest(data, true, whiteColumns);
