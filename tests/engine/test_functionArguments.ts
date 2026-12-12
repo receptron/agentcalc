@@ -69,8 +69,11 @@ describe("a function's name as the function argument", () => {
       "=MAKEARRAY(2,2,ABS)",
       "=MAP({1,2},NOPE)",
       "=MAP({1,2},A1)",
-      "=MAP({1,2},(SUM)",
     ].forEach((formula) => assert.deepEqual(spilled(formula), VALUE, formula));
+  });
+
+  it("is a formula Excel cannot read when a bracketed function name misses its closing bracket", () => {
+    assert.deepEqual(spilled("=MAP({1,2},(SUM)"), [["#ERROR!"]]);
   });
 });
 
