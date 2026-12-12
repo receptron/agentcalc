@@ -1,0 +1,59 @@
+/**
+ * A coefficient table as statsmodels' summaries lay it out: per coefficient its standard error, the
+ * test statistic, its two-sided p and the 95% interval, from the normal distribution (z) or from
+ * Student's t over the residual degrees of freedom (t). A value with no finite answer, because it
+ * divides by a standard error of 0 or one that does not exist, is #DIV/0!.
+ */
+
+import { DIV_ZERO_ERROR } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { normalUpperQuantile, normalUpperTail, studentUpperQuantile, studentUpperTail } from "./distribution-math";
+
+// The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
+const TAIL_SHARE = 0.025;
+
+/** The reference distribution of the test statistic: the normal (df null) or Student's t over df. */
+export interface Reference {
+  df: number | null;
+}
+
+export const finiteOrDivZero = (value: number): CellValue => (Number.isFinite(value) ? value : DIV_ZERO_ERROR);
+
+function upperTail({ df }: Reference, statistic: number): number {
+  if (df === null) return normalUpperTail(statistic);
+  return df > 0 ? studentUpperTail(statistic, df) : Number.NaN;
+}
+
+const upperQuantile = ({ df }: Reference): number => {
+  if (df === null) return normalUpperQuantile(TAIL_SHARE);
+  return df > 0 ? studentUpperQuantile(TAIL_SHARE, df) : Number.NaN;
+};
+
+/** The header after the dependent variable's name: z or t by the reference. */
+const testedHeader = ({ df }: Reference): CellValue[] => {
+  const name = df === null ? "z" : "t";
+  return ["coef", "std err", name, `P>|${name}|`, "[0.025", "0.975]"];
+};
+
+/** One coefficient's row: name, coefficient, standard error, statistic, p and the interval. */
+export function testedRow(name: CellValue, coefficient: number, error: number, reference: Reference): CellValue[] {
+  if (!Number.isFinite(error))
+    return [
+      name,
+      coefficient,
+      ...testedHeader(reference)
+        .slice(1)
+        .map(() => DIV_ZERO_ERROR),
+    ];
+  const statistic = coefficient / error;
+  const p = Number.isFinite(statistic) ? 2 * upperTail(reference, Math.abs(statistic)) : Number.NaN;
+  const reach = error === 0 ? 0 : upperQuantile(reference) * error;
+  return [name, coefficient, error, ...[statistic, p, coefficient - reach, coefficient + reach].map(finiteOrDivZero)];
+}
+
+/** The coefficient table under a header row, then labelled rows padded to its width. */
+export function testedTable(yName: CellValue, rows: CellValue[][], labelled: [string, number][], reference: Reference): CellValue[][] {
+  const header = testedHeader(reference);
+  const blank = header.slice(1).map(() => "");
+  return [[yName, ...header], ...rows, ...labelled.map(([label, value]) => [label, finiteOrDivZero(value), ...blank])];
+}

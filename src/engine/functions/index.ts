@@ -113,6 +113,7 @@ import "./multivariate";
 import "./polynomials";
 import "./calculus";
 import "./ode";
+import "./robust-regression";
 import "./lambda-calculus";
 import "./date";
 import "./date-text";
