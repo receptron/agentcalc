@@ -13,6 +13,7 @@ import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const NAME = "#NAME?";
+const UNREADABLE = "#ERROR!";
 const STAND_IN = "nm";
 
 /** What `formula` answers beside 1, 2 and 3 in A1:A3, an error as its code. */
@@ -147,7 +148,9 @@ describe("a name of other scripts, generated", () => {
     Array.from({ length: CASES / 4 }, () => [generatedName(random), pick(random, breakers)] as const).forEach(([name, breaker]) => {
       const [first = "", ...rest] = Array.from(name);
       const broken = breaker === "1" ? `${breaker}${name}` : [first, breaker, ...rest].join("");
-      assert.equal(answer(`=LET(${broken},2,${broken}*3)`), NAME, `${broken} (seed ${seed})`);
+      // A space before a number (`1`, `.1`) leaves a name beside it, a formula Excel cannot read at all.
+      const expected = breaker === " " && /^\.?\d/u.test(rest.join("")) ? UNREADABLE : NAME;
+      assert.equal(answer(`=LET(${broken},2,${broken}*3)`), expected, `${broken} (seed ${seed})`);
     });
   });
 });

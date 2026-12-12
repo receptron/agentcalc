@@ -33,6 +33,20 @@ const REFUSED = [
   "(1;2)",
   "IF(1**2,1,0)",
   "A1,B1",
+  '"a" "b"',
+  '"a"B1',
+  'B1"a"',
+  'TRUE"a"',
+  '{1}"a"',
+  "1< >2",
+  'A1< >""',
+  "A1> =B1",
+  "SUM(1,2",
+  "(1+2",
+  "1+2)",
+  '"abc',
+  '"a""',
+  'Table1[Col]"x"',
 ];
 const ACCEPTED = [
   "1++2",
@@ -63,6 +77,17 @@ const ACCEPTED = [
   "#N/A+1",
   "LAMBDA(x,x*2)(3)",
   "A1 B1",
+  "A1:B2 B1:C3",
+  "A1:B2 6:3",
+  "(A1) (B1)",
+  "SUM (A1,B1)",
+  "Table1[Col 1]",
+  "SUM(T[@[Q'''#1]])",
+  'T[a"b]',
+  "[Book1]Sheet1!A1+1",
+  "Table1[[#Headers],[Col 1]]",
+  "T[[#Data],[a]] B1",
+  "#REF! B1",
 ];
 
 describe("operatorsAndSeparatorsInPlace", () => {

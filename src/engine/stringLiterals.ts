@@ -26,6 +26,9 @@ function readExcelLiteral(formula: string, start: number): { end: number; text: 
   return { end: formula.length, text: pieces.join(""), closed: false };
 }
 
+/** Where the Excel literal opening at `start` ends, past its closing quote; the text's end when it is never closed. */
+export const endOfExcelLiteral = (formula: string, start: number): number => readExcelLiteral(formula, start).end;
+
 /** Where the `'…'` opening at `start` ends: a sheet name, `''` standing for one `'`. */
 export function endOfApostrophes(formula: string, start: number): number {
   const cursor = { at: start + 1 };

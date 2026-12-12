@@ -1,9 +1,9 @@
 /**
  * The eigenvalues and eigenvectors of a general real square matrix, as numpy.linalg.eig answers them through
  * LAPACK's geev: the matrix balanced and reduced to upper Hessenberg form (hessenberg-math.ts), then the
- * Francis double-shift QR iteration (EISPACK's hqr2) splits it into 1×1 and 2×2 blocks, a 2×2 block with
- * complex eigenvalues giving a conjugate pair, while the transformations are gathered for the vectors
- * (eigenvector-math.ts). A matrix whose largest magnitude lies outside the range geev leaves alone is first
+ * Francis double-shift QR iteration (EISPACK's hqr2, with LAPACK's step budget: qr-step-policy.ts) splits it
+ * into 1×1 and 2×2 blocks, a 2×2 block with complex eigenvalues giving a conjugate pair, while the
+ * transformations are gathered for the vectors (eigenvector-math.ts). A matrix whose largest magnitude lies outside the range geev leaves alone is first
  * shifted by a power of two to that range's edge, as geev scales it, so no step overflows while entries far
  * below the largest stay clear of underflow. Pure.
  */
@@ -15,16 +15,13 @@ import { quasiTriangularVectors } from "./eigenvector-math";
 import { balance, entry, reduceToHessenberg, setEntry } from "./hessenberg-math";
 import { shiftedMatrix } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
+import { isExceptionalStep, maxQrSteps } from "./qr-step-policy";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // geev's range for the largest magnitude, √safmin/ε to its reciprocal, as powers of two (about 1e±138).
 const LARGEST_EXPONENT = 459;
 const SMALLEST_EXPONENT = -LARGEST_EXPONENT;
 
-// EISPACK's bound on the QR steps spent on one eigenvalue (or pair) before it gives up.
-const MAX_QR_STEPS = 30;
-// After this many steps without a split, EISPACK takes an exceptional shift to break a cycle.
-const EXCEPTIONAL_STEPS = new Set([10, 20]);
 const EXCEPTIONAL_SHIFT = 0.75;
 const EXCEPTIONAL_PRODUCT = -0.4375;
 const HALF = 0.5;
@@ -148,10 +145,10 @@ function settleTwo(state: Iteration): void {
   state.steps = 0;
 }
 
-/** The shifts for the next step: the trailing block's, or after 10 and 20 idle steps an exceptional one. */
+/** The shifts for the next step: the trailing block's, or an exceptional one (qr-step-policy.ts). */
 function nextShifts(state: Iteration): Shifts {
   const { t: a, last: n } = state;
-  if (!EXCEPTIONAL_STEPS.has(state.steps)) return { x: entry(a, n, n), y: entry(a, n - 1, n - 1), w: entry(a, n, n - 1) * entry(a, n - 1, n) };
+  if (!isExceptionalStep(state.steps)) return { x: entry(a, n, n), y: entry(a, n - 1, n - 1), w: entry(a, n, n - 1) * entry(a, n - 1, n) };
   const x = entry(a, n, n);
   state.shift += x;
   a.slice(0, n + 1).forEach((cells, i) => (cells[i] = (cells[i] ?? 0) - x));
@@ -299,7 +296,7 @@ const valuesOf = ({ re, im }: Schur, exponent: number): Complex[] =>
 
 /** The eigenvalues of a square matrix, in numpy's sorted order (byRealThenImaginary); #NUM! when an entry or
  *  an eigenvalue passes the largest number or the iteration does not settle within `maxSteps` per eigenvalue. */
-export function generalEigenvalues(matrix: Matrix, maxSteps = MAX_QR_STEPS): Complex[] | SpreadsheetError {
+export function generalEigenvalues(matrix: Matrix, maxSteps = maxQrSteps(matrix.length)): Complex[] | SpreadsheetError {
   const found = decomposed(matrix, maxSteps);
   if (found === null) return NUM_ERROR;
   const values = valuesOf(found.schur, found.exponent);
@@ -308,7 +305,7 @@ export function generalEigenvalues(matrix: Matrix, maxSteps = MAX_QR_STEPS): Com
 
 /** MEIG: the eigenvalues in numpy's sorted order and each one's unit eigenvector (eigenvector-math.ts); #NUM!
  *  as generalEigenvalues answers it. */
-export function generalEigen(matrix: Matrix, maxSteps = MAX_QR_STEPS): GeneralEigen | SpreadsheetError {
+export function generalEigen(matrix: Matrix, maxSteps = maxQrSteps(matrix.length)): GeneralEigen | SpreadsheetError {
   const found = decomposed(matrix, maxSteps);
   if (found === null) return NUM_ERROR;
   const values = valuesOf(found.schur, found.exponent);

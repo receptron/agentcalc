@@ -12,6 +12,7 @@ import { fitRegression, linestTable, type Regression, type RegressionData } from
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import type { OlsFit } from "./ols-math";
 import { scaleExponent, scaledBy } from "./pairScale";
+import { designOf, robustLinestTable, type RobustCovariance } from "./robust-covariance-math";
 import { dot } from "./projection";
 import { withinUnitInterval } from "./unitInterval";
 
@@ -66,11 +67,18 @@ function weightedTable(table: CellValue[][], fit: Regression, ys: readonly numbe
   return [table[0] ?? [], table[1] ?? [], pad([rSquared, sey ?? NUM_ERROR]), pad([f, df ?? NUM_ERROR]), pad([ssreg, ssresid])];
 }
 
-/** The weighted fit OLS's summary lays out: the table at the data's own scale and the whitened residuals. */
-export function weightedFit(data: RegressionData, weights: readonly number[], withConstant: boolean): Omit<OlsFit, "yName" | "names"> {
+/** The weighted fit OLS's summary lays out: the table at the data's own scale and the whitened residuals;
+ *  with `robust`, its standard errors and F from that covariance of the whitened fit. */
+export function weightedFit(
+  data: RegressionData,
+  weights: readonly number[],
+  withConstant: boolean,
+  robust: RobustCovariance | null = null,
+): Omit<OlsFit, "yName" | "names"> {
   const roots = rootWeights(weights);
   const scaled = scaledRegression({ ...data, ys: times(data.ys, roots), columns: data.columns.map((column) => times(column, roots)) });
   const fit = fitRegression(scaled.data, withConstant, roots);
-  const table = weightedTable(linestTable(fit, scaled.data, true), fit, scaled.data.ys, roots);
+  const weighted = weightedTable(linestTable(fit, scaled.data, true), fit, scaled.data.ys, roots);
+  const table = robust ? robustLinestTable(weighted, fit, designOf(scaled.data, withConstant, roots), robust) : weighted;
   return { table: unscaledTable(table, scaled), residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant };
 }
