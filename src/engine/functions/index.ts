@@ -61,6 +61,7 @@ import "./group-tests";
 import "./tost";
 import "./anova";
 import "./repeated-measures";
+import "./mixedlm";
 import "./count-tests";
 import "./odds-ratio";
 import "./robust-statistics";
