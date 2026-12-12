@@ -7,7 +7,8 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
-import { EXACT_TERMS, liftInterval, probabilityBBetter, quadratureBBeatsA, type BetaShape } from "../../src/engine/functions/ab-test-math.ts";
+import { EXACT_TERMS, expectedLossOfB, liftInterval, probabilityBBetter, quadratureBBeatsA } from "../../src/engine/functions/ab-test-math.ts";
+import { meanOf, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
 import { betaPosterior, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
@@ -133,7 +134,7 @@ const baseSeed = Number(process.env["BAYES_SEED"] ?? Date.now() % 1_000_000);
 function randomShape(random: () => number): BetaShape {
   const trials = pick(random, [5, 60, 800, 3 * EXACT_TERMS]);
   const successes = Math.floor(random() * (trials + 1));
-  const prior = pick(random, [1, 0.5, 2.5]);
+  const prior = pick(random, [1, 0.5, 2.5, 0.2, 0.05]);
   return { alpha: prior + successes, beta: prior + trials - successes };
 }
 
@@ -144,6 +145,14 @@ describe(`generated posteriors (seed ${baseSeed}; rerun with BAYES_SEED=${baseSe
       const bBetter = probabilityBBetter(a, b);
       assert.ok(Math.abs(bBetter - quadratureBBeatsA(a, b)) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
       assert.ok(Math.abs(bBetter + probabilityBBetter(b, a) - 1) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
+    });
+  });
+
+  it("the expected losses either way round differ by the difference of the means", () => {
+    forTrials(baseSeed + 3, 40, (random) => {
+      const [a, b] = [randomShape(random), randomShape(random)];
+      const difference = expectedLossOfB(a, b) - expectedLossOfB(b, a);
+      assert.ok(Math.abs(difference - (meanOf(a) - meanOf(b))) <= QUADRATURE_AGREEMENT, JSON.stringify([a, b]));
     });
   });
 

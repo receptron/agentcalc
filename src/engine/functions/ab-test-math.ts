@@ -6,51 +6,18 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
+import { cdfAt, meanOf, overBeta, scaledPoint, upperTailAt, type BetaShape } from "./beta-quadrature-math";
 import { brentRoot } from "./brent-math";
-import { betaCdf, betaDensity } from "./distribution-families-math";
-import { integrate } from "./quadrature";
-import { logBeta, regularizedBetaFromLogs } from "./special-functions";
+import { logBeta } from "./special-functions";
 import { allRead, type Read } from "./table-args";
-
-export interface BetaShape {
-  alpha: number;
-  beta: number;
-}
 
 // The exact sum runs over the whole shape's terms; past this many, the quadrature is used instead.
 export const EXACT_TERMS = 10000;
-// The quadrature's relative tolerance, and the spreads (in standard deviations) where its pieces break.
-const RELATIVE_TOLERANCE = 1e-12;
-const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
 // The lift's search runs over u = ln(1 + lift); the bracket's half-width doubles from the first until it holds
 // the root, the last past where e^u overflows, so a heavy-tailed posterior's quantile is still bracketed.
 const FIRST_HALF_WIDTH = 1;
 const BRACKET_DOUBLINGS = 11;
 const ROOT_TOLERANCE = 1e-13;
-
-const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
-const spreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt((alpha * beta) / ((alpha + beta) ** 2 * (alpha + beta + 1)));
-const upperTail = (x: number, { alpha, beta }: BetaShape): number => (x >= 1 ? 0 : regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), beta, alpha));
-const cdf = (x: number, { alpha, beta }: BetaShape): number => (x <= 0 ? 0 : x >= 1 ? 1 : betaCdf(x, alpha, beta));
-
-/** Where the quadrature's pieces break: each shape's mean and spreads about it (scaled by `scale` for B), within [0, 1]. */
-function breaksFor(a: BetaShape, b: BetaShape, scale = 1): number[] {
-  const around = (shape: BetaShape, factor: number): number[] => SPREADS.map((k) => (meanOf(shape) + k * spreadOf(shape)) / factor);
-  const inside = [...around(a, 1), ...around(b, scale)].filter((x) => x > 0 && x < 1);
-  return [...new Set([0, ...inside, 1])].toSorted((x, y) => x - y);
-}
-
-/** A's density after x = y^(1/α), which for α < 1 takes away its singularity at 0: (1 − x)^(β−1) / (α·B(α, β)). */
-const substitutedDensity = (x: number, { alpha, beta }: BetaShape): number => Math.exp((beta - 1) * Math.log1p(-x) - Math.log(alpha) - logBeta(alpha, beta));
-
-/** ∫ A's density · g over [0, 1]; for A's α below 1, over y = x^α, where the integrand has no singularity at 0. */
-function overA(a: BetaShape, b: BetaShape, g: (x: number) => number, scale = 1): number {
-  const breaks = breaksFor(a, b, scale);
-  if (a.alpha >= 1) return integrate((x) => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(x)), breaks, RELATIVE_TOLERANCE);
-  const xOf = (y: number): number => y ** (1 / a.alpha);
-  const integrand = (y: number): number => (y <= 0 || y >= 1 ? 0 : substitutedDensity(xOf(y), a) * g(xOf(y)));
-  return integrate(integrand, [...new Set(breaks.map((x) => x ** a.alpha))], RELATIVE_TOLERANCE);
-}
 
 /** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
 function exactBBeatsA(a: BetaShape, b: BetaShape): number {
@@ -66,7 +33,7 @@ function exactBBeatsA(a: BetaShape, b: BetaShape): number {
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
 
 /** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes. */
-export const quadratureBBeatsA = (a: BetaShape, b: BetaShape): number => overA(a, b, (x) => upperTail(x, b));
+export const quadratureBBeatsA = (a: BetaShape, b: BetaShape): number => overBeta(a, b, (point) => upperTailAt(point, b));
 
 /** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS, else the quadrature. */
 export function probabilityBBetter(a: BetaShape, b: BetaShape): number {
@@ -80,7 +47,7 @@ export function expectedLossOfB(a: BetaShape, b: BetaShape): number {
   const raised = { alpha: b.alpha + 1, beta: b.beta };
   return Math.max(
     0,
-    overA(a, b, (x) => x * cdf(x, b) - meanOf(b) * cdf(x, raised)),
+    overBeta(a, b, (point) => point.x * cdfAt(point, b) - meanOf(b) * cdfAt(point, raised)),
   );
 }
 
@@ -88,7 +55,17 @@ export function expectedLossOfB(a: BetaShape, b: BetaShape): number {
 function logRatioBelow(a: BetaShape, b: BetaShape, p: number) {
   return (u: number): number => {
     const scale = Math.exp(u);
-    return overA(a, b, (x) => cdf(scale * x, b), scale) - p;
+    return (
+      overBeta(
+        a,
+        b,
+        (point) => {
+          const scaled = scaledPoint(point, u);
+          return scaled ? cdfAt(scaled, b) : 1;
+        },
+        scale,
+      ) - p
+    );
   };
 }
 

@@ -1,5 +1,6 @@
 {
   "scipy": "1.18.1",
+  "mpmath": "1.3.0",
   "cases": [
     {
       "formula": "=BAYES.BINOMIAL(12, 40)",
@@ -217,6 +218,74 @@
     {
       "formula": "=BAYES.ABTEST(5, 8, 2, 9, 2.5, 1.5, \"lift_interval\", 0.8)",
       "expected": [-0.7141683937026696, -0.07013376879665623]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 0, 0, 0, 0.02, 0.02, \"prob_b_better\")",
+      "expected": [0.5]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 0, 0, 0, 0.02, 0.02, \"expected_loss\")",
+      "expected": [0.24969806324991586]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 0, 0, 0, 0.3, 0.2, \"prob_b_better\")",
+      "expected": [0.5]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 0, 0, 0, 0.3, 0.2, \"expected_loss\")",
+      "expected": [0.22007481731092313]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 0, 0, 0, 0.3, 0.2, \"lift_interval\")",
+      "expected": [-0.9998084592764239, 5219.82187709104]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1, 3, 0, 2, 0.3, 0.2, \"prob_b_better\")",
+      "expected": [0.15899865546875194]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1, 3, 0, 2, 0.3, 0.2, \"expected_loss\")",
+      "expected": [0.28160061464285624]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1, 3, 0, 2, 0.3, 0.2, \"lift_interval\")",
+      "expected": [-0.9999945328051054, 4.073363904946792]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 0, 1, 1, 0.5, 0.5, \"prob_b_better\")",
+      "expected": [0.7026423672846756]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 0, 1, 1, 0.5, 0.5, \"expected_loss\")",
+      "expected": [0.07764236728467554]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 0, 1, 1, 0.5, 0.5, \"lift_interval\")",
+      "expected": [-0.7437599321135284, 466.4830317657053]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 1, 1, 1, 2, 0.3, \"prob_b_better\")",
+      "expected": [0.8893229166666666]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 1, 1, 1, 2, 0.3, \"expected_loss\")",
+      "expected": [0.017022907647907648]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0, 1, 1, 1, 2, 0.3, \"lift_interval\")",
+      "expected": [-0.297324170716572, 6.011286230403459]
+    },
+    {
+      "formula": "=BAYES.ABTEST(4, 5, 794, 800, 0.2, 0.2, \"prob_b_better\")",
+      "expected": [0.9846722135860827]
+    },
+    {
+      "formula": "=BAYES.ABTEST(4, 5, 794, 800, 0.2, 0.2, \"expected_loss\")",
+      "expected": [6.454724990157967e-5]
+    },
+    {
+      "formula": "=BAYES.ABTEST(4, 5, 794, 800, 0.2, 0.2, \"lift_interval\")",
+      "expected": [0.004111462814323191, 1.58000964736125]
     }
   ]
 }

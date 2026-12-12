@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["numpy==2.5.2", "scipy==1.18.1"]
+# dependencies = ["numpy==2.5.2", "scipy==1.18.1", "mpmath==1.3.0"]
 # ///
 """Reference answers for BAYES.BINOMIAL, BAYES.POISSON, BAYES.NORMAL and BAYES.ABTEST, from scipy 1.18.1.
 
@@ -11,6 +11,10 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
 - A/B: P(B > A) and the expected loss E[max(pA − pB, 0)] by scipy.integrate.quad (the loss as a double
   integral), and the lift pB / pA − 1's interval by brentq on its distribution function, itself a quad;
   each lift interval is also checked here against a large Monte Carlo draw.
+- A/B with a shape below 1, whose density is singular at 0 or 1 and holds mass closer to it than a
+  double resolves, or just above 1, whose density has a cusp there: the same three answers by
+  mpmath's tanh-sinh quadrature at high precision (lift intervals again checked against a Monte
+  Carlo draw).
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
 
@@ -18,6 +22,7 @@ import json
 import math
 from pathlib import Path
 
+import mpmath as mp
 import numpy as np
 from scipy import integrate, optimize, stats
 
@@ -136,6 +141,72 @@ def ab_cases(sa, ta, sb, tb, prior=None, level=None):
     ]
 
 
+MP_DIGITS = 60
+
+
+def mp_arms(sa, ta, sb, tb, prior):
+    a0, b0 = (mp.mpf(v) for v in prior)
+    return (a0 + sa, b0 + ta - sa), (a0 + sb, b0 + tb - sb)
+
+
+def mp_ends(t):
+    """x and 1 − x at t = logit(x), each computed directly so neither is lost next to the other."""
+    return 1 / (1 + mp.exp(-t)), 1 / (1 + mp.exp(t))
+
+
+def mp_cdf(x, complement, shape):
+    alpha, beta = shape
+    return mp.betainc(alpha, beta, 0, x, regularized=True) if x < 0.5 else 1 - mp.betainc(beta, alpha, 0, complement, regularized=True)
+
+
+def mp_sf(x, complement, shape):
+    alpha, beta = shape
+    return mp.betainc(beta, alpha, 0, complement, regularized=True) if complement < 0.5 else 1 - mp.betainc(alpha, beta, 0, x, regularized=True)
+
+
+def over_logit(shape, g, kinks=()):
+    """∫ f(x) g(x, 1 − x) dx as ∫ x^α (1 − x)^β / B(α, β) · g dt over t = logit(x), free of the endpoint singularities;
+    `kinks` are the t where g is not smooth, made breaks of the quadrature."""
+    alpha, beta = shape
+    centre = mp.log(alpha / beta)
+    weight = lambda t: (lambda x, c: x**alpha * c**beta / mp.beta(alpha, beta) * g(x, c))(*mp_ends(t))
+    return mp.quad(weight, [-mp.inf, *sorted({centre, *kinks}), mp.inf])
+
+
+def mp_lift_quantile(a, b, p):
+    def below(u):
+        scale = mp.exp(u)
+        kinks = [-mp.log(scale - 1)] if scale > 1 else []
+        return over_logit(a, lambda x, c: mp_cdf(scale * x, 1 - scale * x, b) if scale * x < 1 else 1, kinks) - p
+
+    centre = mp.log((b[0] / sum(b)) / (a[0] / sum(a)))
+    span = next(w for w in range(1, 200) if mp.sign(below(centre - w)) != mp.sign(below(centre + w)))
+    return mp.expm1(mp.findroot(below, (centre - span, centre + span), solver="anderson"))
+
+
+def mp_ab_cases(sa, ta, sb, tb, prior, with_lift):
+    mp.mp.dps = MP_DIGITS
+    a, b = mp_arms(sa, ta, sb, tb, prior)
+    raised = (b[0] + 1, b[1])
+    prob = over_logit(a, lambda x, c: mp_sf(x, c, b))
+    loss = over_logit(a, lambda x, c: x * mp_cdf(x, c, b) - b[0] / sum(b) * mp_cdf(x, c, raised))
+    if a == b:
+        assert abs(prob - mp.mpf(1) / 2) < mp.mpf(10) ** -30, prob
+        gini = over_logit(a, lambda x, c: mp_cdf(x, c, a) * mp_sf(x, c, a) * (mp.beta(*a) / (x ** (a[0] - 1) * c ** (a[1] - 1))))
+        assert abs(loss - gini) < mp.mpf(10) ** -25, (loss, gini)
+    call = lambda part: "=BAYES.ABTEST(%s)" % ", ".join([str(v) for v in (sa, ta, sb, tb, *prior)] + ['"%s"' % part])
+    cases = [{"formula": call("prob_b_better"), "expected": [float(prob)]}, {"formula": call("expected_loss"), "expected": [float(loss)]}]
+    if with_lift:
+        ends = [float(mp_lift_quantile(a, b, mp.mpf(q))) for q in (tail(0.95), 1 - tail(0.95))]
+        if a == b:
+            assert math.isclose(math.log1p(ends[0]), -math.log1p(ends[1]), rel_tol=1e-12), ends
+        draws = [stats.beta(*map(float, shape)).rvs(MONTE_CARLO_DRAWS, random_state=np.random.default_rng(seed)) for shape, seed in ((b, 1591), (a, 1592))]
+        drawn = np.quantile(draws[0] / draws[1] - 1, [tail(0.95), 1 - tail(0.95)])
+        assert np.allclose(np.log1p(ends), np.log1p(drawn), rtol=MONTE_CARLO_SLACK, atol=MONTE_CARLO_SLACK), (ends, drawn)
+        cases.append({"formula": call("lift_interval"), "expected": ends})
+    return cases
+
+
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
 POISSONS = [(37, 12), (0, 3), (4, 0.5, (2, 1), 0.9), (12000, 300, (0.5, 0.1)), (1, 2, (1, 1), 0.99)]
 NORMAL_RNG = np.random.default_rng(91)
@@ -156,13 +227,23 @@ ABTESTS = [
     (5, 8, 2, 9, (2.5, 1.5), 0.8),
 ]
 
+SINGULAR_ABTESTS = [
+    (0, 0, 0, 0, (0.02, 0.02), False),
+    (0, 0, 0, 0, (0.3, 0.2), True),
+    (1, 3, 0, 2, (0.3, 0.2), True),
+    (0, 0, 1, 1, (0.5, 0.5), True),
+    (0, 1, 1, 1, (2, 0.3), True),
+    (4, 5, 794, 800, (0.2, 0.2), True),
+]
+
 
 def main():
     cases = [binomial_case(*c) for c in BINOMIALS]
     cases += [poisson_case(*c) for c in POISSONS]
     cases += [normal_case(*c) for c in NORMALS]
     cases += [case for c in ABTESTS for case in ab_cases(*c)]
-    OUT.write_text(json.dumps({"scipy": "1.18.1", "cases": cases}, indent=2) + "\n")
+    cases += [case for c in SINGULAR_ABTESTS for case in mp_ab_cases(*c)]
+    OUT.write_text(json.dumps({"scipy": "1.18.1", "mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 
 
