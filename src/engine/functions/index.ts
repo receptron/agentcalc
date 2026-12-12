@@ -118,6 +118,7 @@ import "./symbolic-calculus";
 import "./ode";
 import "./robust-regression";
 import "./class-regression";
+import "./cox";
 import "./lambda-calculus";
 import "./minimize";
 import "./bayes";
@@ -151,5 +152,6 @@ import "./compat-statistics";
 import "./arima";
 import "./statespace-level";
 import "./vector-autoreg";
+import "./garch";
 
 export { functionRegistry } from "../registry";
