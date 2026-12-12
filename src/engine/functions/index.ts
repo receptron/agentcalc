@@ -113,6 +113,7 @@ import "./multivariate";
 import "./clustering";
 import "./polynomials";
 import "./calculus";
+import "./symbolic-calculus";
 import "./ode";
 import "./lambda-calculus";
 import "./date";
