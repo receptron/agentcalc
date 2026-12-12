@@ -66,6 +66,17 @@ function eulerMaclaurin(s: number, q: number): number {
   return leading.done ? leading.sum : eulerMaclaurinTail(s, leading);
 }
 
+// Below this q the leading terms would number about −q: past it the sum moves to q's fraction instead.
+const SHIFTED_BELOW = -1e4;
+
+/** ζ(s, q) for a whole s and q far below 0, with f = q − ⌊q⌋: the terms down to f are ζ(s, f), and the −⌊q⌋
+ *  before them are (−1)ˢ(ζ(s, 1 − f) − ζ(s, 1 − q)), so no term is summed one by one. */
+function shiftedToFraction(s: number, q: number): number {
+  const fraction = q - Math.floor(q);
+  const sign = s % 2 === 0 ? 1 : -1;
+  return eulerMaclaurin(s, fraction) + sign * eulerMaclaurin(s, 1 - fraction) - sign * eulerMaclaurin(s, 1 - q);
+}
+
 /** The Hurwitz zeta ζ(s, q), as scipy.special.zeta(s, q): s > 1; q at 0 or a negative integer is +∞, and
  *  a negative q is taken only with a whole s (its power is otherwise not real). */
 export function hurwitzZeta(s: number, q: number): number {
@@ -73,7 +84,7 @@ export function hurwitzZeta(s: number, q: number): number {
   if (!(s > 1)) return Number.NaN;
   if (isNonPositiveInteger(q)) return Number.POSITIVE_INFINITY;
   if (q < 0 && !Number.isInteger(s)) return Number.NaN;
-  return eulerMaclaurin(s, q);
+  return q < SHIFTED_BELOW ? shiftedToFraction(s, q) : eulerMaclaurin(s, q);
 }
 
 /** ζ(s) for s < 0 by the reflection ζ(s) = 2·(2π)^(s−1)·sin(πs/2)·Γ(1 − s)·ζ(1 − s), its size in logs

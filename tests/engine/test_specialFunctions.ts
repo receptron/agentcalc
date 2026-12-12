@@ -215,6 +215,17 @@ describe("the special functions' domains", () => {
     );
   });
 
+  it("answers ZETA and POLYGAMMA far below zero at once, by q's fraction rather than a term per unit", () => {
+    const farBelow: [string, number][] = [
+      ["=ZETA(2, -10000000000.5)", 9.869604400989358],
+      ["=POLYGAMMA(1, -10000000000.5)", 9.869604400989358],
+      ["=ZETA(3, -12345.75)", 62.01255336387984],
+      ["=ZETA(3, -10000000000.5)", 4.999999999e-21],
+      ["=ZETA(7, -1000000000000.5)", 1.6666666666566667e-73],
+    ];
+    farBelow.forEach(([formula, expected]) => assert.ok(near(Number(formulaValue(formula)), expected), `${formula}: ${String(formulaValue(formula))}`));
+  });
+
   it("propagates an argument's error and refuses text that is not a number", () => {
     assert.equal(errorOf("=ZETA(NA())"), "#N/A");
     assert.equal(errorOf('=GAMMAINC(1, 1, "x")'), "#VALUE!");
