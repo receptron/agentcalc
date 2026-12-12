@@ -197,12 +197,13 @@ function referenceArea(reference: FormulaReference): MoveArea {
   return { top, bottom, left, right };
 }
 
+const partMoved = (part: AxisPart | undefined, by: number): AxisPart | undefined => (part === undefined ? undefined : { ...part, index: part.index + by });
+
 /** An end put on row `row` and column `column`, its `$` kept, after `prefix`. */
 /** An end moved `move.rows` down and `move.cols` right, its `$` kept, after `prefix`; each end moves on its own, so a
  *  range written backwards (`B2:A1`) stays written so. */
 const endMoved = (end: ReferenceEnd, prefix: string, move: CellMove): ReferenceEnd => {
-  const moved = (part: AxisPart | undefined, by: number): AxisPart | undefined => (part === undefined ? undefined : { ...part, index: part.index + by });
-  const [row, column] = [moved(end.atom.row, move.rows), moved(end.atom.column, move.cols)];
+  const [row, column] = [partMoved(end.atom.row, move.rows), partMoved(end.atom.column, move.cols)];
   return { ...end, prefix, atom: { ...(row === undefined ? {} : { row }), ...(column === undefined ? {} : { column }) } };
 };
 
