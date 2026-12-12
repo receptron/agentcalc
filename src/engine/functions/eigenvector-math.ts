@@ -9,12 +9,10 @@
 import type { Complex } from "./complexNumber";
 import { divide } from "./complex-math";
 import { entry, setEntry } from "./hessenberg-math";
-import { euclidean } from "./linear-algebra-math";
+import { euclidean, SIGN_TIE_TOLERANCE } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import type { Schur } from "./general-eigen-math";
 
-// Components within this share of the largest magnitude tie for the phase rule, so rounding cannot flip it.
-const PHASE_TIE_TOLERANCE = 1e-9;
 const TWO = 2;
 
 /** What back substitution carries from one row to the next: the left edge of the solved part and the second
@@ -117,12 +115,13 @@ function complexVector(h: Matrix, schur: Schur, n: number): void {
   });
 }
 
-/** The vector as a unit vector whose component of largest magnitude (the first of those tying) is real and positive. */
+/** The vector as a unit vector whose component of largest magnitude is real and positive: the first of those
+ *  within SIGN_TIE_TOLERANCE of the largest, as MEIGEN picks its sign, so rounding cannot flip the phase. */
 function normalized(vector: readonly Complex[]): Complex[] {
   const size = euclidean(vector.flatMap(({ re, im }) => [re, im]));
   if (size === 0) return [...vector];
   const magnitudes = vector.map(({ re, im }) => Math.hypot(re, im));
-  const floor = Math.max(...magnitudes) * (1 - PHASE_TIE_TOLERANCE);
+  const floor = Math.max(...magnitudes) * (1 - SIGN_TIE_TOLERANCE);
   const lead = vector[magnitudes.findIndex((magnitude) => magnitude >= floor)] ?? { re: 1, im: 0 };
   const turn = { re: lead.re / Math.hypot(lead.re, lead.im), im: -lead.im / Math.hypot(lead.re, lead.im) };
   return vector.map(({ re, im }) => ({ re: (re * turn.re - im * turn.im) / size + 0, im: (re * turn.im + im * turn.re) / size + 0 }));
