@@ -136,6 +136,7 @@ import "./date";
 import "./date-text";
 import "./day-count";
 import "./calendar";
+import "./holidays";
 import "./reshape";
 import "./blank-element";
 import "./subtotal";
