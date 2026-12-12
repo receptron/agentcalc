@@ -15,6 +15,7 @@ import {
   arimaSpecOf,
   defaultTrend,
   enoughPoints,
+  horizonOf,
   leastPoints,
   ordersOf,
   seriesPoints,
@@ -61,11 +62,10 @@ function ordersArg(args: string[], context: FunctionContext, at: number, count: 
   return isSpreadsheetErrorValue(values) ? values : ordersOf(values, count);
 }
 
-/** The horizon: a whole number of at least 1, truncated; 1 when left out. */
+/** The horizon (horizonOf); 1 when left out. */
 export function horizonArg(args: string[], context: FunctionContext, at: number): Read<number> {
   const value = optionalNumberArg(args, context, at, DEFAULT_HORIZON);
-  if (isSpreadsheetErrorValue(value)) return value;
-  return Math.trunc(value) >= 1 ? Math.trunc(value) : NUM_ERROR;
+  return isSpreadsheetErrorValue(value) ? value : horizonOf(value);
 }
 
 /** A table of numbers, one row per point; `rows` of them, or #VALUE!. */

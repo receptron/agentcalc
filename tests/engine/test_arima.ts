@@ -14,7 +14,7 @@ import { COLUMN_LETTERS } from "./letterGridSheet.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { withTrend, type Trend } from "../../src/engine/functions/arima-args-math.ts";
+import { horizonOf, withTrend, type Trend } from "../../src/engine/functions/arima-args-math.ts";
 import { arimaFilter, arimaForecasts, constrained, unconstrained } from "../../src/engine/functions/arima-fit-math.ts";
 import { arimaStateSpace, splitParams, type ArimaSpec } from "../../src/engine/functions/arima-model-math.ts";
 import { startParams, type ArimaData } from "../../src/engine/functions/arima-start-math.ts";
@@ -369,12 +369,19 @@ describe("ARIMA's argument rules", () => {
     [`=ARIMA.FILTER(${Y}, {1,0,0}, {1, 1.5, 1})`, "#NUM!"],
     [`=STATESPACE.LEVEL(Y!A1:A2)`, "#NUM!"],
     [`=STATESPACE.LEVEL(${Y}, , "nope")`, "#VALUE!"],
+    [`=ARIMA.FILTER(${Y}, {0,0,0}, {1}, , 100000000)`, "#NUM!"],
+    [`=STATESPACE.LEVEL(${Y}, , "forecast", 100000000)`, "#NUM!"],
   ];
   cases.forEach(([formula, expected]) =>
     it(`${formula} is ${expected}`, () => {
       assert.equal(String(answerOf(formula)), expected);
     }),
   );
+
+  it("takes a horizon from 1 to 10000 steps, truncated, and refuses one outside", () => {
+    assert.deepEqual([1, 2.9, 10_000, 10_000.5].map(horizonOf), [1, 2, 10_000, 10_000]);
+    assert.ok([0.9, 0, -3, 10_001, Number.POSITIVE_INFINITY, Number.NaN].map(horizonOf).every((value) => String(value) === "#NUM!"));
+  });
 
   it("reads a blank or #N/A point as missing and text as #VALUE!", () => {
     const withGap = SHORT_SERIES.map((value, i): StoredCellValue => (i === 4 ? "" : value));

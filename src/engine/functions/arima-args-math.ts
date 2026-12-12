@@ -18,9 +18,17 @@ import type { Read } from "./table-args";
 const MAX_STATES = 64;
 // The most points a fit runs over: each likelihood evaluation is one filter pass.
 const MAX_POINTS = 10_000;
+// The most forecast steps, so a huge horizon is refused before its rows are built.
+const MAX_HORIZON = 10_000;
 
 export type Trend = "n" | "c" | "t" | "ct";
 export const TRENDS: readonly Trend[] = ["n", "c", "t", "ct"];
+
+/** A horizon as a whole number of steps, truncated: 1 to MAX_HORIZON, otherwise #NUM!. */
+export function horizonOf(value: number): Read<number> {
+  const steps = Math.trunc(value);
+  return steps >= 1 && steps <= MAX_HORIZON ? steps : NUM_ERROR;
+}
 
 /** A series' points, missing ones (blank or #N/A) null; text that is not a number #VALUE!, another error itself. */
 export function seriesPoints(cells: readonly CellValue[]): Read<(number | null)[]> {
