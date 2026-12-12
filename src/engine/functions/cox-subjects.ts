@@ -39,8 +39,8 @@ export function coxSubjects(
   covariates: readonly (readonly CellValue[])[],
   strata: readonly CellValue[] | null,
 ): Read<CoxSubject[]> {
-  if (covariates.length !== durations.length) return NA_ERROR;
   const width = covariates[0]?.length ?? 0;
+  if (covariates.length !== durations.length || covariates.some((row) => row.length !== width)) return NA_ERROR;
   const columns = [durations, events, strata ?? durations.map(() => 0), ...columnsOf(covariates, width)];
   const rows = filledRows(columns);
   if (isSpreadsheetErrorValue(rows)) return rows;
