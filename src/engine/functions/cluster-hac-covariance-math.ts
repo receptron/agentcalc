@@ -12,9 +12,11 @@ import { congruent } from "./robust-covariance-math";
 
 type Read<T> = T | SpreadsheetError;
 
-/** Cluster's groups, each observation's group as an index from 0 to count − 1; or HAC's maxlags and
- *  whether n/(n − k) multiplies it. */
-export type ScoreRule = { kind: "cluster"; groups: readonly number[]; count: number } | { kind: "hac"; maxLags: number; corrected: boolean };
+/** Cluster's groups, each observation's group as an index from 0 to count − 1, and whether statsmodels'
+ *  G/(G − 1)·(n − 1)/(n − k) multiplies it (unless false, as linearmodels leaves it); or HAC's maxlags
+ *  and whether n/(n − k) multiplies it. */
+export type ScoreRule =
+  { kind: "cluster"; groups: readonly number[]; count: number; corrected?: boolean } | { kind: "hac"; maxLags: number; corrected: boolean };
 
 /** Each observation's score in the basis' coordinates: basisⱼᵢ eᵢ / Dⱼ. */
 const scoresOf = (basis: readonly number[][], squaredLengths: readonly number[], residuals: readonly number[]): number[][] =>
@@ -58,10 +60,18 @@ function middleOf(scores: readonly number[][], rule: ScoreRule, size: number): R
   if (rule.kind === "cluster") {
     if (rule.count < 2) return DIV_ZERO_ERROR;
     const sums = groupSums(scores, rule.groups, rule.count, size);
-    return { middle: crossSum(sums, sums, size), factor: (rule.count / (rule.count - 1)) * ((n - 1) / df) };
+    const factor = rule.corrected === false ? 1 : (rule.count / (rule.count - 1)) * ((n - 1) / df);
+    return { middle: crossSum(sums, sums, size), factor };
   }
   if (rule.maxLags >= n) return NUM_ERROR;
   return { middle: hacMiddle(scores, rule.maxLags, size), factor: rule.corrected ? n / df : 1 };
+}
+
+/** (XᵀX)⁻¹ of the design's kept columns, in its order: R⁻¹D⁻¹R⁻ᵀ. */
+export function inverseNormal(design: number[][], withConstant: boolean): number[][] {
+  const { squaredLengths, r } = orthogonalise(design, withConstant);
+  const diagonal = squaredLengths.map((length, j) => squaredLengths.map((_, l) => (j === l ? 1 / length : 0)));
+  return congruent(unitUpperInverse(r), diagonal);
 }
 
 /** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is
