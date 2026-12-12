@@ -108,22 +108,29 @@ function converged(search: Search, limits: NelderMeadLimits): boolean {
   return valuesClose && pointsClose;
 }
 
-/** A first vertex past a bound reflected back inside it, so clipping cannot collapse the simplex. scipy reflects only at
- *  the upper bound, and from a start on a negative lower bound its simplex collapses and stops where it began. */
-function reflectedInside(x: number[], box: Box | undefined): number[] {
-  if (!box) return x;
-  return x.map((value, index) => {
-    const [lower, upper] = [box.lower[index] ?? value, box.upper[index] ?? value];
-    if (value > upper) return 2 * upper - value;
-    return value < lower ? 2 * lower - value : value;
-  });
+/** The start's coordinate stepped as scipy steps it: by STEP_SHARE of itself, or by ZERO_STEP from 0. */
+const stepped = (value: number): number => (value === 0 ? ZERO_STEP : value * (1 + STEP_SHARE));
+
+/** A first-vertex coordinate inside [lower, upper], so clipping cannot fold it onto the start and collapse the simplex:
+ *  the usual step, else the same step the other way, else halfway to the farther bound. A fixed coordinate stays put. */
+function steppedInside(value: number, lower: number, upper: number): number {
+  const forward = stepped(value);
+  const inside = (x: number): boolean => x >= lower && x <= upper;
+  if (inside(forward)) return forward;
+  const backward = 2 * value - forward;
+  if (inside(backward)) return backward;
+  return upper - value >= value - lower ? value + (upper - value) / 2 : value - (value - lower) / 2;
+}
+
+function firstStep(value: number, index: number, box: Box | undefined): number {
+  return box ? steppedInside(value, box.lower[index] ?? value, box.upper[index] ?? value) : stepped(value);
 }
 
 /** The first simplex: the start, and the start with each coordinate stepped in turn. */
 function firstVertices(search: Search, start: number[]): Vertex[] {
   const origin = clipped(start, search.bounds);
-  const moved = origin.map((_, index) => origin.map((value, at) => (at === index ? (value === 0 ? ZERO_STEP : value * (1 + STEP_SHARE)) : value)));
-  return sorted([origin, ...moved.map((x) => reflectedInside(x, search.bounds))].map((x) => evaluate(search, x)));
+  const moved = origin.map((_, index) => origin.map((value, at) => (at === index ? firstStep(value, at, search.bounds) : value)));
+  return sorted([origin, ...moved].map((x) => evaluate(search, x)));
 }
 
 /** A local minimum of f from `start`, within the limits, or wherever it is when `stopped` says so. A value that is no finite number counts as +∞. */

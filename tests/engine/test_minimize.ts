@@ -152,9 +152,14 @@ describe("the argument rules", () => {
   });
 
   it("Nelder-Mead from a start on a bound steps inward rather than collapsing its simplex there", () => {
-    ["{-1}, {-1}, {1}", "{1}, {-1}, {1}"].forEach((box) => {
-      const [x] = spilled(`=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-0.5)^2), ${box}, "nelder-mead")`);
-      assert.ok(typeof x === "number" && Math.abs(x - 0.5) < LOCATION_TOLERANCE, `${box}: ${String(x)}`);
+    [
+      ["{-1}, {-1}, {1}", 0.5],
+      ["{1}, {-1}, {1}", 0.5],
+      ["{0}, {0}, {0.0001}", 0.00005],
+      ["{10}, {9.99}, {10.01}", 10.005],
+    ].forEach(([box, minimum]) => {
+      const [x] = spilled(`=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-${minimum})^2), ${box}, "nelder-mead")`);
+      assert.ok(typeof x === "number" && Math.abs(x - Number(minimum)) < LOCATION_TOLERANCE, `${box}: ${String(x)}`);
     });
   });
 
