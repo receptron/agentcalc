@@ -94,7 +94,7 @@ const minimizeHandler =
     return isSpreadsheetErrorValue(minimum) ? minimum : spilled(startTable, minimum);
   };
 
-/** MINIMIZE.SCALAR's interval: none, or both ends; one alone is #VALUE!. */
+/** MINIMIZE.SCALAR's interval: none, or both ends (both of them no bound is none, as for MINIMIZE); one alone is #VALUE!. */
 function intervalArg(args: string[], context: FunctionContext): Read<readonly [number, number] | undefined> {
   const [lowerLeftOut, upperLeftOut] = [isLeftOut(args, LOWER_INDEX), isLeftOut(args, UPPER_INDEX)];
   if (lowerLeftOut && upperLeftOut) return undefined;
@@ -102,7 +102,8 @@ function intervalArg(args: string[], context: FunctionContext): Read<readonly [n
   const lower = boundCell(context.evaluateFormula(requiredArg(context, args, LOWER_INDEX)), context, -Infinity);
   if (isSpreadsheetErrorValue(lower)) return lower;
   const upper = boundCell(context.evaluateFormula(requiredArg(context, args, UPPER_INDEX)), context, Infinity);
-  return isSpreadsheetErrorValue(upper) ? upper : [lower, upper];
+  if (isSpreadsheetErrorValue(upper)) return upper;
+  return lower === -Infinity && upper === Infinity ? undefined : [lower, upper];
 }
 
 const scalarHandler =

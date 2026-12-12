@@ -122,6 +122,7 @@ describe("the argument rules", () => {
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), , 1)", "#VALUE!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), 2, 1)", "#NUM!"],
     ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "inf")', "#NUM!"],
+    ['=MINIMIZE.SCALAR(LAMBDA(x, x), "", 1)', "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, x^2), , , 0)", "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), )", "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, LN(x)))", "#NUM!"],
@@ -140,6 +141,10 @@ describe("the argument rules", () => {
     const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "", "inf", "bfgs")');
     assert.ok(typeof x === "number" && Math.abs(x - 3) < LOCATION_TOLERANCE, String(x));
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "-inf", 1E+308)'), spilled("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
+  });
+
+  it("MINIMIZE.SCALAR with both ends no bound runs Brent's method, as with none", () => {
+    assert.deepEqual(spilled('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), "", "inf")'), spilled("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
   });
 
   it("a start outside the bounds is clipped into them, as scipy does", () => {
