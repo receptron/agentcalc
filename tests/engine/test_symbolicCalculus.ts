@@ -188,6 +188,8 @@ describe("the expression reader and writer", () => {
     [
       "x" + "+x".repeat(100_000),
       "x" + "*x".repeat(250),
+      "IF(" + "x,".repeat(10_000) + "x)",
+      "LN(x, x)",
       "A1:A3",
       "SUM(x)",
       '"a"',

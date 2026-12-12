@@ -154,17 +154,25 @@ function called(cursor: Cursor, name: string): Expr {
   const arity = SUPPORTED_FUNCTIONS[name];
   if (arity === undefined) throw new Unsupported(name);
   expect(cursor, "(");
-  const args = peek(cursor)?.text === ")" ? [] : argumentList(cursor);
+  const args = peek(cursor)?.text === ")" ? [] : argumentList(cursor, arity[1]);
   expect(cursor, ")");
-  if (args.length < arity[0] || args.length > arity[1]) throw new Unsupported(name);
+  if (args.length < arity[0]) throw new Unsupported(name);
   return cursor.store.call(name, args);
 }
 
-function argumentList(cursor: Cursor): Expr[] {
-  const first = comparisonLevel(cursor);
-  if (peek(cursor)?.text !== ",") return [first];
-  cursor.at += 1;
-  return [first, ...argumentList(cursor)];
+/** Up to `most` comma-separated arguments; one more is refused before it is read, so the list stays short. */
+function argumentList(cursor: Cursor, most: number): Expr[] {
+  const args: Expr[] = [];
+  const readOne = (): void => {
+    if (args.length >= most) throw new Unsupported("argument");
+    args.push(comparisonLevel(cursor));
+  };
+  readOne();
+  while (peek(cursor)?.text === ",") {
+    cursor.at += 1;
+    readOne();
+  }
+  return args;
 }
 
 /** The body as an expression over `parameters`, or null when it uses anything the rules do not cover. */
