@@ -88,7 +88,7 @@ export function fitLda(data: CodedRows): LdaFit | SpreadsheetError {
   const xbar = Array.from({ length: width }, (_, j) => dot(moments.priors, column(moments.means, j)));
   const scalings = betweenDirections(moments, xbar, whiten, n);
   if (!Array.isArray(scalings)) return scalings;
-  return ldaDecision(moments, xbar, scalings, Math.min(data.classes - 1, width));
+  return ldaDecision(moments, xbar, scalings, Math.min(data.classes - 1, width, scalings[0]?.length ?? 0));
 }
 
 /** The decision function's weights over x and intercepts, from the class means projected by the scalings. */

@@ -61,8 +61,9 @@ function checkProbabilities(each: ReferenceCase): void {
 
 /** LDA's projection, each column compared up to its sign (an SVD direction's sign is arbitrary). */
 function checkTransform(each: ReferenceCase): void {
-  const table = spill(formulaOf(each, "transform")).slice(1);
   const expected = each.transform ?? [];
+  if ((expected[0] ?? []).length === 0) return assert.deepEqual(spill(formulaOf(each, "transform")), [["#NUM!"]]);
+  const table = spill(formulaOf(each, "transform")).slice(1);
   (expected[0] ?? []).forEach((_, c) => {
     const sign = Math.sign(Number(table[0]?.[c])) === Math.sign(expected[0]?.[c] ?? 0) ? 1 : -1;
     expected.forEach((row, r) => assert.ok(near(sign * Number(table[r]?.[c]), row[c] ?? Number.NaN), `point ${r} direction ${c}`));
@@ -96,6 +97,14 @@ describe("against scikit-learn 1.10.0", () => {
       ),
     );
     assert.ok(cases.some((each) => typeof each.y[0] === "string" && each.error === undefined));
+    assert.ok(
+      cases.some((each) => each.transform?.[0]?.length === 1 && each.classes?.length === 3),
+      "a rank-one LDA projection",
+    );
+    assert.ok(
+      cases.some((each) => each.transform?.[0]?.length === 0),
+      "an LDA with no direction",
+    );
   });
 });
 
@@ -125,6 +134,17 @@ describe("the arguments", () => {
     assert.deepEqual(answer('=LDA(A1:B6,C1:C6,{1,2},"transform")')[0], ["LD1"]);
   });
 
+  it("answers #NUM! for a point whose probabilities overflow, and the other points as usual", () => {
+    assert.deepEqual(
+      answer('=QDA(A1:B8,C1:C8,{1E+308,1;1,2},"proba")', [...TRAINING, [3, 3, "a"], [6, 6, "b"]])
+        .slice(1)
+        .flat()
+        .slice(0, 2),
+      ["#NUM!", "#NUM!"],
+    );
+    assert.deepEqual(answer("=NAIVEBAYES(A1:B6,C1:C6,{1E+308,1;1,2})"), [["#NUM!"], ["a"]]);
+  });
+
   it("answers the argument errors", () => {
     const expectations: [string, string][] = [
       ["=LDA(A1:B3,C1:C3)", "#DIV/0!"],
@@ -138,6 +158,8 @@ describe("the arguments", () => {
       ['=KNN(A1:B6,C1:C6,{1,2},1,"nearest")', "#VALUE!"],
       ["=KNN.REGRESS(A1:B6,C1:C6,{1,2},1)", "#VALUE!"],
       ["=KNN(A1:B6,C1:C6,{1,2},NA())", "#N/A"],
+      ["=NAIVEBAYES(A1:B6,C1:C6,{1E+308,1})", "#NUM!"],
+      ['=KNN(A1:B6,C1:C6,{1E+308,1},2,"distance")', "#NUM!"],
     ];
     expectations.forEach(([formula, error]) => assert.deepEqual(answer(formula), [[error]], formula));
   });

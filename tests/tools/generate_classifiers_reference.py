@@ -153,9 +153,11 @@ def named_case(name, function, x, y, new, **extra):
         return {**case, "error": "nonfinite"}
     if function == "KNN.REGRESS":
         return {**case, "predict": predict.tolist()}
-    return {**case, "classes": model.classes_.tolist(), "predict": predict.tolist(), "proba": proba.tolist()}
+    found = {**case, "classes": model.classes_.tolist(), "predict": predict.tolist(), "proba": proba.tolist()}
+    return {**found, "transform": model.transform(np.array(new, float)).tolist()} if function == "LDA" else found
 
 
+COLLINEAR = [[2 * k + dx, 2 * k + dy] for k in range(3) for dx, dy in ((-0.5, 0), (0.5, 0), (0, 0.5), (0, -0.5))]
 TWO = [[0, 0], [1, 0], [0, 1], [5, 5], [6, 5], [5, 6]]
 
 
@@ -166,6 +168,8 @@ def named():
         named_case("QDA, collinear rows in a class", "QDA", [[0, 0], [1, 1], [2, 2], [5, 5], [6, 5], [5, 6]], [1, 1, 1, 2, 2, 2], [[1, 1]]),
         named_case("LDA, as many rows as classes", "LDA", [[0], [1]], [1, 2], [[0.5]]),
         named_case("LDA, a constant feature", "LDA", [[0, 3], [1, 3], [2, 3], [5, 3], [6, 3], [7, 3]], [1, 1, 1, 2, 2, 2], [[1, 3], [4, 3]]),
+        named_case("LDA, collinear class means (one direction)", "LDA", COLLINEAR, [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3], [[1, 1.5], [3, 2]]),
+        named_case("LDA, no direction between the classes", "LDA", [[0, 0], [0, 1], [2, 0], [2, 1], [4, 0], [4, 1]], [1, 1, 2, 2, 3, 3], [[1, 0.5]]),
         named_case("LDA, text labels", "LDA", TWO, ["b", "b", "b", "a", "a", "a"], [[1, 1], [4, 4]]),
         named_case("NAIVEBAYES, every feature constant", "NAIVEBAYES", [[1], [1], [1], [1]], [1, 1, 2, 2], [[1]]),
         named_case("NAIVEBAYES, text labels", "NAIVEBAYES", TWO, ["y", "y", "y", "x", "x", "x"], [[1, 1], [4, 4]]),

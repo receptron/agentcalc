@@ -38,18 +38,22 @@ function readData(args: string[], context: FunctionContext): Read<{ data: ClassD
 }
 
 /** The labels predicted at the points, a column (a row when y is a row). */
-const predicted = (labels: Label[], byRows: boolean): CellArray => (byRows ? [labels] : labels.map((label) => [label]));
+const predicted = (labels: CellValue[], byRows: boolean): CellArray => (byRows ? [labels] : labels.map((label) => [label]));
 
-/** A classifier's spill: the predicted labels, a header of classes over each point's probabilities, or the projection. */
-function answer(model: Classifier, classes: Label[], read: { data: ClassData; points: number[][] }, output: Output): CellArray {
+/** The first class of largest probability; #NUM! when a probability is not finite (scikit-learn's NaN, as from overflow). */
+const labelOf = (probabilities: number[], classes: Label[]): CellValue =>
+  probabilities.every(Number.isFinite) ? (classes[firstLargest(probabilities)] ?? NUM_ERROR) : NUM_ERROR;
+
+/** A classifier's spill: the predicted labels, a header of classes over each point's probabilities, or the projection (#NUM! with no direction). */
+function answer(model: Classifier, classes: Label[], read: { data: ClassData; points: number[][] }, output: Output): Read<CellArray> {
   if (output === "transform" && model.transform) {
     const rows = read.points.map((point) => model.transform?.(point) ?? []);
-    return [numberedNames("LD", rows[0]?.length ?? 0), ...rows];
+    return rows[0]?.length ? [numberedNames("LD", rows[0].length), ...rows] : NUM_ERROR;
   }
   const probabilities = read.points.map(model.probabilities);
   if (output === "proba") return [classes, ...probabilities];
   return predicted(
-    probabilities.map((each) => classes[firstLargest(each)] ?? ""),
+    probabilities.map((each) => labelOf(each, classes)),
     read.data.byRows,
   );
 }
