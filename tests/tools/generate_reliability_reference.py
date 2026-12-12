@@ -17,7 +17,7 @@ is a blank cell.
 - KRIPPENDORFF.ALPHA: krippendorff.alpha(reliability_data=table.T, level_of_measurement=level).
 - KENDALL.W: scipy.stats.friedmanchisquare(*rows) (each row a treatment, each rater a block) over the
   complete rows, W = chi2 / (m (n - 1)), with the chi-square p value.
-Regenerate with:  uv run tests/tools/generate_reliability_reference.py
+Regenerate with:  uv run tests/tools/generate_reliability_reference.py && yarn prettier --write tests/engine/fixtures/reliability-reference.json
 """
 
 import json
