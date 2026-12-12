@@ -126,6 +126,12 @@ describe("TAYLOR's coefficients", () => {
     );
     assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, ABS(x - 2)), 1, 2)", [[""]]), [[1], [-1], [0]]);
     assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, IF(x<0, -x, x)), 2, 1)", [[""]]), [[2], [1]]);
+    // A side that only touches zero to the order kept is not taken for zero.
+    ["=TAYLOR(LAMBDA(x, IF(x^2=0, 1, 2)), 0, 1)", "=TAYLOR(LAMBDA(x, IF(x^3, 1, 2)), 0, 1)", "=TAYLOR(LAMBDA(x, IF(x^2>0, 1, 2)), 0, 1)"].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#NUM!", formula),
+    );
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, IF(x>5, 1, 2)+IF(PI()=PI(), x, 0)), 0, 1)", [[""]]), [[2], [1]]);
+    assert.equal(formulaValue("=TAYLOR(LAMBDA(x, (x^2)^0.5), 0, 1)"), "#NUM!");
   });
 });
 
@@ -223,7 +229,8 @@ describe("Taylor series arithmetic", () => {
     assert.equal(powerSeries(atZero, 0.5), null);
     assert.equal(powerSeries([-1, 1, 0, 0], 0.5), null);
     assert.deepEqual(powerSeries(atZero, 3), [0, 0, 0, 1]);
-    assert.deepEqual(powerSeries([0, 0, 0, 0], 0.5), [0, 0, 0, 0]);
+    // A base that is 0 to the order kept may still be x^(2m), whose root is not analytic.
+    assert.equal(powerSeries([0, 0, 0, 0], 0.5), null);
     assert.deepEqual(powerSeries(variableSeries(1, 4), -1), [1, -1, 1, -1]);
     assert.deepEqual(divideSeries([1, 0, 0, 0], [1, -1, 0, 0]), [1, 1, 1, 1]);
   });

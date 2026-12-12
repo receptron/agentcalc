@@ -2,22 +2,13 @@
  * TAYLOR's walk: an expression evaluated on truncated Taylor series at x0 instead of numbers, memoised per
  * node, so f⁽ᵏ⁾(x0)/k! comes out exact to rounding with no algebra. A constant leaf (a reference or a name)
  * is read through `constantValue`; one that is no number is #VALUE!. An IF or a comparison whose two sides
- * meet at x0 is #NUM!, as the function may not be analytic there. Pure.
+ * meet at x0 is #NUM! unless both are constant near x0: a truncated series cannot tell a side that only
+ * touches the other from one equal to it throughout. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { ComparisonOperator, Expr } from "./symbolic-expression";
-import {
-  addSeries,
-  constantSeries,
-  divideSeries,
-  isConstantSeries,
-  multiplySeries,
-  negateSeries,
-  subtractSeries,
-  variableSeries,
-  type Series,
-} from "./taylor-series-math";
+import { childrenOf, mentionsOf, type ComparisonOperator, type Expr } from "./symbolic-expression";
+import { addSeries, constantSeries, divideSeries, multiplySeries, negateSeries, subtractSeries, variableSeries, type Series } from "./taylor-series-math";
 import { isSeries, power, SERIES_RULES, type Outcome } from "./taylor-rules";
 
 export interface TaylorPoint {
@@ -40,14 +31,37 @@ const COMPARE: Readonly<Record<ComparisonOperator, (a: number, b: number) => boo
 export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | SpreadsheetError {
   const memo = new Map<number, Outcome>();
   const length = point.order + 1;
+  const steady = steadyNear(point.variable);
   const evaluate = (node: Expr): Outcome => {
     const known = memo.get(node.id);
     if (known) return known;
-    const outcome = finite(seriesOf(node, point, length, evaluate));
+    const outcome = finite(seriesOf(node, { point, length, evaluate, steady }));
     memo.set(node.id, outcome);
     return outcome;
   };
   return evaluate(root);
+}
+
+interface Walk {
+  point: TaylorPoint;
+  length: number;
+  evaluate: (node: Expr) => Outcome;
+  /** Whether a node is exactly constant near x0, not merely to the order kept. */
+  steady: (node: Expr) => boolean;
+}
+
+/** Free of the variable, a comparison (one that reached a value is constant near x0), or built only of those. */
+function steadyNear(variable: string): (node: Expr) => boolean {
+  const mentions = mentionsOf(variable);
+  const seen = new Map<number, boolean>();
+  const visit = (node: Expr): boolean => {
+    const known = seen.get(node.id);
+    if (known !== undefined) return known;
+    const steady = !mentions(node) || node.kind === "comparison" || (node.kind !== "variable" && childrenOf(node).every(visit));
+    seen.set(node.id, steady);
+    return steady;
+  };
+  return visit;
 }
 
 /** A series with a coefficient that is no finite number is #NUM!. */
@@ -59,7 +73,8 @@ function allSeries(nodes: Expr[], evaluate: (node: Expr) => Outcome): Series[] |
   return outcomes.find(isSpreadsheetErrorValue) ?? outcomes.filter(isSeries);
 }
 
-function seriesOf(node: Expr, point: TaylorPoint, length: number, evaluate: (node: Expr) => Outcome): Outcome {
+function seriesOf(node: Expr, walk: Walk): Outcome {
+  const { point, length, evaluate } = walk;
   switch (node.kind) {
     case "number":
       return constantSeries(node.value, length);
@@ -72,9 +87,11 @@ function seriesOf(node: Expr, point: TaylorPoint, length: number, evaluate: (nod
     case "arithmetic":
       return withSeries([node.left, node.right], evaluate, ([a, b]) => arithmetic(node.operator, a ?? [], b ?? []));
     case "comparison":
-      return withSeries([node.left, node.right], evaluate, ([a, b]) => comparison(node.operator, a ?? [], b ?? []));
+      return withSeries([node.left, node.right], evaluate, ([a, b]) =>
+        comparison(node.operator, a ?? [], b ?? [], walk.steady(node.left) && walk.steady(node.right)),
+      );
     case "call":
-      return node.name === "IF" ? chosenBranch(node.args, evaluate, length) : withSeries(node.args, evaluate, (args) => calledSeries(node.name, args, length));
+      return node.name === "IF" ? chosenBranch(node.args, walk) : withSeries(node.args, evaluate, (args) => calledSeries(node.name, args, length));
   }
 }
 
@@ -100,20 +117,19 @@ function arithmetic(operator: string, a: Series, b: Series): Outcome {
   }
 }
 
-/** A comparison is 1 or 0 near x0, or #NUM! where its sides meet at x0 without being equal throughout. */
-function comparison(operator: ComparisonOperator, a: Series, b: Series): Outcome {
-  const difference = subtractSeries(a, b);
-  if (difference[0] === 0 && !difference.every((value) => value === 0)) return NUM_ERROR;
+/** A comparison is 1 or 0 near x0, or #NUM! where its sides meet at x0 and are not both constant there. */
+function comparison(operator: ComparisonOperator, a: Series, b: Series, sidesSteady: boolean): Outcome {
+  if (a[0] === b[0] && !sidesSteady) return NUM_ERROR;
   return constantSeries(COMPARE[operator](a[0] ?? 0, b[0] ?? 0) ? 1 : 0, a.length);
 }
 
-/** The IF branch its condition picks near x0; a condition starting at 0 but not 0 throughout is #NUM!. */
-function chosenBranch([condition, whenTrue, whenFalse]: Expr[], evaluate: (node: Expr) => Outcome, length: number): Outcome {
+/** The IF branch its condition picks near x0; a condition at 0 there that is not constant near x0 is #NUM!. */
+function chosenBranch([condition, whenTrue, whenFalse]: Expr[], { evaluate, length, steady }: Walk): Outcome {
   if (condition === undefined || whenTrue === undefined) return VALUE_ERROR;
   const test = evaluate(condition);
   if (!isSeries(test)) return test;
-  if (test[0] === 0 && !isConstantSeries(test)) return NUM_ERROR;
   if (test[0] !== 0) return evaluate(whenTrue);
+  if (!steady(condition)) return NUM_ERROR;
   return whenFalse === undefined ? constantSeries(0, length) : evaluate(whenFalse);
 }
 
