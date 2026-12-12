@@ -147,6 +147,13 @@ describe("the argument rules", () => {
     assert.deepEqual(spilled('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), "", "inf")'), spilled("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
   });
 
+  it("Nelder-Mead from a start on a bound steps inward rather than collapsing its simplex there", () => {
+    ["{-1}, {-1}, {1}", "{1}, {-1}, {1}"].forEach((box) => {
+      const [x] = spilled(`=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-0.5)^2), ${box}, "nelder-mead")`);
+      assert.ok(typeof x === "number" && Math.abs(x - 0.5) < LOCATION_TOLERANCE, `${box}: ${String(x)}`);
+    });
+  });
+
   it("a start outside the bounds is clipped into them, as scipy does", () => {
     const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {10}, {0}, {2}, "nelder-mead")');
     assert.ok(typeof x === "number" && Math.abs(x - 2) < LOCATION_TOLERANCE, String(x));

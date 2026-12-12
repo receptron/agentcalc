@@ -108,9 +108,16 @@ function converged(search: Search, limits: NelderMeadLimits): boolean {
   return valuesClose && pointsClose;
 }
 
-/** A first vertex past an upper bound reflected back inside it, as scipy does, so clipping cannot collapse the simplex. */
-const reflectedInside = (x: number[], box: Box | undefined): number[] =>
-  box ? x.map((value, index) => (value > (box.upper[index] ?? value) ? 2 * (box.upper[index] ?? value) - value : value)) : x;
+/** A first vertex past a bound reflected back inside it, so clipping cannot collapse the simplex. scipy reflects only at
+ *  the upper bound, and from a start on a negative lower bound its simplex collapses and stops where it began. */
+function reflectedInside(x: number[], box: Box | undefined): number[] {
+  if (!box) return x;
+  return x.map((value, index) => {
+    const [lower, upper] = [box.lower[index] ?? value, box.upper[index] ?? value];
+    if (value > upper) return 2 * upper - value;
+    return value < lower ? 2 * lower - value : value;
+  });
+}
 
 /** The first simplex: the start, and the start with each coordinate stepped in turn. */
 function firstVertices(search: Search, start: number[]): Vertex[] {
