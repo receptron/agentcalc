@@ -151,6 +151,12 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "TRUNC",
   "MOD",
   "SQRT",
+  "ISPRIME",
+  "NEXTPRIME",
+  "TOTIENT",
+  "MODPOW",
+  "MODINV",
+  "RATIONAL",
   // Google Sheets' conversion functions, which take one value in each argument.
   "TO_DATE",
   "TO_DOLLARS",
