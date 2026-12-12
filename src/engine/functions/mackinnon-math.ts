@@ -15,7 +15,7 @@ import { polynomial } from "./hypothesis-tests-math";
  *  ("ct"), and a quadratic one too ("ctt"), or none ("n"). */
 export type AdfRegression = "c" | "ct" | "ctt" | "n";
 
-interface PValueSurface {
+export interface PValueSurface {
   /** Below `min` the p value is 0, above `max` 1. */
   min: number;
   max: number;
@@ -29,7 +29,7 @@ const SMALL_SCALING = [1, 1, 1e-2];
 const LARGE_SCALING = [1, 1e-1, 1e-1, 1e-2];
 const scaled = (coefficients: number[], scaling: number[]): number[] => coefficients.map((coefficient, index) => coefficient * (scaling[index] ?? 1));
 
-const surface = (min: number, max: number, star: number, small: number[], large: number[]): PValueSurface => ({
+export const surface = (min: number, max: number, star: number, small: number[], large: number[]): PValueSurface => ({
   min,
   max,
   star,
@@ -70,8 +70,10 @@ const CRITICAL_SURFACES: Readonly<Record<AdfRegression, number[][]>> = {
 
 /** The approximate p value of a Dickey-Fuller statistic: Φ of a polynomial in it, 0 or 1 past the
  *  ends of MacKinnon's surface. */
-export function mackinnonProbability(statistic: number, regression: AdfRegression): number {
-  const { min, max, star, small, large } = P_VALUE_SURFACES[regression];
+export const mackinnonProbability = (statistic: number, regression: AdfRegression): number => probabilityOn(P_VALUE_SURFACES[regression], statistic);
+
+/** Φ of the surface's polynomial in the statistic, 0 or 1 past its ends. */
+export function probabilityOn({ min, max, star, small, large }: PValueSurface, statistic: number): number {
   if (statistic > max) return 1;
   if (statistic < min) return 0;
   return normalCdf(polynomial(statistic <= star ? small : large, statistic));

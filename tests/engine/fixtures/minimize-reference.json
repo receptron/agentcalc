@@ -1,0 +1,344 @@
+{
+  "scipy": "1.18.1",
+  "cases": [
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2+1))",
+      "x": 1.9999999999999998,
+      "fun": 1.0,
+      "bounded": false
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, COS(x)))",
+      "x": 3.14159265364396,
+      "fun": -1.0,
+      "bounded": false
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, EXP(x)-2*x))",
+      "x": 0.6931471813944865,
+      "fun": 0.6137056388801092,
+      "bounded": false
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, x^4-3*x^3+2))",
+      "x": 2.250000010511614,
+      "fun": -6.5429687499999964,
+      "bounded": false
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, (x-1000)^2))",
+      "x": 1000.0000000000995,
+      "fun": 9.895471195092372e-21,
+      "bounded": false
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, ABS(x-0.3)))",
+      "x": 0.29999999902503793,
+      "fun": 9.749620555332683e-10,
+      "bounded": false
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, -x))",
+      "x": null,
+      "fun": null,
+      "bounded": false
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MAXIMIZE.SCALAR(LAMBDA(x, x*EXP(-x)))",
+      "x": 1.0,
+      "fun": 0.36787944117144233,
+      "bounded": false
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, SIN(x)), 0, 6)",
+      "x": 4.712388981282253,
+      "fun": -1.0,
+      "bounded": true
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MAXIMIZE.SCALAR(LAMBDA(x, x*EXP(-x)), 0, 5)",
+      "x": 1.0000000026321814,
+      "fun": 0.36787944117144233,
+      "bounded": true
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, (x-5)^2), 0, 2)",
+      "x": 1.9999999400933621,
+      "fun": 9.00000035943983,
+      "bounded": true
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, x*LN(x)), 0.01, 2)",
+      "x": 0.3678794413361976,
+      "fun": -0.36787944117144233,
+      "bounded": true
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, 1/x+x), 0.1, 10)",
+      "x": 1.0000000002082945,
+      "fun": 2.0,
+      "bounded": true
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, COS(3*x)+x/2), -0.5, 1.5)",
+      "x": 0.9913815247046189,
+      "fun": -0.49032253478825205,
+      "bounded": true
+    },
+    {
+      "kind": "scalar",
+      "formula": "=MINIMIZE.SCALAR(LAMBDA(x, (x-3)^2), 3, 3)",
+      "x": 3.0,
+      "fun": 0.0,
+      "bounded": true
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUM(100*(DROP(p,,1)-DROP(p,,-1)^2)^2+(1-DROP(p,,-1))^2)), {-1.2,1}, , , \"nelder-mead\")",
+      "column": false,
+      "fun": 8.177661197416674e-10,
+      "success": true,
+      "x_best": [0.9999999999999067, 0.999999999999833],
+      "fun_best": 4.6878059292758627e-26
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUM(100*(DROP(p,,1)-DROP(p,,-1)^2)^2+(1-DROP(p,,-1))^2)), {-1.2,1}, , , \"bfgs\")",
+      "column": false,
+      "fun": 2.0488413879144732e-11,
+      "success": true,
+      "x_best": [0.9999999999999067, 0.999999999999833],
+      "fun_best": 4.6878059292758627e-26
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUM(100*(DROP(p,,1)-DROP(p,,-1)^2)^2+(1-DROP(p,,-1))^2)), {-1.2,1}, , , \"l-bfgs-b\")",
+      "column": false,
+      "fun": 9.638930190853877e-12,
+      "success": true,
+      "x_best": [0.9999999999999067, 0.999999999999833],
+      "fun_best": 4.6878059292758627e-26
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUM(100*(DROP(p,,1)-DROP(p,,-1)^2)^2+(1-DROP(p,,-1))^2)), {1.3,0.7,0.8,1.9}, , , \"nelder-mead\")",
+      "column": false,
+      "fun": 3.6220560736220587e-9,
+      "success": true,
+      "x_best": [1.0000000000000124, 1.0000000000000622, 1.0000000000001383, 1.0000000000002707],
+      "fun_best": 1.854742643262026e-25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUM(100*(DROP(p,,1)-DROP(p,,-1)^2)^2+(1-DROP(p,,-1))^2)), {1.3,0.7,0.8,1.9}, , , \"bfgs\")",
+      "column": false,
+      "fun": 4.293147981111068e-11,
+      "success": false,
+      "x_best": [1.0000000000000124, 1.0000000000000622, 1.0000000000001383, 1.0000000000002707],
+      "fun_best": 1.854742643262026e-25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUM(100*(DROP(p,,1)-DROP(p,,-1)^2)^2+(1-DROP(p,,-1))^2)), {1.3,0.7,0.8,1.9}, , , \"l-bfgs-b\")",
+      "column": false,
+      "fun": 3.935630667777942e-11,
+      "success": true,
+      "x_best": [1.0000000000000124, 1.0000000000000622, 1.0000000000001383, 1.0000000000002707],
+      "fun_best": 1.854742643262026e-25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,-1,2})), {0,0,0}, , , \"nelder-mead\")",
+      "column": false,
+      "fun": 5.2558867682946266e-9,
+      "success": true,
+      "x_best": [3.00000000000004, -1.0000000000002427, 2.000000000000118],
+      "fun_best": 7.445234710811306e-26
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,-1,2})), {0,0,0}, , , \"bfgs\")",
+      "column": false,
+      "fun": 8.354042538467353e-14,
+      "success": true,
+      "x_best": [3.00000000000004, -1.0000000000002427, 2.000000000000118],
+      "fun_best": 7.445234710811306e-26
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, (INDEX(p,1)+2*INDEX(p,2)-7)^2+(2*INDEX(p,1)+INDEX(p,2)-5)^2), {0,0}, , , \"nelder-mead\")",
+      "column": false,
+      "fun": 2.5039618826825238e-9,
+      "success": true,
+      "x_best": [1.000000000000266, 2.9999999999995137],
+      "fun_best": 5.019679712102342e-25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, (INDEX(p,1)+2*INDEX(p,2)-7)^2+(2*INDEX(p,1)+INDEX(p,2)-5)^2), {0,0}, , , \"bfgs\")",
+      "column": false,
+      "fun": 3.0640129950718614e-16,
+      "success": true,
+      "x_best": [1.000000000000266, 2.9999999999995137],
+      "fun_best": 5.019679712102342e-25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, (INDEX(p,1)+2*INDEX(p,2)-7)^2+(2*INDEX(p,1)+INDEX(p,2)-5)^2), {0,0}, , , \"l-bfgs-b\")",
+      "column": false,
+      "fun": 1.1194109744375896e-12,
+      "success": true,
+      "x_best": [1.000000000000266, 2.9999999999995137],
+      "fun_best": 5.019679712102342e-25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, EXP(INDEX(p,1)-1)+EXP(1-INDEX(p,2))+(INDEX(p,1)-INDEX(p,2))^2), {0,0}, , , \"nelder-mead\")",
+      "column": false,
+      "fun": 1.797388682785636,
+      "success": true,
+      "x_best": [0.7961116547445697, 1.2038883714768889],
+      "fun_best": 1.7973886823506673
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, EXP(INDEX(p,1)-1)+EXP(1-INDEX(p,2))+(INDEX(p,1)-INDEX(p,2))^2), {0,0}, , , \"bfgs\")",
+      "column": false,
+      "fun": 1.797388682370856,
+      "success": true,
+      "x_best": [0.7961116547445697, 1.2038883714768889],
+      "fun_best": 1.7973886823506673
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, 4*INDEX(p,1)^2+2*INDEX(p,1)*INDEX(p,2)+3*INDEX(p,2)^2-INDEX(p,1)+5*INDEX(p,2)), {10,-10}, , , \"nelder-mead\")",
+      "column": false,
+      "fun": -2.5681818118379574,
+      "success": true,
+      "x_best": [0.36363636662280796, -0.9545454603473842],
+      "fun_best": -2.5681818181818192
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, 4*INDEX(p,1)^2+2*INDEX(p,1)*INDEX(p,2)+3*INDEX(p,2)^2-INDEX(p,1)+5*INDEX(p,2)), {10,-10}, , , \"bfgs\")",
+      "column": false,
+      "fun": -2.5681818181818175,
+      "success": true,
+      "x_best": [0.36363636662280796, -0.9545454603473842],
+      "fun_best": -2.5681818181818192
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, 4*INDEX(p,1)^2+2*INDEX(p,1)*INDEX(p,2)+3*INDEX(p,2)^2-INDEX(p,1)+5*INDEX(p,2)), {10,-10}, , , \"l-bfgs-b\")",
+      "column": false,
+      "fun": -2.5681818181818143,
+      "success": true,
+      "x_best": [0.36363636662280796, -0.9545454603473842],
+      "fun_best": -2.5681818181818192
+    },
+    {
+      "kind": "vector",
+      "formula": "=MAXIMIZE(LAMBDA(p, -SUMSQ(p-{1,2})+5), {0,0}, , , \"nelder-mead\")",
+      "column": false,
+      "fun": 4.999999998130815,
+      "success": true,
+      "x_best": [0.9999999814537954, 2.0000000069585155],
+      "fun_best": 5.0
+    },
+    {
+      "kind": "vector",
+      "formula": "=MAXIMIZE(LAMBDA(p, -SUMSQ(p-{1,2})+5), {0,0}, , , \"bfgs\")",
+      "column": false,
+      "fun": 4.999999999999999,
+      "success": true,
+      "x_best": [0.9999999814537954, 2.0000000069585155],
+      "fun_best": 5.0
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{1000,-2000})), {1,1}, , , \"nelder-mead\")",
+      "column": false,
+      "fun": 5.9633741771067e-10,
+      "success": true,
+      "x_best": [999.9999999999997, -2000.0],
+      "fun_best": 1.1632227364026952e-25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{1000,-2000})), {1,1}, , , \"bfgs\")",
+      "column": false,
+      "fun": 1.1102230246251565e-16,
+      "success": true,
+      "x_best": [999.9999999999997, -2000.0],
+      "fun_best": 1.1632227364026952e-25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUM(100*(DROP(p,,1)-DROP(p,,-1)^2)^2+(1-DROP(p,,-1))^2)), {0,0}, {-2,-2}, {0.5,2}, \"l-bfgs-b\")",
+      "column": false,
+      "fun": 0.25,
+      "success": true,
+      "x_best": [0.5, 0.24999999947668292],
+      "fun_best": 0.25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUM(100*(DROP(p,,1)-DROP(p,,-1)^2)^2+(1-DROP(p,,-1))^2)), {0,0}, {-2,-2}, {0.5,2}, \"nelder-mead\")",
+      "column": false,
+      "fun": 0.25000001518950654,
+      "success": true,
+      "x_best": [0.5, 0.24999999947668292],
+      "fun_best": 0.25
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,-1})), {0,0}, {0,0}, {2,2}, \"l-bfgs-b\")",
+      "column": false,
+      "fun": 2.0,
+      "success": true,
+      "x_best": [2.0, 0.0],
+      "fun_best": 2.0
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,-1})), {0,0}, {0,0}, {2,2}, \"nelder-mead\")",
+      "column": false,
+      "fun": 2.0,
+      "success": true,
+      "x_best": [2.0, 0.0],
+      "fun_best": 2.0
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{3;-1})), {1;1}, {-5;-5}, {5;0}, \"l-bfgs-b\")",
+      "column": true,
+      "fun": 5.016121226669206e-17,
+      "success": true,
+      "x_best": [2.999999995, -1.000000005],
+      "fun_best": 4.9999999392252905e-17
+    },
+    {
+      "kind": "vector",
+      "formula": "=MINIMIZE(LAMBDA(p, (INDEX(p,1)-1)^2+(INDEX(p,2)-INDEX(p,1)^2)^2), {-1,2}, {-3,1.5}, {3,3}, \"l-bfgs-b\")",
+      "column": false,
+      "fun": 0.043124796463241986,
+      "success": true,
+      "x_best": [1.1914878789796464, 1.5],
+      "fun_best": 0.04312479646324148
+    }
+  ]
+}

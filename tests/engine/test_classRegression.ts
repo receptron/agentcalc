@@ -393,12 +393,12 @@ describe(`generated data (CLASS_REGRESSION_SEED=${baseSeed})`, () => {
     Array.from({ length: TRIALS }).forEach((_, trial) => {
       const { ys, xs } = generated(random);
       const renamed = ys.map((label) => (label === "ant" ? "zebra" : label));
-      const loglik = (labels: string[]): number => {
-        const table = spilledBeside(`=MNLOGIT(${ranges(ys.length, 2)})`, rowsOf(labels, xs));
-        const at = table.findIndex((row) => row[0] === "Log-Likelihood");
-        return numberAt(table, at, 1);
-      };
-      near(loglik(renamed), loglik(ys), SAME_ITERATION, `trial ${trial}`);
+      const fitted = (labels: string[]): CellValue[][] => spilledBeside(`=MNLOGIT(${ranges(ys.length, 2)})`, rowsOf(labels, xs));
+      const [original, relabelled] = [fitted(ys), fitted(renamed)];
+      // A small class the x separate is #NUM! whichever class is the reference.
+      if (original[0]?.[0] === "#NUM!") return assert.equal(relabelled[0]?.[0], "#NUM!", `trial ${trial}`);
+      const at = original.findIndex((row) => row[0] === "Log-Likelihood");
+      near(numberAt(relabelled, at, 1), numberAt(original, at, 1), SAME_ITERATION, `trial ${trial}`);
     });
   });
 
