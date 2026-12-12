@@ -84,6 +84,11 @@ export const FIT_FAMILIES: readonly FitFamily[] = [
   "rayleigh",
 ];
 
+/** The families as a description writes them: "norm", "lognorm", … or "rayleigh". */
+export const FAMILIES_TEXT = `${FIT_FAMILIES.slice(0, -1)
+  .map((family) => `"${family}"`)
+  .join(", ")} or "${FIT_FAMILIES.at(-1) ?? ""}"`;
+
 const FAMILIES: Record<FitFamily, StandardFamily> = { ...CLASSIC_FAMILIES, ...LOCATION_SCALE_FAMILIES };
 
 /** A family as scipy's private methods see it. */

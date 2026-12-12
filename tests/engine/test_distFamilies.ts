@@ -22,7 +22,7 @@ describe("DIST's arguments", () => {
 
   it("takes loc and scale off the end of the tuple, and the shape first", () => {
     assert.ok(near(formulaValue('=DIST("laplace", 1, {1})'), 0.5));
-    assert.ok(near(formulaValue('=DIST("gamma", 2, {3}, "cdf")'), formulaValue("=GAMMA.DIST(2, 3, 1, TRUE)") as number));
+    assert.ok(near(formulaValue('=DIST("gamma", 2, {3}, "cdf")'), Number(formulaValue("=GAMMA.DIST(2, 3, 1, TRUE)"))));
     assert.ok(near(formulaValue('=DIST("weibull_min", 2, {1.5, 0, 4}, "sf")'), Math.exp(-((2 / 4) ** 1.5))));
   });
 
@@ -46,6 +46,8 @@ describe("DIST's arguments", () => {
       ['=DIST("gamma", 1)', VALUE_ERROR.code],
       ['=DIST("norm", 1, {0, 1, 2})', VALUE_ERROR.code],
       ['=DIST("norm", 1, {0, "a"})', VALUE_ERROR.code],
+      ['=DIST("norm", 1, {"loc", #DIV/0!; "scale", 1})', DIV_ZERO_ERROR.code],
+      ['=DIST("norm", 1, {"loc", 0; "scale", "x"})', VALUE_ERROR.code],
       ['=DIST("normal", 1)', VALUE_ERROR.code],
       ['=DIST("norm", 1, , "pmf")', VALUE_ERROR.code],
       ['=DIST("norm", "x")', VALUE_ERROR.code],

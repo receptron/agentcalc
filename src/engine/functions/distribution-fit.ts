@@ -7,16 +7,13 @@
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { calledParametersArg, familyArg, parametersArg, PARAMETERS_AT, sampleAndFamily } from "./distribution-fit-args";
-import { DISTRIBUTION_KINDS, distributionValue, FIT_FAMILIES } from "./distribution-fit-families";
+import { DISTRIBUTION_KINDS, distributionValue, FAMILIES_TEXT } from "./distribution-fit-families";
 import { fitDistribution, fitRows, ksRows, testAgainst } from "./distribution-fit-math";
 import { isLeftOut, numberArg } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const LOC_AT = 2;
 const [DIST_FAMILY_AT, DIST_X_AT, DIST_PARAMETERS_AT, DIST_KIND_AT] = [0, 1, 2, 3];
-const FAMILIES_TEXT = `${FIT_FAMILIES.slice(0, -1)
-  .map((family) => `"${family}"`)
-  .join(", ")} or "${FIT_FAMILIES.at(-1) ?? ""}"`;
 
 // DIST(dist, x, [params], [kind])
 const distHandler: FunctionHandler = (args, context) => {
