@@ -39,6 +39,7 @@ import "./resample";
 import "./series-pairs";
 import "./series-fill";
 import "./interpolation";
+import "./grid-interpolation";
 import "./series-order";
 import "./series-groups";
 import "./binning";
