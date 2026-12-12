@@ -74,11 +74,12 @@ function wholePower(a: Series, n: number): Series {
 
 /**
  * a^r for a constant exponent; null where Excel's ^ fails (a negative base to a fractional power) or a^r may not
- * be analytic: a base starting at 0 under any exponent but a whole one, as a truncated a cannot tell 0 from x^(2m).
+ * be analytic: a base starting at 0 under any exponent but a whole positive one (0^0 is #NUM! in Excel, and a
+ * truncated a cannot tell 0 from x^(2m)).
  */
 export function powerSeries(a: Series, r: number): Series | null {
   if (at(a, 0) !== 0) return powerFromNonzero(a, r);
-  return Number.isInteger(r) && r >= 0 ? wholePower(a, r) : null;
+  return Number.isInteger(r) && r > 0 ? wholePower(a, r) : null;
 }
 
 /** sin(a) and cos(a) together: s_k = (1/k) Σ j a_j c_{k−j}, c_k = −(1/k) Σ j a_j s_{k−j}. */

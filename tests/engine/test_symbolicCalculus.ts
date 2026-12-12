@@ -132,6 +132,9 @@ describe("TAYLOR's coefficients", () => {
     );
     assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, IF(x>5, 1, 2)+IF(PI()=PI(), x, 0)), 0, 1)", [[""]]), [[2], [1]]);
     assert.equal(formulaValue("=TAYLOR(LAMBDA(x, (x^2)^0.5), 0, 1)"), "#NUM!");
+    // 0^0 is #NUM! in Excel, so x^0 has no value at 0.
+    ["=TAYLOR(LAMBDA(x, x^0), 0, 1)", "=TAYLOR(LAMBDA(x, POWER(x, 0)), 0, 1)"].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, x^0), 2, 1)", [[""]]), [[1], [0]]);
   });
 });
 
