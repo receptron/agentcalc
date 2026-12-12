@@ -11,19 +11,18 @@ import type { Read } from "./table-args";
 
 type Adjacency = readonly (readonly Neighbour[])[];
 
-/** Each node's degree (a self-loop twice; directed, in plus out) over n − 1; 1 each when there is one node. */
+/** Each node's degree: undirected, its edges with a self-loop counted twice; directed, out plus in. */
+function degreesOf(adjacency: Adjacency, directed: boolean): number[] {
+  if (!directed) return adjacency.map((neighbours, node) => neighbours.length + neighbours.filter(({ to }) => to === node).length);
+  const degrees = adjacency.map((neighbours) => neighbours.length);
+  adjacency.forEach((neighbours) => neighbours.forEach(({ to }) => (degrees[to] = (degrees[to] ?? 0) + 1)));
+  return degrees;
+}
+
+/** Each node's degree over n − 1; 1 each when there is one node. */
 export function degreeCentrality(adjacency: Adjacency, directed: boolean): number[] {
-  const degrees = adjacency.map((neighbours, node) => neighbours.length + neighbours.filter(({ to }) => to === node).length);
-  if (directed) {
-    degrees.fill(0);
-    adjacency.forEach((neighbours, node) =>
-      neighbours.forEach(({ to }) => {
-        degrees[node] = (degrees[node] ?? 0) + 1;
-        degrees[to] = (degrees[to] ?? 0) + 1;
-      }),
-    );
-  }
   const n = adjacency.length;
+  const degrees = degreesOf(adjacency, directed);
   return n <= 1 ? degrees.map(() => 1) : degrees.map((degree) => degree / (n - 1));
 }
 

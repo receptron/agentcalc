@@ -16,6 +16,9 @@ import { wordArg } from "./wordArg";
 
 const MEASURES = ["betweenness", "degree", "closeness", "pagerank"] as const;
 
+/** Each node beside one value per node. */
+const beside = (nodes: readonly CellValue[], values: readonly number[]): CellValue[][] => nodes.map((node, at) => [node, values[at] ?? 0]);
+
 const edgesArg = (args: string[], context: FunctionContext): Read<EdgeList> => edgeListOf(cellGrid(args, context, 0));
 
 /** The node named by the argument at `index`: its error, or #N/A when it is not in the graph. */
@@ -86,11 +89,8 @@ const centralityHandler: FunctionHandler = (args, context) => {
   const directed = booleanArg(args, context, 2);
   if (isSpreadsheetErrorValue(directed)) return directed;
   const scores = centralityOf(list, measure, directed);
-  return isSpreadsheetErrorValue(scores) ? scores : list.nodes.map((node, at) => [node, scores[at] ?? 0]);
+  return isSpreadsheetErrorValue(scores) ? scores : beside(list.nodes, scores);
 };
-
-/** Each node beside one value per node. */
-const beside = (nodes: readonly CellValue[], values: readonly number[]): CellValue[][] => nodes.map((node, at) => [node, values[at] ?? 0]);
 
 // GRAPH.COMPONENTS(edges): node and component number (edges read undirected), components numbered by first appearance.
 const componentsHandler: FunctionHandler = (args, context) => {
