@@ -84,6 +84,8 @@ const ACCEPTED = [
   "SUM(T[@[Q'''#1]])",
   'T[a"b]',
   "[Book1]Sheet1!A1+1",
+  "Table1[[#Headers],[Col 1]]",
+  "T[[#Data],[a]] B1",
   "#REF! B1",
 ];
 

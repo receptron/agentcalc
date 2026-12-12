@@ -60,7 +60,8 @@ function solidTokensInPlace(tokens: readonly FormulaToken[]): boolean {
 /** Whether a formula's body (no leading `=`) puts every operator and separator where Excel's grammar allows, has an operator
  *  between every two operands that are not references meeting at a space, and closes every bracket and quote it opens. */
 export function operatorsAndSeparatorsInPlace(body: string, read: readonly FormulaToken[] = formulaTokens(body, SPREADSHEET_ERRORS)): boolean {
-  const tokens = read.map(asOperand);
+  // What stands inside `[…]` (a table's column names, a workbook's name) is spelled by its own rules, not read here.
   const outside = body.includes("[") ? formulaTokens(withBracketContentsEmptied(body), SPREADSHEET_ERRORS) : read;
+  const tokens = outside.map(asOperand);
   return solidTokensInPlace(tokens) && separatorsInPlace(tokens) && operandsApart(outside) && formulaClosed(outside);
 }
