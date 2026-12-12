@@ -93,6 +93,7 @@ import "./baht-text";
 import "./text-characters";
 import "./fuzzy-text";
 import "./byte-text";
+import "./unicode-text";
 import "./regex";
 import "./sheets-text";
 import "./sheets-statistics";
