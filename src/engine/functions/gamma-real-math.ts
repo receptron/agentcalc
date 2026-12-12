@@ -38,7 +38,7 @@ export const cosPi = (x: number): number => sinPi((x % PERIOD) + HALF);
 export const logAbsGamma = (x: number): number => (x > 0 ? logGamma(x) : Math.log(Math.PI / Math.abs(sinPi(x))) - logGamma(1 - x));
 
 /** The sign of Γ(x) for x not 0 or a negative integer. */
-export const gammaSign = (x: number): number => (x > 0 || sinPi(x) > 0 ? 1 : -1);
+const gammaSign = (x: number): number => (x > 0 || sinPi(x) > 0 ? 1 : -1);
 
 /** Γ(x) for x ≥ 10 by Stirling's form √(2π)·x^(x−½)·e^−x·e^(correction), as Cephes takes it: a power
  *  and an exponential each rounded once, where exp(ln Γ) would carry ln Γ's rounding times its size. */
