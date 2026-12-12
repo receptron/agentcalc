@@ -130,6 +130,7 @@ import "./class-regression";
 import "./cox";
 import "./lambda-calculus";
 import "./minimize";
+import "./linear-programming";
 import "./bayes";
 import "./date";
 import "./date-text";
