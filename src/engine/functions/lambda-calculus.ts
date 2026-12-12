@@ -1,7 +1,8 @@
 /**
- * INTEGRATE, ROOT and DERIVATIVE: not Excel or Google Sheets functions; calculus on a function of one
- * variable given as a LAMBDA (or a one-argument function's name), as scipy's quad, brentq / root_scalar
- * and derivative do it. The rules live in lambda-quadrature-math.ts, brent-math.ts and richardson-math.ts.
+ * INTEGRATE, INTEGRATE2, ROOT and DERIVATIVE: not Excel or Google Sheets functions; calculus on a function
+ * of one variable (INTEGRATE2: two) given as a LAMBDA (or a function's name), as scipy's quad, dblquad,
+ * brentq / root_scalar and derivative do it. The rules live in lambda-quadrature-math.ts,
+ * double-quadrature-math.ts, brent-math.ts and richardson-math.ts.
  */
 
 import { toScalarNumber } from "../numericCoercion";
@@ -9,7 +10,8 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { brentRoot, BRENT_XTOL, secantRoot } from "./brent-math";
-import { integrateFunction, type Sample } from "./lambda-quadrature-math";
+import { integrateDouble, type InnerLimit, type SurfaceSample } from "./double-quadrature-math";
+import { integrateFunction, type Quadrature, type Sample } from "./lambda-quadrature-math";
 import { tableCallee } from "./let-lambda";
 import { derivativeAt, type DerivativeOrder } from "./richardson-math";
 import { isLeftOut, numberArg, numberCellsArg, optionalNumberArg, type Read } from "./table-args";
@@ -22,6 +24,7 @@ const INFINITE_LIMIT = 1e308;
 const INFINITE_WORDS: Readonly<Record<string, number>> = { inf: Infinity, "+inf": Infinity, "-inf": -Infinity };
 const [LOWER_INDEX, UPPER_INDEX, TOLERANCE_INDEX, PART_INDEX] = [1, 2, 3, 4];
 const ORDER_INDEX = 2;
+const [INNER_LOWER_INDEX, INNER_UPPER_INDEX, DOUBLE_TOLERANCE_INDEX, DOUBLE_PART_INDEX] = [3, 4, 5, 6];
 
 /** What the function answers for one value: a number, its own error, or #VALUE! for anything else. */
 const numberAnswer = (value: FormulaValue): Read<number> => {
@@ -36,19 +39,21 @@ function functionArg(args: string[], context: FunctionContext): Read<Sample> {
   return isSpreadsheetErrorValue(callee) ? callee : (x) => numberAnswer(callee([[[x]]]));
 }
 
+/** ±infinity from ±1E+308 on, as a cell cannot hold more. */
+const asLimit = (limit: number): number => (Math.abs(limit) >= INFINITE_LIMIT ? Math.sign(limit) * Infinity : limit);
+
 /** A limit: a number, ±infinity from ±1E+308 on, or the text "inf" / "-inf" in any case. */
 function limitArg(args: string[], context: FunctionContext, index: number): Read<number> {
   const value = context.evaluateFormula(requiredArg(context, args, index));
   const word = typeof value === "string" ? INFINITE_WORDS[value.trim().toLowerCase()] : undefined;
   if (word !== undefined) return word;
   const limit = isSpreadsheetErrorValue(value) ? value : toScalarNumber(value, context);
-  if (isSpreadsheetErrorValue(limit)) return limit;
-  return Math.abs(limit) >= INFINITE_LIMIT ? Math.sign(limit) * Infinity : limit;
+  return isSpreadsheetErrorValue(limit) ? limit : asLimit(limit);
 }
 
 /** A tolerance that may be left out; one at or below 0 is #NUM!. */
-function toleranceArg(args: string[], context: FunctionContext, fallback: number): Read<number> {
-  const tolerance = optionalNumberArg(args, context, TOLERANCE_INDEX, fallback);
+function toleranceArg(args: string[], context: FunctionContext, fallback: number, index = TOLERANCE_INDEX): Read<number> {
+  const tolerance = optionalNumberArg(args, context, index, fallback);
   return isSpreadsheetErrorValue(tolerance) || tolerance > 0 ? tolerance : NUM_ERROR;
 }
 
@@ -74,13 +79,58 @@ function integralArgs(args: string[], context: FunctionContext): Read<Integral> 
   return isSpreadsheetErrorValue(part) ? part : { f, lower, upper, tolerance, part };
 }
 
+/** The integral, or with part "error" its value beside its error estimate. */
+const integralAnswer = (integral: Read<Quadrature>, part: "value" | "error"): FormulaValue => {
+  if (isSpreadsheetErrorValue(integral)) return integral;
+  return part === "value" ? integral.value : [[integral.value, integral.error]];
+};
+
 // INTEGRATE(lambda, lower, upper, [tolerance], [part]): part "error" spills the value beside its error estimate.
 const integrateHandler: FunctionHandler = (args, context) => {
   const read = integralArgs(args, context);
-  if (isSpreadsheetErrorValue(read)) return read;
-  const integral = integrateFunction(read.f, read.lower, read.upper, read.tolerance);
-  if (isSpreadsheetErrorValue(integral)) return integral;
-  return read.part === "value" ? integral.value : [[integral.value, integral.error]];
+  return isSpreadsheetErrorValue(read) ? read : integralAnswer(integrateFunction(read.f, read.lower, read.upper, read.tolerance), read.part);
+};
+
+/** INTEGRATE2's integrand: a LAMBDA (or function name) of x and y, called with one value each. */
+function surfaceArg(args: string[], context: FunctionContext): Read<SurfaceSample> {
+  const callee = tableCallee(requiredArg(context, args, 0), 2, context);
+  return isSpreadsheetErrorValue(callee) ? callee : (x, y) => numberAnswer(callee([[[x]], [[y]]]));
+}
+
+/** An inner limit: a LAMBDA (or function name) of x, or a limit as INTEGRATE reads one. */
+function innerLimitArg(args: string[], context: FunctionContext, index: number): Read<InnerLimit> {
+  const callee = tableCallee(requiredArg(context, args, index), 1, context);
+  if (isSpreadsheetErrorValue(callee)) return limitArg(args, context, index);
+  return (x) => {
+    const limit = numberAnswer(callee([[[x]]]));
+    return isSpreadsheetErrorValue(limit) ? limit : asLimit(limit);
+  };
+}
+
+/** INTEGRATE2's limits in order: a, b, then the inner g and h; the first that is an error. */
+function doubleLimits(args: string[], context: FunctionContext): Read<[number, number, InnerLimit, InnerLimit]> {
+  const lower = limitArg(args, context, LOWER_INDEX);
+  if (isSpreadsheetErrorValue(lower)) return lower;
+  const upper = limitArg(args, context, UPPER_INDEX);
+  if (isSpreadsheetErrorValue(upper)) return upper;
+  const innerLower = innerLimitArg(args, context, INNER_LOWER_INDEX);
+  if (isSpreadsheetErrorValue(innerLower)) return innerLower;
+  const innerUpper = innerLimitArg(args, context, INNER_UPPER_INDEX);
+  return isSpreadsheetErrorValue(innerUpper) ? innerUpper : [lower, upper, innerLower, innerUpper];
+}
+
+// INTEGRATE2(lambda, a, b, g, h, [tolerance], [part]): ∫ₐᵇ ∫_g(x)^h(x) lambda(x, y) dy dx.
+const integrate2Handler: FunctionHandler = (args, context) => {
+  const f = surfaceArg(args, context);
+  if (isSpreadsheetErrorValue(f)) return f;
+  const limits = doubleLimits(args, context);
+  if (isSpreadsheetErrorValue(limits)) return limits;
+  const tolerance = toleranceArg(args, context, QUAD_TOLERANCE, DOUBLE_TOLERANCE_INDEX);
+  if (isSpreadsheetErrorValue(tolerance)) return tolerance;
+  const part = wordArg(args, context, DOUBLE_PART_INDEX, ["value", "error"], "value");
+  if (isSpreadsheetErrorValue(part)) return part;
+  const [lower, upper, innerLower, innerUpper] = limits;
+  return integralAnswer(integrateDouble(f, { lower, upper }, { lower: innerLower, upper: innerUpper }, tolerance), part);
 };
 
 // ROOT(lambda, lower, upper, [tolerance]) by Brent's method; ROOT(lambda, guess) by the secant method.
@@ -131,6 +181,18 @@ functionRegistry.register({
   description:
     'The integral of a LAMBDA of one variable from lower to upper (±1E+308 or "inf"/"-inf" for an infinite limit) by adaptive Gauss-Kronrod quadrature, as scipy\'s quad, to within tolerance (absolute and relative, 1.49E-8 by default); part "error" spills the value and its error estimate; #NUM! when it does not converge (not an Excel function)',
   examples: ["INTEGRATE(LAMBDA(x, EXP(-x^2)), -1, 1)", 'INTEGRATE(LAMBDA(x, 1/(1+x^2)), 0, "inf")', 'INTEGRATE(LAMBDA(x, SQRT(x)), 0, 4, , "error")'],
+});
+
+functionRegistry.register({
+  name: "INTEGRATE2",
+  handler: integrate2Handler,
+  minArgs: 5,
+  maxArgs: 7,
+  category: "Mathematical",
+  spills: true,
+  description:
+    "The double integral of a LAMBDA(x, y) over x from a to b and y from g to h, where g and h are numbers or LAMBDAs of x, by nested adaptive Gauss-Kronrod quadrature as scipy's dblquad (which calls its function as f(y, x)); tolerance and part as INTEGRATE's, the error the largest any quadrature estimated; #NUM! when it does not converge (not an Excel function)",
+  examples: ["INTEGRATE2(LAMBDA(x, y, x*y), 0, 1, 0, LAMBDA(x, x))", 'INTEGRATE2(LAMBDA(x, y, EXP(-(x^2+y^2))), "-inf", "inf", "-inf", "inf")'],
 });
 
 functionRegistry.register({
