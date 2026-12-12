@@ -56,7 +56,8 @@ const referenceYear = (code: string, year: number): ReferenceRow[] => REFERENCE[
 describe("HOLIDAYS' calendars against the holidays package 0.110", () => {
   it("covers every calendar code and every supported year", () => {
     assert.deepEqual(Object.keys(REFERENCE).toSorted(), HOLIDAY_CALENDAR_CODES.toSorted());
-    Object.values(REFERENCE).forEach((years) => assert.equal(Object.keys(years).length, LAST_HOLIDAY_YEAR - FIRST_HOLIDAY_YEAR + 1));
+    const supportedYears = Array.from({ length: LAST_HOLIDAY_YEAR - FIRST_HOLIDAY_YEAR + 1 }, (_, offset) => String(FIRST_HOLIDAY_YEAR + offset));
+    Object.values(REFERENCE).forEach((years) => assert.deepEqual(Object.keys(years).toSorted(), supportedYears));
   });
   HOLIDAY_CALENDAR_CODES.forEach((code) =>
     it(`${code}: every date and name of every year`, () =>
@@ -125,6 +126,10 @@ describe("HOLIDAYS' errors", () => {
     ['=HOLIDAYS("JP", 1/0, 1979)', "#DIV/0!"],
   ];
   cases.forEach(([formula, code]) => it(`${formula} is ${code}`, () => assert.equal(errorCode(formula), code)));
+  it("a range or an array of codes is #VALUE!, not one calendar per code", () => {
+    assert.deepEqual(spilledBeside("=HOLIDAYS(A1:A2, 2026)", [["JP"], ["US"]]), [["#VALUE!"]]);
+    assert.equal(errorCode('=HOLIDAYS({"JP","US"}, 2026)'), "#VALUE!");
+  });
   it("takes two to four arguments", () => {
     assert.ok(errorCode('=HOLIDAYS("JP")') !== null);
     assert.ok(errorCode('=HOLIDAYS("JP", 2026, 2026, TRUE, 1)') !== null);
