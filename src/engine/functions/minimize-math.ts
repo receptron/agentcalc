@@ -7,8 +7,8 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { boundedMinimum, brentMinimum, type ScalarMinimum } from "./brent-minimize-math";
-import { nelderMead, type Box } from "./nelder-mead-math";
-import { quasiNewton } from "./quasi-newton-math";
+import { nelderMead, type Box, type NelderMeadResult } from "./nelder-mead-math";
+import { quasiNewton } from "./bounded-quasi-newton-math";
 import type { Read } from "./table-args";
 
 export const MINIMIZE_METHODS = ["nelder-mead", "bfgs", "l-bfgs-b"] as const;
@@ -68,11 +68,25 @@ export function chosenMethod(method: MinimizeMethod | undefined, bounds: Box | u
 
 export const evaluationBudget = (coordinates: number): number => Math.min(EVALUATIONS_PER_COORDINATE * coordinates, MAX_EVALUATIONS);
 
+/** Nelder-Mead restarted from each answer until a restart finds nothing lower: a simplex can collapse short of the
+ *  minimum (its known stall, which scipy's search shows too), and a fresh one from the best point either confirms it or moves on. */
+function restartedSimplex(objective: (x: number[]) => number, start: number[], bounds: Box | undefined): NelderMeadResult {
+  const budget = evaluationBudget(start.length);
+  const limits = { valueTolerance: SIMPLEX_VALUE_TOLERANCE, pointTolerance: SIMPLEX_POINT_TOLERANCE, bounds };
+  const state = { result: nelderMead(objective, start, { ...limits, evaluations: budget }) };
+  for (;;) {
+    const { result } = state;
+    if (!result.converged || result.evaluations >= budget) return result;
+    const again = nelderMead(objective, result.x, { ...limits, evaluations: budget - result.evaluations });
+    const evaluations = result.evaluations + again.evaluations;
+    if (!(again.value < result.value)) return { ...result, evaluations };
+    state.result = { ...again, evaluations };
+  }
+}
+
 function search(method: MinimizeMethod, objective: (x: number[]) => number, start: number[], bounds: Box | undefined) {
-  const evaluations = evaluationBudget(start.length);
-  if (method === "nelder-mead")
-    return nelderMead(objective, start, { evaluations, valueTolerance: SIMPLEX_VALUE_TOLERANCE, pointTolerance: SIMPLEX_POINT_TOLERANCE, bounds });
-  return quasiNewton(objective, start, { evaluations, bounds });
+  if (method === "nelder-mead") return restartedSimplex(objective, start, bounds);
+  return quasiNewton(objective, start, { evaluations: evaluationBudget(start.length), bounds });
 }
 
 export interface VectorProblem {

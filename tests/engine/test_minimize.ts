@@ -13,7 +13,7 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { boundedMinimum, brentMinimum } from "../../src/engine/functions/brent-minimize-math.ts";
 import { evaluationBudget, minimizeScalar, minimizeVector, type MinimizeMethod } from "../../src/engine/functions/minimize-math.ts";
 import { nelderMead, type Box } from "../../src/engine/functions/nelder-mead-math.ts";
-import { quasiNewton } from "../../src/engine/functions/quasi-newton-math.ts";
+import { quasiNewton } from "../../src/engine/functions/bounded-quasi-newton-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // The scalar search's tolerance, relative past 1: the engine runs scipy's algorithms, so x agrees to a few of it.
@@ -229,8 +229,64 @@ const resolved = (found: number[], { centre, floor, weights }: { centre: number[
     return Math.abs(value - (centre[index] ?? 0)) <= LOCATION_TOLERANCE * scale(centre[index] ?? 0) + reach;
   });
 
+const fixedQuadratic = (weights: number[], centre: number[], floor: number) => ({
+  f: (x: number[]): number => x.reduce((total, value, index) => total + (weights[index] ?? 0) * (value - (centre[index] ?? 0)) ** 2, floor),
+  centre,
+  floor,
+  weights,
+});
+
+describe("cases the generated objectives once failed", () => {
+  it("L-BFGS-B near a bound takes its slope to second order, so it converges where a one-sided difference stalled", () => {
+    const { f, centre } = fixedQuadratic([0.0138, 0.0089, 133.26], [-4.2319474602118134, 412.786272354424, -369.32798754423857], -3.49);
+    const box: Box = {
+      lower: [-3.7825244339182973, 411.75014494080096, -369.36843444779515],
+      upper: [-1.9008810762315989, 412.78818109072745, -367.6205850348342],
+    };
+    const answer = quasiNewton(f, [1.58, -1.63, 0.83], { evaluations: evaluationBudget(3), bounds: box });
+    assert.ok(answer.converged && near(answer.x, [box.lower[0] ?? 0, centre[1] ?? 0, centre[2] ?? 0]), JSON.stringify(answer));
+  });
+
+  it("a quasi-Newton search flat to f's rounding far from 0 stops converged rather than drifting to the budget", () => {
+    const problem = fixedQuadratic([101.93255483172834, 147.38254088442773], [-572.8469053283334, 432.75386188179255], 2.0149926492013037);
+    const box: Box = { lower: [-573.3067741347477, 432.11738645192236], upper: [-571.3068541784305, 433.98820675793104] };
+    const answer = quasiNewton(problem.f, [-1.6202876614406705, 0.49047295842319727], { evaluations: evaluationBudget(2), bounds: box });
+    assert.ok(answer.converged && resolved(answer.x, problem), JSON.stringify(answer));
+  });
+
+  it("a quasi-Newton line search needs f to fall strictly, so it stops at the minimum rather than drifting there to the budget", () => {
+    const problem = fixedQuadratic(
+      [0.013806960985530168, 0.008918330734595657, 133.26028829906136],
+      [-6.078493939712644, 0.26219049282372, 732.1703000925481],
+      -3.4910797653719783,
+    );
+    const box: Box = {
+      lower: [-5.8896415159106255, -0.18878632271662354, 731.4636119538918],
+      upper: [-4.734515417832881, 0.823836412280798, 732.7965265489183],
+    };
+    const answer = quasiNewton(problem.f, [1.3543479312211275, -0.3038181532174349, 0.01894041895866394], { evaluations: evaluationBudget(3), bounds: box });
+    assert.ok(answer.converged && answer.evaluations < evaluationBudget(3), JSON.stringify(answer));
+  });
+
+  it("Nelder-Mead restarts a simplex that collapsed short of the minimum", () => {
+    const problem = fixedQuadratic(
+      [0.006918208559509367, 0.0089873576303944, 146.03619899135083, 0.01421432982897386],
+      [0.7295075855217874, 0.1624797424301505, -263.56557570397854, -0.9924761154688895],
+      -1.6911133215762675,
+    );
+    const minimum = minimizeVector({
+      f: problem.f,
+      start: [-0.8979912763461471, -1.0772140566259623, -1.6512607270851731, 0.08451167028397322],
+      method: "nelder-mead",
+      sense: 1,
+    });
+    assert.ok(!isSpreadsheetErrorValue(minimum) && resolved(minimum.x, problem), JSON.stringify(minimum));
+  });
+});
+
 describe(`generated objectives (seed ${baseSeed}; rerun with MINIMIZE_SEED=${baseSeed})`, () => {
-  it("every method finds a convex quadratic's minimiser, and MAXIMIZE of its negation the same point", () => {
+  // Nelder-Mead may run out of evaluations crawling along a badly scaled valley (scipy's does too); that is #NUM!, never a wrong point.
+  it("every method finds a convex quadratic's minimiser or, Nelder-Mead only, gives up; MAXIMIZE of its negation the same", () => {
     forTrials(baseSeed, 60, (random) => {
       const size = 1 + Math.floor(random() * 4);
       const problem = quadratic(random, size);
@@ -239,6 +295,10 @@ describe(`generated objectives (seed ${baseSeed}; rerun with MINIMIZE_SEED=${bas
       const method = pick<MinimizeMethod>(random, ["nelder-mead", "bfgs", "l-bfgs-b"]);
       const minimum = minimizeVector({ f, start, method, sense: 1 });
       const maximum = minimizeVector({ f: (x) => -f(x), start, method, sense: -1 });
+      if (method === "nelder-mead" && isSpreadsheetErrorValue(minimum)) {
+        assert.deepEqual([minimum, maximum], [NUM_ERROR, NUM_ERROR]);
+        return;
+      }
       assert.ok(!isSpreadsheetErrorValue(minimum) && !isSpreadsheetErrorValue(maximum), `${method} ${JSON.stringify(centre)}`);
       assert.ok(
         resolved(minimum.x, problem) && minimum.value - floor <= OBJECTIVE_SLACK * scale(floor),
@@ -249,19 +309,22 @@ describe(`generated objectives (seed ${baseSeed}; rerun with MINIMIZE_SEED=${bas
     });
   });
 
-  it("a bounded search stays in its box and ends at the minimiser clipped into it", () => {
+  it("a bounded search stays in its box and ends at the minimiser clipped into it, as far as f resolves it", () => {
     forTrials(baseSeed + 1, 60, (random) => {
       const size = 1 + Math.floor(random() * 3);
-      const { f, centre } = quadratic(random, size);
+      const { f, centre, weights } = quadratic(random, size);
       const lower = centre.map((value) => value - 2 * random() + 0.5);
       const box: Box = { lower, upper: lower.map((value) => value + 1 + random()) };
       const inside = (x: number[]): boolean => x.every((value, index) => value >= (box.lower[index] ?? 0) && value <= (box.upper[index] ?? 0));
       const seen: number[][] = [];
       const start = Array.from({ length: size }, () => 4 * random() - 2);
       const answer = quasiNewton((x) => (seen.push(x), f(x)), start, { evaluations: evaluationBudget(size), bounds: box });
-      assert.ok(answer.converged && seen.every(inside));
+      assert.ok(
+        answer.converged && seen.every(inside),
+        JSON.stringify({ converged: answer.converged, out: seen.filter((x) => !inside(x)).slice(0, 2), start, box, centre, answer }),
+      );
       const clipped = centre.map((value, index) => Math.min(Math.max(value, box.lower[index] ?? 0), box.upper[index] ?? 0));
-      assert.ok(near(answer.x, clipped), `${JSON.stringify(answer.x)} vs ${JSON.stringify(clipped)}`);
+      assert.ok(resolved(answer.x, { centre: clipped, floor: f(clipped), weights }), `${JSON.stringify(answer.x)} vs ${JSON.stringify(clipped)}`);
     });
   });
 

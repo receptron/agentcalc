@@ -66,21 +66,28 @@ function evaluate(search: Search, x: number[]): number {
   return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
 }
 
-/** One coordinate's derivative: central, or one-sided toward the room a bound leaves; in a box narrower than the
- *  usual step, the step shrinks to fit (half the box when the start is in its middle), and a fixed coordinate has none. */
-function partial(search: Search, x: number[], value: number, index: number): number {
-  const at = x[index] ?? 0;
-  const [lower, upper] = [search.bounds?.lower[index] ?? -Infinity, search.bounds?.upper[index] ?? Infinity];
-  const [below, above] = [at - lower, upper - at];
-  const step = Math.min(DIFFERENCE_STEP * scale(at), Math.max(below, above));
-  if (!(step > 0)) return 0;
-  const moved = (offset: number): number =>
+/** f with coordinate `index` of x moved by `offset`. */
+const movedAlong =
+  (search: Search, x: number[], index: number) =>
+  (offset: number): number =>
     evaluate(
       search,
-      x.map((entry, position) => (position === index ? at + offset : entry)),
+      x.map((entry, position) => (position === index ? (x[index] ?? 0) + offset : entry)),
     );
-  if (below >= step && above >= step) return (moved(step) - moved(-step)) / (2 * step);
-  return above >= step ? (moved(step) - value) / step : (value - moved(-step)) / step;
+
+/** One coordinate's derivative, to second order either way: central where both sides have room for the step; else
+ *  the three-point one-sided formula toward the room a bound leaves (a plain one-sided difference errs by f''·h/2,
+ *  which a ∛ε step makes far too coarse); the step shrinks to fit a narrow box, and a fixed coordinate has none. */
+function partial(search: Search, x: number[], value: number, index: number): number {
+  const at = x[index] ?? 0;
+  const [below, above] = [at - (search.bounds?.lower[index] ?? -Infinity), (search.bounds?.upper[index] ?? Infinity) - at];
+  const standard = DIFFERENCE_STEP * scale(at);
+  const [central, oneSided] = [Math.min(standard, below, above), Math.min(standard, Math.max(below, above) / 2)];
+  const moved = movedAlong(search, x, index);
+  if (central > 0 && central >= oneSided) return (moved(central) - moved(-central)) / (2 * central);
+  if (!(oneSided > 0)) return 0;
+  const h = above >= below ? oneSided : -oneSided;
+  return (4 * moved(h) - moved(2 * h) - 3 * value) / (2 * h);
 }
 
 function pointAt(search: Search, x: number[], value: number): Point {
@@ -103,7 +110,8 @@ const heldSet = (point: Point, bounds: Box | undefined): boolean[] => point.x.ma
 
 const difference = (a: number[], b: number[]): number[] => a.map((value, index) => value - (b[index] ?? 0));
 
-/** The next point along the projected path x + t·d, halving t until f falls enough; null when it never does. */
+/** The next point along the projected path x + t·d, halving t until f falls enough; null when it never does. f must fall
+ *  strictly: near the minimum Armijo's allowance rounds away, and accepting an equal f lets the search drift on forever. */
 function lineSearch(search: Search, point: Point, direction: number[], first: number): { x: number[]; value: number } | null {
   for (let halvings = 0; halvings < HALVINGS; halvings += 1) {
     const step = first * HALF ** halvings;
@@ -113,7 +121,7 @@ function lineSearch(search: Search, point: Point, direction: number[], first: nu
     );
     if (x.every((value, index) => value === point.x[index])) return null;
     const value = evaluate(search, x);
-    if (value <= point.value + ARMIJO * dot(point.gradient, difference(x, point.x))) return { x, value };
+    if (value < point.value && value <= point.value + ARMIJO * dot(point.gradient, difference(x, point.x))) return { x, value };
   }
   return null;
 }
@@ -152,11 +160,12 @@ const startingInverse = (state: State, s: number[], y: number[]): number[][] =>
 /** A state at `point` that has learned nothing yet. */
 const fresh = (point: Point, bounds: Box | undefined): State => ({ point, inverse: identity(point.x.length), learned: false, held: heldSet(point, bounds) });
 
-const steepestStep = (point: Point): number => Math.min(1, 1 / Math.max(0, ...point.gradient.map(Math.abs)));
+/** The first step along −g before anything is learned: at most 1, and no longer than 1 in any free coordinate. */
+const steepestStep = (point: Point, bounds: Box | undefined): number => Math.min(1, 1 / Math.max(0, ...projectedGradient(point, bounds).map(Math.abs)));
 
 /** One step of the search; null when the line search finds no lower point. */
 function iterate(search: Search, state: State): State | null {
-  const first = state.learned ? 1 : steepestStep(state.point);
+  const first = state.learned ? 1 : steepestStep(state.point, search.bounds);
   const next = lineSearch(search, state.point, stepDirection(state, search.bounds), first);
   if (!next) return null;
   const point = pointAt(search, next.x, next.value);
@@ -167,6 +176,11 @@ function iterate(search: Search, state: State): State | null {
   const inverse = updated(startingInverse(state, s, y), s, y);
   return inverse ? { ...state, point, inverse, learned: true } : { ...state, point };
 }
+
+/** Whether a search that can no longer lower f stopped at a minimum: the gradient within scipy's gtol, measured as scipy
+ *  does (its largest slope) or relative to x and f; where f is flat to its rounding far from 0, only the first is met. */
+const stalledAtMinimum = (point: Point, bounds: Box | undefined): boolean =>
+  Math.min(gradientSize(point, bounds), Math.max(0, ...projectedGradient(point, bounds).map(Math.abs))) <= SCIPY_GRADIENT_TOLERANCE;
 
 /** Whether the search may stop here: converged, out of budget, or stuck (null). */
 function settled(search: Search, state: State): boolean | null {
@@ -187,6 +201,6 @@ export function quasiNewton(f: VectorObjective, start: number[], limits: QuasiNe
     const next = iterate(search, state.current);
     if (next) state.current = next;
     else if (state.current.learned) state.current = fresh(state.current.point, limits.bounds);
-    else return finish(gradientSize(state.current.point, search.bounds) <= SCIPY_GRADIENT_TOLERANCE);
+    else return finish(stalledAtMinimum(state.current.point, search.bounds));
   }
 }

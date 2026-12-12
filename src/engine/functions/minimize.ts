@@ -1,7 +1,7 @@
 /**
  * MINIMIZE, MINIMIZE.SCALAR, MAXIMIZE and MAXIMIZE.SCALAR: not Excel or Google Sheets functions; the optimum of a
  * LAMBDA, as scipy's minimize and minimize_scalar find it, live in the sheet rather than written back by the
- * Solver. The rules live in minimize-math.ts, brent-minimize-math.ts, quasi-newton-math.ts and nelder-mead-math.ts.
+ * Solver. The rules live in minimize-math.ts, brent-minimize-math.ts, bounded-quasi-newton-math.ts and nelder-mead-math.ts.
  */
 
 import { isCellArray } from "../cellArray";
