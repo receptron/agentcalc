@@ -17,9 +17,8 @@ const DIGIT_TEXT = /^-?\d+$/;
 const wholeFromNumber = (value: number): bigint | SpreadsheetError =>
   Number.isInteger(value) && Math.abs(value) <= LARGEST_EXACT_NUMBER ? BigInt(value) : NUM_ERROR;
 
-/** Digit text, a minus sign allowed, no larger than 2^64 − 1 in size (#NUM! past it); other text #VALUE!. */
+/** Digit text, a minus sign allowed, no larger than 2^64 − 1 in size (#NUM! past it); other text, "" too, #VALUE!. */
 function wholeFromText(text: string): bigint | SpreadsheetError {
-  if (text === "") return 0n;
   if (!DIGIT_TEXT.test(text)) return VALUE_ERROR;
   const whole = BigInt(text);
   return whole > LARGEST_READ || whole < -LARGEST_READ ? NUM_ERROR : whole;

@@ -126,6 +126,14 @@ describe("the number-theory functions' domains", () => {
     ["=FACTORINT(1)", "=PRIMES(24, 28)", "=PRIMES(30, 10)"].forEach((formula) => assert.equal(errorOf(formula), "#CALC!", formula));
   });
 
+  it("reads empty text as #VALUE!, as Excel does, while a blank cell is 0", () => {
+    ['=ISPRIME("")', '=FACTORINT("")', '=TOTIENT("")', '=NEXTPRIME("")', '=MODPOW(2, 3, "")', '=RATIONAL(0.5, "")'].forEach((formula) =>
+      assert.equal(errorOf(formula), "#VALUE!", formula),
+    );
+    assert.deepEqual(spilledBeside("=ISPRIME(A1:D1)", [[7, "", '=""', 4]]), [[true, false, "#VALUE!", false]]);
+    assert.deepEqual(spilledBeside("=NEXTPRIME(A1:C1)", [[7, "", 4]]), [[11, 2, 5]]);
+  });
+
   it("propagates an argument's error, and refuses a wrong count of arguments", () => {
     assert.equal(errorOf("=ISPRIME(NA())"), "#N/A");
     assert.equal(errorOf("=MODINV(1/0, 7)"), "#DIV/0!");

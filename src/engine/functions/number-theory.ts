@@ -20,9 +20,13 @@ const DEFAULT_MAX_DENOMINATOR = 1_000_000n;
 // PRIMES tests each number of its range: this many at most.
 const MOST_PRIMES_SPAN = 100_000n;
 
+/** An argument as an exact integer: a blank cell is 0, as Excel reads it, where empty text is #VALUE!. */
+const wholeArg = (arg: string, context: FunctionContext): bigint | SpreadsheetError =>
+  context.isBlankReference?.(arg) === true ? 0n : readWhole(valueOrError(arg, context));
+
 /** The first `count` arguments as exact integers, or the first error among them. */
 function wholeArgs(args: string[], context: FunctionContext, count: number): bigint[] | SpreadsheetError {
-  const values = args.slice(0, count).map((arg) => readWhole(valueOrError(arg, context)));
+  const values = args.slice(0, count).map((arg) => wholeArg(arg, context));
   const failed = values.find(isSpreadsheetErrorValue);
   return failed ?? values.filter((value): value is bigint => typeof value === "bigint");
 }
@@ -68,7 +72,7 @@ function partArg(args: string[], context: FunctionContext): RationalPart | Sprea
 /** RATIONAL's bound: 1,000,000 when left out, #NUM! below 1. */
 function maxDenominatorArg(args: string[], context: FunctionContext): bigint | SpreadsheetError {
   if (isLeftOut(args, MAX_DENOMINATOR_AT)) return DEFAULT_MAX_DENOMINATOR;
-  const bound = readWhole(valueOrError(args[MAX_DENOMINATOR_AT] ?? "", context));
+  const bound = wholeArg(args[MAX_DENOMINATOR_AT] ?? "", context);
   return isSpreadsheetErrorValue(bound) || bound >= 1n ? bound : NUM_ERROR;
 }
 
