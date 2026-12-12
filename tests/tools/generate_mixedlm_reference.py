@@ -79,15 +79,20 @@ def direct_llf(y, exog, exog_re, groups, psi, reml: bool) -> float:
     return float(value - fac * np.log(2 * np.pi) / 2 + fac * np.log(fac) / 2 - fac / 2)
 
 
-def fit(case: dict) -> dict | None:
+def design(case: dict) -> tuple:
+    """y, the fixed and random design matrices, the group codes and the labels in sorted order."""
     rows = case["rows"]
-    y = np.array([row[0] for row in rows])
     labels = [row[1] for row in rows]
     x = np.array([row[2:] for row in rows])
     exog = np.column_stack([np.ones(len(rows)), x])
     exog_re = np.column_stack([np.ones(len(rows)), x[:, : case["slopes"]]])
-    codes = {label: index for index, label in enumerate(sorted(set(labels), key=lambda v: (isinstance(v, str), str(v).lower() if isinstance(v, str) else v)))}
-    groups = np.array([codes[label] for label in labels])
+    order = sorted(set(labels), key=lambda v: (isinstance(v, str), str(v).lower() if isinstance(v, str) else v))
+    codes = {label: index for index, label in enumerate(order)}
+    return np.array([row[0] for row in rows]), exog, exog_re, np.array([codes[label] for label in labels]), order
+
+
+def fitted(y, exog, exog_re, groups, case: dict):
+    """statsmodels' fit, or None where it fails or warns of anything but the boundary the case expects."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
@@ -95,27 +100,30 @@ def fit(case: dict) -> dict | None:
         except np.linalg.LinAlgError:
             return None
     trouble = [w for w in caught if issubclass(w.category, ConvergenceWarning) and "boundary" not in str(w.message)]
-    if trouble or any("boundary" in str(w.message) for w in caught) != case["boundary"]:
+    at_boundary = len([w for w in caught if "boundary" in str(w.message)]) > 0
+    finite = np.all(np.isfinite(np.asarray(result.bse)))
+    return result if not trouble and at_boundary == case["boundary"] and finite else None
+
+
+def fit(case: dict) -> dict | None:
+    y, exog, exog_re, groups, order = design(case)
+    result = fitted(y, exog, exog_re, groups, case)
+    if result is None:
         return None
-    k = exog_re.shape[1]
+    k, k_fe = exog_re.shape[1], exog.shape[1]
     cov_re = np.asarray(result.cov_re)
-    k_fe = exog.shape[1]
     bse = np.asarray(result.bse)
-    re_se = [float(np.sqrt(result.scale) * bse[k_fe + j]) for j in range(k * (k + 1) // 2)]
-    if not np.all(np.isfinite(bse)):
-        return None
-    order = sorted(codes, key=lambda label: codes[label])
     return {
         **case,
         "fe_params": [float(v) for v in result.fe_params],
         "bse_fe": [float(v) for v in np.asarray(result.bse_fe)],
         "cov_re": [float(cov_re[i, j]) for i in range(k) for j in range(i + 1)],
-        "cov_re_se": re_se,
+        "cov_re_se": [float(np.sqrt(result.scale) * bse[k_fe + j]) for j in range(k * (k + 1) // 2)],
         "scale": float(result.scale),
         "llf": float(result.llf),
         "llf_direct": direct_llf(y, exog, exog_re, groups, np.asarray(result.cov_re_unscaled), case["reml"]),
         "groups": order,
-        "random_effects": [[float(v) for v in np.asarray(result.random_effects[codes[label]])] for label in order],
+        "random_effects": [[float(v) for v in np.asarray(result.random_effects[code])] for code in range(len(order))],
     }
 
 

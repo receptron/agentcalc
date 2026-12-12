@@ -84,7 +84,7 @@ export function randomEffectsTable(fit: MixedFit, labels: readonly CellValue[], 
   const rows = fit.profile.pieces.map((piece) => {
     const u = piece.vInverse.map((row) => dot(row, residuals(piece, fit.profile.beta)));
     const projected = transpose(piece.zs).map((column) => dot(column, u));
-    return fit.psi.map((row) => dot(row, projected) * fit.unit);
+    return fit.psi.map((row) => finiteOrNum(dot(row, projected) * fit.unit));
   });
   const labelled = rows.map((effects, g) => {
     const label: CellValue[] = [labels[g] ?? ""];
