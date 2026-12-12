@@ -130,7 +130,7 @@ function fitUnitScale(design: MixedDesign): Read<MixedFit> {
 /** MIXEDLM's fit: fewer than two groups is #DIV/0!, an optimiser that does not converge #NUM!. */
 export function fitMixed(design: MixedDesign): Read<MixedFit> {
   if (design.groups.length < MIN_GROUPS) return DIV_ZERO_ERROR;
-  const size = Math.max(...design.ys.map(Math.abs));
+  const size = design.ys.reduce((largest, y) => Math.max(largest, Math.abs(y)), 0);
   if (!(size > 0 && Number.isFinite(size))) return NUM_ERROR;
   const fit = fitUnitScale({ ...design, ys: design.ys.map((y) => y / size) });
   return isSpreadsheetErrorValue(fit) ? fit : { ...fit, unit: size };

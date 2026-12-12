@@ -105,20 +105,26 @@ def fitted(y, exog, exog_re, groups, case: dict):
     return result if not trouble and at_boundary == case["boundary"] and finite else None
 
 
+def covariance_fields(result, k_fe: int, k: int) -> dict:
+    """cov_re's lower triangle row by row, and its standard errors as statsmodels' summary gives them."""
+    cov_re = np.asarray(result.cov_re)
+    bse = np.asarray(result.bse)
+    return {
+        "cov_re": [float(cov_re[i, j]) for i in range(k) for j in range(i + 1)],
+        "cov_re_se": [float(np.sqrt(result.scale) * bse[k_fe + j]) for j in range(k * (k + 1) // 2)],
+    }
+
+
 def fit(case: dict) -> dict | None:
     y, exog, exog_re, groups, order = design(case)
     result = fitted(y, exog, exog_re, groups, case)
     if result is None:
         return None
-    k, k_fe = exog_re.shape[1], exog.shape[1]
-    cov_re = np.asarray(result.cov_re)
-    bse = np.asarray(result.bse)
     return {
         **case,
         "fe_params": [float(v) for v in result.fe_params],
         "bse_fe": [float(v) for v in np.asarray(result.bse_fe)],
-        "cov_re": [float(cov_re[i, j]) for i in range(k) for j in range(i + 1)],
-        "cov_re_se": [float(np.sqrt(result.scale) * bse[k_fe + j]) for j in range(k * (k + 1) // 2)],
+        **covariance_fields(result, exog.shape[1], exog_re.shape[1]),
         "scale": float(result.scale),
         "llf": float(result.llf),
         "llf_direct": direct_llf(y, exog, exog_re, groups, np.asarray(result.cov_re_unscaled), case["reml"]),
