@@ -1,0 +1,155 @@
+// DIST's arguments and the rules every family keeps, and DIST.FIT's refusals for the location-scale
+// families. Values against scipy itself are in test_scipyFamiliesReference.ts.
+//   python3 -c "import scipy.stats as st; print(st.norm.cdf([0, 1]), st.gumbel_r.cdf(3, 1, 2), st.expon.ppf(0, 2))"
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { calledParameters, distributionValue, FIT_FAMILIES, standardFamily, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
+import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+
+const near = (actual: CellValue, expected: number, tolerance = 1e-14): boolean =>
+  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected);
+
+describe("DIST's arguments", () => {
+  it("answers the density by default, scipy's standard family without params", () => {
+    assert.ok(near(formulaValue('=DIST("norm", 0)'), 1 / Math.sqrt(2 * Math.PI)));
+    assert.ok(near(formulaValue('=DIST("Logistic", 0, , "CDF")'), 0.5));
+    assert.ok(near(formulaValue('=DIST("gumbel_r", 3, {1, 2}, "cdf")'), Math.exp(-Math.exp(-1))));
+  });
+
+  it("takes loc and scale off the end of the tuple, and the shape first", () => {
+    assert.ok(near(formulaValue('=DIST("laplace", 1, {1})'), 0.5));
+    assert.ok(near(formulaValue('=DIST("gamma", 2, {3}, "cdf")'), Number(formulaValue("=GAMMA.DIST(2, 3, 1, TRUE)"))));
+    assert.ok(near(formulaValue('=DIST("weibull_min", 2, {1.5, 0, 4}, "sf")'), Math.exp(-((2 / 4) ** 1.5))));
+  });
+
+  it("answers element by element over an array of x", () => {
+    const answers = spilledBeside('=DIST("norm", {0, 1}, , "cdf")', [[0]]);
+    assert.equal(answers[0]?.[0], 0.5);
+    assert.ok(near(answers[0]?.[1] ?? null, 0.8413447460685429));
+  });
+
+  it("reads DIST.FIT's spill as the parameters, by name", () => {
+    const sample = [[2.1], [3.4], [1.2], [5.6], [2.8], [4.1], [0.9], [3.3]];
+    const fitted = spilledBeside('=DIST.FIT(A1:A8, "gumbel_r")', sample);
+    const [loc, scale] = [fitted[0]?.[1], fitted[1]?.[1]];
+    assert.ok(typeof loc === "number" && typeof scale === "number");
+    const expected = Math.exp(-Math.exp(-(4 - loc) / scale));
+    assert.ok(near(valueBelow(sample, '=DIST("gumbel_r", 4, DIST.FIT(A1:A8, "gumbel_r"), "cdf")'), expected));
+  });
+
+  it("refuses what scipy refuses", () => {
+    expectAll([
+      ['=DIST("gamma", 1)', VALUE_ERROR.code],
+      ['=DIST("norm", 1, {0, 1, 2})', VALUE_ERROR.code],
+      ['=DIST("norm", 1, {0, "a"})', VALUE_ERROR.code],
+      ['=DIST("norm", 1, {"loc", #DIV/0!; "scale", 1})', DIV_ZERO_ERROR.code],
+      ['=DIST("norm", 1, {"loc", 0; "scale", "x"})', VALUE_ERROR.code],
+      ['=DIST("normal", 1)', VALUE_ERROR.code],
+      ['=DIST("norm", 1, , "pmf")', VALUE_ERROR.code],
+      ['=DIST("norm", "x")', VALUE_ERROR.code],
+      ['=DIST("norm", 1, {0, 0})', NUM_ERROR.code],
+      ['=DIST("cauchy", 1, {0, -1})', NUM_ERROR.code],
+      ['=DIST("lognorm", 1, {0})', NUM_ERROR.code],
+      ['=DIST("norm", 1, {0, #DIV/0!})', DIV_ZERO_ERROR.code],
+      ['=DIST("norm", 1.5, , "ppf")', NUM_ERROR.code],
+      ['=DIST("norm", -0.1, , "ppf")', NUM_ERROR.code],
+      ['=DIST("norm", 0, , "ppf")', NUM_ERROR.code],
+      ['=DIST("gamma", 0, {0.5})', NUM_ERROR.code],
+    ]);
+  });
+
+  it("answers outside the support as scipy does: density 0, CDF 0 or 1, the support's ends at q 0 and 1", () => {
+    expectAll([
+      ['=DIST("rayleigh", -1)', 0],
+      ['=DIST("uniform", 2, {0, 1})', 0],
+      ['=DIST("uniform", 1, {0, 1})', 1],
+      ['=DIST("uniform", 2, , "cdf")', 1],
+      ['=DIST("uniform", 2, , "sf")', 0],
+      ['=DIST("expon", -1, , "cdf")', 0],
+      ['=DIST("expon", -1, , "sf")', 1],
+      ['=DIST("expon", 0, {2}, "ppf")', 2],
+      ['=DIST("uniform", 1, {3, 4}, "ppf")', 7],
+    ]);
+  });
+});
+
+const baseSeed = Number(process.env["DIST_FAMILIES_SEED"] ?? Date.now() % 1_000_000);
+const ROUNDS = 300;
+/** ppf(cdf(x)) returns x within this share of the scale: the quantile is as flat as the CDF is steep. */
+const ROUND_TRIP = 1e-8;
+/** cdf + sf is 1 within a few ulps. */
+const COMPLEMENT = 1e-14;
+/** The density is the CDF's slope; a central difference over STEP of the scale (or of the distance to
+ *  the support's lower end, nearer than the scale) agrees this closely. */
+const [STEP, SLOPE] = [1e-5, 1e-6];
+
+/** A random tuple for `family`: a shape (when it has one) in (0.3, 6), loc in (−10, 10), scale in (0.1, 10). */
+function randomTuple(random: () => number, family: FitFamily): number[] {
+  const shape = standardFamily(family).shape === null ? [] : [0.3 + random() * 5.7];
+  return [...shape, random() * 20 - 10, 0.1 + random() * 9.9];
+}
+
+describe(`every family's values over generated parameters (seed ${baseSeed})`, () => {
+  it("keeps ppf(cdf(x)) = x, cdf + sf = 1 and the density the CDF's slope", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: ROUNDS }).forEach(() => {
+      const family = pick(random, FIT_FAMILIES);
+      const parameters = calledParameters(family, randomTuple(random, family));
+      assert.ok(parameters !== null);
+      const x = distributionValue("ppf", family, parameters, 0.02 + random() * 0.96);
+      const [cdf, sf] = [distributionValue("cdf", family, parameters, x), distributionValue("sf", family, parameters, x)];
+      const label = `seed ${baseSeed} ${family} x=${x}`;
+      assert.ok(Math.abs(distributionValue("ppf", family, parameters, cdf) - x) <= ROUND_TRIP * parameters.scale, label);
+      assert.ok(Math.abs(cdf + sf - 1) <= COMPLEMENT, label);
+      const fromEnd = (x - parameters.loc) / parameters.scale - (standardFamily(family).support(parameters.shape)[0] ?? 0);
+      const h = STEP * parameters.scale * Math.min(1, fromEnd);
+      const slope = (distributionValue("cdf", family, parameters, x + h) - distributionValue("cdf", family, parameters, x - h)) / (2 * h);
+      assert.ok(Math.abs(slope - distributionValue("pdf", family, parameters, x)) <= SLOPE * Math.max(1, slope), label);
+    });
+  });
+});
+
+describe("DIST.FIT's location-scale families", () => {
+  const sample = [[2.1], [3.4], [1.2], [5.6], [2.8], [4.1], [0.9], [3.3], [2.2], [6.8], [1.7], [2.9]];
+
+  it("spills loc and scale, loglik and aic, counting loc only where it was fitted", () => {
+    ["cauchy", "laplace", "logistic", "uniform", "gumbel_r", "gumbel_l"].forEach((family) => {
+      const table = spilledBeside(`=DIST.FIT(A1:A12, "${family}")`, sample);
+      assert.deepEqual(
+        table.map(([name]) => name),
+        ["loc", "scale", "loglik", "aic"],
+        family,
+      );
+      assert.equal(table[3]?.[1], 4 - 2 * Number(table[2]?.[1]), family);
+      const held = spilledBeside(`=DIST.FIT(A1:A12, "${family}", 0.5)`, sample);
+      assert.deepEqual([held[0]?.[1], held[3]?.[1]], [0.5, 2 - 2 * Number(held[2]?.[1])], family);
+    });
+    const rayleigh = spilledBeside('=DIST.FIT(A1:A12, "rayleigh")', sample);
+    assert.deepEqual([rayleigh[0]?.[1], rayleigh[3]?.[1]], [0, 2 - 2 * Number(rayleigh[2]?.[1])]);
+  });
+
+  it("fits laplace, uniform and rayleigh in scipy's closed forms", () => {
+    const laplace = spilledBeside('=DIST.FIT(A1:A12, "laplace")', sample);
+    assert.ok(near(laplace[0]?.[1] ?? null, 2.85) && near(laplace[1]?.[1] ?? null, sample.reduce((sum, [x = 0]) => sum + Math.abs(x - 2.85), 0) / 12));
+    const uniform = spilledBeside('=DIST.FIT(A1:A12, "uniform")', sample);
+    assert.deepEqual([uniform[0]?.[1], uniform[1]?.[1]], [0.9, 6.8 - 0.9]);
+    const rayleigh = spilledBeside('=DIST.FIT(A1:A12, "rayleigh")', sample);
+    assert.ok(near(rayleigh[1]?.[1] ?? null, Math.sqrt(sample.reduce((sum, [x = 0]) => sum + x * x, 0) / 24)));
+  });
+
+  it("refuses data it cannot fit", () => {
+    const equal = [[3], [3], [3]];
+    // expon's and rayleigh's scale with loc held is a mean, which equal values still have.
+    FIT_FAMILIES.filter((family) => family !== "expon" && family !== "rayleigh").forEach((family) =>
+      assert.equal(spilledBeside(`=DIST.FIT(A1:A3, "${family}")`, equal)[0]?.[0], NUM_ERROR.code, family),
+    );
+    assert.equal(spilledBeside('=DIST.FIT(A1:A12, "rayleigh", 1)', sample)[0]?.[0], NUM_ERROR.code);
+    assert.equal(spilledBeside('=DIST.FIT(A1:A12, "uniform", 1)', sample)[0]?.[0], NUM_ERROR.code);
+    assert.equal(spilledBeside('=DIST.FIT(A1:A4, "cauchy", 1)', [[1], [1], [1], [5]])[0]?.[0], NUM_ERROR.code);
+    assert.equal(spilledBeside('=DIST.FIT(A1:A1, "logistic")', [[1]])[0]?.[0], DIV_ZERO_ERROR.code);
+  });
+});

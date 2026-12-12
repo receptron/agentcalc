@@ -13,7 +13,7 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { solveLinear } from "../../src/core/solver/simplex.ts";
+import { solveLinear } from "../../src/engine/functions/simplex-math.ts";
 import { checkLoss } from "../../src/engine/functions/quantreg-math.ts";
 import { exactQuantileFit } from "../../src/engine/functions/quantile-vertex-math.ts";
 import { withConstantColumn } from "../../src/engine/functions/irls-math.ts";

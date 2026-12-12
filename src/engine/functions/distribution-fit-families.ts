@@ -1,49 +1,98 @@
 /**
- * The distributions DIST.FIT and KS.1SAMP know, as scipy.stats names and parametrises them: each
- * family's parameter tuple (its shape, if any, then loc and scale), and its log-density and CDF of the
- * standardised y = (x − loc) / scale, written as scipy's `_logpdf` and `_cdf` are, so that a
- * log-likelihood and a KS statistic land where scipy's do.
+ * The distributions DIST, DIST.FIT and KS.1SAMP know, as scipy.stats names and parametrises them: each
+ * family's parameter tuple (its shape, if any, then loc and scale), and its log-density, CDF, survival
+ * function and quantile of the standardised y = (x − loc) / scale, written as scipy's private methods
+ * are, so that a value, a log-likelihood and a KS statistic land where scipy's do.
  */
 
-import { normalCdf } from "./distribution-math";
-import { logGamma, regularizedGammaLower } from "./special-functions";
-
-export type FitFamily = "norm" | "lognorm" | "expon" | "gamma" | "weibull_min";
-export const FIT_FAMILIES: readonly FitFamily[] = ["norm", "lognorm", "expon", "gamma", "weibull_min"];
+import { gammaQuantile, gammaUpperQuantile } from "./distribution-families-math";
+import { normalCdf, normalQuantile } from "./distribution-math";
+import { LOCATION_SCALE_FAMILIES } from "./location-scale-families";
+import { logGamma, regularizedGammaLower, regularizedGammaUpper } from "./special-functions";
+import { HALF_LINE, WHOLE_LINE, type StandardFamily } from "./standard-family";
 
 /** log √(2π), scipy's `_norm_pdf_logC`. */
 const LOG_SQRT_2PI = Math.log(Math.sqrt(2 * Math.PI));
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
+const HALF = 0.5;
 
 /** x·log y that is 0 at x = 0, as scipy's `xlogy`. */
 const xlogy = (x: number, y: number): number => (x === 0 ? 0 : x * Math.log(y));
 
-interface Family {
-  /** The shape's name in scipy's tuple, or null for a location-scale family. */
-  shape: string | null;
-  logDensity: (y: number, shape: number) => number;
-  cdf: (y: number, shape: number) => number;
-}
-
-const FAMILIES: Record<FitFamily, Family> = {
-  norm: { shape: null, logDensity: (y) => -(y * y) / 2 - LOG_SQRT_2PI, cdf: (y) => normalCdf(y) },
+const CLASSIC_FAMILIES = {
+  norm: {
+    shape: null,
+    fitsLoc: true,
+    support: WHOLE_LINE,
+    logDensity: (y) => -(y * y) / 2 - LOG_SQRT_2PI,
+    cdf: (y) => normalCdf(y),
+    sf: (y) => normalCdf(-y),
+    ppf: (q) => normalQuantile(q),
+  },
   lognorm: {
     shape: "s",
+    fitsLoc: false,
+    support: HALF_LINE,
     logDensity: (y, s) => (y === 0 ? -Infinity : -(Math.log(y) ** 2) / (2 * s ** 2) - Math.log(s * y * SQRT_2PI)),
     cdf: (y, s) => (y <= 0 ? 0 : normalCdf(Math.log(y) / s)),
+    sf: (y, s) => normalCdf(-Math.log(y) / s),
+    ppf: (q, s) => Math.exp(s * normalQuantile(q)),
   },
-  expon: { shape: null, logDensity: (y) => (y < 0 ? -Infinity : -y), cdf: (y) => (y <= 0 ? 0 : -Math.expm1(-y)) },
+  expon: {
+    shape: null,
+    fitsLoc: false,
+    support: HALF_LINE,
+    logDensity: (y) => (y < 0 ? -Infinity : -y),
+    cdf: (y) => (y <= 0 ? 0 : -Math.expm1(-y)),
+    sf: (y) => Math.exp(-y),
+    ppf: (q) => -Math.log1p(-q),
+  },
   gamma: {
     shape: "a",
+    fitsLoc: false,
+    support: HALF_LINE,
     logDensity: (y, a) => (y < 0 ? -Infinity : xlogy(a - 1, y) - y - logGamma(a)),
     cdf: (y, a) => (y <= 0 ? 0 : regularizedGammaLower(a, y)),
+    sf: (y, a) => regularizedGammaUpper(a, y),
+    // 1 − q is exact above ½, and the upper tail keeps the digits the flat CDF loses there.
+    ppf: (q, a) => (q > HALF ? gammaUpperQuantile(1 - q, a, 1) : gammaQuantile(q, a, 1)),
   },
   weibull_min: {
     shape: "c",
+    fitsLoc: false,
+    support: HALF_LINE,
     logDensity: (y, c) => (y < 0 ? -Infinity : Math.log(c) + xlogy(c - 1, y) - y ** c),
     cdf: (y, c) => (y <= 0 ? 0 : -Math.expm1(-(y ** c))),
+    sf: (y, c) => Math.exp(-(y ** c)),
+    ppf: (q, c) => (-Math.log1p(-q)) ** (1 / c),
   },
-};
+} satisfies Record<string, StandardFamily>;
+
+export type FitFamily = keyof typeof CLASSIC_FAMILIES | keyof typeof LOCATION_SCALE_FAMILIES;
+export const FIT_FAMILIES: readonly FitFamily[] = [
+  "norm",
+  "lognorm",
+  "expon",
+  "gamma",
+  "weibull_min",
+  "cauchy",
+  "laplace",
+  "logistic",
+  "uniform",
+  "gumbel_r",
+  "gumbel_l",
+  "rayleigh",
+];
+
+/** The families as a description writes them: "norm", "lognorm", … or "rayleigh". */
+export const FAMILIES_TEXT = `${FIT_FAMILIES.slice(0, -1)
+  .map((family) => `"${family}"`)
+  .join(", ")} or "${FIT_FAMILIES.at(-1) ?? ""}"`;
+
+const FAMILIES: Record<FitFamily, StandardFamily> = { ...CLASSIC_FAMILIES, ...LOCATION_SCALE_FAMILIES };
+
+/** A family as scipy's private methods see it. */
+export const standardFamily = (family: FitFamily): StandardFamily => FAMILIES[family];
 
 /** Whether the family has a shape parameter before loc and scale. */
 export const hasShape = (family: FitFamily): boolean => FAMILIES[family].shape !== null;
@@ -72,9 +121,60 @@ export function parametersOf(family: FitFamily, tuple: number[]): FamilyParamete
 export const areValidParameters = (family: FitFamily, { shape, loc, scale }: FamilyParameters): boolean =>
   Number.isFinite(loc) && Number.isFinite(scale) && scale > 0 && (FAMILIES[family].shape === null || (Number.isFinite(shape) && shape > 0));
 
-/** scipy's `logpdf(x, *params)`: the standardised log-density less log scale. */
-export const logDensity = (family: FitFamily, { shape, loc, scale }: FamilyParameters, x: number): number =>
-  FAMILIES[family].logDensity((x - loc) / scale, shape) - Math.log(scale);
+/** Whether the standardised y lies in the family's support at the shape, ends included. */
+function isInside(family: FitFamily, shape: number, y: number): boolean {
+  const [lower, upper] = FAMILIES[family].support(shape);
+  return y >= lower && y <= upper;
+}
 
-/** scipy's `cdf(x, *params)`. */
-export const cumulative = (family: FitFamily, { shape, loc, scale }: FamilyParameters, x: number): number => FAMILIES[family].cdf((x - loc) / scale, shape);
+/** scipy's `logpdf(x, *params)`: the standardised log-density less log scale, −∞ outside the support. */
+export function logDensity(family: FitFamily, { shape, loc, scale }: FamilyParameters, x: number): number {
+  const y = (x - loc) / scale;
+  return isInside(family, shape, y) ? FAMILIES[family].logDensity(y, shape) - Math.log(scale) : -Infinity;
+}
+
+/** scipy's `cdf(x, *params)`: 0 at or below the support, 1 at or above it. */
+export function cumulative(family: FitFamily, { shape, loc, scale }: FamilyParameters, x: number): number {
+  const y = (x - loc) / scale;
+  const [lower, upper] = FAMILIES[family].support(shape);
+  if (y <= lower) return 0;
+  return y >= upper ? 1 : FAMILIES[family].cdf(y, shape);
+}
+
+/** scipy's `sf(x, *params)`: 1 at or below the support, 0 at or above it. */
+function survival(family: FitFamily, { shape, loc, scale }: FamilyParameters, x: number): number {
+  const y = (x - loc) / scale;
+  const [lower, upper] = FAMILIES[family].support(shape);
+  if (y <= lower) return 1;
+  return y >= upper ? 0 : FAMILIES[family].sf(y, shape);
+}
+
+/** scipy's `ppf(q, *params)`: the support's ends at 0 and 1, NaN outside [0, 1]. */
+function quantile(family: FitFamily, { shape, loc, scale }: FamilyParameters, q: number): number {
+  if (!(q >= 0 && q <= 1)) return Number.NaN;
+  const [lower, upper] = FAMILIES[family].support(shape);
+  const y = q === 0 ? lower : q === 1 ? upper : FAMILIES[family].ppf(q, shape);
+  return loc + scale * y;
+}
+
+export const DISTRIBUTION_KINDS = ["pdf", "cdf", "sf", "ppf"] as const;
+export type DistributionKind = (typeof DISTRIBUTION_KINDS)[number];
+
+const VALUES: Record<DistributionKind, (family: FitFamily, parameters: FamilyParameters, x: number) => number> = {
+  pdf: (family, parameters, x) => Math.exp(logDensity(family, parameters, x)),
+  cdf: cumulative,
+  sf: survival,
+  ppf: quantile,
+};
+
+/** scipy's `<dist>.<kind>(x, *params)`. */
+export const distributionValue = (kind: DistributionKind, family: FitFamily, parameters: FamilyParameters, x: number): number =>
+  VALUES[kind](family, parameters, x);
+
+/** The parameters of scipy's positional call: the shape when the family has one, then loc and scale,
+ *  which default to 0 and 1; null for fewer numbers than shapes, or more than the whole tuple. */
+export function calledParameters(family: FitFamily, given: number[]): FamilyParameters | null {
+  const shapes = hasShape(family) ? 1 : 0;
+  if (given.length < shapes || given.length > shapes + 2) return null;
+  return parametersOf(family, [...given.slice(0, shapes), given[shapes] ?? 0, given[shapes + 1] ?? 1]);
+}

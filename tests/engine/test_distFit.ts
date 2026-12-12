@@ -9,7 +9,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { fitDistribution, logLikelihood, testAgainst } from "../../src/engine/functions/distribution-fit-math.ts";
-import { FIT_FAMILIES, parametersOf, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
+import { FIT_FAMILIES, parametersOf, standardFamily, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
 import { rootOfIncreasing } from "../../src/engine/functions/increasingRoot.ts";
 import { kolmogorovStatistic, kolmogorovTail } from "../../src/engine/functions/ks-one-sample-math.ts";
 import { smirnov } from "../../src/engine/functions/ks-smirnov-math.ts";
@@ -28,8 +28,11 @@ const SCIPY_OPTIMIZER = 1e-4;
 const close = (actual: CellValue | undefined, expected: number, tolerance = CLOSE): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected);
 
+/** The five families the issue fitted its sample to. */
+const ISSUE_FAMILIES = ["norm", "lognorm", "expon", "gamma", "weibull_min"] as const;
+
 /** The issue's rows: scipy's parameters, loglik, AIC, then the KS p value against them. */
-const ISSUE: Record<FitFamily, { rows: [string, number][]; pvalue: number }> = {
+const ISSUE: Record<(typeof ISSUE_FAMILIES)[number], { rows: [string, number][]; pvalue: number }> = {
   norm: {
     rows: [
       ["loc", 3.0833333333333335],
@@ -86,7 +89,7 @@ const aic = (family: FitFamily): CellValue | undefined => spilledBeside(`=DIST.F
 const answer = (formula: string, rows: StoredCellValue[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
 
 describe("DIST.FIT and KS.1SAMP in a sheet", () => {
-  FIT_FAMILIES.filter((family) => family !== "weibull_min").forEach((family) => {
+  ISSUE_FAMILIES.filter((family) => family !== "weibull_min").forEach((family) => {
     it(`fit ${family} and test against it as the issue's scipy does`, () => {
       const table = spilledBeside(`=DIST.FIT(A1:A12, "${family}")`, COLUMN);
       assert.deepEqual(
@@ -115,7 +118,7 @@ describe("DIST.FIT and KS.1SAMP in a sheet", () => {
   });
 
   it("name gamma the best of the five by AIC, as the issue says", () => {
-    const best = FIT_FAMILIES.reduce((most, family) => (Number(aic(family)) < Number(aic(most)) ? family : most));
+    const best = ISSUE_FAMILIES.reduce<FitFamily>((most, family) => (Number(aic(family)) < Number(aic(most)) ? family : most), "norm");
     assert.equal(best, "gamma");
   });
 
@@ -282,7 +285,7 @@ function nudged(family: FitFamily, { shape, loc, scale }: FamilyParameters): Fam
   const moves = [1 - NUDGE, 1 + NUDGE];
   const scales = moves.map((move) => ({ shape, loc, scale: scale * move }));
   const shapes = Number.isNaN(shape) ? [] : moves.map((move) => ({ shape: shape * move, loc, scale }));
-  const locs = family === "norm" ? moves.map((move) => ({ shape, loc: loc + scale * (move - 1), scale })) : [];
+  const locs = standardFamily(family).fitsLoc ? moves.map((move) => ({ shape, loc: loc + scale * (move - 1), scale })) : [];
   return [...scales, ...shapes, ...locs];
 }
 
