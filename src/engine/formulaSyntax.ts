@@ -5,6 +5,9 @@
 
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { formulaTokens, isWhitespace, otherText, type FormulaToken } from "./formulaTokens";
+import { operandsApart } from "./operandAdjacency";
+import { formulaClosed } from "./closedFormula";
+import { withBracketContentsEmptied } from "./bracketContents";
 
 // Operators that take an operand on their left; `+` and `-` can also stand alone as signs.
 const NEEDS_LEFT_OPERAND = new Set("*/^&=<>%");
@@ -18,12 +21,13 @@ const ENDS_AN_OPERAND = new Set(")}%#");
 // the rules here, such as a letter of a name Excel allows (`売上`) or `@`.
 const EXCEL_PUNCTUATION = new Set("+-*/^&=<>%(),;:!{} \t\r\n");
 
-/** Whether the token after `previous` stands where Excel allows it: an operator after an operand, nothing closing after an operator. */
-function inPlace(previous: FormulaToken | undefined, token: FormulaToken): boolean {
+/** Whether the token after `previous` stands where Excel allows it: an operator after an operand, nothing closing after an operator.
+ *  `<>`, `<=` and `>=` are one operator only when nothing stands between their two characters (`< >` is not). */
+function inPlace(previous: FormulaToken | undefined, token: FormulaToken, spaced: boolean): boolean {
   const text = otherText(token);
   const before = otherText(previous);
   if (text === null || before === null) return text === null || !NEEDS_LEFT_OPERAND.has(text) || previous !== undefined;
-  if (COMPARISON_PAIRS.has(before + text)) return true;
+  if (!spaced && COMPARISON_PAIRS.has(before + text)) return true;
   if (NEEDS_LEFT_OPERAND.has(text) && !ENDS_AN_OPERAND.has(before)) return false;
   return !(BINARY_OPERATORS.has(before) && ENDS_A_PART.has(text));
 }
@@ -44,9 +48,20 @@ function separatorsInPlace(tokens: readonly FormulaToken[]): boolean {
 const asOperand = (token: FormulaToken): FormulaToken =>
   token.kind === "other" && !EXCEL_PUNCTUATION.has(token.text) ? { kind: "word", text: token.text } : token;
 
-/** Whether a formula's body (no leading `=`) puts every operator and separator where Excel's grammar allows. */
+/** Whether each token outside whitespace stands where Excel allows it after the one before, whitespace between them noted. */
+function solidTokensInPlace(tokens: readonly FormulaToken[]): boolean {
+  const solid = tokens.flatMap((token, index) => (isWhitespace(token) ? [] : [{ token, index }]));
+  return solid.every(({ token, index }, at) => {
+    const previous = solid[at - 1];
+    return inPlace(previous?.token, token, previous !== undefined && previous.index !== index - 1);
+  });
+}
+
+/** Whether a formula's body (no leading `=`) puts every operator and separator where Excel's grammar allows, has an operator
+ *  between every two operands that are not references meeting at a space, and closes every bracket and quote it opens. */
 export function operatorsAndSeparatorsInPlace(body: string, read: readonly FormulaToken[] = formulaTokens(body, SPREADSHEET_ERRORS)): boolean {
-  const tokens = read.map(asOperand);
-  const significant = tokens.filter((token) => !isWhitespace(token));
-  return significant.every((token, index) => inPlace(significant[index - 1], token)) && separatorsInPlace(tokens);
+  // What stands inside `[…]` (a table's column names, a workbook's name) is spelled by its own rules, not read here.
+  const outside = body.includes("[") ? formulaTokens(withBracketContentsEmptied(body), SPREADSHEET_ERRORS) : read;
+  const tokens = outside.map(asOperand);
+  return solidTokensInPlace(tokens) && separatorsInPlace(tokens) && operandsApart(outside) && formulaClosed(outside);
 }

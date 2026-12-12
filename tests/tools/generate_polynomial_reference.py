@@ -156,6 +156,11 @@ for n in [2, 3, 5, 8, 13, 21, 40]:
     weights = [round(rng.uniform(0.1, 3), 3) for _ in range(n)]
     add_polyfit(x, y, min(n - 1, 3), weights)
 
+# Companion matrices whose QR iteration needs more steps than EISPACK's 30 between deflations.
+add_polyroots([-1.15, -1.67, -1.32, 8.29, -0.53, -8.43, 7.77, -3.1, -7.53, 0.85, -6.86])
+add_polyroots([8.97, 0.03, -9.26, 3.12, -6.82, -4.4, 7.86, 0.16, 8.87, 8.38])
+add_polyroots([5.89, -3.41, -2.62, 2.9, -7.25, 8.26, -1.1, -8.58, 9.94, -2.68, 4.73])
+
 FIXTURES.mkdir(parents=True, exist_ok=True)
 (FIXTURES / "polynomial-reference.json").write_text(json.dumps({"seed": SEED, "numpy": np.__version__, "cases": cases}, indent=1) + "\n")
 print(f"{len(cases)} cases")

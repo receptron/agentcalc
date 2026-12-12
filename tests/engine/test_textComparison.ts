@@ -264,12 +264,12 @@ describe("comparisons through the engine", () => {
     assert.equal(calc('="a=b"'), "a=b");
   });
 
-  it("leaves a literal that is never closed as it was", () => {
-    assert.equal(calc('="abc'), '"abc');
-    assert.equal(calc("='abc"), "'abc");
-    assert.equal(calc(`="abc'`), `"abc'`, "closed by the other quote is not closed");
-    assert.equal(calc('="abc="x"'), "#NAME?", "not a comparison: the x after the closed literal is an unknown name");
-    assert.equal(calc('=1="abc'), '1="abc', "an unclosed side is not read, so the formula comes back as its text");
+  it("refuses a literal that is never closed, as Excel cannot read it", () => {
+    assert.equal(calc('="abc'), "#ERROR!");
+    assert.equal(calc("='abc"), "#ERROR!");
+    assert.equal(calc(`="abc'`), "#ERROR!", "closed by the other quote is not closed");
+    assert.equal(calc('="abc="x"'), "#ERROR!", "not a comparison: the last quote opens a literal it never closes");
+    assert.equal(calc('=1="abc'), "#ERROR!", "an unclosed side is not read as a comparison");
   });
 
   it("returns the text of a comparison it cannot read, as before", () => {
