@@ -178,6 +178,8 @@ describe("the argument rules", () => {
       [`=COXPH(A1:A12, B1:B11, C1:C12)`, rows, "#N/A"],
       [`=COXPH(A1:A12, B1:B12, C1:C11)`, rows, "#N/A"],
       [`=COXPH.PREDICT(${args}, {1,2})`, rows, "#REF!"],
+      [`=COXPH(${args}, "exact")`, [[5, 1, "=NA()"], ...rows.slice(1)], "#N/A"],
+      [`=COXPH.PREDICT(${args}, {1}, "median")`, [[5, 1, "=NA()"], ...rows.slice(1)], "#N/A"],
     ];
     expectations.forEach(([formula, data, expected]) => assert.equal(firstCell(formula, data), expected, formula));
   });

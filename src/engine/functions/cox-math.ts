@@ -17,7 +17,7 @@ import { finiteOrDivZero, testedRow } from "./tested-coefficients-math";
 type Read<T> = T | SpreadsheetError;
 
 export const TIES = ["breslow", "efron"] as const;
-export type Ties = (typeof TIES)[number];
+type Ties = (typeof TIES)[number];
 
 /** One subject: when it left the study, whether by the event, its stratum and its covariates. */
 export interface CoxSubject {

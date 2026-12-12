@@ -9,7 +9,7 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { pointsOf } from "./class-data-math";
-import { coxSummary, fitCox, hazardRatio, survivalCurves, TIES, type CoxFit, type CoxSubject, type Ties } from "./cox-math";
+import { coxSummary, fitCox, hazardRatio, survivalCurves, TIES, type CoxFit, type CoxSubject } from "./cox-math";
 import { coxSubjects } from "./cox-subjects";
 import { defaultNames } from "./ols-math";
 import { finiteOrDivZero } from "./tested-coefficients-math";
@@ -45,10 +45,13 @@ function subjectsOf(
   return { subjects, names, yName: hasHeader ? (cellGrid(args, context, DURATIONS_AT)[0]?.[0] ?? "") : "" };
 }
 
-/** The fit over the subjects: #DIV/0! without an event, #NUM! where it does not settle. */
-function modelOf(args: string[], context: FunctionContext, ties: Ties, hasHeader: boolean, strataAt: number | null): Read<CoxModel> {
+/** The fit over the subjects, ties read after the data so that a data error comes first: #DIV/0! without an
+ *  event, #NUM! where it does not settle. */
+function modelOf(args: string[], context: FunctionContext, hasHeader: boolean, strataAt: number | null, tiesAt: number | null): Read<CoxModel> {
   const read = subjectsOf(args, context, hasHeader, strataAt);
   if (isSpreadsheetErrorValue(read)) return read;
+  const ties = tiesAt === null ? "breslow" : wordArg(args, context, tiesAt, TIES, "breslow");
+  if (isSpreadsheetErrorValue(ties)) return ties;
   if (!read.subjects.some((subject) => subject.event)) return DIV_ZERO_ERROR;
   const fit = fitCox(read.subjects, ties);
   return isSpreadsheetErrorValue(fit) ? fit : { ...read, fit };
@@ -56,11 +59,9 @@ function modelOf(args: string[], context: FunctionContext, ties: Ties, hasHeader
 
 // COXPH(durations, events, covariates, [ties], [has_header], [strata])
 const coxHandler: FunctionHandler = (args, context) => {
-  const ties = wordArg(args, context, 3, TIES, "breslow");
-  if (isSpreadsheetErrorValue(ties)) return ties;
   const hasHeader = booleanArg(args, context, 4);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const model = modelOf(args, context, ties, hasHeader, 5);
+  const model = modelOf(args, context, hasHeader, 5, 3);
   return isSpreadsheetErrorValue(model) ? model : coxSummary(model.fit, model.subjects, model.names, model.yName);
 };
 
@@ -73,13 +74,13 @@ function survivalTable(model: CoxModel, points: number[][]): CellValue[][] {
 
 // COXPH.PREDICT(durations, events, covariates, new_covariates, [part])
 const predictHandler: FunctionHandler = (args, context) => {
-  const part = wordArg(args, context, 4, PREDICT_PARTS, "hazard_ratio");
-  if (isSpreadsheetErrorValue(part)) return part;
-  const model = modelOf(args, context, "breslow", false, null);
+  const model = modelOf(args, context, false, null, null);
   if (isSpreadsheetErrorValue(model)) return model;
   const points = pointsOf(cellGrid(args, context, 3), model.names.length, false);
   if (isSpreadsheetErrorValue(points)) return points;
   if (points.length === 0) return CALC_ERROR;
+  const part = wordArg(args, context, 4, PREDICT_PARTS, "hazard_ratio");
+  if (isSpreadsheetErrorValue(part)) return part;
   return part === "survival" ? survivalTable(model, points) : points.map((point) => [finiteOrDivZero(hazardRatio(model.fit, point))]);
 };
 
