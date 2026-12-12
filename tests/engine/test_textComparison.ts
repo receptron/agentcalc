@@ -268,7 +268,7 @@ describe("comparisons through the engine", () => {
     assert.equal(calc('="abc'), '"abc');
     assert.equal(calc("='abc"), "'abc");
     assert.equal(calc(`="abc'`), `"abc'`, "closed by the other quote is not closed");
-    assert.equal(calc('="abc="x"'), 'abc="x', "read as before, not as a comparison");
+    assert.equal(calc('="abc="x"'), "#NAME?", "not a comparison: the x after the closed literal is an unknown name");
     assert.equal(calc('=1="abc'), '1="abc', "an unclosed side is not read, so the formula comes back as its text");
   });
 

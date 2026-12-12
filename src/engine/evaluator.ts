@@ -48,7 +48,7 @@ import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { advancedScan, type ScanPoint } from "./callScan";
-import { unresolvedName } from "./unresolvedName";
+import { leftoverAnswer } from "./leftoverExpression";
 import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
@@ -513,15 +513,5 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     return answeredAtRoot(expr, evalValidatedExpression(expr), context);
   }
 
-  // If the final expression is a quoted string literal, unwrap it
-  const trimmedExpr = expr.trim();
-  if ((trimmedExpr.startsWith('"') && trimmedExpr.endsWith('"')) || (trimmedExpr.startsWith("'") && trimmedExpr.endsWith("'"))) {
-    return literalText(trimmedExpr);
-  }
-
-  // A name still standing here is one nothing resolved (no function, reference or bound name): Excel's #NAME?.
-  const leftoverName = unresolvedName(expr);
-  if (leftoverName !== undefined) throw undefinedNameError(leftoverName);
-
-  return expr; // Return processed expression (with cell refs replaced, etc.)
+  return leftoverAnswer(expr);
 }
