@@ -79,6 +79,7 @@ function relaxCounting(neighbours: readonly Neighbour[], node: number, distance:
       result.predecessors[to] = [node];
       return pushes + 1;
     }
+    // Settled or not, as networkx does: a zero-weight edge into a settled node still adds a shortest path.
     if (through === held) {
       result.paths[to] = (result.paths[to] ?? 0) + (result.paths[node] ?? 0);
       result.predecessors[to]?.push(node);
