@@ -14,7 +14,7 @@ import { hwPath, hwSpecOf, hwSse, type HwSpec } from "../../src/engine/functions
 import { legacyNormals } from "../../src/engine/functions/legacy-normal-math.ts";
 import { gridStarts, multiStartMinimum } from "../../src/engine/functions/multistart-math.ts";
 import { isSeasonal, sesErrors, thetaForecasts } from "../../src/engine/functions/theta-math.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { errorCodeOf, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -168,16 +168,16 @@ describe("the exponential smoothing rules on normal and abnormal inputs", () => 
   it("reads every ETS code in any case, and nothing else", () => {
     const codes = ["A", "M"].flatMap((error) => ["N", "A", "Ad", "M", "Md"].flatMap((trend) => ["N", "A", "M"].map((season) => error + trend + season)));
     codes.forEach((code) => assert.ok(!isSpreadsheetErrorValue(etsSpecOf(code.toLowerCase(), 4)), code));
-    ["", "AN", "ANNN", "NNN", "AdNN", "ANd", "A N N"].forEach((code) => assert.equal(String(etsSpecOf(code, 4)), "#VALUE!", code));
-    [undefined, 1, 0, 3.5, -4].forEach((period) => assert.equal(String(etsSpecOf("AAA", period)), "#NUM!", String(period)));
-    assert.equal(String(hwSpecOf("ANN", 4)), "#VALUE!");
-    assert.equal(String(hwSpecOf("NA", undefined)), "#NUM!");
+    ["", "AN", "ANNN", "NNN", "AdNN", "ANd", "A N N"].forEach((code) => assert.equal(errorCodeOf(etsSpecOf(code, 4)), "#VALUE!", code));
+    [undefined, 1, 0, 3.5, -4].forEach((period) => assert.equal(errorCodeOf(etsSpecOf("AAA", period)), "#NUM!", String(period)));
+    assert.equal(errorCodeOf(hwSpecOf("ANN", 4)), "#VALUE!");
+    assert.equal(errorCodeOf(hwSpecOf("NA", undefined)), "#NUM!");
   });
 
   it("refuses initial states a series is too short for", () => {
     const shape = { trend: "add" as const, seasonal: "add" as const, period: 4 };
-    assert.equal(String(initialStates([1, 2, 3, 4, 5, 6, 7], shape)), "#NUM!");
-    assert.equal(String(initialStates([1], { trend: "add", seasonal: null, period: 1 })), "#NUM!");
+    assert.equal(errorCodeOf(initialStates([1, 2, 3, 4, 5, 6, 7], shape)), "#NUM!");
+    assert.equal(errorCodeOf(initialStates([1], { trend: "add", seasonal: null, period: 1 })), "#NUM!");
     assert.ok(!isSpreadsheetErrorValue(initialStates([1, 2, 3, 4, 5, 6, 7, 8], shape)));
     assert.ok(!isSpreadsheetErrorValue(initialStates(SERIES, shape)));
   });
@@ -209,9 +209,9 @@ describe("the exponential smoothing rules on normal and abnormal inputs", () => 
     assert.ok(!isSpreadsheetErrorValue(best) && Math.abs((best.x[0] ?? 0) - 1) < 1e-6 && Math.abs((best.x[1] ?? 0) + 2) < 1e-6);
     const fromBest = multiStartMinimum({ objective: quadratic, box, candidates, workPerEvaluation: 1 });
     assert.ok(!isSpreadsheetErrorValue(fromBest) && Math.abs((fromBest.x[0] ?? 0) - 1) < 1e-6);
-    assert.equal(String(multiStartMinimum({ objective: () => Number.NaN, start: [0, 0], box, candidates: [], workPerEvaluation: 1 })), "#NUM!");
-    assert.equal(String(multiStartMinimum({ objective: () => Number.NaN, box, candidates, workPerEvaluation: 1 })), "#NUM!");
-    assert.equal(String(multiStartMinimum({ objective: quadratic, box, candidates: [], workPerEvaluation: 1 })), "#NUM!");
+    assert.equal(errorCodeOf(multiStartMinimum({ objective: () => Number.NaN, start: [0, 0], box, candidates: [], workPerEvaluation: 1 })), "#NUM!");
+    assert.equal(errorCodeOf(multiStartMinimum({ objective: () => Number.NaN, box, candidates, workPerEvaluation: 1 })), "#NUM!");
+    assert.equal(errorCodeOf(multiStartMinimum({ objective: quadratic, box, candidates: [], workPerEvaluation: 1 })), "#NUM!");
   });
 
   it("runs only the first search once the work budget is spent, and still answers", () => {

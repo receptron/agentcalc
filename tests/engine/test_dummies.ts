@@ -18,11 +18,11 @@ import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/typ
 const answer = (formula: string, rows: StoredCellValue[][]): CellValue[][] => asWritten(spilledBeside(formula, rows));
 
 describe("DUMMIES against pandas' get_dummies", () => {
-  referenceCases("dummies-reference.json", isTableCase).forEach(({ formula, rows, expected }) =>
+  referenceCases("dummies-reference.json", isTableCase).forEach(({ formula, rows, expected }) => {
     it(`${formula} over ${JSON.stringify(rows.flat())}`, () => {
       assert.deepEqual(answer(formula, rows), typeof expected === "string" ? [[expected]] : expected);
-    }),
-  );
+    });
+  });
 });
 
 describe("DUMMIES where a spreadsheet differs from pandas", () => {

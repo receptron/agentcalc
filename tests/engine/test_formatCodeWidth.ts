@@ -175,7 +175,7 @@ describe("a full-width spelling with one half-width quote", () => {
   });
 });
 
-[QUOTE_SEED, baseSeed].forEach((seed) =>
+[QUOTE_SEED, baseSeed].forEach((seed) => {
   describe(`generated full-width spellings (seed ${seed})`, () => {
     it("answer as the half-width code, in TEXT and in the cell display", () => {
       const random = seededRandom(seed);
@@ -195,5 +195,5 @@ describe("a full-width spelling with one half-width quote", () => {
         assert.equal(halfWidthFormatCode(half), half, `seed ${seed}: ${JSON.stringify(half)}`);
       });
     });
-  }),
-);
+  });
+});

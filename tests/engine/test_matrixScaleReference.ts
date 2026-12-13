@@ -63,11 +63,11 @@ describe("near the largest and smallest numbers, against exact arithmetic", () =
     assert.ok(cases.length > 0);
   });
 
-  FUNCTIONS.forEach((name) =>
+  FUNCTIONS.forEach((name) => {
     it(`${name} answers every case`, () => {
       cases.filter((each) => each.function === name).forEach(assertAgrees);
-    }),
-  );
+    });
+  });
 
   it("includes cases numpy.linalg gets wrong on the matrix as written", () => {
     const numpyWrong = cases.filter((each) => JSON.stringify(Reflect.get(each, "numpy")) !== JSON.stringify(each.expected));

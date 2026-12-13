@@ -72,7 +72,9 @@ const generatedArgument = (random: Random): number =>
   signed(random, random() < 0.5 ? ulpsAway(pick(random, NEAR_LIMITS), pick(random, ULP_STEPS)) : anyMagnitude(random));
 
 describe("recorded Excel answers", () => {
-  recordedCases("mod-trig-huge-excel.json").forEach((recorded) => it(`${recorded.id} ${recorded.formula}`, () => assertRecordedCase(recorded)));
+  recordedCases("mod-trig-huge-excel.json").forEach((recorded) => {
+    it(`${recorded.id} ${recorded.formula}`, () => assertRecordedCase(recorded));
+  });
 });
 
 describe("MOD", () => {
