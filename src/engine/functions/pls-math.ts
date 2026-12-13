@@ -1,0 +1,254 @@
+/**
+ * PLS: partial least squares regression of a Y block on an X block, as scikit-learn's PLSRegression(scale=True)
+ * fits it: both blocks centred and divided by their sample standard deviations, then NIPALS (mode A, regression
+ * deflation) one component at a time, each component's X weights turned so the weight of largest magnitude is
+ * positive. Blocks are held as columns.
+ */
+
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { fitsInSheet } from "../cellArray";
+import type { CellArray } from "../types";
+import { mean } from "./analysis-math";
+import { numpyStd } from "./numpy-sum";
+import { alignedRows, type CompleteRows } from "./completeRows";
+import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
+import { finiteOrNum, inverse, multiply, type Matrix } from "./matrix-math";
+
+export type PlsPart = "coefficients" | "predictions" | "x_scores" | "y_scores" | "x_weights" | "x_loadings" | "y_loadings";
+export const PLS_PARTS: readonly PlsPart[] = ["coefficients", "predictions", "x_scores", "y_scores", "x_weights", "x_loadings", "y_loadings"];
+
+// scikit-learn's PLSRegression defaults: the power method's bound and its tolerance on the weights' squared change.
+const MAX_ITERATIONS = 500;
+const WEIGHT_TOLERANCE = 1e-6;
+// A Y residual column below this many epsilons everywhere is zeroed before each component, as scikit-learn does.
+const RESIDUAL_EPSILONS = 10;
+
+interface ScaledBlock {
+  /** Each column centred and divided by its spread. */
+  columns: Matrix;
+  means: number[];
+  /** The sample standard deviation, or 1 for a column that never varies. */
+  spreads: number[];
+}
+
+/** A block's columns centred and scaled, the spread taken about the centred column's own mean as numpy's std
+ *  takes it; a column of one repeated value is centred to exactly 0 and divided by 1. */
+function scaledBlock(columns: Matrix): ScaledBlock {
+  const means = columns.map((column) => mean([...column]));
+  const centred = columns.map((column, index) =>
+    column.every((value) => value === column[0]) ? column.map(() => 0) : column.map((value) => value - (means[index] ?? 0)),
+  );
+  const spreads = centred.map((column) => {
+    const spread = numpyStd(column, 1);
+    return spread === 0 ? 1 : spread;
+  });
+  return { columns: centred.map((column, index) => column.map((value) => value / (spreads[index] ?? 1))), means, spreads };
+}
+
+/** Σⱼ weightⱼ · columnⱼ: the block times a vector of weights. */
+const blockTimes = (columns: Matrix, weights: readonly number[]): number[] =>
+  columns.reduce(
+    (sum, column, index) => sum.map((value, row) => value + (weights[index] ?? 0) * (column[row] ?? 0)),
+    (columns[0] ?? []).map(() => 0),
+  );
+
+/** Each column's dot product with a vector: the block transposed times it. */
+const blockTransposeTimes = (columns: Matrix, vector: readonly number[]): number[] => columns.map((column) => dot(column, vector));
+
+const dividedBy = (values: readonly number[], divisor: number): number[] => values.map((value) => value / divisor);
+
+const squaredDistance = (left: readonly number[], right: readonly number[]): number =>
+  left.reduce((sum, value, index) => sum + (value - (right[index] ?? 0)) ** 2, 0);
+
+interface Weights {
+  x: number[];
+  y: number[];
+}
+
+interface PowerStep extends Weights {
+  yScore: number[];
+}
+
+/** One turn of the power method on XᵀY, from a Y score. */
+function powerStep(x: Matrix, y: Matrix, yScore: readonly number[]): PowerStep {
+  const raw = dividedBy(blockTransposeTimes(x, yScore), dot(yScore, yScore));
+  const xWeights = dividedBy(raw, Math.sqrt(dot(raw, raw)) + Number.EPSILON);
+  const xScore = blockTimes(x, xWeights);
+  const yWeights = dividedBy(blockTransposeTimes(y, xScore), dot(xScore, xScore));
+  return { x: xWeights, y: yWeights, yScore: dividedBy(blockTimes(y, yWeights), dot(yWeights, yWeights) + Number.EPSILON) };
+}
+
+/** XᵀY's first singular vectors by the power method, from Y's first column not all within ε of 0; undefined
+ *  when every column is. One turn when Y has one column; else until the X weights settle, or the bound. */
+function firstWeights(x: Matrix, y: Matrix): Weights | undefined {
+  const start = y.find((column) => column.some((value) => Math.abs(value) > Number.EPSILON));
+  if (!start) return undefined;
+  const state: { step: PowerStep } = { step: powerStep(x, y, start) };
+  Array.from({ length: MAX_ITERATIONS - 1 }).some(() => {
+    if (y.length === 1) return true;
+    const previous = state.step.x;
+    state.step = powerStep(x, y, state.step.yScore);
+    return squaredDistance(state.step.x, previous) < WEIGHT_TOLERANCE;
+  });
+  return state.step;
+}
+
+interface Component {
+  xWeights: number[];
+  yWeights: number[];
+  xScores: number[];
+  yScores: number[];
+  xLoadings: number[];
+  yLoadings: number[];
+}
+
+/** Y's residual with each column below the floor everywhere set to 0. */
+const maskedResidual = (y: Matrix): Matrix =>
+  y.map((column) => (column.every((value) => Math.abs(value) < RESIDUAL_EPSILONS * Number.EPSILON) ? column.map(() => 0) : column));
+
+/** The next component of the residual blocks, its X weights turned so the largest is positive; undefined
+ *  when Y's residual is all zero. */
+function nextComponent(x: Matrix, y: Matrix): Component | undefined {
+  const weights = firstWeights(x, y);
+  if (!weights) return undefined;
+  const sign = leadingSign(weights.x);
+  const xWeights = weights.x.map((value) => timesSign(value, sign));
+  const yWeights = weights.y.map((value) => timesSign(value, sign));
+  const xScores = blockTimes(x, xWeights);
+  const scoreSquares = dot(xScores, xScores);
+  return {
+    xWeights,
+    yWeights,
+    xScores,
+    yScores: dividedBy(blockTimes(y, yWeights), dot(yWeights, yWeights)),
+    xLoadings: dividedBy(blockTransposeTimes(x, xScores), scoreSquares),
+    yLoadings: dividedBy(blockTransposeTimes(y, xScores), scoreSquares),
+  };
+}
+
+/** The block less the outer product of scores and loadings. */
+const deflated = (columns: Matrix, scores: readonly number[], loadings: readonly number[]): Matrix =>
+  columns.map((column, index) => column.map((value, row) => value - (scores[row] ?? 0) * (loadings[index] ?? 0)));
+
+interface Residuals {
+  x: Matrix;
+  y: Matrix;
+  found: Component[];
+}
+
+/** `count` components by NIPALS on the scaled blocks; #NUM! when Y's residual is all zero before the last. */
+function plsComponents(x: Matrix, y: Matrix, count: number): Component[] | SpreadsheetError {
+  const fitted = Array.from({ length: count }).reduce<Residuals | SpreadsheetError>(
+    (residuals) => {
+      if (isSpreadsheetErrorValue(residuals)) return residuals;
+      const masked = maskedResidual(residuals.y);
+      const component = nextComponent(residuals.x, masked);
+      if (!component) return NUM_ERROR;
+      return {
+        x: deflated(residuals.x, component.xScores, component.xLoadings),
+        y: deflated(masked, component.xScores, component.yLoadings),
+        found: [...residuals.found, component],
+      };
+    },
+    { x, y, found: [] },
+  );
+  return isSpreadsheetErrorValue(fitted) ? fitted : fitted.found;
+}
+
+/** The components' vectors of one kind as the columns of a matrix. */
+const asColumns = (components: readonly Component[], kind: keyof Component): Matrix => transpose(components.map((component) => component[kind]));
+
+/** W(PᵀW)⁻¹Qᵀ, rescaled to the raw blocks: one row per X column, one column per Y column. */
+function rawCoefficients(components: readonly Component[], xBlock: ScaledBlock, yBlock: ScaledBlock): Matrix | SpreadsheetError {
+  const weights = asColumns(components, "xWeights");
+  const pairing = multiply(transpose(asColumns(components, "xLoadings")), weights);
+  const inverted = isSpreadsheetErrorValue(pairing) ? pairing : inverse(pairing);
+  const rotations = isSpreadsheetErrorValue(inverted) ? inverted : multiply(weights, inverted);
+  const scaled = isSpreadsheetErrorValue(rotations) ? rotations : multiply(rotations, transpose(asColumns(components, "yLoadings")));
+  if (isSpreadsheetErrorValue(scaled)) return scaled;
+  return scaled.map((row, xIndex) => row.map((value, yIndex) => (value * (yBlock.spreads[yIndex] ?? 1)) / (xBlock.spreads[xIndex] ?? 1)));
+}
+
+/** Y's mean less X's mean through the coefficients: the prediction at X = 0. */
+const interceptOf = (coefficients: Matrix, xBlock: ScaledBlock, yBlock: ScaledBlock): number[] =>
+  yBlock.means.map((yMean, yIndex) => yMean - xBlock.means.reduce((sum, xMean, xIndex) => sum + xMean * (coefficients[xIndex]?.[yIndex] ?? 0), 0));
+
+/** Each raw X row's prediction: its distance from X's mean through the coefficients, then Y's mean added. */
+const predictionsOf = (rows: Matrix, coefficients: Matrix, xBlock: ScaledBlock, yBlock: ScaledBlock): Matrix =>
+  rows.map((row) =>
+    yBlock.means.map(
+      (yMean, yIndex) => row.reduce((sum, value, xIndex) => sum + (value - (xBlock.means[xIndex] ?? 0)) * (coefficients[xIndex]?.[yIndex] ?? 0), 0) + yMean,
+    ),
+  );
+
+interface PlsFit {
+  xRows: Matrix;
+  xBlock: ScaledBlock;
+  yBlock: ScaledBlock;
+  components: Component[];
+}
+
+/** The components of Y's columns on X's over the same rows: #DIV/0! for fewer than two rows, #NUM! for a count
+ *  below 1 or past min(rows, X's columns), a Y residual that vanishes first, or a spread or other number past the largest. */
+function plsFit(xRows: Matrix, yRows: Matrix, count: number): PlsFit | SpreadsheetError {
+  if (xRows.length < 2) return DIV_ZERO_ERROR;
+  if (count < 1 || count > Math.min(xRows.length, xRows[0]?.length ?? 0)) return NUM_ERROR;
+  const xBlock = scaledBlock(transpose(xRows));
+  const yBlock = scaledBlock(transpose(yRows));
+  if (![...xBlock.spreads, ...yBlock.spreads].every(Number.isFinite)) return NUM_ERROR;
+  const components = plsComponents(xBlock.columns, yBlock.columns, count);
+  if (isSpreadsheetErrorValue(components)) return components;
+  const finite = finiteOrNum(components.flatMap((component) => Object.values(component)));
+  return isSpreadsheetErrorValue(finite) ? finite : { xRows, xBlock, yBlock, components };
+}
+
+interface Regression {
+  coefficients: Matrix;
+  intercept: number[];
+  predictions: Matrix;
+}
+
+/** The fit on the raw blocks, worked out only for the parts that need it; #NUM! when the coefficients would not
+ *  fit in a sheet, or a number of it passes the largest. */
+function regressionOf({ xRows, xBlock, yBlock, components }: PlsFit): Regression | SpreadsheetError {
+  if (!fitsInSheet(xBlock.means.length + 1, yBlock.means.length)) return NUM_ERROR;
+  const coefficients = rawCoefficients(components, xBlock, yBlock);
+  if (isSpreadsheetErrorValue(coefficients)) return coefficients;
+  const intercept = interceptOf(coefficients, xBlock, yBlock);
+  const predictions = predictionsOf(xRows, coefficients, xBlock, yBlock);
+  const finite = finiteOrNum([intercept, ...coefficients, ...predictions]);
+  return isSpreadsheetErrorValue(finite) ? finite : { coefficients, intercept, predictions };
+}
+
+export interface PlsRequest {
+  /** The rows complete in X and Y together, X's columns first. */
+  data: CompleteRows;
+  /** X's width. */
+  xWidth: number;
+  /** Truncated already. */
+  count: number;
+  part: PlsPart;
+}
+
+/** Each kept row's scores, one per component, laid back onto the table's rows. */
+const alignedComponents = (fit: PlsFit, kind: "xScores" | "yScores", data: CompleteRows): CellArray =>
+  alignedRows(asColumns(fit.components, kind), data, fit.components.length);
+
+/** PLS's answer for the part asked. */
+export function plsTable({ data, xWidth, count, part }: PlsRequest): CellArray | SpreadsheetError {
+  const fit = plsFit(
+    data.rows.map((row) => row.slice(0, xWidth)),
+    data.rows.map((row) => row.slice(xWidth)),
+    count,
+  );
+  if (isSpreadsheetErrorValue(fit)) return fit;
+  if (part === "coefficients" || part === "predictions") {
+    const regression = regressionOf(fit);
+    if (isSpreadsheetErrorValue(regression)) return regression;
+    return part === "coefficients" ? [regression.intercept, ...regression.coefficients] : alignedRows(regression.predictions, data, data.width - xWidth);
+  }
+  if (part === "x_scores") return alignedComponents(fit, "xScores", data);
+  if (part === "y_scores") return alignedComponents(fit, "yScores", data);
+  if (part === "x_weights") return asColumns(fit.components, "xWeights");
+  return asColumns(fit.components, part === "x_loadings" ? "xLoadings" : "yLoadings");
+}

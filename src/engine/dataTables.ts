@@ -17,15 +17,21 @@ export const DATA_TABLE_LIMITS = { results: 1024, substitutions: 256 } as const;
 
 /** A block of cells, zero-based, corners included. */
 export interface TableBlock {
+  /** The first row, 0-based. */
   top: number;
+  /** The first column, 0-based. */
   left: number;
+  /** The last row, 0-based, included. */
   bottom: number;
+  /** The last column, 0-based, included. */
   right: number;
 }
 
+/** A what-if data table (Excel's Data → What-If Analysis → Data Table): its block, and the input cells its row and column values are written into. */
 export interface DataTable {
   /** The block as written, its `$` dropped and upper-cased: `C2:D5`. */
   range: string;
+  /** The same block as positions. */
   block: TableBlock;
   /** The cell the first row's values are written into, or null. */
   rowInput: CellCoordinates | null;
