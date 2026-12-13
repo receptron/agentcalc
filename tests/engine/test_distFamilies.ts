@@ -33,6 +33,25 @@ describe("DIST's arguments", () => {
     assert.ok(near(formulaValue('=DIST("weibull_min", 2, {1.5, 0, 4}, "sf")'), Math.exp(-((2 / 4) ** 1.5))));
   });
 
+  it("reads one value as a tuple of one, as a one-cell array or reference reads it", () => {
+    // scipy 1.18.1: norm.pdf(5, 2), gamma.pdf(1.5, 2), t.cdf(0.5, 30).
+    assert.ok(near(formulaValue('=DIST("norm", 5, 2)'), 0.0044318484119380075));
+    assert.equal(formulaValue('=DIST("norm", 5, 2)'), formulaValue('=DIST("norm", 5, {2})'));
+    assert.equal(spilledBeside('=DIST("norm", 5, A1)', [[2]])[0]?.[0], formulaValue('=DIST("norm", 5, 2)'));
+    assert.ok(near(formulaValue('=DIST("gamma", 1.5, 2)'), 0.33469524022264474));
+    assert.ok(near(formulaValue('=DIST("t", 0.5, 30, "cdf")'), 0.6896384975574363, 1e-12));
+  });
+
+  it("passes on an error given as params, and refuses text or a logical there", () => {
+    expectAll([
+      ['=DIST("norm", 5, 1/0)', DIV_ZERO_ERROR.code],
+      ['=DIST("norm", 5, NA())', "#N/A"],
+      ['=DIST("norm", 5, "x")', VALUE_ERROR.code],
+      ['=DIST("norm", 5, TRUE)', VALUE_ERROR.code],
+      ['=DIST("gamma", 1.5, -1)', NUM_ERROR.code],
+    ]);
+  });
+
   it("answers element by element over an array of x", () => {
     const answers = spilledBeside('=DIST("norm", {0, 1}, , "cdf")', [[0]]);
     assert.equal(answers[0]?.[0], 0.5);
