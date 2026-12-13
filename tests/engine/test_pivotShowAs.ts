@@ -91,6 +91,10 @@ const ERROR_ARGUMENT_ANSWERS: [string, string][] = [
   [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,NA(),"Month")`, "#N/A"],
   [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,1/0,"Month")`, "#DIV/0!"],
   [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,"differenceFrom","Month",NA())`, "#N/A"],
+  [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,0,"differenceFrom","Month",NA())`, "#N/A"],
+  [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,0,"differenceFrom","Month",1/0)`, "#DIV/0!"],
+  [`=PIVOTSHOWAS(${GROUP_BY},0,-1,1.5,0,"percentOfRowTotal","Month",NA())`, "#N/A"],
+  [`=PIVOTSHOWAS(${GROUP_BY},0,0,1,NA(),"runningTotalIn","Month")`, "#N/A"],
 ];
 
 const answerOf = (formula: string): CellValue => spilledBeside(formula, SOURCE)[0]?.[0] ?? "";

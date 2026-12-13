@@ -16,29 +16,19 @@ import { tableShownAgainstBase, type ShowAsRequest } from "./pivotShowAsTable";
 import type { DrawnShape } from "./pivotDrawnAxes";
 import type { BaseItemChoice } from "./pivotBaseShowAs";
 
-const SHAPE_AT = 1;
-const VALUE_AT = 4;
+const COUNTS_AT = 1;
 const SHOW_AS_AT = 5;
 const FIELD_AT = 6;
 const ITEM_AT = 7;
+/** The least each count may be: row_fields, col_fields, value_fields, then value (1-based). */
+const COUNT_LEAST = [1, 0, 1, 1] as const;
 
-/** A count argument: a whole number at least `least`, or #VALUE!. */
-function countAt(args: string[], context: FunctionContext, index: number, least: number): number | SpreadsheetError {
-  const read = numberArgumentAt(context, args, index);
-  if (isSpreadsheetErrorValue(read)) return read;
-  return Number.isInteger(read) && read >= least ? read : VALUE_ERROR;
-}
-
-/** row_fields, col_fields and value_fields, or the first error among them. */
-function shapeOf(args: string[], context: FunctionContext): DrawnShape | SpreadsheetError {
-  const [rowFields, columnFields, valueFields] = [
-    countAt(args, context, SHAPE_AT, 1),
-    countAt(args, context, SHAPE_AT + 1, 0),
-    countAt(args, context, SHAPE_AT + 2, 1),
-  ];
-  if (isSpreadsheetErrorValue(rowFields)) return rowFields;
-  if (isSpreadsheetErrorValue(columnFields)) return columnFields;
-  return isSpreadsheetErrorValue(valueFields) ? valueFields : { rowFields, columnFields, valueFields };
+/** The arguments after the pivot as written, none of them an error. */
+interface ArgumentsRead {
+  counts: number[];
+  showAs: CellValue;
+  field: CellValue;
+  item: BaseItemChoice | null;
 }
 
 /** base_item: `(previous)`, `(next)` or an item; null when left out, which Running Total In alone allows. */
@@ -50,16 +40,27 @@ function baseItemOf(args: string[], context: FunctionContext): BaseItemChoice | 
   return item === RELATIVE_BASE_ITEMS[1] ? { kind: "next" } : { kind: "item", item };
 }
 
-/** value, show_as, base_field and base_item, or the error one of them is. */
-function requestOf(args: string[], context: FunctionContext): ShowAsRequest | SpreadsheetError {
-  const value = countAt(args, context, VALUE_AT, 1);
+/** Every argument after the pivot, or the first that is an error: an error is answered before any argument is judged. */
+function argumentsRead(args: string[], context: FunctionContext): ArgumentsRead | SpreadsheetError {
+  const counts = COUNT_LEAST.map((_, place) => numberArgumentAt(context, args, COUNTS_AT + place));
   const showAs = context.evaluateFormula(args[SHOW_AS_AT] ?? "");
   const field: CellValue = context.evaluateFormula(args[FIELD_AT] ?? "");
   const item = baseItemOf(args, context);
-  const failed = [value, showAs, field, item].find(isSpreadsheetErrorValue);
+  const failed = [...counts, showAs, field, item].find(isSpreadsheetErrorValue);
   if (failed !== undefined) return failed;
-  if (isSpreadsheetErrorValue(value) || isSpreadsheetErrorValue(item) || !isBaseShowValuesAs(showAs)) return VALUE_ERROR;
-  return item === null && showAs !== "runningTotalIn" ? VALUE_ERROR : { value, showAs, field, item };
+  const numbers = counts.filter((count): count is number => !isSpreadsheetErrorValue(count));
+  return isSpreadsheetErrorValue(item) ? item : { counts: numbers, showAs, field, item };
+}
+
+const isCount = (count: number, place: number): boolean => Number.isInteger(count) && count >= (COUNT_LEAST[place] ?? 1);
+
+/** The pivot's shape and what to show, or #VALUE! for a count, a show_as or a missing base_item that is no such thing. */
+function shapeAndRequest(read: ArgumentsRead): { shape: DrawnShape; request: ShowAsRequest } | SpreadsheetError {
+  const [rowFields = 0, columnFields = 0, valueFields = 0, value = 0] = read.counts;
+  const { showAs, field, item } = read;
+  if (!read.counts.every(isCount) || !isBaseShowValuesAs(showAs)) return VALUE_ERROR;
+  if (item === null && showAs !== "runningTotalIn") return VALUE_ERROR;
+  return { shape: { rowFields, columnFields, valueFields }, request: { value, showAs, field, item } };
 }
 
 /** The pivot argument with its blank cells kept: a reference's (`E1#`, `E1:H7`) as the range holds them, a call's as it answers them. */
@@ -73,10 +74,9 @@ const pivotShowAsHandler: FunctionHandler = (args, context) => {
   const table = pivotArgument(args, context);
   const corner = table[0]?.[0];
   if (table.length === 1 && (table[0]?.length ?? 0) === 1 && isSpreadsheetErrorValue(corner)) return corner;
-  const shape = shapeOf(args, context);
-  if (isSpreadsheetErrorValue(shape)) return shape;
-  const request = requestOf(args, context);
-  return isSpreadsheetErrorValue(request) ? request : tableShownAgainstBase(table, shape, request);
+  const read = argumentsRead(args, context);
+  const judged = isSpreadsheetErrorValue(read) ? read : shapeAndRequest(read);
+  return isSpreadsheetErrorValue(judged) ? judged : tableShownAgainstBase(table, judged.shape, judged.request);
 };
 
 functionRegistry.register({
