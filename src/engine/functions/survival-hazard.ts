@@ -5,7 +5,7 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { nelsonAalen } from "./nelson-aalen-math";
 import { cohortOf, filledRows, firstError } from "./survival-subjects";
@@ -31,6 +31,12 @@ const nelsonAalenHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(smoothed) ? smoothed : hazardTable(nelsonAalen(cohort.subjects, smoothed));
 };
 
+/** RMST's horizon: #NUM! below 0, decided before groups are read. */
+function horizonArg(args: string[], context: FunctionContext): Read<number> {
+  const horizon = numberArg(args, context, 2);
+  return !isSpreadsheetErrorValue(horizon) && horizon < 0 ? NUM_ERROR : horizon;
+}
+
 // RMST(durations, events, horizon, [groups], [has_header])
 const restrictedMeanHandler: FunctionHandler = (args, context) => {
   const column = columnReader(args, context, 4);
@@ -38,7 +44,7 @@ const restrictedMeanHandler: FunctionHandler = (args, context) => {
   const [durations, events] = [column(DURATIONS_AT), column(EVENTS_AT)];
   const failed = firstError([durations, events]);
   if (failed) return failed;
-  const horizon = numberArg(args, context, 2);
+  const horizon = horizonArg(args, context);
   if (isSpreadsheetErrorValue(horizon)) return horizon;
   const groups = isLeftOut(args, GROUPS_AT) ? undefined : column(GROUPS_AT);
   const cohort = cohortOf(durations, events, groups);
