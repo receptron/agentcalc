@@ -2,15 +2,15 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T14:10:09.442Z",
+  "updatedAt": "2026-12-13T14:21:44.631Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
   "diagnosis": null,
   "rules": {
     "max-lines-per-function": {
-      "baseline": 141,
-      "current": 141,
+      "baseline": 142,
+      "current": 142,
       "status": "draining"
     },
     "complexity": {
@@ -128,8 +128,8 @@
       "kind": "drained",
       "text": "72 violations in 52 test files, all forEach arrows returning it()/describe(); block bodies by an AST script; 3,016 tests / 185 suites before and after",
       "rule": "@typescript-eslint/no-misused-promises",
-      "commit": "93d7cf2e46653afd1fb5e26628bc8e28ba1791da",
-      "at": "2026-12-13T14:10:09.438Z"
+      "commit": "c6a0d3be3fbc321a924cb6fb7e692cf198ccc789",
+      "at": "2026-12-13T14:21:44.627Z"
     }
   ]
 }
